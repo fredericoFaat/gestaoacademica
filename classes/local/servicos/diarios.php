@@ -390,8 +390,15 @@ class diarios {
         // Designação em vigor: o calendário é filtro de tela, não autorização.
         $unidadesdocente = docencias::unidades_em_vigor($userid);
         foreach ($eventos as $evento) {
-            if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
+            $unidadesDesignadas = array_values(array_intersect($evento['unidadeids'], $unidadesdocente));
+            if (!$unidadesDesignadas) {
                 throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
+            }
+            // O diário exige também o papel de docente no curso do Moodle da
+            // unidade didática: a designação sozinha não caracteriza quem leciona
+            // no curso vinculado a ela.
+            if (!listas_presenca::unidades_com_papel_docente($unidadesDesignadas, $userid)) {
+                throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
             }
         }
 

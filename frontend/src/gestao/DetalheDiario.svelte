@@ -16,11 +16,13 @@
     import type { DiarioResumo, DetalheDiario } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
-    let { config, registro, aoFechar }: {
+    let { config, registro, aoFechar, aoDetalharMetodologia }: {
         config: ConfigApp;
         /** Resumo vindo da lista; o detalhe completo é carregado ao abrir. */
         registro: DiarioResumo;
         aoFechar: () => void;
+        /** Abre o detalhe só leitura da metodologia, elevado ao App (§12). */
+        aoDetalharMetodologia?: (registro: { id: number; title: string }, gatilho: HTMLElement) => void;
     } = $props();
 
     let painel: HTMLElement | null = $state(null);
@@ -136,9 +138,19 @@
             {:else}
                 <ul class="gs-fatos">
                     {#each detalhe.metodologias ?? [] as metodologia (metodologia.id)}
-                        <li>
-                            <strong>{metodologia.title}</strong>
-                            <span class="sys-muted">{metodologia.sigla || SEM_DATA}</span>
+                        <li class="gs-metodologia-item">
+                            <span class="gs-metodologia-texto">
+                                <strong>{metodologia.title}</strong>
+                                <span class="sys-muted">{metodologia.sigla || SEM_DATA}</span>
+                            </span>
+                            {#if aoDetalharMetodologia}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={(evento) => aoDetalharMetodologia(
+                                        { id: metodologia.id, title: metodologia.title },
+                                        evento.currentTarget as HTMLElement)}>
+                                    Detalhes<span class="sr-only"> da metodologia {metodologia.title}</span>
+                                </button>
+                            {/if}
                         </li>
                     {/each}
                 </ul>
@@ -234,5 +246,17 @@
     .gs-diario-observacao {
         margin: 0;
         font-size: 0.85rem;
+    }
+    /* Cada metodologia numa linha, com o Detalhes à direita do texto. */
+    .gs-fatos li.gs-metodologia-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+    }
+    .gs-metodologia-texto {
+        display: grid;
+        gap: 0.15rem;
     }
 </style>

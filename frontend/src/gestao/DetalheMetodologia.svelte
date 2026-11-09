@@ -18,7 +18,7 @@
     let { config, registro, aoFechar }: {
         config: ConfigApp;
         /** Resumo vindo da lista; o detalhe completo é carregado ao abrir. */
-        registro: Metodologia;
+        registro: Pick<Metodologia, 'id' | 'title'>;
         aoFechar: () => void;
     } = $props();
 

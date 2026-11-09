@@ -173,7 +173,8 @@
         const requisicao = ++requisicaoEventos;
         carregandoEventos = true;
         const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_eventos', { agendaid, inicio, fim },
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos',
+            { agendaid, inicio, fim, diario: true },
         );
         if (requisicao !== requisicaoEventos) return;
         carregandoEventos = false;
@@ -203,9 +204,10 @@
             return;
         }
         // O calendário mostra a agenda inteira; só entra no diário o evento com
-        // unidade didática onde o usuário tem designação em vigor.
+        // unidade didática onde o usuário tem designação em vigor **e** papel de
+        // docente no curso do Moodle vinculado a ela (o backend já filtra).
         if (evento.unidadesdocente.length === 0) {
-            erro = 'Este evento não tem unidade didática com designação sua em vigor.';
+            erro = 'Este evento não tem unidade didática com designação sua em vigor e papel de docente no curso do Moodle.';
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) =>
@@ -299,7 +301,7 @@
             return;
         }
         if (selecionados.some((evento) => evento.unidadesdocente.length === 0)) {
-            erro = 'Remova os eventos sem unidade didática com designação sua em vigor.';
+            erro = 'Remova os eventos sem unidade didática com designação sua em vigor e papel de docente no curso do Moodle.';
             return;
         }
         if (!cursoDerivado) {
@@ -542,7 +544,8 @@
 
                 <p class="sys-muted">
                     O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com designação sua em vigor.
+                    unidade didática com designação sua em vigor e em que você tem papel de docente no
+                    curso do Moodle vinculado a ela.
                 </p>
 
                 {#if selecionados.length > 0}
@@ -707,7 +710,7 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem designação</Selo>
+                            <Selo tom="aviso">Sem designação e papel de docente</Selo>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && evento.unidadesdocente.length === 0}

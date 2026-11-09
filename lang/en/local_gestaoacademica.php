@@ -437,6 +437,7 @@ $string['erro_diario_sem_estudantes'] = 'There are no students enrolled in the s
 $string['erro_diario_estudante_invalido'] = 'One of the submitted students is not enrolled in the selected course.';
 $string['erro_diario_estudante_incompleto'] = 'Enter the observation of every student in the course.';
 $string['erro_diario_sem_docencia'] = 'The chosen events belong to didactic units where you do not have a designation in force.';
+$string['erro_diario_sem_papel_docente'] = 'You do not have a teacher role in the Moodle course linked to the didactic unit of one of the chosen events.';
 $string['erro_diario_conteudo_invalido'] = 'One of the chosen curricular contents is not from a didactic unit of the journal events.';
 $string['erro_diario_ementa_invalida'] = 'One of the chosen syllabus topics is not from a didactic unit of the journal events.';
 $string['erro_diario_sem_ementa'] = 'Select at least one syllabus topic from the didactic units of the events.';

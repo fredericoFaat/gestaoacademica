@@ -502,17 +502,29 @@ class listas_presenca {
      * Cada evento traz os **projetos pedagógicos** das suas unidades (currículo →
      * vínculo do curso): é deles que a lista herda o projeto, sem dropdown.
      *
+     * `$exigepapeldocente` é a regra do **diário de instrução**: além da
+     * designação na unidade didática, o usuário precisa ter o papel de docente
+     * no curso do Moodle vinculado a ela (§11).
+     *
      * @param int $agendaid 0 para todas as agendas
      * @param int $inicio timestamp do primeiro dia do mês
      * @param int $fim timestamp do último dia do mês
      * @param int $userid
+     * @param bool $exigepapeldocente exige também o papel de docente no curso do Moodle
      * @return array
      */
-    public static function eventos_do_mes($agendaid, int $inicio, int $fim, int $userid): array {
+    public static function eventos_do_mes($agendaid, int $inicio, int $fim, int $userid,
+            bool $exigepapeldocente = false): array {
         global $DB;
         // Sem designação em vigor o calendário continua mostrando a agenda; nenhum
         // evento fica selecionável.
         $unidadesdocente = docencias::unidades_em_vigor($userid);
+        // Diário de instrução: a designação sozinha não caracteriza quem leciona
+        // no curso do Moodle — o evento só entra se o usuário tiver o papel de
+        // docente no curso vinculado à unidade didática dele.
+        if ($exigepapeldocente && $unidadesdocente) {
+            $unidadesdocente = self::unidades_com_papel_docente($unidadesdocente, $userid);
+        }
         // Uma ou mais agendas: a lista de presença monta o encontro a partir de
         // eventos de agendas diferentes (§16).
         $agendas = is_array($agendaid) ? comum::ids_array($agendaid) : comum::ids_array([$agendaid]);
@@ -730,6 +742,73 @@ class listas_presenca {
             $cursos = array_merge($cursos, comum::ids_array(json_decode((string) $json, true)));
         }
         return array_values(array_unique($cursos));
+    }
+
+    /**
+     * Unidades didáticas em que o usuário tem papel de docente no curso do Moodle.
+     *
+     * A unidade chega ao curso pelo vínculo do currículo (`courseids`) e o papel
+     * é conferido no contexto do curso (arquétipos `teacher` e `editingteacher`).
+     * A designação diz quem é o docente da unidade no plugin; este teste diz quem
+     * leciona no curso vinculado a ela — o diário de instrução exige os dois
+     * (§11). Resolvido em lote, sem consulta por evento.
+     *
+     * @param int[] $unidadeids
+     * @param int $userid
+     * @return int[] ids das unidades em que o usuário é docente no curso
+     */
+    public static function unidades_com_papel_docente(array $unidadeids, int $userid): array {
+        global $DB;
+        $ids = comum::ids_array($unidadeids);
+        if (!$ids || $userid <= 0) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'uni');
+        $cursosPorUnidade = [];
+        $cursos = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_curriculo_vinculo',
+                "unidadecurricularid $insql", $params, 'id ASC', 'id, unidadecurricularid, courseids') as $vinculo) {
+            $unidadeid = (int) $vinculo->unidadecurricularid;
+            foreach (comum::ids_array(json_decode((string) $vinculo->courseids, true)) as $cursoid) {
+                $cursosPorUnidade[$unidadeid][$cursoid] = $cursoid;
+                $cursos[$cursoid] = $cursoid;
+            }
+        }
+        if (!$cursos) {
+            return [];
+        }
+        // Os dois papéis de docente, pelo arquétipo: o nome do papel pode mudar na
+        // instalação, o arquétipo não.
+        $docenteids = [];
+        foreach (['teacher', 'editingteacher'] as $arquetipo) {
+            foreach ($DB->get_fieldset_select('role', 'id', 'archetype = :arquetipo',
+                    ['arquetipo' => $arquetipo]) as $roleid) {
+                $docenteids[(int) $roleid] = (int) $roleid;
+            }
+        }
+        if (!$docenteids) {
+            return [];
+        }
+        $cursosdocente = [];
+        foreach (array_keys($cursos) as $cursoid) {
+            $contexto = \context_course::instance((int) $cursoid, IGNORE_MISSING);
+            if (!$contexto) {
+                continue;
+            }
+            foreach ($docenteids as $roleid) {
+                if (\user_has_role_assignment($userid, $roleid, $contexto->id)) {
+                    $cursosdocente[$cursoid] = true;
+                    break;
+                }
+            }
+        }
+        $saida = [];
+        foreach ($cursosPorUnidade as $unidadeid => $unidadescursos) {
+            if (array_intersect_key($unidadescursos, $cursosdocente)) {
+                $saida[] = (int) $unidadeid;
+            }
+        }
+        return $saida;
     }
 
     /**

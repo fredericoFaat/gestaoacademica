@@ -437,6 +437,7 @@ $string['erro_diario_sem_estudantes'] = 'Não há discentes inscritos no curso d
 $string['erro_diario_estudante_invalido'] = 'Um dos discentes enviados não está inscrito no curso escolhido.';
 $string['erro_diario_estudante_incompleto'] = 'Informe a observação de todos os discentes do curso.';
 $string['erro_diario_sem_docencia'] = 'Os eventos escolhidos são de unidades em que você não tem designação em vigor.';
+$string['erro_diario_sem_papel_docente'] = 'Você não tem papel de docente no curso do Moodle vinculado à unidade didática de um dos eventos escolhidos.';
 $string['erro_diario_conteudo_invalido'] = 'Um dos conteúdos curriculares escolhidos não é de uma unidade didática dos eventos do diário.';
 $string['erro_diario_ementa_invalida'] = 'Uma das ementas escolhidas não é de uma unidade didática dos eventos do diário.';
 $string['erro_diario_sem_ementa'] = 'Selecione ao menos uma ementa das unidades didáticas dos eventos.';

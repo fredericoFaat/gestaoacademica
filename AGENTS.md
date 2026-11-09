@@ -1789,7 +1789,10 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `erro_diario_evento_curso` quando o evento não é do curso, conferido por
   `listas_presenca::cursos_das_unidades()`), a **designação em vigor** nos eventos
   (`erro_diario_sem_docencia`, a mesma de `publicacoes::unidades_em_vigor()` — o
-  calendário é filtro de tela, não autorização) e a lista de **todos** os
+  calendário é filtro de tela, não autorização) **e o papel de docente no curso
+  do Moodle vinculado à unidade didática** (`erro_diario_sem_papel_docente`,
+  `listas_presenca::unidades_com_papel_docente()`: arquétipos `teacher` e
+  `editingteacher` no contexto do curso) e a lista de **todos** os
   estudantes do curso — a observação e os fatos observados são opcionais em
   cada um; grava
   na mesma transação a `_enquete` (modalidade `diario`), a linha do diário, os
@@ -1821,7 +1824,7 @@ a  `_enquete` (com etapas, caixas e pareceres). Não tem edição.
   `_diario_fato` entram em `TABELAS_COM_USUARIO_MODIFICADOR` (não têm `userid`),
   com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
   (é o estudante), com os metadados `observacao`/`fatolegendaids`.
-O calendário mostra **todos** os eventos da agenda escolhida, mas só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término); os demais aparecem com o selo **Sem designação**.
+O calendário mostra **todos** os eventos da agenda escolhida, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação e papel de docente**.
 
 ## 12. Drawer (assistente lateral)
 

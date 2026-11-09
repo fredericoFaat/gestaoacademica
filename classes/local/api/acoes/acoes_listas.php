@@ -155,7 +155,8 @@ final class acoes_listas {
 
         case 'lista_presenca_eventos':
             // Calendário da lista: eventos da programação nas unidades em que o
-            // usuário tem designação em vigor.
+            // usuário tem designação em vigor. No diário de instrução (`diario`),
+            // exige também o papel de docente no curso do Moodle da unidade.
             $inicioLista = (int) ($payload['inicio'] ?? 0);
             $fimLista = (int) ($payload['fim'] ?? 0);
             if ($inicioLista <= 0 || $fimLista <= $inicioLista) {
@@ -166,8 +167,11 @@ final class acoes_listas {
             $agendasLista = is_array($payload['agendaids'] ?? null)
                 ? $payload['agendaids']
                 : (int) ($payload['agendaid'] ?? 0);
+            // O diário manda `diario: true`: a tela só libera o evento em que o
+            // usuário é docente no curso do Moodle, não só designado na unidade.
+            $exigeDocenteLista = (bool) ($payload['diario'] ?? false);
             resposta::enviar(['ok' => true, 'eventos' => listas_presenca::eventos_do_mes(
-                $agendasLista, $inicioLista, $fimLista, (int) $USER->id
+                $agendasLista, $inicioLista, $fimLista, (int) $USER->id, $exigeDocenteLista
             )]);
             return true;
 

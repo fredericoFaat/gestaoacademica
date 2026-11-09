@@ -1513,7 +1513,15 @@ $plugin->component = 'local_gestaoacademica';
 // Campo curricular: o campo do vínculo do currículo passa a ser um cadastro
 // próprio (Título e Descrição), escolhido em dropdown, com atalho, Exportar CSV
 // e Upload em massa (passo 2026110914).
-$plugin->version   = 2026110914;
+// Diário de instrução: um evento só é selecionável quando o usuário tem
+// designação em vigor na unidade didática dele **e** o papel de docente
+// (arquétipo teacher/editingteacher) no curso do Moodle vinculado à unidade.
+// A regra vale na leitura do calendário e na gravação (`diarios::salvar()`).
+// Só serviço e tela; sem mudança de schema.
+// Diário de instrução: cada metodologia didática do detalhe ganha o botão
+// **Detalhes**, que abre o detalhe somente leitura da metodologia (passo a
+// passo) sem fechar o diário. Só tela; sem mudança de schema.
+$plugin->version   = 2026110916;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

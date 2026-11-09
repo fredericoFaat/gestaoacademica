@@ -377,7 +377,7 @@ import DiarioForm from './DiarioForm.svelte';
     // Metodologia em edição, vinda da lista embutida.
     let metodologiaEditando = $state<Metodologia | null>(null);
     // Metodologia no detalhe somente leitura, elevada ao App como o diário.
-    let detalheMetodologia = $state<{ registro: Metodologia; gatilho: HTMLElement | null } | null>(null);
+    let detalheMetodologia = $state<{ registro: Pick<Metodologia, 'id' | 'title'>; gatilho: HTMLElement | null } | null>(null);
     // Modalidade de competência: cadastro de apoio das competências, etapa única.
     let competenciaModalidadeAberta = $state(false);
     let competenciaModalidadeEditando = $state<CompetenciaModalidade | null>(null);
@@ -1096,7 +1096,7 @@ import DiarioForm from './DiarioForm.svelte';
     }
 
     /** Abre o detalhe somente leitura da metodologia, guardando o botão que o abriu. */
-    function abrirDetalheMetodologia(registro: Metodologia, gatilhoDetalhe: HTMLElement): void {
+    function abrirDetalheMetodologia(registro: Pick<Metodologia, 'id' | 'title'>, gatilhoDetalhe: HTMLElement): void {
         detalheMetodologia = { registro, gatilho: gatilhoDetalhe };
     }
 
@@ -2653,7 +2653,8 @@ import DiarioForm from './DiarioForm.svelte';
 
 <!-- Detalhe somente leitura do diário de instrução, elevado ao App como o curricular. -->
 {#if detalheDiario}
-    <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario} />
+    <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario}
+        aoDetalharMetodologia={abrirDetalheMetodologia} />
 {/if}
 
 <!-- Detalhe somente leitura da metodologia didática, com o passo a passo renderizado. -->
