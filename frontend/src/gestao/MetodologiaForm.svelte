@@ -1,13 +1,13 @@
 <script lang="ts">
     /**
      * Metodologia didática (§16): sigla, Título (código Metodologia_, editável
-     * no modal de confirmação), a **descrição** opcional e o **passo a passo em
-     * HTML**, com prévia logo abaixo do campo. A etapa não pede Nome.
-     * * O passo a passo é autoria da própria gestão (a tela exige `manage`), mas
- * passa pela allow-list de `htmlSeguro.ts` antes da prévia — a mesma que o
- * servidor aplica na gravação —, e o que foi retirado aparece num aviso: o que
- * se vê aqui é o que fica gravado.
- */
+     * no modal de confirmação), a **descrição** opcional e a **imagem do passo a
+     * passo**. A etapa não pede Nome.
+     *
+     * A imagem substituiu o HTML: ela é enviada pelo `SeletorAnexo` para o
+     * rascunho do usuário, conferida no servidor (formato, 2 MB e dimensões
+     * mínimas de 1200 × 675 px) e só entra na área do plugin na gravação.
+     */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
@@ -15,7 +15,7 @@
     import type { Metodologia } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import { sanitizarHtml } from './htmlSeguro';
+    import SeletorAnexo from './SeletorAnexo.svelte';
     import { ChevronDownOutline, LightbulbOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -43,16 +43,17 @@
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
-    let passos = $state('');
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
-    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    // Recarrega a lista de cadastrados depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
-
-    /** Prévia já filtrada pela allow-list do servidor, com o que foi removido. */
-    let previa = $derived(sanitizarHtml(passos));
+    // Imagem: rascunho enviado pelo seletor e URL do que já está gravado.
+    let draftitemid = $state(0);
+    let enviandoImagem = $state(false);
+    let imagemUrl = $state('');
+    let seletor: { limpar: () => void } | null = $state(null);
 
     /** Carrega o próximo código quando o cadastro é novo. */
     onMount(async () => {
@@ -61,7 +62,7 @@
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
-            passos = registro.passos ?? '';
+            imagemUrl = registro.imagemurl ?? '';
             carregando = false;
             return;
         }
@@ -88,6 +89,12 @@
             erro = erroSigla;
             return;
         }
+        // A imagem é o conteúdo do passo a passo: sem rascunho e sem imagem
+        // gravada o servidor também recusa, mas avisar aqui evita a ida à API.
+        if (!draftitemid && !imagemUrl) {
+            erro = 'Envie a imagem do passo a passo da metodologia.';
+            return;
+        }
         confirmar = true;
     }
 
@@ -96,13 +103,13 @@
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi<{ id: number; passos: string }>(config.apiUrl, config.sesskey,
+        const r = await operationApi<{ id: number; registro: Metodologia }>(config.apiUrl, config.sesskey,
             'metodologia_salvar', {
                 id: registro?.id ?? 0,
                 title: codigo.trim(),
                 description: descricao.trim(),
                 sigla: sigla.trim(),
-                passos,
+                draftitemid,
             });
         salvando = false;
         if (!r.ok) {
@@ -111,10 +118,11 @@
         }
         aoSalvo('Metodologia didática salva.');
         versaoListas++;
+        // A resposta traz o registro já com a URL da imagem gravada.
+        imagemUrl = r.registro?.imagemurl ?? '';
+        draftitemid = 0;
+        seletor?.limpar();
         if (registro) {
-            // O passo a passo volta como foi gravado: o filtro do servidor é a
-            // fonte da verdade (a tela pode ter mostrado só o que ele aceitou).
-            passos = r.passos;
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
@@ -126,14 +134,16 @@
     async function limpar(): Promise<void> {
         sigla = '';
         descricao = '';
-        passos = '';
+        imagemUrl = '';
+        draftitemid = 0;
         erro = '';
+        seletor?.limpar();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'metodologia_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
     }
 
-    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    /** Exclusão na lista: recarrega os cadastros e avisa pelo toast. */
     function excluiu(mensagem: string): void {
         versaoListas++;
         aoSalvo(mensagem);
@@ -149,7 +159,7 @@
                 {registro ? 'Editar metodologia didática' : 'Nova metodologia didática'}
             </h3>
             <p class="sys-muted">
-                {registro ? 'Ajuste a sigla e o passo a passo da metodologia.' : 'Cadastre a sigla e o passo a passo em HTML da metodologia.'}
+                {registro ? 'Ajuste a sigla e a imagem do passo a passo.' : 'Cadastre a sigla e a imagem do passo a passo da metodologia.'}
             </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
@@ -182,30 +192,26 @@
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Passo a passo
                 </legend>
                 <p class="sys-muted">
-                    Recebe um código HTML (por exemplo <code>&lt;p&gt;</code>, <code>&lt;ol&gt;</code>,
-                    <code>&lt;li&gt;</code>, <code>&lt;strong&gt;</code>). A prévia abaixo mostra o
-                    resultado; tags e atributos fora da lista aceita são removidos.
+                    Envie uma imagem com o passo a passo. Formatos PNG, JPG ou WEBP, até 2 MB e
+                    mínimo de 1200 × 675 px (máximo 3000 × 3000 px): abaixo disso o texto fica
+                    borrado no detalhe.
                 </p>
-                <label class="sys-label" for="gs-md-passos">Passo a passo</label>
-                <textarea id="gs-md-passos" class="sys-area-texto gs-metodologia-codigo" rows="10"
-                    spellcheck="false" bind:value={passos}></textarea>
+                <SeletorAnexo bind:this={seletor} {config} finalidade="metodologia"
+                    rotulo="Imagem do passo a passo"
+                    dica="PNG, JPG ou WEBP · até 2 MB · mínimo 1200 × 675 px"
+                    extensoes={['png', 'jpg', 'jpeg', 'webp']} tamanhoMaximo={2 * 1024 * 1024}
+                    bind:draftitemid bind:enviando={enviandoImagem}
+                    aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
 
-                <h4 class="gs-passo-subtitulo">Prévia do passo a passo</h4>
-                {#if previa.removidos.length > 0}
-                    <!-- A gravação usa a mesma lista: avisar aqui evita a surpresa de um
-                         passo a passo diferente do que a tela mostrou. -->
-                    <Alerta tom="aviso" papel="status">
-                        A prévia removeu {previa.removidos.join(', ')}. O passo a passo é gravado
-                        já filtrado.
-                    </Alerta>
-                {/if}
-                {#if passos.trim()}
-                    <div class="gs-metodologia-preview" role="region" aria-label="Prévia do passo a passo">
-                        <!-- HTML já filtrado por htmlSeguro.ts (mesma lista do servidor). -->
-                        {@html previa.html}
-                    </div>
+                {#if imagemUrl}
+                    <h4 class="gs-passo-subtitulo">
+                        {draftitemid ? 'Imagem atual (será substituída)' : 'Imagem atual'}
+                    </h4>
+                    <figure class="gs-metodologia-imagem">
+                        <img src={imagemUrl} alt="Passo a passo da metodologia" />
+                    </figure>
                 {:else}
-                    <p class="sys-vazio">Sem passo a passo: digite o HTML acima para ver a prévia.</p>
+                    <p class="sys-vazio">Sem imagem: envie o passo a passo acima para ver a prévia.</p>
                 {/if}
             </fieldset>
 
@@ -215,7 +221,8 @@
                 {:else}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario"
+                    disabled={salvando || enviandoImagem} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
@@ -240,52 +247,20 @@
 </DialogoConfirmacao>
 
 <style>
-    /* O campo recebe código, não texto: fonte monoespaçada ajuda a conferir as tags. */
-    .gs-metodologia-codigo {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 0.85rem;
-    }
-
-    .gs-metodologia-preview {
-        border: 1px dashed var(--color-base-300);
+    .gs-metodologia-imagem {
+        margin: 0;
+        border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);
-        padding: 0.85rem;
+        padding: 0.5rem;
         overflow-x: auto;
-        color: var(--sys-texto);
     }
 
-    .gs-metodologia-preview :global(p) {
-        margin: 0 0 0.5rem;
-    }
-
-    .gs-metodologia-preview :global(ul),
-    .gs-metodologia-preview :global(ol) {
-        margin: 0 0 0.5rem 1.25rem;
-        padding-left: 0;
-    }
-
-    .gs-metodologia-preview :global(ul) {
-        list-style: disc;
-    }
-
-    .gs-metodologia-preview :global(ol) {
-        list-style: decimal;
-    }
-
-    .gs-metodologia-preview :global(li) {
-        margin: 0 0 0.25rem;
-    }
-
-    .gs-metodologia-preview :global(h1),
-    .gs-metodologia-preview :global(h2),
-    .gs-metodologia-preview :global(h3) {
-        margin: 0 0 0.5rem;
-        font-weight: 650;
-    }
-
-    .gs-metodologia-preview :global(a) {
-        color: var(--sys-brand);
-        text-decoration: underline;
+    /* A imagem ocupa a largura útil do formulário e deixa o texto legível. */
+    .gs-metodologia-imagem :global(img) {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: calc(var(--sys-raio) - 0.25rem);
     }
 </style>

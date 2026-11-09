@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModalidade, Programacao, RegistroProgramacao } from '../lib/types';
 
@@ -46,6 +48,32 @@
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
     let programacoes = $state<Programacao[]>([]);
+    // Filtro da lista de agendas pelo curso do cadastro delas (etapa Agenda):
+    // 0 = todos, -1 = agendas sem curso. Vale só para a etapa Agenda.
+    let cursoFiltro = $state(0);
+    let cursosDasAgendas = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const agenda of agendas) {
+            const id = Number(agenda.courseid ?? 0);
+            if (id > 0 && !mapa.has(id)) {
+                mapa.set(id, agenda.cursonome || `#${id}`);
+            }
+        }
+        return [...mapa].map(([id, nome]) => ({ id, nome }));
+    });
+    // Filtros por coluna da lista de agendas, somados ao filtro de curso.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroCurso = $state('');
+    let agendasFiltradas = $derived(agendas
+        .filter((agenda) => cursoFiltro === 0 ? true
+            : cursoFiltro === -1 ? Number(agenda.courseid ?? 0) <= 0
+                : Number(agenda.courseid ?? 0) === cursoFiltro)
+        .filter((agenda) => casaFiltro(String(agenda.id), filtroId)
+            && casaFiltro(agenda.title, filtroTitulo)
+            && casaFiltro(agenda.description ?? '', filtroDescricao)
+            && casaFiltro(agenda.cursonome ?? '', filtroCurso)));
     let carregando = $state(true);
     let paraExcluir = $state<RegistroProgramacao | null>(null);
     // Seleção em lote (§16): a chave da entidade é a mesma do serviço de exclusão
@@ -56,23 +84,40 @@
         modalidade: 'horario_modalidade',
         programacao: 'programacao',
     };
-    let itensLote = $derived(entidade === 'agenda' ? agendas
+    let itensLote = $derived(entidade === 'agenda' ? agendasFiltradas
         : entidade === 'modalidade' ? modalidades : programacoes);
     let geracao = 0;
     // Cadastrados paginados de 5 em 5, por etapa aberta (§6).
     let pagina = $state(1);
     let entidadeAnterior: EntidadeProgramacao | null = null;
+    let cursoAnterior = 0;
     let paginas = $derived(totalPaginas(itensLote));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let agendasPagina = $derived(paginar(agendas, pagina));
+    let agendasPagina = $derived(paginar(agendasFiltradas, pagina));
     let modalidadesPagina = $derived(paginar(modalidades, pagina));
     let programacoesPagina = $derived(paginar(programacoes, pagina));
     // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
     let itensLotePagina = $derived(paginar<RegistroProgramacao>(itensLote, pagina));
+    /** Zera os filtros de coluna da agenda. */
+    function limparFiltros(): void {
+        filtroId = '';
+        filtroTitulo = '';
+        filtroDescricao = '';
+        filtroCurso = '';
+    }
+
     $effect(() => {
-        // Trocar de etapa começa na primeira página daquela lista.
+        // Trocar de etapa começa na primeira página daquela lista, sem os
+        // filtros da anterior.
         if (entidadeAnterior === entidade) return;
         entidadeAnterior = entidade;
+        limparFiltros();
+        pagina = 1;
+    });
+    $effect(() => {
+        // Trocar o filtro de curso volta à primeira página da lista de agendas.
+        if (cursoAnterior === cursoFiltro) return;
+        cursoAnterior = cursoFiltro;
         pagina = 1;
     });
 
@@ -124,6 +169,17 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'agenda'}
+        {#if agendas.length > 0}
+            <label class="sys-label" for="gs-agendas-curso">Curso</label>
+            <select id="gs-agendas-curso" class="sys-selecao" value={cursoFiltro}
+                onchange={(evento) => (cursoFiltro = Number(evento.currentTarget.value))}>
+                <option value={0}>Todos os cursos</option>
+                <option value={-1}>Sem curso</option>
+                {#each cursosDasAgendas as curso (curso.id)}
+                    <option value={curso.id}>{curso.nome}</option>
+                {/each}
+            </select>
+        {/if}
         {#if agendas.length === 0}
             <p class="sys-vazio">Nenhuma agenda cadastrada.</p>
         {:else}
@@ -139,8 +195,23 @@
                             <th scope="col">Curso</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Curso" bind:valor={filtroCurso} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                     </thead>
                     <tbody>
+                        {#if agendasPagina.length === 0}
+                            <tr>
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma agenda encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each agendasPagina as agenda (agenda.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={agenda.id} rotulo={agenda.title || agenda.name} bind:selecionados /></td>
@@ -243,7 +314,8 @@
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={programacao.id} rotulo={programacao.agendacode || String(programacao.id)} bind:selecionados /></td>
                                 <td><code title="Use Nome#id no CSV para desambiguar">{programacao.id}</code></td>
-                                <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}</td>
+                                <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}{programacao.agendacurso
+                                    ? ` — ${programacao.agendacurso}` : ''}</td>
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">

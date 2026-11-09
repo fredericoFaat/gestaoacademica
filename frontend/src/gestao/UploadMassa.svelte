@@ -46,6 +46,7 @@
         publicacao: 'Aviso',
         curriculo_modulo_tipo: 'Módulo',
         curriculo_periodo_tipo: 'Período',
+        curriculo_campo: 'Campo curricular',
         curriculo: 'Currículo',
         curriculo_vinculo: 'Vínculo do currículo',
         curriculo_prerequisito: 'Pré-requisitos',

@@ -57,14 +57,16 @@ class projetos {
         global $DB;
         $curriculos = self::opcoes(curriculos::TABELA_CURRICULO);
         $perfis = self::opcoes(competencias::TABELA_PERFIL);
+        $avaliacaotipos = self::opcoes(curriculos::TABELA_AVALIACAO_TIPO);
         $saida = [];
         foreach ($DB->get_records(self::TABELA, null, 'title ASC, id ASC') as $registro) {
-            $saida[] = self::formatar($registro, $curriculos, $perfis);
+            $saida[] = self::formatar($registro, $curriculos, $perfis, $avaliacaotipos);
         }
         return [
             'projetos' => $saida,
             'curriculos' => array_values($curriculos),
             'perfis' => array_values($perfis),
+            'avaliacaotipos' => array_values($avaliacaotipos),
         ];
     }
 
@@ -88,6 +90,11 @@ class projetos {
         // edição e gera o próximo Projeto_ no cadastro novo (§6).
         $id = (int) ($dados['id'] ?? 0);
         $extras = ['frequencia' => self::normalizar_frequencia($dados['frequencia'] ?? 0)];
+        // Regra da nota da unidade: modalidades de avaliação e pesos. A chave
+        // ausente preserva o gravado (edição parcial); lista vazia desliga a regra.
+        if (array_key_exists('regranota', $dados)) {
+            $extras['regranota'] = json_encode(self::normalizar_regranota($dados['regranota']));
+        }
         // Currículo e perfil por competências são os que o vínculo do curso
         // herda; sem as chaves no payload (edição parcial/CSV) o gravado fica.
         if (array_key_exists('curriculoid', $dados) || array_key_exists('perfilid', $dados) || $id <= 0) {
@@ -128,6 +135,106 @@ class projetos {
             throw new \moodle_exception('erro_frequencia', 'local_gestaoacademica');
         }
         return (int) $texto;
+    }
+
+    /**
+     * Regra da nota da unidade didática: modalidades de avaliação e pesos.
+     *
+     * A lista vazia desliga a regra (nota da unidade lançada à mão). Cada
+     * modalidade entra uma vez, com peso maior que zero (até duas casas), e
+     * precisa existir em `_curriculo_avaliacao_tipo`. O peso é o da média
+     * ponderada das avaliações daquela modalidade.
+     *
+     * @param mixed $valor lista de {tipoid, peso} ou o JSON gravado
+     * @param bool $validar confere as modalidades no banco
+     * @return array lista normalizada de {tipoid, peso}
+     */
+    public static function normalizar_regranota($valor, bool $validar = true): array {
+        if ($valor === null || $valor === '') {
+            return [];
+        }
+        if (is_string($valor)) {
+            $decodificado = json_decode($valor, true);
+            if (!is_array($decodificado)) {
+                throw new \moodle_exception('erro_regranota', 'local_gestaoacademica');
+            }
+            $valor = $decodificado;
+        }
+        if (!is_array($valor)) {
+            throw new \moodle_exception('erro_regranota', 'local_gestaoacademica');
+        }
+        $saida = [];
+        $vistos = [];
+        foreach ($valor as $item) {
+            if (!is_array($item)) {
+                throw new \moodle_exception('erro_regranota', 'local_gestaoacademica');
+            }
+            $tipoid = (int) ($item['tipoid'] ?? 0);
+            if ($tipoid <= 0 || isset($vistos[$tipoid])) {
+                throw new \moodle_exception('erro_regranota_tipo', 'local_gestaoacademica');
+            }
+            $peso = trim(str_replace(',', '.', (string) ($item['peso'] ?? '')));
+            if (!preg_match('/^\d{1,3}(\.\d{1,2})?$/', $peso) || (float) $peso <= 0) {
+                throw new \moodle_exception('erro_regranota_peso', 'local_gestaoacademica');
+            }
+            $vistos[$tipoid] = true;
+            $saida[] = ['tipoid' => $tipoid, 'peso' => round((float) $peso, 2)];
+        }
+        if ($validar && $saida) {
+            comum::validar_ids(array_keys($vistos), curriculos::TABELA_AVALIACAO_TIPO,
+                'erro_regranota_tipo');
+        }
+        return $saida;
+    }
+
+    /**
+     * Regra gravada de um projeto, com o nome de cada modalidade.
+     *
+     * @param int $projetoid
+     * @return array lista de {tipoid, peso, nome}
+     */
+    public static function regra(int $projetoid): array {
+        global $DB;
+        if ($projetoid <= 0) {
+            return [];
+        }
+        $json = $DB->get_field(self::TABELA, 'regranota', ['id' => $projetoid]);
+        $regra = self::normalizar_regranota($json ?: '', false);
+        if (!$regra) {
+            return [];
+        }
+        $nomes = self::opcoes(curriculos::TABELA_AVALIACAO_TIPO);
+        foreach ($regra as $indice => $item) {
+            $regra[$indice]['nome'] = (string) ($nomes[$item['tipoid']]['name'] ?? '');
+        }
+        return $regra;
+    }
+
+    /**
+     * Tira uma modalidade de avaliação da regra de todos os projetos.
+     *
+     * Chamado na exclusão da modalidade: sem isso a regra ficaria apontando
+     * para um id inexistente e a média não teria como ser calculada.
+     *
+     * @param int $tipoid
+     */
+    public static function remover_tipo_regranota(int $tipoid): void {
+        global $DB;
+        if ($tipoid <= 0) {
+            return;
+        }
+        foreach ($DB->get_records(self::TABELA, null, 'id ASC', 'id, regranota') as $projeto) {
+            $regra = self::normalizar_regranota($projeto->regranota ?: '', false);
+            $filtrada = [];
+            foreach ($regra as $item) {
+                if ((int) $item['tipoid'] !== $tipoid) {
+                    $filtrada[] = $item;
+                }
+            }
+            if (count($filtrada) !== count($regra)) {
+                $DB->set_field(self::TABELA, 'regranota', json_encode($filtrada), ['id' => $projeto->id]);
+            }
+        }
     }
 
     /**
@@ -204,9 +311,14 @@ class projetos {
      * @param array $perfis id => opção
      * @return array
      */
-    private static function formatar(\stdClass $registro, array $curriculos = [], array $perfis = []): array {
+    private static function formatar(\stdClass $registro, array $curriculos = [], array $perfis = [],
+            array $tipos = []): array {
         $curriculoid = (int) ($registro->curriculoid ?? 0);
         $perfilid = (int) ($registro->perfilid ?? 0);
+        $regranota = self::normalizar_regranota($registro->regranota ?? '', false);
+        foreach ($regranota as $indice => $item) {
+            $regranota[$indice]['nome'] = (string) ($tipos[$item['tipoid']]['name'] ?? '');
+        }
         return [
             'id' => (int) $registro->id,
             'entidade' => self::PROJETO,
@@ -215,6 +327,7 @@ class projetos {
             'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'frequencia' => (int) ($registro->frequencia ?? 0),
+            'regranota' => $regranota,
             'curriculoid' => $curriculoid,
             'curriculonome' => (string) ($curriculos[$curriculoid]['name'] ?? ''),
             'perfilid' => $perfilid,

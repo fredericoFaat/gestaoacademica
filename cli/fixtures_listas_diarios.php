@@ -456,11 +456,18 @@ $legendaFato = legendas::salvar([
     'motivoausencia' => 0,
     'fatoobservado' => 1,
 ], $autor);
-$metodologia = metodologias::salvar([
+// Inserção direta: o cadastro novo exige a imagem do passo a passo, que o
+// fixture não monta. As listas e os diários usam só o id da metodologia.
+$agoraMetodologia = time();
+$metodologia = $DB->insert_record('local_gestaoacademica_metodologia_didatica', (object) [
     'title' => GFLD_PREFIXO . 'Metodologia da aula',
+    'description' => 'Metodologia de teste do fixture.',
     'sigla' => 'MET',
-    'passos' => '<ol><li>Apresentar o tema</li><li>Discutir em grupo</li></ol>',
-], $autor);
+    'passos' => '',
+    'timecreated' => $agoraMetodologia,
+    'timemodified' => $agoraMetodologia,
+    'usermodified' => $autor,
+]);
 docencias::salvar([
     'title' => GFLD_PREFIXO . 'Designação do administrador',
     'userid' => $autor,

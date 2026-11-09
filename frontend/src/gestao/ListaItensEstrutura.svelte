@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, ItemEstrutura } from '../lib/types';
 
@@ -53,14 +55,41 @@
     let geracao = 0;
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(itens));
+    // Filtros por coluna: cada campo casa com a coluna correspondente da tabela
+    // da etapa aberta, sem diferenciar maiúsculas nem acentos.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroSigla = $state('');
+    let filtroCertificacoes = $state('');
+    let filtroPerfis = $state('');
+    let filtrados = $derived(itens.filter((item) => casaFiltro(String(item.id), filtroId)
+        && casaFiltro(item.title, filtroTitulo)
+        && casaFiltro(item.description ?? '', filtroDescricao)
+        && casaFiltro(item.sigla ?? '', filtroSigla)
+        && casaFiltro((item.certificacoes ?? []).join(', '), filtroCertificacoes)
+        && casaFiltro((item.perfis ?? []).join(', '), filtroPerfis)));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(itens, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
+
+    /** Zera os filtros: trocar de cadastro não herda o filtro da etapa anterior. */
+    function limparFiltros(): void {
+        filtroId = '';
+        filtroTitulo = '';
+        filtroDescricao = '';
+        filtroSigla = '';
+        filtroCertificacoes = '';
+        filtroPerfis = '';
+    }
+
     let entidadeAnterior = '';
     $effect(() => {
-        // Trocar de cadastro começa na primeira página daquela lista.
+        // Trocar de cadastro começa na primeira página daquela lista, sem os
+        // filtros da anterior (um filtro de setor esconderia as ocupações).
         if (entidadeAnterior === entidade) return;
         entidadeAnterior = entidade;
+        limparFiltros();
         pagina = 1;
     });
 
@@ -132,8 +161,32 @@
                         {/if}
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        {#if entidade !== 'acao'}
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        {/if}
+                        {#if entidade === 'setor'}
+                            <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
+                        {/if}
+                        {#if entidade === 'ocupacao'}
+                            <FiltroColuna rotulo="Certificações" bind:valor={filtroCertificacoes} />
+                            <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
+                        {/if}
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan={entidade === 'setor' ? 6 : entidade === 'ocupacao' ? 7 : 4}
+                                class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as item (item.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>

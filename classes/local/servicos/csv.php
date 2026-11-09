@@ -44,11 +44,11 @@ class csv {
         'contexto',
         'agenda', 'horario_modalidade', 'programacao',
         'publicacao_modalidade', 'publicacao',
-        // Currículo da gestão curricular: as sete etapas do fluxo. O pré-requisito
+        // Currículo da gestão curricular: as etapas do fluxo. O pré-requisito
         // não tem tabela própria (vive no JSON do vínculo), então a linha dele é
         // currículo + unidade vinculada + as unidades exigidas antes.
-        'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo', 'curriculo_vinculo',
-        'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
+        'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo', 'curriculo',
+        'curriculo_vinculo', 'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         // Cursos acadêmicos e projetos pedagógicos.
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
         // Lista de presença: a lista entregue às caixas. O tipo é uma modalidade de
@@ -141,6 +141,7 @@ class csv {
         // unidades, as modalidades de avaliação e os quizzes.
         'curriculo_modulo_tipo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo_periodo_tipo' => ['tipo', 'id', 'codigo', 'descricao'],
+        'curriculo_campo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo' => ['tipo', 'id', 'codigo', 'descricao', 'datainicio'],
         'curriculo_vinculo' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'cargahoraria',
             'campo', 'modulocodigo', 'periodocodigo', 'cursos'],
@@ -154,7 +155,7 @@ class csv {
         'curso' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'tipocodigo', 'datainicio', 'datafim'],
         // O projeto pedagógico tem sigla opcional, como a certificação, e a regra
         // de frequência em instruções (percentual de referência, 0 = sem regra).
-        'projeto' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'frequencia'],
+        'projeto' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'frequencia', 'regranota'],
         'curso_vinculo' => ['tipo', 'id', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
         // Lista de presença: aponta os eventos da programação e a presença de cada
@@ -174,9 +175,9 @@ class csv {
         // legendas marcadas no estudante), como as presenças da lista.
         'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
             'eventos', 'ementas', 'conteudos', 'metodologias', 'alunos'],
-        // Metodologia didática: o código é editável no cadastro, então a coluna
-        // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
-        'metodologia' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'passos'],
+        // Metodologia didática: a imagem do passo a passo é arquivo, não vai no CSV;
+        // o código é editável no cadastro, então a coluna carrega o código do registro.
+        'metodologia' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
         // Modalidade de competência: o Título (editável) é o rótulo, com sigla e
         // descrição opcionais.
         'competencia_modalidade' => ['tipo', 'id', 'codigo', 'sigla', 'descricao'],
@@ -223,6 +224,7 @@ class csv {
         'publicacao_modalidade' => 'Modalidade_de_aviso_',
         'curriculo_modulo_tipo' => 'Módulo_',
         'curriculo_periodo_tipo' => 'Período_',
+        'curriculo_campo' => 'Campo_curricular_',
         'curriculo' => 'Currículo_',
         'curriculo_avaliacao_tipo' => 'Modalidade_de_avaliação_',
         'curriculo_avaliacao' => 'Avaliação_',
@@ -247,8 +249,8 @@ class csv {
         'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
-        'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo', 'curriculo_vinculo',
-        'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
+        'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo', 'curriculo',
+        'curriculo_vinculo', 'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
         'lista_presenca',
         // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
@@ -387,6 +389,7 @@ class csv {
                     'publicacao' => publicacoes::salvar($linha, $userid),
                     'curriculo_modulo_tipo' => curriculos::salvar_modulo($linha, $userid),
                     'curriculo_periodo_tipo' => curriculos::salvar_periodo($linha, $userid),
+                    'curriculo_campo' => curriculos::salvar_campo_curricular($linha, $userid),
                     'curriculo' => curriculos::salvar_curriculo($linha, $userid),
                     'curriculo_vinculo' => self::importar_curriculo_vinculo($linha, $userid),
                     'curriculo_prerequisito' => curriculos::salvar_prerequisitos(
@@ -950,6 +953,14 @@ class csv {
             return $linhas;
         }
 
+        if ($entidade === 'curriculo_campo') {
+            foreach (curriculos::listar()['campos'] as $item) {
+                $linhas[] = [$entidade, $item['id'], $item['title'],
+                    (string) ($item['description'] ?? '')];
+            }
+            return $linhas;
+        }
+
         if ($entidade === 'curriculo') {
             foreach (curriculos::listar()['curriculos'] as $item) {
                 $linhas[] = [$entidade, $item['id'], $item['title'],
@@ -1067,8 +1078,19 @@ class csv {
 
         if ($entidade === 'projeto') {
             foreach (projetos::listar()['projetos'] as $item) {
+                // A regra é exportada com o código da modalidade, no mesmo
+                // formato JSON da importação (o id fica só no `id` da linha).
+                $regranota = [];
+                foreach ($item['regranota'] as $linhaRegra) {
+                    $regranota[] = [
+                        'tipocodigo' => self::codigo_registro(curriculos::TABELA_AVALIACAO_TIPO,
+                            (int) $linhaRegra['tipoid']),
+                        'peso' => $linhaRegra['peso'],
+                    ];
+                }
                 $linhas[] = [$entidade, $item['id'], $item['title'],
-                    (string) ($item['description'] ?? ''), $item['sigla'], $item['frequencia']];
+                    (string) ($item['description'] ?? ''), $item['sigla'], $item['frequencia'],
+                    json_encode($regranota, JSON_UNESCAPED_UNICODE)];
             }
             return $linhas;
         }
@@ -1232,7 +1254,6 @@ class csv {
                     $metodologia['title'],
                     (string) ($metodologia['description'] ?? ''),
                     (string) ($metodologia['sigla'] ?? ''),
-                    (string) ($metodologia['passos'] ?? ''),
                 ];
             }
             return $linhas;
@@ -1489,6 +1510,7 @@ class csv {
             ],
             'curriculo_modulo_tipo' => [$entidade, '0', $codigo, 'Módulo de exemplo'],
             'curriculo_periodo_tipo' => [$entidade, '0', $codigo, 'Período de exemplo'],
+            'curriculo_campo' => [$entidade, '0', $codigo, 'Campo de exemplo'],
             'curriculo' => [$entidade, '0', $codigo, 'Currículo de exemplo', date('d/m/Y')],
             'curriculo_vinculo' => [
                 $entidade,
@@ -1496,7 +1518,7 @@ class csv {
                 self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 '80',
-                'Campo geral',
+                self::codigo_ou_exemplo(curriculos::TABELA_CAMPO, 'Campo_curricular_9001'),
                 self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'Módulo_9001'),
                 self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Período_9001'),
                 '',
@@ -1531,7 +1553,9 @@ class csv {
                 date('d/m/Y'),
                 date('d/m/Y', strtotime('+1 year')),
             ],
-            'projeto' => [$entidade, '0', $codigo, 'Projeto de exemplo', 'PPC', '75'],
+            'projeto' => [$entidade, '0', $codigo, 'Projeto de exemplo', 'PPC', '75',
+                '[{"tipocodigo": "Modalidade_de_avaliação_9001", "peso": 2}, '
+                . '{"tipocodigo": "Modalidade_de_avaliação_9002", "peso": 3}]'],
             'curso_vinculo' => [
                 $entidade,
                 '0',
@@ -1571,7 +1595,6 @@ class csv {
                 $codigo,
                 'Metodologia de exemplo',
                 'MTD',
-                '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>',
             ],
             'competencia_modalidade' => [
                 $entidade,
@@ -1932,8 +1955,8 @@ class csv {
             'horario_modalidade' => self::preparar_horario_modalidade($linha),
             'publicacao_modalidade' => self::preparar_publicacao_modalidade($linha),
             'publicacao' => self::preparar_publicacao($linha),
-            'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_avaliacao_tipo',
-                'curso_tipo' => self::preparar_simples($linha, true),
+            'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo',
+                'curriculo_avaliacao_tipo', 'curso_tipo' => self::preparar_simples($linha, true),
             'projeto' => self::preparar_simples($linha),
             'curriculo' => self::preparar_curriculo($linha),
             'curriculo_vinculo' => self::preparar_curriculo_vinculo($linha),
@@ -2442,6 +2465,31 @@ class csv {
             }
             $dados['frequencia'] = $texto;
         }
+        // Regra da nota da unidade: modalidades de avaliação e pesos, em JSON.
+        if (array_key_exists('regranota', $linha)) {
+            $texto = trim((string) $linha['regranota']);
+            $dados['regranota'] = [];
+            if ($texto !== '') {
+                $lista = json_decode($texto, true);
+                if (!is_array($lista)) {
+                    $erros[] = 'Regra da nota inválida: envie uma lista JSON de modalidade e peso.';
+                } else {
+                    foreach ($lista as $item) {
+                        $tipoid = self::id_por_token(curriculos::TABELA_AVALIACAO_TIPO,
+                            (string) ($item['tipocodigo'] ?? ''));
+                        if ($tipoid <= 0) {
+                            $erros[] = 'Modalidade de avaliação não encontrada: '
+                                . ($item['tipocodigo'] ?? '(vazio)');
+                            continue;
+                        }
+                        $dados['regranota'][] = [
+                            'tipoid' => $tipoid,
+                            'peso' => $item['peso'] ?? '',
+                        ];
+                    }
+                }
+            }
+        }
         return ['dados' => $dados, 'erros' => $erros];
     }
 
@@ -2906,9 +2954,9 @@ class csv {
         if ($cargahoraria === '' || !ctype_digit($cargahoraria)) {
             $erros[] = 'Informe a carga horária, somente com números.';
         }
-        $campo = self::campo_curriculo((string) ($linha['campo'] ?? ''));
-        if ($campo === '') {
-            $erros[] = 'Campo inválido: use Campo profissional, Campo militar ou Campo geral.';
+        $campoid = self::id_por_token(curriculos::TABELA_CAMPO, (string) ($linha['campo'] ?? ''));
+        if (!$campoid) {
+            $erros[] = 'Campo curricular não encontrado: ' . ($linha['campo'] ?: '(vazio)');
         }
         $modulotipoid = self::id_por_token(curriculos::TABELA_MODULO, (string) $linha['modulocodigo']);
         if (!$modulotipoid) {
@@ -2931,36 +2979,12 @@ class csv {
                 'id' => 0,
                 'unidadecurricularid' => $unidadeid,
                 'cargahoraria' => (int) $cargahoraria,
-                'campo' => $campo,
+                'campoid' => $campoid,
                 'modulotipoid' => $modulotipoid,
                 'periodotipoid' => $periodotipoid,
                 'courseids' => $cursos['ids'],
             ],
         ], 'erros' => []];
-    }
-
-    /**
-     * Normaliza o campo do vínculo a partir do rótulo ou da chave.
-     *
-     * A exportação grava o rótulo ("Campo geral"); a importação aceita o rótulo e
-     * a chave, e a célula vazia cai no padrão. Valor desconhecido devolve vazio,
-     * para o arquivo ser recusado na prévia.
-     *
-     * @param string $valor
-     * @return string
-     */
-    private static function campo_curriculo(string $valor): string {
-        $valor = trim($valor);
-        if ($valor === '') {
-            return 'geral';
-        }
-        $normalizado = mb_strtolower($valor);
-        foreach (curriculos::CAMPOS as $chave => $rotulo) {
-            if ($normalizado === $chave || $normalizado === mb_strtolower($rotulo)) {
-                return $chave;
-            }
-        }
-        return '';
     }
 
     /**
@@ -2983,7 +3007,7 @@ class csv {
                 'id' => (int) $registro->id,
                 'unidadecurricularid' => (int) $registro->unidadecurricularid,
                 'cargahoraria' => (int) $registro->cargahoraria,
-                'campo' => (string) ($registro->campo ?? 'geral'),
+                'campoid' => (int) ($registro->campoid ?? 0),
                 'modulotipoid' => (int) $registro->modulotipoid,
                 'periodotipoid' => (int) $registro->periodotipoid,
                 'courseids' => comum::ids_array($registro->courseids),
@@ -3544,7 +3568,6 @@ class csv {
             'title' => (string) ($linha['codigo'] ?? ''),
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => (string) ($linha['sigla'] ?? ''),
-            'passos' => (string) ($linha['passos'] ?? ''),
         ], 'erros' => []];
     }
 

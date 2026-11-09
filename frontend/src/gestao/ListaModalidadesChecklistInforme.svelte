@@ -16,6 +16,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { ModalidadeChecklistInforme } from '../lib/types';
 
@@ -41,9 +43,18 @@
     let selecionados = $state<number[]>([]);
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(modalidades));
+    // Filtros por coluna da tabela de modalidades.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroItens = $state('');
+    let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
+        && casaFiltro(modalidade.title, filtroTitulo)
+        && casaFiltro(modalidade.description ?? '', filtroDescricao)
+        && casaFiltro(modalidade.itens.map((item) => item.texto).join(' · '), filtroItens)));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(modalidades, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega as modalidades de check-list com os itens. */
     async function carregar(): Promise<void> {
@@ -97,8 +108,23 @@
                         <th scope="col">Itens</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Itens" bind:valor={filtroItens} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as modalidade (modalidade.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>

@@ -10,10 +10,14 @@
     import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
     import PaletaMapa from './mapa/PaletaMapa.svelte';
     import { layoutHierarquico } from './mapa/layoutHierarquico';
     import MatrizCurricular from './mapa/curriculo/MatrizCurricular.svelte';
+    // Vista do documento modelo (`modeloDesignCurriculo.odt`): seleciona um
+    // currículo cadastrado e mostra a estrutura na ordem do modelo.
+    import ModeloCurriculo from './ModeloCurriculo.svelte';
     import {
         ORDEM_ENTIDADES,
         ROTULO_ENTIDADE,
@@ -57,6 +61,7 @@
     type DadosMapa = {
         modulos: TipoModuloCurriculo[];
         periodos: TipoPeriodoCurriculo[];
+        campos: OpcaoCampo[];
         avaliacaotipos: TipoAvaliacaoCurriculo[];
         curriculos: Curriculo[];
         vinculos: VinculoCurriculo[];
@@ -64,6 +69,9 @@
         unidades: UnidadeCurricular[];
         cursos: CursoMoodle[];
     };
+
+    /** Campo curricular do vínculo, no seletor do painel de propriedades. */
+    type OpcaoCampo = { id: number; title: string };
 
     const TIPOS_NO: NodeTypes = { curriculo: NoCurriculoCard };
     const CRIAVEIS: EntidadeCurriculoMapa[] = ['curriculo', 'vinculo', 'modulo', 'periodo', 'avaliacao', 'avaliacao_tipo'];
@@ -78,7 +86,9 @@
     let inicial = $state<Record<string, string>>({});
     let selecao = $state<SelecaoMapa | null>(null);
     let recusados = $state<string[]>([]);
-    let vista = $state<'mapa' | 'lista' | 'matriz'>('mapa');
+    // O Design abre no modelo do currículo (a estrutura pedida pelo documento
+    // modelo); o Mapa continua sendo o editor da estrutura.
+    let vista = $state<'modelo' | 'mapa' | 'lista' | 'matriz'>('modelo');
     let carregando = $state(true);
     let salvando = $state(false);
     let excluindo = $state(false);
@@ -90,6 +100,7 @@
     let tempoRecusa: ReturnType<typeof setTimeout> | undefined;
     let unidades = $state<UnidadeCurricular[]>([]);
     let cursos = $state<CursoMoodle[]>([]);
+    let campos = $state<OpcaoCampo[]>([]);
     // Pré-requisitos gravados, por `curriculoid:unidadecurricularid`: só as
     // mudanças reais são reenviadas a `curriculo_prerequisitos_salvar`.
     let prerequisitosIniciais = new Map<string, string>();
@@ -105,6 +116,55 @@
     let status = $derived(
         `${nos.length} nó(s) · ${arestas.length} vínculo(s) · ${pendentes.length} pendência(s) para salvar.`,
     );
+
+    // Currículos exibidos no canvas (vazio = todos), como no Design de unidade.
+    // O filtro não altera o grafo: escolhe o ramo do currículo — ele, os vínculos
+    // e o que pende deles (módulo, período, avaliação e modalidade de avaliação).
+    let curriculosCanvas = $state<number[]>([]);
+    let opcoesCurriculos = $derived(nos
+        .filter((no) => no.entidade === 'curriculo' && no.id > 0)
+        .map((no) => ({ id: no.id, nome: no.nome || no.codigo || 'Sem nome' })));
+
+    let chavesVisiveis = $derived.by((): Set<string> | null => {
+        if (curriculosCanvas.length === 0) return null;
+        const visiveis = new Set<string>();
+        const fila = nos
+            .filter((no) => no.entidade === 'curriculo' && curriculosCanvas.includes(no.id))
+            .map((no) => no.chave);
+        fila.forEach((chave) => visiveis.add(chave));
+        // Percurso nos dois sentidos: a avaliação aponta para o vínculo, então só
+        // descendo pelas arestas ela ficaria de fora do ramo.
+        for (let indice = 0; indice < fila.length; indice++) {
+            for (const aresta of arestas) {
+                for (const [origem, destino] of [[aresta.de, aresta.para], [aresta.para, aresta.de]]) {
+                    if (origem !== fila[indice] || visiveis.has(destino)) continue;
+                    // Não atravessa outro currículo: o ramo é o do selecionado.
+                    if (porChave(destino)?.entidade === 'curriculo') continue;
+                    visiveis.add(destino);
+                    fila.push(destino);
+                }
+            }
+        }
+        return visiveis;
+    });
+
+    /** Nó exibido: sem filtro vale tudo; rascunho (id 0) é sempre exibido. */
+    function visivelNoCanvas(chave: string): boolean {
+        const chaves = chavesVisiveis;
+        return chaves === null || chaves.has(chave) || porChave(chave)?.id === 0;
+    }
+
+    let nosVisiveis = $derived(nos.filter((no) => visivelNoCanvas(no.chave)));
+    let arestasVisiveis = $derived(arestas.filter((aresta) => visivelNoCanvas(aresta.de)
+        && visivelNoCanvas(aresta.para)));
+
+    // Um nó que sai do filtro perde a seleção: o painel não edita o que não aparece.
+    $effect(() => {
+        if (chavesVisiveis === null) return;
+        if (selecao?.tipo === 'no' && !visivelNoCanvas(selecao.chave)) selecao = null;
+        if (selecao?.tipo === 'aresta'
+            && (!visivelNoCanvas(selecao.de) || !visivelNoCanvas(selecao.para))) selecao = null;
+    });
     let mensagemConfirmacao = $derived.by(() => {
         const atual = confirmacao;
         if (!atual) return '';
@@ -161,7 +221,7 @@
             codigo: no.codigo,
 
             cargahoraria: no.cargahoraria ?? '',
-            campo: no.campo ?? 'geral',
+            campoid: no.campoid ?? 0,
             unidade: no.unidadecurricularid ?? 0,
             cursos: [...(no.courseids ?? [])].sort(),
             datainicio: no.datainicio ?? '',
@@ -209,6 +269,7 @@
         }
         unidades = lista.unidades;
         cursos = lista.cursos;
+        campos = lista.campos ?? [];
         montarMapa(lista);
         carregando = false;
     }
@@ -253,7 +314,7 @@
                 descricao: '', x: 0, y: 0,
                 unidadecurricularid: vinculo.unidadecurricularid,
                 cargahoraria: String(vinculo.cargahoraria),
-                campo: vinculo.campo || 'geral',
+                campoid: vinculo.campoid || 0,
                 courseids: [...vinculo.courseids],
             });
         }
@@ -442,6 +503,11 @@
         no.codigo = unidade?.title ?? '';
     }
 
+    function trocarCampoCurricular(chave: string, campoid: number): void {
+        const no = porChave(chave);
+        if (no) no.campoid = campoid;
+    }
+
     function trocarCursos(chave: string, courseids: number[]): void {
         const no = porChave(chave);
         if (no) no.courseids = [...courseids];
@@ -462,7 +528,8 @@
         if (entidade === 'vinculo') {
             novo.unidadecurricularid = 0;
             novo.cargahoraria = '';
-            novo.campo = 'geral';
+            // O vínculo exige um campo curricular: nascе com o primeiro cadastrado.
+            novo.campoid = campos[0]?.id ?? 0;
             novo.courseids = [];
         }
         if (entidade === 'curriculo') novo.datainicio = '';
@@ -503,6 +570,9 @@
             if (no.entidade === 'vinculo') {
                 if (!no.unidadecurricularid) {
                     return 'Selecione a unidade didática de cada vínculo.';
+                }
+                if (!no.campoid) {
+                    return `Selecione o campo curricular da unidade “${no.nome || 'sem nome'}”.`;
                 }
                 if (!/^\d+$/.test(no.cargahoraria ?? '')) {
                     return `Informe a carga horária da unidade “${no.nome || 'sem nome'}”, somente com números.`;
@@ -596,7 +666,7 @@
                 id: no.id,
                 unidadecurricularid: no.unidadecurricularid ?? 0,
                 cargahoraria: no.cargahoraria ?? '',
-                campo: no.campo ?? 'geral',
+                campoid: no.campoid ?? 0,
                 modulotipoid: Number(entradaDe(no.chave, 'modulo').split(':')[1] ?? 0),
                 periodotipoid: Number(entradaDe(no.chave, 'periodo').split(':')[1] ?? 0),
                 courseids: no.courseids ?? [],
@@ -707,7 +777,7 @@
                         id: no.id,
                         unidadecurricularid: no.unidadecurricularid ?? 0,
                         cargahoraria: no.cargahoraria ?? '',
-                        campo: no.campo ?? 'geral',
+                        campoid: no.campoid ?? 0,
                         modulotipoid: ids.get(entradaDe(no.chave, 'modulo')) ?? 0,
                         periodotipoid: ids.get(entradaDe(no.chave, 'periodo')) ?? 0,
                         courseids: no.courseids ?? [],
@@ -843,7 +913,7 @@
         }
     }
 
-    function irParaVista(nova: 'mapa' | 'lista' | 'matriz'): void {
+    function irParaVista(nova: 'modelo' | 'mapa' | 'lista' | 'matriz'): void {
         if (nova === vista) return;
         vista = nova;
         // A matriz é uma tabela (somente leitura): só o mapa precisa de layout.
@@ -901,8 +971,12 @@
                 {salvando ? 'Salvando…' : 'Salvar estrutura'}
             </button>
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                disabled={vista === 'matriz'} onclick={organizar}>
+                disabled={vista !== 'mapa'} onclick={organizar}>
                 Organizar
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                aria-pressed={vista === 'modelo'} onclick={() => irParaVista('modelo')}>
+                Modelo
             </button>
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                 aria-pressed={vista === 'mapa'} onclick={() => irParaVista('mapa')}>
@@ -927,6 +1001,15 @@
             nó cria vínculos. Teclado: Tab percorre os nós, Enter abre as propriedades, Delete remove o
             item selecionado e Esc limpa a seleção.
         </p>
+        <div class="gs-mapa-filtro">
+            <MultiSelect rotulo="Currículos no canvas" opcoes={opcoesCurriculos}
+                bind:selecionados={curriculosCanvas}
+                textoVazio="Nenhum currículo cadastrado." />
+            <p class="sys-muted">
+                Selecione um ou mais currículos para exibir só a estrutura deles no canvas. Sem
+                seleção, todos os currículos aparecem.
+            </p>
+        </div>
     {/if}
 
     {#if erro}
@@ -936,6 +1019,10 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando o mapa do currículo…</p>
+    {:else if vista === 'modelo'}
+        <!-- Documento modelo: identificação, organização por período/campo e a
+             estrutura de unidades, avaliações, ementas e conteúdos. -->
+        <ModeloCurriculo {config} />
     {:else if vista === 'matriz'}
         <!-- Matriz acadêmica: tabela módulo × período, com carga horária e pré-requisitos. -->
         <MatrizCurricular {nos} {arestas} />
@@ -946,7 +1033,7 @@
                 aoFocar={focar} aoCriar={(entidade) => criar(entidade as EntidadeCurriculoMapa)} />
 
             {#if vista === 'mapa'}
-                <CanvasGrafo bind:this={canvas} {nos} {arestas} {selecao} {recusados}
+                <CanvasGrafo bind:this={canvas} nos={nosVisiveis} arestas={arestasVisiveis} {selecao} {recusados}
                     tiposNo={TIPOS_NO} validarConexao={(de, para) => {
                         const origem = porChave(de);
                         const destino = porChave(para);
@@ -1009,8 +1096,9 @@
                 </div>
             {/if}
 
-            <PropriedadesCurriculo no={noSelecionado} {nos} {arestas} {unidades} {cursos}
+            <PropriedadesCurriculo no={noSelecionado} {nos} {arestas} {unidades} {cursos} {campos}
                 aoCampo={alterarCampo} aoUnidade={trocarUnidade} aoCursos={trocarCursos}
+                aoCampoCurricular={trocarCampoCurricular}
                 aoLigar={ligar} aoDesligar={desligar} aoExcluir={pedirConfirmacaoExclusao}
                 aoFocar={focar} aoFechar={() => (selecao = null)} />
         </div>
@@ -1047,6 +1135,15 @@
     }
     .gs-mapa-status,
     .gs-mapa-dica {
+        margin: 0;
+        font-size: 0.72rem;
+    }
+    .gs-mapa-filtro {
+        display: grid;
+        gap: 0.3rem;
+        margin-bottom: 0.45rem;
+    }
+    .gs-mapa-filtro p {
         margin: 0;
         font-size: 0.72rem;
     }

@@ -189,8 +189,31 @@ import DiarioForm from './DiarioForm.svelte';
         // Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
         // do Livro de notas) e com os demais atalhos.
-        | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo'
+        | 'curr_modulo' | 'curr_periodo' | 'curr_campo' | 'curr_curriculo'
         | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'livro';
+
+    /**
+     * Fluxos que abrem direto na página: todos os atalhos da home da Gestão —
+     * cadastros, serviços e currículo. O drawer fixo fica só nos modos
+     * internos/legados.
+     */
+    const MODOS_NA_PAGINA: ReadonlySet<Modo> = new Set<Modo>([
+        'grupo', 'turma', 'subturma',
+        'setor', 'ocupacao', 'contexto',
+        'quadro', 'especialidade', 'certificacao',
+        'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade',
+        'tipo', 'checklist', 'legenda',
+        'metodologia', 'docencia', 'autorizacoes',
+        'informemodalidade', 'publicacaomodalidade', 'enquetemodalidade',
+        'agenda', 'horariomodalidade', 'itens',
+        'programacao', 'listapresenca', 'diario',
+        // Serviços de envio: Informe, Aviso e Enquete.
+        'enquete', 'informe', 'publicacao',
+        // Gestão curricular: unidades, currículo, cursos e projetos.
+        'curr_modulo', 'curr_periodo', 'curr_campo', 'unidades', 'ementa', 'conteudo',
+        'livro', 'classificador', 'avaliacao', 'curr_avaliacao_tipo',
+        'curr_curriculo', 'curr_prerequisito', 'curso_tipo', 'curso', 'projeto',
+    ]);
 
     // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
     // cadastro (§12): a Unidade didática, a Ementa e o Conteúdo curricular têm
@@ -200,6 +223,9 @@ import DiarioForm from './DiarioForm.svelte';
     let ementaSomente = $state(false);
     /** Os atalhos do currículo abrem o fluxo só na etapa do seu cadastro (§12). */
     let curriculoSomente = $state(false);
+    // Campo curricular é um atalho de etapa única dentro do fluxo de currículo:
+    // ele não tem mapa, então o Design sai do sidebar só nesse atalho.
+    let campoCurricularSomente = $state(false);
     /** O Conteúdo curricular abre o fluxo de unidades só na etapa dele. */
     let conteudoSomente = $state(false);
 
@@ -212,6 +238,10 @@ import DiarioForm from './DiarioForm.svelte';
     let podeVer = $derived(config.podeVer !== false);
 
     let drawerAberto = $state(false);
+    // Grupo Cadastros: o fluxo abre na própria página, no fluxo normal do
+    // documento, em vez do drawer fixo (§12). Serviços e Currículo seguem no
+    // drawer.
+    let naPagina = $state(false);
     let painel: HTMLElement | null = $state(null);
     // Gatilho guardado para devolver o foco ao fechar (AGENTS.md §12).
     let gatilho: HTMLElement | null = null;
@@ -455,6 +485,7 @@ import DiarioForm from './DiarioForm.svelte';
     const passosCurriculos: ItemPasso[] = [
         { valor: 'modulo', rotulo: 'Módulo' },
         { valor: 'periodo', rotulo: 'Período' },
+        { valor: 'campo_curricular', rotulo: 'Campo curricular' },
         { valor: 'curriculo', rotulo: 'Currículo' },
         { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
         { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
@@ -488,6 +519,7 @@ import DiarioForm from './DiarioForm.svelte';
     const NOMES_CURRICULOS: Record<EntidadeCurriculo, string> = {
         modulo: 'módulo',
         periodo: 'período',
+        campo_curricular: 'campo curricular',
         curriculo: 'currículo',
         vinculo: 'vínculos do currículo',
         prerequisito: 'pré-requisitos da unidade didática',
@@ -499,6 +531,7 @@ import DiarioForm from './DiarioForm.svelte';
     const NOVO_CURRICULOS: Partial<Record<EntidadeCurriculo, string>> = {
         modulo: 'Módulo',
         periodo: 'Período',
+        campo_curricular: 'Campo curricular',
         curriculo: 'Currículo',
         // O vínculo não tem etapa própria: ele é montado no formulário do
         // currículo, com o currículo em criação (AGENTS.md §16).
@@ -635,6 +668,7 @@ import DiarioForm from './DiarioForm.svelte';
             const rotulos: Record<string, string> = {
                 modulo: 'Módulos cadastrados',
                 periodo: 'Períodos cadastrados',
+                campo_curricular: 'Campos curriculares cadastrados',
                 curriculo: 'Currículos cadastrados',
                 vinculo: 'Vínculos do currículo cadastrados',
                 prerequisito: 'Pré-requisitos cadastrados',
@@ -827,7 +861,7 @@ import DiarioForm from './DiarioForm.svelte';
                 : modo === 'curriculos' ? 'curriculos'
                     : modo === 'avaliacao' ? 'avaliacao'
                         : modo === 'curr_modulo' || modo === 'curr_periodo'
-                            || modo === 'curr_curriculo'
+                            || modo === 'curr_campo' || modo === 'curr_curriculo'
                             || modo === 'curr_prerequisito' || modo === 'curr_avaliacao_tipo'
                             ? 'curriculos'
                             : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
@@ -893,6 +927,7 @@ import DiarioForm from './DiarioForm.svelte';
         // disponível no currículo (o mapa é do currículo inteiro), então
         // `curriculoSomente` só filtra as etapas.
         curriculoSomente = modo.startsWith('curr_');
+        campoCurricularSomente = modo === 'curr_campo';
         // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
         // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
         tipoAtivo = modo === 'turma' || modo === 'subturma' ? modo : 'grupo';
@@ -922,6 +957,7 @@ import DiarioForm from './DiarioForm.svelte';
                     : modo === 'conteudo' ? 'elemento' : 'unidade')
                 : fluxoCurricular === 'curriculos'
                     ? (modo === 'curr_periodo' ? 'periodo'
+                        : modo === 'curr_campo' ? 'campo_curricular'
                         : modo === 'curr_curriculo' ? 'curriculo'
                             : modo === 'curr_prerequisito' ? 'prerequisito'
                                     : modo === 'curr_avaliacao_tipo' ? 'avaliacao_tipo'
@@ -952,6 +988,9 @@ import DiarioForm from './DiarioForm.svelte';
                 secaoAtiva = podeVer && !gestaoRestrita ? 'novo' : 'acesso';
             }
         }
+        // Todos os atalhos da home abrem na página; só os modos internos e
+        // legados (`grupos`, `estrutura`, `informefluxo`) seguem no drawer.
+        naPagina = MODOS_NA_PAGINA.has(modo);
         drawerAberto = true;
         await tick();
         painel?.focus();
@@ -960,6 +999,7 @@ import DiarioForm from './DiarioForm.svelte';
     /** Fecha só o drawer esquerdo; o detalhe da direita continua aberto (independente, §12). */
     async function fechar(): Promise<void> {
         drawerAberto = false;
+        naPagina = false;
         itensAberto = false;
         classificadorAberto = false;
         estruturaAberta = false;
@@ -981,6 +1021,7 @@ import DiarioForm from './DiarioForm.svelte';
         ementaSomente = false;
         conteudoSomente = false;
         curriculoSomente = false;
+        campoCurricularSomente = false;
         fluxoCurricular = null;
         estruturaEditando = null;
         contextoEditando = null;
@@ -1111,7 +1152,8 @@ import DiarioForm from './DiarioForm.svelte';
     function aoTeclar(evento: KeyboardEvent): void {
         // Com um <dialog> de confirmação aberto, o foco pertence a ele: não prender nada.
         if (document.querySelector('dialog[open]')) return;
-        if (drawerAberto && evento.key === 'Tab') {
+        // Na página o painel não é modal: o Tab segue livre pela página (§17).
+        if (drawerAberto && !naPagina && evento.key === 'Tab') {
             aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-painel-direita')], painel);
             return;
         }
@@ -1448,6 +1490,7 @@ import DiarioForm from './DiarioForm.svelte';
             || registro.entidade === 'elemento') {
             fluxoCurricular = 'unidades';
         } else if (registro.entidade === 'modulo' || registro.entidade === 'periodo'
+            || registro.entidade === 'campo_curricular'
             || registro.entidade === 'curriculo' || registro.entidade === 'vinculo'
             || registro.entidade === 'avaliacao_tipo' || registro.entidade === 'avaliacao') {
             fluxoCurricular = 'curriculos';
@@ -1641,11 +1684,12 @@ import DiarioForm from './DiarioForm.svelte';
             // Currículo...): o mapa é do currículo inteiro, não da etapa.
             if (valor === 'design') {
                 if (fluxoCurricular === 'curriculos') {
-                    // Os atalhos de etapa única (Módulo, Período, Currículo,
-                    // Pré-requisito, Modalidade de avaliação e Avaliação) abrem
-                    // só o cadastro: o mapa é do currículo inteiro e não entra
-                    // nesse caminho (§1).
-                    return !curriculoSomente;
+                    // O Design do currículo mostra o documento modelo de qualquer
+                    // currículo cadastrado (e o mapa, na vista Mapa), então aparece
+                    // também nos atalhos de etapa única (Módulo, Período,
+                    // Currículo...): o design é do currículo inteiro. O Campo
+                    // curricular fica de fora: é cadastro de apoio e não tem mapa.
+                    return !campoCurricularSomente;
                 }
                 // Ementa e conteúdo curricular não têm mapa: o Design é da unidade.
                 return fluxoCurricular === 'unidades' && !ementaSomente && !conteudoSomente;
@@ -1737,7 +1781,9 @@ import DiarioForm from './DiarioForm.svelte';
     </Alerta>
     {/if}
     <PerfilAcesso perfis={perfisAcesso} />
-    <div class="sys-cartao-atalho gs-atalhos gs-atalhos-duplo">
+    <!-- Fluxos abertos na página escondem a home de atalhos: o fluxo ocupa a
+         página e o Voltar do cabeçalho a devolve. -->
+    <div class="sys-cartao-atalho gs-atalhos gs-atalhos-duplo" class:gs-oculto={naPagina}>
         {#if podeVer && !gestaoRestrita}
         <!-- Metade esquerda: cadastros e currículo, empilhados. -->
         <div class="gs-atalhos-coluna">
@@ -1941,6 +1987,11 @@ import DiarioForm from './DiarioForm.svelte';
             <CalendarMonthOutline />
         </button>
         {/if}
+        {#if podeFluxo('curr_campo')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Campo curricular', aoAbrir: (elemento) => abrir(elemento, 'curr_campo') }} aria-label="Campo curricular">
+            <ListOutline />
+        </button>
+        {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
         <!-- 2. Unidade didática e gestão de conteúdo. -->
@@ -2077,17 +2128,24 @@ import DiarioForm from './DiarioForm.svelte';
 <ToastStack bind:this={toasts} />
 
 {#if drawerAberto}
-    <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele. -->
+    <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele.
+         Fluxos abertos na página não têm fundo escurecido. -->
+    {#if !naPagina}
     <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
+    {/if}
     <!-- Só o Design do mapa usa o drawer largo: as demais telas — inclusive a
          avaliação da aprendizagem — seguem a largura padrão do canto esquerdo. -->
-    <div class="sys-painel" class:gs-drawer-design={secaoAtiva === 'design'}
-        role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
+    <!-- Na página o contêiner é próprio (`gs-fluxo-pagina`), sem a classe do drawer
+         fixo: o fluxo é uma seção da página, não um painel sobrescrito. -->
+    <div class={naPagina ? 'gs-fluxo-pagina' : 'sys-painel'}
+        class:gs-drawer-design={!naPagina && secaoAtiva === 'design'}
+        role={naPagina ? 'region' : 'dialog'} aria-modal={naPagina ? undefined : 'true'}
+        aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-drawer-titulo">{titulo}</h2>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>{naPagina ? 'Voltar' : 'Fechar'}</button>
         </div>
         <div class="sys-painel-corpo gs-drawer-corpo">
             {#if itensAberto}
@@ -2618,6 +2676,7 @@ import DiarioForm from './DiarioForm.svelte';
         || detalheCurricular.registro.entidade === 'curso_vinculo'}
         <DetalheCurso registro={detalheCurricular.registro} aoFechar={fecharDetalheCurricular} />
     {:else if detalheCurricular.registro.entidade === 'modulo' || detalheCurricular.registro.entidade === 'periodo'
+        || detalheCurricular.registro.entidade === 'campo_curricular'
         || detalheCurricular.registro.entidade === 'curriculo' || detalheCurricular.registro.entidade === 'vinculo'
         || detalheCurricular.registro.entidade === 'avaliacao_tipo' || detalheCurricular.registro.entidade === 'avaliacao'}
         <DetalheCurriculo registro={detalheCurricular.registro} aoFechar={fecharDetalheCurricular} />
@@ -2779,5 +2838,26 @@ import DiarioForm from './DiarioForm.svelte';
         .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-icones.gs-atalhos-servicos {
             grid-template-columns: repeat(auto-fill, 4.5rem);
         }
+    }
+    /* Fluxo aberto na página: um contêiner próprio, no fluxo normal do
+       documento — não é o `.sys-painel` fixo do drawer (mesmo sem CSS, a tela
+       não cai no painel do canto esquerdo). O corpo cresce com o conteúdo: a
+       rolagem é a da página. */
+    .gs-fluxo-pagina {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-top: 1rem;
+        padding: 1rem;
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+        box-shadow: var(--sys-sombra-card);
+    }
+    .gs-fluxo-pagina .sys-painel-corpo {
+        flex: none;
+        overflow: visible;
+    }
+    .gs-oculto {
+        display: none;
     }
 </style>

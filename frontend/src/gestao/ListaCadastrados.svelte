@@ -58,15 +58,60 @@
     // vez, com confirmação e uma linha de auditoria para o lote.
     let selecionados = $state<number[]>([]);
     let confirmacaoLote = $state(false);
+    // Filtros por coluna: cada campo da linha de filtro casa com a coluna da
+    // tabela, sem diferenciar maiúsculas nem acentos. A paginação passa a valer
+    // sobre o resultado, e a seleção em lote continua sendo só a página visível.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroUsuarios = $state('');
+    let filtroRelacao = $state('');
+    let temFiltro = $derived(
+        [filtroId, filtroTitulo, filtroDescricao, filtroUsuarios, filtroRelacao]
+            .some((valor) => valor.trim() !== ''),
+    );
+
+    /** Texto comparável: sem acentos e sem caixa. */
+    function normalizar(valor: string): string {
+        return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    /** O filtro vazio aceita tudo; o preenchido procura o trecho na coluna. */
+    function casa(valor: string, filtro: string): boolean {
+        const alvo = filtro.trim();
+        return alvo === '' || normalizar(valor).includes(normalizar(alvo));
+    }
+
+    let filtrados = $derived(registros.filter((registro) => casa(String(registro.id), filtroId)
+        && casa(registro.title, filtroTitulo)
+        && casa(registro.description ?? '', filtroDescricao)
+        && casa((registro.usuarios ?? []).join(', '), filtroUsuarios)
+        && casa(relacoes(registro).join(', '), filtroRelacao)));
+
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(registros));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(registros, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
     // “Selecionar todas” marca a página aberta, que é a lista visível.
     let todosSelecionados = $derived(
         visiveis.length > 0 && visiveis.every((registro) => selecionados.includes(registro.id)),
     );
+
+    /** Trocar de filtro recomeça na primeira página e limpa a marcação anterior. */
+    function aoFiltrar(): void {
+        pagina = 1;
+        selecionados = [];
+    }
+
+    function limparFiltros(): void {
+        filtroId = '';
+        filtroTitulo = '';
+        filtroDescricao = '';
+        filtroUsuarios = '';
+        filtroRelacao = '';
+        aoFiltrar();
+    }
 
     /** Marca/desmarca todas as linhas da página aberta. */
     function alternarTodas(): void {
@@ -126,9 +171,16 @@
         }
     }
 
+    // Cadastro carregado na última execução: trocar de etapa zera os filtros,
+    // senão um filtro de Turma (por exemplo "Turma_0001") esconderia todas as
+    // Subturmas; salvar e excluir mantêm o que o usuário digitou.
+    let tipoCarregado = '';
     // Recarrega ao montar, ao trocar de tipo e sempre que 'versao' muda (salvar, editar ou excluir).
     $effect(() => {
-        void tipo;
+        if (tipoCarregado !== tipo) {
+            tipoCarregado = tipo;
+            limparFiltros();
+        }
         // Trocar de cadastro começa na primeira página daquela lista.
         pagina = 1;
         void versao;
@@ -152,6 +204,15 @@
                     Excluir selecionados ({selecionados.length})
                 </button>
             {/if}
+            {#if temFiltro}
+                <span class="sys-muted gs-filtro-contagem" role="status">
+                    {filtrados.length} de {registros.length}
+                </span>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                    onclick={limparFiltros}>
+                    Limpar filtros
+                </button>
+            {/if}
         </div>
     {/if}
     {#if carregando}
@@ -172,8 +233,43 @@
                         <th scope="col">{rotuloRelacao[tipo]}</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search" placeholder="Filtrar ID"
+                                aria-label="Filtrar por ID" bind:value={filtroId} oninput={aoFiltrar} />
+                        </th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search" placeholder="Filtrar título"
+                                aria-label="Filtrar por título" bind:value={filtroTitulo} oninput={aoFiltrar} />
+                        </th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search" placeholder="Filtrar descrição"
+                                aria-label="Filtrar por descrição" bind:value={filtroDescricao}
+                                oninput={aoFiltrar} />
+                        </th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search" placeholder="Filtrar usuários"
+                                aria-label="Filtrar por usuários" bind:value={filtroUsuarios}
+                                oninput={aoFiltrar} />
+                        </th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search"
+                                placeholder={`Filtrar ${rotuloRelacao[tipo].toLowerCase()}`}
+                                aria-label={`Filtrar por ${rotuloRelacao[tipo].toLowerCase()}`}
+                                bind:value={filtroRelacao} oninput={aoFiltrar} />
+                        </th>
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                Nenhum {rotulos[tipo].toLowerCase()} encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as registro (registro.id)}
                         <TableBodyRow>
                             <td>
@@ -244,6 +340,27 @@
         gap: 0.4rem;
         font-size: 0.9rem;
         cursor: pointer;
+    }
+
+    /* Linha de filtros: cada campo fica sob a coluna que ele filtra. */
+    .gs-filtros th {
+        padding-top: 0.3rem;
+        padding-bottom: 0.3rem;
+        vertical-align: middle;
+    }
+
+    .gs-filtro {
+        min-width: 5.5rem;
+        padding: 0.25rem 0.4rem;
+        font-size: 0.78rem;
+    }
+
+    .gs-filtro-vazio {
+        padding: 0.75rem 0.5rem;
+    }
+
+    .gs-filtro-contagem {
+        font-size: 0.8rem;
     }
 </style>
 

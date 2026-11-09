@@ -716,6 +716,15 @@ class avaliacao_aprendizagem {
 
         $alunos = self::alunos_do_vinculo($cursoid, $projetoid, $curriculoid);
         $avaliacaoids = array_column($avaliacoes, 'id');
+        // Regra da nota da unidade do projeto: com regra, a coluna fixa passa a
+        // ser a média ponderada das avaliações de cada modalidade escolhida.
+        $regra = projetos::regra($projetoid);
+        $notas = self::notas_do_livro($unidadeid, $avaliacaoids);
+        $notaunidade = self::notas_da_unidade($unidadeid, $alunos);
+        if ($regra) {
+            $notaunidade = self::calcular_nota_unidade($regra, $avaliacoes, $notas,
+                array_column($alunos, 'id'));
+        }
 
         return [
             'vinculo' => [
@@ -725,8 +734,10 @@ class avaliacao_aprendizagem {
             ],
             'alunos' => $alunos,
             'avaliacoes' => $avaliacoes,
-            'notas' => (object) self::notas_do_livro($unidadeid, $avaliacaoids),
-            'notaunidade' => (object) self::notas_da_unidade($unidadeid, $alunos),
+            'notas' => (object) $notas,
+            'notaunidade' => (object) $notaunidade,
+            'notagerada' => (bool) $regra,
+            'regranota' => $regra,
             'sugeridas' => (object) self::sugeridas_do_livro($avaliacoes, $alunos),
         ];
     }
@@ -817,6 +828,8 @@ class avaliacao_aprendizagem {
 
         return [
             'gravadas' => $gravadas,
+            'notasgeradas' => self::gerar_nota_unidade($cursoid, $projetoid, $curriculoid,
+                $unidadeid, array_keys($alunos), $autor),
             'alunos' => count($alunos),
             // A chave 0 é a nota da unidade, não uma avaliação da lista.
             'avaliacoes' => max(0, count($permitidas) - 1),
@@ -1222,6 +1235,125 @@ class avaliacao_aprendizagem {
             }
         }
         return $saida;
+    }
+
+    /**
+     * Nota da unidade gerada pela regra do projeto (média ponderada).
+     *
+     * Cada modalidade da regra tem um peso: a média das notas do estudante nas
+     * avaliações daquela modalidade entra multiplicada pelo peso, e o total é
+     * dividido pela soma dos pesos das modalidades em que ele tem nota. Sem
+     * nota em nenhuma modalidade da regra, a nota gerada é nula (não é zero).
+     *
+     * @param array $regra lista de {tipoid, peso}
+     * @param array $avaliacoes avaliações da unidade com id e avaliacaotipoid
+     * @param array $notas avaliacaoid => [userid => nota]
+     * @param int[] $alunos discentes do vínculo (entram mesmo sem nota, com null)
+     * @return array userid => nota gerada (null quando não há nota)
+     */
+    public static function calcular_nota_unidade(array $regra, array $avaliacoes, array $notas,
+            array $alunos = []): array {
+        $porTipo = [];
+        foreach ($avaliacoes as $avaliacao) {
+            $tipoid = (int) ($avaliacao['avaliacaotipoid'] ?? 0);
+            if ($tipoid > 0) {
+                $porTipo[$tipoid][] = (int) $avaliacao['id'];
+            }
+        }
+        $userids = array_fill_keys(comum::ids_array($alunos), true);
+        foreach ($notas as $porUsuario) {
+            foreach (array_keys($porUsuario) as $userid) {
+                $userids[(int) $userid] = true;
+            }
+        }
+        $saida = [];
+        foreach (array_keys($userids) as $userid) {
+            $soma = 0.0;
+            $pesos = 0.0;
+            foreach ($regra as $item) {
+                $medias = [];
+                foreach ($porTipo[(int) $item['tipoid']] ?? [] as $avaliacaoid) {
+                    $nota = $notas[$avaliacaoid][$userid] ?? null;
+                    if ($nota !== null) {
+                        $medias[] = (float) $nota;
+                    }
+                }
+                if (!$medias) {
+                    continue;
+                }
+                $peso = (float) $item['peso'];
+                $soma += (array_sum($medias) / count($medias)) * $peso;
+                $pesos += $peso;
+            }
+            $saida[$userid] = $pesos > 0 ? round($soma / $pesos, 2) : null;
+        }
+        return $saida;
+    }
+
+    /**
+     * Grava a nota da unidade gerada pela regra do projeto.
+     *
+     * Chamada ao salvar o livro, depois que as notas das avaliações estão
+     * gravadas: a nota gerada é a que o Histórico acadêmico discente, os
+     * relatórios e a própria matriz passam a ler. Sem regra, nada é gravado e a
+     * coluna continua manual.
+     *
+     * @param int $cursoid
+     * @param int $projetoid
+     * @param int $curriculoid
+     * @param int $unidadeid
+     * @param int[] $userids discentes da turma do vínculo
+     * @param int $autor
+     * @return int quantas notas foram geradas
+     */
+    public static function gerar_nota_unidade(int $cursoid, int $projetoid, int $curriculoid,
+            int $unidadeid, array $userids, int $autor): int {
+        global $DB;
+        $livro = self::livro($cursoid, $projetoid, $curriculoid, $unidadeid);
+        if (empty($livro['notagerada'])) {
+            return 0;
+        }
+        $permitidos = array_fill_keys(comum::ids_array($userids), true);
+        $agora = time();
+        $geradas = 0;
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($livro['notaunidade'] as $userid => $nota) {
+                $userid = (int) $userid;
+                if (!isset($permitidos[$userid])) {
+                    continue;
+                }
+                $chave = [
+                    'unidadecurricularid' => $unidadeid,
+                    'ementaid' => 0,
+                    'avaliacaoid' => 0,
+                    'userid' => $userid,
+                ];
+                $existente = $DB->get_record(self::TABELA, $chave, 'id');
+                if ($existente) {
+                    $DB->update_record(self::TABELA, (object) [
+                        'id' => (int) $existente->id,
+                        'nota' => $nota,
+                        'usermodified' => $autor,
+                        'timemodified' => $agora,
+                    ]);
+                } else {
+                    $DB->insert_record(self::TABELA, (object) ($chave + [
+                        'nota' => $nota,
+                        'quizid' => 0,
+                        'usermodified' => $autor,
+                        'timecreated' => $agora,
+                        'timemodified' => $agora,
+                    ]));
+                }
+                $geradas++;
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return $geradas;
     }
 
     /**

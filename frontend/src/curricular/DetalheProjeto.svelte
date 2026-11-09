@@ -40,6 +40,21 @@
             <dd>{registro.perfilnome || SEM_DATA}</dd>
             <dt>Regra de frequência em instruções</dt>
             <dd>{registro.frequencia > 0 ? `${registro.frequencia}%` : SEM_DATA}</dd>
+            <dt>Regra para nota da unidade didática</dt>
+            <dd>
+                {#if registro.regranota?.length}
+                    <ul class="gs-regranota-lista">
+                        {#each registro.regranota as item (item.tipoid)}
+                            <li>{item.nome || `Modalidade #${item.tipoid}`} — peso {item.peso}</li>
+                        {/each}
+                    </ul>
+                    <span class="sys-muted">
+                        A nota da unidade é a média ponderada das avaliações de cada modalidade.
+                    </span>
+                {:else}
+                    {SEM_DATA}
+                {/if}
+            </dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

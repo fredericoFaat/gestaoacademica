@@ -53,6 +53,12 @@ function local_gestaoacademica_pluginfile($course, $cm, $context, $filearea, $ar
         if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
             return false;
         }
+    } else if ($filearea === \local_gestaoacademica\local\servicos\metodologias::FILEAREA) {
+        // Imagem do passo a passo da metodologia: é conteúdo de leitura da
+        // gestão, como os demais cadastros (§15).
+        if (!\local_gestaoacademica\local\capabilities::can_view()) {
+            return false;
+        }
     } else if ($filearea === \local_gestaoacademica\local\servicos\livro_digital::FILEAREA) {
         // Gestão de conteúdo: quem tem view da gestão pode baixar o ODT original.
         if (!\local_gestaoacademica\local\capabilities::can_view()) {

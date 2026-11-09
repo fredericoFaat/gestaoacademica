@@ -337,6 +337,8 @@ final class acoes_curriculo {
             $entidadeCurriculo = (string) ($payload['entidade'] ?? '');
             if ($entidadeCurriculo === curriculos::PERIODO) {
                 $idCurriculo = curriculos::salvar_periodo($payload, (int) $USER->id);
+            } else if ($entidadeCurriculo === curriculos::CAMPO_CURRICULAR) {
+                $idCurriculo = curriculos::salvar_campo_curricular($payload, (int) $USER->id);
             } else if ($entidadeCurriculo === curriculos::CURRICULO) {
                 $idCurriculo = curriculos::salvar_curriculo($payload, (int) $USER->id);
             } else if ($entidadeCurriculo === curriculos::AVALIACAO_TIPO) {

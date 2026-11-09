@@ -53,6 +53,8 @@ class curriculos {
     public const TABELA_MODULO = 'local_gestaoacademica_curriculo_modulo_tipo';
     /** Tabela dos tipos de período. */
     public const TABELA_PERIODO = 'local_gestaoacademica_curriculo_periodo_tipo';
+    /** Tabela dos campos curriculares. */
+    public const TABELA_CAMPO = 'local_gestaoacademica_curriculo_campo';
     /** Tabela dos currículos. */
     public const TABELA_CURRICULO = 'local_gestaoacademica_curriculo';
     /** Tabela dos vínculos entre currículo e unidade didática. */
@@ -73,6 +75,8 @@ class curriculos {
     public const PREFIXO_MODULO = 'Módulo_';
     /** Prefixo do código automático do tipo de período. */
     public const PREFIXO_PERIODO = 'Período_';
+    /** Prefixo do código automático do campo curricular. */
+    public const PREFIXO_CAMPO = 'Campo_curricular_';
     /** Prefixo do código automático do currículo. */
     public const PREFIXO_CURRICULO = 'Currículo_';
     /** Prefixo do código automático da modalidade de avaliação. */
@@ -84,6 +88,8 @@ class curriculos {
     public const MODULO = 'modulo';
     /** Etapa do tipo de período. */
     public const PERIODO = 'periodo';
+    /** Etapa do campo curricular. */
+    public const CAMPO_CURRICULAR = 'campo_curricular';
     /** Etapa do currículo. */
     public const CURRICULO = 'curriculo';
     /** Etapa dos vínculos do currículo. */
@@ -97,6 +103,7 @@ class curriculos {
     private const MAPA = [
         self::MODULO => [self::TABELA_MODULO, self::PREFIXO_MODULO],
         self::PERIODO => [self::TABELA_PERIODO, self::PREFIXO_PERIODO],
+        self::CAMPO_CURRICULAR => [self::TABELA_CAMPO, self::PREFIXO_CAMPO],
         self::CURRICULO => [self::TABELA_CURRICULO, self::PREFIXO_CURRICULO],
         self::VINCULO => [self::TABELA_VINCULO, null],
         self::AVALIACAO_TIPO => [self::TABELA_AVALIACAO_TIPO, self::PREFIXO_AVALIACAO_TIPO],
@@ -122,6 +129,7 @@ class curriculos {
         return [
             'modulos' => self::listar_simples(self::TABELA_MODULO, self::MODULO),
             'periodos' => self::listar_simples(self::TABELA_PERIODO, self::PERIODO),
+            'campos' => self::listar_simples(self::TABELA_CAMPO, self::CAMPO_CURRICULAR),
             'avaliacaotipos' => self::listar_simples(self::TABELA_AVALIACAO_TIPO, self::AVALIACAO_TIPO),
             'curriculos' => self::listar_curriculos(),
             'vinculos' => self::listar_vinculos(),
@@ -155,6 +163,22 @@ class curriculos {
      */
     public static function salvar_periodo(array $dados, int $userid): int {
         return comum::salvar_cadastro(self::TABELA_PERIODO, $dados, $userid, self::PREFIXO_PERIODO, [
+            'nome_do_codigo' => true,
+        ]);
+    }
+
+    /**
+     * Valida e grava um campo curricular.
+     *
+     * O campo é identificado pelo Título (Campo_curricular_ + 4 números) e tem
+     * Descrição opcional; o vínculo do currículo escolhe um deles no dropdown.
+     *
+     * @param array $dados name, title, description, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_campo_curricular(array $dados, int $userid): int {
+        return comum::salvar_cadastro(self::TABELA_CAMPO, $dados, $userid, self::PREFIXO_CAMPO, [
             'nome_do_codigo' => true,
         ]);
     }
@@ -328,13 +352,10 @@ class curriculos {
             if ($cargahoraria === '' || !ctype_digit($cargahoraria)) {
                 throw new \moodle_exception('erro_curriculo_carga_horaria_invalida', 'local_gestaoacademica');
             }
-            // Campo do vínculo: vazio cai no padrão, chave desconhecida é recusada.
-            $campo = trim((string) ($linha['campo'] ?? ''));
-            if ($campo === '') {
-                $campo = 'geral';
-            }
-            if (!isset(self::CAMPOS[$campo])) {
-                throw new \moodle_exception('erro_curriculo_campo_invalido', 'local_gestaoacademica');
+            // Campo curricular do vínculo: escolhido no dropdown dos campos cadastrados.
+            $campoid = (int) ($linha['campoid'] ?? 0);
+            if ($campoid <= 0) {
+                throw new \moodle_exception('erro_curriculo_campo_obrigatorio', 'local_gestaoacademica');
             }
             $moduloid = (int) ($linha['modulotipoid'] ?? 0);
             if ($moduloid <= 0) {
@@ -348,7 +369,7 @@ class curriculos {
                 'id' => (int) ($linha['id'] ?? 0),
                 'unidadecurricularid' => $unidadeid,
                 'cargahoraria' => (int) $cargahoraria,
-                'campo' => $campo,
+                'campoid' => $campoid,
                 'modulotipoid' => $moduloid,
                 'periodotipoid' => $periodoid,
                 'courseids' => comum::ids_array($linha['courseids'] ?? []),
@@ -364,6 +385,7 @@ class curriculos {
         comum::validar_ids(array_keys($unidadesvistas), unidades::TABELA_UNIDADE, 'erro_curriculo_unidade_invalida');
         comum::validar_ids(array_column($normalizadas, 'modulotipoid'), self::TABELA_MODULO, 'erro_curriculo_modulo_invalido');
         comum::validar_ids(array_column($normalizadas, 'periodotipoid'), self::TABELA_PERIODO, 'erro_curriculo_periodo_invalido');
+        comum::validar_ids(array_column($normalizadas, 'campoid'), self::TABELA_CAMPO, 'erro_curriculo_campo_invalido');
         $cursos = self::nomes_cursos();
         foreach ($normalizadas as $linha) {
             foreach ($linha['courseids'] as $courseid) {
@@ -407,7 +429,7 @@ class curriculos {
                             'curriculoid' => $curriculoid,
                             'unidadecurricularid' => $linha['unidadecurricularid'],
                             'cargahoraria' => $linha['cargahoraria'],
-                            'campo' => $linha['campo'],
+                            'campoid' => $linha['campoid'],
                             'modulotipoid' => $linha['modulotipoid'],
                             'periodotipoid' => $linha['periodotipoid'],
                             'courseids' => json_encode($linha['courseids']),
@@ -428,7 +450,9 @@ class curriculos {
                         'curriculoid' => $curriculoid,
                         'unidadecurricularid' => $linha['unidadecurricularid'],
                         'cargahoraria' => $linha['cargahoraria'],
-                        'campo' => $linha['campo'],
+                        'campoid' => $linha['campoid'],
+                        // Coluna legada: os registros novos não usam mais o valor curto.
+                        'campo' => '',
                         'modulotipoid' => $linha['modulotipoid'],
                         'periodotipoid' => $linha['periodotipoid'],
                         'courseids' => json_encode($linha['courseids']),
@@ -478,7 +502,8 @@ class curriculos {
             );
             return;
         }
-        if (!in_array($campo, [self::MODULO, self::PERIODO, self::CURRICULO, self::AVALIACAO_TIPO, self::AVALIACAO], true)) {
+        if (!in_array($campo, [self::MODULO, self::PERIODO, self::CAMPO_CURRICULAR, self::CURRICULO,
+                self::AVALIACAO_TIPO, self::AVALIACAO], true)) {
             throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
         }
         if ($id <= 0 || !$DB->record_exists(self::tabela($campo), ['id' => $id])) {
@@ -489,6 +514,9 @@ class curriculos {
         }
         if ($campo === self::PERIODO && $DB->record_exists(self::TABELA_VINCULO, ['periodotipoid' => $id])) {
             throw new \moodle_exception('erro_curriculo_periodo_em_uso', 'local_gestaoacademica');
+        }
+        if ($campo === self::CAMPO_CURRICULAR && $DB->record_exists(self::TABELA_VINCULO, ['campoid' => $id])) {
+            throw new \moodle_exception('erro_campo_curricular_em_uso', 'local_gestaoacademica');
         }
         if ($campo === self::AVALIACAO_TIPO && self::tipo_avaliacao_em_uso($id)) {
             throw new \moodle_exception('erro_avaliacao_tipo_em_uso', 'local_gestaoacademica');
@@ -509,6 +537,11 @@ class curriculos {
             return;
         }
         if ($campo !== self::CURRICULO) {
+            // A regra de nota dos projetos guarda a modalidade: limpar antes de
+            // apagar, para a média não apontar para um id inexistente.
+            if ($campo === self::AVALIACAO_TIPO) {
+                projetos::remover_tipo_regranota($id);
+            }
             $DB->delete_records(self::tabela($campo), ['id' => $id]);
             return;
         }
@@ -1010,6 +1043,7 @@ class curriculos {
             'unidades' => $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title'),
             'modulos' => $DB->get_records_menu(self::TABELA_MODULO, null, '', 'id, title'),
             'periodos' => $DB->get_records_menu(self::TABELA_PERIODO, null, '', 'id, title'),
+            'campos' => $DB->get_records_menu(self::TABELA_CAMPO, null, '', 'id, title'),
             'cursos' => self::nomes_cursos(),
             'avaliacoes' => self::avaliacoes_por_vinculo(),
         ];
@@ -1033,8 +1067,16 @@ class curriculos {
             'unidadecurricularid' => (int) $registro->unidadecurricularid,
             'unidadecurricularnome' => (string) ($mapas['unidades'][(int) $registro->unidadecurricularid] ?? ''),
             'cargahoraria' => (int) $registro->cargahoraria,
-            'campo' => (string) ($registro->campo ?? 'geral'),
-            'camponome' => (string) (self::CAMPOS[(string) ($registro->campo ?? 'geral')] ?? ''),
+            // `campo` guarda o valor legado (profissional, militar ou geral); o
+            // campo curricular escolhido é o `campoid`.
+            'campoid' => (int) ($registro->campoid ?? 0),
+            // `campo` acompanha o Título do campo curricular: é a chave com que a
+            // grade curricular agrupa as unidades. Nos vínculos antigos, sem
+            // `campoid`, cai no rótulo legado gravado.
+            'campo' => (string) ($mapas['campos'][(int) ($registro->campoid ?? 0)]
+                ?? self::CAMPOS[(string) ($registro->campo ?? 'geral')] ?? ''),
+            'camponome' => (string) ($mapas['campos'][(int) ($registro->campoid ?? 0)]
+                ?? self::CAMPOS[(string) ($registro->campo ?? 'geral')] ?? ''),
             'modulotipoid' => (int) $registro->modulotipoid,
             'modulonome' => (string) ($mapas['modulos'][(int) $registro->modulotipoid] ?? ''),
             'periodotipoid' => (int) $registro->periodotipoid,

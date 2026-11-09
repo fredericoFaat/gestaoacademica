@@ -16,7 +16,8 @@ export type EntidadeCsv =
     | 'contexto'
     | 'agenda' | 'horario_modalidade' | 'programacao'
     | 'publicacao_modalidade' | 'publicacao'
-    | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
+    | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo_campo'
+    | 'curriculo' | 'curriculo_vinculo'
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
     | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
     | 'lista_presenca'
@@ -634,6 +635,10 @@ export interface ProgramacaoEvento {
     subturmaids?: number[];
     /** Nomes das subturmas mantidas, resolvidos pelo servidor. */
     subturmas?: string[];
+    /** Docentes com designação na unidade didática, vinculados ao evento. */
+    docenteids?: number[];
+    /** Nomes dos docentes vinculados, resolvidos pelo servidor. */
+    docentes?: string[];
     projetonome?: string;
     sortorder?: number;
 }
@@ -655,6 +660,10 @@ export interface Programacao {
     agendaid: number;
     agendanome: string;
     agendacode: string;
+    /** Curso do Moodle do cadastro da agenda (0 = sem curso). */
+    agendacourseid?: number;
+    /** Nome do curso da agenda, para desambiguar agendas homônimas. */
+    agendacurso?: string;
     modalidadeid: number;
     modalidadenome: string;
     modalidadecode: string;
@@ -986,7 +995,7 @@ export interface Docencia {
     timemodified?: number;
 }
 
-/** Metodologia didática (Metodologia_): cadastro simples com o passo a passo em HTML. */
+/** Metodologia didática (Metodologia_): cadastro simples com a imagem do passo a passo. */
 export interface Metodologia {
     id: number;
     name: string;
@@ -994,8 +1003,10 @@ export interface Metodologia {
     /** Descrição opcional do cadastro. */
     description?: string;
     sigla: string;
-    /** Passo a passo da metodologia, em HTML (mostrado com prévia na tela). */
-    passos: string;
+    /** URL da imagem do passo a passo (vazia quando o registro ainda não tem). */
+    imagemurl: string;
+    /** Diz se a imagem do passo a passo está gravada. */
+    temimagem: boolean;
     timecreated?: number;
     timemodified?: number;
 }

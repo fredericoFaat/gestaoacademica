@@ -58,6 +58,10 @@
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
     let descricao = $state('');
+    // Curso do Moodle da agenda: a relação é opcional e liga a agenda ao curso
+    // de onde vêm os projetos pedagógicos e as turmas da programação.
+    let cursoid = $state(0);
+    let cursos = $state<{ id: number; fullname: string; shortname: string }[]>([]);
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -84,16 +88,32 @@
         }
     }
 
+    /** Cursos do Moodle do dropdown da agenda (a relação é opcional). */
+    async function carregarCursos(): Promise<void> {
+        const r = await operationApi<{ cursos: { id: number; fullname: string; shortname: string }[] }>(
+            config.apiUrl, config.sesskey, 'programacao_listar',
+        );
+        if (r.ok) {
+            cursos = r.cursos ?? [];
+        }
+    }
+
     onMount(() => {
         if (entidade === 'programacao') {
             carregando = false;
             return;
+        }
+        if (entidade === 'agenda') {
+            void carregarCursos();
         }
         const atual = registro as RegistroProgramacao | null;
         const preencher = async (): Promise<void> => {
             if (atual && atual.entidade === entidade) {
                 codigo = atual.title;
                 descricao = atual.entidade === 'agenda' ? (atual.description ?? '') : '';
+                if (atual.entidade === 'agenda') {
+                    cursoid = Number((atual as { courseid?: number }).courseid ?? 0);
+                }
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
                 }
@@ -144,7 +164,10 @@
         const dados: Record<string, unknown> = {
             title: codigo.trim(),
         };
-        if (entidade === 'agenda') dados.description = descricao.trim();
+        if (entidade === 'agenda') {
+            dados.description = descricao.trim();
+            dados.courseid = cursoid;
+        }
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
             dados.eventos = eventos.map((item, indice) => ({
@@ -173,6 +196,7 @@
     function limpar(): void {
         codigo = '';
         descricao = '';
+        cursoid = 0;
         eventos = [];
         erro = '';
         void atualizarCodigo();
@@ -225,6 +249,15 @@
                         <label class="sys-label" for="gs-agenda-descricao">Descrição</label>
                         <textarea id="gs-agenda-descricao" class="sys-area-texto" rows="4"
                             bind:value={descricao}></textarea>
+
+                        <label class="sys-label" for="gs-agenda-curso">Curso</label>
+                        <select id="gs-agenda-curso" class="sys-selecao" bind:value={cursoid}>
+                            <option value={0}>Sem curso</option>
+                            {#each cursos as curso (curso.id)}
+                                <option value={curso.id}>{curso.fullname}</option>
+                            {/each}
+                        </select>
+                        <p class="sys-muted">Relaciona a agenda ao curso do Moodle (opcional).</p>
                     </fieldset>
                 {/if}
 

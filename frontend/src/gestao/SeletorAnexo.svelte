@@ -13,6 +13,7 @@
         dica = 'PDF, DOC, DOCX, ODT, JPG ou PNG.',
         extensoes = ['pdf', 'doc', 'docx', 'odt', 'jpg', 'jpeg', 'png'],
         tamanhoMaximo = 10 * 1024 * 1024,
+        finalidade = '',
         draftitemid = $bindable(0),
         enviando = $bindable(false),
         desabilitado = false,
@@ -28,6 +29,8 @@
         extensoes?: string[];
         /** Limite em bytes (padrão: 10 MB). */
         tamanhoMaximo?: number;
+        /** Finalidade do rascunho (ex.: `metodologia`), enviada ao upload.php. */
+        finalidade?: string;
         /** Id do rascunho no Moodle; 0 quando não há anexo. */
         draftitemid?: number;
         /** Upload em andamento: o formulário desabilita o envio enquanto for true. */
@@ -46,7 +49,10 @@
     // Último arquivo já recebido: evita tratar o mesmo drop duas vezes (o input
     // nativo pode receber o arquivo do drop e disparar o change antes do drop).
     let processado: File | null = null;
-    const uploadUrl = $derived(urlArquivo(config, 'upload.php'));
+    const uploadBase = $derived(urlArquivo(config, 'upload.php'));
+    const uploadUrl = $derived(finalidade
+        ? `${uploadBase}${uploadBase.includes('?') ? '&' : '?'}finalidade=${encodeURIComponent(finalidade)}`
+        : uploadBase);
     const uid = $props.id();
 
     /** Limpa a seleção e o rascunho ainda não gravado; o formulário chama ao salvar. */

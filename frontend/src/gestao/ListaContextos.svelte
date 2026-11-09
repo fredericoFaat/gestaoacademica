@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
 
@@ -36,9 +38,21 @@
     let geracao = 0;
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(itens));
+    // Filtros por coluna: cada campo casa com a coluna da tabela e a paginação
+    // passa a valer sobre o resultado filtrado.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroOcupacoes = $state('');
+    let filtroCompetencias = $state('');
+    let filtrados = $derived(itens.filter((item) => casaFiltro(String(item.id), filtroId)
+        && casaFiltro(item.title, filtroTitulo)
+        && casaFiltro(item.description ?? '', filtroDescricao)
+        && casaFiltro(item.ocupacoes.join(', '), filtroOcupacoes)
+        && casaFiltro(item.competencias.join(', '), filtroCompetencias)));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(itens, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     async function carregar(): Promise<void> {
         const minha = ++geracao;
@@ -100,8 +114,24 @@
                         <th scope="col">Competências</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Ocupações" bind:valor={filtroOcupacoes} />
+                        <FiltroColuna rotulo="Competências" bind:valor={filtroCompetencias} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as item (item.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>

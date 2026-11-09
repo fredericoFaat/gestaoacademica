@@ -19,6 +19,7 @@
     const ROTULO: Record<string, string> = {
         modulo: 'Módulo',
         periodo: 'Período',
+        campo_curricular: 'Campo curricular',
         curriculo: 'Currículo',
         vinculo: 'Vínculo do currículo',
         avaliacao_tipo: 'Modalidade de avaliação',
@@ -58,6 +59,8 @@
                 <dd>{registro.unidadecurricularnome || SEM_DATA}</dd>
                 <dt>Carga horária</dt>
                 <dd>{registro.cargahoraria}</dd>
+                <dt>Campo curricular</dt>
+                <dd>{registro.camponome || SEM_DATA}</dd>
                 <dt>Módulo</dt>
                 <dd>{registro.modulonome || SEM_DATA}</dd>
                 <dt>Período</dt>

@@ -45,6 +45,9 @@
     let perfis = $state<OpcaoVinculo[]>([]);
     let curriculoid = $state(0);
     let perfilid = $state(0);
+    /** Regra da nota da unidade: modalidades de avaliação e pesos. */
+    let avaliacaotipos = $state<OpcaoVinculo[]>([]);
+    let regraNota = $state<{ tipoid: number; peso: string }[]>([]);
 
     let editando = $derived(registro !== null);
 
@@ -54,6 +57,7 @@
             projetos: RegistroProjeto[];
             curriculos: OpcaoVinculo[];
             perfis: OpcaoVinculo[];
+            avaliacaotipos: OpcaoVinculo[];
         }>(config.apiUrl, config.sesskey, 'projeto_listar');
         if (!lista.ok) {
             erro = lista.error;
@@ -62,6 +66,7 @@
         }
         curriculos = lista.curriculos ?? [];
         perfis = lista.perfis ?? [];
+        avaliacaotipos = lista.avaliacaotipos ?? [];
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
@@ -69,6 +74,10 @@
             frequencia = registro.frequencia > 0 ? String(registro.frequencia) : '';
             curriculoid = registro.curriculoid ?? 0;
             perfilid = registro.perfilid ?? 0;
+            regraNota = (registro.regranota ?? []).map((item) => ({
+                tipoid: item.tipoid,
+                peso: String(item.peso),
+            }));
             carregando = false;
             return;
         }
@@ -102,6 +111,34 @@
         return String(frequencia ?? '').trim();
     }
 
+    /** Valida a regra da nota: modalidade escolhida, peso > 0 e sem repetição. */
+    function validarRegraNota(): string {
+        const vistos = new Set<number>();
+        for (const item of regraNota) {
+            if (!item.tipoid) {
+                return 'Escolha a modalidade de avaliação em cada linha da regra da nota.';
+            }
+            if (vistos.has(item.tipoid)) {
+                return 'A mesma modalidade de avaliação não pode aparecer duas vezes na regra da nota.';
+            }
+            vistos.add(item.tipoid);
+            const peso = String(item.peso ?? '').trim().replace(',', '.');
+            if (!/^\d{1,3}(\.\d{1,2})?$/.test(peso) || Number(peso) <= 0) {
+                return 'O peso de cada modalidade da regra da nota deve ser um número maior que zero, '
+                    + 'com até duas casas decimais.';
+            }
+        }
+        return '';
+    }
+
+    function adicionarRegra(): void {
+        regraNota = [...regraNota, { tipoid: 0, peso: '' }];
+    }
+
+    function removerRegra(indice: number): void {
+        regraNota = regraNota.filter((_, posicao) => posicao !== indice);
+    }
+
     /** Valida os campos e abre a confirmação de gravação/auditoria. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -129,6 +166,11 @@
             erro = 'A regra de frequência deve ser um número inteiro entre 0 e 100.';
             return;
         }
+        const erroRegra = validarRegraNota();
+        if (erroRegra) {
+            erro = erroRegra;
+            return;
+        }
         confirmar = true;
     }
 
@@ -144,6 +186,10 @@
             description: descricao.trim(),
             sigla: sigla.trim(),
             frequencia: textoFrequencia === '' ? 0 : Number(textoFrequencia),
+            regranota: regraNota.map((item) => ({
+                tipoid: item.tipoid,
+                peso: Number(String(item.peso).trim().replace(',', '.')),
+            })),
             curriculoid,
             perfilid,
         };
@@ -161,6 +207,7 @@
             descricao = '';
             sigla = '';
             frequencia = '';
+            regraNota = [];
             curriculoid = 0;
             perfilid = 0;
             await atualizarCodigo();
@@ -173,6 +220,7 @@
         descricao = '';
         sigla = '';
         frequencia = '';
+        regraNota = [];
         curriculoid = 0;
         perfilid = 0;
         erro = '';
@@ -267,6 +315,46 @@
                 </p>
             </fieldset>
 
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Regra para nota da unidade didática
+                </legend>
+                <p class="sys-muted">
+                    Escolha as modalidades de avaliação e os seus pesos: a nota da unidade didática
+                    passa a ser a média ponderada das avaliações de cada modalidade. Sem linhas, a
+                    nota da unidade continua sendo lançada à mão no livro de notas.
+                </p>
+                {#if regraNota.length}
+                    <div class="gs-regranota-linhas">
+                        {#each regraNota as item, indice (indice)}
+                            <div class="gs-regranota-linha">
+                                <div class="gs-regranota-campo">
+                                    <label class="sys-label" for={`ppr-regra-tipo-${indice}`}>Modalidade de avaliação</label>
+                                    <select id={`ppr-regra-tipo-${indice}`} class="sys-selecao"
+                                        bind:value={item.tipoid}>
+                                        <option value={0}>Selecione a modalidade…</option>
+                                        {#each avaliacaotipos as tipo (tipo.id)}
+                                            <option value={tipo.id}>{tipo.title}</option>
+                                        {/each}
+                                    </select>
+                                </div>
+                                <div class="gs-regranota-campo">
+                                    <label class="sys-label" for={`ppr-regra-peso-${indice}`}>Peso</label>
+                                    <input id={`ppr-regra-peso-${indice}`} class="sys-campo" type="text"
+                                        inputmode="decimal" maxlength="6" bind:value={item.peso} />
+                                </div>
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                    onclick={() => removerRegra(indice)}>Remover</button>
+                            </div>
+                        {/each}
+                    </div>
+                {:else}
+                    <p class="sys-muted">Nenhuma modalidade na regra: a nota da unidade é lançada à mão.</p>
+                {/if}
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                    onclick={adicionarRegra}>Adicionar modalidade</button>
+            </fieldset>
+
             <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
@@ -298,4 +386,27 @@
             ajuda={`Gerado automaticamente como ${PREFIXO} + 4 números.`} />
     {/snippet}
 </DialogoConfirmacao>
+
+<style>
+    /* Regra da nota: modalidade e peso lado a lado; no mobile empilha. */
+    .gs-regranota-linhas {
+        display: grid;
+        gap: 0.6rem;
+    }
+    .gs-regranota-linha {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 0.7fr) auto;
+        align-items: end;
+        gap: 0.6rem;
+    }
+    .gs-regranota-campo {
+        display: grid;
+        gap: 0.25rem;
+    }
+    @media (max-width: 700px) {
+        .gs-regranota-linha {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
 

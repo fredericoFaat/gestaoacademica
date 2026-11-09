@@ -30,6 +30,7 @@ require_once(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/filelib.php');
 
 use local_gestaoacademica\local\servicos\informes;
+use local_gestaoacademica\local\servicos\metodologias;
 
 /**
  * Responde JSON e encerra.
@@ -58,20 +59,38 @@ if (empty($_FILES['arquivo']) || !is_array($_FILES['arquivo'])) {
     gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('erro_arquivo_obrigatorio', 'local_gestaoacademica')], 400);
 }
 
+// A finalidade escolhe a área de rascunho e a validação: o anexo do informe
+// segue a lista de PDF/DOC/ODT/imagem; a imagem do passo a passo da
+// metodologia tem limite e dimensões próprios (a mesma conferência da gravação).
+$finalidade = optional_param('finalidade', '', PARAM_ALPHA);
+$imagem = $finalidade === 'metodologia';
+$maxbytes = $imagem ? metodologias::MAXBYTES : informes::MAXBYTES;
+$extensoes = $imagem ? metodologias::EXTENSOES : informes::EXTENSOES;
+
 $arquivo = $_FILES['arquivo'];
 if (!empty($arquivo['error'])) {
     gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('erro_arquivo_envio', 'local_gestaoacademica')], 400);
 }
-if ((int) $arquivo['size'] > informes::MAXBYTES) {
-    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('erro_arquivo_tamanho', 'local_gestaoacademica',
-        informes::MAXBYTES / 1048576)], 400);
+if ((int) $arquivo['size'] > $maxbytes) {
+    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string(
+        $imagem ? 'erro_metodologia_imagem_tamanho' : 'erro_arquivo_tamanho',
+        'local_gestaoacademica', $maxbytes / 1048576)], 400);
 }
 
 $nome = clean_param((string) $arquivo['name'], PARAM_FILE);
 $extensao = \core_text::strtolower(pathinfo($nome, PATHINFO_EXTENSION));
-if ($nome === '' || !in_array($extensao, informes::EXTENSOES, true)) {
-    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('erro_arquivo_tipo', 'local_gestaoacademica',
-        implode(', ', informes::EXTENSOES))], 400);
+if ($nome === '' || !in_array($extensao, $extensoes, true)) {
+    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string(
+        $imagem ? 'erro_metodologia_imagem_tipo' : 'erro_arquivo_tipo',
+        'local_gestaoacademica', implode(', ', array_map('strtoupper', $extensoes)))], 400);
+}
+
+if ($imagem) {
+    try {
+        metodologias::validar_imagem($arquivo['tmp_name'], $nome);
+    } catch (\moodle_exception $e) {
+        gestaoacademica_upload_responder(['ok' => false, 'error' => $e->getMessage()], 400);
+    }
 }
 
 $draftitemid = file_get_unused_draft_itemid();

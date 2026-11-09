@@ -145,6 +145,7 @@ class autorizacoes {
             // Currículo: as unidades, o currículo, os cursos e os itens avaliativos.
             ['chave' => 'curr_modulo', 'rotulo' => 'Módulo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_periodo', 'rotulo' => 'Período', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_campo', 'rotulo' => 'Campo curricular', 'grupo' => 'Currículo'],
             ['chave' => 'unidades', 'rotulo' => 'Unidade didática', 'grupo' => 'Currículo'],
             ['chave' => 'livro', 'rotulo' => 'Gestão de conteúdo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],

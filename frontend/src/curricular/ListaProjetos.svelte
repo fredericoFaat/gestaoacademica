@@ -29,6 +29,14 @@
     } = $props();
 
     let projetos = $state<ProjetoPedagogico[]>([]);
+
+    /** Regra da nota em texto: modalidade (peso), na ordem do cadastro. */
+    function resumoRegra(projeto: ProjetoPedagogico): string {
+        if (!projeto.regranota?.length) return SEM_DATA;
+        return projeto.regranota
+            .map((item) => `${item.nome || `#${item.tipoid}`} (${item.peso})`)
+            .join(' · ');
+    }
     let carregando = $state(true);
     let paraExcluir = $state<ProjetoPedagogico | null>(null);
     // Seleção em lote (§16) da lista embutida no formulário.
@@ -98,6 +106,7 @@
                         <th scope="col">Currículo</th>
                         <th scope="col">Perfil por competências</th>
                         <th scope="col">Regra de frequência</th>
+                        <th scope="col">Regra da nota</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -112,6 +121,7 @@
                             <td>{projeto.curriculonome || SEM_DATA}</td>
                             <td>{projeto.perfilnome || SEM_DATA}</td>
                             <td>{projeto.frequencia > 0 ? `${projeto.frequencia}%` : SEM_DATA}</td>
+                            <td>{resumoRegra(projeto)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(projeto)}>

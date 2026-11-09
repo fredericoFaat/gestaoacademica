@@ -25,9 +25,11 @@
         arestas,
         unidades,
         cursos,
+        campos,
         aoCampo,
         aoUnidade,
         aoCursos,
+        aoCampoCurricular,
         aoLigar,
         aoDesligar,
         aoExcluir,
@@ -39,9 +41,11 @@
         arestas: ArestaMapa[];
         unidades: UnidadeCurricular[];
         cursos: CursoMoodle[];
+        campos: { id: number; title: string }[];
         aoCampo: (chave: string, campo: 'nome' | 'descricao' | 'codigo' | 'cargahoraria' | 'datainicio', valor: string) => void;
         aoUnidade: (chave: string, unidadecurricularid: number) => void;
         aoCursos: (chave: string, courseids: number[]) => void;
+        aoCampoCurricular: (chave: string, campoid: number) => void;
         aoLigar: (de: string, para: string) => void;
         aoDesligar: (aresta: ArestaMapa) => void;
         aoExcluir: (chave: string) => void;
@@ -201,6 +205,20 @@
             <input id="gs-prop-carga" class="sys-campo" type="text" inputmode="numeric" maxlength="6"
                 value={no.cargahoraria ?? ''}
                 oninput={(evento) => aoCampo(no.chave, 'cargahoraria', evento.currentTarget.value.replace(/\D/g, ''))} />
+
+            <label class="sys-label" for="gs-prop-campo">Campo curricular</label>
+            <select id="gs-prop-campo" class="sys-selecao" value={no.campoid ?? 0}
+                onchange={(evento) => aoCampoCurricular(no.chave, Number(evento.currentTarget.value))}>
+                <option value={0}>Selecione o campo curricular…</option>
+                {#each campos as campo (campo.id)}
+                    <option value={campo.id}>{campo.title}</option>
+                {/each}
+            </select>
+            {#if campos.length === 0}
+                <p class="sys-muted gs-props-dica">
+                    Cadastre o campo curricular no atalho Campo curricular da Gestão para escolhê-lo aqui.
+                </p>
+            {/if}
 
             <MultiSelect rotulo="Cursos do Moodle" opcoes={opcoesCursos}
                 bind:selecionados={cursosSelecionados}

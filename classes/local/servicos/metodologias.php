@@ -19,11 +19,19 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita da nova metodologia didática (Metodologia_) (AGENTS.md §16).
  *
- * É um cadastro simples — Título (o código), sigla, descrição e o **passo a
- * passo** em HTML — usado pela Gestão. O passo a passo passa por uma **allow-list** de
- * tags e atributos antes de ser gravado (`sanitizar_passos()`), e a mesma lista
- * é aplicada na prévia da tela (`frontend/src/gestao/htmlSeguro.ts`): o que se vê
- * é o que fica gravado, e conteúdo executável nunca chega ao banco.
+ * É um cadastro simples — Título (o código), sigla, descrição e a **imagem do
+ * passo a passo** — usado pela Gestão. A imagem vive na filearea
+ * `local_gestaoacademica/metodologia`, itemid = id do registro, e é servida por
+ * `lib.php` com a leitura do plugin.
+ *
+ * O limite de 2 MB e as dimensões (mínimo 1200 × 675, máximo 3000 × 3000) são
+ * o que garante leitura com clareza no drawer de detalhes, que abre com
+ * `min(760px, 100vw)` por cima do drawer esquerdo: abaixo de 1200 px de largura
+ * o texto do passo a passo fica borrado na largura útil do painel.
+ *
+ * A coluna `passos` (HTML) ficou no schema como **legado**: os registros
+ * anteriores à troca continuam no banco (AGENTS.md §16, nada é descartado sem
+ * arquivo histórico), mas o cadastro novo não a lê nem a grava.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -36,21 +44,20 @@ class metodologias {
     /** Prefixo do código automático (Metodologia_ + 4 números crescentes). */
     public const PREFIXO = 'Metodologia_';
 
-    /** Tags aceitas no passo a passo: formatação de texto, listas e links. */
-    private const TAGS_PERMITIDAS = [
-        'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ol', 'ul', 'li',
-        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'title', 'a', 'hr', 'span',
-    ];
-
-    /** Tags descartadas com o conteúdo: não há nada delas para manter com segurança. */
-    private const TAGS_DESCARTADAS = [
-        'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
-        'svg', 'math', 'form', 'input', 'button', 'textarea', 'select', 'option', 'link',
-        'meta', 'base', 'template', 'audio', 'video', 'source', 'canvas', 'noscript',
-    ];
-
-    /** Atributos aceitos por tag (as demais ficam de fora, inclusive eventos `on*`). */
-    private const ATRIBUTOS_PERMITIDOS = ['a' => ['href', 'title']];
+    /** Área de arquivos da imagem do passo a passo. */
+    public const FILEAREA = 'metodologia';
+    /** Limite do arquivo: 2 MB é o suficiente para uma imagem nítida em 1200–3000 px. */
+    public const MAXBYTES = 2 * 1024 * 1024;
+    /** Formatos aceitos (sem o ponto). */
+    public const EXTENSOES = ['png', 'jpg', 'jpeg', 'webp'];
+    /** Largura mínima: abaixo disso o texto do passo a passo fica ilegível no drawer. */
+    public const MIN_LARGURA = 1200;
+    /** Altura mínima correspondente a 16:9 na largura mínima. */
+    public const MIN_ALTURA = 675;
+    /** Largura máxima aceita (acima disso a imagem é reduzida pelo navegador e só pesa). */
+    public const MAX_LARGURA = 3000;
+    /** Altura máxima aceita. */
+    public const MAX_ALTURA = 3000;
 
     /**
      * Próximo código automático: Metodologia_ + 4 dígitos crescentes.
@@ -64,7 +71,7 @@ class metodologias {
     /**
      * Metodologias cadastradas, na ordem do nome.
      *
-     * O passo a passo vai na listagem porque o Editar abre o formulário com o
+     * A imagem (url) vai na listagem porque o Editar abre o formulário com o
      * registro completo (a lista é a única origem da edição).
      *
      * @return array
@@ -101,15 +108,20 @@ class metodologias {
      * edição, mantém o já gravado.
      *
      * A etapa não pede **Nome** (§6): o Título é o rótulo, o nome nasce com o
-     * código e a descrição é opcional.
+     * código e a descrição é opcional. A **imagem** é obrigatória: no cadastro
+     * novo precisa vir o rascunho (`draftitemid`) e, na edição sem rascunho, o
+     * registro precisa já ter uma.
      *
-     * @param array $dados id, title, sigla, description, passos
+     * @param array $dados id, title, sigla, description, draftitemid
      * @param int $userid
      * @return int
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
+        global $CFG;
+
         $id = (int) ($dados['id'] ?? 0);
+        $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         $codigo = trim((string) ($dados['title'] ?? ''));
         if ($codigo === '') {
             $codigo = $id > 0
@@ -117,135 +129,151 @@ class metodologias {
                 : self::proximo_codigo();
         }
         $dados['title'] = $codigo;
+
+        // A imagem é o conteúdo do passo a passo: sem rascunho e sem imagem
+        // gravada não há o que cadastrar. A conferência vem antes da gravação
+        // para não deixar registro criado pela metade.
+        if ($draftitemid <= 0 && ($id <= 0 || !self::tem_imagem($id))) {
+            throw new \moodle_exception('erro_metodologia_imagem_obrigatoria', 'local_gestaoacademica');
+        }
+        if ($draftitemid > 0) {
+            self::validar_rascunho($draftitemid, $userid);
+        }
+
         // O código do cliente vale também na edição (é o único cadastro com o
         // campo editável, a pedido da gestão); o prefixo vazio diz ao comum para
         // não sobrescrever o código informado.
-        return comum::salvar_cadastro(self::TABELA, $dados, $userid, '', [
+        $id = comum::salvar_cadastro(self::TABELA, $dados, $userid, '', [
             'sigla' => true,
             'nome_do_codigo' => true,
             'codigo_do_cliente_na_edicao' => true,
-            'extras' => ['passos' => self::sanitizar_passos((string) ($dados['passos'] ?? ''))],
         ]);
+
+        if ($draftitemid > 0) {
+            require_once($CFG->libdir . '/filelib.php');
+            file_save_draft_area_files($draftitemid, \context_system::instance()->id,
+                'local_gestaoacademica', self::FILEAREA, $id, [
+                    'subdirs' => false,
+                    'maxbytes' => self::MAXBYTES,
+                    'maxfiles' => 1,
+                ], '/');
+            // O rascunho não é reaproveitado depois da gravação: limpar aqui
+            // garante que ele não fique ocupando a área do usuário.
+            get_file_storage()->delete_area_files(
+                \context_user::instance($userid)->id, 'user', 'draft', $draftitemid
+            );
+        }
+
+        return $id;
     }
 
     /**
-     * Filtra o passo a passo em HTML pela lista de tags e atributos aceitos.
+     * Confere formato, tamanho e dimensões de uma imagem do passo a passo.
      *
-     * O texto é de autoria da gestão e aparece renderizado na prévia e no
-     * detalhe; a filtragem é o que garante que ele não carregue script, evento ou
-     * link `javascript:`. Tags desconhecidas são desembrulhadas (o conteúdo fica);
-     * as perigosas saem inteiras. A mesma lista é aplicada na tela.
+     * Usado no servidor de upload (feedback imediato) e de novo na gravação,
+     * porque o rascunho pode ter sido criado por outro caminho.
      *
-     * @param string $html
-     * @return string HTML já filtrado (string vazia quando não sobra nada)
+     * @param string $caminho arquivo temporário
+     * @param string $nome nome original (a extensão é conferida, quando houver)
+     * @return array{0:int,1:int} largura e altura
      */
-    public static function sanitizar_passos(string $html): string {
-        $html = trim($html);
-        if ($html === '') {
-            return '';
+    public static function validar_imagem(string $caminho, string $nome = ''): array {
+        $extensao = \core_text::strtolower(pathinfo($nome, PATHINFO_EXTENSION));
+        if ($nome !== '' && !in_array($extensao, self::EXTENSOES, true)) {
+            throw new \moodle_exception('erro_metodologia_imagem_tipo', 'local_gestaoacademica',
+                '', implode(', ', array_map('strtoupper', self::EXTENSOES)));
         }
-        if (!class_exists('\\DOMDocument')) {
-            // Sem a extensão DOM, nenhum markup pode ser validado: o passo a passo
-            // fica só com o texto, em vez de guardar HTML sem conferência.
-            return trim(htmlspecialchars(strip_tags($html), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        if (!is_readable($caminho) || filesize($caminho) > self::MAXBYTES) {
+            throw new \moodle_exception('erro_metodologia_imagem_tamanho', 'local_gestaoacademica',
+                '', self::MAXBYTES / 1048576);
         }
-        $documento = new \DOMDocument('1.0', 'UTF-8');
-        $anterior = libxml_use_internal_errors(true);
-        // O `meta` fixa o UTF-8 (sem ele o loadHTML assume ISO-8859-1 e quebra os
-        // acentos) e o `div` dá um nó único para percorrer e serializar.
-        $carregou = $documento->loadHTML(
-            '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
-            . '<div id="gs-metodologia-passos">' . $html . '</div>'
-        );
-        libxml_clear_errors();
-        libxml_use_internal_errors($anterior);
-        $raiz = $carregou ? $documento->getElementsByTagName('div')->item(0) : null;
-        if (!$raiz) {
-            return trim(htmlspecialchars(strip_tags($html), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $medidas = @getimagesize($caminho);
+        if (!$medidas || empty($medidas[0]) || empty($medidas[1])) {
+            throw new \moodle_exception('erro_metodologia_imagem_tipo', 'local_gestaoacademica',
+                '', implode(', ', array_map('strtoupper', self::EXTENSOES)));
         }
-        self::limpar_passos($raiz);
-        $saida = '';
-        foreach ($raiz->childNodes as $filho) {
-            $saida .= $documento->saveHTML($filho);
+        [$largura, $altura] = [(int) $medidas[0], (int) $medidas[1]];
+        if ($largura < self::MIN_LARGURA || $altura < self::MIN_ALTURA
+                || $largura > self::MAX_LARGURA || $altura > self::MAX_ALTURA) {
+            throw new \moodle_exception('erro_metodologia_imagem_dimensao', 'local_gestaoacademica',
+                '', (object) [
+                    'minl' => self::MIN_LARGURA,
+                    'mina' => self::MIN_ALTURA,
+                    'maxl' => self::MAX_LARGURA,
+                    'maxa' => self::MAX_ALTURA,
+                ]);
         }
-        return trim($saida);
+        return [$largura, $altura];
     }
 
     /**
-     * Percorre o fragmento removendo o que não está na allow-list.
+     * Diz se o registro já tem imagem gravada.
      *
-     * @param \DOMNode $pai
-     */
-    private static function limpar_passos(\DOMNode $pai): void {
-        // Cópia da lista: os nós são movidos/removidos durante o laço.
-        foreach (iterator_to_array($pai->childNodes) as $filho) {
-            if ($filho instanceof \DOMComment) {
-                $pai->removeChild($filho);
-                continue;
-            }
-            if (!$filho instanceof \DOMElement) {
-                continue;
-            }
-            $tag = strtolower($filho->nodeName);
-            if (in_array($tag, self::TAGS_DESCARTADAS, true)) {
-                $pai->removeChild($filho);
-                continue;
-            }
-            self::limpar_passos($filho);
-            if (!in_array($tag, self::TAGS_PERMITIDAS, true)) {
-                // Tag desconhecida: mantém o conteúdo e tira só a marcação.
-                while ($filho->firstChild) {
-                    $pai->insertBefore($filho->firstChild, $filho);
-                }
-                $pai->removeChild($filho);
-                continue;
-            }
-            $permitidos = self::ATRIBUTOS_PERMITIDOS[$tag] ?? [];
-            foreach (iterator_to_array($filho->attributes) as $atributo) {
-                $nome = strtolower($atributo->nodeName);
-                $manter = in_array($nome, $permitidos, true)
-                    && ($nome !== 'href' || self::url_segura($atributo->nodeValue));
-                if (!$manter) {
-                    $filho->removeAttribute($atributo->nodeName);
-                }
-            }
-        }
-    }
-
-    /**
-     * Diz se o endereço de um link pode ser mantido.
-     *
-     * Só http, https, mailto e caminhos internos. `javascript:`, `data:` e
-     * `vbscript:` saem — inclusive disfarçados com espaços/controle no meio, que
-     * o navegador ignora ao navegar.
-     *
-     * @param string $url
+     * @param int $id
      * @return bool
      */
-    private static function url_segura(string $url): bool {
-        $url = trim((string) preg_replace('/[\x00-\x20]+/', '', $url));
-        if ($url === '') {
+    public static function tem_imagem(int $id): bool {
+        if ($id <= 0) {
             return false;
         }
-        if (str_starts_with($url, '#')) {
-            return true;
-        }
-        if (str_starts_with($url, '//')) {
-            // Protocolo relativo: aponta para fora e não é âncora nem caminho.
-            return false;
-        }
-        if (str_starts_with($url, '/')) {
-            return true;
-        }
-        if (preg_match('/^([a-z][a-z0-9+.-]*):/i', $url, $achado)) {
-            return in_array(strtolower($achado[1]), ['http', 'https', 'mailto'], true);
-        }
-        // Caminho relativo (pagina.html): aceito.
-        return true;
+        $arquivos = get_file_storage()->get_area_files(
+            \context_system::instance()->id, 'local_gestaoacademica', self::FILEAREA, $id, 'id', false
+        );
+        return count($arquivos) > 0;
     }
 
     /**
-     * Exclui a metodologia.
+     * URL da imagem do passo a passo (vazia quando não há).
+     *
+     * @param int $id
+     * @return string
+     */
+    public static function imagem_url(int $id): string {
+        if ($id <= 0) {
+            return '';
+        }
+        $arquivos = get_file_storage()->get_area_files(
+            \context_system::instance()->id, 'local_gestaoacademica', self::FILEAREA, $id, 'id DESC', false
+        );
+        $arquivo = reset($arquivos);
+        if (!$arquivo) {
+            return '';
+        }
+        return \moodle_url::make_pluginfile_url(
+            \context_system::instance()->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $id,
+            '/',
+            $arquivo->get_filename()
+        )->out(false);
+    }
+
+    /**
+     * Valida a imagem do rascunho antes de qualquer gravação.
+     *
+     * @param int $draftitemid
+     * @param int $userid
+     */
+    private static function validar_rascunho(int $draftitemid, int $userid): void {
+        $contexto = \context_user::instance($userid);
+        $arquivos = get_file_storage()->get_area_files(
+            $contexto->id, 'user', 'draft', $draftitemid, 'id DESC', false
+        );
+        $arquivo = reset($arquivos);
+        if (!$arquivo) {
+            throw new \moodle_exception('erro_metodologia_imagem_obrigatoria', 'local_gestaoacademica');
+        }
+        $temporario = $arquivo->copy_content_to_temp();
+        try {
+            self::validar_imagem($temporario, $arquivo->get_filename());
+        } finally {
+            @unlink($temporario);
+        }
+    }
+
+    /**
+     * Exclui a metodologia e a imagem do passo a passo.
      *
      * A metodologia não é citada por outro cadastro: excluir não tem cascata.
      *
@@ -257,6 +285,8 @@ class metodologias {
         if ($id <= 0 || !$DB->record_exists(self::TABELA, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
+        get_file_storage()->delete_area_files(\context_system::instance()->id,
+            'local_gestaoacademica', self::FILEAREA, $id);
         $DB->delete_records(self::TABELA, ['id' => $id]);
     }
 
@@ -267,13 +297,16 @@ class metodologias {
      * @return array
      */
     private static function formatar(\stdClass $registro): array {
+        $id = (int) $registro->id;
+        $imagemurl = self::imagem_url($id);
         return [
-            'id' => (int) $registro->id,
+            'id' => $id,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
             'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
-            'passos' => (string) ($registro->passos ?? ''),
+            'imagemurl' => $imagemurl,
+            'temimagem' => $imagemurl !== '',
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

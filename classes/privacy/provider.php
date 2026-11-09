@@ -92,6 +92,7 @@ class provider implements
         'local_gestaoacademica_unidade_curricular_elemento',
         'local_gestaoacademica_curriculo_modulo_tipo',
         'local_gestaoacademica_curriculo_periodo_tipo',
+        'local_gestaoacademica_curriculo_campo',
         'local_gestaoacademica_curriculo',
         'local_gestaoacademica_curriculo_vinculo',
         'local_gestaoacademica_curriculo_avaliacao_tipo',
@@ -183,6 +184,8 @@ class provider implements
         'local_gestaoacademica_subturma' => ['userids'],
         // Destinatários da enquete: a lista final montada a partir das subturmas.
         'local_gestaoacademica_enquete' => ['userids'],
+        // Docentes designados vinculados ao evento da programação.
+        'local_gestaoacademica_programacao_evento' => ['docenteids'],
     ];
 
     /**
@@ -304,7 +307,6 @@ class provider implements
             'local_gestaoacademica_metodologia_didatica',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica',
-                'passos' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica:passos',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_metodologia_didatica'
@@ -680,6 +682,14 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_curriculo_campo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_campo'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_curriculo',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
@@ -855,6 +865,7 @@ class provider implements
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
+                'docenteids' => 'privacy:metadata:local_gestaoacademica:docenteids',
                 'sortorder' => 'privacy:metadata:local_gestaoacademica:sortorder',
             ],
             'privacy:metadata:local_gestaoacademica_programacao_evento'

@@ -922,9 +922,12 @@ class listas_presenca {
      * `Docente` — a mesma regra de `docencias::tem_ocupacao()`.
      *
      * @param int[] $unidadeids unidades didáticas dos eventos escolhidos
+     * @param bool $somentevigentes só a designação em vigor (a lista da tela);
+     *        falso aceita qualquer designação da unidade, para um evento antigo
+     *        continuar válido depois do fim da vigência
      * @return array [{id, nome, username}]
      */
-    public static function docentes_das_unidades(array $unidadeids): array {
+    public static function docentes_das_unidades(array $unidadeids, bool $somentevigentes = true): array {
         global $DB;
         $ids = comum::ids_array($unidadeids);
         if (!$ids) {
@@ -933,7 +936,7 @@ class listas_presenca {
         $agora = time();
         $userids = [];
         foreach ($DB->get_records(docencias::TABELA, null, 'id ASC', 'id, userid, unidadeids, datainicio, datafim') as $registro) {
-            if (!self::dentro_da_vigencia($registro, $agora)) {
+            if ($somentevigentes && !self::dentro_da_vigencia($registro, $agora)) {
                 continue;
             }
             $unidades = comum::ids_array(json_decode((string) ($registro->unidadeids ?? ''), true));

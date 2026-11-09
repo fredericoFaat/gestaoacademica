@@ -1471,7 +1471,49 @@ $plugin->component = 'local_gestaoacademica';
 // (`_programacao_evento.courseid`).
 // Livro de notas: os botões Preencher com os quizzes e Salvar livro de notas
 // passam para baixo da matriz de notas, alinhados à direita.
-$plugin->version   = 2026110817;
+// Gestão: os atalhos do grupo Cadastros abrem o fluxo na própria página, no
+// lugar do drawer fixo (Serviços e Currículo continuam no drawer), com Voltar
+// no cabeçalho e a home de atalhos escondida enquanto o fluxo está aberto.
+// O fluxo do grupo Cadastros aberto na página usa um contêiner próprio
+// (`gs-fluxo-pagina`), sem a classe do drawer fixo: a seção é da página mesmo
+// sem CSS carregado, em vez de um painel fixo sobrescrito.
+// Os atalhos restantes da Gestão também abrem na página: envio de informe,
+// aviso e enquete e todo o grupo Currículo (unidades, currículo, cursos e
+// projetos). O drawer fica só nos modos internos/legados.
+// Metodologia didática: o passo a passo em HTML deu lugar a uma imagem na
+// filearea `local_gestaoacademica/metodologia` (2 MB; 1200 × 675 px no mínimo)
+// e o CSV da etapa deixou de trazer a coluna `passos`. Sem mudança de schema:
+// a coluna antiga fica como legado e os registros existentes são preservados.
+// Selo de informação: `.sys-etiqueta-info` deixa de pintar o fundo
+// (`background: var(--color-info)`) e passa a usar o fundo do selo do kit; os
+// bundles caixas, gestao e relatorios foram recompilados.
+// Projeto pedagógico: regra da nota da unidade didática — as modalidades de
+// avaliação escolhidas com os seus pesos geram a nota da unidade pela média
+// ponderada das avaliações de cada modalidade (coluna `regranota`, passo
+// 2026110906). Sem regra, a nota da unidade continua sendo lançada à mão.
+// Programação: o modal de edição do evento cresce (mais campos) e o evento
+// passa a vincular um ou mais docentes com designação na unidade didática
+// escolhida (`_programacao_evento.docenteids`, passo 2026110907). A agenda
+// volta a escolher o curso do Moodle no próprio formulário.
+// Programação: ao abrir o evento, o curso nasce com o curso da agenda e os
+// docentes designados da unidade didática entram todos por padrão (a seleção
+// gravada na edição é preservada).
+// Design de unidade didática: a vista Delineamento (depois de Lista) apresenta a
+// unidade escolhida no formato do documento modelo — identificação, ementas e
+// conteúdos curriculares com tipo, natureza e competências.
+// Grupos cadastrados: a tabela ganha filtros por coluna (ID, Título, Descrição,
+// Usuários e Coortes/Grupos/Turmas), com paginação sobre o resultado e limpeza
+// dos filtros.
+// Design de unidade didática: no Delineamento, os conteúdos curriculares de cada
+// ementa aparecem logo abaixo dela (e não em uma tabela consolidada no fim).
+// Programação: ao editar um evento sem subturma marcada, as subturmas herdadas
+// pelo curso do evento entram marcadas por padrão (a seleção gravada é mantida).
+// Design de unidade didática: um filtro de múltipla seleção escolhe quais
+// unidades didáticas (e o ramo delas) aparecem no canvas e na lista.
+// Campo curricular: o campo do vínculo do currículo passa a ser um cadastro
+// próprio (Título e Descrição), escolhido em dropdown, com atalho, Exportar CSV
+// e Upload em massa (passo 2026110914).
+$plugin->version   = 2026110914;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

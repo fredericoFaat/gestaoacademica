@@ -9,6 +9,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
     import NoCurriculo from './mapa/NoCurriculo.svelte';
     import PaletaMapa from './mapa/PaletaMapa.svelte';
@@ -26,6 +27,7 @@
         type SelecaoMapa,
     } from './mapa/tipos';
     import type { Competencia } from '../lib/types';
+    import { SEM_DATA } from '../lib/datas';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Ementa,
@@ -61,12 +63,23 @@
 
     let nos = $state<NoMapa[]>([]);
     let arestas = $state<ArestaMapa[]>([]);
+    // Cadastros da última carga: o Delineamento lê deles a sigla da unidade e o
+    // tipo/natureza dos conteúdos, que não estão no nó do mapa.
+    let unidadesBase = $state<UnidadeCurricular[]>([]);
+    let elementosBase = $state<ElementoCurricular[]>([]);
     // Assinatura de cada nó logo depois de carregar/gravar: é o que define o que
     // ainda está pendente no mapa.
     let inicial = $state<Record<string, string>>({});
     let selecao = $state<SelecaoMapa | null>(null);
     let recusados = $state<string[]>([]);
-    let vista = $state<'mapa' | 'lista'>('mapa');
+    /** Vistas do Design: mapa e lista (edição) e Delineamento (leitura). */
+    type VistaDesign = 'mapa' | 'lista' | 'delineamento';
+    const VISTAS: { valor: VistaDesign; rotulo: string }[] = [
+        { valor: 'mapa', rotulo: 'Mapa' },
+        { valor: 'lista', rotulo: 'Lista' },
+        { valor: 'delineamento', rotulo: 'Delineamento' },
+    ];
+    let vista = $state<VistaDesign>('mapa');
     let carregando = $state(true);
     let salvando = $state(false);
     let excluindo = $state(false);
@@ -80,6 +93,115 @@
     let noSelecionado = $derived.by(() => {
         const atual = selecao;
         return atual && atual.tipo === 'no' ? porChave(atual.chave) ?? null : null;
+    });
+
+    /** Unidade escolhida no Delineamento (0 = ainda não escolhida). */
+    let unidadeDelineada = $state(0);
+    let unidadesDisponiveis = $derived(nos.filter((no) => no.entidade === 'unidade' && no.id > 0));
+    // Sem escolha explícita, o Delineamento abre na primeira unidade: a vista
+    // nunca fica vazia só porque o usuário ainda não passou pelo seletor.
+    let unidadeDelineamento = $derived(
+        unidadesDisponiveis.find((no) => no.id === unidadeDelineada) ?? unidadesDisponiveis[0] ?? null,
+    );
+
+    /** Conteúdo curricular no formato do documento modelo (`modeloDesignUnidadeDidatica.odt`). */
+    type ConteudoDelineamento = {
+        nome: string;
+        descricao: string;
+        tipo: string;
+        natureza: string;
+        competencias: string;
+    };
+    type EmentaDelineamento = { nome: string; descricao: string; conteudos: ConteudoDelineamento[] };
+
+    let ementasDelineamento = $derived.by((): EmentaDelineamento[] => {
+        const unidade = unidadeDelineamento;
+        if (!unidade) return [];
+        return arestas
+            .filter((aresta) => aresta.de === unidade.chave && porChave(aresta.para)?.entidade === 'ementa')
+            .map((aresta) => {
+                const ementa = porChave(aresta.para);
+                const conteudos = arestas
+                    .filter((item) => item.de === aresta.para && porChave(item.para)?.entidade === 'elemento')
+                    .map((item) => {
+                        const no = porChave(item.para);
+                        const base = elementosBase.find((elemento) => elemento.id === no?.id);
+                        const competencias = arestas
+                            .filter((vinculo) => vinculo.de === item.para
+                                && porChave(vinculo.para)?.entidade === 'competencia')
+                            .map((vinculo) => nomeDe(vinculo.para))
+                            .join(', ');
+                        const natureza = base
+                            ? (base.teoria && base.pratica ? 'Te/Pr'
+                                : base.teoria ? 'Te' : base.pratica ? 'Pr' : SEM_DATA)
+                            : SEM_DATA;
+                        return {
+                            nome: no?.nome || 'Sem nome',
+                            descricao: no?.descricao || SEM_DATA,
+                            tipo: base?.tiposconteudo.join(', ') || SEM_DATA,
+                            natureza,
+                            competencias: competencias || SEM_DATA,
+                        };
+                    });
+                return { nome: ementa?.nome || 'Sem nome', descricao: ementa?.descricao || SEM_DATA, conteudos };
+            });
+    });
+    let siglaDelineamento = $derived(
+        unidadesBase.find((unidade) => unidade.id === unidadeDelineamento?.id)?.sigla.trim() ?? '',
+    );
+
+    /**
+     * Unidades exibidas no canvas e na lista (vazio = todas).
+     *
+     * O filtro não altera o mapa: escolhe o ramo exibido — a unidade, o tipo dela
+     * e os descendentes (ementas, conteúdos e competências). Rascunhos continuam
+     * visíveis, para a criação de um nó novo não ficar escondida pelo filtro.
+     */
+    let unidadesCanvas = $state<number[]>([]);
+    let opcoesUnidades = $derived(nos
+        .filter((no) => no.entidade === 'unidade' && no.id > 0)
+        .map((no) => ({ id: no.id, nome: no.nome || no.codigo || 'Sem nome' })));
+
+    let chavesVisiveis = $derived.by((): Set<string> | null => {
+        if (unidadesCanvas.length === 0) return null;
+        const visiveis = new Set<string>();
+        const fila = nos
+            .filter((no) => no.entidade === 'unidade' && unidadesCanvas.includes(no.id))
+            .map((no) => no.chave);
+        fila.forEach((chave) => visiveis.add(chave));
+        // O tipo da unidade entra como pai: a aresta canônica vai tipo → unidade.
+        for (const aresta of arestas) {
+            if (fila.includes(aresta.para) && porChave(aresta.de)?.entidade === 'tipo_uc') {
+                visiveis.add(aresta.de);
+            }
+        }
+        // Descendentes na ordem do currículo; um vínculo compartilhado entra uma vez.
+        for (let indice = 0; indice < fila.length; indice++) {
+            for (const aresta of arestas) {
+                if (aresta.de !== fila[indice] || visiveis.has(aresta.para)) continue;
+                visiveis.add(aresta.para);
+                fila.push(aresta.para);
+            }
+        }
+        return visiveis;
+    });
+
+    /** Nó exibido: sem filtro vale tudo; rascunho (id 0) é sempre exibido. */
+    function visivelNoCanvas(chave: string): boolean {
+        const chaves = chavesVisiveis;
+        return chaves === null || chaves.has(chave) || porChave(chave)?.id === 0;
+    }
+
+    let nosVisiveis = $derived(nos.filter((no) => visivelNoCanvas(no.chave)));
+    let arestasVisiveis = $derived(arestas.filter((aresta) =>
+        visivelNoCanvas(aresta.de) && visivelNoCanvas(aresta.para)));
+
+    // Um nó que sai do filtro perde a seleção: o painel não edita o que não aparece.
+    $effect(() => {
+        if (chavesVisiveis === null) return;
+        if (selecao?.tipo === 'no' && !visivelNoCanvas(selecao.chave)) selecao = null;
+        if (selecao?.tipo === 'aresta'
+            && (!visivelNoCanvas(selecao.de) || !visivelNoCanvas(selecao.para))) selecao = null;
     });
     let pendentes = $derived(nos.filter((no) => alterado(no)));
     let status = $derived(
@@ -214,6 +336,10 @@
         elementos: ElementoCurricular[],
         competencias: Competencia[],
     ): void {
+        unidadesBase = unidades;
+        elementosBase = elementos;
+        // Unidade excluída sai do filtro: um id morto esconderia o mapa inteiro.
+        unidadesCanvas = unidadesCanvas.filter((id) => unidades.some((unidade) => unidade.id === id));
         const posicoes = new Map(nos.map((no) => [`${no.entidade}:${no.id}`, { x: no.x, y: no.y }]));
         const chave = (entidade: EntidadeNo, id: number) => `${entidade}:${id}`;
         const novos: NoMapa[] = [];
@@ -585,9 +711,9 @@
         aviso = 'Registro excluído e vínculos limpos.';
     }
 
-    function alternarVista(): void {
-        vista = vista === 'mapa' ? 'lista' : 'mapa';
-        if (vista === 'mapa') void tick().then(() => canvas?.centralizar());
+    function trocarVista(nova: VistaDesign): void {
+        vista = nova;
+        if (nova === 'mapa') void tick().then(() => canvas?.centralizar());
     }
 
     /**
@@ -641,10 +767,16 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={organizar}>
                 Organizar
             </button>
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-pressed={vista === 'lista'}
-                onclick={alternarVista}>
-                {vista === 'mapa' ? 'Lista' : 'Mapa'}
-            </button>
+            <div class="gs-mapa-vistas" role="group" aria-label="Vista do design">
+                {#each VISTAS as item (item.valor)}
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                        class:sys-botao-primario={vista === item.valor}
+                        aria-pressed={vista === item.valor}
+                        onclick={() => trocarVista(item.valor)}>
+                        {item.rotulo}
+                    </button>
+                {/each}
+            </div>
         </div>
         <p class="sys-muted gs-mapa-status" role="status">{status}</p>
     </div>
@@ -663,14 +795,125 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando o mapa curricular…</p>
+    {:else if vista === 'delineamento'}
+        <div class="gs-delineamento">
+            <h3 class="gs-delineamento-titulo">Delineamento da unidade didática</h3>
+            {#if unidadesDisponiveis.length === 0}
+                <p class="sys-vazio">
+                    Nenhuma unidade didática cadastrada. Crie uma unidade na paleta do mapa para
+                    montar o delineamento.
+                </p>
+            {:else}
+                <label class="sys-label" for="gs-delineamento-unidade">Unidade didática</label>
+                <select id="gs-delineamento-unidade" class="sys-selecao"
+                    value={unidadeDelineamento?.id ?? 0}
+                    onchange={(evento) => (unidadeDelineada = Number(evento.currentTarget.value))}>
+                    {#each unidadesDisponiveis as unidade (unidade.chave)}
+                        <option value={unidade.id}>
+                            {unidade.nome || 'Sem nome'} — {unidade.codigo}
+                        </option>
+                    {/each}
+                </select>
+
+                {#if unidadeDelineamento}
+                    <article class="gs-delineamento-doc"
+                        aria-label="Delineamento da unidade didática">
+                        <table class="sys-tabela gs-delineamento-tabela">
+                            <caption>Identificação</caption>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Unidade didática:</th>
+                                    <td>{unidadeDelineamento.nome || SEM_DATA}</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Descrição (unidade didática):</th>
+                                    <td>{unidadeDelineamento.descricao || SEM_DATA}</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Tipo de unidade didática:</th>
+                                    <td>{unidadeDelineamento.tiponome || SEM_DATA}</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Sigla:</th>
+                                    <td>{siglaDelineamento || SEM_DATA}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <!-- Cada ementa leva os seus conteúdos logo abaixo dela, como no
+                             documento modelo: a leitura não separa o conteúdo da ementa
+                             que o agrupa. -->
+                        {#each ementasDelineamento as ementa, indice (indice)}
+                            <section class="gs-delineamento-ementa"
+                                aria-labelledby={`gs-delineamento-ementa-${indice}`}>
+                                <table class="sys-tabela gs-delineamento-tabela">
+                                    <tbody>
+                                        <tr>
+                                            <th scope="row">Ementa:</th>
+                                            <td id={`gs-delineamento-ementa-${indice}`}>{ementa.nome}</td>
+                                            <th scope="row">Descrição (ementa)</th>
+                                            <td>{ementa.descricao}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+
+                                <table class="sys-tabela gs-delineamento-tabela">
+                                    <caption>Conteúdos curriculares</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Conteúdo curricular</th>
+                                            <th scope="col">Descrição (conteúdo curricular)</th>
+                                            <th scope="col">Tipo de conteúdo</th>
+                                            <th scope="col">Natureza do conteúdo</th>
+                                            <th scope="col">Competências relacionadas</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {#each ementa.conteudos as conteudo, sequencia (sequencia)}
+                                            <tr>
+                                                <td>{conteudo.nome}</td>
+                                                <td>{conteudo.descricao}</td>
+                                                <td>{conteudo.tipo}</td>
+                                                <td>{conteudo.natureza}</td>
+                                                <td>{conteudo.competencias}</td>
+                                            </tr>
+                                        {:else}
+                                            <tr>
+                                                <td colspan="5" class="sys-muted">
+                                                    Nenhum conteúdo curricular vinculado a esta ementa.
+                                                </td>
+                                            </tr>
+                                        {/each}
+                                    </tbody>
+                                </table>
+                            </section>
+                        {:else}
+                            <p class="sys-muted">Nenhuma ementa vinculada à unidade didática.</p>
+                        {/each}
+                    </article>
+                {/if}
+            {/if}
+        </div>
     {:else}
+        <div class="gs-mapa-filtro">
+            <MultiSelect rotulo="Unidades didáticas no canvas"
+                opcoes={opcoesUnidades}
+                bind:selecionados={unidadesCanvas}
+                textoVazio="Nenhuma unidade didática cadastrada." />
+            <p class="sys-muted">
+                Selecione uma ou mais unidades para exibir só o ramo delas no canvas. Sem seleção,
+                todas as unidades aparecem.
+            </p>
+        </div>
+
         <div class="gs-mapa-grade">
-            <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE}
+            <PaletaMapa nos={nosVisiveis} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE}
                 criaveis={CRIAVEIS} dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Os tipos de unidade são criados automaticamente pelas quatro categorias; competências vêm do fluxo Competências e perfis."
                 aoFocar={focar} aoCriar={(entidade) => criar(entidade as EntidadeNo)} />
 
             {#if vista === 'mapa'}
-                <CanvasGrafo bind:this={canvas} {nos} {arestas} {selecao} {recusados}
+                <CanvasGrafo bind:this={canvas} nos={nosVisiveis} arestas={arestasVisiveis}
+                    {selecao} {recusados}
                     tiposNo={TIPOS_NO} validarConexao={validarConexao} rotulo="Mapa curricular"
                     descricaoId="gs-mapa-dica" vazio="O mapa está vazio. Crie uma unidade didática na paleta para começar o currículo."
                     aoSelecionar={(nova) => (selecao = nova)} aoMoverNo={moverNo}
@@ -678,7 +921,7 @@
             {:else}
                 <div class="gs-mapa-lista" role="group" aria-label="Lista do currículo">
                     {#each ORDEM_ENTIDADES as entidade (entidade)}
-                        {@const itens = nos.filter((no) => no.entidade === entidade)}
+                        {@const itens = nosVisiveis.filter((no) => no.entidade === entidade)}
                         {#if itens.length > 0}
                             <section class="gs-mapa-lista-grupo"
                                 aria-labelledby={`gs-lista-${entidade}`}>
@@ -708,15 +951,16 @@
                             </section>
                         {/if}
                     {/each}
-                    {#if nos.length === 0}
+                    {#if nosVisiveis.length === 0}
                         <p class="sys-vazio">
-                            O mapa está vazio. Crie uma unidade didática na paleta.
+                            Nenhum item para as unidades selecionadas. Ajuste o filtro ou crie uma
+                            unidade didática na paleta.
                         </p>
                     {/if}
                 </div>
             {/if}
 
-            <PropriedadesNo no={noSelecionado} {nos} {arestas}
+            <PropriedadesNo no={noSelecionado} nos={nosVisiveis} arestas={arestasVisiveis}
                 aoCampo={alterarCampo} aoTipo={alterarTipo} aoLigar={ligar} aoDesligar={desligar}
                 aoExcluir={excluir} aoFocar={focar} aoFechar={() => (selecao = null)} />
         </div>
@@ -739,6 +983,15 @@
         gap: 0.45rem;
         min-width: 0;
     }
+    .gs-mapa-filtro {
+        display: grid;
+        gap: 0.3rem;
+        max-width: 32rem;
+    }
+    .gs-mapa-filtro p {
+        margin: 0;
+        font-size: 0.72rem;
+    }
     .gs-mapa-barra {
         display: flex;
         flex-wrap: wrap;
@@ -746,10 +999,50 @@
         justify-content: space-between;
         gap: 0.4rem;
     }
-    .gs-mapa-acoes {
+    .gs-mapa-acoes,
+    .gs-mapa-vistas {
         display: flex;
         flex-wrap: wrap;
         gap: 0.3rem;
+    }
+    .gs-delineamento {
+        display: grid;
+        gap: 0.6rem;
+        max-width: 62rem;
+        min-width: 0;
+    }
+    .gs-delineamento-titulo {
+        margin: 0;
+        font-size: 0.95rem;
+    }
+    .gs-delineamento-doc {
+        display: grid;
+        gap: 0.6rem;
+        padding: 0.9rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+    }
+    .gs-delineamento-ementa {
+        display: grid;
+        gap: 0.45rem;
+        padding-top: 0.3rem;
+        border-top: 1px solid var(--color-base-300);
+    }
+    .gs-delineamento-tabela caption {
+        caption-side: top;
+        padding: 0 0 0.3rem;
+        color: var(--sys-muted);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-align: left;
+    }
+    .gs-delineamento-tabela th[scope='row'] {
+        width: 14rem;
+        text-align: left;
+    }
+    .gs-delineamento-tabela td {
+        vertical-align: top;
     }
     .gs-mapa-status,
     .gs-mapa-dica {

@@ -12,6 +12,7 @@
     import { CSV_CURRICULO } from './types';
     import type {
         AvaliacaoCurriculo,
+        CampoCurricular,
         Curriculo,
         EntidadeCurriculo,
         RegistroCurriculo,
@@ -43,6 +44,7 @@
 
     let modulos = $state<TipoModuloCurriculo[]>([]);
     let periodos = $state<TipoPeriodoCurriculo[]>([]);
+    let campos = $state<CampoCurricular[]>([]);
     let curriculos = $state<Curriculo[]>([]);
     let vinculos = $state<VinculoCurriculo[]>([]);
     let avaliacoes = $state<AvaliacaoCurriculo[]>([]);
@@ -51,10 +53,12 @@
     let paraExcluir = $state<RegistroCurriculo | null>(null);
     // Seleção em lote (§16): as etapas com tabela própria, na chave do serviço de
     // exclusão, e o pré-requisito (a linha é o vínculo e o lote esvazia a lista dele).
-    const LOTE: EntidadeCurriculo[] = ['modulo', 'periodo', 'curriculo', 'avaliacao_tipo', 'avaliacao', 'prerequisito'];
+    const LOTE: EntidadeCurriculo[] = ['modulo', 'periodo', 'campo_curricular', 'curriculo',
+        'avaliacao_tipo', 'avaliacao', 'prerequisito'];
     let selecionados = $state<number[]>([]);
     let itensLote = $derived(entidade === 'modulo' ? modulos
         : entidade === 'periodo' ? periodos
+            : entidade === 'campo_curricular' ? campos
             : entidade === 'curriculo' ? curriculos
                 : entidade === 'avaliacao_tipo' ? avaliacaotipos
                     // Só os vínculos que têm pré-requisitos: excluir os demais não faria nada.
@@ -69,6 +73,7 @@
     let itensLotePagina = $derived(paginar<RegistroCurriculo>(itensLote, pagina));
     let modulosPagina = $derived(paginar(modulos, pagina));
     let periodosPagina = $derived(paginar(periodos, pagina));
+    let camposPagina = $derived(paginar(campos, pagina));
     let curriculosPagina = $derived(paginar(curriculos, pagina));
     let vinculosPagina = $derived(paginar(vinculos, pagina));
     let avaliacoesPagina = $derived(paginar(avaliacoes, pagina));
@@ -77,6 +82,7 @@
     // já têm pré-requisitos (que é o recorte da seleção em lote).
     let paginasModulos = $derived(totalPaginas(modulos));
     let paginasPeriodos = $derived(totalPaginas(periodos));
+    let paginasCampos = $derived(totalPaginas(campos));
     let paginasCurriculos = $derived(totalPaginas(curriculos));
     let paginasVinculos = $derived(totalPaginas(vinculos));
     let paginasAvaliacaoTipos = $derived(totalPaginas(avaliacaotipos));
@@ -104,6 +110,7 @@
     const TITULO_EXCLUSAO: Record<string, string> = {
         modulo: 'Excluir módulo',
         periodo: 'Excluir período',
+        campo_curricular: 'Excluir campo curricular',
         curriculo: 'Excluir currículo',
         vinculo: 'Excluir vínculo',
         avaliacao_tipo: 'Excluir modalidade de avaliação',
@@ -112,6 +119,7 @@
     const MENSAGEM_EXCLUSAO: Record<string, string> = {
         modulo: 'Módulo excluído.',
         periodo: 'Período excluído.',
+        campo_curricular: 'Campo curricular excluído.',
         curriculo: 'Currículo excluído.',
         vinculo: 'Vínculo excluído.',
         avaliacao_tipo: 'Modalidade de avaliação excluída.',
@@ -125,6 +133,7 @@
         const r = await operationApi<{
             modulos: TipoModuloCurriculo[];
             periodos: TipoPeriodoCurriculo[];
+            campos: CampoCurricular[];
             curriculos: Curriculo[];
             vinculos: VinculoCurriculo[];
             avaliacoes: AvaliacaoCurriculo[];
@@ -135,6 +144,7 @@
         if (r.ok) {
             modulos = r.modulos;
             periodos = r.periodos;
+            campos = r.campos;
             curriculos = r.curriculos;
             vinculos = r.vinculos;
             avaliacoes = r.avaliacoes;
@@ -288,6 +298,53 @@
             <Paginacao pagina={paginaEfetiva(pagina, paginasPeriodos)} paginas={paginasPeriodos}
                 rotulo="períodos do currículo" aoMudar={(nova) => (pagina = nova)} />
         {/if}
+    {:else if entidade === 'campo_curricular'}
+        {#if campos.length === 0}
+            <p class="sys-vazio">Nenhum campo curricular cadastrado.</p>
+        {:else}
+            <div class="gs-lista-tabela">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Campo curricular">
+                    <thead>
+                        <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each camposPagina as campo (campo.id)}
+                            <TableBodyRow>
+                                <td><SelecaoCaixa id={campo.id} rotulo={campo.title} bind:selecionados /></td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{campo.id}</code></td>
+                                <td>{campo.title}</td>
+                                <td>{campo.description || SEM_DATA}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                        onclick={() => aoEditar(campo)}>
+                                        Editar<span class="sr-only"> {campo.name}</span>
+                                    </button>
+                                    {#if config.podeGerir === true}
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                        onclick={(e) => aoDetalhar(campo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {campo.name}</span>
+                                    </button>
+                                    {/if}
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                        onclick={() => (paraExcluir = campo)}>
+                                        Excluir<span class="sr-only"> {campo.name}</span>
+                                    </button>
+                                </td>
+                            </TableBodyRow>
+                        {/each}
+                    </tbody>
+                </Table>
+            </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasCampos)} paginas={paginasCampos}
+                rotulo="campos curriculares" aoMudar={(nova) => (pagina = nova)} />
+        {/if}
     {:else if entidade === 'curriculo'}
         {#if curriculos.length === 0}
             <p class="sys-vazio">Nenhum currículo cadastrado.</p>
@@ -349,6 +406,7 @@
                             <th scope="col">Currículo</th>
                             <th scope="col">Unidade didática</th>
                             <th scope="col">Carga horária</th>
+                            <th scope="col">Campo curricular</th>
                             <th scope="col">Módulo</th>
                             <th scope="col">Período</th>
                             <th scope="col">Cursos</th>
@@ -362,6 +420,7 @@
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.cargahoraria}</td>
+                                <td>{vinculo.camponome || SEM_DATA}</td>
                                 <td>{vinculo.modulonome || SEM_DATA}</td>
                                 <td>{vinculo.periodonome || SEM_DATA}</td>
                                 <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : SEM_DATA}</td>

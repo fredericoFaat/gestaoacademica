@@ -464,11 +464,19 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $metodologias[$i] = metodologias::salvar([
+    // Inserção direta: o cadastro novo exige a imagem do passo a passo, que o
+    // fixture não tem como montar sem GD. As listas e diários usam só o id da
+    // metodologia, então a linha basta (o campo `passos` é legado e fica vazio).
+    $agoraMetodologia = time();
+    $metodologias[$i] = $DB->insert_record('local_gestaoacademica_metodologia_didatica', (object) [
         'title' => gfcad_titulo('Metodologia didática', $i),
+        'description' => 'Metodologia de teste do fixture.',
         'sigla' => 'MD' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
-        'passos' => '<ol><li>Apresentar o tema ' . $i . '</li><li>Discutir em grupo</li></ol>',
-    ], $autor);
+        'passos' => '',
+        'timecreated' => $agoraMetodologia,
+        'timemodified' => $agoraMetodologia,
+        'usermodified' => $autor,
+    ]);
 }
 
 cli_writeln('Unidades didáticas, ementas e conteúdos curriculares...');

@@ -13,6 +13,7 @@
     import type { Opcao } from '../lib/types';
     import { dataHora, SEM_DATA } from '../lib/datas';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
+    import type { RegraNotaProjeto } from './types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
@@ -67,6 +68,9 @@
     let sugeridas = $state<Record<string, Record<string, number | null>>>({});
     /** Nota da própria unidade didática, por discente (coluna fixa). */
     let notaUnidade = $state<Record<string, string>>({});
+    /** Regra do projeto: com ela a nota da unidade é calculada, não digitada. */
+    let notagerada = $state(false);
+    let regraNota = $state<RegraNotaProjeto[]>([]);
     /** Livros cadastrados (unidades com campos de nota criados). */
     let livros = $state<LivroResumo[]>([]);
     let pagina = $state(1);
@@ -156,6 +160,8 @@
         valores = {};
         sugeridas = {};
         notaUnidade = {};
+        notagerada = false;
+        regraNota = [];
         carregando = false;
         erro = '';
     }
@@ -354,6 +360,8 @@
         valores = {};
         sugeridas = {};
         notaUnidade = {};
+        notagerada = false;
+        regraNota = [];
         erro = '';
         if (cursoId <= 0 || projetoId <= 0 || curriculoId <= 0 || unidadeId <= 0) {
             return;
@@ -365,6 +373,8 @@
             notas: unknown;
             notaunidade: unknown;
             sugeridas: unknown;
+            notagerada?: boolean;
+            regranota?: RegraNotaProjeto[];
         }>(config.apiUrl, config.sesskey, 'avaliacao_aprendizagem_livro', {
             cursoid: cursoId,
             projetoid: projetoId,
@@ -388,6 +398,8 @@
             notasUnidade[String(aluno.id)] = valor === null || valor === undefined ? '' : String(valor);
         }
         notaUnidade = notasUnidade;
+        notagerada = r.notagerada === true;
+        regraNota = r.regranota ?? [];
         const proximo: Record<string, string> = {};
         for (const avaliacao of avaliacoes) {
             for (const aluno of alunos) {
@@ -465,8 +477,12 @@
 
     async function gravar(): Promise<void> {
         const linhas = [];
-        for (const aluno of alunos) {
-            linhas.push({ avaliacaoid: 0, userid: aluno.id, nota: notaUnidade[String(aluno.id)] ?? '' });
+        // Com regra no projeto, a nota da unidade é calculada pelo servidor a
+        // partir das avaliações: não vai linha da coluna fixa (seria sobrescrita).
+        if (!notagerada) {
+            for (const aluno of alunos) {
+                linhas.push({ avaliacaoid: 0, userid: aluno.id, nota: notaUnidade[String(aluno.id)] ?? '' });
+            }
         }
         for (const avaliacao of avaliacoes) {
             for (const aluno of alunos) {
@@ -563,6 +579,13 @@
                     </p>
                 {/if}
 
+                {#if notagerada}
+                    <p class="sys-muted">
+                        A nota da unidade é gerada pela regra do projeto pedagógico:
+                        {regraNota.map((item) => `${item.nome || `#${item.tipoid}`} (peso ${item.peso})`).join(' · ')}.
+                    </p>
+                {/if}
+
                 <div class="ga-tabela-rolavel">
                     <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                         <thead>
@@ -597,11 +620,17 @@
                                         <span class="sys-muted">{aluno.email}</span>
                                     </td>
                                     <td>
-                                        <input class="sys-campo ga-nota" type="text" inputmode="decimal"
-                                            maxlength="8"
-                                            aria-label={`Nota da unidade de ${aluno.nome}`}
-                                            value={notaUnidade[String(aluno.id)] ?? ''}
-                                            oninput={(evento) => definirNotaUnidade(aluno.id, evento)} />
+                                        {#if notagerada}
+                                            <span class="ga-nota-calculada">
+                                                {notaUnidade[String(aluno.id)] || SEM_DATA}
+                                            </span>
+                                        {:else}
+                                            <input class="sys-campo ga-nota" type="text" inputmode="decimal"
+                                                maxlength="8"
+                                                aria-label={`Nota da unidade de ${aluno.nome}`}
+                                                value={notaUnidade[String(aluno.id)] ?? ''}
+                                                oninput={(evento) => definirNotaUnidade(aluno.id, evento)} />
+                                        {/if}
                                     </td>
                                     {#each avaliacoes as avaliacao (avaliacao.id)}
                                         <td>
@@ -768,6 +797,13 @@
     .ga-nota {
         width: 6.5rem;
         text-align: right;
+    }
+    /* Nota da unidade calculada pela regra do projeto: leitura, sem campo. */
+    .ga-nota-calculada {
+        display: inline-block;
+        min-width: 6.5rem;
+        text-align: right;
+        font-weight: 650;
     }
     .ga-selecao {
         width: 2.5rem;

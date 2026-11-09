@@ -9,6 +9,8 @@
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type {
         DadosDetalhe,
@@ -51,24 +53,56 @@
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
     // Seleção em lote (§16): a etapa ativa escolhe a entidade e a lista.
     let selecionados = $state<number[]>([]);
-    let itensLote = $derived(entidade === 'quadro' ? quadros
-        : entidade === 'certificacao' ? certificacoes : especialidades);
+    // Filtros por coluna: filtram a lista da etapa aberta e a paginação passa a
+    // valer sobre o resultado. Trocar de etapa zera os campos.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroDescricao = $state('');
+    let filtroSigla = $state('');
+    let filtroQuadros = $state('');
+    let quadrosFiltrados = $derived(quadros.filter((quadro) => casaFiltro(String(quadro.id), filtroId)
+        && casaFiltro(quadro.title, filtroTitulo)
+        && casaFiltro(quadro.description ?? '', filtroDescricao)
+        && casaFiltro(quadro.sigla ?? '', filtroSigla)));
+    let especialidadesFiltradas = $derived(especialidades.filter((especialidade) => casaFiltro(String(especialidade.id), filtroId)
+        && casaFiltro(especialidade.title, filtroTitulo)
+        && casaFiltro(especialidade.description ?? '', filtroDescricao)
+        && casaFiltro(especialidade.sigla ?? '', filtroSigla)
+        && casaFiltro(especialidade.quadros.join(', '), filtroQuadros)));
+    let certificacoesFiltradas = $derived(certificacoes.filter((certificacao) => casaFiltro(String(certificacao.id), filtroId)
+        && casaFiltro(certificacao.title, filtroTitulo)
+        && casaFiltro(certificacao.description ?? '', filtroDescricao)
+        && casaFiltro(certificacao.sigla ?? '', filtroSigla)));
+    let itensLote = $derived(entidade === 'quadro' ? quadrosFiltrados
+        : entidade === 'certificacao' ? certificacoesFiltradas : especialidadesFiltradas);
     let geracao = 0;
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(itensLote));
+    let paginas = $derived(Math.max(1, totalPaginas(itensLote)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let itensLotePagina = $derived(
         paginar<ItemQuadro | ItemEspecialidade | ItemCertificacao>(itensLote, pagina),
     );
-    let quadrosPagina = $derived(paginar(quadros, pagina));
-    let especialidadesPagina = $derived(paginar(especialidades, pagina));
-    let certificacoesPagina = $derived(paginar(certificacoes, pagina));
+    let quadrosPagina = $derived(paginar(quadrosFiltrados, pagina));
+    let especialidadesPagina = $derived(paginar(especialidadesFiltradas, pagina));
+    let certificacoesPagina = $derived(paginar(certificacoesFiltradas, pagina));
+
+    /** Zera os filtros da etapa aberta. */
+    function limparFiltros(): void {
+        filtroId = '';
+        filtroTitulo = '';
+        filtroDescricao = '';
+        filtroSigla = '';
+        filtroQuadros = '';
+    }
+
     let entidadeAnterior = '';
     $effect(() => {
-        // Trocar de etapa começa na primeira página daquela lista.
+        // Trocar de etapa começa na primeira página daquela lista, sem os
+        // filtros da anterior.
         if (entidadeAnterior === entidade) return;
         entidadeAnterior = entidade;
+        limparFiltros();
         pagina = 1;
     });
 
@@ -141,8 +175,23 @@
                             <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                     </thead>
                     <tbody>
+                        {#if certificacoesPagina.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                        {/if}
                         {#each certificacoesPagina as certificacao (certificacao.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={certificacao.id} rotulo={certificacao.title} bind:selecionados /></td>
@@ -193,8 +242,23 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                     </thead>
                     <tbody>
+                        {#if quadrosPagina.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                        {/if}
                         {#each quadrosPagina as quadro (quadro.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={quadro.id} rotulo={quadro.title} bind:selecionados /></td>
@@ -246,8 +310,24 @@
                             <th scope="col">Quadros</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Quadros" bind:valor={filtroQuadros} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                     </thead>
                     <tbody>
+                        {#if especialidadesPagina.length === 0}
+                        <tr>
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                        {/if}
                         {#each especialidadesPagina as especialidade (especialidade.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={especialidade.id} rotulo={especialidade.title} bind:selecionados /></td>

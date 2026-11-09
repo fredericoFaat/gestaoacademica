@@ -531,14 +531,19 @@ class classificador {
                    AND r.questionid $insql
               ORDER BY f.title ASC, f.id ASC";
 
+        // Recordset, não get_records_sql: o get_records_sql indexa pelo primeiro
+        // campo (questionid) e uma questão com quatro funções ficava só com a
+        // última — o painel cognitivo e o relatório mostravam 1 de 4.
         $saida = [];
-        foreach ($DB->get_records_sql($sql, $params) as $registro) {
+        $registros = $DB->get_recordset_sql($sql, $params);
+        foreach ($registros as $registro) {
             $saida[(int) $registro->questionid][] = [
                 'id' => (int) $registro->id,
                 'nome' => (string) $registro->title,
                 'sigla' => (string) $registro->sigla,
             ];
         }
+        $registros->close();
         return $saida;
     }
 

@@ -362,15 +362,18 @@ final class acoes_cadastros {
             return true;
 
         case 'metodologia_salvar':
-            // O passo a passo é gravado já filtrado pela allow-list do serviço: a
-            // trilha e a resposta levam o mesmo conteúdo, para a tela mostrar o que
-            // ficou no banco em vez do que foi digitado.
-            $payload['passos'] = metodologias::sanitizar_passos((string) ($payload['passos'] ?? ''));
+            // A imagem do passo a passo vem no rascunho (`draftitemid`) e só é
+            // movida para a área do plugin depois da conferência do serviço. A
+            // trilha guarda a identificação do registro, não o rascunho.
             $idMetodologia = metodologias::salvar($payload, (int) $USER->id);
+            $registroMetodologia = metodologias::detalhar($idMetodologia);
             resposta::auditar('metodologia_salvar', 'metodologia', $idMetodologia,
-                'Metodologia didática salva: ' . (string) ($payload['title'] ?? ''), $payload);
-            resposta::enviar(['ok' => true, 'id' => $idMetodologia,
-                'passos' => $payload['passos']]);
+                'Metodologia didática salva: ' . $registroMetodologia['title'], [
+                    'title' => $registroMetodologia['title'],
+                    'sigla' => $registroMetodologia['sigla'],
+                    'temimagem' => $registroMetodologia['temimagem'],
+                ]);
+            resposta::enviar(['ok' => true, 'id' => $idMetodologia, 'registro' => $registroMetodologia]);
             return true;
 
         case 'metodologia_excluir':

@@ -425,7 +425,9 @@ class programacao {
             $modalidades[] = self::formatar($registro, self::MODALIDADE, $eventosPorModalidade[(int) $registro->id] ?? []);
         }
 
-        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title');
+        // O curso entra na lista para a agenda ser identificada pelo curso dela,
+        // como nas opções do seletor de agendas.
+        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid');
         $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
         $totais = self::totais_por_programacao();
         $programacoes = [];
@@ -456,7 +458,7 @@ class programacao {
 
         if ($campo === self::PROGRAMACAO) {
             $registro = $DB->get_record(self::TABELA_PROGRAMACAO, ['id' => $id], '*', MUST_EXIST);
-            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title');
+            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid');
             $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
             $detalhe = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, []);
             $detalhe['dias'] = self::dias_da_programacao($id);
@@ -640,6 +642,7 @@ class programacao {
                         'courseid' => $evento->courseid,
                         'projetoid' => $evento->projetoid,
                         'subturmaids' => $evento->subturmaids,
+                        'docenteids' => $evento->docenteids,
                         'sortorder' => $ordem++,
                         'timecreated' => $agora,
                         'timemodified' => $agora,
@@ -1151,6 +1154,26 @@ class programacao {
                 }
             }
 
+            // Docentes designados: o evento vincula um ou mais docentes da
+            // unidade didática escolhida. A tela lista a designação em vigor,
+            // mas a validação aceita qualquer designação da unidade — um evento
+            // antigo continua editável depois do fim da vigência.
+            $docenteids = comum::ids_array($evento['docenteids'] ?? []);
+            if ($docenteids) {
+                if (!$unidadeids) {
+                    throw new \moodle_exception('erro_programacao_docente_invalido', 'local_gestaoacademica');
+                }
+                $permitidos = array_column(
+                    listas_presenca::docentes_das_unidades($unidadeids, false),
+                    'id'
+                );
+                foreach ($docenteids as $docenteid) {
+                    if (!in_array($docenteid, $permitidos, true)) {
+                        throw new \moodle_exception('erro_programacao_docente_invalido', 'local_gestaoacademica');
+                    }
+                }
+            }
+
             $saida[] = (object) [
                 'name' => $nome,
                 'starttime' => $inicio,
@@ -1159,6 +1182,7 @@ class programacao {
                 'courseid' => $courseid,
                 'projetoid' => $projetoid,
                 'subturmaids' => comum::ids_json($subturmaids),
+                'docenteids' => comum::ids_json($docenteids),
             ];
         }
         return $saida;
@@ -1333,10 +1357,12 @@ class programacao {
         $unidadeids = [];
         $subturmaids = [];
         $projetoids = [];
+        $todosdocentes = [];
         $eventos = $DB->get_records_list(self::TABELA_EVENTO, 'diaid', array_keys($dias), 'starttime ASC, sortorder ASC, id ASC');
         foreach ($eventos as $evento) {
             $ids = comum::ids_array($evento->unidadeids);
             $subtids = comum::ids_array($evento->subturmaids ?? []);
+            $docids = comum::ids_array($evento->docenteids ?? []);
             $eventosPorDia[(int) $evento->diaid][] = [
                 'id' => (int) $evento->id,
                 'name' => (string) $evento->name,
@@ -1348,6 +1374,8 @@ class programacao {
                 'projetoid' => (int) ($evento->projetoid ?? 0),
                 'subturmaids' => $subtids,
                 'subturmas' => [],
+                'docenteids' => $docids,
+                'docentes' => [],
                 'sortorder' => (int) $evento->sortorder,
             ];
             foreach ($ids as $unidadeid) {
@@ -1355,6 +1383,9 @@ class programacao {
             }
             foreach ($subtids as $subturmaid) {
                 $subturmaids[$subturmaid] = $subturmaid;
+            }
+            foreach ($docids as $docenteid) {
+                $todosdocentes[$docenteid] = $docenteid;
             }
             if ((int) ($evento->projetoid ?? 0) > 0) {
                 $projetoids[(int) $evento->projetoid] = (int) $evento->projetoid;
@@ -1367,6 +1398,12 @@ class programacao {
         $nomesProjetos = $projetoids
             ? $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', array_values($projetoids), '', 'id, title')
             : [];
+        $docentesPorId = [];
+        if ($todosdocentes) {
+            foreach (usuarios::por_ids(array_values($todosdocentes)) as $docente) {
+                $docentesPorId[(int) $docente['id']] = (string) $docente['nome'];
+            }
+        }
 
         $nomes = [];
         if (count($unidadeids) > 0) {
@@ -1398,6 +1435,9 @@ class programacao {
                 }
                 foreach ($evento['subturmaids'] as $subturmaid) {
                     $lista[$indice]['subturmas'][] = (string) ($nomesSubturmas[$subturmaid]->title ?? ('#' . $subturmaid));
+                }
+                foreach ($evento['docenteids'] as $docenteid) {
+                    $lista[$indice]['docentes'][] = $docentesPorId[$docenteid] ?? ('#' . $docenteid);
                 }
                 $lista[$indice]['projetonome'] = $evento['projetoid'] > 0
                     ? (string) ($nomesProjetos[$evento['projetoid']]->title ?? '')
@@ -1462,9 +1502,17 @@ class programacao {
         array $modalidadesPorId,
         array $totais
     ): array {
+        global $DB;
+
         $agenda = $agendasPorId[(int) $registro->agendaid] ?? null;
         $modalidade = $modalidadesPorId[(int) $registro->modalidadeid] ?? null;
         $agendanome = $agenda ? (string) $agenda->title : '';
+        // Curso do cadastro da agenda (0 = sem curso), mostrado ao lado do Título
+        // na lista de programações para desambiguar agendas homônimas.
+        $agendacourseid = (int) ($agenda->courseid ?? 0);
+        $agendacurso = $agendacourseid > 0
+            ? (string) $DB->get_field('course', 'fullname', ['id' => $agendacourseid])
+            : '';
         return [
             'id' => (int) $registro->id,
             'entidade' => self::PROGRAMACAO,
@@ -1472,6 +1520,8 @@ class programacao {
             'agendaid' => (int) $registro->agendaid,
             'agendanome' => $agendanome,
             'agendacode' => $agenda ? (string) $agenda->title : '',
+            'agendacourseid' => $agendacourseid,
+            'agendacurso' => $agendacurso,
             'modalidadeid' => (int) $registro->modalidadeid,
             'modalidadenome' => $modalidade ? (string) $modalidade->title : '',
             'modalidadecode' => $modalidade ? (string) $modalidade->title : '',

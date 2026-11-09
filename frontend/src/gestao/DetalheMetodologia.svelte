@@ -3,17 +3,15 @@
      * Detalhe somente leitura da metodologia didática (§12).
      *
      * Drawer da direita, não modal: fecha só por Fechar e pelo Esc em camadas do
-     * App, e devolve o foco ao botão "Detalhes" da lista. Mostra o cadastro e o
-     * **passo a passo renderizado** — filtrado pela mesma allow-list da prévia e
-     * da gravação (`htmlSeguro.ts`), para o registro antigo não trazer markup que
-     * a tela não aceita mais.
+     * App, e devolve o foco ao botão "Detalhes" da lista. Mostra o cadastro e a
+     * **imagem do passo a passo** em largura total — por isso o cadastro exige
+     * 1200 × 675 px no mínimo: abaixo disso o texto fica borrado no painel.
      */
     import { tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import { dataHora, SEM_DATA } from '../lib/datas';
-    import { sanitizarHtml } from './htmlSeguro';
     import type { Auditoria, Metodologia } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -29,9 +27,6 @@
     let historico = $state<Auditoria[]>([]);
     let carregando = $state(true);
     let erro = $state('');
-
-    /** Passo a passo já filtrado, com o que a allow-list retirou. */
-    let passos = $derived(sanitizarHtml(detalhe?.passos ?? ''));
 
     async function carregar(): Promise<void> {
         carregando = true;
@@ -88,20 +83,14 @@
             </dl>
 
             <h3 class="sys-cartao-titulo">Passo a passo</h3>
-            {#if passos.removidos.length > 0}
-                <!-- Registro antigo gravado antes do filtro: a tela mostra o que a
-                     allow-list mantém e avisa o que ficou de fora. -->
-                <Alerta tom="aviso" papel="status">
-                    O passo a passo gravado trazia {passos.removidos.join(', ')}, que não é
-                    exibido. Salvar o registro de novo grava o conteúdo já filtrado.
-                </Alerta>
-            {/if}
-            {#if passos.html.trim()}
-                <div class="gs-metodologia-passos" role="region" aria-label="Passo a passo da metodologia">
-                    {@html passos.html}
-                </div>
+            {#if detalhe.imagemurl}
+                <figure class="gs-metodologia-imagem">
+                    <img src={detalhe.imagemurl} alt="Passo a passo da metodologia" />
+                </figure>
             {:else}
-                <p class="sys-vazio">Sem passo a passo cadastrado.</p>
+                <p class="sys-vazio">
+                    Sem imagem do passo a passo. Edite o registro para enviar uma.
+                </p>
             {/if}
 
             <h3 class="sys-cartao-titulo">Histórico</h3>
@@ -115,47 +104,20 @@
 </div>
 
 <style>
-    .gs-metodologia-passos {
+    .gs-metodologia-imagem {
+        margin: 0 0 1rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);
-        padding: 0.85rem;
-        margin: 0 0 1rem;
+        padding: 0.5rem;
         overflow-x: auto;
-        color: var(--sys-texto);
     }
 
-    .gs-metodologia-passos :global(p) {
-        margin: 0 0 0.5rem;
-    }
-
-    .gs-metodologia-passos :global(ul),
-    .gs-metodologia-passos :global(ol) {
-        margin: 0 0 0.5rem 1.25rem;
-        padding-left: 0;
-    }
-
-    .gs-metodologia-passos :global(ul) {
-        list-style: disc;
-    }
-
-    .gs-metodologia-passos :global(ol) {
-        list-style: decimal;
-    }
-
-    .gs-metodologia-passos :global(li) {
-        margin: 0 0 0.25rem;
-    }
-
-    .gs-metodologia-passos :global(h1),
-    .gs-metodologia-passos :global(h2),
-    .gs-metodologia-passos :global(h3) {
-        margin: 0 0 0.5rem;
-        font-weight: 650;
-    }
-
-    .gs-metodologia-passos :global(a) {
-        color: var(--sys-brand);
-        text-decoration: underline;
+    /* Na largura útil do drawer (760px) a imagem aparece nítida e inteira. */
+    .gs-metodologia-imagem :global(img) {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: calc(var(--sys-raio) - 0.25rem);
     }
 </style>

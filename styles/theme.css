@@ -94,7 +94,6 @@
 }
 
 .sys-etiqueta-info {
-    background: var(--color-info);
     border-color: var(--color-info);
     color: var(--color-info-content);
 }
@@ -749,6 +748,26 @@
     margin: 0;
     padding-left: 1.2rem;
     font-size: 0.875rem;
+}
+
+/* Linha de filtro por coluna das tabelas de cadastrados: os campos ficam no
+   cabeçalho, logo abaixo dos títulos, e a lista pagina o resultado filtrado.
+   A classe do campo é `gs-filtro-campo` para não colidir com o rótulo do
+   filtro de relatório (`.gs-filtro`, abaixo). */
+.gs-filtros th {
+    padding: 0.3rem 0.4rem;
+    vertical-align: middle;
+}
+
+.gs-filtro-campo {
+    min-width: 5.5rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.78rem;
+}
+
+.gs-filtro-vazio {
+    padding: 0.9rem 0.6rem;
+    font-size: 0.85rem;
 }
 
 /* Rótulo + controle de um filtro de relatório. */

@@ -38,7 +38,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
 - **Gestão** (`gestao`, página `gestao.php`): os serviços, os cadastros de base,
   os itens avaliativos/neuroaprendizagem e a gestão curricular ficam **na mesma
   página principal da Gestão** — não em seções nem em telas separadas: os atalhos
-  moram ali e cada um abre o **mesmo drawer**, já no fluxo dele. A home da
+  moram ali e cada um abre o fluxo **na própria página** (o mesmo painel em
+  fluxo normal, com **Voltar** no lugar do Fechar; o drawer fixo permanece só
+  nos modos internos/legados). A home da
   Gestão tem **três grupos** de atalhos separados por divisor horizontal — **Serviços**
   (Informe, Aviso, Enquete, Programação, Nova lista de
   presença e Diário de instrução), **Cadastros** (Grupo, Turma e Nova
@@ -1834,6 +1836,11 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   `tabindex="-1"` e animação de 0,18s
   (respeitando `prefers-reduced-motion`). O fundo escurecido é
   `.sys-painel-fundo` (`z-index: 1040`) e fecha ao clique.
+- **Todos** os atalhos da home da Gestão abrem o fluxo **na própria página**
+  (contêiner `gs-fluxo-pagina`, sem a classe do drawer, sem fundo escurecido,
+  sem focus trap e com **Voltar** no lugar do Fechar); a home de atalhos fica
+  oculta enquanto ele está aberto. O drawer fixo permanece só nos modos
+  internos/legados.
 - O app é montado **direto** no drawer, sem iframe. O detalhe
   (`.sys-painel-direita`, `z-index: 1070`) abre **por cima** do drawer
   esquerdo: os dois podem coexistir; não são mutuamente exclusivos.
@@ -2814,11 +2821,10 @@ continua no fluxo da estrutura organizacional.
   repetindo o mesmo valor. A coluna `name` da tabela guarda o código, porque
   as tabelas são compartilhadas e `_enquete`/listagens usam `name` como
   rótulo.
-- **Sem curso na agenda**: a etapa Agenda **não** pede curso (o dropdown saiu);
-  `courseid` em `local_gestaoacademica_agenda` fica em 0 nos registros novos e o
-  valor gravado é preservado na edição quando o payload não traz a chave. O CSV
-  da agenda não tem coluna de curso. A coluna Curso de Cadastrados e o detalhe
-  seguem mostrando o valor antigo, quando houver. Não reintroduzir o dropdown.
+- **Curso na agenda**: a etapa Agenda oferece o dropdown **Curso** (Moodle,
+  opcional; `courseid` em `local_gestaoacademica_agenda`, 0 = sem curso), e a
+  lista de Cadastrados e o detalhe mostram o nome do curso. O CSV da agenda
+  continua sem a coluna de curso.
 - **Programação sem modalidade de agenda**: a agenda não escolhe mais uma modalidade de
   agenda e não existe a etapa, a tabela (`local_gestaoacademica_agenda_tipo`), a
   coluna `tipoid` nem a entidade de CSV `agenda_tipo`. `salvar_agenda` cria a
@@ -2858,6 +2864,12 @@ continua no fluxo da estrutura organizacional.
   `programacao_exportar_ics`, só leitura) montam o VCALENDAR com o `TZID` do
   fuso do site, um `UID` por evento e as unidades didáticas na descrição, e o
   arquivo volta pelo leitor com os mesmos dias e horários.
+- **Docentes do evento**: o modal do evento (mais largo, `gs-modal-evento`)
+  seleciona um ou mais docentes com designação na unidade didática escolhida,
+  gravados em `_programacao_evento.docenteids` (JSON, passo `2026110907`); a
+  lista da tela é a designação em vigor e a gravação aceita qualquer designação
+  da unidade, para o evento antigo continuar editável. A lista do dia mostra os
+  nomes dos docentes vinculados.
 - **Sobreposição de eventos**: o modal do evento e a lista do dia comparam os
   intervalos do mesmo dia (fim igual ao início não conta) e mostram o aviso com
   a data, o intervalo sobreposto, o evento e as agendas envolvidas ("A × B"
@@ -3987,6 +3999,19 @@ ficam escondidos, como no Design, e o título do drawer é
   (`Projeto_`) identifica o registro e a **Sigla** é opcional (até 8 caracteres).
   `salvar_projeto()` grava o código como nome no cadastro novo e preserva
   nome, descrição e sigla na edição; o CSV da etapa leva a coluna `sigla`.
+- **Regra para nota da unidade didática** (`regranota`, JSON `[{tipoid, peso}]`,
+  vazio = sem regra): o projeto escolhe as **modalidades de avaliação** e os
+  **pesos** que geram a nota da unidade didática. A nota é a **média ponderada**
+  das médias das avaliações de cada modalidade (só modalidades com nota entram;
+  sem nota em nenhuma, a nota gerada é nula). O serviço valida modalidade
+  existente, sem repetição e peso maior que zero (até duas casas) e limpa a
+  modalidade das regras quando ela é excluída
+  (`projetos::remover_tipo_regranota()` em `curriculos::excluir()`). O livro de
+  notas lê a regra do projeto (`projetos::regra()`), mostra a coluna **Nota da
+  unidade** somente leitura e grava a nota gerada em `avaliacaoid = 0` ao salvar
+  (`avaliacao_aprendizagem::calcular_nota_unidade()` /
+  `gerar_nota_unidade()`). O CSV do projeto leva a coluna `regranota` com o
+  código da modalidade e o peso.
 - **Regra de frequência em instruções** (`frequencia`, 0 = sem regra): percentual
   de referência das unidades didáticas do projeto, no campo numérico da etapa
   (só inteiro de 0 a 100, validado no serviço e na prévia do CSV) e na coluna

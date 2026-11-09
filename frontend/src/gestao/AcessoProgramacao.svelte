@@ -19,6 +19,45 @@
     let carregando = $state(true);
     let erro = $state('');
     let agendaid = $state(0);
+    // Filtro pelo curso do cadastro da agenda: 0 = todos, -1 = sem curso.
+    let cursoFiltro = $state(0);
+    let cursosDasAgendas = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const agenda of agendas) {
+            const id = Number(agenda.courseid ?? 0);
+            if (id > 0 && !mapa.has(id)) {
+                mapa.set(id, agenda.cursonome || `#${id}`);
+            }
+        }
+        return [...mapa].map(([id, nome]) => ({ id, nome }));
+    });
+    let agendasFiltradas = $derived(
+        cursoFiltro === 0 ? agendas
+            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.courseid ?? 0) <= 0)
+                : agendas.filter((agenda) => Number(agenda.courseid ?? 0) === cursoFiltro),
+    );
+    // Opções do seletor com o curso de cada agenda: duas agendas de mesmo
+    // Título em cursos diferentes precisam ser distinguíveis na escolha.
+    let opcoesAgendas = $derived(agendasFiltradas.map((agenda) => ({
+        id: agenda.id,
+        nome: agenda.cursonome
+            ? `${agenda.title || agenda.name} — ${agenda.cursonome}`
+            : (agenda.title || agenda.name),
+    })));
+
+    /** Troca o filtro e limpa a agenda escolhida quando ela sai da lista. */
+    function filtrarAgendas(valor: number): void {
+        cursoFiltro = valor;
+        const permitidas = new Set(agendas
+            .filter((agenda) => valor === 0
+                || (valor === -1
+                    ? Number(agenda.courseid ?? 0) <= 0
+                    : Number(agenda.courseid ?? 0) === valor))
+            .map((agenda) => agenda.id));
+        if (!permitidas.has(agendaid)) {
+            agendaid = 0;
+        }
+    }
 
     onMount(async () => {
         const r = await operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[];
@@ -64,7 +103,7 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if agendas.length === 0}
+    {:else if agendasFiltradas.length === 0}
         <p class="sys-vazio">
             Nenhuma agenda disponível para preencher. A programação de uma agenda que já tem
             dias e eventos é alterada pela gestão.
@@ -79,12 +118,22 @@
                     Cada agenda tem uma única programação: ao escolher a agenda, a edição abre com os
                     dias e eventos já gravados — salvar atualiza essa programação, não cria outra.
                 </p>
+                <label class="sys-label" for="gs-acesso-programacao-curso">Curso</label>
+                <select id="gs-acesso-programacao-curso" class="sys-selecao" value={cursoFiltro}
+                    onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
+                    <option value={0}>Todos os cursos</option>
+                    <option value={-1}>Sem curso</option>
+                    {#each cursosDasAgendas as curso (curso.id)}
+                        <option value={curso.id}>{curso.nome}</option>
+                    {/each}
+                </select>
+                <p class="sys-muted">Filtra a lista de agendas pelo curso do cadastro delas.</p>
                 <select id="gs-acesso-programacao-agenda" class="sys-selecao" required
                     aria-label="Agenda da programação" bind:value={agendaid}
                     onchange={escolher}>
                     <option value={0}>Selecione a agenda…</option>
-                    {#each agendas as agenda (agenda.id)}
-                        <option value={agenda.id}>{agenda.title || agenda.name}</option>
+                    {#each opcoesAgendas as agenda (agenda.id)}
+                        <option value={agenda.id}>{agenda.nome}</option>
                     {/each}
                 </select>
                 <p class="sys-muted">

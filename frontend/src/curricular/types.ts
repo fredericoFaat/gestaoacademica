@@ -13,6 +13,7 @@ export type EntidadeUnidade = 'unidade' | 'ementa' | 'elemento';
 export type EntidadeCurriculo =
     | 'modulo'
     | 'periodo'
+    | 'campo_curricular'
     | 'curriculo'
     | 'vinculo'
     | 'prerequisito'
@@ -121,6 +122,18 @@ export interface TipoPeriodoCurriculo {
     timemodified: number;
 }
 
+/** Campo curricular (Campo_curricular_ + 4 dígitos), escolhido no vínculo. */
+export interface CampoCurricular {
+    id: number;
+    entidade: 'campo_curricular';
+    name: string;
+    title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
+    timecreated: number;
+    timemodified: number;
+}
+
 /** Currículo (Currículo_ + 4 dígitos), com a data de início. */
 export interface Curriculo {
     id: number;
@@ -156,9 +169,12 @@ export interface VinculoCurriculo {
     unidadecurricularid: number;
     unidadecurricularnome: string;
     cargahoraria: number;
-    /** Campo do vínculo: profissional, militar ou geral. */
-    campo: string;
+    /** Campo curricular escolhido (0 nos vínculos antigos sem backfill). */
+    campoid: number;
+    /** Título do campo curricular; nos vínculos antigos, o rótulo legado. */
     camponome: string;
+    /** Valor legado do campo (profissional, militar ou geral). */
+    campo: string;
     modulotipoid: number;
     modulonome: string;
     periodotipoid: number;
@@ -215,6 +231,7 @@ export interface AvaliacaoCurriculo {
 export type RegistroCurriculo =
     | TipoModuloCurriculo
     | TipoPeriodoCurriculo
+    | CampoCurricular
     | Curriculo
     | VinculoCurriculo
     | TipoAvaliacaoCurriculo
@@ -238,6 +255,14 @@ export interface CursoMoodle {
 /** Etapa do fluxo do projeto pedagógico (etapa do fluxo de cursos). */
 export type EntidadeProjeto = 'projeto';
 
+/** Regra da nota da unidade didática: modalidade de avaliação e peso. */
+export interface RegraNotaProjeto {
+    tipoid: number;
+    peso: number;
+    /** Nome da modalidade resolvido pelo serviço. */
+    nome?: string;
+}
+
 /** Projeto pedagógico de curso (Projeto_ + 4 dígitos): só o cadastro. */
 export interface ProjetoPedagogico {
     id: number;
@@ -247,6 +272,8 @@ export interface ProjetoPedagogico {
     sigla: string;
     /** Regra de frequência em instruções: referência em % (0 = sem regra). */
     frequencia: number;
+    /** Modalidades e pesos que geram a nota da unidade didática. */
+    regranota: RegraNotaProjeto[];
     /** Currículo herdado pelo vínculo do curso. */
     curriculoid: number;
     curriculonome?: string;
@@ -525,6 +552,7 @@ export interface ResultadoArquivo {
 export const CSV_CURRICULO: Record<EntidadeCurriculo, EntidadeCsv> = {
     modulo: 'curriculo_modulo_tipo',
     periodo: 'curriculo_periodo_tipo',
+    campo_curricular: 'curriculo_campo',
     curriculo: 'curriculo',
     vinculo: 'curriculo_vinculo',
     prerequisito: 'curriculo_prerequisito',

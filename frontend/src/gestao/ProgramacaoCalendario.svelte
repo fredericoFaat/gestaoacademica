@@ -42,6 +42,10 @@
         projetoid: number;
         /** Subturmas da turma herdada que continuam valendo no evento. */
         subturmaids: number[];
+        /** Docentes com designação na unidade didática, vinculados ao evento. */
+        docenteids: number[];
+        /** Nomes dos docentes vinculados, para a lista do dia. */
+        docentes?: string[];
         /**
          * Agendas em que o evento está gravado. O rascunho é a união das agendas
          * selecionadas; o mesmo evento em mais de uma soma os ids aqui, e é o que
@@ -230,6 +234,46 @@
     // agendas selecionadas (cada agenda tem a sua programação).
     let agendaids = $state<number[]>([]);
     let modalidadeid = $state(0);
+    // Filtro do seletor de agendas pelo curso do cadastro da agenda (etapa
+    // Agenda): 0 = todos, -1 = agendas sem curso. O filtro só recorta a lista;
+    // a agenda continua cadastrada e volta a aparecer quando ele é limpo.
+    let cursoFiltro = $state(0);
+    let cursosDasAgendas = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const agenda of agendas) {
+            const id = Number(agenda.courseid ?? 0);
+            if (id > 0 && !mapa.has(id)) {
+                mapa.set(id, agenda.cursonome || `#${id}`);
+            }
+        }
+        return [...mapa].map(([id, nome]) => ({ id, nome }));
+    });
+    let agendasFiltradas = $derived(
+        cursoFiltro === 0 ? agendas
+            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.courseid ?? 0) <= 0)
+                : agendas.filter((agenda) => Number(agenda.courseid ?? 0) === cursoFiltro),
+    );
+
+    // Opções do seletor com o curso de cada agenda: duas agendas de mesmo
+    // Título em cursos diferentes precisam ser distinguíveis na escolha.
+    let opcoesAgendas = $derived(agendasFiltradas.map((agenda) => ({
+        id: agenda.id,
+        nome: agenda.cursonome
+            ? `${agenda.title || agenda.name} — ${agenda.cursonome}`
+            : (agenda.title || agenda.name),
+    })));
+
+    /** Troca o filtro e tira da seleção a agenda que deixou de aparecer na lista. */
+    function filtrarAgendas(valor: number): void {
+        cursoFiltro = valor;
+        const permitidas = new Set(agendas
+            .filter((agenda) => valor === 0
+                || (valor === -1
+                    ? Number(agenda.courseid ?? 0) <= 0
+                    : Number(agenda.courseid ?? 0) === valor))
+            .map((agenda) => agenda.id));
+        agendaids = agendaids.filter((id) => permitidas.has(id));
+    }
     let dias = $state<DiaRascunho[]>([]);
     // Eventos dos dias desmarcados: remarcar o dia devolve o rascunho como estava.
     let eventosGuardados = $state<Map<number, EventoRascunho[]>>(new Map());
@@ -266,6 +310,7 @@
         courseid: 0,
         projetoid: 0,
         subturmaids: [],
+        docenteids: [],
     });
     let dialogoEvento: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
@@ -308,6 +353,17 @@
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
     let selecionados = $derived(dias.map((dia) => dia.data));
+
+    /**
+     * Curso vinculado à agenda em edição: o curso padrão do evento.
+     *
+     * A agenda carrega o curso do Moodle dela (etapa Agenda); o evento nasce
+     * com esse curso para herdar o projeto, a turma e as subturmas sem uma
+     * nova escolha.
+     */
+    let cursoDaAgenda = $derived(
+        agendas.find((agenda) => agendaids.includes(agenda.id) && Number(agenda.courseid) > 0) ?? null,
+    );
 
     function mesAnterior(): void {
         referencia = mesAnteriorDe(referencia);
@@ -404,6 +460,8 @@
                         courseid: Number(evento.courseid ?? 0),
                         projetoid: Number(evento.projetoid ?? 0),
                         subturmaids: [...(evento.subturmaids ?? [])],
+                        docenteids: [...(evento.docenteids ?? [])],
+                        docentes: [...(evento.docentes ?? [])],
                         agendas: [origem],
                     });
                 }
@@ -465,6 +523,8 @@
             courseid: evento.courseid,
             projetoid: evento.projetoid,
             subturmaids: [...evento.subturmaids],
+            docenteids: [...evento.docenteids],
+            docentes: [...(evento.docentes ?? [])],
         }));
         dias = [...dias, { data, eventos: guardados }].sort((a, b) => a.data - b.data);
     }
@@ -495,6 +555,7 @@
                         courseid: 0,
                         projetoid: 0,
                         subturmaids: [],
+                        docenteids: [],
                     });
                 }
             }
@@ -576,7 +637,7 @@
                 if (repetido) {
                     continue;
                 }
-                atuais.push({ ...evento, unidadeids: [], courseid: 0, projetoid: 0, subturmaids: [] });
+                atuais.push({ ...evento, unidadeids: [], courseid: 0, projetoid: 0, subturmaids: [], docenteids: [] });
                 importados++;
             }
             atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
@@ -657,6 +718,7 @@
                 courseid: 0,
                 projetoid: 0,
                 subturmaids: [],
+                docenteids: [],
                 // Evento novo: ainda não está em nenhuma agenda; o rodapé do modal
                 // mostra em quais agendas selecionadas ele será criado.
                 agendas: [],
@@ -671,17 +733,59 @@
                 courseid: Number(evento.courseid ?? 0),
                 projetoid: Number(evento.projetoid ?? 0),
                 subturmaids: [...(evento.subturmaids ?? [])],
+                docenteids: [...(evento.docenteids ?? [])],
+                docentes: [...(evento.docentes ?? [])],
                 agendas: [...(evento.agendas ?? [])],
             };
         }
         // Evento anterior ao projeto no evento: a unidade gravada indica o projeto
-        // (o primeiro que oferece todas elas). As subturmas ficam como estavam —
-        // preencher sozinho gravaria uma seleção que ninguém fez.
+        // (o primeiro que oferece todas elas). O curso da agenda complementa o
+        // que faltar.
         projetoEvento = formEvento.projetoid;
         if (projetoEvento <= 0 && formEvento.unidadeids.length > 0) {
             const escolhidas = formEvento.unidadeids;
             const dono = projetos.find((projeto) => escolhidas.every((id) => projeto.unidadeids.includes(id)));
             projetoEvento = dono?.id ?? 0;
+        }
+        // Evento sem curso (novo ou anterior ao dropdown): o curso padrão é o da
+        // agenda, que já traz o projeto pedagógico, a turma e as subturmas. Na
+        // edição só o curso e o projeto entram — a unidade e as subturmas
+        // gravadas no evento continuam como estavam, e o curso da agenda não
+        // pode tirar do projeto uma unidade já escolhida.
+        if (formEvento.courseid <= 0 && cursoDaAgenda) {
+            const agendaCurso = Number(cursoDaAgenda.courseid);
+            const chave = cursosDoEvento.find((curso) => {
+                if (curso.id !== agendaCurso || (projetoEvento > 0 && curso.projetoid !== projetoEvento)) {
+                    return false;
+                }
+                const projeto = projetos.find((item) => item.id === curso.projetoid);
+                return formEvento.unidadeids.every((id) => (projeto?.unidadeids ?? []).includes(id));
+            })?.chave;
+            if (chave) {
+                if (indice === null) {
+                    escolherCursoEvento(chave);
+                } else {
+                    const curso = cursosDoEvento.find((item) => item.chave === chave);
+                    if (curso) {
+                        cursoEvento = curso.chave;
+                        projetoEvento = curso.projetoid;
+                        formEvento = {
+                            ...formEvento,
+                            courseid: curso.id,
+                            projetoid: curso.projetoid,
+                        };
+                    }
+                }
+            }
+        }
+        // Subturmas herdadas pelo curso entram marcadas por padrão: na edição,
+        // um evento ainda sem subturma recebe todas as herdadas do projeto do
+        // curso. Uma seleção já gravada (mesmo parcial) é preservada.
+        if (formEvento.subturmaids.length === 0) {
+            formEvento = {
+                ...formEvento,
+                subturmaids: subturmasDoProjeto.map((subturma) => subturma.id),
+            };
         }
         // O curso é reencontrado pela opção correspondente; o evento anterior ao
         // dropdown (sem curso) fica com a seleção vazia e mantém o projeto gravado.
@@ -750,6 +854,10 @@
     /** Unidade didática do evento: uma só, escolhida depois do projeto. */
     function escolherUnidadeEvento(unidadeid: number): void {
         formEvento.unidadeids = unidadeid > 0 ? [unidadeid] : [];
+        // Os docentes vinculados são da unidade anterior: trocar a unidade limpa
+        // a seleção e os designados da nova unidade entram por padrão quando a
+        // lista carregar. Na abertura do modal a seleção gravada é preservada.
+        formEvento.docenteids = [];
     }
 
     function fecharEvento(): void {
@@ -789,6 +897,9 @@
             courseid: formEvento.courseid,
             projetoid: formEvento.projetoid,
             subturmaids: [...formEvento.subturmaids],
+            docenteids: [...formEvento.docenteids],
+            docentes: formEvento.docenteids.map((id) =>
+                docentesUnidade.find((docente) => docente.id === id)?.nome ?? `#${id}`),
             agendas: [...(formEvento.agendas ?? [])],
         };
         dias = dias.map((dia) => {
@@ -862,6 +973,7 @@
                 courseid: evento.courseid,
                 projetoid: evento.projetoid,
                 subturmaids: evento.subturmaids,
+                docenteids: evento.docenteids,
                 sortorder: indice,
             })),
         }));
@@ -906,6 +1018,11 @@
         }
         carregandoDocentesUnidade = false;
         docentesUnidade = r.ok ? r.docentes : [];
+        // Todos os designados da unidade entram por padrão no evento novo (ou
+        // quando a unidade é trocada); a seleção gravada na edição é preservada.
+        if (formEvento.docenteids.length === 0 && docentesUnidade.length > 0) {
+            formEvento.docenteids = docentesUnidade.map((docente) => docente.id);
+        }
     }
 
     // A lista acompanha a unidade escolhida no evento (e só com o modal aberto).
@@ -1005,9 +1122,18 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Agendas
                 </legend>
-            <MultiSelect rotulo="Agendas"
-                opcoes={agendas.map((agenda) => ({ id: agenda.id, nome: agenda.title || agenda.name }))}
-                bind:selecionados={agendaids} textoVazio="Nenhuma agenda cadastrada." />
+            <label class="sys-label" for="gs-programacao-curso">Curso</label>
+            <select id="gs-programacao-curso" class="sys-campo" value={cursoFiltro}
+                onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
+                <option value={0}>Todos os cursos</option>
+                <option value={-1}>Sem curso</option>
+                {#each cursosDasAgendas as curso (curso.id)}
+                    <option value={curso.id}>{curso.nome}</option>
+                {/each}
+            </select>
+            <p class="sys-muted">Filtra a lista de agendas pelo curso do cadastro delas.</p>
+            <MultiSelect rotulo="Agendas" opcoes={opcoesAgendas}
+                bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este filtro." />
             </fieldset>
 
             {#if agendaids.length === 0}
@@ -1121,6 +1247,11 @@
                                     ? evento.unidadeids.map((id) => unidades.find((u) => u.id === id)?.nome ?? `#${id}`).join(', ')
                                     : 'Sem unidade didática'}
                             </span>
+                            {#if (evento.docentes ?? []).length > 0}
+                                <span class="gs-evento-unidades">
+                                    Docentes: {(evento.docentes ?? []).join(', ')}
+                                </span>
+                            {/if}
                             {#if (evento.agendas ?? []).length > 0}
                                 <span class="gs-evento-unidades">
                                     Agenda: {(evento.agendas ?? []).map(nomeAgenda).join(' · ')}
@@ -1166,7 +1297,7 @@
     </div>
 </dialog>
 
-<dialog bind:this={dialogoEvento} class="sys-caixa-dialogo" aria-labelledby="gs-evento-titulo"
+<dialog bind:this={dialogoEvento} class="sys-caixa-dialogo gs-modal-evento" aria-labelledby="gs-evento-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharEvento(); }}>
     <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
@@ -1307,20 +1438,26 @@
         </select>
 
         <!-- Docentes designados: a designação em vigor da unidade didática do
-             evento, em leitura (o cadastro é do atalho Designação). -->
-        <span class="sys-label" id="gs-evento-docentes">Docentes designados</span>
+             evento, escolhida no multiselect e gravada com o evento (o cadastro
+             é do atalho Designação). -->
         {#if formEvento.unidadeids.length === 0}
-            <p class="sys-muted">Escolha a unidade didática para ver os docentes designados.</p>
+            <span class="sys-label">Docentes designados</span>
+            <p class="sys-muted">Escolha a unidade didática para selecionar os docentes designados.</p>
         {:else if carregandoDocentesUnidade}
+            <span class="sys-label">Docentes designados</span>
             <p class="sys-muted" role="status" aria-busy="true">Carregando os docentes…</p>
         {:else if docentesUnidade.length === 0}
+            <span class="sys-label">Docentes designados</span>
             <p class="sys-muted">Nenhuma designação em vigor para a unidade didática do evento.</p>
         {:else}
-            <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-docentes">
-                {#each docentesUnidade as docente (docente.id)}
-                    <li>{docente.nome} <span class="sys-muted">{docente.username}</span></li>
-                {/each}
-            </ul>
+            <MultiSelect rotulo="Docentes designados"
+                opcoes={docentesUnidade.map((docente) => ({
+                    id: docente.id,
+                    nome: `${docente.nome} (${docente.username})`,
+                }))}
+                bind:selecionados={formEvento.docenteids}
+                textoVazio="Nenhuma designação em vigor para a unidade didática do evento." />
+            <p class="sys-muted">Os docentes escolhidos ficam vinculados ao evento.</p>
         {/if}
 
         <div class="sys-dialogo-rodape">
@@ -1487,7 +1624,11 @@
         gap: 0.35rem;
     }
     /* `.gs-modal-largo` fica em `gestao/app.css`: a lista de presença e o diário
-       abrem o mesmo modal do dia. */
+       abrem o mesmo modal do dia. O evento tem mais campos (curso, projeto,
+       subturmas e docentes) e abre mais largo. */
+    .gs-modal-evento {
+        width: min(880px, calc(100vw - 2rem));
+    }
     .gs-evento-form {
         display: grid;
         gap: 0.5rem;

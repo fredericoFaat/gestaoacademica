@@ -12,6 +12,7 @@
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
+        CampoCurricular,
         Curriculo,
         CursoMoodle,
         EntidadeCurriculo,
@@ -54,6 +55,7 @@
     const PREFIXO: Record<string, string> = {
         modulo: 'Módulo_',
         periodo: 'Período_',
+        campo_curricular: 'Campo_curricular_',
         curriculo: 'Currículo_',
         avaliacao_tipo: 'Modalidade_de_avaliação_',
         avaliacao: 'Avaliação_',
@@ -61,6 +63,7 @@
     const ROTULO: Record<EntidadeCurriculo, string> = {
         modulo: 'Módulo',
         periodo: 'Período',
+        campo_curricular: 'Campo curricular',
         curriculo: 'Currículo',
         vinculo: 'Vínculos do currículo',
         prerequisito: 'Pré-requisitos do currículo',
@@ -70,6 +73,7 @@
     const ARTIGO: Record<EntidadeCurriculo, string> = {
         modulo: 'o módulo',
         periodo: 'o tipo de período',
+        campo_curricular: 'o campo curricular',
         curriculo: 'o currículo',
         vinculo: 'os vínculos do currículo',
         prerequisito: 'os pré-requisitos do currículo',
@@ -80,6 +84,7 @@
     const LISTA: Record<EntidadeCurriculo, string> = {
         modulo: 'Módulos cadastrados',
         periodo: 'Períodos cadastrados',
+        campo_curricular: 'Campos curriculares cadastrados',
         curriculo: 'Currículos cadastrados',
         vinculo: 'Vínculos do currículo cadastrados',
         prerequisito: 'Pré-requisitos cadastrados',
@@ -108,8 +113,8 @@
         id?: number;
         unidadecurricularid: number;
         cargahoraria: string;
-        /** Campo do vínculo: profissional, militar ou geral. */
-        campo: string;
+        /** Campo curricular escolhido no dropdown dos campos cadastrados. */
+        campoid: number;
         modulotipoid: number;
         periodotipoid: number;
         courseids: number[];
@@ -137,6 +142,7 @@
 
     let modulos = $state<TipoModuloCurriculo[]>([]);
     let periodos = $state<TipoPeriodoCurriculo[]>([]);
+    let campos = $state<CampoCurricular[]>([]);
     let curriculos = $state<Curriculo[]>([]);
     let vinculos = $state<VinculoCurriculo[]>([]);
     let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
@@ -159,7 +165,8 @@
     let geracaoEmentas = 0;
 
     let ehSimples = $derived(
-        entidade === 'modulo' || entidade === 'periodo' || entidade === 'curriculo' || entidade === 'avaliacao_tipo',
+        entidade === 'modulo' || entidade === 'periodo' || entidade === 'campo_curricular'
+        || entidade === 'curriculo' || entidade === 'avaliacao_tipo',
     );
     let ehCurriculo = $derived(entidade === 'curriculo');
     let ehVinculo = $derived(entidade === 'vinculo');
@@ -167,7 +174,8 @@
     let ehAvaliacao = $derived(entidade === 'avaliacao');
     // Módulo, período, currículo e modalidade de avaliação não têm campo Nome: o Título é o rótulo.
     let semNome = $derived(entidade === 'modulo' || entidade === 'periodo'
-        || entidade === 'curriculo' || entidade === 'avaliacao_tipo' || entidade === 'avaliacao');
+        || entidade === 'campo_curricular' || entidade === 'curriculo'
+        || entidade === 'avaliacao_tipo' || entidade === 'avaliacao');
     // O pré-requisito é da unidade didática vinculada: o registro chega como vínculo.
     let editando = $derived(
         registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
@@ -221,7 +229,8 @@
 
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
-        (ehVinculo && (curriculos.length === 0 || unidades.length === 0 || modulos.length === 0 || periodos.length === 0))
+        (ehVinculo && (curriculos.length === 0 || unidades.length === 0 || modulos.length === 0
+            || periodos.length === 0 || campos.length === 0))
         || (ehPrerequisito && (curriculos.length === 0 || vinculos.length === 0))
         || (ehAvaliacao && (unidades.length === 0 || avaliacaotipos.length === 0)),
     );
@@ -232,6 +241,7 @@
         const lista = await operationApi<{
             modulos: TipoModuloCurriculo[];
             periodos: TipoPeriodoCurriculo[];
+            campos: CampoCurricular[];
             curriculos: Curriculo[];
             vinculos: VinculoCurriculo[];
             avaliacaotipos: TipoAvaliacaoCurriculo[];
@@ -245,6 +255,7 @@
         }
         modulos = lista.modulos;
         periodos = lista.periodos;
+        campos = lista.campos;
         curriculos = lista.curriculos;
         vinculos = lista.vinculos;
         avaliacaotipos = lista.avaliacaotipos;
@@ -417,7 +428,7 @@
                 id: vinculo.id,
                 unidadecurricularid: vinculo.unidadecurricularid,
                 cargahoraria: String(vinculo.cargahoraria),
-                campo: vinculo.campo || 'geral',
+                campoid: vinculo.campoid || 0,
                 modulotipoid: vinculo.modulotipoid,
                 periodotipoid: vinculo.periodotipoid,
                 courseids: [...vinculo.courseids],
@@ -440,7 +451,7 @@
             chave: proximaChave++,
             unidadecurricularid: 0,
             cargahoraria: '',
-            campo: 'geral',
+            campoid: 0,
             modulotipoid: 0,
             periodotipoid: 0,
             courseids: [],
@@ -522,7 +533,7 @@
             id: linha.id ?? 0,
             unidadecurricularid: linha.unidadecurricularid,
             cargahoraria: linha.cargahoraria,
-            campo: linha.campo,
+            campoid: linha.campoid,
             modulotipoid: linha.modulotipoid,
             periodotipoid: linha.periodotipoid,
             courseids: linha.courseids,
@@ -615,6 +626,10 @@
                 vistas.add(linha.unidadecurricularid);
                 if (!/^\d+$/.test(linha.cargahoraria)) {
                     erro = 'Informe a carga horária de cada vínculo, somente com números.';
+                    return;
+                }
+                if (!linha.campoid) {
+                    erro = 'Selecione o campo curricular de cada vínculo.';
                     return;
                 }
                 if (!linha.modulotipoid) {
@@ -963,12 +978,13 @@
                             inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
                             oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
 
-                        <label class="sys-label" for={`ccr-vinculo-campo-${linha.chave}`}>Campo</label>
+                        <label class="sys-label" for={`ccr-vinculo-campo-${linha.chave}`}>Campo curricular</label>
                         <select id={`ccr-vinculo-campo-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.campo}>
-                            <option value="profissional">Campo profissional</option>
-                            <option value="militar">Campo militar</option>
-                            <option value="geral">Campo geral</option>
+                            bind:value={linha.campoid}>
+                            <option value={0}>Selecione o campo curricular…</option>
+                            {#each campos as campo (campo.id)}
+                                <option value={campo.id}>{campo.title}</option>
+                            {/each}
                         </select>
 
                         <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
