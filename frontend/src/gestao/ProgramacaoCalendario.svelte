@@ -237,21 +237,21 @@
     // agendas selecionadas (cada agenda tem a sua programação).
     let agendaids = $state<number[]>([]);
     let modalidadeid = $state(0);
+    // Cursos acadêmicos cadastrados no plugin (etapa Agenda), vindos da API.
+    // O filtro lista **todos**, não só os que já têm agenda: a tela exige o
+    // curso antes de mostrar as agendas, então um curso ainda sem agenda ficaria
+    // inalcançável aqui — era o que escondia o curso recém-cadastrado.
+    let cursos = $state<{ id: number; title: string; sigla: string }[]>([]);
     // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
     // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
     // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
     // continua cadastrada e volta quando o curso é escolhido de novo.
     let cursoFiltro = $state(0);
-    let cursosDasAgendas = $derived.by(() => {
-        const mapa = new Map<number, string>();
-        for (const agenda of agendas) {
-            const id = Number(agenda.cursoid ?? 0);
-            if (id > 0 && !mapa.has(id)) {
-                mapa.set(id, agenda.cursonome || `#${id}`);
-            }
-        }
-        return [...mapa].map(([id, nome]) => ({ id, nome }));
-    });
+    // Rótulo igual ao do servidor (rotulo_curso): Título (SIGLA).
+    let cursosFiltro = $derived(cursos.map((curso) => ({
+        id: curso.id,
+        nome: curso.sigla ? `${curso.title} (${curso.sigla})` : curso.title,
+    })));
     let agendasFiltradas = $derived(
         cursoFiltro === 0 ? []
             : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.cursoid ?? 0) <= 0)
@@ -1063,7 +1063,8 @@
 
     async function carregar(): Promise<void> {
         const [lista, listaUnidades, listaProjetos] = await Promise.all([
-            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
+            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[];
+                cursos: { id: number; title: string; sigla: string }[] }>(
                 config.apiUrl, config.sesskey, 'programacao_listar',
             ),
             operationApi<{ unidades: { id: number; name: string }[] }>(
@@ -1090,6 +1091,7 @@
         }
         agendas = lista.agendas;
         modalidades = lista.modalidades;
+        cursos = lista.cursos ?? [];
         if (listaUnidades.ok) {
             unidades = listaUnidades.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));
         }
@@ -1154,7 +1156,7 @@
                 onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
                 <option value={0}>Selecione o curso…</option>
                 <option value={-1}>Sem curso</option>
-                {#each cursosDasAgendas as curso (curso.id)}
+                {#each cursosFiltro as curso (curso.id)}
                     <option value={curso.id}>{curso.nome}</option>
                 {/each}
             </select>

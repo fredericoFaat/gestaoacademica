@@ -874,10 +874,14 @@
     gap: 0.6rem;
 }
 
-/* Ações compactas das listas de Cadastrados (Detalhes, Editar, Excluir). */
+/* Ações compactas das listas de Cadastrados (Detalhes, Editar, Excluir). Os
+   botões ficam na mesma linha: com `wrap` a célula encolhia e a linha dos
+   cadastrados se desmontava, um botão por linha (a lista do diário de
+   instrução, com três ações, era a mais afetada). Quando a tabela não cabe na
+   largura, ela rola na horizontal por `.gs-lista-tabela`. */
 .gs-acoes {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.4rem;
 }
 

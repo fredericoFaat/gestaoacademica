@@ -1549,7 +1549,15 @@ $plugin->component = 'local_gestaoacademica';
 // Diário de instrução: Editar em Cadastrados regrava o snapshot (eventos,
 // ementas, conteúdos, metodologias, fatos e observações) sem recopiar o fluxo;
 // a lista de cadastrados passa a exigir `manage`.
-$plugin->version   = 2026110924;
+// Programação (Edição): o filtro de curso lista **todos** os cursos acadêmicos
+// do cadastro, não só os que já têm agenda — o curso novo ficava inalcançável,
+// porque a tela exige o curso antes de mostrar as agendas. Só tela (bundle
+// gestao recompilado); sem mudança de schema.
+// Lista de diários de instrução: a célula de ações do tema (`.gs-acoes`) não
+// quebra mais os botões em linhas separadas (`flex-wrap: nowrap`) — a linha dos
+// cadastrados ficava desmontada, um botão por linha. Só CSS do tema e os
+// bundles recompilados; sem mudança de schema.
+$plugin->version   = 2026110927;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
