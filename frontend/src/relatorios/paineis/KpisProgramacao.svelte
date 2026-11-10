@@ -9,7 +9,7 @@
      */
     import BarChart from '../../lib/graficos/BarChart.svelte';
     import CartaoGrafico from './CartaoGrafico.svelte';
-    import Kpi from './Kpi.svelte';
+    import Kpis from './Kpis.svelte';
 
     let {
         kpis,
@@ -36,13 +36,13 @@
     } = $props();
 </script>
 
-<section class="gs-kpis" aria-label="Indicadores das programações">
-    <Kpi rotulo="Programações" nota="Na seleção filtrada">{kpis.programacoes}</Kpi>
-    <Kpi rotulo="Agendas" nota="Distintas na seleção">{kpis.agendas}</Kpi>
-    <Kpi rotulo="Modalidades de horário" nota="Base das programações">{kpis.modalidades}</Kpi>
-    <Kpi rotulo="Dias programados" nota="Somados nas programações">{kpis.dias}</Kpi>
-    <Kpi rotulo="Eventos" nota="Soma em todos os dias">{kpis.eventos}</Kpi>
-</section>
+<Kpis rotulo="Indicadores das programações" kpis={[
+    { rotulo: 'Programações', nota: 'Na seleção filtrada', valor: kpis.programacoes },
+    { rotulo: 'Agendas', nota: 'Distintas na seleção', valor: kpis.agendas },
+    { rotulo: 'Modalidades de horário', nota: 'Base das programações', valor: kpis.modalidades },
+    { rotulo: 'Dias programados', nota: 'Somados nas programações', valor: kpis.dias },
+    { rotulo: 'Eventos', nota: 'Soma em todos os dias', valor: kpis.eventos },
+]} />
 
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 

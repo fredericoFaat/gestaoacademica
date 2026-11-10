@@ -11,7 +11,7 @@
     import CartaoGrafico from './CartaoGrafico.svelte';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import { SEM_DATA } from '../../lib/datas';
-    import Kpi from './Kpi.svelte';
+    import Kpis from './Kpis.svelte';
 
     interface Fatia {
         rotulo: string;
@@ -51,14 +51,16 @@
     } = $props();
 </script>
 
-<section class="gs-kpis" aria-label="Indicadores dos informes">
-    <Kpi rotulo="Total de informes" nota={`${kpis.progresso}% do fluxo concluído`}>{kpis.total}</Kpi>
-    <Kpi rotulo="Em andamento" nota="Aguardando análise ou arquivamento">{kpis.andamento}</Kpi>
-    <Kpi rotulo="Arquivados" nota="Fluxo encerrado">{kpis.arquivados}</Kpi>
-    <Kpi rotulo="Tempo médio no fluxo" nota="Da criação à última conclusão">
-        {kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`}
-    </Kpi>
-</section>
+<Kpis rotulo="Indicadores dos informes" kpis={[
+    { rotulo: 'Total de informes', nota: `${kpis.progresso}% do fluxo concluído`, valor: kpis.total },
+    { rotulo: 'Em andamento', nota: 'Aguardando análise ou arquivamento', valor: kpis.andamento },
+    { rotulo: 'Arquivados', nota: 'Fluxo encerrado', valor: kpis.arquivados },
+    {
+        rotulo: 'Tempo médio no fluxo',
+        nota: 'Da criação à última conclusão',
+        valor: kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`,
+    },
+]} />
 
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 

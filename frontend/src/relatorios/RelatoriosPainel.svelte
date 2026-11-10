@@ -623,6 +623,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return item.etapaatual ? `etapa-${item.etapaatual.ordem}-${item.etapaatual.tipo}` : 'concluido';
     }
 
+    /**
+     * Janela de período dos relatórios: `de`/`até` vazios desligam o lado.
+     * `exigirValor` reproduz a regra da enquete — sem a data do registro, ele não
+     * entra quando a janela está preenchida.
+     */
+    function dentroDoPeriodo(ts: number, de: string, ate: string, exigirValor = false): boolean {
+        const inicio = inicioDoDia(de);
+        const fim = fimDoDia(ate);
+        if (inicio !== null && ((exigirValor && !ts) || ts < inicio)) {
+            return false;
+        }
+        if (fim !== null && ((exigirValor && !ts) || ts > fim)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Busca única dos relatórios: termo vazio não filtra; senão procura no texto. */
+    function contemTermo(termo: string, ...campos: (string | number | null | undefined)[]): boolean {
+        const alvo = termo.trim().toLowerCase();
+        return !alvo || campos.join(' ').toLowerCase().includes(alvo);
+    }
+
     // Nome da etapa, percentual do fluxo e prévia do texto vêm de `comum.ts`,
     // compartilhados com os painéis por modalidade.
 
@@ -631,15 +654,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!passaNosFiltros(informe)) {
             return false;
         }
-        if (!ignorarPeriodo) {
-            const inicio = inicioDoDia(filtroDataInicio);
-            const fim = fimDoDia(filtroDataFim);
-            if (inicio !== null && informe.timecreated < inicio) {
-                return false;
-            }
-            if (fim !== null && informe.timecreated > fim) {
-                return false;
-            }
+        if (!ignorarPeriodo && !dentroDoPeriodo(informe.timecreated, filtroDataInicio, filtroDataFim)) {
+            return false;
         }
         if (filtroAnexo === 'com' && !informe.arquivo) {
             return false;
@@ -650,14 +666,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroEtapa !== 'todas' && chaveEtapa(informe) !== filtroEtapa) {
             return false;
         }
-        const termo = buscaInforme.trim().toLowerCase();
-        if (termo) {
-            const alvo = [informe.name, informe.title, informe.tipo].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaInforme, informe.name, informe.title, informe.tipo);
     }
 
     /** Filtros do relatório de enquetes: janela, modalidade, anônima, taxa mínima e busca. */
@@ -670,15 +679,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         // O período filtra pela janela da enquete (datainicio); enquete sem janela
         // não entra quando o filtro está preenchido.
-        if (!ignorarPeriodo) {
-            const inicio = inicioDoDia(filtroEnqueteInicio);
-            const fim = fimDoDia(filtroEnqueteFim);
-            if (inicio !== null && (!enquete.datainicio || enquete.datainicio < inicio)) {
-                return false;
-            }
-            if (fim !== null && (!enquete.datainicio || enquete.datainicio > fim)) {
-                return false;
-            }
+        if (!ignorarPeriodo
+                && !dentroDoPeriodo(enquete.datainicio, filtroEnqueteInicio, filtroEnqueteFim, true)) {
+            return false;
         }
         if (filtroAnonima === 'sim' && !enquete.anonima) {
             return false;
@@ -693,14 +696,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroMinhaTarefa === 'minha' && !enquete.minhaetapa) {
             return false;
         }
-        const termo = buscaEnquete.trim().toLowerCase();
-        if (termo) {
-            const alvo = [enquete.name, enquete.title, enquete.modalidade, enquete.tipo].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaEnquete, enquete.name, enquete.title, enquete.modalidade, enquete.tipo);
     }
 
     /**
@@ -711,15 +707,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!passaNosFiltros(publicacao)) {
             return false;
         }
-        if (!ignorarPeriodo) {
-            const inicio = inicioDoDia(filtroPublicacaoInicio);
-            const fim = fimDoDia(filtroPublicacaoFim);
-            if (inicio !== null && publicacao.timecreated < inicio) {
-                return false;
-            }
-            if (fim !== null && publicacao.timecreated > fim) {
-                return false;
-            }
+        if (!ignorarPeriodo
+                && !dentroDoPeriodo(publicacao.timecreated, filtroPublicacaoInicio, filtroPublicacaoFim)) {
+            return false;
         }
         const temTexto = textoSemTags(publicacao.texto) !== '';
         if (filtroPublicacaoTexto === 'com' && !temTexto) {
@@ -731,15 +721,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroPublicacaoEtapa !== 'todas' && chaveEtapa(publicacao) !== filtroPublicacaoEtapa) {
             return false;
         }
-        const termo = buscaPublicacao.trim().toLowerCase();
-        if (termo) {
-            const alvo = [publicacao.name, publicacao.title,
-                publicacao.tipo, textoSemTags(publicacao.texto)].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaPublicacao, publicacao.name, publicacao.title,
+            publicacao.tipo, textoSemTags(publicacao.texto));
     }
 
     /** Filtros do relatório de listas: período, mínimos de discentes/eventos, etapa e busca. */
@@ -747,15 +730,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!passaNosFiltros(lista)) {
             return false;
         }
-        if (!ignorarPeriodo) {
-            const inicio = inicioDoDia(filtroListaInicio);
-            const fim = fimDoDia(filtroListaFim);
-            if (inicio !== null && lista.timecreated < inicio) {
-                return false;
-            }
-            if (fim !== null && lista.timecreated > fim) {
-                return false;
-            }
+        if (!ignorarPeriodo && !dentroDoPeriodo(lista.timecreated, filtroListaInicio, filtroListaFim)) {
+            return false;
         }
         if ((filtroListaEstudantes ?? 0) > 0 && lista.estudantes < filtroListaEstudantes) {
             return false;
@@ -766,14 +742,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroListaEtapa !== 'todas' && chaveEtapa(lista) !== filtroListaEtapa) {
             return false;
         }
-        const termo = buscaLista.trim().toLowerCase();
-        if (termo) {
-            const alvo = [lista.name, lista.title, lista.tipo].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaLista, lista.name, lista.title, lista.tipo);
     }
 
     /** Filtros do relatório de diários: período, mínimos de estudantes/eventos, etapa e busca. */
@@ -781,15 +750,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!passaNosFiltros(diario)) {
             return false;
         }
-        if (!ignorarPeriodo) {
-            const inicio = inicioDoDia(filtroDiarioInicio);
-            const fim = fimDoDia(filtroDiarioFim);
-            if (inicio !== null && diario.timecreated < inicio) {
-                return false;
-            }
-            if (fim !== null && diario.timecreated > fim) {
-                return false;
-            }
+        if (!ignorarPeriodo && !dentroDoPeriodo(diario.timecreated, filtroDiarioInicio, filtroDiarioFim)) {
+            return false;
         }
         if ((filtroDiarioEstudantes ?? 0) > 0 && diario.estudantes < filtroDiarioEstudantes) {
             return false;
@@ -800,14 +762,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroDiarioEtapa !== 'todas' && chaveEtapa(diario) !== filtroDiarioEtapa) {
             return false;
         }
-        const termo = buscaDiario.trim().toLowerCase();
-        if (termo) {
-            const alvo = [diario.name, diario.title, diario.tipo].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaDiario, diario.name, diario.title, diario.tipo);
     }
 
     // O `filter` passa o índice como segundo argumento; o wrapper evita que ele
@@ -983,16 +938,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * marcação, só as linhas marcadas. A seleção é só de exportação: não altera
      * KPIs, gráficos nem o detalhe.
      */
-    function alternarSelecionada<T extends { id: number }>(
-        lista: T[],
-        selecionadas: number[],
-        id: number,
-    ): number[] {
-        return selecionadas.includes(id)
-            ? selecionadas.filter((item) => item !== id)
-            : [...selecionadas, id];
-    }
-
     function selecionarTodas<T extends { id: number }>(lista: T[], selecionadas: number[]): number[] {
         const ids = lista.map((item) => item.id);
         return ids.length > 0 && ids.every((id) => selecionadas.includes(id)) ? [] : ids;
@@ -1008,78 +953,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return lista.length > 0 && lista.every((item) => selecionadas.includes(item.id));
     }
 
-    function alternarInformeSelecionado(id: number): void {
-        informesSelecionados = alternarSelecionada(filtradasInformes, informesSelecionados, id);
+    /** Alterna uma linha na seleção do relatório ativo. */
+    function alternarSelecionado(selecionadas: number[], id: number): number[] {
+        return selecionadas.includes(id)
+            ? selecionadas.filter((item) => item !== id)
+            : [...selecionadas, id];
     }
 
-    function alternarListaSelecionada(id: number): void {
-        listasSelecionadas = alternarSelecionada(filtradasListas, listasSelecionadas, id);
-    }
-
-    function alternarDiarioSelecionado(id: number): void {
-        diariosSelecionados = alternarSelecionada(filtradasDiarios, diariosSelecionados, id);
-    }
-
-    function alternarPublicacaoSelecionada(id: number): void {
-        publicacoesSelecionadas = alternarSelecionada(filtradasPublicacoes, publicacoesSelecionadas, id);
-    }
-
-    function alternarProgramacaoSelecionada(id: number): void {
-        programacoesSelecionadas = alternarSelecionada(filtradasProgramacoes, programacoesSelecionadas, id);
-    }
-
-    /**
-     * Marca/desmarca os informes da página visível.
-     *
-     * A lista de informes do Relatório é paginada de 5 em 5 (PainelInformes) e o
-     * botão em lote age sobre o que está à vista, como na lista de avisos.
-     */
-    function alternarTodosInformes(ids: number[]): void {
-        const todas = ids.length > 0 && ids.every((id) => informesSelecionados.includes(id));
-        informesSelecionados = todas
-            ? informesSelecionados.filter((id) => !ids.includes(id))
-            : [...new Set([...informesSelecionados, ...ids])];
-    }
-
-    /**
-     * Marca/desmarca as listas de presença da página visível.
-     *
-     * A lista do Relatório é paginada de 5 em 5 (PainelListas) e o botão em lote
-     * age sobre o que está à vista; com todos marcados, o clique limpa a seleção.
-     */
-    function alternarTodasListas(ids: number[]): void {
-        const todas = ids.length > 0 && ids.every((id) => listasSelecionadas.includes(id));
-        listasSelecionadas = todas
-            ? listasSelecionadas.filter((id) => !ids.includes(id))
-            : [...new Set([...listasSelecionadas, ...ids])];
-    }
-
-    /**
-     * Marca/desmarca os diários da página visível, como as listas de presença.
-     */
-    function alternarTodosDiarios(ids: number[]): void {
-        const todas = ids.length > 0 && ids.every((id) => diariosSelecionados.includes(id));
-        diariosSelecionados = todas
-            ? diariosSelecionados.filter((id) => !ids.includes(id))
-            : [...new Set([...diariosSelecionados, ...ids])];
-    }
-
-    /**
-     * Marca/desmarca os avisos da página visível.
-     *
-     * A lista de avisos do Relatório é paginada de 5 em 5 (PainelPublicacoes) e o
-     * botão em lote age sobre o que está à vista; com todos marcados, o clique
-     * limpa a seleção.
-     */
-    function alternarTodasPublicacoes(ids: number[]): void {
-        const todas = ids.length > 0 && ids.every((id) => publicacoesSelecionadas.includes(id));
-        publicacoesSelecionadas = todas
-            ? publicacoesSelecionadas.filter((id) => !ids.includes(id))
-            : [...new Set([...publicacoesSelecionadas, ...ids])];
-    }
-
-    function alternarTodasProgramacoes(): void {
-        programacoesSelecionadas = selecionarTodas(filtradasProgramacoes, programacoesSelecionadas);
+    /** Alterna a página visível (ids) na seleção do relatório ativo. */
+    function alternarLote(selecionadas: number[], ids: number[]): number[] {
+        const todas = ids.length > 0 && ids.every((id) => selecionadas.includes(id));
+        return todas
+            ? selecionadas.filter((id) => !ids.includes(id))
+            : [...new Set([...selecionadas, ...ids])];
     }
 
     let informesDaExportacao = $derived(linhasDaExportacao(filtradasInformes, informesSelecionados));
@@ -1150,22 +1036,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroCursoCurriculo > 0 && curso.curriculoid !== filtroCursoCurriculo) {
             return false;
         }
-        const termo = buscaCurso.trim().toLowerCase();
-        if (termo) {
-            const alvo = [
-                curso.name,
-                curso.title,
-                curso.tiponome,
-                curso.projetonome,
-                curso.curriculonome,
-                ...curso.turmas,
-                ...curso.especialidades,
-            ].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaCurso, curso.name, curso.title, curso.tiponome,
+            curso.projetonome, curso.curriculonome, ...curso.turmas, ...curso.especialidades);
     }
 
     /** Projetos e currículos presentes na lista, para os dropdowns do relatório de cursos. */
@@ -1220,20 +1092,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 }
             }
         }
-        const termo = buscaProgramacao.trim().toLowerCase();
-        if (termo) {
-            const alvo = [
-                programacao.agendanome,
-                programacao.agendacode,
-                programacao.modalidadenome,
-                programacao.modalidadecode,
-                ...programacao.unidades,
-            ].join(' ').toLowerCase();
-            if (!alvo.includes(termo)) {
-                return false;
-            }
-        }
-        return true;
+        return contemTermo(buscaProgramacao, programacao.agendanome, programacao.agendacode,
+            programacao.modalidadenome, programacao.modalidadecode, ...programacao.unidades);
     }
 
     /** Agendas e modalidades para os dropdowns do relatório de programação. */
@@ -3137,6 +2997,58 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /** Exporta o resultado do informe aberto em CSV. */
+    /** Célula da check-list no CSV: "N de M" ou vazio quando não há itens. */
+    function celulaChecklist(itens: ItemChecklistInforme[] | undefined): string {
+        if (!itens?.length) {
+            return '';
+        }
+        return `${itens.filter((item) => item.cumprido).length} de ${itens.length}`;
+    }
+
+    /** Valores de fluxo compartilhados pelos CSVs (cada relatório compõe a ordem). */
+    function valoresFluxo(
+        item: {
+            arquivada: boolean;
+            etapaatual: EtapaInforme | null;
+            etapasconcluidas: number;
+            etapastotal: number;
+            etapaemt: number;
+        },
+        agora: number,
+        situacaoArquivada: string,
+    ): { etapa: string; concluidas: string; total: string; progresso: string; tempo: string; situacao: string } {
+        return {
+            etapa: nomeEtapa(item.etapaatual),
+            concluidas: String(item.etapasconcluidas),
+            total: String(item.etapastotal),
+            progresso: String(percentualConcluido(item)),
+            tempo: item.arquivada || item.etapaatual === null ? '' : String(diasEntre(item.etapaemt, agora)),
+            situacao: item.arquivada ? situacaoArquivada : 'Em andamento',
+        };
+    }
+
+    /** Bloco de pareceres do CSV (cabeçalho, linhas e separador). */
+    function linhasPareceresCsv(pareceres: Parecer[]): string[][] {
+        if (!pareceres.length) {
+            return [];
+        }
+        return [['Pareceres'], ...pareceres.map((parecer) =>
+            [parecer.usuario, data(parecer.timemodified), parecer.parecer]), []];
+    }
+
+    /** Bloco das etapas do fluxo no CSV (mesmas colunas em todas as modalidades). */
+    function linhasEtapasCsv(etapas: EtapaInforme[]): string[][] {
+        return [
+            ['Etapa', 'Tipo', 'Responsável', 'Situação'],
+            ...etapas.map((etapa) => [
+                String(etapa.ordem),
+                rotuloTipoEtapa(etapa.tipo),
+                etapa.usuario,
+                etapa.situacao === 'concluida' ? `Concluída em ${data(etapa.timeconcluida)}` : 'Pendente',
+            ]),
+        ];
+    }
+
     function exportarInformeCsv(): void {
         if (!relatorioInforme) {
             return;
@@ -3162,23 +3074,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([]);
         }
 
-        if (relatorioInforme.pareceres.length) {
-            linhas.push(['Pareceres']);
-            for (const parecer of relatorioInforme.pareceres) {
-                linhas.push([parecer.usuario, data(parecer.timemodified), parecer.parecer]);
-            }
-            linhas.push([]);
-        }
-
-        linhas.push(['Etapa', 'Tipo', 'Responsável', 'Situação']);
-        for (const etapa of relatorioInforme.etapas) {
-            linhas.push([
-                String(etapa.ordem),
-                rotuloTipoEtapa(etapa.tipo),
-                etapa.usuario,
-                etapa.situacao === 'concluida' ? `Concluída em ${data(etapa.timeconcluida)}` : 'Pendente',
-            ]);
-        }
+        linhas.push(...linhasPareceresCsv(relatorioInforme.pareceres));
+        linhas.push(...linhasEtapasCsv(relatorioInforme.etapas));
 
         baixarCsv(`relatorio-${relatorioInforme.title.toLowerCase()}.csv`, linhas);
     }
@@ -3232,23 +3129,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([]);
         }
 
-        if (registro.pareceres.length) {
-            linhas.push(['Pareceres']);
-            for (const parecer of registro.pareceres) {
-                linhas.push([parecer.usuario, data(parecer.timemodified), parecer.parecer]);
-            }
-            linhas.push([]);
-        }
-
-        linhas.push(['Etapa', 'Tipo', 'Responsável', 'Situação']);
-        for (const etapa of registro.etapas) {
-            linhas.push([
-                String(etapa.ordem),
-                rotuloTipoEtapa(etapa.tipo),
-                etapa.usuario,
-                etapa.situacao === 'concluida' ? `Concluída em ${data(etapa.timeconcluida)}` : 'Pendente',
-            ]);
-        }
+        linhas.push(...linhasPareceresCsv(registro.pareceres));
+        linhas.push(...linhasEtapasCsv(registro.etapas));
 
         baixarCsv(`relatorio-${registro.enquete.title.toLowerCase()}.csv`, linhas);
     }
@@ -3323,22 +3205,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const informe of informesDaExportacao) {
+            const fluxo = valoresFluxo(informe, agora, 'Arquivado');
             linhas.push([
                 informe.name,
                 informe.title,
                 informe.tipo,
                 data(informe.timecreated),
-                nomeEtapa(informe.etapaatual),
-                String(informe.etapasconcluidas),
-                String(informe.etapastotal),
-                String(percentualConcluido(informe)),
-                (informe.checklist ?? []).length > 0
-                    ? `${(informe.checklist ?? []).filter((item) => item.cumprido).length} de ${(informe.checklist ?? []).length}`
-                    : '',
-                informe.arquivada || informe.etapaatual === null
-                    ? ''
-                    : String(diasEntre(informe.etapaemt, agora)),
-                informe.arquivada ? 'Arquivado' : 'Em andamento',
+                fluxo.etapa,
+                fluxo.concluidas,
+                fluxo.total,
+                fluxo.progresso,
+                celulaChecklist(informe.checklist),
+                fluxo.tempo,
+                fluxo.situacao,
                 String((informe.pareceres ?? []).length),
                 informe.arquivo?.nome ?? '',
             ]);
@@ -3359,6 +3238,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const lista of listasDaExportacao) {
+            const fluxo = valoresFluxo(lista, agora, 'Arquivada');
             linhas.push([
                 lista.name,
                 lista.title,
@@ -3366,14 +3246,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 data(lista.timecreated),
                 String(lista.eventos),
                 String(lista.estudantes),
-                nomeEtapa(lista.etapaatual),
-                String(lista.etapasconcluidas),
-                String(lista.etapastotal),
-                String(percentualConcluido(lista)),
-                lista.arquivada || lista.etapaatual === null
-                    ? ''
-                    : String(diasEntre(lista.etapaemt, agora)),
-                lista.arquivada ? 'Arquivada' : 'Em andamento',
+                fluxo.etapa,
+                fluxo.concluidas,
+                fluxo.total,
+                fluxo.progresso,
+                fluxo.tempo,
+                fluxo.situacao,
             ]);
         }
         baixarCsv('relatorio-listas-presenca.csv', linhas);
@@ -3392,6 +3270,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const diario of diariosDaExportacao) {
+            const fluxo = valoresFluxo(diario, agora, 'Arquivado');
             linhas.push([
                 diario.name,
                 diario.title,
@@ -3399,14 +3278,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 data(diario.timecreated),
                 String(diario.eventos),
                 String(diario.estudantes),
-                nomeEtapa(diario.etapaatual),
-                String(diario.etapasconcluidas),
-                String(diario.etapastotal),
-                String(percentualConcluido(diario)),
-                diario.arquivada || diario.etapaatual === null
-                    ? ''
-                    : String(diasEntre(diario.etapaemt, agora)),
-                diario.arquivada ? 'Arquivado' : 'Em andamento',
+                fluxo.etapa,
+                fluxo.concluidas,
+                fluxo.total,
+                fluxo.progresso,
+                fluxo.tempo,
+                fluxo.situacao,
             ]);
         }
         baixarCsv('relatorio-diarios.csv', linhas);
@@ -3443,22 +3320,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const publicacao of publicacoesDaExportacao) {
+            const fluxo = valoresFluxo(publicacao, agora, 'Arquivada');
             linhas.push([
                 publicacao.name,
                 publicacao.title,
                 publicacao.tipo,
                 data(publicacao.timecreated),
-                nomeEtapa(publicacao.etapaatual),
-                String(publicacao.etapasconcluidas),
-                String(publicacao.etapastotal),
-                String(percentualConcluido(publicacao)),
-                (publicacao.checklist ?? []).length > 0
-                    ? `${(publicacao.checklist ?? []).filter((item) => item.cumprido).length} de ${(publicacao.checklist ?? []).length}`
-                    : '',
-                publicacao.arquivada || publicacao.etapaatual === null
-                    ? ''
-                    : String(diasEntre(publicacao.etapaemt, agora)),
-                publicacao.arquivada ? 'Arquivada' : 'Em andamento',
+                fluxo.etapa,
+                fluxo.concluidas,
+                fluxo.total,
+                fluxo.progresso,
+                celulaChecklist(publicacao.checklist),
+                fluxo.tempo,
+                fluxo.situacao,
                 String((publicacao.pareceres ?? []).length),
                 textoSemTags(publicacao.texto),
             ]);
@@ -3535,13 +3409,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             [],
         ];
 
-        if (relatorio.pareceres.length) {
-            linhas.push(['Pareceres']);
-            for (const parecer of relatorio.pareceres) {
-                linhas.push([parecer.usuario, data(parecer.timemodified), parecer.parecer]);
-            }
-            linhas.push([]);
-        }
+        linhas.push(...linhasPareceresCsv(relatorio.pareceres));
 
         linhas.push(['Pergunta', 'Tipo', 'Resposta', 'Respondente ou total']);
         // A lista já vem sem os rótulos: a numeração é a posição da pergunta respondível.
@@ -4939,8 +4807,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
                                 textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
                                 contagemExportacao={informesDaExportacao.length}
-                                aoAlternarTodas={alternarTodosInformes}
-                                aoAlternar={alternarInformeSelecionado}
+                                aoAlternarTodas={(ids) => { informesSelecionados = alternarLote(informesSelecionados, ids); }}
+                                aoAlternar={(id) => { informesSelecionados = alternarSelecionado(informesSelecionados, id); }}
                                 aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme} />
                         </Cartao>
                     {:else if modo === 'lista_presenca'}
@@ -5051,8 +4919,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
                                 textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
                                 contagemExportacao={listasDaExportacao.length}
-                                aoAlternarTodas={alternarTodasListas}
-                                aoAlternar={alternarListaSelecionada}
+                                aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
+                                aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
                                 aoExportar={exportarListasCsv} aoImprimir={imprimirListas}
                                 imprimindo={preparandoImpressao} aoDetalhar={abrirRegistro} />
                         </Cartao>
@@ -5061,8 +4929,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
                                 textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
                                 contagemExportacao={diariosDaExportacao.length}
-                                aoAlternarTodas={alternarTodosDiarios}
-                                aoAlternar={alternarDiarioSelecionado}
+                                aoAlternarTodas={(ids) => { diariosSelecionados = alternarLote(diariosSelecionados, ids); }}
+                                aoAlternar={(id) => { diariosSelecionados = alternarSelecionado(diariosSelecionados, id); }}
                                 aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
                         </Cartao>
                     {:else if modo === 'programacao'}
@@ -5073,8 +4941,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 selecionadas={programacoesSelecionadas}
                                 todasMarcadas={todasProgramacoesMarcadas}
                                 contagemExportacao={programacoesDaExportacao.length}
-                                aoAlternarTodas={alternarTodasProgramacoes}
-                                aoAlternar={alternarProgramacaoSelecionada}
+                                aoAlternarTodas={() => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, filtradasProgramacoes.map((item) => item.id)); }}
+                                aoAlternar={(id) => { programacoesSelecionadas = alternarSelecionado(programacoesSelecionadas, id); }}
                                 aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
                         </Cartao>
                     {:else if modo === 'curso'}
@@ -5089,8 +4957,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
                                 selecionadas={publicacoesSelecionadas}
                                 contagemExportacao={publicacoesDaExportacao.length}
-                                aoAlternarTodas={alternarTodasPublicacoes}
-                                aoAlternar={alternarPublicacaoSelecionada}
+                                aoAlternarTodas={(ids) => { publicacoesSelecionadas = alternarLote(publicacoesSelecionadas, ids); }}
+                                aoAlternar={(id) => { publicacoesSelecionadas = alternarSelecionado(publicacoesSelecionadas, id); }}
                                 aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro} />
                         </Cartao>
                     {/if}

@@ -10,7 +10,7 @@
     import BarChart from '../../lib/graficos/BarChart.svelte';
     import CartaoGrafico from './CartaoGrafico.svelte';
     import PieChart from '../../lib/graficos/PieChart.svelte';
-    import Kpi from './Kpi.svelte';
+    import Kpis from './Kpis.svelte';
 
     interface Fatia {
         rotulo: string;
@@ -44,13 +44,13 @@
     } = $props();
 </script>
 
-<section class="gs-kpis" aria-label="Indicadores dos cursos acadêmicos">
-    <Kpi rotulo="Cursos acadêmicos" nota="Na seleção filtrada">{kpis.cursos}</Kpi>
-    <Kpi rotulo="Com vínculo completo" nota="PPC, currículo, perfil e vínculos">{kpis.comVinculo}</Kpi>
-    <Kpi rotulo="Projetos pedagógicos" nota="Distintos na seleção">{kpis.projetos}</Kpi>
-    <Kpi rotulo="Currículos vinculados" nota="Um por vínculo do curso">{kpis.curriculos}</Kpi>
-    <Kpi rotulo="Unidades no total" nota={`${kpis.carga} h somadas`}>{kpis.unidades}</Kpi>
-</section>
+<Kpis rotulo="Indicadores dos cursos acadêmicos" kpis={[
+    { rotulo: 'Cursos acadêmicos', nota: 'Na seleção filtrada', valor: kpis.cursos },
+    { rotulo: 'Com vínculo completo', nota: 'PPC, currículo, perfil e vínculos', valor: kpis.comVinculo },
+    { rotulo: 'Projetos pedagógicos', nota: 'Distintos na seleção', valor: kpis.projetos },
+    { rotulo: 'Currículos vinculados', nota: 'Um por vínculo do curso', valor: kpis.curriculos },
+    { rotulo: 'Unidades no total', nota: `${kpis.carga} h somadas`, valor: kpis.unidades },
+]} />
 
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 

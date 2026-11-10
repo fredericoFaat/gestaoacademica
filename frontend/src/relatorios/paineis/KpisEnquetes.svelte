@@ -13,7 +13,7 @@
     import type { Barra as BarraPadrao } from '../../lib/graficos/types';
     import { SEM_DATA } from '../../lib/datas';
     import { classeTaxa } from '../comum';
-    import Kpi from './Kpi.svelte';
+    import Kpis from './Kpis.svelte';
 
     interface Fatia {
         rotulo: string;
@@ -51,17 +51,23 @@
     } = $props();
 </script>
 
-<section class="gs-kpis" aria-label="Indicadores das enquetes">
-    <Kpi rotulo="Total de enquetes" nota={`${kpis.andamento} em andamento`}>{kpis.total}</Kpi>
-    <Kpi rotulo="Em andamento" nota="Fora do arquivamento">{kpis.andamento}</Kpi>
-    <Kpi rotulo="Arquivadas" nota="Fluxo encerrado">{kpis.arquivadas}</Kpi>
-    <Kpi rotulo="Taxa média de resposta" classeValor={classeTaxa(kpis.taxaMedia)}
-        nota={`Consolidada: ${kpis.taxaGeral}%`}>{kpis.taxaMedia}%</Kpi>
-    <Kpi rotulo="Respostas totais" nota={`de ${kpis.enviados} encaminhamentos`}>{kpis.respondidos}</Kpi>
-    <Kpi rotulo="Tempo médio no fluxo" nota="Da criação ao arquivamento">
-        {kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`}
-    </Kpi>
-</section>
+<Kpis rotulo="Indicadores das enquetes" kpis={[
+    { rotulo: 'Total de enquetes', nota: `${kpis.andamento} em andamento`, valor: kpis.total },
+    { rotulo: 'Em andamento', nota: 'Fora do arquivamento', valor: kpis.andamento },
+    { rotulo: 'Arquivadas', nota: 'Fluxo encerrado', valor: kpis.arquivadas },
+    {
+        rotulo: 'Taxa média de resposta',
+        classeValor: classeTaxa(kpis.taxaMedia),
+        nota: `Consolidada: ${kpis.taxaGeral}%`,
+        valor: `${kpis.taxaMedia}%`,
+    },
+    { rotulo: 'Respostas totais', nota: `de ${kpis.enviados} encaminhamentos`, valor: kpis.respondidos },
+    {
+        rotulo: 'Tempo médio no fluxo',
+        nota: 'Da criação ao arquivamento',
+        valor: kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`,
+    },
+]} />
 
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 

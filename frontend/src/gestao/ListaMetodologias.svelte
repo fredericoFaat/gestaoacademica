@@ -1,22 +1,21 @@
 <script lang="ts">
-    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import { TableBodyRow } from 'flowbite-svelte';
     /**
      * Cadastrados da etapa Metodologia didática (§16).
      *
      * Mesmo desenho das demais listas: Detalhes (somente leitura, com o passo a
      * passo renderizado), Editar (abre o formulário com o registro carregado) e
      * Excluir com confirmação. A metodologia não é citada por outro cadastro,
-     * então a exclusão não tem cascata.
+     * então a exclusão não tem cascata. A paginação, a seleção em lote e a casca
+     * da tabela vêm de `lib/ListaPaginada.svelte`.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import ListaPaginada from '../lib/ListaPaginada.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
-    import Paginacao from '../lib/Paginacao.svelte';
-    import { paginar, totalPaginas } from '../lib/paginar';
     import type { Metodologia } from '../lib/types';
 
     let {
@@ -39,13 +38,9 @@
     let registros = $state<Metodologia[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Metodologia | null>(null);
-    // Seleção em lote (§16).
+    // Seleção em lote (§16): a lista é do pai porque o `SelecaoCaixa` da linha
+    // escreve nela; a página é da casca.
     let selecionados = $state<number[]>([]);
-    // Cadastrados paginados de 5 em 5 (§6).
-    let pagina = $state(1);
-    let paginas = $derived(totalPaginas(registros));
-    let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(registros, pagina));
 
     /** Carrega as metodologias cadastradas. */
     async function carregar(): Promise<void> {
@@ -79,57 +74,56 @@
     }
 </script>
 
-<div aria-busy={carregando}>
-    <SelecaoLote {config} entidade="metodologia" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
-    {#if carregando}
-        <p class="sys-muted" role="status">Carregando…</p>
-    {:else if registros.length === 0}
-        <p class="sys-vazio">Nenhuma metodologia didática cadastrada.</p>
-    {:else}
-        <div class="gs-lista-tabela">
-            <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Metodologia didática">
-                <thead>
-                    <tr>
-                        <th scope="col"><span class="sr-only">Seleção</span></th>
-                        <th scope="col">ID</th>
-                        <th scope="col">Título</th>
-                        <th scope="col">Descrição</th>
-                        <th scope="col">Sigla</th>
-                        <th scope="col"><span class="sys-muted">Ações</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each visiveis as registro (registro.id)}
-                        <TableBodyRow>
-                            <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
-                            <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
-                            <td>{registro.title}</td>
-                            <td>{registro.description || SEM_DATA}</td>
-                            <td>{registro.sigla || SEM_DATA}</td>
-                            <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
-                                    Detalhes<span class="sr-only"> {registro.title}</span>
-                                </button>
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    onclick={() => aoEditar(registro)}>
-                                    Editar<span class="sr-only"> {registro.title}</span>
-                                </button>
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                    onclick={() => (paraExcluir = registro)}>
-                                    Excluir<span class="sr-only"> {registro.title}</span>
-                                </button>
-                            </td>
-                        </TableBodyRow>
-                    {/each}
-                </tbody>
-            </Table>
-        </div>
-        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="metodologias didáticas"
-            aoMudar={(nova) => (pagina = nova)} />
-    {/if}
-</div>
+<ListaPaginada
+    {config}
+    entidade="metodologia"
+    ariaLabel="Cadastrados: Metodologia didática"
+    rotulo="metodologias didáticas"
+    {carregando}
+    total={registros.length}
+    itens={registros}
+    colspan={6}
+    chave={versao}
+    vazio="Nenhuma metodologia didática cadastrada."
+    bind:selecionados
+    {aoErro}
+    {aoSucesso}
+>
+    {#snippet cabecalho()}
+        <tr>
+            <th scope="col"><span class="sr-only">Seleção</span></th>
+            <th scope="col">ID</th>
+            <th scope="col">Título</th>
+            <th scope="col">Descrição</th>
+            <th scope="col">Sigla</th>
+            <th scope="col"><span class="sys-muted">Ações</span></th>
+        </tr>
+    {/snippet}
+
+    {#snippet linha(registro)}
+        <TableBodyRow>
+            <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
+            <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
+            <td>{registro.title}</td>
+            <td>{registro.description || SEM_DATA}</td>
+            <td>{registro.sigla || SEM_DATA}</td>
+            <td class="gs-acoes">
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                    onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
+                    Detalhes<span class="sr-only"> {registro.title}</span>
+                </button>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                    onclick={() => aoEditar(registro)}>
+                    Editar<span class="sr-only"> {registro.title}</span>
+                </button>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                    onclick={() => (paraExcluir = registro)}>
+                    Excluir<span class="sr-only"> {registro.title}</span>
+                </button>
+            </td>
+        </TableBodyRow>
+    {/snippet}
+</ListaPaginada>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}

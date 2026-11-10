@@ -10,7 +10,7 @@
     import BarChart from '../../lib/graficos/BarChart.svelte';
     import CartaoGrafico from './CartaoGrafico.svelte';
     import PieChart from '../../lib/graficos/PieChart.svelte';
-    import Kpi from './Kpi.svelte';
+    import Kpis from './Kpis.svelte';
 
     interface Fatia {
         rotulo: string;
@@ -51,13 +51,13 @@
     } = $props();
 </script>
 
-<section class="gs-kpis" aria-label="Indicadores das listas de presença">
-    <Kpi rotulo="Total de listas" nota={`${kpis.progresso}% do fluxo concluído`}>{kpis.total}</Kpi>
-    <Kpi rotulo="Em andamento" nota="Aguardando análise ou arquivamento">{kpis.andamento}</Kpi>
-    <Kpi rotulo="Arquivadas" nota="Fluxo encerrado">{kpis.arquivadas}</Kpi>
-    <Kpi rotulo="Discentes" nota="Somados nas listas do filtro">{kpis.estudantes}</Kpi>
-    <Kpi rotulo="Eventos" nota="Somados nas listas do filtro">{kpis.eventos}</Kpi>
-</section>
+<Kpis rotulo="Indicadores das listas de presença" kpis={[
+    { rotulo: 'Total de listas', nota: `${kpis.progresso}% do fluxo concluído`, valor: kpis.total },
+    { rotulo: 'Em andamento', nota: 'Aguardando análise ou arquivamento', valor: kpis.andamento },
+    { rotulo: 'Arquivadas', nota: 'Fluxo encerrado', valor: kpis.arquivadas },
+    { rotulo: 'Discentes', nota: 'Somados nas listas do filtro', valor: kpis.estudantes },
+    { rotulo: 'Eventos', nota: 'Somados nas listas do filtro', valor: kpis.eventos },
+]} />
 
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
