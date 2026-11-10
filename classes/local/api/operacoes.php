@@ -221,8 +221,10 @@ final class operacoes {
     'lista_presenca_docentes' => null,
     // A 3.ª etapa carrega a programação da agenda escolhida.
     'programacao_por_agenda' => null,
+    // Matriz agenda × evento da modalidade de horário: só leitura, recortada
+    // pelas agendas que o usuário pode abrir (§15).
+    'programacao_matriz' => null,
     // Exportação do .ics da programação gravada da agenda: só leitura.
-    'programacao_exportar_ics' => null,
     // Lista de presença na Caixa: a autorização é a linha da caixa/primeira etapa.
     'lista_presenca_obter' => null,
     'lista_presenca_motivos_salvar' => null,

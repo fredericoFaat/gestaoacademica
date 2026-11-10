@@ -396,12 +396,14 @@ cursos::salvar_vinculo([
 ], $autor);
 
 cli_writeln('Criando agenda, modalidade de horário e programação...');
-$agenda = programacao::salvar_agenda([
-    'title' => GFLD_PREFIXO . 'Agenda',
-], $autor);
+// A modalidade de horário é escolhida na agenda; a programação a herda.
 $modalidade = programacao::salvar_modalidade([
     'title' => GFLD_PREFIXO . 'Modalidade de horário',
     'eventos' => [['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '09:00']],
+], $autor);
+$agenda = programacao::salvar_agenda([
+    'title' => GFLD_PREFIXO . 'Agenda',
+    'modalidadeid' => $modalidade,
 ], $autor);
 
 $dias = [];
@@ -421,7 +423,6 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
 }
 programacao::salvar_programacao([
     'agendaid' => $agenda,
-    'modalidadeid' => $modalidade,
     'dias' => $dias,
 ], $autor);
 

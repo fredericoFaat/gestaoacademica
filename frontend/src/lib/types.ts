@@ -598,6 +598,10 @@ export interface Agenda {
     cursoid: number;
     /** Título do curso acadêmico da agenda, com a sigla quando houver. */
     cursonome: string;
+    /** Modalidade de horário da agenda: a programação herda dela os tempos. */
+    modalidadeid: number;
+    modalidadenome: string;
+    modalidadecode: string;
     timecreated: number;
     timemodified: number;
 }

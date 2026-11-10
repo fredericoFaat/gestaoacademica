@@ -74,22 +74,24 @@ function fixture_programacao(string $sufixo): array {
     global $DB;
 
     $agora = time();
-    $agendaid = (int) $DB->insert_record('local_gestaoacademica_agenda', (object) [
-        'title' => 'ACEITE_GA13_AGENDA_' . $sufixo,
-        'courseid' => 0,
-        'timecreated' => $agora,
-        'timemodified' => $agora,
-        'usermodified' => 2,
-    ]);
+    // A modalidade é da agenda (a programação herda dela): a agenda precisa dela
+    // antes da programação, senão `salvar_programacao()` recusa a gravação.
     $modalidadeid = (int) $DB->insert_record('local_gestaoacademica_horario_modalidade', (object) [
         'title' => 'ACEITE_GA13_HORARIO_' . $sufixo,
         'timecreated' => $agora,
         'timemodified' => $agora,
         'usermodified' => 2,
     ]);
+    $agendaid = (int) $DB->insert_record('local_gestaoacademica_agenda', (object) [
+        'title' => 'ACEITE_GA13_AGENDA_' . $sufixo,
+        'courseid' => 0,
+        'modalidadeid' => $modalidadeid,
+        'timecreated' => $agora,
+        'timemodified' => $agora,
+        'usermodified' => 2,
+    ]);
     $programacaoid = (int) $DB->insert_record('local_gestaoacademica_programacao', (object) [
         'agendaid' => $agendaid,
-        'modalidadeid' => $modalidadeid,
         'timecreated' => $agora,
         'timemodified' => $agora,
         'usermodified' => 2,

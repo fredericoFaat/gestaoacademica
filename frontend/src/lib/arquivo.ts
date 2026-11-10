@@ -1,5 +1,5 @@
 /**
- * Download de arquivos gerados no servidor (CSV, iCal...).
+ * Download de arquivos gerados no servidor (CSV…).
  *
  * O mesmo bloco de Blob + link + revoke estava copiado em quatro componentes, e
  * dois deles nem anexavam o link ao documento — o Firefox ignora o clique de um
@@ -10,9 +10,6 @@
 
 /** Tipo MIME das exportações em CSV (o BOM vem do conteúdo). */
 export const TIPO_CSV = 'text/csv;charset=utf-8';
-
-/** Tipo MIME da exportação da programação. */
-export const TIPO_ICAL = 'text/calendar;charset=utf-8';
 
 /**
  * Baixa `conteudo` como o arquivo `nome`.

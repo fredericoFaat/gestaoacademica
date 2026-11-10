@@ -181,6 +181,8 @@ trait csv_exportadores {
                 $unidade['title'],
                 (string) ($unidade['description'] ?? ''),
                 (string) ($unidade['sigla'] ?? ''),
+                // Cor como chave da paleta (vazia = sem cor).
+                (string) ($unidade['cor'] ?? ''),
                 (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
             ];
         }
@@ -507,6 +509,7 @@ trait csv_exportadores {
         $linhas = [];
         foreach (programacao::listar()['agendas'] as $agenda) {
             $linhas[] = [$entidade, $agenda['id'], $agenda['title'],
+                (string) ($agenda['modalidadecode'] ?? ''),
                 (string) ($agenda['description'] ?? '')];
         }
         return $linhas;
@@ -544,7 +547,7 @@ trait csv_exportadores {
         foreach (programacao::listar()['programacoes'] as $item) {
             // A agenda nasce com uma programação vazia; só entra no CSV a
             // que já tem modalidade de horário e dias configurados.
-            if ((int) $item['modalidadeid'] <= 0 || (int) $item['totaldias'] === 0) {
+            if ((int) $item['totaldias'] === 0) {
                 continue;
             }
             $detalhe = programacao::detalhar(programacao::PROGRAMACAO, (int) $item['id']);
@@ -565,7 +568,6 @@ trait csv_exportadores {
                 $entidade,
                 $item['id'],
                 $item['agendacode'],
-                $item['modalidadecode'],
                 json_encode($dias, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ];
         }

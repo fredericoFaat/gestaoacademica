@@ -76,6 +76,7 @@ $string['erro_ocupacao_perfil_invalido'] = 'Um dos perfis por competências sele
 $string['erro_contexto_competencia_invalida'] = 'Uma das competências selecionadas não existe mais. Atualize a lista e tente de novo.';
 $string['erro_uc_tipo_obrigatorio'] = 'Selecione o tipo da unidade didática.';
 $string['erro_uc_tipo_invalido'] = 'O tipo de unidade didática selecionado não existe mais. Atualize a lista e tente de novo.';
+$string['erro_unidade_cor'] = 'A cor escolhida não faz parte da paleta da unidade didática.';
 $string['erro_uc_tipo_em_uso'] = 'Este tipo tem unidades didáticas cadastradas. Exclua-as antes de excluir o tipo.';
 $string['erro_ementa_unidade_obrigatoria'] = 'Selecione ao menos uma unidade didática para a ementa.';
 $string['erro_ementa_unidade_invalida'] = 'Uma das unidades didáticas selecionadas não existe mais. Atualize a lista e tente de novo.';
@@ -345,6 +346,9 @@ $string['privacy:export:publicacoes'] = 'Avisos que citam você';
 // Programação: agenda ("Agenda"), modalidade de horário ("Modalidade de horário") e os
 // dias e eventos replicados nas agendas.
 $string['erro_agenda_curso_invalido'] = 'Curso da agenda inválido.';
+$string['erro_agenda_modalidade_obrigatoria'] = 'Selecione a modalidade de horário da agenda.';
+$string['erro_agenda_modalidade_invalida'] = 'A modalidade de horário selecionada não existe mais. Atualize a lista e tente de novo.';
+$string['erro_agenda_sem_modalidade'] = 'A agenda precisa de uma modalidade de horário antes de montar a programação.';
 $string['erro_programacao_agenda_obrigatoria'] = 'Selecione a agenda da programação.';
 $string['erro_programacao_agenda_invalida'] = 'A agenda selecionada não existe mais. Atualize a lista e tente de novo.';
 // A gravação depende do registro (agenda e questão), não só da sessão (§14).
@@ -353,7 +357,6 @@ $string['erro_programacao_desatualizada'] = 'A programação desta agenda foi al
 $string['erro_programacao_ocupada'] = 'A programação desta agenda está sendo gravada por outra pessoa. Tente de novo em instantes.';
 $string['erro_questao_sem_permissao'] = 'Você não tem permissão para consultar esta questão do banco.';
 $string['erro_questao_fora_do_relatorio'] = 'Esta questão não foi respondida pelo estudante do relatório.';
-$string['erro_programacao_modalidade_obrigatorio'] = 'Selecione a modalidade de horários da programação.';
 $string['erro_programacao_modalidade_invalido'] = 'A modalidade de horários selecionado não existe mais. Atualize a lista e tente de novo.';
 $string['erro_programacao_dias_obrigatorios'] = 'Selecione ao menos um dia no calendário.';
 $string['erro_programacao_data_invalida'] = 'Um dos dias selecionados é inválido. Atualize o calendário e tente de novo.';
@@ -368,22 +371,6 @@ $string['erro_evento_horario_ordem'] = 'O horário de término precisa ser depoi
 $string['erro_modalidade_horario_em_uso'] = 'Esta modalidade de horários tem programações cadastradas. Exclua-as antes de excluir a modalidade.';
 // Importação de calendário (.ics) na edição de programação: o arquivo só
 // preenche o rascunho da agenda — a gravação continua sendo a da programação.
-$string['ical_erro_arquivo'] = 'Selecione o arquivo do calendário (.ics).';
-$string['ical_erro_tipo'] = 'Envie um arquivo de calendário no formato .ics (ou .ical).';
-$string['ical_erro_conteudo'] = 'O arquivo não é um calendário iCalendar: falta o bloco BEGIN:VCALENDAR.';
-$string['ical_erro_vazio'] = 'O arquivo não tem eventos com horário de início e término para importar.';
-$string['ical_erro_limite'] = 'O arquivo tem mais de {$a} eventos. Importe-o em partes menores.';
-$string['ical_erro_data'] = 'Um evento do arquivo tem data ou horário inválido.';
-$string['ical_erro_leitura'] = 'Não foi possível ler o arquivo do calendário. Verifique se o .ics está íntegro.';
-$string['ical_evento_sem_nome'] = 'Evento importado';
-$string['ical_aviso_dia_inteiro'] = '{$a} evento(s) de dia inteiro foram ignorados: a programação usa horário de início e término.';
-$string['ical_aviso_recorrente'] = '{$a} evento(s) recorrentes trouxeram só a primeira ocorrência: as repetições do arquivo não são expandidas.';
-$string['ical_aviso_cancelado'] = '{$a} evento(s) cancelados no arquivo foram ignorados.';
-$string['ical_aviso_sem_nome'] = '{$a} evento(s) sem título entraram como "Evento importado".';
-$string['ical_aviso_horario'] = '{$a} evento(s) sem término válido receberam uma hora de duração.';
-$string['ical_aviso_repetido'] = '{$a} evento(s) repetidos no arquivo entraram uma única vez.';
-$string['ical_erro_exportar_vazio'] = 'Esta agenda ainda não tem programação gravada para exportar. Monte os dias e clique em Salvar antes de exportar.';
-$string['ical_exportar_unidades'] = 'Unidade(s) didática(s): {$a}';
 $string['erro_modalidade_publicacao_tipo_obrigatorio'] = 'Selecione a modalidade de fluxo do aviso.';
 $string['erro_modalidade_publicacao_tipo_invalido'] = 'O tipo selecionado não é uma modalidade de fluxo.';
 $string['erro_modalidade_publicacao_em_uso'] = 'Esta modalidade tem avisos cadastrados. Exclua-as antes de excluir a modalidade.';

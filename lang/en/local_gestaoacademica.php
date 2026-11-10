@@ -76,6 +76,7 @@ $string['erro_ocupacao_perfil_invalido'] = 'One of the selected competency profi
 $string['erro_contexto_competencia_invalida'] = 'One of the selected competences no longer exists. Refresh the list and try again.';
 $string['erro_uc_tipo_obrigatorio'] = 'Select the teaching unit type.';
 $string['erro_uc_tipo_invalido'] = 'The selected teaching unit type no longer exists. Refresh the list and try again.';
+$string['erro_unidade_cor'] = 'The selected colour is not part of the teaching unit palette.';
 $string['erro_uc_tipo_em_uso'] = 'This type has teaching units registered. Delete them before deleting the type.';
 $string['erro_ementa_unidade_obrigatoria'] = 'Choose at least one teaching unit for the syllabus.';
 $string['erro_ementa_unidade_invalida'] = 'One of the selected teaching units no longer exists. Refresh the list and try again.';
@@ -345,6 +346,9 @@ $string['privacy:export:publicacoes'] = 'Notices that mention you';
 // Scheduling: agenda ("Agenda"), time template ("Modalidade de horário") and the
 // days and events replicated into the agendas.
 $string['erro_agenda_curso_invalido'] = 'Invalid agenda course.';
+$string['erro_agenda_modalidade_obrigatoria'] = 'Select the agenda time template.';
+$string['erro_agenda_modalidade_invalida'] = 'The selected time template no longer exists. Refresh the list and try again.';
+$string['erro_agenda_sem_modalidade'] = 'The agenda needs a time template before building the schedule.';
 $string['erro_programacao_agenda_obrigatoria'] = 'Select the agenda for the schedule.';
 $string['erro_programacao_agenda_invalida'] = 'The selected agenda no longer exists. Refresh the list and try again.';
 // The write depends on the record (agenda and question), not only on the session (§14).
@@ -353,7 +357,6 @@ $string['erro_programacao_desatualizada'] = 'This agenda schedule was changed by
 $string['erro_programacao_ocupada'] = 'This agenda schedule is being saved by someone else. Try again in a moment.';
 $string['erro_questao_sem_permissao'] = 'You do not have permission to view this question bank item.';
 $string['erro_questao_fora_do_relatorio'] = 'This question was not answered by the student of the report.';
-$string['erro_programacao_modalidade_obrigatorio'] = 'Select the time template for the schedule.';
 $string['erro_programacao_modalidade_invalido'] = 'The selected time template no longer exists. Refresh the list and try again.';
 $string['erro_programacao_dias_obrigatorios'] = 'Select at least one day in the calendar.';
 $string['erro_programacao_data_invalida'] = 'One of the selected days is invalid. Refresh the calendar and try again.';
@@ -368,22 +371,6 @@ $string['erro_evento_horario_ordem'] = 'The end time must be after the start tim
 $string['erro_modalidade_horario_em_uso'] = 'This time template has schedules. Delete them before deleting the template.';
 // Calendar (.ics) import in the schedule editor: the file only fills the agenda
 // draft — saving is still the schedule save.
-$string['ical_erro_arquivo'] = 'Select the calendar file (.ics).';
-$string['ical_erro_tipo'] = 'Upload a calendar file in .ics (or .ical) format.';
-$string['ical_erro_conteudo'] = 'The file is not an iCalendar: the BEGIN:VCALENDAR block is missing.';
-$string['ical_erro_vazio'] = 'The file has no events with a start and end time to import.';
-$string['ical_erro_limite'] = 'The file has more than {$a} events. Import it in smaller parts.';
-$string['ical_erro_data'] = 'One event in the file has an invalid date or time.';
-$string['ical_erro_leitura'] = 'Could not read the calendar file. Check that the .ics file is intact.';
-$string['ical_evento_sem_nome'] = 'Imported event';
-$string['ical_aviso_dia_inteiro'] = '{$a} all-day event(s) were ignored: the schedule uses start and end times.';
-$string['ical_aviso_recorrente'] = '{$a} recurring event(s) brought only the first occurrence: the file repetitions are not expanded.';
-$string['ical_aviso_cancelado'] = '{$a} cancelled event(s) in the file were ignored.';
-$string['ical_aviso_sem_nome'] = '{$a} untitled event(s) came in as "Imported event".';
-$string['ical_aviso_horario'] = '{$a} event(s) without a valid end time were given one hour.';
-$string['ical_aviso_repetido'] = '{$a} duplicated event(s) in the file came in only once.';
-$string['ical_erro_exportar_vazio'] = 'This agenda has no saved schedule to export yet. Build the days and click Save before exporting.';
-$string['ical_exportar_unidades'] = 'Didactic unit(s): {$a}';
 $string['erro_modalidade_publicacao_tipo_obrigatorio'] = 'Select the notice flow type.';
 $string['erro_modalidade_publicacao_tipo_invalido'] = 'The selected type is not a flow type.';
 $string['erro_modalidade_publicacao_em_uso'] = 'This template has notices. Delete them before deleting the template.';

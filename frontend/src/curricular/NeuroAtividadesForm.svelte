@@ -5,6 +5,7 @@
     // é uma linha por par unidade + curso (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type { ConfigApp } from '../lib/mount';
     import type { Opcao, CursoMoodleNeuro, RegistroNeuroAtividade } from '../lib/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
@@ -197,6 +198,14 @@
     </summary>
 
     <div class="sys-cartao-corpo gs-novo-corpo">
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <Alerta tom="erro" papel="status">
+            <strong>Editando:</strong> as alterações substituem o registro atual.
+        </Alerta>
+    {/if}
+
     <form class="gs-acesso-form" aria-labelledby="neuro-titulo"
         onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
         <fieldset class="gs-acesso-bloco">

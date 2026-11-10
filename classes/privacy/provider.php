@@ -814,6 +814,7 @@ class provider implements
             'local_gestaoacademica_agenda',
             [
                 'title' => 'privacy:metadata:local_gestaoacademica:code',
+                'modalidadeid' => 'privacy:metadata:local_gestaoacademica:modalidadeid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_agenda'
@@ -843,7 +844,6 @@ class provider implements
             'local_gestaoacademica_programacao',
             [
                 'agendaid' => 'privacy:metadata:local_gestaoacademica:agendaid',
-                'modalidadeid' => 'privacy:metadata:local_gestaoacademica:modalidadeid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_programacao'

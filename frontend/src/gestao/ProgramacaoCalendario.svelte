@@ -1,9 +1,9 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
-    import { enviarArquivo, operationApi, urlArquivo } from '../lib/api';
-    import { baixarArquivo, TIPO_ICAL } from '../lib/arquivo';
+
+    import { operationApi } from '../lib/api';
     import { chaveDoDia, mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import { dataCurta, mesAno } from '../lib/datas';
+    import { dataCurta, hojeInputData, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -12,6 +12,7 @@
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
+    import { Table } from 'flowbite-svelte';
     import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import type {
         Agenda,
@@ -66,28 +67,6 @@
         fim: string;
         nome: string;
         agendas: string;
-    }
-
-    /** Evento lido de um arquivo iCalendar (ajax/ical.php). */
-    interface IcalEvento {
-        name: string;
-        starttime: string;
-        endtime: string;
-    }
-
-    /** Dia do arquivo iCalendar, com os eventos dele. */
-    interface IcalDia {
-        data: number;
-        dataformatada: string;
-        eventos: IcalEvento[];
-    }
-
-    /** Prévia da leitura do arquivo iCalendar. */
-    interface PreviaIcal {
-        arquivo: string;
-        dias: IcalDia[];
-        avisos: string[];
-        total: number;
     }
 
     let agendas = $state<Agenda[]>([]);
@@ -236,7 +215,22 @@
     // Uma ou mais agendas: o que é montado no rascunho é gravado em todas as
     // agendas selecionadas (cada agenda tem a sua programação).
     let agendaids = $state<number[]>([]);
-    let modalidadeid = $state(0);
+    // A modalidade de horário é herdada das agendas selecionadas: a programação
+    // não escolhe a sua (AGENTS.md §16). Agendas com modalidades diferentes não
+    // podem ser gravadas juntas, porque cada uma tem a sua programação.
+    let modalidadesDasAgendas = $derived.by(() => {
+        const ids = new Set<number>();
+        for (const agenda of agendas) {
+            if (!agendaids.includes(agenda.id)) continue;
+            const id = Number(agenda.modalidadeid ?? 0);
+            if (id > 0) ids.add(id);
+        }
+        return [...ids];
+    });
+    let agendasSemModalidade = $derived(agendas
+        .filter((agenda) => agendaids.includes(agenda.id) && Number(agenda.modalidadeid ?? 0) <= 0)
+        .map((agenda) => agenda.title || agenda.name));
+    let modalidadeid = $derived(modalidadesDasAgendas.length === 1 ? modalidadesDasAgendas[0] : 0);
     // Cursos acadêmicos cadastrados no plugin (etapa Agenda), vindos da API.
     // O filtro lista **todos**, não só os que já têm agenda: a tela exige o
     // curso antes de mostrar as agendas, então um curso ainda sem agenda ficaria
@@ -293,20 +287,91 @@
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let confirmar = $state(false);
 
-    // Importação de iCalendar (.ics): a leitura só alimenta o rascunho da agenda;
-    // gravar continua sendo o Salvar do formulário, com confirmação e auditoria.
-    let icalUrl = $derived(urlArquivo(config, 'ical.php'));
-    let dialogoIcal: HTMLDialogElement | undefined = $state();
-    let entradaIcal: HTMLInputElement | undefined = $state();
-    let arquivoIcal = $state<File | null>(null);
-    let analisandoIcal = $state(false);
-    let erroIcal = $state('');
-    let previaIcal = $state<PreviaIcal | null>(null);
-    let exportandoIcal = $state(false);
-
     // A programação da agenda escolhida: carregada para edição dos dias/eventos.
     let carregandoProgramacao = $state(false);
     let requisicaoProgramacao = 0;
+
+    /** Evento da matriz: o que a célula desenha (unidades, docentes e subturmas). */
+    interface EventoMatriz {
+        id: number;
+        name: string;
+        starttime: string;
+        endtime: string;
+        unidades: string[];
+        docentes: string[];
+        subturmas: string[];
+        projetonome: string;
+        /** Unidades do evento, cada uma com a sua cor (chave da paleta; vazio = sem cor). */
+        unidadesinfo: { id: number; nome: string; cor: string }[];
+        /** Posição do encontro na unidade didática da agenda (0 = sem numeração). */
+        ordem: number;
+        /** Total de encontros daquela unidade didática na agenda. */
+        total: number;
+    }
+
+    /** Coluna da matriz: um tempo cadastrado na modalidade de horário. */
+    interface SlotMatriz {
+        id: number;
+        name: string;
+        starttime: string;
+        endtime: string;
+    }
+
+    /** Linha da matriz: uma agenda cuja programação usa a modalidade. */
+    interface LinhaMatriz {
+        agendaid: number;
+        agendanome: string;
+        /** Curso acadêmico da agenda (filtro da lista de agendas). */
+        cursoid: number;
+        cursonome: string;
+        /** Eventos do dia com horário fora dos tempos da modalidade (avulsos). */
+        avulsos: number;
+        celulas: { slot: number; eventos: EventoMatriz[] }[];
+    }
+
+    /** Resposta de `programacao_matriz`: a leitura do dia pela modalidade. */
+    interface MatrizProgramacao {
+        data: string;
+        dataformatada: string;
+        modalidadeid: number;
+        modalidadenome: string;
+        slots: SlotMatriz[];
+        linhas: LinhaMatriz[];
+    }
+
+    // Matriz agenda × evento: leitura pela modalidade de horário **herdada da
+    // agenda** — a tela não escolhe outra. O evento avulso (horário fora dos
+    // tempos da modalidade) continua gravado na programação e não entra na matriz.
+    let matrizData = $state(hojeInputData());
+    let matriz = $state<MatrizProgramacao | null>(null);
+    let carregandoMatriz = $state(false);
+    let erroMatriz = $state('');
+
+    // Lista plana do dia, na ordem do modal de eventos (horário, agenda e nome):
+    // é a mesma leitura que o modal com Editar/Excluir mostra em cada evento.
+    let eventosDaMatriz = $derived.by(() => {
+        if (!matriz) return [];
+        const lista: { evento: EventoMatriz; agenda: string }[] = [];
+        for (const linha of matriz.linhas) {
+            for (const celula of linha.celulas) {
+                for (const evento of celula.eventos) {
+                    lista.push({ evento, agenda: linha.agendanome });
+                }
+            }
+        }
+        return lista.sort((a, b) => a.evento.starttime.localeCompare(b.evento.starttime)
+            || a.agenda.localeCompare(b.agenda)
+            || a.evento.name.localeCompare(b.evento.name));
+    });
+
+    // A matriz pertence à modalidade herdada: trocar a agenda (ou a modalidade
+    // dela) descarta a matriz já gerada, senão a tela mostraria os tempos de
+    // uma modalidade que não é mais a da agenda.
+    $effect(() => {
+        void modalidadeid;
+        matriz = null;
+        erroMatriz = '';
+    });
 
     // Dia aberto no modal de detalhes e evento em edição no modal central.
     let diaAberto = $state<number | null>(null);
@@ -323,6 +388,7 @@
         docenteids: [],
     });
     let dialogoEvento: HTMLDialogElement | undefined = $state();
+    let dialogoMatriz: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
 
     // Sobreposição do evento em edição calculada sobre o rascunho do dia: a
@@ -373,7 +439,36 @@
      */
     let cursoDaAgenda = $derived(
         agendas.find((agenda) => agendaids.includes(agenda.id) && Number(agenda.cursoid) > 0) ?? null,
-    );
+    );        /**
+     * Carrega a matriz agenda × evento da modalidade herdada pela agenda, no dia escolhido.
+     *
+     * Só leitura: nada é gravado. As linhas são as agendas cuja programação usa a
+     * modalidade e as colunas, os tempos dela. Sem modalidade única nas agendas
+     * selecionadas a matriz não é gerada, como na criação dos eventos do dia.
+     */
+    async function carregarMatriz(): Promise<void> {
+        erroMatriz = '';
+        matriz = null;
+        if (modalidadeid <= 0) {
+            erroMatriz = agendasSemModalidade.length > 0
+                ? 'Defina a modalidade de horário da agenda antes de gerar a matriz.'
+                : 'As agendas selecionadas precisam da mesma modalidade de horário.';
+            return;
+        }
+        carregandoMatriz = true;
+        const resposta = await operationApi<MatrizProgramacao>(
+            config.apiUrl,
+            config.sesskey,
+            'programacao_matriz',
+            { modalidadeid, data: matrizData },
+        );
+        carregandoMatriz = false;
+        if (!resposta.ok) {
+            erroMatriz = resposta.error;
+            return;
+        }
+        matriz = resposta;
+    }
 
     function mesAnterior(): void {
         referencia = mesAnteriorDe(referencia);
@@ -409,7 +504,6 @@
         aviso = '';
         if (pedidas.length === 0) {
             carregandoProgramacao = false;
-            modalidadeid = 0;
             dias = [];
             return;
         }
@@ -430,7 +524,6 @@
         if (falha) {
             erro = falha.error;
             dias = [];
-            modalidadeid = 0;
             return;
         }
 
@@ -444,9 +537,7 @@
                 versoes.set(pedidas[indice], versaoAtual);
             }
         });
-        modalidadeid = registros
-            .map((registroAtual) => Number(registroAtual?.modalidadeid ?? 0))
-            .find((id) => id > 0) ?? 0;
+        // A modalidade vem da agenda selecionada; é a fonte da verdade da carga.
         // A carga é a fonte da verdade: nada de restaurar eventos de um estado anterior.
         eventosGuardados = new Map();
         const porData = new Map<number, EventoRascunho[]>();
@@ -547,19 +638,27 @@
         dias = [...dias, { data, eventos: guardados }].sort((a, b) => a.data - b.data);
     }
 
-    /** Copia os eventos da modalidade escolhida para cada dia selecionado. */
-    function replicar(): void {
+    /**
+     * Cria no dia aberto os eventos da modalidade herdada pela agenda.
+     *
+     * Os tempos vêm da modalidade da agenda; evento idêntico (nome e horário)
+     * não é duplicado. O evento nasce sem unidade/curso e pode ser editado.
+     */
+    function criarEventosDoDia(): void {
         aviso = '';
         erro = '';
+        if (!diaDetalhe) return;
         if (!modalidadeEscolhido) {
-            erro = 'Selecione uma modalidade de horários para replicar.';
+            erro = 'A agenda precisa de uma modalidade de horário antes de criar os eventos.';
             return;
         }
-        if (dias.length === 0) {
-            erro = 'Selecione ao menos um dia no calendário.';
+        if (modalidadeEscolhido.eventos.length === 0) {
+            erro = 'A modalidade de horário da agenda não tem eventos cadastrados.';
             return;
         }
+        const data = diaDetalhe.data;
         dias = dias.map((dia) => {
+            if (dia.data !== data) return dia;
             const existentes = [...dia.eventos];
             for (const evento of modalidadeEscolhido.eventos) {
                 const repetido = existentes.some((item) => item.name === evento.name
@@ -579,134 +678,7 @@
             }
             return { ...dia, eventos: existentes };
         });
-        aviso = `Modalidade replicado em ${dias.length} dia(s).`;
-    }
-
-    /** Abre o diálogo de importação: os eventos entram na agenda escolhida. */
-    async function abrirIcal(): Promise<void> {
-        if (agendaids.length === 0) return;
-        erroIcal = '';
-        previaIcal = null;
-        await tick();
-        if (dialogoIcal && !dialogoIcal.open) {
-            dialogoIcal.showModal();
-        }
-    }
-
-    function fecharIcal(): void {
-        if (dialogoIcal?.open) {
-            dialogoIcal.close();
-        }
-    }
-
-    /** Escolha do arquivo: a prévia anterior deixa de valer. */
-    function escolherIcal(evento: Event): void {
-        const campo = evento.currentTarget as HTMLInputElement;
-        arquivoIcal = campo.files?.[0] ?? null;
-        previaIcal = null;
-        erroIcal = '';
-    }
-
-    /** Envia o arquivo para leitura (nada é gravado) e mostra a prévia. */
-    async function analisarIcal(): Promise<void> {
-        if (!arquivoIcal || analisandoIcal) return;
-        analisandoIcal = true;
-        erroIcal = '';
-        previaIcal = null;
-        try {
-            const corpo = await enviarArquivo<PreviaIcal>(
-                icalUrl,
-                config.sesskey,
-                arquivoIcal,
-                'Não foi possível ler o arquivo do calendário.',
-            );
-            if (!corpo.ok) {
-                erroIcal = corpo.error;
-                return;
-            }
-            previaIcal = corpo;
-        } finally {
-            analisandoIcal = false;
-        }
-    }
-
-    /**
-     * Mescla os eventos lidos no rascunho da agenda, sem duplicar o que já está lá.
-     *
-     * O arquivo não grava nada: os dias entram selecionados no calendário e o
-     * Salvar do formulário grava a programação da agenda, como sempre.
-     */
-    function importarIcal(): void {
-        if (!previaIcal) return;
-        const mapa = new Map<number, EventoRascunho[]>();
-        for (const dia of dias) {
-            mapa.set(dia.data, dia.eventos.map((evento) => ({ ...evento, unidadeids: [...evento.unidadeids] })));
-        }
-        // Dia desmarcado guarda o rascunho: o que veio do arquivo se soma a ele.
-        const guardados = new Map(eventosGuardados);
-        let importados = 0;
-        for (const dia of previaIcal.dias) {
-            const atuais = mapa.get(dia.data)
-                ?? (guardados.get(dia.data) ?? []).map((evento) => ({ ...evento, unidadeids: [...evento.unidadeids] }));
-            guardados.delete(dia.data);
-            for (const evento of dia.eventos) {
-                const repetido = atuais.some((item) => item.name === evento.name
-                    && item.starttime === evento.starttime && item.endtime === evento.endtime);
-                if (repetido) {
-                    continue;
-                }
-                atuais.push({ ...evento, unidadeids: [], cursoid: 0, projetoid: 0, subturmaids: [], docenteids: [] });
-                importados++;
-            }
-            atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
-            mapa.set(dia.data, atuais);
-        }
-        eventosGuardados = guardados;
-        dias = [...mapa.entries()]
-            .map(([data, eventos]) => ({ data, eventos }))
-            .sort((a, b) => a.data - b.data);
-        const primeiro = previaIcal.dias[0]?.data;
-        if (primeiro) {
-            referencia = inicioDoMes(new Date(primeiro * 1000));
-        }
-        erro = '';
-        aviso = importados > 0
-            ? `${importados} evento(s) importado(s) em ${previaIcal.dias.length} dia(s). Revise o calendário e clique em Salvar para gravar.`
-            : 'Os eventos do arquivo já estão no calendário desta agenda.';
-        previaIcal = null;
-        arquivoIcal = null;
-        if (entradaIcal) {
-            entradaIcal.value = '';
-        }
-        fecharIcal();
-    }
-
-    /**
-     * Baixa o .ics da programação gravada da agenda escolhida.
-     *
-     * A exportação lê o registro no servidor: o arquivo traz o que está salvo,
-     * não o rascunho da tela (as alterações pendentes entram depois do Salvar).
-     */
-    async function exportarIcal(): Promise<void> {
-        if (exportandoIcal) return;
-        erro = '';
-        // A exportação é de uma programação gravada: com mais de uma agenda escolhida,
-        // o usuário escolhe qual delas baixar.
-        if (agendaids.length !== 1) {
-            erro = 'Selecione uma única agenda para exportar o .ics dela.';
-            return;
-        }
-        exportandoIcal = true;
-        const r = await operationApi<{ nome: string; conteudo: string; eventos: number }>(
-            config.apiUrl, config.sesskey, 'programacao_exportar_ics', { agendaid: agendaids[0] },
-        );
-        exportandoIcal = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
-        }
-        baixarArquivo(r.nome, r.conteudo, TIPO_ICAL);
-        aviso = `Arquivo ${r.nome} exportado com ${r.eventos} evento(s) da programação gravada.`;
+        aviso = `Eventos da modalidade criados em ${dataCurta(data)}.`;
     }
 
     async function abrirDia(data: number): Promise<void> {
@@ -886,6 +858,135 @@
     }
 
     /**
+     * Coloca no rascunho o dia da matriz para a agenda da linha.
+     *
+     * A matriz é uma leitura da programação gravada: para editar ou criar, o dia
+     * precisa estar no rascunho, que é a união das agendas selecionadas. Se a
+     * agenda da linha não está selecionada, a seleção passa a ser ela (o que não
+     * foi salvo nas outras agendas é descartado) e o curso do filtro acompanha,
+     * para a agenda continuar aparecendo na lista; o dia desmarcado no calendário
+     * volta ao rascunho com os eventos guardados. Devolve a data preparada, ou 0
+     * quando o dia não pôde ser aberto.
+     */
+    async function prepararDiaDaMatriz(linha: LinhaMatriz): Promise<number> {
+        if (!matriz) return 0;
+        const data = chaveDoDia(matriz.data);
+        if (data <= 0) return 0;
+        if (!agendaids.includes(linha.agendaid)) {
+            cursoFiltro = linha.cursoid > 0 ? linha.cursoid : -1;
+            agendaids = [linha.agendaid];
+            await tick();
+            await carregarProgramacaoAgenda();
+            aviso = `Agenda ${linha.agendanome} selecionada para edição.`;
+        } else if (!dias.some((dia) => dia.data === data)) {
+            alternarDia(data);
+        }
+        if (!dias.some((dia) => dia.data === data)) {
+            erro = 'O dia da matriz não está no rascunho desta agenda. Gere a matriz de novo e tente outra vez.';
+            return 0;
+        }
+        return data;
+    }
+
+    /**
+     * Abre no modal do evento o card da matriz.
+     *
+     * O modal é preenchido pelo evento do rascunho — o casamento é por nome e
+     * horário, que é o mesmo critério da união e da matriz.
+     */
+    async function abrirEventoDaMatriz(linha: LinhaMatriz, evento: EventoMatriz): Promise<void> {
+        erro = '';
+        aviso = '';
+        const data = await prepararDiaDaMatriz(linha);
+        if (data <= 0) return;
+        const dia = dias.find((item) => item.data === data);
+        const indice = dia
+            ? dia.eventos.findIndex((item) => item.name === evento.name
+                && item.starttime === evento.starttime && item.endtime === evento.endtime)
+            : -1;
+        if (!dia || indice < 0) {
+            erro = 'O evento não está no rascunho desta agenda. Gere a matriz de novo e tente outra vez.';
+            return;
+        }
+        await abrirDia(data);
+        await abrirEvento(indice);
+    }
+
+    /**
+     * Contraste do texto sobre a cor da unidade.
+     *
+     * A paleta é do tema (`--gs-cor-*`) e pode mudar sem tocar na tela: a cor é
+     * lida do CSS computado e a fonte escolhe o token claro ou o escuro, em vez
+     * de um hex fixo no componente (§6). O cache evita reler o tema por card.
+     */
+    const coresFonte = new Map<string, string>();
+    function corDaFonte(chave: string): string {
+        if (chave === '') return 'inherit';
+        const emcache = coresFonte.get(chave);
+        if (emcache) return emcache;
+        const bruto = getComputedStyle(document.documentElement)
+            .getPropertyValue(`--gs-cor-${chave}`).trim().replace('#', '');
+        const hex = bruto.length === 3
+            ? bruto.split('').map((digito) => digito + digito).join('')
+            : bruto;
+        const numero = Number.parseInt(hex, 16);
+        const luminancia = Number.isNaN(numero)
+            ? 0
+            : (0.299 * ((numero >> 16) & 255)
+                + 0.587 * ((numero >> 8) & 255)
+                + 0.114 * (numero & 255)) / 255;
+        const cor = luminancia > 0.55 ? 'var(--sys-texto)' : 'var(--color-primary-content)';
+        coresFonte.set(chave, cor);
+        return cor;
+    }
+
+    /**
+     * Abre os detalhes da matriz em modo somente leitura.
+     *
+     * A leitura vem do próprio `matriz`, e não do rascunho do calendário: a
+     * matriz mostra todas as agendas da modalidade, inclusive as que não estão
+     * selecionadas para edição.
+     */
+    function abrirDetalheMatriz(): void {
+        if (!matriz) return;
+        if (dialogoMatriz && !dialogoMatriz.open) {
+            dialogoMatriz.showModal();
+        }
+    }
+
+    function fecharDetalheMatriz(): void {
+        if (dialogoMatriz?.open) {
+            dialogoMatriz.close();
+        }
+    }
+
+    /**
+     * Cria um evento avulso a partir da matriz.
+     *
+     * A matriz é uma leitura da programação gravada: o evento entra no rascunho
+     * das agendas selecionadas para edição, no dia da matriz, e só é gravado com
+     * o **Salvar** da programação. Um único botão na barra evita o "+" em cada
+     * cruzamento agenda × tempo.
+     */
+    async function criarEventoDaMatriz(): Promise<void> {
+        erro = '';
+        aviso = '';
+        erroMatriz = '';
+        if (!matriz) return;
+        const data = chaveDoDia(matriz.data);
+        if (data <= 0) return;
+        if (agendaids.length === 0) {
+            erroMatriz = 'Selecione ao menos uma agenda no calendário antes de criar um evento.';
+            return;
+        }
+        if (!dias.some((dia) => dia.data === data)) {
+            alternarDia(data);
+        }
+        await abrirDia(data);
+        await abrirEvento(null);
+    }
+
+    /**
      * Grava o evento no rascunho do dia aberto e pede a gravação da programação.
      *
      * O rascunho sozinho não vale: o evento só chega ao banco com a
@@ -959,7 +1060,9 @@
             return false;
         }
         if (modalidadeid <= 0) {
-            erro = 'Selecione a modalidade de horários.';
+            erro = agendasSemModalidade.length > 0
+                ? 'Defina a modalidade de horário da agenda antes de montar a programação.'
+                : 'As agendas selecionadas precisam da mesma modalidade de horário.';
             return false;
         }
         if (dias.length === 0) {
@@ -1002,7 +1105,6 @@
                 config.apiUrl, config.sesskey, 'programacao_salvar', {
                     entidade: 'programacao',
                     agendaid: agenda,
-                    modalidadeid,
                     // Versão carregada da agenda: evita sobrescrever edição alheia.
                     versao: versoes.get(agenda) ?? 0,
                     dias: diasPayload,
@@ -1019,6 +1121,11 @@
             ? `Programação atualizada em ${agendaids.length} agendas.`
             : 'Programação da agenda atualizada.');
         await carregarProgramacaoAgenda();
+        // A matriz é leitura da programação gravada: com ela aberta, reflete o
+        // que acabou de ser salvo (inclusive o evento criado pelo cruzamento).
+        if (matriz) {
+            await carregarMatriz();
+        }
     }
 
     /**
@@ -1133,6 +1240,14 @@
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
+
+    {#if registro}
+        <!-- A programação gravada abre para edição no mesmo calendário do Novo:
+             a faixa vermelha avisa que o Salvar substitui os dias e eventos. -->
+        <Alerta tom="erro" papel="status">
+            <strong>Editando:</strong> as alterações substituem o registro atual.
+        </Alerta>
+    {/if}
     {#if aviso}
         <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
     {/if}
@@ -1174,22 +1289,167 @@
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
+            <!-- Matriz agenda × evento: as colunas são os tempos da modalidade de
+                 horário e as linhas, as agendas cuja programação usa essa modalidade.
+                 O evento avulso (horário fora dos tempos) continua gravado na
+                 programação e não entra na matriz. -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Dias e eventos
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Matriz agenda × evento
+                </legend>
+                <p class="sys-muted">
+                    A matriz usa a modalidade de horário herdada da agenda, no dia escolhido: cada
+                    linha é uma agenda que usa essa modalidade e cada coluna, um tempo dela. Os
+                    eventos com horário fora dos tempos da modalidade não entram na matriz.
+                </p>
+
+                <div class="gs-matriz-filtros">
+                    <div>
+                        <span class="sys-label">Modalidade de horário (herdada da agenda)</span>
+                        <p class="gs-matriz-modalidade">
+                            <strong>{modalidadeEscolhido?.title || 'Nenhuma'}</strong>
+                        </p>
+                    </div>
+                    <div>
+                        <label class="sys-label" for="gs-matriz-data">Dia</label>
+                        <input id="gs-matriz-data" class="sys-campo" type="date" bind:value={matrizData} />
+                    </div>
+                    <button type="button" class="sys-botao sys-botao-contorno"
+                        disabled={carregandoMatriz || modalidadeid <= 0}
+                        aria-busy={carregandoMatriz} onclick={() => void carregarMatriz()}>
+                        Gerar matriz
+                    </button>
+                    <button type="button" class="sys-botao sys-botao-contorno"
+                        disabled={!matriz || carregandoMatriz}
+                        onclick={abrirDetalheMatriz}>
+                        Detalhes
+                    </button>
+                    <button type="button" class="sys-botao sys-botao-primario"
+                        disabled={carregandoMatriz || !matriz || modalidadeid <= 0}
+                        onclick={() => void criarEventoDaMatriz()}>
+                        Novo evento
+                    </button>
+                </div>
+
+                {#if erroMatriz}
+                    <Alerta tom="erro" papel="alert">{erroMatriz}</Alerta>
+                {/if}
+
+                {#if carregandoMatriz}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando a matriz…</p>
+                {:else if matriz}
+                    {#if matriz.slots.length === 0}
+                        <p class="sys-vazio">A modalidade escolhida não tem tempos cadastrados.</p>
+                    {:else if matriz.linhas.length === 0}
+                        <p class="sys-vazio">Nenhuma agenda usa esta modalidade de horário.</p>
+                    {:else}
+                        <div class="gs-matriz-rolagem">
+                            <Table hoverable={true} striped={true} border={false}
+                                class="sys-tabela gs-matriz-tabela"
+                                aria-label={`Matriz de ${matriz.modalidadenome} em ${matriz.dataformatada}`}>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Agenda</th>
+                                        {#each matriz.slots as slot (slot.id)}
+                                            <th scope="col">
+                                                {slot.name}
+                                                <span class="sys-muted">{slot.starttime}–{slot.endtime}</span>
+                                            </th>
+                                        {/each}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {#each matriz.linhas as linha (linha.agendaid)}
+                                        <tr>
+                                            <th scope="row" class="gs-matriz-agenda">
+                                                <strong>{linha.agendanome}</strong>
+                                                {#if linha.cursonome}
+                                                    <span class="sys-muted">{linha.cursonome}</span>
+                                                {/if}
+                                                {#if linha.avulsos > 0}
+                                                    <span class="sys-muted">
+                                                        {linha.avulsos} evento(s) fora da modalidade
+                                                    </span>
+                                                {/if}
+                                            </th>
+                                            {#each linha.celulas as celula (celula.slot)}
+                                                <td>
+                                                    {#each celula.eventos as evento (evento.id)}
+                                                        {@const unica = evento.unidadesinfo.length === 1
+                                                            ? evento.unidadesinfo[0]
+                                                            : null}
+                                                        <button type="button" class="gs-matriz-card"
+                                                            class:gs-matriz-card-cor={unica !== null && unica.cor !== ''}
+                                                            style={unica !== null && unica.cor !== ''
+                                                                ? `--gs-cor-unidade: var(--gs-cor-${unica.cor}); --gs-cor-fonte: ${corDaFonte(unica.cor)}`
+                                                                : undefined}
+                                                            title={`Abrir o evento ${evento.name} para edição`}
+                                                            onclick={() => void abrirEventoDaMatriz(linha, evento)}>
+                                                            {#if unica}
+                                                                <strong>{unica.nome || evento.name}</strong>
+                                                            {:else if evento.unidadesinfo.length > 1}
+                                                                <span class="gs-matriz-unidades">
+                                                                    {#each evento.unidadesinfo as unidade (unidade.id)}
+                                                                        <span class="gs-matriz-unidade"
+                                                                            class:gs-matriz-unidade-cor={unidade.cor !== ''}
+                                                                            style={unidade.cor !== ''
+                                                                                ? `--gs-cor-unidade: var(--gs-cor-${unidade.cor}); --gs-cor-fonte: ${corDaFonte(unidade.cor)}`
+                                                                                : undefined}>
+                                                                            {unidade.nome || `#${unidade.id}`}
+                                                                        </span>
+                                                                    {/each}
+                                                                </span>
+                                                            {:else}
+                                                                <strong>{evento.name}</strong>
+                                                            {/if}
+                                                            {#if evento.ordem > 0}
+                                                                <span class="gs-matriz-numero">Encontro {evento.ordem}/{evento.total}</span>
+                                                            {/if}
+                                                            {#if evento.docentes.length > 0}
+                                                                <span class="sys-muted">{evento.docentes.join(', ')}</span>
+                                                            {/if}
+                                                            {#if evento.subturmas.length > 0}
+                                                                <span class="sys-muted">
+                                                                    Subturmas: {evento.subturmas.join(', ')}
+                                                                </span>
+                                                            {/if}
+                                                        </button>
+                                                    {/each}
+                                                </td>
+                                            {/each}
+                                        </tr>
+                                    {/each}
+                                </tbody>
+                            </Table>
+                        </div>
+                    {/if}
+                {/if}
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Dias e eventos
                 </legend>
             <p class="sys-muted">
                 Os eventos já gravados nas agendas selecionadas estão carregados abaixo e podem ser
                 editados; salvar grava o mesmo rascunho em todas elas.
             </p>
 
-            <label class="sys-label" for="gs-programacao-modalidade">Modalidade de horários</label>
-            <select id="gs-programacao-modalidade" class="sys-campo" bind:value={modalidadeid} disabled={modalidades.length === 0}>
-                <option value={0}>Selecione…</option>
-                {#each modalidades as modalidade (modalidade.id)}
-                    <option value={modalidade.id}>{modalidade.title || modalidade.name}</option>
-                {/each}
-            </select>
+            {#if modalidadeEscolhido}
+                <p class="sys-muted gs-dia-modalidade">
+                    Modalidade de horário da agenda: <strong>{modalidadeEscolhido.title}</strong>
+                    ({modalidadeEscolhido.eventos.length} evento(s)). Use o dia no calendário para criar os
+                    eventos dele.
+                </p>
+            {:else if agendasSemModalidade.length > 0}
+                <Alerta tom="aviso" papel="status">
+                    {agendasSemModalidade.join(', ')} sem modalidade de horário. Edite a agenda para escolher uma.
+                </Alerta>
+            {:else if modalidadesDasAgendas.length > 1}
+                <Alerta tom="aviso" papel="status">
+                    As agendas selecionadas têm modalidades de horário diferentes. Escolha agendas da mesma modalidade.
+                </Alerta>
+            {/if}
 
             <!-- A contagem vale para o dia marcado e para o desmarcado (rascunho guardado). -->
 
@@ -1202,23 +1462,7 @@
                 Clique em um dia para selecioná-lo; use Detalhes para abrir os eventos e incluir novos.
             </p>
 
-            <div class="gs-replicar">
-                <button type="button" class="sys-botao sys-botao-contorno"
-                    disabled={!modalidadeEscolhido || dias.length === 0} onclick={replicar}>
-                    Replicar modalidade de horários nos dias selecionados
-                </button>
-                <button type="button" class="sys-botao sys-botao-contorno"
-                    disabled={carregandoProgramacao} onclick={abrirIcal}>
-                    Importar iCal (.ics)
-                </button>
-                <button type="button" class="sys-botao sys-botao-contorno"
-                    disabled={carregandoProgramacao || exportandoIcal}
-                    onclick={() => void exportarIcal()}
-                    title="Exporta a programação gravada desta agenda em .ics">
-                    Exportar iCal (.ics)
-                </button>
-                <span class="sys-muted">{dias.length} dia(s) selecionado(s)</span>
-            </div>
+            <p class="sys-muted">{dias.length} dia(s) selecionado(s).</p>
 
             {#if dias.length > 0}
                 <ul class="gs-dias-lista" aria-label="Dias selecionados">
@@ -1323,10 +1567,67 @@
         {/if}
 
         <div class="sys-dialogo-rodape">
+            <button type="button" class="sys-botao sys-botao-contorno"
+                disabled={!modalidadeEscolhido || modalidadeEscolhido.eventos.length === 0}
+                onclick={criarEventosDoDia}>
+                Criar os eventos da modalidade neste dia
+            </button>
             <button type="button" class="sys-botao sys-botao-primario" onclick={() => abrirEvento(null)}>
                 Novo evento
             </button>
         </div>
+    </div>
+</dialog>
+
+<dialog bind:this={dialogoMatriz} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-matriz-detalhe-titulo"
+    oncancel={(evento) => { evento.preventDefault(); fecharDetalheMatriz(); }}>
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-matriz-detalhe-titulo">Detalhes da matriz</h2>
+        </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalheMatriz}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
+        {#if !matriz}
+            <p class="sys-vazio">Gere a matriz para ver os detalhes.</p>
+        {:else}
+            <p class="sys-muted">
+                <strong>{matriz.modalidadenome}</strong> · {matriz.dataformatada}
+            </p>
+            {#if eventosDaMatriz.length === 0}
+                <p class="sys-vazio">Nenhum evento da programação neste dia.</p>
+            {:else}
+                <ul class="gs-eventos-dia">
+                    {#each eventosDaMatriz as { evento, agenda } (agenda + '-' + evento.id)}
+                        <li class="gs-evento-dia">
+                            <div class="gs-evento-dia-info">
+                                <strong>{evento.name}</strong>
+                                <span class="sys-muted">{evento.starttime}–{evento.endtime}</span>
+                                <span class="gs-evento-unidades">
+                                    {evento.unidades.length > 0
+                                        ? evento.unidades.join(', ')
+                                        : 'Sem unidade didática'}
+                                </span>
+                                {#if evento.docentes.length > 0}
+                                    <span class="gs-evento-unidades">
+                                        Docentes: {evento.docentes.join(', ')}
+                                    </span>
+                                {/if}
+                                <span class="gs-evento-unidades">Agenda: {agenda}</span>
+                                {#if evento.projetonome}
+                                    <span class="gs-evento-unidades">
+                                        {evento.projetonome} ·
+                                        {evento.subturmas.length > 0
+                                            ? `subturmas: ${evento.subturmas.join(', ')}`
+                                            : 'sem subturma mantida'}
+                                    </span>
+                                {/if}
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        {/if}
     </div>
 </dialog>
 
@@ -1500,87 +1801,6 @@
     </div>
 </dialog>
 
-<dialog bind:this={dialogoIcal} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-ical-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharIcal(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-ical-titulo">Importar iCal (.ics)</h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharIcal}>
-            Fechar
-        </button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo gs-ical">
-
-        <p class="sys-muted">
-            Envie o arquivo de calendário (<strong>.ics</strong> ou <strong>.ical</strong>) com os eventos da
-            agenda. Os eventos entram no calendário como rascunho: nada é gravado antes de
-            <strong>Salvar</strong> a programação.
-        </p>
-
-        {#if erroIcal}
-            <Alerta tom="erro" papel="alert">{erroIcal}</Alerta>
-        {/if}
-
-        <form class="gs-campos" onsubmit={(evento) => { evento.preventDefault(); void analisarIcal(); }}>
-            <label class="sys-label" for="gs-ical-arquivo">Arquivo do calendário</label>
-            <input id="gs-ical-arquivo" class="sys-campo" type="file" accept=".ics,.ical,text/calendar"
-                bind:this={entradaIcal} onchange={escolherIcal} disabled={analisandoIcal} />
-            <p class="sys-muted">
-                Até 5 MB. Eventos de dia inteiro e eventos cancelados não entram, e das recorrências só a
-                primeira ocorrência é importada — a programação grava dia, início e término de cada evento.
-            </p>
-            <div class="sys-dialogo-rodape">
-                <button type="submit" class="sys-botao sys-botao-contorno"
-                    disabled={!arquivoIcal || analisandoIcal} aria-busy={analisandoIcal}>
-                    Analisar arquivo
-                </button>
-            </div>
-        </form>
-
-        {#if analisandoIcal}
-            <p class="sys-muted" role="status" aria-busy="true">Lendo o arquivo do calendário…</p>
-        {/if}
-
-        {#if previaIcal}
-            <p class="sys-muted" role="status">
-                {previaIcal.arquivo}: {previaIcal.total} evento(s) em {previaIcal.dias.length} dia(s).
-            </p>
-
-            {#if previaIcal.avisos.length > 0}
-                <Alerta tom="aviso" papel="status">
-                    <ul class="gs-ical-avisos">
-                        {#each previaIcal.avisos as avisoIcal, i (i)}
-                            <li>{avisoIcal}</li>
-                        {/each}
-                    </ul>
-                </Alerta>
-            {/if}
-
-            <ul class="gs-ical-dias" aria-label="Eventos lidos do arquivo">
-                {#each previaIcal.dias as dia (dia.data)}
-                    <li>
-                        <div class="gs-ical-dia-info">
-                            <strong>{dataCurta(dia.data)}</strong>
-                            <span class="sys-muted">{dia.eventos.length} evento(s)</span>
-                        </div>
-                        <ul class="gs-ical-eventos">
-                            {#each dia.eventos as evento, i (i)}
-                                <li>{evento.name} · {evento.starttime}–{evento.endtime}</li>
-                            {/each}
-                        </ul>
-                    </li>
-                {/each}
-            </ul>
-
-            <div class="sys-dialogo-rodape">
-                <button type="button" class="sys-botao sys-botao-primario" onclick={importarIcal}>
-                    Importar para o calendário
-                </button>
-            </div>
-        {/if}
-    </div>
-</dialog>
 
 <DialogoConfirmacao aberto={paraExcluir !== null} titulo="Excluir evento"
     mensagem={paraExcluir
@@ -1601,11 +1821,96 @@
         gap: 0.75rem;
         font-size: 0.8rem;
     }
-    .gs-replicar {
+    /* Matriz agenda × evento: a grade rola na horizontal (uma coluna por tempo da
+       modalidade) e cada célula recebe um card por evento do dia. */
+    .gs-matriz-filtros {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
+        align-items: flex-end;
         gap: 0.6rem;
+        margin-bottom: 0.4rem;
+    }
+    .gs-matriz-filtros > div {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 12rem;
+    }
+    /* Modalidade herdada da agenda: leitura, sem seletor próprio. */
+    .gs-matriz-modalidade {
+        margin: 0;
+        font-size: 0.9rem;
+    }
+    .gs-matriz-rolagem {
+        overflow-x: auto;
+    }
+    /* A tabela é o componente `Table` do Flowbite: a classe extra chega ao
+       elemento dele, então o seletor precisa ser global (§6). */
+    :global(.gs-matriz-tabela) {
+        min-width: 48rem;
+    }
+    :global(.gs-matriz-tabela th),
+    :global(.gs-matriz-tabela td) {
+        vertical-align: top;
+    }
+    .gs-matriz-agenda {
+        display: grid;
+        gap: 0.15rem;
+        text-align: left;
+    }
+    /* Card do evento: é o botão que abre a edição no modal. A cor da unidade vem
+       do cadastro como chave da paleta — a tela só aplica a variável do tema (§6). */
+    .gs-matriz-card {
+        display: grid;
+        gap: 0.15rem;
+        width: 100%;
+        padding: 0.4rem 0.5rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        color: inherit;
+        font: inherit;
+        font-size: 0.85rem;
+        text-align: left;
+        cursor: pointer;
+    }
+    .gs-matriz-card:hover,
+    .gs-matriz-card:focus-visible {
+        border-color: var(--sys-acento);
+    }
+    .gs-matriz-card-cor {
+        background: var(--gs-cor-unidade);
+        border-color: transparent;
+        color: var(--gs-cor-fonte, var(--color-primary-content));
+    }
+    /* Evento com mais de uma unidade (dados anteriores ao modal de unidade única):
+       cada unidade é uma faixa com a sua cor e a fonte ajustada ao contraste. */
+    .gs-matriz-unidades {
+        display: grid;
+        gap: 0.15rem;
+    }
+    .gs-matriz-unidade {
+        display: block;
+        padding: 0.05rem 0.3rem;
+        border-radius: calc(var(--sys-raio) / 2);
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-texto);
+        font-weight: 600;
+    }
+    .gs-matriz-unidade-cor {
+        background: var(--gs-cor-unidade);
+        color: var(--gs-cor-fonte, var(--color-primary-content));
+    }
+    /* Sobre a cor da unidade o texto de apoio herda a cor: o cinza do .sys-muted
+       ficaria ilegível no card colorido. */
+    .gs-matriz-card-cor .sys-muted {
+        color: inherit;
+        opacity: 0.85;
+    }
+    .gs-matriz-numero {
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    .gs-dia-modalidade {
         margin-top: 0.4rem;
     }
     .gs-eventos-dia {
@@ -1706,42 +2011,5 @@
         max-height: 12rem;
         overflow: auto;
         font-size: 0.9rem;
-    }
-    .gs-ical {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-ical-avisos,
-    .gs-ical-eventos {
-        list-style: none;
-        margin: 0.25rem 0 0;
-        padding: 0;
-        display: grid;
-        gap: 0.15rem;
-    }
-    .gs-ical-dias {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.5rem;
-        max-height: 22rem;
-        overflow-y: auto;
-    }
-    .gs-ical-dias > li {
-        display: grid;
-        gap: 0.2rem;
-        padding: 0.5rem 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-    }
-    .gs-ical-dia-info {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 0.5rem;
-    }
-    .gs-ical-eventos {
-        font-size: 0.85rem;
     }
 </style>

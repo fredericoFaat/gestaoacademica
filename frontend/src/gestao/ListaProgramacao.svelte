@@ -66,6 +66,7 @@
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroCurso = $state('');
+    let filtroModalidadeAgenda = $state('');
     let agendasFiltradas = $derived(agendas
         .filter((agenda) => cursoFiltro === 0 ? true
             : cursoFiltro === -1 ? Number(agenda.cursoid ?? 0) <= 0
@@ -73,6 +74,7 @@
         .filter((agenda) => casaFiltro(String(agenda.id), filtroId)
             && casaFiltro(agenda.title, filtroTitulo)
             && casaFiltro(agenda.description ?? '', filtroDescricao)
+            && casaFiltro(agenda.modalidadecode || agenda.modalidadenome || SEM_DATA, filtroModalidadeAgenda)
             && casaFiltro(textoCursoAgenda(agenda), filtroCurso)));
     // Filtros por coluna da lista de modalidades de horário (etapa Modalidade de horário).
     let filtroModalidadeId = $state('');
@@ -118,6 +120,7 @@
         filtroTitulo = '';
         filtroDescricao = '';
         filtroCurso = '';
+        filtroModalidadeAgenda = '';
         filtroModalidadeId = '';
         filtroModalidadeTitulo = '';
         filtroModalidadeEventos = '';
@@ -231,6 +234,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Modalidade</th>
                             <th scope="col">Curso</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -239,6 +243,7 @@
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Modalidade" bind:valor={filtroModalidadeAgenda} />
                         <FiltroColuna rotulo="Curso" bind:valor={filtroCurso} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -246,7 +251,7 @@
                     <tbody>
                         {#if agendasPagina.length === 0}
                             <tr>
-                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                <td colspan="7" class="sys-muted gs-filtro-vazio">
                                     Nenhuma agenda encontrada com os filtros.
                                 </td>
                             </tr>
@@ -257,6 +262,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{agenda.id}</code></td>
                                 <td>{agenda.title}</td>
                                 <td>{agenda.description || SEM_DATA}</td>
+                                <td>{agenda.modalidadecode || SEM_DATA}</td>
                                 <td>{textoCursoAgenda(agenda) || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

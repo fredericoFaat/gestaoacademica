@@ -169,30 +169,79 @@ class classificador {
      * São questões e relações do banco do Moodle, então o arquivo não é entidade
      * de `csv::ENTIDADES`: é só de **leitura** (não há upload em massa), no mesmo
      * formato das demais exportações (§16), para a gestão conferir o que está
-     * classificado.
+     * classificado. Além das colunas da importação, o arquivo leva o **enunciado**
+     * e as **alternativas** da questão — o conteúdo que a tela mostra ao escolher
+     * a categoria. O gabarito **não** entra no CSV.
      *
      * @param int $categoriaid categoria do banco de questões
      * @return string CSV com BOM
      */
     public static function csv(int $categoriaid, int $userid = 0): string {
+        global $DB;
+
+        $questoes = self::questoes($categoriaid, false, $userid);
+        if (!$questoes) {
+            return csv::montar(self::CSV_EXPORTACAO, []);
+        }
+
+        // Enunciado e alternativas em duas consultas para a categoria inteira: a
+        // exportação é leitura e não passa pelo detalhe da questão, que confere
+        // permissão item a item e recalcula o gabarito.
+        $ids = array_map(static fn(array $questao): int => (int) $questao['id'], $questoes);
+        [$sqlQuestoes, $paramsQuestoes] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gexpq');
+        $textos = $DB->get_records_select('question', "id {$sqlQuestoes}", $paramsQuestoes, '',
+            'id, questiontext');
+        [$sqlRespostas, $paramsRespostas] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gresp');
+        $respostas = $DB->get_records_select('question_answers', "question {$sqlRespostas}",
+            $paramsRespostas, 'question ASC, id ASC', 'id, question, answer');
+
+        $alternativas = [];
+        foreach ($respostas as $resposta) {
+            $alternativas[(int) $resposta->question][] = self::texto_do_csv((string) $resposta->answer);
+        }
+
         $linhas = [];
-        foreach (self::questoes($categoriaid, false, $userid) as $questao) {
+        foreach ($questoes as $questao) {
+            $questionid = (int) $questao['id'];
             $linhas[] = [
                 (string) $questao['id'],
                 $questao['name'],
+                self::texto_do_csv((string) ($textos[$questionid]->questiontext ?? '')),
+                implode('|', $alternativas[$questionid] ?? []),
                 $questao['qtypename'],
                 $questao['status'],
                 implode('|', $questao['funcoes']),
             ];
         }
-        return csv::montar(
-            ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes'],
-            $linhas
-        );
+        return csv::montar(self::CSV_EXPORTACAO, $linhas);
     }
 
-    /** Colunas do arquivo de importação das relações (mesmas da exportação). */
+    /**
+     * Texto do banco de questões em uma linha, para o CSV.
+     *
+     * Enunciado e alternativas são HTML (com as fórmulas em TeX): no arquivo sai
+     * o texto puro, sem marcação, para a planilha ficar legível. As quebras de
+     * linha viram espaço para manter uma linha por questão.
+     *
+     * @param string $html
+     * @return string
+     */
+    private static function texto_do_csv(string $html): string {
+        $texto = preg_replace('/\s+/u', ' ', html_to_text($html, 0));
+        return trim((string) $texto);
+    }
+
+    /** Colunas do arquivo de importação das relações. */
     public const CSV_CABECALHO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes'];
+
+    /**
+     * Colunas da exportação: as da importação mais o conteúdo da questão.
+     *
+     * O arquivo exportado continua reimportável — a importação aceita as duas
+     * versões e ignora `enunciado`/`alternativas`, que vêm do banco do Moodle.
+     */
+    public const CSV_EXPORTACAO = ['questao', 'pergunta', 'enunciado', 'alternativas',
+        'tipo', 'situacao', 'funcoes'];
 
     /**
      * Arquivo de exemplo da importação: cabeçalho e a primeira questão da
@@ -299,11 +348,14 @@ class classificador {
             return ['validas' => [], 'erros' => [['linha' => 0, 'erro' => 'O arquivo está vazio.']],
                 'colunas' => self::CSV_CABECALHO, 'amostra' => []];
         }
+        // O arquivo da exportação traz o conteúdo da questão (enunciado e
+        // alternativas) além das colunas da importação: as duas versões são
+        // aceitas e coluna fora da lista continua recusada.
         $esperadas = array_map(static fn($campo): string => self::rotulo($campo), self::CSV_CABECALHO);
-        $recebidas = $colunas;
-        sort($esperadas);
-        sort($recebidas);
-        if ($esperadas !== $recebidas) {
+        $permitidas = array_map(static fn($campo): string => self::rotulo($campo), self::CSV_EXPORTACAO);
+        $faltando = array_diff($esperadas, $colunas);
+        $extras = array_diff($colunas, $permitidas);
+        if ($faltando || $extras) {
             return [
                 'validas' => [],
                 'erros' => [['linha' => 1, 'erro' => 'Cabeçalho inválido: use ' . implode(';', self::CSV_CABECALHO) . '.']],

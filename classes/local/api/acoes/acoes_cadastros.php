@@ -559,6 +559,18 @@ final class acoes_cadastros {
                 )]);
             return true;
 
+        case 'programacao_matriz':
+            // Matriz agenda × evento: as colunas são os tempos da modalidade de
+            // horário e as linhas, as agendas cuja programação a usa. O serviço
+            // recorta as agendas que o usuário pode abrir quando não tem `view`
+            // (§15); a leitura não grava nem audita.
+            resposta::enviar(['ok' => true] + programacao::matriz(
+                (int) ($payload['modalidadeid'] ?? 0),
+                (string) ($payload['data'] ?? ''),
+                (int) $USER->id
+            ));
+            return true;
+
         case 'programacao_por_agenda':
             // A 3.ª etapa é a edição da programação da agenda; devolve a linha
             // única com seus dias e eventos (ou null numa agenda antiga).
@@ -571,20 +583,6 @@ final class acoes_cadastros {
             }
             resposta::enviar(['ok' => true,
                 'registro' => programacao::por_agenda($idAgendaProgramacao)]);
-            return true;
-
-        case 'programacao_exportar_ics':
-            // Exportação: devolve o conteúdo do .ics da programação gravada da
-            // agenda, que a tela baixa como arquivo (nada é gravado).
-            // Só a agenda que o usuário pode abrir: o .ics leva dias, eventos e
-            // unidades didáticas do registro (§15).
-            $idAgendaIcal = (int) ($payload['agendaid'] ?? 0);
-            if (!capabilities::can_view()
-                    && !in_array($idAgendaIcal, programacao::agendas_editaveis((int) $USER->id), true)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            $exportacaoIcal = programacao::exportar_ics($idAgendaIcal);
-            resposta::enviar(['ok' => true] + $exportacaoIcal);
             return true;
 
         case 'programacao_proximo_codigo':

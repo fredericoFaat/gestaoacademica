@@ -100,7 +100,7 @@ class csv {
         // Tipos identificados pelo código: sem coluna `nome` no arquivo.
         'tipo_uc' => ['tipo', 'id', 'codigo'],
         // A unidade didática tem descrição e sigla opcionais (§6), exportadas e importadas.
-        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'tipocodigo'],
+        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'cor', 'tipocodigo'],
         'ementa' => ['tipo', 'id', 'codigo', 'descricao', 'unidades'],
         // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
@@ -130,9 +130,11 @@ class csv {
         'contexto' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ocupacoes', 'competencias'],
         // Agenda e modalidade de horário são identificados pelo código: o arquivo não
         // tem coluna de nome (a gravação usa o código como rótulo).
-        'agenda' => ['tipo', 'id', 'codigo', 'descricao'],
+        'agenda' => ['tipo', 'id', 'codigo', 'modalidadecodigo', 'descricao'],
         'horario_modalidade' => ['tipo', 'id', 'codigo', 'eventos'],
-        'programacao' => ['tipo', 'id', 'agendacodigo', 'modalidadecodigo', 'dias'],
+        // A modalidade de horário é da agenda: a programação herda dela e o
+        // arquivo não tem coluna de modalidade.
+        'programacao' => ['tipo', 'id', 'agendacodigo', 'dias'],
         // Avisos: a modalidade escolhe a modalidade de fluxo e tem os campos; o aviso
         // tem os valores preenchidos na ordem dos campos da modalidade. Não há etapa de
         // tipo de aviso: o `tipocodigo` é o código de uma modalidade de fluxo (`fluxo_tipo`).
@@ -962,7 +964,13 @@ class csv {
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
             ],
-            'agenda' => [$entidade, '0', $codigo, 'Agenda de exemplo'],
+            'agenda' => [
+                $entidade,
+                '0',
+                $codigo,
+                self::token_ou_exemplo(programacao::TABELA_MODALIDADE, 'Modalidade_de_horário_9001'),
+                'Agenda de exemplo',
+            ],
             'horario_modalidade' => [
                 $entidade,
                 '0',
@@ -976,8 +984,6 @@ class csv {
                 '0',
                 (string) ($DB->get_field_select(programacao::TABELA_AGENDA, 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Agenda_9001'),
-                (string) ($DB->get_field_select(programacao::TABELA_MODALIDADE, 'title',
-                    '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_horário_9001'),
                 json_encode([[
                     'data' => date('Y-m-d'),
                     'eventos' => [['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00',

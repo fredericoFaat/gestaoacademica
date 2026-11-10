@@ -634,19 +634,20 @@ function gfc_criar(int $alunos, int $aulas): array {
     ]);
 
     // 9. Agenda, programação e as aulas (uma por semana, no passado).
-    $agenda = gfc_inserir('local_gestaoacademica_agenda', [
-        'title' => GFC_PREFIXO . 'Agenda do fixture',
-        'timecreated' => $agora,
-        'timemodified' => $agora,
-    ]);
+    // A modalidade de horário é da agenda; a programação a herda.
     $modalidade = gfc_inserir('local_gestaoacademica_horario_modalidade', [
         'title' => GFC_PREFIXO . 'Aula de 50 minutos',
         'timecreated' => $agora,
         'timemodified' => $agora,
     ]);
+    $agenda = gfc_inserir('local_gestaoacademica_agenda', [
+        'title' => GFC_PREFIXO . 'Agenda do fixture',
+        'modalidadeid' => $modalidade,
+        'timecreated' => $agora,
+        'timemodified' => $agora,
+    ]);
     $programacao = gfc_inserir('local_gestaoacademica_programacao', [
         'agendaid' => $agenda,
-        'modalidadeid' => $modalidade,
         'timecreated' => $agora,
         'timemodified' => $agora,
     ]);

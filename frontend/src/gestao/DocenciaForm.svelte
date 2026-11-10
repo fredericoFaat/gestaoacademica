@@ -205,6 +205,14 @@
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <Alerta tom="erro" papel="status">
+            <strong>Editando:</strong> as alterações substituem o registro atual.
+        </Alerta>
+    {/if}
+
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}

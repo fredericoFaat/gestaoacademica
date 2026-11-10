@@ -1557,7 +1557,23 @@ $plugin->component = 'local_gestaoacademica';
 // quebra mais os botões em linhas separadas (`flex-wrap: nowrap`) — a linha dos
 // cadastrados ficava desmontada, um botão por linha. Só CSS do tema e os
 // bundles recompilados; sem mudança de schema.
-$plugin->version   = 2026110927;
+// Programação (Edição): a etapa ganha a **matriz agenda × evento** da modalidade
+// de horário — colunas são os tempos da modalidade, linhas as agendas cuja
+// programação a usa e a célula recebe os eventos do dia cujo horário coincide
+// com o tempo (o casamento é por início/término, o evento não guarda o id do
+// tempo). Evento avulso continua gravado e não entra na matriz. Leitura nova
+// (`programacao_matriz`) e tela; sem mudança de schema.
+// Matriz da programação: o card abre a edição do evento e mostra a numeração do
+// encontro por unidade didática e a cor da unidade. A unidade didática ganha o
+// campo Cor (chave da paleta do tema) no cadastro, na lista e no CSV.
+// Programação: saíram a importação e a exportação iCal (.ics) — endpoint
+// ajax/ical.php, serviço ical, ação programacao_exportar_ics e os botões e o
+// diálogo da tela. Não recriar.
+// Agenda: escolhe a modalidade de horário (coluna `_agenda.modalidadeid`, passo
+// 2026111003); a programação herda dela os tempos para criar os eventos do dia
+// e deixa de ter seleção/replicação de modalidade, com a coluna antiga
+// `_programacao.modalidadeid` arquivada e removida.
+$plugin->version   = 2026111003;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

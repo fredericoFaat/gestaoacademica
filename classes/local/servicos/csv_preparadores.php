@@ -231,6 +231,8 @@ trait csv_preparadores {
         $codigo = trim((string) ($linha['codigo'] ?? ''));
         // Sigla opcional da unidade, validada pelo serviço (até 8 caracteres).
         $sigla = trim((string) ($linha['sigla'] ?? ''));
+        // Cor da matriz: chave da paleta, validada pelo serviço.
+        $cor = trim((string) ($linha['cor'] ?? ''));
         // As quatro categorias fixas criam o tipo na importação, como no formulário;
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
         if (in_array($tipocodigo, unidades::TIPOS_UNIDADE, true)) {
@@ -240,6 +242,7 @@ trait csv_preparadores {
                 'description' => (string) ($linha['descricao'] ?? ''),
                 'tiponome' => $tipocodigo,
                 'sigla' => $sigla,
+                'cor' => $cor,
             ], 'erros' => []];
         }
         $tipoid = self::id_por_codigo(unidades::TABELA_TIPO, $tipocodigo);
@@ -252,6 +255,7 @@ trait csv_preparadores {
             'description' => (string) ($linha['descricao'] ?? ''),
             'tipoid' => (int) $tipoid,
             'sigla' => $sigla,
+            'cor' => $cor,
         ], 'erros' => $erros];
     }
 
@@ -387,10 +391,17 @@ trait csv_preparadores {
      * @return array
      */
     private static function preparar_agenda(array $linha): array {
+        $erros = [];
+        $modalidadeid = self::id_por_codigo(programacao::TABELA_MODALIDADE, $linha['modalidadecodigo']);
+        if ($modalidadeid <= 0) {
+            $erros[] = 'Modalidade de horário não encontrada: '
+                . ($linha['modalidadecodigo'] ?: '(vazio)');
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
-        ], 'erros' => []];
+            'modalidadeid' => $modalidadeid,
+        ], 'erros' => $erros];
     }
 
     /**
@@ -708,7 +719,7 @@ trait csv_preparadores {
     }
 
     /**
-     * Programação: agenda e modalidade por código, dias e eventos em JSON.
+     * Programação: agenda por código (a modalidade vem dela), dias e eventos em JSON.
      *
      * @param array $linha
      * @return array
@@ -719,17 +730,12 @@ trait csv_preparadores {
         if ($agendaid <= 0) {
             $erros[] = 'Agenda não encontrada: ' . ($linha['agendacodigo'] ?: '(vazio)');
         }
-        $modalidadeid = self::id_por_codigo(programacao::TABELA_MODALIDADE, $linha['modalidadecodigo']);
-        if ($modalidadeid <= 0) {
-            $erros[] = 'Modalidade de horário não encontrado: ' . ($linha['modalidadecodigo'] ?: '(vazio)');
-        }
         $dias = json_decode((string) $linha['dias'], true);
         if (!is_array($dias)) {
             $erros[] = 'Dias inválidos: informe um JSON de lista com data e eventos.';
         }
         return ['dados' => [
             'agendaid' => $agendaid,
-            'modalidadeid' => $modalidadeid,
             'dias' => is_array($dias) ? $dias : [],
         ], 'erros' => $erros];
     }

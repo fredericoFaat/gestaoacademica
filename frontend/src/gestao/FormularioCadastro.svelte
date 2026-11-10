@@ -335,6 +335,15 @@
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo, e o Salvar substitui
+             o cadastro: a sinalização em vermelho avisa que o registro está em edição. -->
+        <Alerta tom="erro" papel="status">
+            <strong>{TITULO_EDICAO[tipoAtivo]}:</strong>
+            {registro.title || registro.name}. As alterações substituem o cadastro atual.
+        </Alerta>
+    {/if}
+
     <form class="gs-acesso-form" aria-labelledby="gs-cad-titulo" onsubmit={pedirConfirmacao}>
         <fieldset class="gs-acesso-bloco">
             <legend class="gs-acesso-legenda">

@@ -50,7 +50,7 @@
     };
     const AJUDA: Record<EntidadeProgramacao, string> = {
         agenda: 'Cadastre a agenda que agrupa os dias e os eventos da programação.',
-        modalidade: 'Cadastre a modalidade de horário com os eventos que serão replicados nos dias.',
+        modalidade: 'Cadastre a modalidade de horário que a agenda herda para criar os eventos do dia.',
         programacao: 'Monte os dias e os eventos da programação da agenda.',
     };
 
@@ -62,6 +62,10 @@
     // agenda pelo curso da Gestão (não pelo curso do Moodle).
     let cursoid = $state(0);
     let cursos = $state<{ id: number; title: string; sigla: string }[]>([]);
+    // Modalidade de horário da agenda: a programação herda dela os tempos usados
+    // para criar os eventos do dia (AGENTS.md §16).
+    let modalidadeid = $state(0);
+    let modalidades = $state<{ id: number; title: string }[]>([]);
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -90,11 +94,13 @@
 
     /** Cursos acadêmicos do plugin do dropdown da agenda (a relação é opcional). */
     async function carregarCursos(): Promise<void> {
-        const r = await operationApi<{ cursos: { id: number; title: string; sigla: string }[] }>(
-            config.apiUrl, config.sesskey, 'programacao_listar',
-        );
+        const r = await operationApi<{
+            cursos: { id: number; title: string; sigla: string }[];
+            modalidades: { id: number; title: string }[];
+        }>(config.apiUrl, config.sesskey, 'programacao_listar');
         if (r.ok) {
             cursos = r.cursos ?? [];
+            modalidades = r.modalidades ?? [];
         }
     }
 
@@ -113,6 +119,7 @@
                 descricao = atual.entidade === 'agenda' ? (atual.description ?? '') : '';
                 if (atual.entidade === 'agenda') {
                     cursoid = Number((atual as { cursoid?: number }).cursoid ?? 0);
+                    modalidadeid = Number((atual as { modalidadeid?: number }).modalidadeid ?? 0);
                 }
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
@@ -142,6 +149,10 @@
             erro = 'Informe o título.';
             return;
         }
+        if (entidade === 'agenda' && modalidadeid <= 0) {
+            erro = 'Selecione a modalidade de horário da agenda.';
+            return;
+        }
         if (ehModalidade) {
             for (const item of eventos) {
                 if (item.name.trim() === '' || item.starttime === '' || item.endtime === '') {
@@ -167,6 +178,7 @@
         if (entidade === 'agenda') {
             dados.description = descricao.trim();
             dados.cursoid = cursoid;
+            dados.modalidadeid = modalidadeid;
         }
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
@@ -197,6 +209,7 @@
         codigo = '';
         descricao = '';
         cursoid = 0;
+        modalidadeid = 0;
         eventos = [];
         erro = '';
         void atualizarCodigo();
@@ -236,6 +249,14 @@
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
+        {#if registro}
+            <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+                 avisa que o Salvar substitui o cadastro em edição. -->
+            <Alerta tom="erro" papel="status">
+                <strong>Editando:</strong> as alterações substituem o registro atual.
+            </Alerta>
+        {/if}
+
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else}
@@ -258,6 +279,18 @@
                             {/each}
                         </select>
                         <p class="sys-muted">Relaciona a agenda ao curso acadêmico cadastrado no plugin (opcional).</p>
+
+                        <label class="sys-label" for="gs-agenda-modalidade">Modalidade de horário</label>
+                        <select id="gs-agenda-modalidade" class="sys-selecao" bind:value={modalidadeid}
+                            disabled={modalidades.length === 0}>
+                            <option value={0}>Selecione…</option>
+                            {#each modalidades as modalidade (modalidade.id)}
+                                <option value={modalidade.id}>{modalidade.title}</option>
+                            {/each}
+                        </select>
+                        <p class="sys-muted">
+                            A programação herda desta modalidade os tempos usados para criar os eventos do dia.
+                        </p>
                     </fieldset>
                 {/if}
 

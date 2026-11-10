@@ -70,8 +70,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   Legenda_ com as marcações de uso),
   competências, perfis e funções cognitivas (competência Competência_, perfil Perfil_de_egresso_ e
   função cognitiva Função_cognitiva__ — nenhuma das etapas tem tipo), programação (agenda
-  “Agenda” e “Modalidade de horário”, com a programação de dias e eventos e a
-  **importação/exportação iCal (.ics)**) e avisos
+  “Agenda” e “Modalidade de horário”, com a programação de dias e eventos) e avisos
   (modalidade Modalidade_de_aviso_ com modalidade de fluxo, template e slots tipados e aviso com código Aviso_), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
@@ -349,7 +348,6 @@ gestaoacademica/
 ├── ajax/upload.php             # rascunho do anexo do informe (multipart)
 ├── ajax/arquivo.php            # análise do ODT da unidade didática (multipart, só lê)
 ├── ajax/livro.php              # rascunho do ODT da gestão de conteúdo (multipart)
-├── ajax/ical.php               # leitura do .ics da programação (multipart, só lê)
 ├── lib.php                     # pluginfile do anexo do informe e do ODT da gestão de conteúdo
 ├── cli/fixtures_cognitivo.php  # fixtures do painel e do perfil cognitivos (--limpar)
 ├── cli/fixtures_enquetes.php   # enquetes de teste do relatório, com respostas (--limpar)
@@ -387,7 +385,6 @@ gestaoacademica/
 │   │                           # docencias.php (designação do docente e vigência),
 │   │                           # diagnostico.php (diagnóstico discente),
 │   │                           # historico_docente.php (histórico acadêmico docente)
-│   │                           # ical.php (importação/exportação .ics da programação),
 │   │                           # listas_presenca.php, diarios.php, legendas.php,
 │   │                           # neuro.php e questionarios.php (relatórios por estudante),
 │   │                           # tentativas.php (leitura única das tentativas do Moodle)
@@ -796,7 +793,7 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 
 Todo `<dialog>` do plugin — confirmação de gravação/exclusão (§8/§9), parecer,
 resposta da Caixa, dia da programação, da lista de presença e do diário, evento,
-perguntas da modalidade, importação do iCal e Análise — monta **as mesmas três
+perguntas da modalidade e Análise — monta **as mesmas três
 partes, nesta ordem**. A tela escolhe só a largura (`gs-modal-largo`,
 `gs-modal-resposta`, `gs-modal-perguntas`, `gs-modal-analise-cheia`) e o
 conteúdo:
@@ -2363,10 +2360,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   desconhecida”; o `switch` abaixo do mapa implementa cada ação. O `fetch` usa
   `config.apiUrl`, a URL que a página passa para o bundle; arquivos binários têm
   endpoint próprio ao lado da API, com `FormData` (`sesskey` + `arquivo`):
-  `ajax/upload.php` para o rascunho do anexo do informe, `ajax/arquivo.php`
-  para a análise do ODT da unidade didática e `ajax/ical.php` para a leitura do
-  `.ics` da programação (os dois últimos **só leem** — a gravação é a
-  ação `unidade_arquivo_importar`/`programacao_salvar`, em `ajax/api.php`).
+  `ajax/upload.php` para o rascunho do anexo do informe e `ajax/arquivo.php`
+  para a análise do ODT da unidade didática (este **só lê** — a gravação é a
+  ação `unidade_arquivo_importar`, em `ajax/api.php`).
 - **Guarda do registro nas operações sem capability**: `null` no mapa não
   significa “usuário logado basta” — o serviço confere o **registro** citado
   pelo cliente. `programacao_salvar` só grava em agenda que o usuário pode
@@ -2405,7 +2401,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   grande nunca precisa chegar inteira à tela.
 - **Operações sem capability** (`null` no mapa): Caixa, Análise, Arquivo, Avisos,
   `estrutura_listar`, `legenda_listar`, `programacao_listar`/`programacao_salvar`,
-  `programacao_por_agenda`/`programacao_exportar_ics`, `usuarios_buscar`,
+  `programacao_por_agenda`, `usuarios_buscar`,
   `publicacao_catalogo`,
   `publicacao_proximo_codigo`, `lista_presenca_*`, `diario_*`, `unidade_listar`,
   `enquete_proximo_codigo`,
@@ -2425,7 +2421,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   confere vínculo, exceto para `manage`. A exportação CSV completa de enquetes é
   exclusiva da gestão. `lista_presenca_listar` só inclui os Cadastrados com
   `view`, `programacao_listar` esconde as **programações gravadas** e
-  `programacao_por_agenda`/`programacao_exportar_ics` exigem `view` ou uma
+  `programacao_por_agenda` exige `view` ou uma
   agenda de `agendas_editaveis()` — o id da agenda sozinho não abre o registro.
   As leituras de pessoas (`lista_presenca_estudantes` e `diario_estudantes`)
   passam por `listas_presenca::pode_ver_estudantes()` (`view`, designação em
@@ -2832,21 +2828,29 @@ continua no fluxo da estrutura organizacional.
   repetindo o mesmo valor. A coluna `name` da tabela guarda o código, porque
   as tabelas são compartilhadas e `_enquete`/listagens usam `name` como
   rótulo.
-- **Curso na agenda**: a etapa Agenda oferece o dropdown **Curso** (Moodle,
-  opcional; `courseid` em `local_gestaoacademica_agenda`, 0 = sem curso), e a
-  lista de Cadastrados e o detalhe mostram o nome do curso. O CSV da agenda
-  continua sem a coluna de curso.
-- **Programação sem modalidade de agenda**: a agenda não escolhe mais uma modalidade de
-  agenda e não existe a etapa, a tabela (`local_gestaoacademica_agenda_tipo`), a
-  coluna `tipoid` nem a entidade de CSV `agenda_tipo`. `salvar_agenda` cria a
-  programação vazia da agenda na mesma transação.
+- **Curso e modalidade de horário na agenda**: a etapa Agenda oferece o dropdown
+  **Curso** (Moodle, opcional; `courseid` em `local_gestaoacademica_agenda`, 0 =
+  sem curso) e o dropdown **Modalidade de horário** obrigatório
+  (`modalidadeid`, passo `2026111003`). A lista de Cadastrados e o detalhe
+  mostram o nome do curso e o código da modalidade. O CSV da agenda leva
+  `modalidadecodigo`.
+- **Programação herda a modalidade da agenda**: a programação **não escolhe**
+  modalidade — a coluna `_programacao.modalidadeid` saiu no passo `2026111003`,
+  com a agenda preenchida pelo backfill e o descarte arquivado em
+  `migracao/` (GA-07). `salvar_agenda` exige a modalidade
+  (`erro_agenda_modalidade_obrigatoria`/`_invalida`) e cria a programação vazia
+  da agenda na mesma transação; `salvar_programacao` lê a modalidade da agenda,
+  recusa `erro_agenda_sem_modalidade` e ignora o valor que vier no payload. A
+  agenda não escolhe mais uma modalidade de agenda: não existe a etapa, a
+  tabela (`local_gestaoacademica_agenda_tipo`), a coluna `tipoid` nem a
+  entidade de CSV `agenda_tipo`.
 - **Códigos**: `programacao_proximo_codigo` gera `Agenda` (agenda) e
   `Modalidade de horário` + 4 dígitos crescentes, pelo maior sufixo já gravado
   (regra geral na §6). A programação não tem código: o rótulo exibido é o
   **código da agenda**.
-- A programação exige `agendaid` e `modalidadeid` existentes
-  (`erro_programacao_agenda_obrigatoria`/`_invalida`,
-  `erro_programacao_modalidade_obrigatorio`/`_invalido`) e ao menos um dia
+- A programação exige `agendaid` existente
+  (`erro_programacao_agenda_obrigatoria`/`_invalida`), agenda com modalidade de
+  horário (`erro_agenda_sem_modalidade`) e ao menos um dia
   (`erro_programacao_dias_obrigatorios`). `salvar_programacao()` ignora o
   `id` do cliente: localiza (ou cria) a linha única da agenda e substitui os
   dias/eventos dela. Cada evento exige nome (`erro_evento_nome_obrigatorio`),
@@ -2864,17 +2868,10 @@ continua no fluxo da estrutura organizacional.
   agenda dela) e **Detalhes** (`programacao_detalhar`). O formulário deixou de
   ter a lista embutida no fim do Novo e não recebe mais `aoErro`/`aoEditar`/
   `aoDetalhar`: ele só salva e sobe o toast.
-  **Importar iCal**: a edição de programação tem o botão **Importar iCal (.ics)**
-  ao lado do Replicar. O arquivo (`ajax/ical.php`, multipart, até 5 MB, **só lê**)
-  vira dias e eventos por `servicos/ical`: horários convertidos para o fuso do
-  site, dia inteiro/cancelados fora e só a primeira ocorrência das recorrências;
-  a tela mescla no rascunho da agenda sem duplicar evento idêntico e gravar
-  continua sendo o **Salvar** da programação (confirmação e auditoria). Ao
-  lado, o **Exportar iCal (.ics)** baixa a programação **gravada** da agenda:
-  `programacao::exportar_ics()` + `ical::exportar()` (ação
-  `programacao_exportar_ics`, só leitura) montam o VCALENDAR com o `TZID` do
-  fuso do site, um `UID` por evento e as unidades didáticas na descrição, e o
-  arquivo volta pelo leitor com os mesmos dias e horários.
+  **Sem iCal**: a programação **não** importa nem exporta `.ics` — o endpoint
+  `ajax/ical.php`, o serviço `ical`, a ação `programacao_exportar_ics` e os
+  botões e o diálogo da tela foram removidos. Não recriar: os dias e eventos
+  são montados e gravados só pelo calendário da agenda (`programacao_salvar`).
 - **Docentes do evento**: o modal do evento (mais largo, `gs-modal-evento`)
   seleciona um ou mais docentes com designação na unidade didática escolhida,
   gravados em `_programacao_evento.docenteids` (JSON, passo `2026110907`); a
@@ -2898,11 +2895,13 @@ continua no fluxo da estrutura organizacional.
   `programacao_por_agenda` carrega a programação única e os dias/eventos já
   gravados no calendário para edição. Clicar no dia apenas marca/desmarca a
   seleção, sem abrir diálogo; os detalhes/eventos de um dia ficam no botão
-  **Detalhes** da lista de dias selecionados. Há o botão **Replicar modalidade de
-  horários nos dias selecionados** (copia os eventos da modalidade para cada dia,
-  sem duplicar evento idêntico) e o modal do dia com **Novo evento**,
+  **Detalhes** da lista de dias selecionados. O modal do dia tem **Criar os
+  eventos da modalidade neste dia** (copia os eventos da modalidade herdada pela
+  agenda para aquele dia, sem duplicar evento idêntico) e **Novo evento**,
   **Editar** e **Excluir**; cada evento escolhe uma ou mais unidades
-  didáticas em multiselect. O detalhe somente leitura usa
+  didáticas em multiselect. A programação **não** tem seletor de modalidade nem
+  replicação nos dias selecionados: a modalidade vem da agenda e o rascunho
+  recusa agendas com modalidades diferentes. O detalhe somente leitura usa
   `programacao_detalhar` e mostra dias, eventos e unidades didáticas, além
   do histórico de auditoria (entidades `agenda`, `modalidade` e
   `programacao`).
@@ -3083,14 +3082,14 @@ diário na etapa **Diário de instrução**.
   - contexto de emprego: `tipo,id,codigo,sigla,ocupacoes,competencias`
     (`Contexto_ocupacional_`; as competências do contexto são opcionais e podem
     ir vazias)
-  - agenda: `tipo,id,codigo` e modalidade de horário:
+  - agenda: `tipo,id,codigo,modalidadecodigo,descricao` e modalidade de horário:
     `tipo,id,codigo,eventos` (`Agenda`/`Modalidade de horário`; os dois são
     identificados pelo código e **não têm coluna `nome`**); `eventos` é
     um JSON de lista com `name`, `starttime` e `endtime` (`HH:MM`)
-  - programação: `tipo,id,agendacodigo,modalidadecodigo,dias` (sem nome e sem código
-    próprios: o rótulo exibido é o código da agenda; `dias` é um JSON de lista com
-    `data` (`aaaa-mm-dd`) e `eventos` com `name`, `starttime`, `endtime` e
-    `unidadeids`)
+  - programação: `tipo,id,agendacodigo,dias` (sem nome, sem código e sem
+    modalidade próprios: o rótulo exibido é o código da agenda e a modalidade é
+    a dela; `dias` é um JSON de lista com `data` (`aaaa-mm-dd`) e `eventos` com
+    `name`, `starttime`, `endtime` e `unidadeids`)
   - modalidade de aviso: `tipo,id,codigo,tipocodigo,template,slots`
     (código `Modalidade_de_aviso_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
     `template` é a frase com tokens `{{token}}` e
@@ -3460,14 +3459,15 @@ pelo sistema.
 **Agenda** (etapa Agenda):
 
 ```csv
-tipo;codigo;descricao
-agenda;Agenda_9001;Primeiro semestre de 2027
+tipo;id;codigo;modalidadecodigo;descricao
+agenda;0;Agenda_9001;Modalidade_de_horário_0001;Primeiro semestre de 2027
 ```
 
 Agenda e modalidade de horário são identificados pelo código — o arquivo **não tem
 coluna `nome`** e a gravação usa o próprio código como rótulo. Como nas demais
 etapas com código automático, o `codigo` do arquivo é conferido mas a gravação
-gera o próximo número (`Agenda_0001`).
+gera o próximo número (`Agenda_0001`). `modalidadecodigo` é obrigatório: é dela
+que a programação herda os tempos dos eventos do dia.
 
 **Modalidade de horário** (etapa Modalidade de horário):
 
@@ -3483,11 +3483,11 @@ entre aspas e as aspas internas duplicadas no Excel/Calc.
 **Programação** (etapa Programação):
 
 ```csv
-tipo;agendacodigo;modalidadecodigo;dias
-programacao;Agenda_0001;Modalidade_de_horário_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [] }] }]"
+tipo;id;agendacodigo;dias
+programacao;0;Agenda_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [] }] }]"
 ```
 
-`agendacodigo` e `modalidadecodigo` precisam existir, e `dias` é um JSON de lista
+`agendacodigo` precisa existir (com modalidade de horário) e `dias` é um JSON de lista
 com `data` (`aaaa-mm-dd`) e `eventos`. Cada evento aceita `unidadeids`
 (ids de unidades didáticas, opcional); a programação não tem nome nem código
 próprios — o nome exibido é o da agenda, e importar o mesmo arquivo de novo cria
@@ -4230,7 +4230,12 @@ unidade).
   entidade de `csv::ENTIDADES` — o arquivo é próprio do classificador. O
   **Exportar CSV** da categoria (`classificador_exportar` → `classificador::csv()`,
   pelo `BotaoExportar` com `payload={{ categoriaid }}`) sai com as questões da
-  categoria e as relações: `questao;pergunta;tipo;situacao;funcoes`.
+  categoria, o **enunciado** e as **alternativas** e as relações:
+  `questao;pergunta;enunciado;alternativas;tipo;situacao;funcoes` (enunciado e
+  alternativas em texto puro, uma linha por questão, sem gabarito; as
+  alternativas vêm separadas por `|`). A importação aceita as duas versões —
+  `CSV_CABECALHO` (5 colunas) e `CSV_EXPORTACAO` (7) — e ignora as colunas de
+  conteúdo, que vêm do banco do Moodle.
 - **Upload em massa das relações** (seção `upload` do grupo Itens avaliativos,
   `UploadRelacoes.svelte`): importa o **mesmo** arquivo do export, com prévia,
   erros por linha e `DialogoConfirmacao`. A questão é localizada pelo **id**
@@ -4981,7 +4986,7 @@ verificado.
 - [ ] Autorizações: matriz por perfil, padrão sem linha gravada e ponte de
   leitura de `autorizacoes::OPERACOES` conferidos (§15)
 - [ ] Designação: vigência (término inclusivo) habilitando os eventos e
-  definindo o perfil de acesso, e importação/exportação iCal da programação (§16)
+  definindo o perfil de acesso (§16)
 - [ ] Drawers conferidos na tela: fechamento por backdrop/Fechar/Esc, camadas
   independentes (esquerda e direita), Tab preso por `aprisionarFoco` e **retorno
   de foco ao gatilho** (§12/§17) — inclusive o histórico da Caixa, que volta ao

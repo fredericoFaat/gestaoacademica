@@ -449,6 +449,8 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $agendas[$i] = programacao::salvar_agenda([
         'title' => gfcad_titulo('Agenda', $i),
         'description' => 'Agenda ' . $i . ' criada pela fixture dos cadastros.',
+        // A agenda escolhe a modalidade de horário que a programação herda.
+        'modalidadeid' => $horarios[$i],
     ], $autor);
 }
 

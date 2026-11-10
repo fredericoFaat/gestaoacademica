@@ -73,6 +73,23 @@ class unidades {
         'Procedimental',
         'Atitudinal',
     ];
+    /**
+     * Cores da unidade didática na matriz da programação.
+     *
+     * A coluna guarda a **chave da paleta**, nunca um hex: o card aplica
+     * `--gs-cor-<chave>` de `styles/theme.css` (§6). A lista é espelhada em
+     * `UnidadesForm.svelte`; vazio significa "sem cor".
+     */
+    public const CORES = [
+        'azul',
+        'verde',
+        'ambar',
+        'vermelho',
+        'roxo',
+        'turquesa',
+        'rosa',
+        'cinza',
+    ];
     /** Prefixo do código automático da unidade didática. */
     public const PREFIXO_UNIDADE = 'Unidade_didática_';
     /** Prefixo do código automático da ementa. */
@@ -369,9 +386,16 @@ class unidades {
         }
         // A sigla da unidade é opcional (até 8 caracteres), como nos demais
         // cadastros: `comum::salvar_cadastro()` normaliza o valor do payload.
+        // A cor é a chave da paleta usada no card da matriz; o valor fora da
+        // paleta é recusado em vez de virar uma cor qualquer em silêncio.
+        $cor = trim((string) ($dados['cor'] ?? ''));
+        if ($cor !== '' && !in_array($cor, self::CORES, true)) {
+            throw new \moodle_exception('erro_unidade_cor', 'local_gestaoacademica');
+        }
+        unset($dados['cor']);
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'sigla' => true,
-            'extras' => ['tipoid' => $tipoid],
+            'extras' => ['tipoid' => $tipoid, 'cor' => $cor],
         ]);
     }
 
@@ -644,6 +668,8 @@ class unidades {
             $saida['tiponome'] = '';
             // Sigla opcional da unidade didática (registro anterior a ela sai vazio).
             $saida['sigla'] = (string) ($registro->sigla ?? '');
+            // Cor da unidade na matriz da programação (registro anterior sai sem cor).
+            $saida['cor'] = (string) ($registro->cor ?? '');
         }
         if ($campo === self::EMENTA) {
             $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);

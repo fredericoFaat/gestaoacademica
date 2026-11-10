@@ -1094,12 +1094,13 @@ class relatorios {
     public static function resumo_programacao(bool $comintegracao = false): array {
         global $DB;
 
-        $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
+        // A modalidade de horário vem da agenda (a programação herda dela).
+        $sql = "SELECT p.id, p.agendaid, a.modalidadeid, p.timecreated, p.timemodified,
                        a.title AS agendanome, a.title AS agendacode,
                        m.title AS modalidadenome, m.title AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
+                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = a.modalidadeid
               ORDER BY a.title ASC, p.id ASC";
         $programacoes = $DB->get_records_sql($sql);
         if (!$programacoes) {
@@ -1218,12 +1219,12 @@ class relatorios {
         if ($programacaoid <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
+        $sql = "SELECT p.id, p.agendaid, a.modalidadeid, p.timecreated, p.timemodified,
                        a.title AS agendanome, a.title AS agendacode,
                        m.title AS modalidadenome, m.title AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
+                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = a.modalidadeid
                  WHERE p.id = :id";
         $registro = $DB->get_record_sql($sql, ['id' => $programacaoid]);
         if (!$registro) {

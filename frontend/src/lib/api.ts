@@ -74,7 +74,7 @@ export async function operationApi<T = Record<string, unknown>>(
 
 /**
  * Envia um arquivo por `multipart/form-data` para o endpoint próprio ao lado da
- * API (`ajax/upload.php`, `ajax/arquivo.php`, `ajax/ical.php`): `sesskey` +
+ * API (`ajax/upload.php`, `ajax/arquivo.php`): `sesskey` +
  * `arquivo`, credentials same-origin (AGENTS.md §6/§14).
  *
  * `mensagem` é a falha de domínio da tela ("Não foi possível enviar o anexo."),
@@ -82,7 +82,7 @@ export async function operationApi<T = Record<string, unknown>>(
  * endpoint tem prioridade.
  */
 /**
- * Endpoint de arquivo ao lado da API (`ajax/upload.php`, `ajax/ical.php`,
+ * Endpoint de arquivo ao lado da API (`ajax/upload.php`,
  * `ajax/arquivo.php`): deriva a URL do `apiUrl` passado pela página, no padrão
  * de rota irmã do mesmo diretório.
  */

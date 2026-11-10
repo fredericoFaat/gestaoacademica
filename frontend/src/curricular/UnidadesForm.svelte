@@ -65,6 +65,20 @@
     let codigo = $state('');
     // Sigla opcional da unidade didática (até 8 caracteres), como nos demais cadastros.
     let sigla = $state('');
+    // Cor da unidade didática na matriz da programação (espelho de
+    // unidades::CORES e das variáveis --gs-cor-* de styles/theme.css).
+    // A tela manda a chave; vazio = sem cor.
+    const CORES_UNIDADE = [
+        { chave: 'azul', rotulo: 'Azul' },
+        { chave: 'verde', rotulo: 'Verde' },
+        { chave: 'ambar', rotulo: 'Âmbar' },
+        { chave: 'vermelho', rotulo: 'Vermelho' },
+        { chave: 'roxo', rotulo: 'Roxo' },
+        { chave: 'turquesa', rotulo: 'Turquesa' },
+        { chave: 'rosa', rotulo: 'Rosa' },
+        { chave: 'cinza', rotulo: 'Cinza' },
+    ];
+    let cor = $state('');
     let descricao = $state('');
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
@@ -177,6 +191,8 @@
             if (registro.entidade === 'unidade') {
                 tiponome = registro.tiponome;
                 sigla = registro.sigla ?? '';
+                // A cor chegou depois da listagem: o registro antigo pode não trazer.
+                cor = (registro as unknown as { cor?: string }).cor ?? '';
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -256,6 +272,7 @@
         if (ehUnidade) {
             dados.tiponome = tiponome;
             dados.sigla = sigla;
+            dados.cor = cor;
         }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
@@ -282,6 +299,7 @@
             nome = '';
             tiponome = '';
             sigla = '';
+            cor = '';
             descricao = '';
             unidadecurricularids = [];
             ementaids = [];
@@ -300,6 +318,7 @@
         codigo = '';
         tiponome = '';
         sigla = '';
+        cor = '';
         descricao = '';
         unidadecurricularids = [];
         ementaids = [];
@@ -339,7 +358,8 @@
             </h3>
             <p class="sys-muted">
                 {#if ehUnidade}
-                    Defina o tipo e a sigla da unidade didática. O Título é editado na confirmação.
+                    Defina o tipo, a sigla e a cor da unidade didática. O Título é editado na
+                    confirmação.
                 {:else if ehEmenta}
                     Vincule a ementa às unidades didáticas. O Título é editado na confirmação.
                 {:else}
@@ -353,6 +373,14 @@
     <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <Alerta tom="erro" papel="status">
+            <strong>Editando:</strong> as alterações substituem o registro atual.
+        </Alerta>
     {/if}
 
     {#if carregando}
@@ -389,6 +417,18 @@
                         <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
                         <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
                             autocomplete="off" bind:value={sigla} />
+                    </div>
+                    <div class="gs-campo">
+                        <label class="sys-label" for="ucr-cor">Cor na matriz da programação</label>
+                        <select id="ucr-cor" class="sys-selecao" bind:value={cor}>
+                            <option value="">Sem cor</option>
+                            {#each CORES_UNIDADE as opcao (opcao.chave)}
+                                <option value={opcao.chave}>{opcao.rotulo}</option>
+                            {/each}
+                        </select>
+                        <p class="sys-muted">
+                            A cor identifica a unidade didática nos cards da matriz agenda × evento.
+                        </p>
                     </div>
                 </fieldset>
             {/if}
