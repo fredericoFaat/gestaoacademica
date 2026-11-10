@@ -109,8 +109,8 @@ class listas_presenca {
      *
      * Usado pela lista de presença e pelo diário de instrução: a base é a mesma
      * (`<sigla do projeto>_<unidade>_<data>_<evento>_`) e o sufixo de 4 números
-     * conta apenas os Títulos da **modalidade** pedida, porque a `_enquete` é
-     * compartilhada por todos os fluxos.
+     * conta os Títulos já gravados com a mesma base, porque o Título é único
+     * na `_enquete` — a lista e o diário do mesmo evento não podem colidir.
      *
      * @param int $projetoid
      * @param int[] $eventoids
@@ -199,8 +199,13 @@ class listas_presenca {
     private static function proximo_sufixo(string $base, string $modalidade = self::MODALIDADE): string {
         global $DB;
 
+        // O Título é único na `_enquete` para todos os fluxos, e a lista de
+        // presença e o diário de instrução compartilham a mesma base
+        // (`<sigla>_<unidade>_<data>_<evento>_`). Contar só os Títulos da
+        // mesma modalidade devolvia `_0000` de novo e a gravação colidia com o
+        // diário já criado para o mesmo evento; o sufixo conta a base inteira.
         $titulos = $DB->get_fieldset_select(enquetes::TABELA_ENQUETE, 'title',
-            'modalidade = :modalidade', ['modalidade' => $modalidade]);
+            $DB->sql_like('title', ':base', false), ['base' => $base . '%']);
         $maior = -1;
         foreach ($titulos as $titulo) {
             $titulo = (string) $titulo;
@@ -511,10 +516,12 @@ class listas_presenca {
      * @param int $fim timestamp do último dia do mês
      * @param int $userid
      * @param bool $exigepapeldocente exige também o papel de docente no curso do Moodle
+     * @param string $inicioData primeiro dia do mês local (`aaaa-mm-dd`)
+     * @param string $fimData último dia do mês local (`aaaa-mm-dd`)
      * @return array
      */
     public static function eventos_do_mes($agendaid, int $inicio, int $fim, int $userid,
-            bool $exigepapeldocente = false): array {
+            bool $exigepapeldocente = false, string $inicioData = '', string $fimData = ''): array {
         global $DB;
         // Sem designação em vigor o calendário continua mostrando a agenda; nenhum
         // evento fica selecionável.
@@ -528,7 +535,20 @@ class listas_presenca {
         // Uma ou mais agendas: a lista de presença monta o encontro a partir de
         // eventos de agendas diferentes (§16).
         $agendas = is_array($agendaid) ? comum::ids_array($agendaid) : comum::ids_array([$agendaid]);
-        $params = ['inicio' => $inicio, 'fim' => $fim];
+        // O dia da programação é uma data de calendário, não um instante: a
+        // meia-noite do site (Europe/London) pode cair antes da meia-noite do
+        // navegador e o timestamp bruto sumir do BETWEEN. Com as datas ISO, a
+        // consulta abre a janela e o recorte é feito pelo dia do calendário,
+        // como em dias_da_programacao().
+        $inicioData = trim($inicioData);
+        $fimData = trim($fimData);
+        $filtroCalendario = preg_match('/^\d{4}-\d{2}-\d{2}$/', $inicioData) === 1
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fimData) === 1
+            && $inicioData <= $fimData;
+        $params = [
+            'inicio' => $filtroCalendario ? $inicio - 2 * DAYSECS : $inicio,
+            'fim' => $filtroCalendario ? $fim + 2 * DAYSECS : $fim,
+        ];
         $filtroagenda = '';
         if ($agendas) {
             [$insqlAgenda, $paramsAgenda] = $DB->get_in_or_equal($agendas, SQL_PARAMS_NAMED, 'agd');
@@ -550,6 +570,13 @@ class listas_presenca {
         // Subturmas herdadas pelo evento (programação): a lista herda delas os discentes.
         $nomessubturmas = $DB->get_records_menu('local_gestaoacademica_subturma', null, 'title ASC', 'id, title');
         $registros = $DB->get_records_sql($sql, $params);
+        if ($filtroCalendario) {
+            $registros = array_filter($registros,
+                static function(\stdClass $evento) use ($inicioData, $fimData): bool {
+                    $dataCalendario = date('Y-m-d', (int) $evento->data);
+                    return $dataCalendario >= $inicioData && $dataCalendario <= $fimData;
+                });
+        }
         // Discente da subturma do evento também monta a lista (§11): resolve as
         // subturmas do usuário uma vez, não uma consulta por evento.
         $minhasSubturmas = self::subturmas_do_usuario($userid);
@@ -623,6 +650,10 @@ class listas_presenca {
                 'id' => (int) $evento->id,
                 'name' => (string) $evento->name,
                 'data' => (int) $evento->data,
+                // Data do calendário no fuso do site: a tela usa esta chave para
+                // casar o evento com a grade (a meia-noite local pode ser outro
+                // instante), como em dias_da_programacao().
+                'datacalendario' => date('Y-m-d', (int) $evento->data),
                 'starttime' => (string) $evento->starttime,
                 'endtime' => (string) $evento->endtime,
                 'agendaid' => (int) $evento->agendaid,

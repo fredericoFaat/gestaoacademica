@@ -910,7 +910,8 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional do cadastro"/>
-        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle da agenda (0 = sem curso)"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle da agenda — relação antiga (0 = sem curso)"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do plugin vinculado à agenda (0 = sem curso)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -998,7 +999,8 @@
         <FIELD NAME="endtime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false" COMMENT="Horário de término no formato HH:MM"/>
         <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas escolhidas, em JSON"/>
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Projeto pedagógico herdado do curso, de onde vêm a turma e as subturmas"/>
-        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle do evento, de onde vem o projeto pedagógico herdado"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle do evento — relação antiga (0 = sem curso)"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do plugin, de onde vem o projeto pedagógico herdado"/>
         <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das subturmas herdadas mantidas no evento, em JSON"/>
         <FIELD NAME="docenteids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos docentes designados vinculados ao evento, em JSON"/>
         <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

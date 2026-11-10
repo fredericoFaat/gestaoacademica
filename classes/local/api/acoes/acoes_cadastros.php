@@ -155,6 +155,12 @@ final class acoes_cadastros {
                 resposta::enviar(['ok' => false,
                     'error' => 'Sem permissão para exportar enquetes.'], 403);
             }
+            // O diário carrega observações e fatos dos estudantes: a exportação
+            // acompanha a lista de cadastrados, que é da gestão.
+            if ($entidadeCsv === 'diario' && !capabilities::can_manage()) {
+                resposta::enviar(['ok' => false,
+                    'error' => 'Sem permissão para exportar diários de instrução.'], 403);
+            }
             resposta::enviar(['ok' => true, 'csv' => csv::exportar($entidadeCsv)]);
             return true;
 

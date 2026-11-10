@@ -8,6 +8,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe } from '../lib/types';
     import { dataCurta as data } from '../lib/datas';
@@ -36,11 +38,19 @@
     let paraExcluir = $state<Linha | null>(null);
     // Seleção em lote (§16): caixas, movimentos e respostas de cada enquete saem junto.
     let selecionados = $state<number[]>([]);
+    // Filtros por coluna da tabela de enquetes.
+    let filtro = $state({ id: '', titulo: '', abertura: '', encerramento: '', anonima: '' });
+    let filtrados = $derived(enquetes.filter((enquete) =>
+        casaFiltro(String(enquete.id), filtro.id)
+        && casaFiltro(enquete.title, filtro.titulo)
+        && casaFiltro(data(enquete.datainicio), filtro.abertura)
+        && casaFiltro(data(enquete.datafim), filtro.encerramento)
+        && casaFiltro(enquete.anonima ? 'Sim' : 'Não', filtro.anonima)));
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(enquetes));
+    let paginas = $derived(totalPaginas(filtrados));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(enquetes, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega as enquetes encaminhadas. */
     async function carregar(): Promise<void> {
@@ -91,8 +101,24 @@
                         <th scope="col">Anônima</th>
                         <th scope="col">Ações</th>
                     </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                            <FiltroColuna rotulo="Abertura" bind:valor={filtro.abertura} />
+                            <FiltroColuna rotulo="Encerramento" bind:valor={filtro.encerramento} />
+                            <FiltroColuna rotulo="Anônima" bind:valor={filtro.anonima} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                Nenhuma enquete encontrada com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as e (e.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={e.id} rotulo={e.title} bind:selecionados /></td>

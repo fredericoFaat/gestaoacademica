@@ -11,6 +11,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, TarefaEnquete } from '../lib/types';
 
@@ -39,9 +41,18 @@
     let selecionados = $state<number[]>([]);
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(tipos));
+    // Filtros por coluna da tabela de modalidades de fluxo.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroModalidades = $state('');
+    let filtroTarefas = $state('');
+    let filtrados = $derived(tipos.filter((t) => casaFiltro(String(t.id), filtroId)
+        && casaFiltro(t.title, filtroTitulo)
+        && casaFiltro(rotulosModalidades(t.modalidades), filtroModalidades)
+        && casaFiltro(fila(t), filtroTarefas)));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(tipos, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega as modalidades de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
@@ -102,8 +113,23 @@
                         <th scope="col">Tarefas</th>
                         <th scope="col">Ações</th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Modalidades" bind:valor={filtroModalidades} />
+                        <FiltroColuna rotulo="Tarefas" bind:valor={filtroTarefas} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as t (t.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={t.id} rotulo={t.title} bind:selecionados /></td>

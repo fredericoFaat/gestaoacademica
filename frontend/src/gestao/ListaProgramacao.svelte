@@ -48,13 +48,13 @@
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
     let programacoes = $state<Programacao[]>([]);
-    // Filtro da lista de agendas pelo curso do cadastro delas (etapa Agenda):
-    // 0 = todos, -1 = agendas sem curso. Vale só para a etapa Agenda.
+    // Filtro da lista de agendas pelo curso acadêmico do cadastro delas (etapa
+    // Agenda): 0 = todos, -1 = agendas sem curso. Vale só para a etapa Agenda.
     let cursoFiltro = $state(0);
     let cursosDasAgendas = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const agenda of agendas) {
-            const id = Number(agenda.courseid ?? 0);
+            const id = Number(agenda.cursoid ?? 0);
             if (id > 0 && !mapa.has(id)) {
                 mapa.set(id, agenda.cursonome || `#${id}`);
             }
@@ -68,12 +68,26 @@
     let filtroCurso = $state('');
     let agendasFiltradas = $derived(agendas
         .filter((agenda) => cursoFiltro === 0 ? true
-            : cursoFiltro === -1 ? Number(agenda.courseid ?? 0) <= 0
-                : Number(agenda.courseid ?? 0) === cursoFiltro)
+            : cursoFiltro === -1 ? Number(agenda.cursoid ?? 0) <= 0
+                : Number(agenda.cursoid ?? 0) === cursoFiltro)
         .filter((agenda) => casaFiltro(String(agenda.id), filtroId)
             && casaFiltro(agenda.title, filtroTitulo)
             && casaFiltro(agenda.description ?? '', filtroDescricao)
-            && casaFiltro(agenda.cursonome ?? '', filtroCurso)));
+            && casaFiltro(textoCursoAgenda(agenda), filtroCurso)));
+    // Filtros por coluna da lista de modalidades de horário (etapa Modalidade de horário).
+    let filtroModalidadeId = $state('');
+    let filtroModalidadeTitulo = $state('');
+    let filtroModalidadeEventos = $state('');
+    let modalidadesFiltradas = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroModalidadeId)
+        && casaFiltro(modalidade.title, filtroModalidadeTitulo)
+        && casaFiltro(textoEventos(modalidade), filtroModalidadeEventos)));
+    // Filtros por coluna da lista de programações (etapa Edição de programação).
+    let filtroProgramacao = $state({ id: '', agenda: '', modalidade: '', dias: '' });
+    let programacoesFiltradas = $derived(programacoes.filter((programacao) =>
+        casaFiltro(String(programacao.id), filtroProgramacao.id)
+        && casaFiltro(textoAgenda(programacao), filtroProgramacao.agenda)
+        && casaFiltro(programacao.modalidadecode || programacao.modalidadenome || SEM_DATA, filtroProgramacao.modalidade)
+        && casaFiltro(String(programacao.totaldias), filtroProgramacao.dias)));
     let carregando = $state(true);
     let paraExcluir = $state<RegistroProgramacao | null>(null);
     // Seleção em lote (§16): a chave da entidade é a mesma do serviço de exclusão
@@ -85,7 +99,7 @@
         programacao: 'programacao',
     };
     let itensLote = $derived(entidade === 'agenda' ? agendasFiltradas
-        : entidade === 'modalidade' ? modalidades : programacoes);
+        : entidade === 'modalidade' ? modalidadesFiltradas : programacoesFiltradas);
     let geracao = 0;
     // Cadastrados paginados de 5 em 5, por etapa aberta (§6).
     let pagina = $state(1);
@@ -94,16 +108,41 @@
     let paginas = $derived(totalPaginas(itensLote));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let agendasPagina = $derived(paginar(agendasFiltradas, pagina));
-    let modalidadesPagina = $derived(paginar(modalidades, pagina));
-    let programacoesPagina = $derived(paginar(programacoes, pagina));
+    let modalidadesPagina = $derived(paginar(modalidadesFiltradas, pagina));
+    let programacoesPagina = $derived(paginar(programacoesFiltradas, pagina));
     // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
     let itensLotePagina = $derived(paginar<RegistroProgramacao>(itensLote, pagina));
-    /** Zera os filtros de coluna da agenda. */
+    /** Zera os filtros de coluna da etapa aberta. */
     function limparFiltros(): void {
         filtroId = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroCurso = '';
+        filtroModalidadeId = '';
+        filtroModalidadeTitulo = '';
+        filtroModalidadeEventos = '';
+        filtroProgramacao.id = '';
+        filtroProgramacao.agenda = '';
+        filtroProgramacao.modalidade = '';
+        filtroProgramacao.dias = '';
+    }
+
+    /** Texto da coluna Eventos da modalidade de horário, o mesmo desenhado na célula. */
+    function textoEventos(modalidade: HorarioModalidade): string {
+        return modalidade.eventos.length > 0
+            ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
+            : SEM_DATA;
+    }
+
+    /** Texto da coluna Curso da agenda, o mesmo usado no filtro. */
+    function textoCursoAgenda(agenda: Agenda): string {
+        return (agenda.cursonome ?? '').trim();
+    }
+
+    /** Texto da coluna Agenda da programação, o mesmo desenhado na célula. */
+    function textoAgenda(programacao: Programacao): string {
+        const base = programacao.agendacode || programacao.agendanome || SEM_DATA;
+        return programacao.agendacurso ? `${base} — ${programacao.agendacurso}` : base;
     }
 
     $effect(() => {
@@ -218,7 +257,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{agenda.id}</code></td>
                                 <td>{agenda.title}</td>
                                 <td>{agenda.description || SEM_DATA}</td>
-                                <td>{agenda.cursonome || SEM_DATA}</td>
+                                <td>{textoCursoAgenda(agenda) || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(agenda)}>
@@ -258,16 +297,28 @@
                             <th scope="col">Eventos</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroModalidadeId} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroModalidadeTitulo} />
+                            <FiltroColuna rotulo="Eventos" bind:valor={filtroModalidadeEventos} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if modalidadesPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma modalidade de horário encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each modalidadesPagina as modalidade (modalidade.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title || modalidade.name} bind:selecionados /></td>
                                 <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                                 <td>{modalidade.title}</td>
-                                <td>{modalidade.eventos.length > 0
-                                    ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
-                                    : SEM_DATA}</td>
+                                <td>{textoEventos(modalidade)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modalidade)}>
@@ -308,14 +359,28 @@
                             <th scope="col">Dias</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroProgramacao.id} />
+                            <FiltroColuna rotulo="Agenda" bind:valor={filtroProgramacao.agenda} />
+                            <FiltroColuna rotulo="Modalidade de horários" bind:valor={filtroProgramacao.modalidade} />
+                            <FiltroColuna rotulo="Dias" bind:valor={filtroProgramacao.dias} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if programacoesPagina.length === 0}
+                            <tr>
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma programação encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each programacoesPagina as programacao (programacao.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={programacao.id} rotulo={programacao.agendacode || String(programacao.id)} bind:selecionados /></td>
                                 <td><code title="Use Nome#id no CSV para desambiguar">{programacao.id}</code></td>
-                                <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}{programacao.agendacurso
-                                    ? ` — ${programacao.agendacurso}` : ''}</td>
+                                <td>{textoAgenda(programacao)}</td>
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">

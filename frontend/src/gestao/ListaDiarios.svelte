@@ -1,9 +1,9 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
-    // Diários de instrução cadastrados: a seção Cadastrados da sidebar do
-    // assistente (§12 e §13), com o detalhe somente leitura e a exclusão
-    // confirmada (§8). O diário não tem edição: o registro novo entra pela etapa
-    // Novo ou pela seção Acesso.
+    // Diários de instrução cadastrados: a lista embutida no fim do formulário
+    // Novo da Gestão, com o detalhe somente leitura, o Editar (o formulário
+    // reabre com o snapshot gravado) e a exclusão confirmada (§8). A lista é da
+    // gestão: só aparece com `manage`.
     import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -15,6 +15,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DiarioResumo } from '../lib/types';
 
@@ -24,12 +26,15 @@
         aoErro,
         aoSucesso,
         aoDetalhar,
+        aoEditar,
     }: {
         config: ConfigApp;
         versao?: number;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (registro: DiarioResumo, gatilho: HTMLElement) => void;
+        /** Abre o formulário do diário com o registro carregado. */
+        aoEditar: (registro: DiarioResumo) => void;
     } = $props();
 
     let diarios = $state<DiarioResumo[]>([]);
@@ -37,11 +42,33 @@
     let paraExcluir = $state<DiarioResumo | null>(null);
     // Seleção em lote (§16).
     let selecionados = $state<number[]>([]);
+    // Filtros por coluna da tabela de diários de instrução.
+    let filtro = $state({ id: '', titulo: '', curso: '', discentes: '', situacao: '', etapa: '' });
+
+    /** Texto da coluna Situação, o mesmo selo da célula. */
+    function situacao(diario: DiarioResumo): string {
+        return diario.arquivado ? 'Arquivado' : 'Em andamento';
+    }
+
+    /** Texto da coluna Etapa atual, o mesmo desenhado na célula. */
+    function etapaAtual(diario: DiarioResumo): string {
+        return diario.etapaatual
+            ? `${rotuloTipoEtapa(diario.etapaatual.tipo)} com ${diario.etapaatual.usuario}`
+            : 'Fluxo concluído';
+    }
+
+    let filtrados = $derived(diarios.filter((diario) =>
+        casaFiltro(String(diario.id), filtro.id)
+        && casaFiltro(diario.title || diario.name, filtro.titulo)
+        && casaFiltro(diario.cursonome ?? '', filtro.curso)
+        && casaFiltro(String(diario.estudantes), filtro.discentes)
+        && casaFiltro(situacao(diario), filtro.situacao)
+        && casaFiltro(etapaAtual(diario), filtro.etapa)));
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(diarios));
+    let paginas = $derived(totalPaginas(filtrados));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(diarios, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega os diários encaminhados, do mais recente para o mais antigo. */
     async function carregar(): Promise<void> {
@@ -98,8 +125,25 @@
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
                     </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                            <FiltroColuna rotulo="Curso" bind:valor={filtro.curso} />
+                            <FiltroColuna rotulo="Discentes" bind:valor={filtro.discentes} />
+                            <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
+                            <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
+                                Nenhum diário de instrução encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as diario (diario.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={diario.id} rotulo={diario.title || diario.name} bind:selecionados /></td>
@@ -113,19 +157,16 @@
                                 </Selo>
                                 <div class="sys-muted">Enviado em {dataHora(diario.timecreated)}</div>
                             </td>
-                            <td>
-                                {#if diario.etapaatual}
-                                    {rotuloTipoEtapa(diario.etapaatual.tipo)}
-                                    com {diario.etapaatual.usuario}
-                                {:else}
-                                    Fluxo concluído
-                                {/if}
-                            </td>
+                            <td>{etapaAtual(diario)}</td>
                             <td class="gs-acoes">
                                 {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar(diario, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {diario.title || diario.name}</span>
+                                </button>
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={() => aoEditar(diario)}>
+                                    Editar<span class="sr-only"> {diario.title || diario.name}</span>
                                 </button>
                                 {/if}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"

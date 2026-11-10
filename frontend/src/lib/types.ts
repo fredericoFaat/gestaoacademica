@@ -592,8 +592,11 @@ export interface Agenda {
     title: string;
     /** Descrição opcional do cadastro. */
     description?: string;
-    /** Curso do Moodle da agenda (0 = sem curso). */
+    /** Curso do Moodle da agenda — relação antiga, preservada (0 = sem curso). */
     courseid: number;
+    /** Curso acadêmico cadastrado no plugin (0 = sem curso). */
+    cursoid: number;
+    /** Título do curso acadêmico da agenda, com a sigla quando houver. */
     cursonome: string;
     timecreated: number;
     timemodified: number;
@@ -627,8 +630,10 @@ export interface ProgramacaoEvento {
     endtime: string;
     unidadeids: number[];
     unidades: string[];
-    /** Curso do Moodle do evento, de onde vem o projeto herdado (0 = sem curso). */
+    /** Curso do Moodle do evento — relação antiga, preservada (0 = sem curso). */
     courseid?: number;
+    /** Curso acadêmico do plugin, de onde vem o projeto herdado (0 = sem curso). */
+    cursoid?: number;
     /** Projeto pedagógico herdado do curso (0 = sem projeto). */
     projetoid?: number;
     /** Subturmas herdadas do projeto mantidas no evento. */
@@ -647,6 +652,8 @@ export interface ProgramacaoEvento {
 export interface ProgramacaoDia {
     id: number;
     data: number;
+    /** Data do dia no fuso do site (`aaaa-mm-dd`), base da chave do calendário. */
+    datacalendario?: string;
     dataformatada: string;
     eventos: ProgramacaoEvento[];
 }
@@ -660,9 +667,11 @@ export interface Programacao {
     agendaid: number;
     agendanome: string;
     agendacode: string;
-    /** Curso do Moodle do cadastro da agenda (0 = sem curso). */
+    /** Curso do Moodle do cadastro da agenda — relação antiga (0 = sem curso). */
     agendacourseid?: number;
-    /** Nome do curso da agenda, para desambiguar agendas homônimas. */
+    /** Curso acadêmico do plugin vinculado à agenda (0 = sem curso). */
+    agendacursoid?: number;
+    /** Título do curso acadêmico da agenda, para desambiguar agendas homônimas. */
     agendacurso?: string;
     modalidadeid: number;
     modalidadenome: string;
@@ -683,8 +692,10 @@ export interface DetalheProgramacao {
     title?: string;
     description?: string;
     eventos?: HorarioModalidadeEvento[];
-    /** Curso da agenda, no detalhe de agenda. */
+    /** Curso do Moodle da agenda — relação antiga, no detalhe de agenda. */
     courseid?: number;
+    /** Curso acadêmico do plugin vinculado à agenda, no detalhe de agenda. */
+    cursoid?: number;
     cursonome?: string;
     tipoid?: number;
     tiponome?: string;
@@ -853,6 +864,8 @@ export interface ListaPresencaEventoMoodle {
     id: number;
     name: string;
     data: number;
+    /** Data de calendário (`aaaa-mm-dd`) do dia da programação, no fuso do site. */
+    datacalendario?: string;
     starttime: string;
     endtime: string;
     agendaid: number;
@@ -888,11 +901,17 @@ export interface ListaPresencaEvento {
     id: number;
     eventoid: number;
     data: number;
+    /** Data de calendário (`aaaa-mm-dd`) do evento, no fuso do site. */
+    datacalendario?: string;
     nome: string;
+    name?: string;
     starttime: string;
     endtime: string;
     unidadeids: number[];
     courseids: number[];
+    /** Agenda da programação do evento (o formulário de edição reabre nela). */
+    agendaid?: number;
+    agendanome?: string;
     /** Subturmas herdadas pelo evento (o que a tela lista como participação). */
     subturmaids?: number[];
 }

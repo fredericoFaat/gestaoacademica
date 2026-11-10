@@ -20,7 +20,7 @@
      */
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import { chave, chaveDoDia, inicioDoMes, isoDoDia, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
@@ -32,6 +32,7 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
+        DetalheDiario,
         DiarioResumo,
         ListaPresencaEventoMoodle,
         Opcao,
@@ -53,6 +54,8 @@
         aoErro = () => {},
         versao = 0,
         aoDetalhar,
+        registro = null,
+        aoCancelar = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -67,17 +70,68 @@
         versao?: number;
         /** Detalhe somente leitura da lista embutida (gestão). */
         aoDetalhar?: (registro: DiarioResumo, gatilho: HTMLElement) => void;
+        /** Diário carregado por Cadastrados: o formulário abre em edição. */
+        registro?: DetalheDiario | null;
+        /** Sai da edição e volta ao Novo. */
+        aoCancelar?: () => void;
     } = $props();
 
     // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
     // O estado e a gravação são únicos para as duas telas não divergirem.
     let ehAcesso = $derived(variante === 'acesso');
+    // Edição aberta pela lista: o fluxo já copiado é preservado e a gravação
+    // atualiza o snapshot do registro (não cria outro diário).
+    let editandoId = $derived(registro?.id ?? 0);
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
     // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
     let agendas = $state<Agenda[]>([]);
     let agendaid = $state(0);
+    // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
+    // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
+    // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
+    // continua cadastrada e volta quando o curso é escolhido de novo.
+    let cursoFiltro = $state(0);
+    let cursosDasAgendas = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const agenda of agendas) {
+            const id = Number(agenda.cursoid ?? 0);
+            if (id > 0 && !mapa.has(id)) {
+                mapa.set(id, agenda.cursonome || `#${id}`);
+            }
+        }
+        return [...mapa].map(([id, nome]) => ({ id, nome }));
+    });
+    let agendasFiltradas = $derived(
+        cursoFiltro === 0 ? []
+            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.cursoid ?? 0) <= 0)
+                : agendas.filter((agenda) => Number(agenda.cursoid ?? 0) === cursoFiltro),
+    );
+    // Opções do seletor com o curso de cada agenda: duas agendas de mesmo
+    // Título em cursos diferentes precisam ser distinguíveis na escolha.
+    let opcoesAgendas = $derived(agendasFiltradas.map((agenda) => ({
+        id: agenda.id,
+        nome: agenda.cursonome
+            ? `${agenda.title || agenda.name} — ${agenda.cursonome}`
+            : (agenda.title || agenda.name),
+    })));
+
+    /**
+     * Troca o filtro e limpa a agenda escolhida quando ela sai da lista ou o
+     * curso volta ao estado inicial (a agenda fica escondida até a escolha).
+     */
+    function filtrarAgendas(valor: number): void {
+        cursoFiltro = valor;
+        const permitidas = new Set(agendas
+            .filter((agenda) => valor === -1
+                ? Number(agenda.cursoid ?? 0) <= 0
+                : Number(agenda.cursoid ?? 0) === valor)
+            .map((agenda) => agenda.id));
+        if (valor === 0 || !permitidas.has(agendaid)) {
+            agendaid = 0;
+        }
+    }
     let discentes = $state<Estudante[]>([]);
     // Modalidade de fluxo escolhida.
     let tipoid = $state(0);
@@ -136,12 +190,17 @@
     let cursoDerivado = $derived(cursosDosSelecionados[0] ?? 0);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
+    /** Chave local do dia do evento (a data de calendário, não o instante do site). */
+    function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
+        return evento.datacalendario ? chaveDoDia(evento.datacalendario) : evento.data;
+    }
     let eventosPorDia = $derived.by(() => {
         const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
         for (const evento of eventos) {
-            const lista = mapa.get(evento.data) ?? [];
+            const dia = diaDoEvento(evento);
+            const lista = mapa.get(dia) ?? [];
             lista.push(evento);
-            mapa.set(evento.data, lista);
+            mapa.set(dia, lista);
         }
         return mapa;
     });
@@ -169,12 +228,19 @@
             return;
         }
         const inicio = chave(referencia);
-        const fim = chave(new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0)) + 86399;
+        const ultimoDia = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0);
+        const fim = chave(ultimoDia) + 86399;
         const requisicao = ++requisicaoEventos;
         carregandoEventos = true;
+        // O recorte do mês vai também em datas ISO: o dia da programação é gravado
+        // no fuso do site e o timestamp bruto pode cair no mês anterior.
         const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
             config.apiUrl, config.sesskey, 'lista_presenca_eventos',
-            { agendaid, inicio, fim, diario: true },
+            {
+                agendaid, inicio, fim,
+                inicioData: isoDoDia(referencia), fimData: isoDoDia(ultimoDia),
+                diario: true,
+            },
         );
         if (requisicao !== requisicaoEventos) return;
         carregandoEventos = false;
@@ -211,7 +277,7 @@
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) =>
-            a.data - b.data || a.starttime.localeCompare(b.starttime));
+            diaDoEvento(a) - diaDoEvento(b) || a.starttime.localeCompare(b.starttime));
     }
 
     async function carregarEstudantes(): Promise<void> {
@@ -257,6 +323,11 @@
             return;
         }
         ementasDisponiveis = r.ementas;
+        // Edição: a lista da tela pode vir vazia para quem não tem designação em
+        // vigor; nesse caso a seleção gravada é preservada e o servidor revalida.
+        if (r.ementas.length === 0 && editandoId) {
+            return;
+        }
         // Trocar os eventos troca a unidade: a ementa que saiu do catálogo cai.
         ementaids = ementaids.filter((id) => r.ementas.some((opcao) => opcao.id === id));
     }
@@ -277,6 +348,9 @@
             return;
         }
         conteudosDisponiveis = r.conteudos;
+        if (r.conteudos.length === 0 && editandoId) {
+            return;
+        }
         // Trocar as ementas troca o catálogo: a seleção que saiu dele cai.
         conteudoids = conteudoids.filter((id) => r.conteudos.some((opcao) => opcao.id === id));
     }
@@ -293,7 +367,7 @@
             return;
         }
         if (!agendaid) {
-            erro = 'Selecione a agenda da programação do diário.';
+            erro = 'Selecione o curso e a agenda da programação do diário.';
             return;
         }
         if (selecionados.length === 0) {
@@ -327,6 +401,8 @@
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'diario_salvar', {
+            // Com id a API atualiza o diário; sem id, cria um novo.
+            id: editandoId || undefined,
             title: codigo.trim(),
 
             tipoid,
@@ -347,7 +423,9 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Diário de instrução encaminhado ao fluxo do tipo escolhido.');
+        aoSalvo(editandoId
+            ? 'Diário de instrução atualizado.'
+            : 'Diário de instrução encaminhado ao fluxo do tipo escolhido.');
         await reiniciar();
     }
 
@@ -360,6 +438,51 @@
         selecionados = [];
         await atualizarCodigo();
         await carregarEstudantes();
+    }
+
+    /**
+     * Abre o formulário em edição com o snapshot gravado: eventos, ementas,
+     * conteúdos, metodologias, observações e fatos de cada discente. A agenda e o
+     * mês vêm do primeiro evento; a seleção é montada do próprio snapshot e o
+     * calendário do mês permite acrescentar ou remover eventos.
+     */
+    function aplicarRegistro(diario: DetalheDiario): void {
+        codigo = diario.title;
+        tipoid = diario.tipoid;
+        ementaids = diario.ementas.map((ementa) => ementa.id);
+        conteudoids = diario.conteudos.map((conteudo) => conteudo.id);
+        metodologiaids = diario.metodologias.map((metodologia) => metodologia.id);
+        for (const aluno of diario.alunos) {
+            observacoes[aluno.userid] = aluno.observacao ?? '';
+            fatosPorEstudante[aluno.userid] = [...(aluno.fatolegendaids ?? [])];
+        }
+        if (diario.eventos.length === 0) {
+            return;
+        }
+        const primeiro = diario.eventos[0];
+        const agenda = agendas.find((item) => item.id === primeiro.agendaid);
+        const cursoDaAgenda = Number(agenda?.cursoid ?? 0);
+        cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
+        agendaid = primeiro.agendaid ?? 0;
+        const dia = primeiro.datacalendario ?? isoDoDia(new Date(primeiro.data * 1000));
+        referencia = inicioDoMes(new Date(`${dia}T12:00:00`));
+        selecionados = diario.eventos.map((evento) => ({
+            id: evento.eventoid,
+            name: evento.nome || evento.name || `Evento ${evento.eventoid}`,
+            data: evento.data,
+            datacalendario: evento.datacalendario,
+            starttime: evento.starttime,
+            endtime: evento.endtime,
+            agendaid: evento.agendaid ?? 0,
+            agendanome: evento.agendanome ?? agenda?.title ?? '',
+            unidadeids: [...evento.unidadeids],
+            // A unidade já foi validada na criação: a edição não exige que o
+            // editor tenha designação em vigor nela.
+            unidadesdocente: [...evento.unidadeids],
+            unidades: [],
+            courseids: [...evento.courseids],
+            projetos: [],
+        }));
     }
 
     onMount(async () => {
@@ -389,6 +512,9 @@
         if (metR.ok) {
             metodologiasDisponiveis = metR.metodologias;
         }
+        if (registro) {
+            aplicarRegistro(registro);
+        }
     });
 
     // Contador de geração do Título sugerido: descarta a resposta atrasada quando
@@ -401,6 +527,10 @@
      * curso dos eventos e dos eventos escolhidos.
      */
     async function atualizarCodigo(): Promise<void> {
+        // Em edição o Título gravado é preservado; a sugestão só vale no Novo.
+        if (editandoId) {
+            return;
+        }
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'diario_proximo_codigo', {
@@ -469,7 +599,9 @@
             <BookOutline />
         </span>
         <div class="gs-acesso-chamada">
-            <h3 id="gs-acesso-titulo">{ehAcesso ? 'Enviar diário de instrução' : 'Diário de instrução'}</h3>
+            <h3 id="gs-acesso-titulo">{editandoId
+                ? 'Editar: Diário de instrução'
+                : (ehAcesso ? 'Enviar diário de instrução' : 'Diário de instrução')}</h3>
             <p class="sys-muted">
                 {ehAcesso
                     ? 'Registre as observações e os fatos observados dos seus eventos da programação; o diário segue a fila de tarefas da modalidade de fluxo escolhida.'
@@ -495,12 +627,16 @@
 
             {#snippet blocoDados()}
             <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
-            <select id="gs-di-tipo" class="sys-selecao" required bind:value={tipoid}>
+            <select id="gs-di-tipo" class="sys-selecao" required bind:value={tipoid}
+                disabled={editandoId > 0}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.title}</option>
                 {/each}
             </select>
+            {#if editandoId}
+                <p class="sys-muted">O fluxo já copiado é preservado na edição.</p>
+            {/if}
             {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
@@ -517,11 +653,23 @@
             {/snippet}
 
             {#snippet blocoEventos()}
+            <label class="sys-label" for="gs-di-curso">Curso</label>
+            <select id="gs-di-curso" class="sys-selecao" value={cursoFiltro}
+                onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
+                <option value={0}>Selecione o curso…</option>
+                <option value={-1}>Sem curso</option>
+                {#each cursosDasAgendas as curso (curso.id)}
+                    <option value={curso.id}>{curso.nome}</option>
+                {/each}
+            </select>
+            <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
+
+            {#if cursoFiltro !== 0}
             <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
             <select id="gs-di-agenda" class="sys-selecao" required bind:value={agendaid}>
                 <option value={0}>Selecione a agenda…</option>
-                {#each agendas as agenda (agenda.id)}
-                    <option value={agenda.id}>{agenda.name}</option>
+                {#each opcoesAgendas as agenda (agenda.id)}
+                    <option value={agenda.id}>{agenda.nome}</option>
                 {/each}
             </select>
 
@@ -557,7 +705,7 @@
                                     <span class="gs-evento-info">
                                         <strong>{evento.name}</strong>
                                         <span class="sys-muted">
-                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                            {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
                                             {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                                         </span>
                                     </span>
@@ -590,6 +738,11 @@
                             textoVazio="Nenhuma metodologia didática cadastrada." />
                     </div>
                 {/if}
+            {/if}
+            {:else}
+                <p class="sys-muted" role="status">
+                    Selecione o curso para ver as agendas da programação.
+                </p>
             {/if}
             {/snippet}
 
@@ -661,19 +814,26 @@
                     {@render blocoEstudantes()}
                 </fieldset>
 
-                {#if !ehAcesso}
-                    <!-- Exportação da etapa (§16): os diários encaminhados. -->
+                {#if !ehAcesso && !editandoId && config.podeGerir === true}
+                    <!-- Exportação da etapa (§16): os diários encaminhados. A lista
+                         de cadastrados e o CSV são da gestão (`manage`). -->
                     <div class="gs-exportar">
                         <BotaoExportar {config} entidade="diario" {aoErro} />
                     </div>
                 {/if}
 
                 <div class="gs-acesso-acoes">
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
-                        Limpar
-                    </button>
+                    {#if editandoId}
+                        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>
+                            Cancelar
+                        </button>
+                    {:else}
+                        <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
+                            Limpar
+                        </button>
+                    {/if}
                     <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        {ehAcesso ? 'Enviar diário' : 'Encaminhar diário'}
+                        {editandoId ? 'Salvar diário' : (ehAcesso ? 'Enviar diário' : 'Encaminhar diário')}
                     </button>
                 </div>
         </form>
@@ -724,9 +884,12 @@
     </div>
 </dialog>
 
-<DialogoConfirmacao aberto={confirmar} titulo="Encaminhar diário de instrução"
-    mensagem={`Encaminhar o diário ao fluxo do tipo escolhido, com ${selecionados.length} evento(s) da programação, ${legendasDoTipo.length} legenda(s) de fato observado e ${discentes.length} discente(s)? A ação será registrada no histórico de auditoria.`}
-    textoConfirmar="Encaminhar"
+<DialogoConfirmacao aberto={confirmar}
+    titulo={editandoId ? 'Atualizar diário de instrução' : 'Encaminhar diário de instrução'}
+    mensagem={editandoId
+        ? `Atualizar o diário com ${selecionados.length} evento(s) da programação, ${legendasDoTipo.length} legenda(s) de fato observado e ${discentes.length} discente(s)? O fluxo já copiado é preservado e a ação será registrada no histórico de auditoria.`
+        : `Encaminhar o diário ao fluxo do tipo escolhido, com ${selecionados.length} evento(s) da programação, ${legendasDoTipo.length} legenda(s) de fato observado e ${discentes.length} discente(s)? A ação será registrada no histórico de auditoria.`}
+    textoConfirmar={editandoId ? 'Atualizar' : 'Encaminhar'}
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)}>
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-di-codigo-confirmacao" bind:valor={codigo}

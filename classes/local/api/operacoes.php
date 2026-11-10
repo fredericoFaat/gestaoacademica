@@ -234,8 +234,10 @@ final class operacoes {
     'diario_conteudos' => null,
     'diario_metodologias' => null,
     'diario_proximo_codigo' => null,
-    'diario_listar' => capabilities::VIEW,
-    'diario_detalhar' => capabilities::VIEW,
+    // Os diários cadastrados são da gestão: a lista (e o detalhe que ela abre)
+    // fica restrita a quem tem `manage`.
+    'diario_listar' => capabilities::MANAGE,
+    'diario_detalhar' => capabilities::MANAGE,
     'diario_salvar' => null,
     'diario_excluir' => capabilities::MANAGE,
     'unidade_listar' => null,

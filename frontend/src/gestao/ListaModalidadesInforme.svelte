@@ -17,6 +17,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import type { ModalidadeInforme } from '../lib/types';
 
     let {
@@ -43,10 +45,27 @@
     /** Paginação da lista: 5 modalidades por página, como o Avisos da Caixa. */
     const POR_PAGINA = 5;
     let pagina = $state(1);
-    let totalPaginas = $derived(Math.max(1, Math.ceil(modalidades.length / POR_PAGINA)));
+    // Filtros por coluna da tabela de modalidades de informe.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroFluxo = $state('');
+    let filtroCampos = $state('');
+    let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
+        && casaFiltro(modalidade.title, filtroTitulo)
+        && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
+        && casaFiltro(textoCampos(modalidade), filtroCampos)));
+    let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
     // A página guardada pode passar do total depois de excluir uma modalidade.
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
-    let visiveis = $derived(modalidades.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
+    let visiveis = $derived(filtrados.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
+
+    /** Texto da coluna Campos do informe, o mesmo desenhado na célula. */
+    function textoCampos(modalidade: ModalidadeInforme): string {
+        if (!modalidade.areas.length) return 'Nenhum campo';
+        return modalidade.areas
+            .map((area) => `${area.nome} (${(area.tipo ?? 'texto') === 'input' ? 'linha' : 'texto'})`)
+            .join(' · ');
+    }
 
     /** Carrega as modalidades de informe com a modalidade de fluxo e as áreas de texto. */
     async function carregar(): Promise<void> {
@@ -100,8 +119,23 @@
                         <th scope="col">Campos do informe</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
+                        <FiltroColuna rotulo="Campos do informe" bind:valor={filtroCampos} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as modalidade (modalidade.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
@@ -110,9 +144,7 @@
                             <td>{modalidade.tiponome || SEM_DATA}</td>
                             <td>
                                 {#if modalidade.areas.length}
-                                    {modalidade.areas
-                                        .map((area) => `${area.nome} (${(area.tipo ?? 'texto') === 'input' ? 'linha' : 'texto'})`)
-                                        .join(' · ')}
+                                    {textoCampos(modalidade)}
                                 {:else}
                                     <span class="sys-muted">Nenhum campo</span>
                                 {/if}

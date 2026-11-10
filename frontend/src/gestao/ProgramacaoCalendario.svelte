@@ -2,7 +2,7 @@
     import { onMount, tick } from 'svelte';
     import { enviarArquivo, operationApi, urlArquivo } from '../lib/api';
     import { baixarArquivo, TIPO_ICAL } from '../lib/arquivo';
-    import { mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import { chaveDoDia, mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
@@ -36,8 +36,8 @@
         starttime: string;
         endtime: string;
         unidadeids: number[];
-        /** Curso do Moodle do evento: o projeto pedagógico é herdado dele. */
-        courseid: number;
+        /** Curso acadêmico do plugin: o projeto pedagógico é herdado dele. */
+        cursoid: number;
         /** Projeto pedagógico herdado do curso: a turma e as subturmas vêm dele. */
         projetoid: number;
         /** Subturmas da turma herdada que continuam valendo no evento. */
@@ -99,9 +99,12 @@
         id: number;
         title: string;
         unidadeids: number[];
-        /** Cursos do Moodle ligados aos currículos do projeto. */
+        /** Cursos do Moodle ligados aos currículos do projeto (relação antiga). */
         courseids: number[];
         cursos: { id: number; nome: string }[];
+        /** Cursos acadêmicos do plugin ligados ao projeto pelo vínculo do curso. */
+        cursoidsplugin: number[];
+        cursosplugin: { id: number; nome: string }[];
         /** Turmas herdadas do projeto pelo vínculo do curso (só leitura). */
         turmas: string[];
         /** Subturmas das turmas herdadas, que o evento pode manter ou remover. */
@@ -120,13 +123,13 @@
     let cursosDoEvento = $derived.by(() => {
         const usos = new Map<number, number>();
         for (const projeto of projetos) {
-            for (const curso of projeto.cursos ?? []) {
+            for (const curso of projeto.cursosplugin ?? []) {
                 usos.set(curso.id, (usos.get(curso.id) ?? 0) + 1);
             }
         }
         const opcoes: { chave: string; id: number; nome: string; projetoid: number }[] = [];
         for (const projeto of projetos) {
-            for (const curso of projeto.cursos ?? []) {
+            for (const curso of projeto.cursosplugin ?? []) {
                 const repetido = (usos.get(curso.id) ?? 0) > 1;
                 opcoes.push({
                     chave: `${curso.id}:${projeto.id}`,
@@ -234,14 +237,15 @@
     // agendas selecionadas (cada agenda tem a sua programação).
     let agendaids = $state<number[]>([]);
     let modalidadeid = $state(0);
-    // Filtro do seletor de agendas pelo curso do cadastro da agenda (etapa
-    // Agenda): 0 = todos, -1 = agendas sem curso. O filtro só recorta a lista;
-    // a agenda continua cadastrada e volta a aparecer quando ele é limpo.
+    // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
+    // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
+    // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
+    // continua cadastrada e volta quando o curso é escolhido de novo.
     let cursoFiltro = $state(0);
     let cursosDasAgendas = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const agenda of agendas) {
-            const id = Number(agenda.courseid ?? 0);
+            const id = Number(agenda.cursoid ?? 0);
             if (id > 0 && !mapa.has(id)) {
                 mapa.set(id, agenda.cursonome || `#${id}`);
             }
@@ -249,9 +253,9 @@
         return [...mapa].map(([id, nome]) => ({ id, nome }));
     });
     let agendasFiltradas = $derived(
-        cursoFiltro === 0 ? agendas
-            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.courseid ?? 0) <= 0)
-                : agendas.filter((agenda) => Number(agenda.courseid ?? 0) === cursoFiltro),
+        cursoFiltro === 0 ? []
+            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.cursoid ?? 0) <= 0)
+                : agendas.filter((agenda) => Number(agenda.cursoid ?? 0) === cursoFiltro),
     );
 
     // Opções do seletor com o curso de cada agenda: duas agendas de mesmo
@@ -263,14 +267,20 @@
             : (agenda.title || agenda.name),
     })));
 
-    /** Troca o filtro e tira da seleção a agenda que deixou de aparecer na lista. */
+    /**
+     * Troca o filtro e tira da seleção a agenda que deixou de aparecer na lista
+     * ou quando o curso volta ao estado inicial (a agenda fica escondida).
+     */
     function filtrarAgendas(valor: number): void {
         cursoFiltro = valor;
+        if (valor === 0) {
+            agendaids = [];
+            return;
+        }
         const permitidas = new Set(agendas
-            .filter((agenda) => valor === 0
-                || (valor === -1
-                    ? Number(agenda.courseid ?? 0) <= 0
-                    : Number(agenda.courseid ?? 0) === valor))
+            .filter((agenda) => valor === -1
+                ? Number(agenda.cursoid ?? 0) <= 0
+                : Number(agenda.cursoid ?? 0) === valor)
             .map((agenda) => agenda.id));
         agendaids = agendaids.filter((id) => permitidas.has(id));
     }
@@ -307,7 +317,7 @@
         starttime: '',
         endtime: '',
         unidadeids: [],
-        courseid: 0,
+        cursoid: 0,
         projetoid: 0,
         subturmaids: [],
         docenteids: [],
@@ -357,12 +367,12 @@
     /**
      * Curso vinculado à agenda em edição: o curso padrão do evento.
      *
-     * A agenda carrega o curso do Moodle dela (etapa Agenda); o evento nasce
-     * com esse curso para herdar o projeto, a turma e as subturmas sem uma
-     * nova escolha.
+     * A agenda carrega o curso acadêmico do plugin (etapa Agenda); o evento
+     * nasce com esse curso para herdar o projeto, a turma e as subturmas sem
+     * uma nova escolha.
      */
     let cursoDaAgenda = $derived(
-        agendas.find((agenda) => agendaids.includes(agenda.id) && Number(agenda.courseid) > 0) ?? null,
+        agendas.find((agenda) => agendaids.includes(agenda.id) && Number(agenda.cursoid) > 0) ?? null,
     );
 
     function mesAnterior(): void {
@@ -443,7 +453,15 @@
         for (const [indice, registroAtual] of registros.entries()) {
             const origem = pedidas[indice];
             for (const dia of registroAtual?.dias ?? []) {
-                const eventos = porData.get(dia.data) ?? [];
+                // O dia é uma data do calendário, não um instante: o banco guarda
+                // o timestamp no fuso do site e a grade usa a meia-noite local
+                // do navegador. Casar pelo timestamp bruto escondia o dia quando
+                // os fusos diferem (00:00 em Europe/London ≠ 00:00 em São Paulo).
+                const dataDia = dia.datacalendario ? chaveDoDia(dia.datacalendario) : dia.data;
+                if (dataDia <= 0) {
+                    continue;
+                }
+                const eventos = porData.get(dataDia) ?? [];
                 for (const evento of dia.eventos as ProgramacaoEvento[]) {
                     const repetido = eventos.find((item) => item.name === evento.name
                         && item.starttime === evento.starttime && item.endtime === evento.endtime);
@@ -457,7 +475,7 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: [...evento.unidadeids],
-                        courseid: Number(evento.courseid ?? 0),
+                        cursoid: Number(evento.cursoid ?? 0),
                         projetoid: Number(evento.projetoid ?? 0),
                         subturmaids: [...(evento.subturmaids ?? [])],
                         docenteids: [...(evento.docenteids ?? [])],
@@ -465,7 +483,7 @@
                         agendas: [origem],
                     });
                 }
-                porData.set(dia.data, eventos);
+                porData.set(dataDia, eventos);
             }
         }
         dias = [...porData.entries()]
@@ -520,7 +538,7 @@
             starttime: evento.starttime,
             endtime: evento.endtime,
             unidadeids: [...evento.unidadeids],
-            courseid: evento.courseid,
+            cursoid: evento.cursoid,
             projetoid: evento.projetoid,
             subturmaids: [...evento.subturmaids],
             docenteids: [...evento.docenteids],
@@ -552,7 +570,7 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: [],
-                        courseid: 0,
+                        cursoid: 0,
                         projetoid: 0,
                         subturmaids: [],
                         docenteids: [],
@@ -637,7 +655,7 @@
                 if (repetido) {
                     continue;
                 }
-                atuais.push({ ...evento, unidadeids: [], courseid: 0, projetoid: 0, subturmaids: [], docenteids: [] });
+                atuais.push({ ...evento, unidadeids: [], cursoid: 0, projetoid: 0, subturmaids: [], docenteids: [] });
                 importados++;
             }
             atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
@@ -715,7 +733,7 @@
                 starttime: '',
                 endtime: '',
                 unidadeids: [],
-                courseid: 0,
+                cursoid: 0,
                 projetoid: 0,
                 subturmaids: [],
                 docenteids: [],
@@ -730,7 +748,7 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: [...evento.unidadeids],
-                courseid: Number(evento.courseid ?? 0),
+                cursoid: Number(evento.cursoid ?? 0),
                 projetoid: Number(evento.projetoid ?? 0),
                 subturmaids: [...(evento.subturmaids ?? [])],
                 docenteids: [...(evento.docenteids ?? [])],
@@ -752,8 +770,8 @@
         // edição só o curso e o projeto entram — a unidade e as subturmas
         // gravadas no evento continuam como estavam, e o curso da agenda não
         // pode tirar do projeto uma unidade já escolhida.
-        if (formEvento.courseid <= 0 && cursoDaAgenda) {
-            const agendaCurso = Number(cursoDaAgenda.courseid);
+        if (formEvento.cursoid <= 0 && cursoDaAgenda) {
+            const agendaCurso = Number(cursoDaAgenda.cursoid);
             const chave = cursosDoEvento.find((curso) => {
                 if (curso.id !== agendaCurso || (projetoEvento > 0 && curso.projetoid !== projetoEvento)) {
                     return false;
@@ -771,7 +789,7 @@
                         projetoEvento = curso.projetoid;
                         formEvento = {
                             ...formEvento,
-                            courseid: curso.id,
+                            cursoid: curso.id,
                             projetoid: curso.projetoid,
                         };
                     }
@@ -789,7 +807,7 @@
         }
         // O curso é reencontrado pela opção correspondente; o evento anterior ao
         // dropdown (sem curso) fica com a seleção vazia e mantém o projeto gravado.
-        cursoEvento = cursosDoEvento.find((curso) => curso.id === formEvento.courseid
+        cursoEvento = cursosDoEvento.find((curso) => curso.id === formEvento.cursoid
             && (projetoEvento <= 0 || curso.projetoid === projetoEvento))?.chave ?? '';
         paginaEstudantes = 1;
         eventoEmEdicao = indice;
@@ -815,7 +833,7 @@
         projetoEvento = projetoid;
         formEvento = {
             ...formEvento,
-            courseid: curso?.id ?? 0,
+            cursoid: curso?.id ?? 0,
             projetoid,
             unidadeids: formEvento.unidadeids.filter((id) => permitidas.has(id)),
             subturmaids: (projeto?.subturmas ?? []).map((subturma) => subturma.id),
@@ -894,7 +912,7 @@
             starttime: formEvento.starttime,
             endtime: formEvento.endtime,
             unidadeids: [...formEvento.unidadeids],
-            courseid: formEvento.courseid,
+            cursoid: formEvento.cursoid,
             projetoid: formEvento.projetoid,
             subturmaids: [...formEvento.subturmaids],
             docenteids: [...formEvento.docenteids],
@@ -970,7 +988,7 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: evento.unidadeids,
-                courseid: evento.courseid,
+                cursoid: evento.cursoid,
                 projetoid: evento.projetoid,
                 subturmaids: evento.subturmaids,
                 docenteids: evento.docenteids,
@@ -1057,6 +1075,8 @@
                 unidadeids: number[];
                 courseids: number[];
                 cursos: { id: number; nome: string }[];
+                cursoidsplugin: number[];
+                cursosplugin: { id: number; nome: string }[];
                 turmas: string[];
                 subturmas: { id: number; title: string }[];
             }[] }>(
@@ -1079,7 +1099,14 @@
         // Ao abrir pelo Editar da lista, a etapa já começa na agenda daquela
         // programação; a carga dos dias é feita pela API por agenda.
         if (registro?.agendaid) {
-            agendaids = [Number(registro.agendaid)];
+            const agendaid = Number(registro.agendaid);
+            const agenda = agendas.find((item) => item.id === agendaid);
+            // Abrir pelo Editar já escolhe o curso da agenda: a seleção de
+            // agendas só aparece depois de um curso escolhido.
+            cursoFiltro = agenda
+                ? (Number(agenda.cursoid ?? 0) > 0 ? Number(agenda.cursoid) : -1)
+                : 0;
+            agendaids = [agendaid];
         }
         carregando = false;
     }
@@ -1125,18 +1152,22 @@
             <label class="sys-label" for="gs-programacao-curso">Curso</label>
             <select id="gs-programacao-curso" class="sys-campo" value={cursoFiltro}
                 onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
-                <option value={0}>Todos os cursos</option>
+                <option value={0}>Selecione o curso…</option>
                 <option value={-1}>Sem curso</option>
                 {#each cursosDasAgendas as curso (curso.id)}
                     <option value={curso.id}>{curso.nome}</option>
                 {/each}
             </select>
-            <p class="sys-muted">Filtra a lista de agendas pelo curso do cadastro delas.</p>
-            <MultiSelect rotulo="Agendas" opcoes={opcoesAgendas}
-                bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este filtro." />
+            <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
+            {#if cursoFiltro !== 0}
+                <MultiSelect rotulo="Agendas" opcoes={opcoesAgendas}
+                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este filtro." />
+            {/if}
             </fieldset>
 
-            {#if agendaids.length === 0}
+            {#if cursoFiltro === 0}
+                <p class="sys-vazio">Selecione o curso para ver as agendas da programação.</p>
+            {:else if agendaids.length === 0}
                 <p class="sys-vazio">Selecione ao menos uma agenda para carregar a programação dela.</p>
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>

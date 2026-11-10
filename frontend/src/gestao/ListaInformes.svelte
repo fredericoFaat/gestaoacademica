@@ -11,6 +11,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { InformeResumo } from '../lib/types';
 
@@ -35,11 +37,42 @@
     let paraExcluir = $state<InformeResumo | null>(null);
     // Seleção em lote (§16): o anexo e o fluxo de cada informe marcado saem junto.
     let selecionados = $state<number[]>([]);
+    // Filtros por coluna da tabela de informes.
+    let filtro = $state({ id: '', titulo: '', tipo: '', modalidade: '', reenvio: '', situacao: '', etapa: '' });
+
+    /** Texto da coluna Reenvio, o mesmo conteúdo das marcas da célula. */
+    function textoReenvio(informe: InformeResumo): string {
+        const partes: string[] = [];
+        if ((informe.informacoes ?? 0) > 0) partes.push(`Reenviado ${informe.informacoes}`);
+        if ((informe.recebidas ?? 0) > 0) partes.push('Recebido por reenvio');
+        return partes.length > 0 ? partes.join(' · ') : SEM_DATA;
+    }
+
+    /** Texto da coluna Situação, o mesmo selo da célula. */
+    function situacao(informe: InformeResumo): string {
+        return informe.arquivado ? 'Arquivado' : 'Em andamento';
+    }
+
+    /** Texto da coluna Etapa atual, o mesmo desenhado na célula. */
+    function etapaAtual(informe: InformeResumo): string {
+        return informe.etapaatual
+            ? `${rotuloTipoEtapa(informe.etapaatual.tipo)} com ${informe.etapaatual.usuario}`
+            : 'Fluxo concluído';
+    }
+
+    let filtrados = $derived(informes.filter((informe) =>
+        casaFiltro(String(informe.id), filtro.id)
+        && casaFiltro(informe.title, filtro.titulo)
+        && casaFiltro(informe.tipo, filtro.tipo)
+        && casaFiltro(informe.modalidadenome ?? '', filtro.modalidade)
+        && casaFiltro(textoReenvio(informe), filtro.reenvio)
+        && casaFiltro(situacao(informe), filtro.situacao)
+        && casaFiltro(etapaAtual(informe), filtro.etapa)));
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(informes));
+    let paginas = $derived(totalPaginas(filtrados));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(informes, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega os informes encaminhados. */
     async function carregar(): Promise<void> {
@@ -95,8 +128,26 @@
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
                     </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                            <FiltroColuna rotulo="Tipo" bind:valor={filtro.tipo} />
+                            <FiltroColuna rotulo="Modalidade de check-list" bind:valor={filtro.modalidade} />
+                            <FiltroColuna rotulo="Reenvio" bind:valor={filtro.reenvio} />
+                            <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
+                            <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                                Nenhum informe encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as informe (informe.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={informe.id} rotulo={informe.title} bind:selecionados /></td>
@@ -134,14 +185,7 @@
                                 </Selo>
                                 <div class="sys-muted">Enviado em {dataHora(informe.timecreated)}</div>
                             </td>
-                            <td>
-                                {#if informe.etapaatual}
-                                    {rotuloTipoEtapa(informe.etapaatual.tipo)}
-                                    com {informe.etapaatual.usuario}
-                                {:else}
-                                    Fluxo concluído
-                                {/if}
-                            </td>
+                            <td>{etapaAtual(informe)}</td>
                             <td class="gs-acoes">
                                 {#if informe.arquivo}
                                     <a class="sys-botao sys-botao-contorno sys-botao-xs" href={informe.arquivo.url}>

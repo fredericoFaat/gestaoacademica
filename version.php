@@ -1521,7 +1521,35 @@ $plugin->component = 'local_gestaoacademica';
 // Diário de instrução: cada metodologia didática do detalhe ganha o botão
 // **Detalhes**, que abre o detalhe somente leitura da metodologia (passo a
 // passo) sem fechar o diário. Só tela; sem mudança de schema.
-$plugin->version   = 2026110916;
+// Filtros por coluna nas listas de cadastrados: modalidade de fluxo, modalidade
+// de informe, de aviso, de enquete e de horário, programação, informes,
+// enquetes, avisos, listas de presença e diários de instrução; e, no currículo,
+// módulo, período, campo curricular, currículo, pré-requisito e modalidade de
+// avaliação, além de unidades didáticas, ementas, conteúdos curriculares,
+// cursos e projetos pedagógicos. A paginação conta o resultado filtrado e a
+// lista vazia avisa que nenhum registro casou com os filtros.
+// Agenda: a relação de curso deixa de ser com o curso do Moodle e passa a ser
+// com o curso acadêmico cadastrado no plugin (`_agenda.cursoid`, passo
+// 2026110918); o `courseid` anterior é preservado nos registros antigos.
+// Programação: o modal do evento escolhe o curso acadêmico do plugin
+// (`_programacao_evento.cursoid`, passo 2026110919) e herda o projeto
+// pedagógico pelo vínculo do curso; o `courseid` do Moodle fica nos eventos
+// antigos.
+// Calendário do diário de instrução e da lista de presença: o recorte do mês
+// passa a usar a data de calendário (datacalendario) e as datas ISO do mês
+// local, para o dia gravado no fuso do site não sumir quando o navegador está
+// em outro fuso. Só serviço, API e telas; sem mudança de schema.
+// Diário de instrução: o seletor de agendas ganha o filtro pelo curso acadêmico
+// do plugin, como na programação (Todos/Sem curso + curso da agenda). Só tela;
+// sem mudança de schema.
+// Diário de instrução: a agenda da programação só aparece depois de escolher
+// um curso no filtro (o estado inicial fica sem agenda e sem eventos).
+// Programação (Acesso e Edição): a seleção de agendas segue a mesma regra e
+// só aparece depois da escolha de um curso.
+// Diário de instrução: Editar em Cadastrados regrava o snapshot (eventos,
+// ementas, conteúdos, metodologias, fatos e observações) sem recopiar o fluxo;
+// a lista de cadastrados passa a exigir `manage`.
+$plugin->version   = 2026110924;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

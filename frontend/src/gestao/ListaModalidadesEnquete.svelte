@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { SEM_DATA } from '../lib/datas';
     import { contarPerguntas } from '../lib/enquetes';
@@ -43,9 +45,18 @@
     let selecionados = $state<number[]>([]);
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(modalidades));
+    // Filtros por coluna da tabela de modalidades de enquete.
+    let filtroId = $state('');
+    let filtroTitulo = $state('');
+    let filtroFluxo = $state('');
+    let filtroPerguntas = $state('');
+    let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
+        && casaFiltro(modalidade.title, filtroTitulo)
+        && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
+        && casaFiltro(modalidade.perguntas.map((pergunta) => pergunta.enunciado).join(' · '), filtroPerguntas)));
+    let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(modalidades, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega as modalidades; o backend já devolve as perguntas decodificadas. */
     async function carregar(): Promise<void> {
@@ -98,8 +109,23 @@
                         <th scope="col">Perguntas</th>
                         <th scope="col">Ações</th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtroId} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
+                        <FiltroColuna rotulo="Perguntas" bind:valor={filtroPerguntas} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                Nenhum registro encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as m (m.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={m.id} rotulo={m.title} bind:selecionados /></td>

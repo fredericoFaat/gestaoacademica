@@ -9,7 +9,9 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
-    import { paginar, totalPaginas } from '../lib/paginar';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
+    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import type {
         Ementa,
         ElementoCurricular,
@@ -62,14 +64,36 @@
     let selecionados = $state<number[]>([]);
     let confirmarExclusaoSelecionados = $state(false);
     let excluindoSelecionados = $state(false);
+    // Filtros por coluna da lista de cada etapa.
+    let filtroUnidade = $state({ id: '', titulo: '', descricao: '', sigla: '', tipo: '' });
+    let filtroEmenta = $state({ id: '', titulo: '', unidades: '', conteudos: '' });
+    let filtroElemento = $state({ id: '', titulo: '', ementas: '', natureza: '', competencias: '', tipos: '' });
+    let unidadesFiltradas = $derived(unidades.filter((unidade) =>
+        casaFiltro(String(unidade.id), filtroUnidade.id)
+        && casaFiltro(unidade.title, filtroUnidade.titulo)
+        && casaFiltro(unidade.description ?? '', filtroUnidade.descricao)
+        && casaFiltro(unidade.sigla ?? '', filtroUnidade.sigla)
+        && casaFiltro(unidade.tiponome ?? '', filtroUnidade.tipo)));
+    let ementasFiltradas = $derived(ementas.filter((ementa) =>
+        casaFiltro(String(ementa.id), filtroEmenta.id)
+        && casaFiltro(ementa.title, filtroEmenta.titulo)
+        && casaFiltro(ementa.unidades.join(', '), filtroEmenta.unidades)
+        && casaFiltro(ementa.elementos.join(', '), filtroEmenta.conteudos)));
+    let elementosFiltrados = $derived(elementos.filter((elemento) =>
+        casaFiltro(String(elemento.id), filtroElemento.id)
+        && casaFiltro(elemento.title, filtroElemento.titulo)
+        && casaFiltro(elemento.ementas.join(', '), filtroElemento.ementas)
+        && casaFiltro(natureza(elemento), filtroElemento.natureza)
+        && casaFiltro(elemento.competencias.join(', '), filtroElemento.competencias)
+        && casaFiltro(elemento.tiposconteudo.join(', '), filtroElemento.tipos)));
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(entidade === 'unidade' ? unidades
-        : entidade === 'ementa' ? ementas : elementos));
-    let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let unidadesPagina = $derived(paginar(unidades, pagina));
-    let ementasPagina = $derived(paginar(ementas, pagina));
-    let elementosPagina = $derived(paginar(elementos, pagina));
+    let paginasUnidades = $derived(totalPaginas(unidadesFiltradas));
+    let paginasEmentas = $derived(totalPaginas(ementasFiltradas));
+    let paginasElementos = $derived(totalPaginas(elementosFiltrados));
+    let unidadesPagina = $derived(paginar(unidadesFiltradas, pagina));
+    let ementasPagina = $derived(paginar(ementasFiltradas, pagina));
+    let elementosPagina = $derived(paginar(elementosFiltrados, pagina));
     // “Selecionar todas” marca a página visível, como nas demais listas (§6).
     let todosSelecionados = $derived(
         elementosPagina.length > 0
@@ -280,8 +304,24 @@
                             <th scope="col">Tipo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroUnidade.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroUnidade.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroUnidade.descricao} />
+                            <FiltroColuna rotulo="Sigla" bind:valor={filtroUnidade.sigla} />
+                            <FiltroColuna rotulo="Tipo" bind:valor={filtroUnidade.tipo} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if unidadesPagina.length === 0}
+                            <tr>
+                                <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma unidade didática encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each unidadesPagina as unidade (unidade.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={unidade.id} rotulo={unidade.title} bind:selecionados={selecionadosLote} /></td>
@@ -311,8 +351,8 @@
                     </tbody>
                 </Table>
             </div>
-            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="unidades didáticas"
-                aoMudar={(nova) => (pagina = nova)} />
+            <Paginacao pagina={paginaEfetiva(pagina, paginasUnidades)} paginas={paginasUnidades}
+                rotulo="unidades didáticas" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'ementa'}
         {#if ementas.length === 0}
@@ -330,8 +370,23 @@
                             <th scope="col">Conteúdos curriculares</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroEmenta.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroEmenta.titulo} />
+                            <FiltroColuna rotulo="Unidades didáticas" bind:valor={filtroEmenta.unidades} />
+                            <FiltroColuna rotulo="Conteúdos curriculares" bind:valor={filtroEmenta.conteudos} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if ementasPagina.length === 0}
+                            <tr>
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma ementa encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each ementasPagina as ementa (ementa.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={ementa.id} rotulo={ementa.title} bind:selecionados={selecionadosLote} /></td>
@@ -360,8 +415,8 @@
                     </tbody>
                 </Table>
             </div>
-            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="ementas"
-                aoMudar={(nova) => (pagina = nova)} />
+            <Paginacao pagina={paginaEfetiva(pagina, paginasEmentas)} paginas={paginasEmentas}
+                rotulo="ementas" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if elementos.length === 0}
@@ -383,8 +438,27 @@
                             <th scope="col">Tipos de conteúdo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            {#if config.podeGerir === true}
+                                <th scope="col"><span class="sr-only">Filtros</span></th>
+                            {/if}
+                            <FiltroColuna rotulo="ID" bind:valor={filtroElemento.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroElemento.titulo} />
+                            <FiltroColuna rotulo="Ementas" bind:valor={filtroElemento.ementas} />
+                            <FiltroColuna rotulo="Te/Pr" bind:valor={filtroElemento.natureza} />
+                            <FiltroColuna rotulo="Competências" bind:valor={filtroElemento.competencias} />
+                            <FiltroColuna rotulo="Tipos de conteúdo" bind:valor={filtroElemento.tipos} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if elementosPagina.length === 0}
+                            <tr>
+                                <td colspan={config.podeGerir === true ? 8 : 7} class="sys-muted gs-filtro-vazio">
+                                    Nenhum conteúdo curricular encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each elementosPagina as elemento (elemento.id)}
                             <TableBodyRow>
                                 {#if config.podeGerir === true}
@@ -420,8 +494,8 @@
                     </tbody>
                 </Table>
             </div>
-            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="conteúdos curriculares"
-                aoMudar={(nova) => (pagina = nova)} />
+            <Paginacao pagina={paginaEfetiva(pagina, paginasElementos)} paginas={paginasElementos}
+                rotulo="conteúdos curriculares" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

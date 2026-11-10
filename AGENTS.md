@@ -1799,8 +1799,12 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   eventos, os fatos e os alunos, copia a fila do tipo
   (`tarefas::copiar_para_enquete`) e entrega a etapa inicial
   (`caixas::entregar_etapa_inicial`), **sem** trocar o responsável da primeira
-  tarefa. `excluir()` apaga fatos, eventos, alunos, a linha do diário e a
-a  `_enquete` (com etapas, caixas e pareceres). Não tem edição.
+  tarefa. `salvar()` com `id` **edita** o snapshot — atualiza a `_enquete`, a
+  linha do diário, os fatos, os eventos e os alunos **sem** recopiar o fluxo
+  (etapas, caixa e pareceres da criação são preservados) e sem exigir a
+  designação do editor nos eventos, porque o escopo acadêmico já foi validado na
+  criação. `excluir()` apaga fatos, eventos, alunos, a linha do diário e a
+  `_enquete` (com etapas, caixas e pareceres).
 - **CSV**: a etapa tem **Exportar CSV** (`BotaoExportar` no formulário) e
   **Upload em massa** (`secaoVisivel`), com a entidade `diario` (Diário de
   instrução, §16) — a legenda é importada no atalho da modalidade de fluxo,
@@ -1812,12 +1816,16 @@ a  `_enquete` (com etapas, caixas e pareceres). Não tem edição.
   "endtime"}]`) antes de `alunos`.
 - **API**: `diario_cursos` (cursos + modalidades de fluxo), `diario_estudantes`,
   `diario_proximo_codigo` e `diario_salvar` (`null` no mapa: a autorização fina é
-  o formulário, e sem `manage` só o registro novo é aceito), `diario_listar` e
-  `diario_detalhar` (`view`) e `diario_excluir` (`manage`), com auditoria
+  o formulário, e sem `manage` só o registro novo é aceito; com `id` a edição
+  também exige `manage`), `diario_listar` e `diario_detalhar` (**`manage`**: os
+  cadastrados e o detalhe são da gestão; a exportação CSV da entidade `diario`
+  segue a mesma regra) e `diario_excluir` (`manage`), com auditoria
   (`diario_salvar`/`diario_excluir`, entidade `diario`, só o resumo na trilha).
 - **Telas**: `ListaDiarios.svelte` é a **lista embutida no fim do formulário
-  Novo** (§13), com Exportar CSV, exclusão em lote, Detalhes e Excluir
-  confirmado, como nas demais etapas; `DetalheDiario.svelte` (drawer da direita, não modal: descrição,
+  Novo** (§13), **visível só com `manage`**, com Exportar CSV, exclusão em lote,
+  **Editar** (abre o próprio formulário com o snapshot: eventos, ementas,
+  conteúdos, metodologias, fatos e observações, e grava com `id`), Detalhes e
+  Excluir confirmado, como nas demais etapas; `DetalheDiario.svelte` (drawer da direita, não modal: descrição,
   fatos observados, etapas do fluxo e cada estudante com observação e fatos), com
   o Esc em camadas no App como no detalhe curricular.
 - **Privacidade**: `local_gestaoacademica_diario`, `_diario_evento` e

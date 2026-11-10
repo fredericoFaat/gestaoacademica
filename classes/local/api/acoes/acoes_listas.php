@@ -170,8 +170,13 @@ final class acoes_listas {
             // O diário manda `diario: true`: a tela só libera o evento em que o
             // usuário é docente no curso do Moodle, não só designado na unidade.
             $exigeDocenteLista = (bool) ($payload['diario'] ?? false);
+            // Datas ISO do mês local do navegador: o dia da programação é gravado
+            // no fuso do site, e o timestamp bruto pode cair no mês anterior.
+            $inicioDataLista = (string) ($payload['inicioData'] ?? '');
+            $fimDataLista = (string) ($payload['fimData'] ?? '');
             resposta::enviar(['ok' => true, 'eventos' => listas_presenca::eventos_do_mes(
-                $agendasLista, $inicioLista, $fimLista, (int) $USER->id, $exigeDocenteLista
+                $agendasLista, $inicioLista, $fimLista, (int) $USER->id, $exigeDocenteLista,
+                $inicioDataLista, $fimDataLista
             )]);
             return true;
 
@@ -297,14 +302,16 @@ final class acoes_listas {
             return true;
 
         case 'diario_salvar':
-            // O diário não tem edição: sem manage só o registro novo é aceito.
-            if (!capabilities::can_manage() && (int) ($payload['id'] ?? 0) > 0) {
+            // A edição do diário é da gestão; sem manage só o registro novo é aceito.
+            $editandoDiario = (int) ($payload['id'] ?? 0) > 0;
+            if (!capabilities::can_manage() && $editandoDiario) {
                 resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
             }
             $idDiarioSalvo = diarios::salvar($payload, (int) $USER->id);
             // O diário carrega observações individuais: a trilha guarda só o resumo.
             resposta::auditar('diario_salvar', 'diario', $idDiarioSalvo,
-                'Diário de instrução montado: ' . count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : [])
+                ($editandoDiario ? 'Diário de instrução atualizado: ' : 'Diário de instrução montado: ')
+                    . count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : [])
                     . ' fato(s) observado(s) e ' . count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])
                     . ' estudante(s).',
                 ['tipoid' => (int) ($payload['tipoid'] ?? 0),

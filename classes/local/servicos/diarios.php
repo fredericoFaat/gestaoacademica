@@ -355,12 +355,23 @@ class diarios {
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
-        $tipoid = (int) ($dados['tipoid'] ?? 0);
-        if ($tipoid <= 0) {
-            throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
-        }
-        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
-            throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
+        // Edição (Cadastrados): atualiza o diário existente. O fluxo já copiado é
+        // snapshot, então a modalidade de fluxo não muda e as etapas, a caixa e os
+        // pareceres continuam os da criação.
+        $enqueteid = (int) ($dados['id'] ?? 0);
+        $editando = $enqueteid > 0;
+        $diarioexistente = null;
+        if ($editando) {
+            $diarioexistente = self::diario_do_registro($enqueteid);
+            $tipoid = (int) $diarioexistente->tipoid;
+        } else {
+            $tipoid = (int) ($dados['tipoid'] ?? 0);
+            if ($tipoid <= 0) {
+                throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
+            }
+            if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
+                throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
+            }
         }
 
         $legendaids = comum::ids_array($dados['legendaids'] ?? []);
@@ -388,17 +399,21 @@ class diarios {
         }
         $eventos = self::eventos_validos($eventoids, $cursoid);
         // Designação em vigor: o calendário é filtro de tela, não autorização.
-        $unidadesdocente = docencias::unidades_em_vigor($userid);
-        foreach ($eventos as $evento) {
-            $unidadesDesignadas = array_values(array_intersect($evento['unidadeids'], $unidadesdocente));
-            if (!$unidadesDesignadas) {
-                throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
-            }
-            // O diário exige também o papel de docente no curso do Moodle da
-            // unidade didática: a designação sozinha não caracteriza quem leciona
-            // no curso vinculado a ela.
-            if (!listas_presenca::unidades_com_papel_docente($unidadesDesignadas, $userid)) {
-                throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
+        // Na edição o escopo acadêmico já foi validado na criação; exigir a
+        // designação do editor impediria a gestão de corrigir o registro.
+        if (!$editando) {
+            $unidadesdocente = docencias::unidades_em_vigor($userid);
+            foreach ($eventos as $evento) {
+                $unidadesDesignadas = array_values(array_intersect($evento['unidadeids'], $unidadesdocente));
+                if (!$unidadesDesignadas) {
+                    throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
+                }
+                // O diário exige também o papel de docente no curso do Moodle da
+                // unidade didática: a designação sozinha não caracteriza quem leciona
+                // no curso vinculado a ela.
+                if (!listas_presenca::unidades_com_papel_docente($unidadesDesignadas, $userid)) {
+                    throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
+                }
             }
         }
 
@@ -409,7 +424,7 @@ class diarios {
             throw new \moodle_exception('erro_diario_sem_ementa', 'local_gestaoacademica');
         }
         $ementaspermitidas = [];
-        foreach (self::ementas($eventoids, $userid) as $ementa) {
+        foreach (self::ementas($eventoids, $editando ? 0 : $userid) as $ementa) {
             $ementaspermitidas[(int) $ementa['id']] = true;
         }
         foreach ($ementaids as $ementaid) {
@@ -422,7 +437,7 @@ class diarios {
         $conteudoids = comum::ids_array($dados['conteudoids'] ?? []);
         if ($conteudoids) {
             $permitidos = [];
-            foreach (self::conteudos($eventoids, $userid, $ementaids) as $conteudo) {
+            foreach (self::conteudos($eventoids, $editando ? 0 : $userid, $ementaids) as $conteudo) {
                 $permitidos[(int) $conteudo['id']] = true;
             }
             foreach ($conteudoids as $conteudoid) {
@@ -474,41 +489,75 @@ class diarios {
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         try {
-            $codigo = trim((string) ($dados['title'] ?? ''));
-            if ($codigo === '') {
-                // Sugestão do formato `<sigla>_<unidade>_<data>_<evento>_0000`; o
-                // valor editado na confirmação continua prevalecendo.
-                $codigo = self::proximo_titulo($cursoid, $eventoids);
-            }
-            comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
-            $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
-                'name' => $codigo,
-                'title' => $codigo,
-                'tipoid' => $tipoid,
-                'modalidadeid' => 0,
-                'groupids' => '[]',
-                'datainicio' => 0,
-                'datafim' => 0,
-                'anonima' => 0,
-                'modalidade' => self::MODALIDADE,
-                'arquivadaem' => 0,
-                'arquivadapor' => 0,
-                'timecreated' => $agora,
-                'timemodified' => $agora,
-                'usermodified' => $userid,
-            ]);
+            if ($editando) {
+                $codigo = trim((string) ($dados['title'] ?? ''));
+                if ($codigo === '') {
+                    $codigo = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'title',
+                        ['id' => $enqueteid], MUST_EXIST);
+                }
+                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo, $enqueteid);
+                $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
+                    'id' => $enqueteid,
+                    'name' => $codigo,
+                    'title' => $codigo,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
 
-            $diarioid = (int) $DB->insert_record(self::TABELA, (object) [
-                'enqueteid' => $enqueteid,
-                'tipoid' => $tipoid,
-                'cursoid' => $cursoid,
-                'ementaids' => json_encode($ementaids),
-                'conteudoids' => json_encode($conteudoids),
-                'metodologiaids' => json_encode($metodologiaids),
-                'timecreated' => $agora,
-                'timemodified' => $agora,
-                'usermodified' => $userid,
-            ]);
+                $diarioid = (int) $diarioexistente->id;
+                $DB->update_record(self::TABELA, (object) [
+                    'id' => $diarioid,
+                    'cursoid' => $cursoid,
+                    'ementaids' => json_encode($ementaids),
+                    'conteudoids' => json_encode($conteudoids),
+                    'metodologiaids' => json_encode($metodologiaids),
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+
+                // Fatos, eventos e alunos são o snapshot do registro: a edição os
+                // regrava por inteiro, como o snapshot da modalidade de fluxo é
+                // preservado.
+                $DB->delete_records(self::TABELA_FATO, ['diarioid' => $diarioid]);
+                $DB->delete_records(self::TABELA_EVENTO, ['diarioid' => $diarioid]);
+                $DB->delete_records(self::TABELA_ALUNO, ['diarioid' => $diarioid]);
+            } else {
+                $codigo = trim((string) ($dados['title'] ?? ''));
+                if ($codigo === '') {
+                    // Sugestão do formato `<sigla>_<unidade>_<data>_<evento>_0000`; o
+                    // valor editado na confirmação continua prevalecendo.
+                    $codigo = self::proximo_titulo($cursoid, $eventoids);
+                }
+                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
+                $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
+                    'name' => $codigo,
+                    'title' => $codigo,
+                    'tipoid' => $tipoid,
+                    'modalidadeid' => 0,
+                    'groupids' => '[]',
+                    'datainicio' => 0,
+                    'datafim' => 0,
+                    'anonima' => 0,
+                    'modalidade' => self::MODALIDADE,
+                    'arquivadaem' => 0,
+                    'arquivadapor' => 0,
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+
+                $diarioid = (int) $DB->insert_record(self::TABELA, (object) [
+                    'enqueteid' => $enqueteid,
+                    'tipoid' => $tipoid,
+                    'cursoid' => $cursoid,
+                    'ementaids' => json_encode($ementaids),
+                    'conteudoids' => json_encode($conteudoids),
+                    'metodologiaids' => json_encode($metodologiaids),
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+            }
 
             foreach ($legendas as $legenda) {
                 $DB->insert_record(self::TABELA_FATO, (object) [
@@ -552,10 +601,12 @@ class diarios {
                 ]);
             }
 
-            tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
-            // A primeira tarefa continua com o responsável do tipo: o diário não
-            // tem estudante responsável pelos motivos.
-            caixas::entregar_etapa_inicial($enqueteid, $userid);
+            if (!$editando) {
+                tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
+                // A primeira tarefa continua com o responsável do tipo: o diário não
+                // tem estudante responsável pelos motivos.
+                caixas::entregar_etapa_inicial($enqueteid, $userid);
+            }
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -824,9 +875,21 @@ class diarios {
      */
     public static function eventos_do_diario(int $diarioid): array {
         global $DB;
+        // A agenda e o nome dela vêm da programação do evento (o snapshot do
+        // diário guarda só o evento): o formulário de edição precisa deles para
+        // reabrir a agenda e o mês no calendário.
+        $sql = "SELECT de.id, de.eventoid, de.data, de.name, de.starttime, de.endtime,
+                       de.unidadeids, de.courseids,
+                       p.agendaid, a.title AS agendanome
+                  FROM {" . self::TABELA_EVENTO . "} de
+             LEFT JOIN {" . programacao::TABELA_EVENTO . "} ev ON ev.id = de.eventoid
+             LEFT JOIN {" . programacao::TABELA_DIA . "} pd ON pd.id = ev.diaid
+             LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = pd.programacaoid
+             LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+                 WHERE de.diarioid = :diarioid
+              ORDER BY de.data ASC, de.starttime ASC, de.id ASC";
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_EVENTO, ['diarioid' => $diarioid],
-                'data ASC, starttime ASC, id ASC') as $evento) {
+        foreach ($DB->get_records_sql($sql, ['diarioid' => $diarioid]) as $evento) {
             $saida[] = [
                 'id' => (int) $evento->id,
                 'eventoid' => (int) $evento->eventoid,
@@ -837,6 +900,12 @@ class diarios {
                 'endtime' => (string) $evento->endtime,
                 'unidadeids' => comum::ids_array(json_decode((string) $evento->unidadeids, true)),
                 'courseids' => comum::ids_array(json_decode((string) $evento->courseids, true)),
+                // Dia no fuso do site: a edição reabre o mês do calendário sem
+                // depender do fuso do navegador. `date()` garante o zero à
+                // esquerda (o `%d` do userdate desta instalação não preenche).
+                'datacalendario' => date('Y-m-d', (int) $evento->data),
+                'agendaid' => (int) ($evento->agendaid ?? 0),
+                'agendanome' => (string) ($evento->agendanome ?? ''),
             ];
         }
         return $saida;

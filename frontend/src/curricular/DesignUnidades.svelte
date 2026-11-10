@@ -1008,7 +1008,6 @@
     .gs-delineamento {
         display: grid;
         gap: 0.6rem;
-        max-width: 62rem;
         min-width: 0;
     }
     .gs-delineamento-titulo {

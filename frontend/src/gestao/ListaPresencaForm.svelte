@@ -3,7 +3,7 @@
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { mesAnterior as mesAnteriorDe, chave, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import { mesAnterior as mesAnteriorDe, chave, chaveDoDia, inicioDoMes, isoDoDia, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
@@ -67,6 +67,54 @@
     // Mais de uma agenda pode compor a lista: o encontro pode ter eventos de
     // agendas diferentes (a seleção vira multiseleção de agendas).
     let agendaids = $state<number[]>([]);
+    // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
+    // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
+    // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
+    // continua cadastrada e volta quando o curso é escolhido de novo.
+    let cursoFiltro = $state(0);
+    let cursosDasAgendas = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const agenda of agendas) {
+            const id = Number(agenda.cursoid ?? 0);
+            if (id > 0 && !mapa.has(id)) {
+                mapa.set(id, agenda.cursonome || `#${id}`);
+            }
+        }
+        return [...mapa].map(([id, nome]) => ({ id, nome }));
+    });
+    let agendasFiltradas = $derived(
+        cursoFiltro === 0 ? []
+            : cursoFiltro === -1 ? agendas.filter((agenda) => Number(agenda.cursoid ?? 0) <= 0)
+                : agendas.filter((agenda) => Number(agenda.cursoid ?? 0) === cursoFiltro),
+    );
+    // Opções do seletor com o curso de cada agenda: duas agendas de mesmo
+    // Título em cursos diferentes precisam ser distinguíveis na escolha.
+    let opcoesAgendas = $derived(agendasFiltradas.map((agenda) => ({
+        id: agenda.id,
+        nome: agenda.cursonome
+            ? `${agenda.title || agenda.name} — ${agenda.cursonome}`
+            : (agenda.title || agenda.name),
+    })));
+
+    /**
+     * Troca o filtro e limpa a agenda escolhida quando ela sai da lista ou o
+     * curso volta ao estado inicial (a agenda fica escondida até a escolha).
+     */
+    function filtrarAgendas(valor: number): void {
+        cursoFiltro = valor;
+        if (valor === 0) {
+            agendaids = [];
+            selecionados = [];
+            return;
+        }
+        const permitidas = new Set(agendas
+            .filter((agenda) => valor === -1
+                ? Number(agenda.cursoid ?? 0) <= 0
+                : Number(agenda.cursoid ?? 0) === valor)
+            .map((agenda) => agenda.id));
+        agendaids = agendaids.filter((id) => permitidas.has(id));
+        selecionados = selecionados.filter((evento) => agendaids.includes(evento.agendaid));
+    }
     let observacoes = $state('');
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
@@ -120,12 +168,17 @@
             ? discentes
             : discentes.filter((discente) => (alunos[discente.id] ?? 'P') === filtroPresenca),
     );
+    /** Chave local do dia do evento (a data de calendário, não o instante do site). */
+    function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
+        return evento.datacalendario ? chaveDoDia(evento.datacalendario) : evento.data;
+    }
     let eventosPorDia = $derived.by(() => {
         const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
         for (const evento of eventosDaAgenda) {
-            const lista = mapa.get(evento.data) ?? [];
+            const dia = diaDoEvento(evento);
+            const lista = mapa.get(dia) ?? [];
             lista.push(evento);
-            mapa.set(evento.data, lista);
+            mapa.set(dia, lista);
         }
         return mapa;
     });
@@ -209,10 +262,10 @@
     let dentroDoPrazo = $derived(acessoirregular || horarioLimite === 0 || Date.now() / 1000 < horarioLimite);
 
     function inicioDoEvento(evento: ListaPresencaEventoMoodle): number {
-        const partes = evento.starttime.split(':');
-        const dia = new Date(evento.data * 1000);
-        return Math.floor(new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(),
-            Number(partes[0] ?? 0), Number(partes[1] ?? 0)).getTime() / 1000);
+        // `data` é a meia-noite do site: somar o horário dá o instante real do
+        // evento em qualquer fuso (reconstruir a data local deslocava a janela).
+        const [hora, minuto] = evento.starttime.split(':').map(Number);
+        return evento.data + (hora || 0) * 3600 + (minuto || 0) * 60;
     }
 
     function mesAnterior(): void {
@@ -232,12 +285,18 @@
     /** Eventos da programação nas unidades em que o usuário é docente em vigor. */
     async function carregarEventos(): Promise<void> {
         const inicio = chave(referencia);
-        const fim = chave(new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0)) + 86399;
+        const ultimoDia = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0);
+        const fim = chave(ultimoDia) + 86399;
         const requisicao = ++requisicaoEventos;
         carregandoEventos = true;
         erro = '';
+        // O recorte do mês vai também em datas ISO: o dia da programação é gravado
+        // no fuso do site e o timestamp bruto pode cair no mês anterior.
         const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_eventos', { agendaids, inicio, fim },
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos', {
+                agendaids, inicio, fim,
+                inicioData: isoDoDia(referencia), fimData: isoDoDia(ultimoDia),
+            },
         );
         if (requisicao !== requisicaoEventos) return;
         carregandoEventos = false;
@@ -594,9 +653,25 @@
             {/snippet}
 
             {#snippet blocoEventos()}
+                <label class="sys-label" for="gs-lp-curso">Curso</label>
+                <select id="gs-lp-curso" class="sys-selecao" value={cursoFiltro}
+                    onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
+                    <option value={0}>Selecione o curso…</option>
+                    <option value={-1}>Sem curso</option>
+                    {#each cursosDasAgendas as curso (curso.id)}
+                        <option value={curso.id}>{curso.nome}</option>
+                    {/each}
+                </select>
+                <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
+
+                {#if cursoFiltro === 0}
+                    <p class="sys-muted" role="status">
+                        Selecione o curso para ver as agendas da programação.
+                    </p>
+                {:else}
                 <MultiSelect rotulo="Agendas"
-                    opcoes={agendas.map((agenda) => ({ id: agenda.id, nome: agenda.title || agenda.name }))}
-                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda cadastrada." />
+                    opcoes={opcoesAgendas}
+                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
 
                 {#if agendaids.length === 0}
                     <p class="sys-muted" role="status">
@@ -626,7 +701,7 @@
                                     <span>
                                         <strong>{evento.name}</strong>
                                         <span class="sys-muted">
-                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                            {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
                                             {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                                         </span>
                                     </span>
@@ -643,6 +718,7 @@
                             dos eventos.
                         </p>
                     </fieldset>
+                {/if}
                 {/if}
                 {/if}
             {/snippet}

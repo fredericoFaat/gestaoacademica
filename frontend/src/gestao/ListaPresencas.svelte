@@ -11,6 +11,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, ListaPresencaResumo } from '../lib/types';
 
@@ -34,15 +36,38 @@
     // Seleção em lote (§16): a lista é identificada pelo `enqueteid`, que é o id
     // que a exclusão do serviço recebe.
     let selecionados = $state<number[]>([]);
-    let itensSelecao = $derived(listas.map((lista) => ({
+    // Filtros por coluna da tabela de listas de presença.
+    let filtro = $state({ id: '', titulo: '', projeto: '', curso: '', discentes: '', situacao: '', etapa: '' });
+
+    /** Texto da coluna Situação, o mesmo selo da célula. */
+    function situacao(lista: ListaPresencaResumo): string {
+        return lista.arquivado ? 'Arquivada' : 'Em andamento';
+    }
+
+    /** Texto da coluna Etapa atual, o mesmo desenhado na célula. */
+    function etapaAtual(lista: ListaPresencaResumo): string {
+        return lista.etapaatual
+            ? `${rotuloTipoEtapa(lista.etapaatual.tipo)} com ${lista.etapaatual.usuario}`
+            : 'Fluxo concluído';
+    }
+
+    let filtrados = $derived(listas.filter((lista) =>
+        casaFiltro(String(lista.id), filtro.id)
+        && casaFiltro(lista.name || lista.title, filtro.titulo)
+        && casaFiltro(lista.projetonome ?? '', filtro.projeto)
+        && casaFiltro(lista.cursonome ?? '', filtro.curso)
+        && casaFiltro(String(lista.estudantes), filtro.discentes)
+        && casaFiltro(situacao(lista), filtro.situacao)
+        && casaFiltro(etapaAtual(lista), filtro.etapa)));
+    let itensSelecao = $derived(filtrados.map((lista) => ({
         id: lista.enqueteid,
         title: lista.name || lista.title,
     })));
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(listas));
+    let paginas = $derived(totalPaginas(filtrados));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(listas, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
     let visiveisSelecao = $derived(paginar(itensSelecao, pagina));
 
     async function carregar(): Promise<void> {
@@ -102,8 +127,26 @@
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
                     </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                            <FiltroColuna rotulo="Projeto" bind:valor={filtro.projeto} />
+                            <FiltroColuna rotulo="Curso" bind:valor={filtro.curso} />
+                            <FiltroColuna rotulo="Discentes" bind:valor={filtro.discentes} />
+                            <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
+                            <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                                Nenhuma lista de presença encontrada com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as lista (lista.enqueteid)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={lista.enqueteid} rotulo={lista.name || lista.title} bind:selecionados /></td>
@@ -118,14 +161,7 @@
                                 </Selo>
                                 <div class="sys-muted">Enviada em {dataHora(lista.timecreated)}</div>
                             </td>
-                            <td>
-                                {#if lista.etapaatual}
-                                    {rotuloTipoEtapa(lista.etapaatual.tipo)}
-                                    com {lista.etapaatual.usuario}
-                                {:else}
-                                    Fluxo concluído
-                                {/if}
-                            </td>
+                            <td>{etapaAtual(lista)}</td>
                             <td class="gs-acoes">
                                 {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

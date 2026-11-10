@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { SEM_DATA, dataCurta as data } from '../lib/datas';
     import type { DadosDetalhe, Publicacao } from '../lib/types';
     import { rotuloPerfis } from '../lib/publicacao';
@@ -40,11 +42,37 @@
     // Paginação: 5 avisos por página, como o Avisos da Caixa e a lista de
     // modalidades de informe (§13). A seleção em lote enxerga só a página visível.
     const POR_PAGINA = 5;
+    // Filtros por coluna da tabela de avisos.
+    let filtro = $state({
+        id: '', titulo: '', modalidade: '', texto: '', tipo: '', checklistmodalidade: '', checklist: '',
+        perfis: '', enviada: '', situacao: '', etapa: '',
+    });
+
+    /** Texto da coluna Check-list, o mesmo contador desenhado na célula. */
+    function textoChecklist(item: Publicacao): string {
+        const itens = item.checklist ?? [];
+        return itens.length > 0
+            ? `${itens.filter((ponto) => ponto.cumprido).length} de ${itens.length}`
+            : SEM_DATA;
+    }
+
+    let filtrados = $derived(publicacoes.filter((item) =>
+        casaFiltro(String(item.id), filtro.id)
+        && casaFiltro(item.title, filtro.titulo)
+        && casaFiltro(item.modalidadenome || item.name, filtro.modalidade)
+        && casaFiltro(item.texto || SEM_DATA, filtro.texto)
+        && casaFiltro(item.tipo || SEM_DATA, filtro.tipo)
+        && casaFiltro(item.checklistmodalidadenome ?? '', filtro.checklistmodalidade)
+        && casaFiltro(textoChecklist(item), filtro.checklist)
+        && casaFiltro(rotuloPerfis(item.perfis), filtro.perfis)
+        && casaFiltro(data(item.timecreated), filtro.enviada)
+        && casaFiltro(item.arquivado ? 'Arquivada' : 'Em fluxo', filtro.situacao)
+        && casaFiltro(etapa(item), filtro.etapa)));
     let pagina = $state(1);
-    let totalPaginas = $derived(Math.max(1, Math.ceil(publicacoes.length / POR_PAGINA)));
+    let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
     // A página guardada pode passar do total depois de excluir um aviso.
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
-    let visiveis = $derived(publicacoes.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
+    let visiveis = $derived(filtrados.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
 
     /** Carrega os avisos encaminhados, com modalidade, tipo e etapa atual. */
     async function carregar(): Promise<void> {
@@ -115,8 +143,30 @@
                         <th scope="col">Situação</th>
                         <th scope="col">Ações</th>
                     </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                            <FiltroColuna rotulo="Modalidade" bind:valor={filtro.modalidade} />
+                            <FiltroColuna rotulo="Texto" bind:valor={filtro.texto} />
+                            <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtro.tipo} />
+                            <FiltroColuna rotulo="Modalidade de check-list" bind:valor={filtro.checklistmodalidade} />
+                            <FiltroColuna rotulo="Check-list" bind:valor={filtro.checklist} />
+                            <FiltroColuna rotulo="Visível para" bind:valor={filtro.perfis} />
+                            <FiltroColuna rotulo="Enviada em" bind:valor={filtro.enviada} />
+                            <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
+                            <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="13" class="sys-muted gs-filtro-vazio">
+                                Nenhum aviso encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as item (item.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
@@ -133,13 +183,7 @@
                                 {/if}
                             </td>
                             <!-- Andamento dos itens do snapshot, como a coluna do relatório (§11). -->
-                            <td>
-                                {#if (item.checklist ?? []).length > 0}
-                                    {(item.checklist ?? []).filter((ponto) => ponto.cumprido).length} de {(item.checklist ?? []).length}
-                                {:else}
-                                    <span class="sys-muted">{SEM_DATA}</span>
-                                {/if}
-                            </td>
+                            <td>{textoChecklist(item)}</td>
                             <td>{rotuloPerfis(item.perfis)}</td>
                             <td>{data(item.timecreated)}</td>
                             <td>{etapa(item)}</td>

@@ -8,6 +8,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURRICULO } from './types';
     import type {
@@ -56,14 +58,42 @@
     const LOTE: EntidadeCurriculo[] = ['modulo', 'periodo', 'campo_curricular', 'curriculo',
         'avaliacao_tipo', 'avaliacao', 'prerequisito'];
     let selecionados = $state<number[]>([]);
-    let itensLote = $derived(entidade === 'modulo' ? modulos
-        : entidade === 'periodo' ? periodos
-            : entidade === 'campo_curricular' ? campos
-            : entidade === 'curriculo' ? curriculos
-                : entidade === 'avaliacao_tipo' ? avaliacaotipos
+    // Filtros por coluna de cada tabela de cadastrados (a etapa aberta escolhe a lista).
+    let filtroModulo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroPeriodo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroCampo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroCurriculo = $state({ id: '', titulo: '', descricao: '', datainicio: '' });
+    let filtroPrerequisito = $state({ id: '', curriculo: '', unidade: '', prerequisitos: '' });
+    let filtroAvaliacaoTipo = $state({ id: '', titulo: '', descricao: '' });
+    let modulosFiltrados = $derived(modulos.filter((modulo) => casaFiltro(String(modulo.id), filtroModulo.id)
+        && casaFiltro(modulo.title, filtroModulo.titulo)
+        && casaFiltro(modulo.description ?? '', filtroModulo.descricao)));
+    let periodosFiltrados = $derived(periodos.filter((periodo) => casaFiltro(String(periodo.id), filtroPeriodo.id)
+        && casaFiltro(periodo.title, filtroPeriodo.titulo)
+        && casaFiltro(periodo.description ?? '', filtroPeriodo.descricao)));
+    let camposFiltrados = $derived(campos.filter((campo) => casaFiltro(String(campo.id), filtroCampo.id)
+        && casaFiltro(campo.title, filtroCampo.titulo)
+        && casaFiltro(campo.description ?? '', filtroCampo.descricao)));
+    let curriculosFiltrados = $derived(curriculos.filter((curriculo) => casaFiltro(String(curriculo.id), filtroCurriculo.id)
+        && casaFiltro(curriculo.title, filtroCurriculo.titulo)
+        && casaFiltro(curriculo.description ?? '', filtroCurriculo.descricao)
+        && casaFiltro(data(curriculo.datainicio), filtroCurriculo.datainicio)));
+    let vinculosPrerequisitoFiltrados = $derived(vinculos.filter((vinculo) =>
+        casaFiltro(String(vinculo.id), filtroPrerequisito.id)
+        && casaFiltro(vinculo.curriculonome ?? '', filtroPrerequisito.curriculo)
+        && casaFiltro(vinculo.unidadecurricularnome ?? '', filtroPrerequisito.unidade)
+        && casaFiltro(vinculo.prerequisitos.join(', '), filtroPrerequisito.prerequisitos)));
+    let avaliacaotiposFiltrados = $derived(avaliacaotipos.filter((tipo) => casaFiltro(String(tipo.id), filtroAvaliacaoTipo.id)
+        && casaFiltro(tipo.title, filtroAvaliacaoTipo.titulo)
+        && casaFiltro(tipo.description ?? '', filtroAvaliacaoTipo.descricao)));
+    let itensLote = $derived(entidade === 'modulo' ? modulosFiltrados
+        : entidade === 'periodo' ? periodosFiltrados
+            : entidade === 'campo_curricular' ? camposFiltrados
+            : entidade === 'curriculo' ? curriculosFiltrados
+                : entidade === 'avaliacao_tipo' ? avaliacaotiposFiltrados
                     // Só os vínculos que têm pré-requisitos: excluir os demais não faria nada.
                     : entidade === 'prerequisito'
-                        ? vinculos.filter((vinculo) => vinculo.prerequisitos.length > 0)
+                        ? vinculosPrerequisitoFiltrados.filter((vinculo) => vinculo.prerequisitos.length > 0)
                         : avaliacoes);
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
@@ -71,21 +101,23 @@
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
     let itensLotePagina = $derived(paginar<RegistroCurriculo>(itensLote, pagina));
-    let modulosPagina = $derived(paginar(modulos, pagina));
-    let periodosPagina = $derived(paginar(periodos, pagina));
-    let camposPagina = $derived(paginar(campos, pagina));
-    let curriculosPagina = $derived(paginar(curriculos, pagina));
+    let modulosPagina = $derived(paginar(modulosFiltrados, pagina));
+    let periodosPagina = $derived(paginar(periodosFiltrados, pagina));
+    let camposPagina = $derived(paginar(camposFiltrados, pagina));
+    let curriculosPagina = $derived(paginar(curriculosFiltrados, pagina));
     let vinculosPagina = $derived(paginar(vinculos, pagina));
+    let vinculosPrerequisitoPagina = $derived(paginar(vinculosPrerequisitoFiltrados, pagina));
     let avaliacoesPagina = $derived(paginar(avaliacoes, pagina));
-    let avaliacaotiposPagina = $derived(paginar(avaliacaotipos, pagina));
+    let avaliacaotiposPagina = $derived(paginar(avaliacaotiposFiltrados, pagina));
     // O total é de cada tabela: o pré-requisito lista os vínculos, não só os que
     // já têm pré-requisitos (que é o recorte da seleção em lote).
-    let paginasModulos = $derived(totalPaginas(modulos));
-    let paginasPeriodos = $derived(totalPaginas(periodos));
-    let paginasCampos = $derived(totalPaginas(campos));
-    let paginasCurriculos = $derived(totalPaginas(curriculos));
+    let paginasModulos = $derived(totalPaginas(modulosFiltrados));
+    let paginasPeriodos = $derived(totalPaginas(periodosFiltrados));
+    let paginasCampos = $derived(totalPaginas(camposFiltrados));
+    let paginasCurriculos = $derived(totalPaginas(curriculosFiltrados));
     let paginasVinculos = $derived(totalPaginas(vinculos));
-    let paginasAvaliacaoTipos = $derived(totalPaginas(avaliacaotipos));
+    let paginasPrerequisitos = $derived(totalPaginas(vinculosPrerequisitoFiltrados));
+    let paginasAvaliacaoTipos = $derived(totalPaginas(avaliacaotiposFiltrados));
     let paginasAvaliacoes = $derived(totalPaginas(avaliacoes));
     // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
     // marcados são de outra tabela.
@@ -218,8 +250,22 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroModulo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroModulo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroModulo.descricao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if modulosPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhum módulo encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each modulosPagina as modulo (modulo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={modulo.id} rotulo={modulo.title} bind:selecionados /></td>
@@ -266,8 +312,22 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroPeriodo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroPeriodo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroPeriodo.descricao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if periodosPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhum período encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each periodosPagina as periodo (periodo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={periodo.id} rotulo={periodo.title} bind:selecionados /></td>
@@ -313,8 +373,22 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroCampo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroCampo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroCampo.descricao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if camposPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhum campo curricular encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each camposPagina as campo (campo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={campo.id} rotulo={campo.title} bind:selecionados /></td>
@@ -361,8 +435,23 @@
                             <th scope="col">Data de início</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroCurriculo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroCurriculo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroCurriculo.descricao} />
+                            <FiltroColuna rotulo="Data de início" bind:valor={filtroCurriculo.datainicio} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if curriculosPagina.length === 0}
+                            <tr>
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                    Nenhum currículo encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each curriculosPagina as curriculo (curriculo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={curriculo.id} rotulo={curriculo.title} bind:selecionados /></td>
@@ -464,9 +553,24 @@
                             <th scope="col">Pré-requisitos</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroPrerequisito.id} />
+                            <FiltroColuna rotulo="Currículo" bind:valor={filtroPrerequisito.curriculo} />
+                            <FiltroColuna rotulo="Unidade didática" bind:valor={filtroPrerequisito.unidade} />
+                            <FiltroColuna rotulo="Pré-requisitos" bind:valor={filtroPrerequisito.prerequisitos} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
-                        {#each vinculosPagina as vinculo (vinculo.id)}
+                        {#if vinculosPrerequisitoPagina.length === 0}
+                            <tr>
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                    Nenhum pré-requisito encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
+                        {#each vinculosPrerequisitoPagina as vinculo (vinculo.id)}
                             <TableBodyRow>
                                 <!-- Só o vínculo que tem pré-requisitos entra na seleção em lote. -->
                                 {#if vinculo.prerequisitos.length > 0}
@@ -501,7 +605,7 @@
                     </tbody>
                 </Table>
             </div>
-            <Paginacao pagina={paginaEfetiva(pagina, paginasVinculos)} paginas={paginasVinculos}
+            <Paginacao pagina={paginaEfetiva(pagina, paginasPrerequisitos)} paginas={paginasPrerequisitos}
                 rotulo="pré-requisitos" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'avaliacao_tipo'}
@@ -520,8 +624,22 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroAvaliacaoTipo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroAvaliacaoTipo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroAvaliacaoTipo.descricao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if avaliacaotiposPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma modalidade de avaliação encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each avaliacaotiposPagina as tipo (tipo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>

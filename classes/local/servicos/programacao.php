@@ -160,6 +160,31 @@ class programacao {
         $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
             array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
 
+        // Cursos acadêmicos do plugin por projeto: o dropdown do evento escolhe
+        // o curso da Gestão e herda o projeto pelo vínculo do curso.
+        $cursosPluginPorProjeto = [];
+        $vinculosPlugin = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
+            'id, cursoid, projetoid');
+        foreach ($vinculosPlugin as $vinculo) {
+            $projetoid = (int) $vinculo->projetoid;
+            $cursoid = (int) $vinculo->cursoid;
+            if ($projetoid > 0 && $cursoid > 0) {
+                $cursosPluginPorProjeto[$projetoid][$cursoid] = $cursoid;
+            }
+        }
+        $vinculosPlugin->close();
+
+        $cursoidsPlugin = [];
+        foreach ($cursosPluginPorProjeto as $ids) {
+            foreach ($ids as $cursoid) {
+                $cursoidsPlugin[$cursoid] = $cursoid;
+            }
+        }
+        $cursosPlugin = $cursoidsPlugin
+            ? $DB->get_records_list(cursos::TABELA_CURSO, 'id', array_values($cursoidsPlugin),
+                'title ASC', 'id, title, sigla')
+            : [];
+
         // Turmas e subturmas herdadas: o evento escolhe o projeto, mostra a turma
         // (que vem do vínculo do curso) e decide quais subturmas dela continuam
         // valendo naquele encontro.
@@ -233,6 +258,11 @@ class programacao {
                     $subturmasDoProjeto[] = (int) $subturmaid;
                 }
             }
+            $cursosPluginDoProjeto = array_values($cursosPluginPorProjeto[$projetoid] ?? []);
+            usort($cursosPluginDoProjeto, static fn(int $a, int $b): int => strnatcasecmp(
+                (string) ($cursosPlugin[$a]->title ?? ''),
+                (string) ($cursosPlugin[$b]->title ?? '')
+            ));
             $saida[] = [
                 'id' => $projetoid,
                 'name' => (string) $projeto->title,
@@ -247,6 +277,18 @@ class programacao {
                         'nome' => (string) ($nomesCursos[$courseid]->fullname ?? ('#' . $courseid)),
                     ],
                     $cursosDoProjeto
+                ),
+                // Cursos acadêmicos do plugin: o evento escolhe um deles e herda
+                // o projeto, a turma e as subturmas pelo vínculo do curso.
+                'cursoidsplugin' => $cursosPluginDoProjeto,
+                'cursosplugin' => array_map(
+                    fn(int $cursoid): array => [
+                        'id' => $cursoid,
+                        'nome' => isset($cursosPlugin[$cursoid])
+                            ? self::rotulo_curso($cursosPlugin[$cursoid])
+                            : ('#' . $cursoid),
+                    ],
+                    $cursosPluginDoProjeto
                 ),
                 'turmaids' => $turmasDoProjeto,
                 'turmas' => array_map(
@@ -389,6 +431,40 @@ class programacao {
     }
 
     /**
+     * Projeto pedagógico herdado de um curso acadêmico do plugin.
+     *
+     * O vínculo do curso (`_curso_vinculo`) liga o curso ao projeto e ao
+     * currículo; a unidade didática do evento desempata quando o curso está em
+     * mais de um currículo do projeto.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @param int $unidadeid unidade didática do evento (0 = qualquer)
+     * @return int id do projeto pedagógico; 0 quando o curso não leva a nenhum
+     */
+    private static function projeto_do_curso_plugin(int $cursoid, int $unidadeid = 0): int {
+        global $DB;
+        if ($cursoid <= 0) {
+            return 0;
+        }
+        $vinculos = $DB->get_records('local_gestaoacademica_curso_vinculo',
+            ['cursoid' => $cursoid], 'id ASC', 'id, projetoid, curriculoid');
+        foreach ($vinculos as $vinculo) {
+            $projetoid = (int) $vinculo->projetoid;
+            if ($projetoid <= 0) {
+                continue;
+            }
+            if ($unidadeid > 0 && !$DB->record_exists('local_gestaoacademica_curriculo_vinculo', [
+                    'curriculoid' => (int) $vinculo->curriculoid,
+                    'unidadecurricularid' => $unidadeid,
+                ])) {
+                continue;
+            }
+            return $projetoid;
+        }
+        return 0;
+    }
+
+    /**
      * Subturmas herdadas de um projeto pedagógico.
      *
      * @param int $projetoid
@@ -427,7 +503,7 @@ class programacao {
 
         // O curso entra na lista para a agenda ser identificada pelo curso dela,
         // como nas opções do seletor de agendas.
-        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid');
+        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid');
         $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
         $totais = self::totais_por_programacao();
         $programacoes = [];
@@ -458,7 +534,7 @@ class programacao {
 
         if ($campo === self::PROGRAMACAO) {
             $registro = $DB->get_record(self::TABELA_PROGRAMACAO, ['id' => $id], '*', MUST_EXIST);
-            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid');
+            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid');
             $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
             $detalhe = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, []);
             $detalhe['dias'] = self::dias_da_programacao($id);
@@ -489,11 +565,14 @@ class programacao {
     public static function salvar_agenda(array $dados, int $userid, ?callable $auditar = null): int {
         global $DB;
 
-        // O curso saiu da etapa Agenda: só é validado quando vier no payload
-        // (CSV antigo ou registro enviado por outro cliente). Sem a chave, o
-        // curso gravado é preservado na edição.
+        // A agenda escolhe o curso acadêmico do plugin (`cursoid`). O antigo
+        // `courseid` do Moodle só é validado quando vier no payload (CSV ou
+        // cliente antigo); sem a chave, o gravado é preservado na edição.
         if (array_key_exists('courseid', $dados)) {
             $dados['courseid'] = self::curso_valido($dados['courseid']);
+        }
+        if (array_key_exists('cursoid', $dados)) {
+            $dados['cursoid'] = self::curso_plugin_valido($dados['cursoid']);
         }
 
         $transacao = $DB->start_delegated_transaction();
@@ -640,6 +719,7 @@ class programacao {
                         'endtime' => $evento->endtime,
                         'unidadeids' => $evento->unidadeids,
                         'courseid' => $evento->courseid,
+                        'cursoid' => $evento->cursoid,
                         'projetoid' => $evento->projetoid,
                         'subturmaids' => $evento->subturmaids,
                         'docenteids' => $evento->docenteids,
@@ -919,19 +999,18 @@ class programacao {
     }
 
     /**
-     * Cursos do Moodle oferecidos no dropdown da agenda.
+     * Cursos acadêmicos cadastrados no plugin, oferecidos no dropdown da agenda.
      *
-     * @return array lista de {id, fullname, shortname}
+     * @return array lista de {id, title, sigla}
      */
     public static function cursos(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records_select('course', 'id > 1 AND visible = 1', null,
-                'fullname ASC', 'id, fullname, shortname') as $curso) {
+        foreach ($DB->get_records(cursos::TABELA_CURSO, null, 'title ASC, id ASC', 'id, title, sigla') as $curso) {
             $saida[] = [
                 'id' => (int) $curso->id,
-                'fullname' => (string) $curso->fullname,
-                'shortname' => (string) $curso->shortname,
+                'title' => (string) $curso->title,
+                'sigla' => (string) ($curso->sigla ?? ''),
             ];
         }
         return $saida;
@@ -956,6 +1035,24 @@ class programacao {
     }
 
     /**
+     * Valida o curso acadêmico da agenda: 0 vale como "sem curso".
+     *
+     * @param mixed $valor
+     * @return int
+     */
+    private static function curso_plugin_valido($valor): int {
+        global $DB;
+        $cursoid = (int) $valor;
+        if ($cursoid <= 0) {
+            return 0;
+        }
+        if (!$DB->record_exists(cursos::TABELA_CURSO, ['id' => $cursoid])) {
+            throw new \moodle_exception('erro_agenda_curso_invalido', 'local_gestaoacademica');
+        }
+        return $cursoid;
+    }
+
+    /**
      * Salva os campos comuns de agenda e modalidade, gerando o código no servidor.
      *
      * A gravação é a mesma de `comum::salvar_cadastro()`; o código duplicado
@@ -967,15 +1064,22 @@ class programacao {
      * @return int
      */
     private static function salvar_registro(string $campo, array $dados, int $userid): int {
+        $extras = [];
+        if ($campo === self::AGENDA) {
+            // O curso acadêmico do plugin é a relação da agenda; o `courseid` do
+            // Moodle sobrevive nos registros antigos e só é regravado quando vier.
+            foreach (['courseid', 'cursoid'] as $campoCurso) {
+                if (array_key_exists($campoCurso, $dados)) {
+                    $extras[$campoCurso] = (int) $dados[$campoCurso];
+                }
+            }
+        }
         try {
             return comum::salvar_cadastro(self::tabela($campo), $dados, $userid, self::prefixo($campo), [
                 // Agenda e modalidade de horário são identificados pelo código: a tela
-                // não tem campo Nome. Só a agenda guarda o curso, e apenas quando
-                // ele vem no payload (sem a chave o gravado é preservado).
+                // não tem campo Nome.
                 'nome_do_codigo' => true,
-                'extras' => $campo === self::AGENDA && array_key_exists('courseid', $dados)
-                    ? ['courseid' => (int) $dados['courseid']]
-                    : [],
+                'extras' => $extras,
             ]);
         } catch (\dml_write_exception $e) {
             // Duas requisições simultâneas podem disputar o mesmo código.
@@ -1109,19 +1213,32 @@ class programacao {
                 );
             }
 
-            // Curso e projeto: o projeto pedagógico é herdado do curso do Moodle,
-            // então o cliente não o escolhe. O `projetoid` do payload continua
-            // valendo só para o evento antigo (sem curso) e para o CSV.
+            // Curso e projeto: o projeto pedagógico é herdado do curso acadêmico
+            // do plugin, então o cliente não o escolhe. O `courseid` do Moodle
+            // continua aceito para os eventos anteriores e para o CSV; o
+            // `projetoid` do payload vale só para o evento antigo (sem curso).
+            $cursoid = (int) ($evento['cursoid'] ?? 0);
             $courseid = (int) ($evento['courseid'] ?? 0);
             $projetoid = (int) ($evento['projetoid'] ?? 0);
-            if ($courseid > 0) {
+            if ($cursoid > 0) {
+                if (!$DB->record_exists(cursos::TABELA_CURSO, ['id' => $cursoid])) {
+                    throw new \moodle_exception('erro_programacao_curso_invalido', 'local_gestaoacademica');
+                }
+                $projetoid = self::projeto_do_curso_plugin($cursoid, $unidadeids[0] ?? 0);
+                if ($projetoid <= 0 && $unidadeids) {
+                    // Arquivo com mais de uma unidade: a primeira pode não estar no
+                    // currículo do curso, então a busca volta a valer para o curso.
+                    $projetoid = self::projeto_do_curso_plugin($cursoid);
+                }
+                if ($projetoid <= 0) {
+                    throw new \moodle_exception('erro_programacao_curso_invalido', 'local_gestaoacademica');
+                }
+            } else if ($courseid > 0) {
                 if (!$DB->record_exists('course', ['id' => $courseid])) {
                     throw new \moodle_exception('erro_programacao_curso_invalido', 'local_gestaoacademica');
                 }
                 $projetoid = self::projeto_do_curso($courseid, $unidadeids[0] ?? 0);
                 if ($projetoid <= 0 && $unidadeids) {
-                    // Arquivo com mais de uma unidade: a primeira pode não estar no
-                    // currículo do curso, então a busca volta a valer para o curso.
                     $projetoid = self::projeto_do_curso($courseid);
                 }
                 if ($projetoid <= 0) {
@@ -1179,6 +1296,7 @@ class programacao {
                 'starttime' => $inicio,
                 'endtime' => $fim,
                 'unidadeids' => comum::ids_json($unidadeids),
+                'cursoid' => $cursoid,
                 'courseid' => $courseid,
                 'projetoid' => $projetoid,
                 'subturmaids' => comum::ids_json($subturmaids),
@@ -1371,6 +1489,7 @@ class programacao {
                 'unidadeids' => $ids,
                 'unidades' => [],
                 'courseid' => (int) ($evento->courseid ?? 0),
+                'cursoid' => (int) ($evento->cursoid ?? 0),
                 'projetoid' => (int) ($evento->projetoid ?? 0),
                 'subturmaids' => $subtids,
                 'subturmas' => [],
@@ -1447,6 +1566,10 @@ class programacao {
             $saida[] = [
                 'id' => (int) $dia->id,
                 'data' => (int) $dia->data,
+                // Data do calendário no fuso do site: o dia é uma data, não um
+                // instante. A tela usa esta chave para casar o dia com a grade
+                // (a meia-noite local do navegador pode cair em outro instante).
+                'datacalendario' => date('Y-m-d', (int) $dia->data),
                 'dataformatada' => userdate((int) $dia->data, '%d/%m/%Y'),
                 'eventos' => $lista,
             ];
@@ -1477,12 +1600,16 @@ class programacao {
             $saida['eventos'] = $eventos;
         }
         if ($campo === self::AGENDA) {
-            // O curso é o dropdown da etapa Agenda; a lista e o detalhe mostram o nome.
+            // A agenda se relaciona com o curso acadêmico do plugin (o `courseid`
+            // do Moodle fica nos registros anteriores, sem uso na tela).
             $courseid = (int) ($registro->courseid ?? 0);
+            $cursoid = (int) ($registro->cursoid ?? 0);
+            $curso = $cursoid > 0
+                ? $DB->get_record(cursos::TABELA_CURSO, ['id' => $cursoid], 'id, title, sigla')
+                : false;
             $saida['courseid'] = $courseid;
-            $saida['cursonome'] = $courseid > 0
-                ? (string) $DB->get_field('course', 'fullname', ['id' => $courseid])
-                : '';
+            $saida['cursoid'] = $cursoid;
+            $saida['cursonome'] = $curso ? self::rotulo_curso($curso) : '';
         }
         return $saida;
     }
@@ -1507,12 +1634,15 @@ class programacao {
         $agenda = $agendasPorId[(int) $registro->agendaid] ?? null;
         $modalidade = $modalidadesPorId[(int) $registro->modalidadeid] ?? null;
         $agendanome = $agenda ? (string) $agenda->title : '';
-        // Curso do cadastro da agenda (0 = sem curso), mostrado ao lado do Título
-        // na lista de programações para desambiguar agendas homônimas.
+        // Curso acadêmico da agenda (0 = sem curso), mostrado ao lado do Título
+        // na lista de programações para desambiguar agendas homônimas. O
+        // `courseid` do Moodle fica nos registros anteriores, sem uso na tela.
         $agendacourseid = (int) ($agenda->courseid ?? 0);
-        $agendacurso = $agendacourseid > 0
-            ? (string) $DB->get_field('course', 'fullname', ['id' => $agendacourseid])
-            : '';
+        $agendacursoid = (int) ($agenda->cursoid ?? 0);
+        $curso = $agendacursoid > 0
+            ? $DB->get_record(cursos::TABELA_CURSO, ['id' => $agendacursoid], 'id, title, sigla')
+            : false;
+        $agendacurso = $curso ? self::rotulo_curso($curso) : '';
         return [
             'id' => (int) $registro->id,
             'entidade' => self::PROGRAMACAO,
@@ -1521,6 +1651,7 @@ class programacao {
             'agendanome' => $agendanome,
             'agendacode' => $agenda ? (string) $agenda->title : '',
             'agendacourseid' => $agendacourseid,
+            'agendacursoid' => $agendacursoid,
             'agendacurso' => $agendacurso,
             'modalidadeid' => (int) $registro->modalidadeid,
             'modalidadenome' => $modalidade ? (string) $modalidade->title : '',
@@ -1529,6 +1660,12 @@ class programacao {
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
+    }
+
+    /** Rótulo do curso acadêmico: Título e, quando houver, a sigla. */
+    private static function rotulo_curso(\stdClass $curso): string {
+        $sigla = trim((string) ($curso->sigla ?? ''));
+        return $sigla !== '' ? "{$curso->title} ({$sigla})" : (string) $curso->title;
     }
 
     /**

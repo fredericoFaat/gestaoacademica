@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
@@ -42,11 +44,24 @@
     // Seleção em lote (§16) da lista embutida no formulário.
     let selecionados = $state<number[]>([]);
     let geracao = 0;
+    // Filtros por coluna da tabela de projetos pedagógicos.
+    let filtro = $state({
+        id: '', titulo: '', descricao: '', sigla: '', curriculo: '', perfil: '', frequencia: '', regranota: '',
+    });
+    let filtrados = $derived(projetos.filter((projeto) =>
+        casaFiltro(String(projeto.id), filtro.id)
+        && casaFiltro(projeto.title, filtro.titulo)
+        && casaFiltro(projeto.description ?? '', filtro.descricao)
+        && casaFiltro(projeto.sigla ?? '', filtro.sigla)
+        && casaFiltro(projeto.curriculonome ?? '', filtro.curriculo)
+        && casaFiltro(projeto.perfilnome ?? '', filtro.perfil)
+        && casaFiltro(projeto.frequencia > 0 ? `${projeto.frequencia}%` : SEM_DATA, filtro.frequencia)
+        && casaFiltro(resumoRegra(projeto), filtro.regranota)));
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
-    let paginas = $derived(totalPaginas(projetos));
+    let paginas = $derived(totalPaginas(filtrados));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
-    let visiveis = $derived(paginar(projetos, pagina));
+    let visiveis = $derived(paginar(filtrados, pagina));
 
     /** Carrega os projetos pedagógicos cadastrados. */
     async function carregar(): Promise<void> {
@@ -109,8 +124,27 @@
                         <th scope="col">Regra da nota</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
+                    <tr class="gs-filtros">
+                        <th scope="col"><span class="sr-only">Filtros</span></th>
+                        <FiltroColuna rotulo="ID" bind:valor={filtro.id} />
+                        <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
+                        <FiltroColuna rotulo="Descrição" bind:valor={filtro.descricao} />
+                        <FiltroColuna rotulo="Sigla" bind:valor={filtro.sigla} />
+                        <FiltroColuna rotulo="Currículo" bind:valor={filtro.curriculo} />
+                        <FiltroColuna rotulo="Perfil por competências" bind:valor={filtro.perfil} />
+                        <FiltroColuna rotulo="Regra de frequência" bind:valor={filtro.frequencia} />
+                        <FiltroColuna rotulo="Regra da nota" bind:valor={filtro.regranota} />
+                        <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                    </tr>
                 </thead>
                 <tbody>
+                    {#if visiveis.length === 0}
+                        <tr>
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
+                                Nenhum projeto pedagógico encontrado com os filtros.
+                            </td>
+                        </tr>
+                    {/if}
                     {#each visiveis as projeto (projeto.id)}
                         <TableBodyRow>
                             <td><SelecaoCaixa id={projeto.id} rotulo={projeto.title} bind:selecionados /></td>

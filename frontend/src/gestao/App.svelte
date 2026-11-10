@@ -144,7 +144,7 @@ import DiarioForm from './DiarioForm.svelte';
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
+    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { dataHora } from '../lib/datas';
@@ -362,6 +362,8 @@ import DiarioForm from './DiarioForm.svelte';
     let etapaListaPresenca = $state<EntidadeListaPresenca>('lista');
     // Fluxo do diário de instrução: uma etapa, com os fatos observados por discente.
     let diarioAberto = $state(false);
+    // Diário carregado pela lista de Cadastrados: o formulário abre em edição.
+    let diarioEditando = $state<DiarioDetalhe | null>(null);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
@@ -617,6 +619,11 @@ import DiarioForm from './DiarioForm.svelte';
      */
     function cadastradosEmbutidos(): boolean {
         if (!podeVer || gestaoRestrita) {
+            return false;
+        }
+        // A lista de diários de instrução é da gestão: sem `manage` ela não
+        // aparece no fim do formulário Novo.
+        if (diarioAberto && config.podeGerir !== true) {
             return false;
         }
         return competenciaModalidadeAberta || docenciaAberta || metodologiaAberta
@@ -948,6 +955,7 @@ import DiarioForm from './DiarioForm.svelte';
         competenciaModalidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
+        diarioEditando = null;
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua etapa: unidades, currículo e, em cursos e
             // projetos pedagógicos, o cadastro do próprio atalho.
@@ -1040,6 +1048,7 @@ import DiarioForm from './DiarioForm.svelte';
         competenciaModalidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
+        diarioEditando = null;
         await tick();
         gatilho?.focus();
     }
@@ -1450,8 +1459,31 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Salvar o diário recarrega a lista de Cadastrados. */
     function salvoDiario(mensagem: string): void {
+        // A edição termina no próprio formulário: a chave abaixo o remonta no Novo.
+        diarioEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
+    }
+
+    /**
+     * Abre o formulário do diário com o snapshot carregado (Cadastrados).
+     *
+     * O detalhe já traz eventos, ementas, conteúdos, metodologias, fatos e
+     * observações; o formulário usa a mesma gravação do Novo com `id`.
+     */
+    async function editarDiario(registro: DiarioResumo): Promise<void> {
+        const r = await operationApi<{ registro: DiarioDetalhe }>(
+            config.apiUrl, config.sesskey, 'diario_detalhar', { id: registro.id });
+        if (!r.ok) {
+            erro(r.error);
+            return;
+        }
+        diarioEditando = r.registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoDiario(): void {
+        diarioEditando = null;
     }
 
     /** Salvar os motivos ou a lista recarrega as listas. */
@@ -2018,8 +2050,13 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 3. Avaliação, itens avaliativos e avaliação da aprendizagem. -->
+        <!-- 3. Modalidade de avaliação, itens avaliativos e livro de notas. -->
         <div class="gs-atalhos-grupo-cadastro">
+        {#if podeFluxo('curr_avaliacao_tipo')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
+            <FileCheckOutline />
+        </button>
+        {/if}
         {#if podeFluxo('classificador')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Itens avaliativos', aoAbrir: (elemento) => abrir(elemento, 'classificador') }} aria-label="Itens avaliativos">
             <ClipboardListOutline />
@@ -2032,14 +2069,9 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 4. Modalidade de avaliação, currículo e pré-requisito (cada um
-             fica debaixo do anterior). -->
+        <!-- 4. Currículo e pré-requisito (o pré-requisito fica debaixo do
+             currículo). -->
         <div class="gs-atalhos-grupo-cadastro">
-        {#if podeFluxo('curr_avaliacao_tipo')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
-            <FileCheckOutline />
-        </button>
-        {/if}
         {#if podeFluxo('curr_curriculo')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Currículo', aoAbrir: (elemento) => abrir(elemento, 'curr_curriculo') }} aria-label="Currículo">
             <BookmarkOutline />
@@ -2402,8 +2434,11 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else if diarioAberto && secaoAtiva === 'acesso'}
                     <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso" />
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
-                        versao={versaoCadastros} aoDetalhar={abrirDetalheDiario} />
+                    {#key diarioEditando?.id ?? 0}
+                        <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
+                            versao={versaoCadastros} aoDetalhar={abrirDetalheDiario}
+                            registro={diarioEditando} aoCancelar={cancelarEdicaoDiario} />
+                    {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
@@ -2512,7 +2547,8 @@ import DiarioForm from './DiarioForm.svelte';
                         aoErro={erro} aoSucesso={salvoMetodologia} />
                 {:else if diarioAberto && secaoAtiva === 'cadastrados'}
                     <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
-                        aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario} />
+                        aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario}
+                        aoEditar={editarDiario} />
                 {:else if listaPresencaAberta && secaoAtiva === 'cadastrados'}
                     <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
                         aoSucesso={salvoListaPresenca} {aoDetalhar} />
@@ -2611,7 +2647,8 @@ import DiarioForm from './DiarioForm.svelte';
                             {/if}
                         {:else if diarioAberto}
                             <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
-                                aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario} />
+                                aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario}
+                                aoEditar={editarDiario} />
                         {:else if listaPresencaAberta}
                             <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
                                 aoSucesso={salvoListaPresenca} {aoDetalhar} />

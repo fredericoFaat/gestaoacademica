@@ -9,6 +9,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import FiltroColuna from '../lib/FiltroColuna.svelte';
+    import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURSOS } from './types';
     import type {
@@ -57,8 +59,30 @@
     let paraExcluir = $state<RegistroCursoAcademico | null>(null);
     // Seleção em lote (§16) das etapas com tabela própria do fluxo de cursos.
     let selecionados = $state<number[]>([]);
-    let itensLote = $derived(entidade === 'curso_tipo' ? tipos
-        : entidade === 'curso' ? cursos : vinculos);
+    // Filtros por coluna das listas de modalidade de curso e de curso acadêmico.
+    let filtroCursoTipo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroCurso = $state({
+        id: '', titulo: '', sigla: '', modalidade: '', inicio: '', termino: '', descricao: '',
+        projeto: '', curriculo: '', perfil: '', turmas: '', especialidades: '',
+    });
+    let tiposFiltrados = $derived(tipos.filter((tipo) => casaFiltro(String(tipo.id), filtroCursoTipo.id)
+        && casaFiltro(tipo.title, filtroCursoTipo.titulo)
+        && casaFiltro(tipo.description ?? '', filtroCursoTipo.descricao)));
+    let cursosFiltrados = $derived(cursos.filter((curso) =>
+        casaFiltro(String(curso.id), filtroCurso.id)
+        && casaFiltro(curso.title, filtroCurso.titulo)
+        && casaFiltro(curso.sigla ?? '', filtroCurso.sigla)
+        && casaFiltro(curso.tiponome ?? '', filtroCurso.modalidade)
+        && casaFiltro(curso.datainicio ? dataCurta(curso.datainicio) : SEM_DATA, filtroCurso.inicio)
+        && casaFiltro(curso.datafim ? dataCurta(curso.datafim) : SEM_DATA, filtroCurso.termino)
+        && casaFiltro(curso.description ?? '', filtroCurso.descricao)
+        && casaFiltro(nomeDoVinculo(curso.id, 'projetonome'), filtroCurso.projeto)
+        && casaFiltro(nomeDoVinculo(curso.id, 'curriculonome'), filtroCurso.curriculo)
+        && casaFiltro(nomeDoVinculo(curso.id, 'perfilnome'), filtroCurso.perfil)
+        && casaFiltro(listaDoVinculo(curso.id, 'turmas'), filtroCurso.turmas)
+        && casaFiltro(listaDoVinculo(curso.id, 'especialidades'), filtroCurso.especialidades)));
+    let itensLote = $derived(entidade === 'curso_tipo' ? tiposFiltrados
+        : entidade === 'curso' ? cursosFiltrados : vinculos);
     let geracao = 0;
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
@@ -66,8 +90,8 @@
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
     let itensLotePagina = $derived(paginar<RegistroCursoAcademico>(itensLote, pagina));
-    let tiposPagina = $derived(paginar(tipos, pagina));
-    let cursosPagina = $derived(paginar(cursos, pagina));
+    let tiposPagina = $derived(paginar(tiposFiltrados, pagina));
+    let cursosPagina = $derived(paginar(cursosFiltrados, pagina));
     let vinculosPagina = $derived(paginar(vinculos, pagina));
 
     // O Novo do curso grava o vínculo junto com o cadastro, então a lista mostra
@@ -180,8 +204,22 @@
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroCursoTipo.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroCursoTipo.titulo} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroCursoTipo.descricao} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if tiposPagina.length === 0}
+                            <tr>
+                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                    Nenhuma modalidade de curso encontrada com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each tiposPagina as tipo (tipo.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
@@ -236,8 +274,31 @@
                             <th scope="col">Especialidades</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
+                        <tr class="gs-filtros">
+                            <th scope="col"><span class="sr-only">Filtros</span></th>
+                            <FiltroColuna rotulo="ID" bind:valor={filtroCurso.id} />
+                            <FiltroColuna rotulo="Título" bind:valor={filtroCurso.titulo} />
+                            <FiltroColuna rotulo="Sigla" bind:valor={filtroCurso.sigla} />
+                            <FiltroColuna rotulo="Modalidade de curso" bind:valor={filtroCurso.modalidade} />
+                            <FiltroColuna rotulo="Início em" bind:valor={filtroCurso.inicio} />
+                            <FiltroColuna rotulo="Término em" bind:valor={filtroCurso.termino} />
+                            <FiltroColuna rotulo="Descrição" bind:valor={filtroCurso.descricao} />
+                            <FiltroColuna rotulo="Projeto pedagógico" bind:valor={filtroCurso.projeto} />
+                            <FiltroColuna rotulo="Currículo" bind:valor={filtroCurso.curriculo} />
+                            <FiltroColuna rotulo="Perfil por competências" bind:valor={filtroCurso.perfil} />
+                            <FiltroColuna rotulo="Turmas" bind:valor={filtroCurso.turmas} />
+                            <FiltroColuna rotulo="Especialidades" bind:valor={filtroCurso.especialidades} />
+                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
+                        </tr>
                     </thead>
                     <tbody>
+                        {#if cursosPagina.length === 0}
+                            <tr>
+                                <td colspan="14" class="sys-muted gs-filtro-vazio">
+                                    Nenhum curso acadêmico encontrado com os filtros.
+                                </td>
+                            </tr>
+                        {/if}
                         {#each cursosPagina as curso (curso.id)}
                             <TableBodyRow>
                                 <td><SelecaoCaixa id={curso.id} rotulo={curso.title} bind:selecionados /></td>

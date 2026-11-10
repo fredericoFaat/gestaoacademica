@@ -58,10 +58,10 @@
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
     let descricao = $state('');
-    // Curso do Moodle da agenda: a relação é opcional e liga a agenda ao curso
-    // de onde vêm os projetos pedagógicos e as turmas da programação.
+    // Curso acadêmico cadastrado no plugin: a relação é opcional e identifica a
+    // agenda pelo curso da Gestão (não pelo curso do Moodle).
     let cursoid = $state(0);
-    let cursos = $state<{ id: number; fullname: string; shortname: string }[]>([]);
+    let cursos = $state<{ id: number; title: string; sigla: string }[]>([]);
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -88,9 +88,9 @@
         }
     }
 
-    /** Cursos do Moodle do dropdown da agenda (a relação é opcional). */
+    /** Cursos acadêmicos do plugin do dropdown da agenda (a relação é opcional). */
     async function carregarCursos(): Promise<void> {
-        const r = await operationApi<{ cursos: { id: number; fullname: string; shortname: string }[] }>(
+        const r = await operationApi<{ cursos: { id: number; title: string; sigla: string }[] }>(
             config.apiUrl, config.sesskey, 'programacao_listar',
         );
         if (r.ok) {
@@ -112,7 +112,7 @@
                 codigo = atual.title;
                 descricao = atual.entidade === 'agenda' ? (atual.description ?? '') : '';
                 if (atual.entidade === 'agenda') {
-                    cursoid = Number((atual as { courseid?: number }).courseid ?? 0);
+                    cursoid = Number((atual as { cursoid?: number }).cursoid ?? 0);
                 }
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
@@ -166,7 +166,7 @@
         };
         if (entidade === 'agenda') {
             dados.description = descricao.trim();
-            dados.courseid = cursoid;
+            dados.cursoid = cursoid;
         }
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
@@ -254,10 +254,10 @@
                         <select id="gs-agenda-curso" class="sys-selecao" bind:value={cursoid}>
                             <option value={0}>Sem curso</option>
                             {#each cursos as curso (curso.id)}
-                                <option value={curso.id}>{curso.fullname}</option>
+                                <option value={curso.id}>{curso.title}{curso.sigla ? ` (${curso.sigla})` : ''}</option>
                             {/each}
                         </select>
-                        <p class="sys-muted">Relaciona a agenda ao curso do Moodle (opcional).</p>
+                        <p class="sys-muted">Relaciona a agenda ao curso acadêmico cadastrado no plugin (opcional).</p>
                     </fieldset>
                 {/if}
 
