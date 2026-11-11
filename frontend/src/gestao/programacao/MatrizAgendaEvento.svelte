@@ -39,7 +39,6 @@
         nota = '',
         vazio,
         acoes,
-        seletor,
         conteudo,
         card,
         children,
@@ -69,11 +68,10 @@
         vazio: string;
         /** Botões à direita do campo Dia (Programação). */
         acoes?: Snippet;
-        /** Escolha do dia logo abaixo dos filtros (dias da semana da lista/diário). */
-        seletor?: Snippet;
         /**
-         * Substitui a tabela de um dia (Programação: as matrizes da semana, um
-         * dia embaixo do outro). Sem ele, a tabela do dia escolhido.
+         * Substitui a tabela de um dia pelas matrizes da semana, um dia embaixo do
+         * outro (`GradeSemana`: Programação, lista de presença e diário). Sem ele,
+         * a tabela do dia escolhido.
          */
         conteudo?: Snippet;
         card: Snippet<[LinhaMatriz, EventoMatriz]>;
@@ -130,7 +128,6 @@
         </div>
         {@render acoes?.()}
     </div>
-    {@render seletor?.()}
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>

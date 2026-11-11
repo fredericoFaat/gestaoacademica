@@ -718,7 +718,8 @@
                     </p>
                 {:else}
                     {#each cursosVisiveis as curso (curso.id)}
-                        <details class="gs-historico-curso" open>
+                        <!-- Fechado por padrão, como os demais accordions dos relatórios. -->
+                        <details class="gs-historico-curso">
                             <summary>
                                 <span class="gs-historico-nome">
                                     {curso.nome} <span class="sys-muted">({curso.codigo})</span>
@@ -730,7 +731,7 @@
                                 <div class="gs-historico-heranca">
                                     <h4>Origem pedagógica e elementos herdados</h4>
                                     {#each curso.vinculos as vinculo (vinculo.id)}
-                                        <details class="gs-historico-vinculo" open>
+                                        <details class="gs-historico-vinculo">
                                             <summary>Vínculo pedagógico {vinculo.nome || `#${vinculo.id}`}</summary>
                                             <div class="gs-historico-heranca-grade">
                                                 <section>

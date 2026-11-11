@@ -4,6 +4,8 @@
     import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
@@ -124,6 +126,8 @@
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano dos cadastros simples do currículo, padrão Não (false).
+    let arquivado = $state(false);
     let sigla = $state('');
     let datainicio = $state('');
     let curriculoid = $state(0);
@@ -278,6 +282,7 @@
                 nome = registro.name;
                 codigo = registro.title;
                 descricao = (registro as { description?: string }).description ?? '';
+                arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
                 if (registro.entidade === 'curriculo') {
                     datainicio = paraInputData(registro.datainicio);
                     // Os vínculos do currículo são editados no próprio formulário.
@@ -711,6 +716,9 @@
         if (ehCurriculo) {
             dados.datainicio = datainicio;
         }
+        if (ehSimples) {
+            dados.arquivado = arquivado;
+        }
         if (ehAvaliacao) {
             dados.sigla = sigla;
             dados.unidadecurricularids = unidadecurricularids;
@@ -748,6 +756,7 @@
         if (!eraEdicao) {
             nome = '';
             descricao = '';
+            arquivado = false;
             sigla = '';
             datainicio = '';
             linhas = [];
@@ -765,6 +774,7 @@
         nome = '';
         codigo = '';
         descricao = '';
+        arquivado = false;
         sigla = '';
         datainicio = '';
         vinculoid = 0;
@@ -892,6 +902,11 @@
             {#if ehCurriculo}
                 <label class="sys-label" for="ccr-data-inicio">Data de início</label>
                 <input id="ccr-data-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
+            {/if}
+
+            {#if ehSimples}
+                <!-- Módulo, período, campo curricular, modalidade de avaliação e currículo. -->
+                <CampoArquivado id="ccr-arquivado" bind:arquivado />
             {/if}
 
             {#if ehAvaliacao}

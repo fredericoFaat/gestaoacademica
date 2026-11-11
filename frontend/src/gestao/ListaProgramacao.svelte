@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -63,6 +64,7 @@
     });
     // Filtros por coluna da lista de agendas, somados ao filtro de curso.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroCurso = $state('');
@@ -74,6 +76,7 @@
             : cursoFiltro === -1 ? Number(agenda.cursoid ?? 0) <= 0
                 : Number(agenda.cursoid ?? 0) === cursoFiltro)
         .filter((agenda) => casaFiltro(String(agenda.id), filtroId)
+        && casaFiltro(textoArquivado(agenda.arquivado), filtroArquivado)
             && casaFiltro(agenda.title, filtroTitulo)
             && casaFiltro(agenda.description ?? '', filtroDescricao)
             && casaFiltro(agenda.modalidadecode || agenda.modalidadenome || SEM_DATA, filtroModalidadeAgenda)
@@ -121,6 +124,7 @@
     /** Zera os filtros de coluna da etapa aberta. */
     function limparFiltros(): void {
         filtroId = '';
+        filtroArquivado = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroCurso = '';
@@ -247,6 +251,7 @@
                             <th scope="col">Curso</th>
                             <th scope="col">Subturmas</th>
                             <th scope="col">Tempo limite (min)</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     <tr class="gs-filtros">
@@ -258,13 +263,14 @@
                         <FiltroColuna rotulo="Curso" bind:valor={filtroCurso} />
                         <FiltroColuna rotulo="Subturmas" bind:valor={filtroSubturmasAgenda} />
                         <FiltroColuna rotulo="Tempo limite" bind:valor={filtroTempoAgenda} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                     </thead>
                     <tbody>
                         {#if agendasPagina.length === 0}
                             <tr>
-                                <td colspan="9" class="sys-muted gs-filtro-vazio">
+                                <td colspan="10" class="sys-muted gs-filtro-vazio">
                                     Nenhuma agenda encontrada com os filtros.
                                 </td>
                             </tr>
@@ -279,6 +285,7 @@
                                 <td>{textoCursoAgenda(agenda) || SEM_DATA}</td>
                                 <td>{textoSubturmasAgenda(agenda) || SEM_DATA}</td>
                                 <td>{agenda.tempolimite ?? SEM_DATA}</td>
+                                <td>{textoArquivado(agenda.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(agenda)}>
@@ -316,6 +323,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Eventos</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -323,13 +331,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroModalidadeId} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroModalidadeTitulo} />
                             <FiltroColuna rotulo="Eventos" bind:valor={filtroModalidadeEventos} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if modalidadesPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhuma modalidade de horário encontrada com os filtros.
                                 </td>
                             </tr>
@@ -340,6 +349,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                                 <td>{modalidade.title}</td>
                                 <td>{textoEventos(modalidade)}</td>
+                                <td>{textoArquivado(modalidade.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modalidade)}>

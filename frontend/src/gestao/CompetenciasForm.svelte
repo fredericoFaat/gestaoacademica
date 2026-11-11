@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
@@ -87,6 +89,8 @@
     // competência não pede sigla; competência e perfil pedem descrição.
     let sigla = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let competenciaids = $state<number[]>([]);
     let competencias = $state<Competencia[]>([]);
     // Modalidades de competência: multiselect do cadastro de competência.
@@ -137,6 +141,7 @@
             codigo = registro.title;
             sigla = registro.sigla;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             if (registro.entidade === 'perfil') {
                 competenciaids = [...registro.competenciaids];
             }
@@ -212,6 +217,7 @@
         dados.sigla = sigla.trim();
         if (temDescricao) {
             dados.description = descricao.trim();
+            dados.arquivado = arquivado;
         }
         if (ehPerfil) {
             dados.competenciaids = competenciaids;
@@ -236,6 +242,7 @@
         if (!eraEdicao) {
             sigla = '';
             descricao = '';
+            arquivado = false;
             competenciaids = [];
             modalidadeids = [];
             await atualizarCodigo();
@@ -247,6 +254,7 @@
         codigo = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         competenciaids = [];
         modalidadeids = [];
         erro = '';
@@ -320,6 +328,8 @@
                     <label class="sys-label" for="ped-descricao">Descrição</label>
                     <textarea id="ped-descricao" class="sys-area-texto" rows="4"
                         bind:value={descricao}></textarea>
+
+                    <CampoArquivado id="ped-arquivado" bind:arquivado />
                 {/if}
             </fieldset>
 

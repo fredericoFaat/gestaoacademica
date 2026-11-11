@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -37,11 +38,13 @@
     // Filtros por coluna: cada campo casa com a coluna da tabela e a paginação
     // passa a valer sobre o resultado filtrado.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroOcupacoes = $state('');
     let filtroCompetencias = $state('');
     let filtrados = $derived(itens.filter((item) => casaFiltro(String(item.id), filtroId)
+        && casaFiltro(textoArquivado(item.arquivado), filtroArquivado)
         && casaFiltro(item.title, filtroTitulo)
         && casaFiltro(item.description ?? '', filtroDescricao)
         && casaFiltro(item.ocupacoes.join(', '), filtroOcupacoes)
@@ -96,7 +99,7 @@
     {carregando}
     total={itens.length}
     itens={filtrados}
-    colspan={7}
+    colspan={8}
     chave={versao}
     vazio="Nenhum contexto ocupacional cadastrado."
     bind:selecionados
@@ -111,6 +114,7 @@
             <th scope="col">Descrição</th>
             <th scope="col">Ocupações</th>
             <th scope="col">Competências</th>
+            <th scope="col">Arquivado</th>
             <th scope="col"><span class="sys-muted">Ações</span></th>
         </tr>
         <tr class="gs-filtros">
@@ -120,6 +124,7 @@
             <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
             <FiltroColuna rotulo="Ocupações" bind:valor={filtroOcupacoes} />
             <FiltroColuna rotulo="Competências" bind:valor={filtroCompetencias} />
+            <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
         </tr>
     {/snippet}
@@ -132,6 +137,7 @@
             <td>{item.description || SEM_DATA}</td>
             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>
             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>
+            <td>{textoArquivado(item.arquivado)}</td>
             <td class="gs-acoes">
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                     onclick={() => aoEditar(item)}>

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -87,6 +89,8 @@
     let sigla = $state('');
     // Descrição opcional de quadro, especialidade e certificação.
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Quadros da especialidade: multisseleção com consulta (MultiSelect).
     let quadroids = $state<number[]>([]);
     let quadros = $state<Opcao[]>([]);
@@ -158,6 +162,7 @@
             codigo = r.item.title;
             sigla = r.item.sigla ?? '';
             descricao = r.item.description ?? '';
+            arquivado = estaArquivado((r.item as { arquivado?: unknown }).arquivado);
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
@@ -165,6 +170,7 @@
             nome = '';
             sigla = '';
             descricao = '';
+            arquivado = false;
             quadroids = [];
             erro = '';
             void atualizarCodigo();
@@ -216,6 +222,7 @@
         };
         if (temDescricao) {
             dados.description = descricao.trim();
+            dados.arquivado = arquivado;
         }
         if (ehEspecialidade) {
             dados.quadroids = quadroids;
@@ -235,6 +242,7 @@
         nome = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         quadroids = [];
         await atualizarCodigo();
         if (ehEspecialidade) {
@@ -248,6 +256,7 @@
         codigo = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         quadroids = [];
         erro = '';
         void atualizarCodigo();
@@ -312,6 +321,8 @@
                 <label class="sys-label" for="epc-descricao">Descrição</label>
                 <textarea id="epc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="epc-arquivado" bind:arquivado />
             {/if}
         </fieldset>
 

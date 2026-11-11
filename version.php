@@ -1620,7 +1620,73 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111021), como o "Acesso irregular" (fora do prazo). A reprogramação
 // registrada pela lista aparece no evento da programação, do diário e dos
 // relatórios.
-$plugin->version   = 2026111021;
+// Curso acadêmico: campo booleano "Arquivado" (padrão Não), gravado em
+// `_curso.arquivado` (passo 2026111022), na lista, no detalhe e no CSV.
+// Cadastros da Gestão e do currículo: o mesmo booleano "Arquivado" (padrão
+// Não) em 34 tabelas (passo 2026111023), no formulário, na lista, no detalhe
+// e no CSV. Livro de notas e pré-requisito não têm registro próprio.
+// Lista de presença: a matriz agenda × evento passa a ter o desenho da
+// Programação (a semana, um dia embaixo do outro, `GradeSemana` compartilhada),
+// mantendo a seleção de eventos da lista. Só frontend; sem passo de upgrade.
+// Diário de instrução: a mesma matriz da Programação (semana, `GradeSemana`),
+// mantendo a seleção do diário; a faixa `SeletorSemana` saiu. Só frontend.
+// Diário de instrução: o card de eventos só aparece com a modalidade de fluxo
+// escolhida e o de discentes só com evento selecionado. Só frontend.
+// Programação: o CSV exportado leva curso, projeto, subturmas, docentes,
+// reprogramações e registros de cada evento (ids + nomes) e reimporta igual.
+// Diário de instrução: seleção de uma ou mais agendas (multiseleção, como na
+// lista de presença); eventos de agendas diferentes no mesmo diário. Só frontend.
+// Matriz agenda × evento: o selo do card quebra linha (não alarga a coluna) e o
+// selo do diário ficou curto como os da lista — sem rolagem horizontal nos dias.
+// Lista de presença (e diário): o checkbox do card da matriz ganha a caixa de
+// marcação própria, preenchida com o check quando o evento está selecionado.
+// Lista de presença: o card Discentes e presença vira tabela (discente,
+// P/A e motivo da ausência). Só frontend.
+// Diário de instrução: ementa opcional (tela, serviço e CSV; sem ementa não há
+// conteúdo) e botão Detalhes em cada metodologia didática escolhida.
+// Lista de presença: Limpar e Encaminhar lista só aparecem com o card
+// Observações (evento selecionado). Só frontend.
+// Diário de instrução: Exportar CSV só no card dos cadastrados; Limpar e
+// Encaminhar diário junto do card dos discentes. Só frontend.
+// Diário de instrução: multiseleção de eventos só do mesmo encontro (dia,
+// início, término e unidade didática), na tela e em `diarios::salvar()`.
+// Relatórios: `.gs-oculto` global — os botões mostram só “Detalhes” (o título
+// fica para o leitor de tela). Só frontend.
+// Relatórios: todos os accordions abrem fechados (filtros/KPIs/gráficos, cards
+// de cadastrados e o histórico discente). Só frontend.
+// Relatório de listas de presença: card "Relatório em PDF" (curso → unidades
+// didáticas → listas) e `listascursos`/`unidadeids` em `relatorio_listar`.
+// Diário de instrução: o card do evento na matriz mostra quantos outros diários
+// já registram o evento (`diarios` em `eventos_do_mes()`).
+// Relatório em PDF das listas: data do evento em cada opção e filtro pela data
+// do evento (`eventosdatas` nas linhas de `relatorio_listar`).
+// Relatório em PDF das listas: fichas de presença à instrução do modelo
+// listaPresencaPDF.odt (uma por dia e agenda), no lugar do documento consolidado.
+// Relatório de listas: sem o botão Imprimir/PDF nas listas cadastradas (o PDF é o
+// do card "Relatório em PDF"); o documento consolidado saiu. Só frontend.
+// Relatório em PDF das listas: corrige a página em branco (regra de impressão
+// escopada não alcançava as fichas, que são de outro componente). Só frontend.
+// Relatório em PDF das listas: as fichas são impressas sozinhas (portal no
+// <body> + display: none no resto) — sem páginas em branco nem repetidas.
+// Relatório em PDF das listas: uma ficha por dia (agendas do mesmo tempo na mesma
+// coluna) e discentes que passam da página sem repetir o cabeçalho. Só frontend.
+// Programação: o arquivo do Upload em massa passa a ser a programação atual de
+// cada agenda (formato da exportação); sem programação, exemplo com os tempos.
+// Relatório em PDF das listas: ficha atualizada pelo novo listaPresencaPDF.odt
+// (Nome da turma e Nº = nome de usuário do Moodle).
+// Upload em massa da programação: seleção da agenda e das unidades didáticas
+// herdadas por ela; a importação só grava sem pendência (programacao_upload).
+// Upload em massa da programação: altera só os dias informados no arquivo (os
+// eventos que continuam mantêm o id; listas e diários seguem ligados).
+// Upload em massa da programação: eventos carregados gravam por padrão o curso da
+// agenda, as subturmas herdadas e os docentes designados da unidade.
+// Upload em massa da programação: prévia informa evento avulso ou na modalidade de
+// horário da agenda e, se exigido, pede a correção antes de importar.
+// Relatório de diários: card Relatório em PDF (curso, unidades, data e diários) com
+// as fichas do modelo diarioInstrucaoPDF.odt.
+// Programação: gravação reconciliada (upload e Salvar da tela) — eventos casados
+// pelo id ou por nome/horário são editados no lugar; o upload não remove nada.
+$plugin->version   = 2026111053;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

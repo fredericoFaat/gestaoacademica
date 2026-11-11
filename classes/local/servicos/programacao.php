@@ -743,34 +743,11 @@ class programacao {
                 'usermodified' => $userid,
             ];
             $DB->update_record(self::TABELA_PROGRAMACAO, $registro);
-            self::remover_dias($id);
-
-            foreach ($dias as $data => $eventos) {
-                $diaid = (int) $DB->insert_record(self::TABELA_DIA, (object) [
-                    'programacaoid' => $id,
-                    'data' => (int) $data,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                ]);
-                $ordem = 0;
-                foreach ($eventos as $evento) {
-                    $DB->insert_record(self::TABELA_EVENTO, (object) [
-                        'diaid' => $diaid,
-                        'name' => $evento->name,
-                        'starttime' => $evento->starttime,
-                        'endtime' => $evento->endtime,
-                        'unidadeids' => $evento->unidadeids,
-                        'courseid' => $evento->courseid,
-                        'cursoid' => $evento->cursoid,
-                        'projetoid' => $evento->projetoid,
-                        'subturmaids' => $evento->subturmaids,
-                        'docenteids' => $evento->docenteids,
-                        'sortorder' => $ordem++,
-                        'timecreated' => $agora,
-                        'timemodified' => $agora,
-                    ]);
-                }
-            }
+            // Os eventos são reconciliados, nunca recriados: o evento que continua
+            // mantém o id, e com ele as listas de presença e os diários ligados.
+            // Upload em massa (`somenteinformados`): só os eventos do arquivo mudam
+            // e nada sai. Tela: sai só o que o usuário tirou do rascunho.
+            self::reconciliar_dias($id, $dias, $agora, empty($dados['somenteinformados']));
 
             // A trilha entra na mesma transação da gravação: erro na auditoria
             // desfaz a programação em vez de deixar a alteração sem registro
@@ -1971,6 +1948,10 @@ class programacao {
                 'projetoid' => $projetoid,
                 'subturmaids' => comum::ids_json($subturmaids),
                 'docenteids' => comum::ids_json($docenteids),
+                // Ids do evento gravado (o da agenda e, no rascunho que junta
+                // agendas, os de todas): a gravação reconcilia por eles.
+                'ids' => comum::ids_array(array_merge([(int) ($evento['id'] ?? 0)],
+                    is_array($evento['ids'] ?? null) ? $evento['ids'] : [])),
             ];
         }
         return $saida;
@@ -2032,6 +2013,116 @@ class programacao {
         return comum::data_timestamp_ou_nulo($data) ?? 0;
     }
 
+    /**
+     * Grava os dias e eventos de uma programação **reconciliando** com o que já
+     * existe, sem apagar e recriar: o id de cada evento que continua é mantido —
+     * é a ele que as listas de presença e os diários de instrução apontam.
+     *
+     * Cada evento recebido casa, nesta ordem, com:
+     *  1. o evento gravado cujo id veio no payload (`ids`, o id na agenda — o
+     *     rascunho da tela junta agendas e manda os ids de todas; vale o desta
+     *     programação). Casado pelo id, o evento pode mudar de dia ou de horário;
+     *  2. o evento do mesmo dia com o mesmo nome, início e término.
+     * O casado é atualizado no lugar; o que não casa é criado.
+     *
+     * Com `$removerausentes` (Salvar da tela, que envia o rascunho inteiro), sai o
+     * evento gravado que não veio e o dia que ficou fora; sem ele (upload em
+     * massa), **nada é removido** — só os eventos do arquivo são editados.
+     *
+     * @param int $programacaoid
+     * @param array $dias data (timestamp) => eventos normalizados
+     * @param int $agora
+     * @param bool $removerausentes
+     */
+    private static function reconciliar_dias(int $programacaoid, array $dias, int $agora, bool $removerausentes): void {
+        global $DB;
+
+        $diasGravados = $DB->get_records_menu(self::TABELA_DIA, ['programacaoid' => $programacaoid], '', 'data, id');
+        $existentes = $diasGravados
+            ? $DB->get_records_list(self::TABELA_EVENTO, 'diaid', array_values($diasGravados), 'sortorder ASC, id ASC',
+                'id, diaid, name, starttime, endtime')
+            : [];
+        $porChave = [];
+        foreach ($existentes as $existente) {
+            $porChave[(int) $existente->diaid][$existente->name . '|' . $existente->starttime . '|' . $existente->endtime][]
+                = (int) $existente->id;
+        }
+        $usados = [];
+        $diasDoPayload = [];
+
+        foreach ($dias as $data => $eventos) {
+            $diaid = (int) ($diasGravados[(int) $data] ?? 0);
+            if ($diaid > 0) {
+                $DB->set_field(self::TABELA_DIA, 'timemodified', $agora, ['id' => $diaid]);
+            } else {
+                $diaid = (int) $DB->insert_record(self::TABELA_DIA, (object) [
+                    'programacaoid' => $programacaoid,
+                    'data' => (int) $data,
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                ]);
+                $diasGravados[(int) $data] = $diaid;
+            }
+            $diasDoPayload[$diaid] = true;
+            $ordem = 0;
+            foreach ($eventos as $evento) {
+                $campos = [
+                    'diaid' => $diaid,
+                    'name' => $evento->name,
+                    'starttime' => $evento->starttime,
+                    'endtime' => $evento->endtime,
+                    'unidadeids' => $evento->unidadeids,
+                    'courseid' => $evento->courseid,
+                    'cursoid' => $evento->cursoid,
+                    'projetoid' => $evento->projetoid,
+                    'subturmaids' => $evento->subturmaids,
+                    'docenteids' => $evento->docenteids,
+                    'sortorder' => $ordem++,
+                    'timemodified' => $agora,
+                ];
+                $alvo = 0;
+                // 1) Pelo id: só um evento desta programação ainda não usado.
+                foreach ((array) ($evento->ids ?? []) as $eventoid) {
+                    if (isset($existentes[$eventoid]) && !isset($usados[$eventoid])) {
+                        $alvo = (int) $eventoid;
+                        break;
+                    }
+                }
+                // 2) Pelo nome e horário, no mesmo dia.
+                if ($alvo === 0) {
+                    $chave = $evento->name . '|' . $evento->starttime . '|' . $evento->endtime;
+                    foreach ($porChave[$diaid][$chave] ?? [] as $eventoid) {
+                        if (!isset($usados[$eventoid])) {
+                            $alvo = $eventoid;
+                            break;
+                        }
+                    }
+                }
+                if ($alvo > 0) {
+                    $usados[$alvo] = true;
+                    $DB->update_record(self::TABELA_EVENTO, (object) (['id' => $alvo] + $campos));
+                } else {
+                    $novo = (int) $DB->insert_record(self::TABELA_EVENTO, (object) ($campos + ['timecreated' => $agora]));
+                    $usados[$novo] = true;
+                }
+            }
+        }
+
+        if (!$removerausentes) {
+            return;
+        }
+        // Tela: o rascunho é a programação inteira — sai o evento que não veio e o
+        // dia que ficou fora do rascunho.
+        $sobras = array_values(array_diff(array_keys($existentes), array_keys($usados)));
+        if ($sobras) {
+            $DB->delete_records_list(self::TABELA_EVENTO, 'id', $sobras);
+        }
+        $diasFora = array_values(array_diff(array_map('intval', array_values($diasGravados)), array_keys($diasDoPayload)));
+        if ($diasFora) {
+            $DB->delete_records_list(self::TABELA_EVENTO, 'diaid', $diasFora);
+            $DB->delete_records_list(self::TABELA_DIA, 'id', $diasFora);
+        }
+    }
     /**
      * Remove os dias e os eventos de uma programação.
      *
@@ -2269,6 +2360,7 @@ class programacao {
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($campo === self::MODALIDADE) {
             $saida['eventos'] = $eventos;

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     /**
      * Modalidade de competência (§6/§16): cadastro de etapa única com **sigla**
      * opcional, **descrição** opcional e **Título** — o código
@@ -33,6 +35,8 @@
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -44,6 +48,7 @@
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             carregando = false;
             return;
         }
@@ -84,6 +89,7 @@
                 title: codigo.trim(),
                 sigla: sigla.trim(),
                 description: descricao.trim(),
+                arquivado,
             });
         salvando = false;
         if (!r.ok) {
@@ -98,6 +104,7 @@
         // Na criação o componente continua montado: limpa e busca o próximo código.
         sigla = '';
         descricao = '';
+        arquivado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'competencia_modalidade_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
@@ -107,6 +114,7 @@
     async function limpar(): Promise<void> {
         sigla = '';
         descricao = '';
+        arquivado = false;
         erro = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'competencia_modalidade_proximo_codigo');
@@ -163,6 +171,8 @@
                 <label class="sys-label" for="gs-cm-descricao">Descrição</label>
                 <textarea id="gs-cm-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="gs-cm-arquivado" bind:arquivado />
             </fieldset>
 
             <div class="gs-acesso-acoes">

@@ -24,6 +24,7 @@
         VinculoCurriculo,
     } from './types';
     import { SEM_DATA, dataCurta as data } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
 
     let {
         config,
@@ -59,22 +60,26 @@
         'avaliacao_tipo', 'avaliacao', 'prerequisito'];
     let selecionados = $state<number[]>([]);
     // Filtros por coluna de cada tabela de cadastrados (a etapa aberta escolhe a lista).
-    let filtroModulo = $state({ id: '', titulo: '', descricao: '' });
-    let filtroPeriodo = $state({ id: '', titulo: '', descricao: '' });
-    let filtroCampo = $state({ id: '', titulo: '', descricao: '' });
-    let filtroCurriculo = $state({ id: '', titulo: '', descricao: '', datainicio: '' });
+    let filtroModulo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
+    let filtroPeriodo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
+    let filtroCampo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
+    let filtroCurriculo = $state({ arquivado: '', id: '', titulo: '', descricao: '', datainicio: '' });
     let filtroPrerequisito = $state({ id: '', curriculo: '', unidade: '', prerequisitos: '' });
-    let filtroAvaliacaoTipo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroAvaliacaoTipo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
     let modulosFiltrados = $derived(modulos.filter((modulo) => casaFiltro(String(modulo.id), filtroModulo.id)
+        && casaFiltro(textoArquivado(modulo.arquivado), filtroModulo.arquivado)
         && casaFiltro(modulo.title, filtroModulo.titulo)
         && casaFiltro(modulo.description ?? '', filtroModulo.descricao)));
     let periodosFiltrados = $derived(periodos.filter((periodo) => casaFiltro(String(periodo.id), filtroPeriodo.id)
+        && casaFiltro(textoArquivado(periodo.arquivado), filtroPeriodo.arquivado)
         && casaFiltro(periodo.title, filtroPeriodo.titulo)
         && casaFiltro(periodo.description ?? '', filtroPeriodo.descricao)));
     let camposFiltrados = $derived(campos.filter((campo) => casaFiltro(String(campo.id), filtroCampo.id)
+        && casaFiltro(textoArquivado(campo.arquivado), filtroCampo.arquivado)
         && casaFiltro(campo.title, filtroCampo.titulo)
         && casaFiltro(campo.description ?? '', filtroCampo.descricao)));
     let curriculosFiltrados = $derived(curriculos.filter((curriculo) => casaFiltro(String(curriculo.id), filtroCurriculo.id)
+        && casaFiltro(textoArquivado(curriculo.arquivado), filtroCurriculo.arquivado)
         && casaFiltro(curriculo.title, filtroCurriculo.titulo)
         && casaFiltro(curriculo.description ?? '', filtroCurriculo.descricao)
         && casaFiltro(data(curriculo.datainicio), filtroCurriculo.datainicio)));
@@ -84,6 +89,7 @@
         && casaFiltro(vinculo.unidadecurricularnome ?? '', filtroPrerequisito.unidade)
         && casaFiltro(vinculo.prerequisitos.join(', '), filtroPrerequisito.prerequisitos)));
     let avaliacaotiposFiltrados = $derived(avaliacaotipos.filter((tipo) => casaFiltro(String(tipo.id), filtroAvaliacaoTipo.id)
+        && casaFiltro(textoArquivado(tipo.arquivado), filtroAvaliacaoTipo.arquivado)
         && casaFiltro(tipo.title, filtroAvaliacaoTipo.titulo)
         && casaFiltro(tipo.description ?? '', filtroAvaliacaoTipo.descricao)));
     let itensLote = $derived(entidade === 'modulo' ? modulosFiltrados
@@ -248,6 +254,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -255,13 +262,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroModulo.id} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroModulo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroModulo.descricao} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroModulo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if modulosPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhum módulo encontrado com os filtros.
                                 </td>
                             </tr>
@@ -272,6 +280,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{modulo.id}</code></td>
                                 <td>{modulo.title}</td>
                                 <td>{modulo.description || SEM_DATA}</td>
+                                <td>{textoArquivado(modulo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modulo)}>
@@ -310,6 +319,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -317,13 +327,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroPeriodo.id} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroPeriodo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroPeriodo.descricao} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroPeriodo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if periodosPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhum período encontrado com os filtros.
                                 </td>
                             </tr>
@@ -334,6 +345,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{periodo.id}</code></td>
                                 <td>{periodo.title}</td>
                                 <td>{periodo.description || SEM_DATA}</td>
+                                <td>{textoArquivado(periodo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(periodo)}>
@@ -371,6 +383,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -378,13 +391,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroCampo.id} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroCampo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroCampo.descricao} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroCampo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if camposPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhum campo curricular encontrado com os filtros.
                                 </td>
                             </tr>
@@ -395,6 +409,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{campo.id}</code></td>
                                 <td>{campo.title}</td>
                                 <td>{campo.description || SEM_DATA}</td>
+                                <td>{textoArquivado(campo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(campo)}>
@@ -433,6 +448,7 @@
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Data de início</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -441,13 +457,14 @@
                             <FiltroColuna rotulo="Título" bind:valor={filtroCurriculo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroCurriculo.descricao} />
                             <FiltroColuna rotulo="Data de início" bind:valor={filtroCurriculo.datainicio} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroCurriculo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if curriculosPagina.length === 0}
                             <tr>
-                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                <td colspan="7" class="sys-muted gs-filtro-vazio">
                                     Nenhum currículo encontrado com os filtros.
                                 </td>
                             </tr>
@@ -459,6 +476,7 @@
                                 <td>{curriculo.title}</td>
                                 <td>{curriculo.description || SEM_DATA}</td>
                                 <td>{data(curriculo.datainicio)}</td>
+                                <td>{textoArquivado(curriculo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(curriculo)}>
@@ -622,6 +640,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -629,13 +648,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroAvaliacaoTipo.id} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroAvaliacaoTipo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroAvaliacaoTipo.descricao} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroAvaliacaoTipo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if avaliacaotiposPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhuma modalidade de avaliação encontrada com os filtros.
                                 </td>
                             </tr>
@@ -646,6 +666,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{tipo.id}</code></td>
                                 <td>{tipo.title}</td>
                                 <td>{tipo.description || SEM_DATA}</td>
+                                <td>{textoArquivado(tipo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>

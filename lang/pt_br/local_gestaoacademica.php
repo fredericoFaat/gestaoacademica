@@ -423,6 +423,7 @@ $string['erro_diario_fato_invalido'] = 'Uma das legendas marcadas não está cad
 $string['erro_diario_curso_obrigatorio'] = 'Escolha o curso do Moodle do diário de instrução.';
 $string['erro_diario_curso_invalido'] = 'O curso do Moodle escolhido não existe mais. Atualize a página e tente de novo.';
 $string['erro_diario_eventos'] = 'Selecione ao menos um evento da programação no calendário.';
+$string['erro_diario_eventos_incompativeis'] = 'Os eventos do diário precisam ser do mesmo dia, ter o mesmo horário de início e de término e a mesma unidade didática.';
 $string['erro_diario_evento_invalido'] = 'Um dos eventos escolhidos não existe mais na programação.';
 $string['erro_diario_evento_curso'] = 'Os eventos escolhidos precisam ser do curso do Moodle selecionado.';
 $string['erro_diario_sem_estudantes'] = 'Não há discentes inscritos no curso do Moodle escolhido.';

@@ -2,6 +2,7 @@
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -62,12 +63,13 @@
     // tabela, sem diferenciar maiúsculas nem acentos. A paginação passa a valer
     // sobre o resultado, e a seleção em lote continua sendo só a página visível.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroUsuarios = $state('');
     let filtroRelacao = $state('');
     let temFiltro = $derived(
-        [filtroId, filtroTitulo, filtroDescricao, filtroUsuarios, filtroRelacao]
+        [filtroId, filtroTitulo, filtroDescricao, filtroUsuarios, filtroRelacao, filtroArquivado]
             .some((valor) => valor.trim() !== ''),
     );
 
@@ -86,7 +88,8 @@
         && casa(registro.title, filtroTitulo)
         && casa(registro.description ?? '', filtroDescricao)
         && casa((registro.usuarios ?? []).join(', '), filtroUsuarios)
-        && casa(relacoes(registro).join(', '), filtroRelacao)));
+        && casa(relacoes(registro).join(', '), filtroRelacao)
+        && casa(textoArquivado(registro.arquivado), filtroArquivado)));
 
     // Cadastrados paginados de 5 em 5 (§6).
     let pagina = $state(1);
@@ -106,6 +109,7 @@
 
     function limparFiltros(): void {
         filtroId = '';
+        filtroArquivado = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroUsuarios = '';
@@ -231,6 +235,7 @@
                         <th scope="col">Descrição</th>
                         <th scope="col">Usuários</th>
                         <th scope="col">{rotuloRelacao[tipo]}</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                     <tr class="gs-filtros">
@@ -259,13 +264,18 @@
                                 aria-label={`Filtrar por ${rotuloRelacao[tipo].toLowerCase()}`}
                                 bind:value={filtroRelacao} oninput={aoFiltrar} />
                         </th>
+                        <th scope="col">
+                            <input class="sys-campo gs-filtro" type="search" placeholder="Filtrar arquivado"
+                                aria-label="Filtrar por arquivado" bind:value={filtroArquivado}
+                                oninput={aoFiltrar} />
+                        </th>
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
                                 Nenhum {rotulos[tipo].toLowerCase()} encontrado com os filtros.
                             </td>
                         </tr>
@@ -282,6 +292,7 @@
                             <td>{registro.description || SEM_DATA}</td>
                             <td>{lista(registro.usuarios ?? [])}</td>
                             <td>{lista(relacoes(registro))}</td>
+                            <td>{textoArquivado(registro.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>

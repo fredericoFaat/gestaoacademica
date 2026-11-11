@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -54,12 +55,14 @@
     // Filtros por coluna: cada campo casa com a coluna correspondente da tabela
     // da etapa aberta, sem diferenciar maiúsculas nem acentos.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroSigla = $state('');
     let filtroCertificacoes = $state('');
     let filtroPerfis = $state('');
     let filtrados = $derived(itens.filter((item) => casaFiltro(String(item.id), filtroId)
+        && casaFiltro(textoArquivado(item.arquivado), filtroArquivado)
         && casaFiltro(item.title, filtroTitulo)
         && casaFiltro(item.description ?? '', filtroDescricao)
         && casaFiltro(item.sigla ?? '', filtroSigla)
@@ -69,6 +72,7 @@
     /** Zera os filtros: trocar de cadastro não herda o filtro da etapa anterior. */
     function limparFiltros(): void {
         filtroId = '';
+        filtroArquivado = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroSigla = '';
@@ -157,6 +161,7 @@
                 <th scope="col">Certificações</th>
                 <th scope="col">Perfis por competências</th>
             {/if}
+            <th scope="col">Arquivado</th>
             <th scope="col"><span class="sys-muted">Ações</span></th>
         </tr>
         <tr class="gs-filtros">
@@ -173,6 +178,7 @@
                 <FiltroColuna rotulo="Certificações" bind:valor={filtroCertificacoes} />
                 <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
             {/if}
+            <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
         </tr>
     {/snippet}
@@ -194,6 +200,7 @@
                 <td>{(item.perfis ?? []).length > 0
                     ? (item.perfis ?? []).join(', ') : SEM_DATA}</td>
             {/if}
+            <td>{textoArquivado(item.arquivado)}</td>
             <td class="gs-acoes">
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                     onclick={() => aoEditar(item)}>

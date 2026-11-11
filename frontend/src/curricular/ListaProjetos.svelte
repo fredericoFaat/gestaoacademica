@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -47,9 +48,11 @@
     // Filtros por coluna da tabela de projetos pedagógicos.
     let filtro = $state({
         id: '', titulo: '', descricao: '', sigla: '', curriculo: '', perfil: '', frequencia: '', regranota: '',
+        arquivado: '',
     });
     let filtrados = $derived(projetos.filter((projeto) =>
         casaFiltro(String(projeto.id), filtro.id)
+        && casaFiltro(textoArquivado(projeto.arquivado), filtro.arquivado)
         && casaFiltro(projeto.title, filtro.titulo)
         && casaFiltro(projeto.description ?? '', filtro.descricao)
         && casaFiltro(projeto.sigla ?? '', filtro.sigla)
@@ -122,6 +125,7 @@
                         <th scope="col">Perfil por competências</th>
                         <th scope="col">Regra de frequência</th>
                         <th scope="col">Regra da nota</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                     <tr class="gs-filtros">
@@ -134,13 +138,14 @@
                         <FiltroColuna rotulo="Perfil por competências" bind:valor={filtro.perfil} />
                         <FiltroColuna rotulo="Regra de frequência" bind:valor={filtro.frequencia} />
                         <FiltroColuna rotulo="Regra da nota" bind:valor={filtro.regranota} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtro.arquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="10" class="sys-muted gs-filtro-vazio">
+                            <td colspan="11" class="sys-muted gs-filtro-vazio">
                                 Nenhum projeto pedagógico encontrado com os filtros.
                             </td>
                         </tr>
@@ -156,6 +161,7 @@
                             <td>{projeto.perfilnome || SEM_DATA}</td>
                             <td>{projeto.frequencia > 0 ? `${projeto.frequencia}%` : SEM_DATA}</td>
                             <td>{resumoRegra(projeto)}</td>
+                            <td>{textoArquivado(projeto.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(projeto)}>

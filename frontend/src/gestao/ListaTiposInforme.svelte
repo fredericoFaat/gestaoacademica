@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -16,7 +17,10 @@
     import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, TarefaEnquete } from '../lib/types';
 
-    type Tipo = { id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
+    type Tipo = {
+        id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[];
+        arquivado?: boolean | string | number;
+    };
 
     let {
         config,
@@ -43,10 +47,12 @@
     let pagina = $state(1);
     // Filtros por coluna da tabela de modalidades de fluxo.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroModalidades = $state('');
     let filtroTarefas = $state('');
     let filtrados = $derived(tipos.filter((t) => casaFiltro(String(t.id), filtroId)
+        && casaFiltro(textoArquivado(t.arquivado), filtroArquivado)
         && casaFiltro(t.title, filtroTitulo)
         && casaFiltro(rotulosModalidades(t.modalidades), filtroModalidades)
         && casaFiltro(fila(t), filtroTarefas)));
@@ -111,6 +117,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Modalidades</th>
                         <th scope="col">Tarefas</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
                     <tr class="gs-filtros">
@@ -119,13 +126,14 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidades" bind:valor={filtroModalidades} />
                         <FiltroColuna rotulo="Tarefas" bind:valor={filtroTarefas} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -137,6 +145,7 @@
                             <td>{t.title}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
+                            <td>{textoArquivado(t.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(t.id)}>

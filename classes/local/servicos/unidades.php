@@ -662,6 +662,7 @@ class unidades {
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($campo === self::UNIDADE) {
             $saida['tipoid'] = (int) $registro->tipoid;

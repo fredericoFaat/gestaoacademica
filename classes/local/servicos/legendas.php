@@ -139,6 +139,7 @@ class legendas {
             'fatoobservado' => (bool) ($registro->fatoobservado ?? false),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
     }
 }

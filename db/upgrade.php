@@ -78,6 +78,8 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         '2026111019_2026111019.php',
         '2026111020_2026111020.php',
         '2026111021_2026111021.php',
+        '2026111022_2026111022.php',
+        '2026111023_2026111023.php',
     ];
 
     foreach ($arquivos as $arquivo) {

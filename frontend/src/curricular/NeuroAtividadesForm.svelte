@@ -11,6 +11,8 @@
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { BrainOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 
     let {
@@ -48,6 +50,8 @@
     let area = $state('neuroaprendizagem');
     let quizids = $state<number[]>([]);
     let lessonids = $state<number[]>([]);
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
 
     let carregando = $state(false);
     let confirmar = $state(false);
@@ -140,6 +144,7 @@
         area = 'neuroaprendizagem';
         quizids = [];
         lessonids = [];
+        arquivado = false;
     }
 
     async function salvar(): Promise<void> {
@@ -150,6 +155,7 @@
                 courseid: courseId,
                 area,
                 quizids,
+                arquivado,
                 lessonids,
             });
         if (!r.ok) {
@@ -174,6 +180,7 @@
         courseId = inicial.courseid;
         quizids = [...inicial.quizids];
         lessonids = [...inicial.lessonids];
+        arquivado = estaArquivado((inicial as { arquivado?: unknown }).arquivado);
         void Promise.all([
             carregarCursos(inicial.unidadecurricularid),
             carregarAtividades(inicial.courseid),
@@ -245,6 +252,8 @@
                 <p class="sys-muted" role="status" aria-busy="true">Carregando as listas do curso…</p>
             {/if}
         </fieldset>
+
+        <CampoArquivado id="neuro-arquivado" bind:arquivado={arquivado} />
 
         <div class="gs-acesso-acoes">
             {#if registro}

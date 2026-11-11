@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import type { DadosDetalhe } from '../lib/types';
@@ -56,6 +58,8 @@
     let tipoid = $state(0);
     let template = $state('');
     let slots = $state<SlotPublicacao[]>([]);
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let tipos = $state<TipoPublicacao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
@@ -84,6 +88,7 @@
             codigo = registro.title ?? '';
             tipoid = Number(registro.tipoid ?? 0);
             template = registro.template ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             slots = (registro.slots ?? []).map((slot: SlotPublicacao) => ({
                 token: slot.token,
                 tipo: slot.tipo,
@@ -168,6 +173,7 @@
             tipoid,
             template: template.trim(),
             slots: slots.map((slot) => ({ token: slot.token, tipo: slot.tipo })),
+            arquivado,
         });
         salvando = false;
         if (!r.ok) {
@@ -181,6 +187,7 @@
             const minha = ++geracao;
             template = '';
             slots = [];
+            arquivado = false;
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'publicacao_proximo_codigo', { campo: 'modalidade' });
             if (minha === geracao && c.ok) {
@@ -295,6 +302,8 @@
                     </div>
                 {/if}
             </fieldset>
+
+            <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
 
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}

@@ -2432,12 +2432,14 @@ import DiarioForm from './DiarioForm.svelte';
                             aoCancelar={cancelarEdicaoCompetenciaModalidade} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'acesso'}
-                    <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso" />
+                    <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso"
+                        aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined} />
                 {:else if diarioAberto && secaoAtiva === 'novo'}
                     {#key diarioEditando?.id ?? 0}
                         <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
                             versao={versaoCadastros} aoDetalhar={abrirDetalheDiario}
-                            registro={diarioEditando} aoCancelar={cancelarEdicaoDiario} />
+                            registro={diarioEditando} aoCancelar={cancelarEdicaoDiario}
+                            aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined} />
                     {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />

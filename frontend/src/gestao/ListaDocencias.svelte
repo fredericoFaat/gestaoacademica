@@ -9,6 +9,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA, dataCurta } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -80,7 +81,7 @@
     {carregando}
     total={registros.length}
     itens={registros}
-    colspan={13}
+    colspan={14}
     chave={versao}
     vazio="Nenhuma designação cadastrada."
     bind:selecionados
@@ -101,6 +102,7 @@
             <th scope="col">Certificações</th>
             <th scope="col">Início</th>
             <th scope="col">Término</th>
+            <th scope="col">Arquivado</th>
             <th scope="col"><span class="sys-muted">Ações</span></th>
         </tr>
     {/snippet}
@@ -131,6 +133,7 @@
             </td>
             <td>{item.datainicio > 0 ? dataCurta(item.datainicio) : SEM_DATA}</td>
             <td>{item.datafim > 0 ? dataCurta(item.datafim) : SEM_DATA}</td>
+            <td>{textoArquivado(item.arquivado)}</td>
             <td class="gs-acoes">
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                     onclick={() => aoEditar(item)}>

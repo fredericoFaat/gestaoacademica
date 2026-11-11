@@ -423,6 +423,7 @@ $string['erro_diario_fato_invalido'] = 'One of the selected legends is not regis
 $string['erro_diario_curso_obrigatorio'] = 'Select the Moodle course of the instruction journal.';
 $string['erro_diario_curso_invalido'] = 'The selected Moodle course no longer exists. Refresh the page and try again.';
 $string['erro_diario_eventos'] = 'Select at least one schedule event in the calendar.';
+$string['erro_diario_eventos_incompativeis'] = 'The diary events must be on the same day, have the same start and end times and the same teaching unit.';
 $string['erro_diario_evento_invalido'] = 'One of the selected events no longer exists in the schedule.';
 $string['erro_diario_evento_curso'] = 'The selected events must belong to the chosen Moodle course.';
 $string['erro_diario_sem_estudantes'] = 'There are no students enrolled in the selected Moodle course.';

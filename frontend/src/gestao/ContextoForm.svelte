@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { validarSigla } from '../lib/sigla';
@@ -46,6 +48,8 @@
     let sigla = $state('');
     // Descrição opcional do contexto ocupacional.
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // O contexto é definido pelas ocupações; as competências são opcionais.
     let ocupacaoids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
@@ -89,6 +93,7 @@
             codigo = registro.title;
             sigla = registro.sigla;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             ocupacaoids = [...registro.ocupacaoids];
             competenciaids = [...registro.competenciaids];
             return;
@@ -147,6 +152,7 @@
             title: codigo.trim(),
             sigla: sigla.trim(),
             description: descricao.trim(),
+            arquivado,
             ocupacaoids,
             competenciaids,
         };
@@ -166,6 +172,7 @@
             nome = '';
             sigla = '';
             descricao = '';
+            arquivado = false;
             ocupacaoids = [];
             competenciaids = [];
             await atualizarCodigo();
@@ -178,6 +185,7 @@
         codigo = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         ocupacaoids = [];
         competenciaids = [];
         erro = '';
@@ -242,6 +250,8 @@
                 <label class="sys-label" for="ctx-descricao">Descrição</label>
                 <textarea id="ctx-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="ctx-arquivado" bind:arquivado />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

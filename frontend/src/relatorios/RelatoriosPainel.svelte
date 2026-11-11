@@ -42,8 +42,14 @@
         tomVinculo } from './comum';
     // Tipo das linhas e os painéis por modalidade (§1): a lista de cada
     // modalidade é um componente próprio, não um bloco deste arquivo.
-    import type { EtapaInforme, Parecer, ResumoCurso, ResumoDiario, ResumoEnquete, ResumoInforme,
-        ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
+    import type { CursoListas, EtapaInforme, FiltroPdfListas, Parecer, ResumoCurso, ResumoDiario,
+        ResumoEnquete, ResumoInforme, ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
+    import RelatorioPdfListas from './paineis/RelatorioPdfListas.svelte';
+    import FichaPresencaPdf from './paineis/FichaPresencaPdf.svelte';
+    import FichaDiarioPdf from './paineis/FichaDiarioPdf.svelte';
+    import { montarFichasDiario } from './paineis/fichaDiario';
+    import { montarFichas } from './paineis/fichaPresenca';
+    import { portal } from '../lib/portal';
     import PainelEnquetes from './paineis/PainelEnquetes.svelte';
     import PainelProgramacao from './paineis/PainelProgramacao.svelte';
     import PainelCursos from './paineis/PainelCursos.svelte';
@@ -278,25 +284,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         perfis?: string[];
         /** Unidades didáticas dos eventos da lista, pelo nome (impressão/PDF). */
         unidades?: { id: number; nome: string }[];
-    }
-
-    /** Presença de um discente em uma das listas do PDF único (§1). */
-    interface PresencaConsolidada {
-        /** Título da lista de presença. */
-        lista: string;
-        /** Datas dos eventos da lista, no formato curto. */
-        datas: string;
-        presenca: string;
-        motivo: string;
-    }
-
-    /** Discente do PDF único: a presença de cada lista reunida numa só linha. */
-    interface DiscenteConsolidado {
-        userid: number;
-        nome: string;
-        presentes: number;
-        ausentes: number;
-        ocorrencias: PresencaConsolidada[];
     }
 
     /** Resultado consolidado de um informe no drawer da direita. */
@@ -659,6 +646,23 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let listasImpressao = $state<RegistroRelatorio[]>([]);
     let preparandoImpressao = $state(false);
     let erroImpressao = $state('');
+    // Card "Relatório em PDF": catálogo curso → unidades e o que foi escolhido
+    // nele, repetido no cabeçalho do documento (nulo no Imprimir/PDF da lista).
+    let listasCursos = $state<CursoListas[]>([]);
+    // Mesmo catálogo para o "Relatório em PDF" dos diários de instrução.
+    let diariosCursos = $state<CursoListas[]>([]);
+    let filtroImpressao = $state<FiltroPdfListas | null>(null);
+    // O "Relatório em PDF" em curso é o dos diários (modelo diarioInstrucaoPDF.odt)?
+    let impressaoDiarios = $state(false);
+    // Fichas de presença do "Relatório em PDF" (modelo listaPresencaPDF.odt):
+    // uma por dia e agenda, montadas dos detalhes das listas escolhidas.
+    let siglasUnidades = $derived(new Map([...listasCursos, ...diariosCursos].flatMap((curso) =>
+        curso.unidades.map((unidade) => [unidade.id, unidade.sigla || unidade.nome] as [number, string]))));
+    let fichasPdf = $derived(filtroImpressao && !impressaoDiarios
+        ? montarFichas(listasImpressao, listas, siglasUnidades) : []);
+    // Fichas do diário de instrução (modelo diarioInstrucaoPDF.odt), da mesma escolha.
+    let fichasDiarioPdf = $derived(filtroImpressao && impressaoDiarios
+        ? montarFichasDiario(listasImpressao, diarios, siglasUnidades) : []);
     let auditoria = $state<RegistroAuditoria[]>([]);
     let carregandoAuditoria = $state(false);
 
@@ -1119,48 +1123,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let diariosDaExportacao = $derived(linhasDaExportacao(filtradasDiarios, diariosSelecionados));
     let publicacoesDaExportacao = $derived(linhasDaExportacao(filtradasPublicacoes, publicacoesSelecionadas));
 
-    /**
-     * Discentes do PDF único das listas (§1).
-     *
-     * O mesmo estudante entra **uma vez**: as presenças das listas escolhidas são
-     * somadas e cada lista vira uma ocorrência na linha dele, com as datas dos
-     * eventos e o motivo da ausência (sigla).
-     */
-    let discentesConsolidados = $derived.by(() => {
-        const porUsuario = new Map<number, DiscenteConsolidado>();
-        for (const impressao of listasImpressao) {
-            const dados = impressao.lista;
-            if (!dados) {
-                continue;
-            }
-            const datas = (dados.eventos ?? []).map((evento) => dataCurta(evento.data)).join(' · ')
-                || SEM_DATA;
-            for (const aluno of dados.alunos ?? []) {
-                const linha = porUsuario.get(aluno.userid) ?? {
-                    userid: aluno.userid,
-                    nome: aluno.nome,
-                    presentes: 0,
-                    ausentes: 0,
-                    ocorrencias: [],
-                };
-                if (aluno.presenca === 'P') {
-                    linha.presentes += 1;
-                } else if (aluno.presenca === 'A') {
-                    linha.ausentes += 1;
-                }
-                linha.ocorrencias.push({
-                    lista: impressao.enquete.title || impressao.enquete.name,
-                    datas,
-                    presenca: aluno.presenca === 'P'
-                        ? 'Presente (P)'
-                        : aluno.presenca === 'A' ? 'Ausente (A)' : SEM_DATA,
-                    motivo: aluno.motivosigla || aluno.motivo || SEM_DATA,
-                });
-                porUsuario.set(aluno.userid, linha);
-            }
-        }
-        return [...porUsuario.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    });
     let programacoesDaExportacao = $derived(linhasDaExportacao(filtradasProgramacoes, programacoesSelecionadas));
     let todasProgramacoesMarcadas = $derived(todasMarcadas(filtradasProgramacoes, programacoesSelecionadas));
 
@@ -2501,7 +2463,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 enquetes: ResumoEnquete[];
                 informes: ResumoInforme[];
                 listas: ResumoLista[];
+                listascursos?: CursoListas[];
                 diarios: ResumoDiario[];
+                diarioscursos?: CursoListas[];
                 publicacoes: ResumoPublicacao[];
                 programacoes: ResumoProgramacao[];
                 cursos: ResumoCurso[];
@@ -2537,8 +2501,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             if (JSON.stringify(novasListas) !== JSON.stringify(listas)) {
                 listas = novasListas;
             }
+            const novosCursosListas = resposta.listascursos ?? [];
+            if (JSON.stringify(novosCursosListas) !== JSON.stringify(listasCursos)) {
+                listasCursos = novosCursosListas;
+            }
             if (JSON.stringify(novosDiarios) !== JSON.stringify(diarios)) {
                 diarios = novosDiarios;
+            }
+            const novosCursosDiarios = resposta.diarioscursos ?? [];
+            if (JSON.stringify(novosCursosDiarios) !== JSON.stringify(diariosCursos)) {
+                diariosCursos = novosCursosDiarios;
             }
             if (JSON.stringify(novasPublicacoes) !== JSON.stringify(publicacoes)) {
                 publicacoes = novasPublicacoes;
@@ -2668,6 +2640,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     onMount(() => {
         const encerrarImpressao = (): void => {
             listasImpressao = [];
+            filtroImpressao = null;
+            impressaoDiarios = false;
+            document.body.classList.remove('gs-imprimindo-fichas');
         };
         window.addEventListener('afterprint', encerrarImpressao);
         return () => window.removeEventListener('afterprint', encerrarImpressao);
@@ -3635,22 +3610,27 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Imprime/PDF várias listas de presença num documento único (§1).
+     * "Relatório em PDF" das listas de presença (card do relatório).
      *
-     * Carrega o detalhe de cada lista marcada — sem marcação, o da lista
-     * filtrada, como no CSV —, monta o documento consolidado (lista incluídas,
-     * discentes com as informações juntadas e o detalhe de cada lista) e abre a
-     * caixa de impressão. O bloco é descartado no `afterprint`, para a impressão
-     * seguinte não herdar as listas desta.
+     * Carrega o detalhe de cada lista escolhida no card, monta as fichas de
+     * presença à instrução (modelo listaPresencaPDF.odt, uma por dia e agenda) e
+     * abre a caixa de impressão. O bloco é descartado no `afterprint`, para a
+     * impressão seguinte não herdar as listas desta.
+     *
+     * Com `diarios`, é o "Relatório em PDF" dos diários de instrução: os mesmos
+     * passos, com as fichas do modelo diarioInstrucaoPDF.odt.
      */
-    async function imprimirListas(): Promise<void> {
-        if (!listasDaExportacao.length) {
+    async function imprimirListas(origem: ResumoLista[], filtro: FiltroPdfListas, diarios = false): Promise<void> {
+        if (!origem.length) {
             return;
         }
         preparandoImpressao = true;
         erroImpressao = '';
+        impressaoDiarios = diarios;
+        // Curso escolhido no card: vai para o "Nome do curso" da ficha.
+        filtroImpressao = filtro;
         try {
-            const detalhes = await Promise.all(listasDaExportacao.map(async (lista) => {
+            const detalhes = await Promise.all(origem.map(async (lista) => {
                 const resposta = await operationApi<{ registro: RegistroRelatorio }>(
                     config.apiUrl,
                     config.sesskey,
@@ -3664,15 +3644,23 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }));
             listasImpressao = detalhes.filter((detalhe) => detalhe.lista !== null);
             if (!listasImpressao.length) {
-                erroImpressao = 'Nenhuma das listas selecionadas tem dados para imprimir.';
+                erroImpressao = diarios
+                    ? 'Nenhum dos diários selecionados tem dados para imprimir.'
+                    : 'Nenhuma das listas selecionadas tem dados para imprimir.';
                 return;
             }
             await tick();
+            // Só as fichas vão para o PDF: o resto da página sai com display: none
+            // enquanto a marca estiver no <body> (tirada no `afterprint`).
+            document.body.classList.add('gs-imprimindo-fichas');
             window.print();
         } catch (erro) {
+            document.body.classList.remove('gs-imprimindo-fichas');
             erroImpressao = erro instanceof Error && erro.message
                 ? erro.message
-                : 'Não foi possível preparar as listas para impressão.';
+                : (diarios
+                    ? 'Não foi possível preparar os diários para impressão.'
+                    : 'Não foi possível preparar as listas para impressão.');
         } finally {
             preparandoImpressao = false;
         }
@@ -4343,8 +4331,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <!-- Filtros, indicadores e gráficos da modalidade no mesmo card,
                          recolhível pelo accordion (§1). Cada relatório mostra só os
                          indicadores e os gráficos da própria modalidade: os painéis
-                         das demais não são montados (não ficam ocultos na página). -->
-                        <details class="gs-acordeao" open>
+                         das demais não são montados (não ficam ocultos na página).
+                         Fechado por padrão, como os demais accordions dos relatórios. -->
+                        <details class="gs-acordeao">
                             <summary class="gs-acordeao-resumo">
                                 Filtros, indicadores e gráficos
                             </summary>
@@ -5564,106 +5553,23 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if erroImpressao}
                             <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
                         {/if}
-                        {#if listasImpressao.length}
-                            <!-- PDF único das listas marcadas (§1): as listas incluídas, os
-                                 discentes com as informações juntadas e o detalhe de cada
-                                 lista. É este o bloco que o CSS de impressão isola. -->
-                            <section class="gs-relatorio-impressao gs-impressao-listas"
-                                aria-label="Listas de presença selecionadas para impressão">
-                                <header class="gs-impressao-cabecalho">
-                                    <h3>Listas de presença</h3>
-                                    <p class="sys-muted">
-                                        {listasImpressao.length} lista(s) ·
-                                        {discentesConsolidados.length} discente(s) ·
-                                        emitido em {data(Math.floor(Date.now() / 1000))}
-                                    </p>
-                                </header>
-
-                                <h4>Listas incluídas</h4>
-                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Lista de presença</th>
-                                            <th scope="col">Criada em</th>
-                                            <th scope="col">Projeto pedagógico</th>
-                                            <th scope="col">Curso</th>
-                                            <th scope="col">Docente designado</th>
-                                            <th scope="col" class="gs-numero">Eventos</th>
-                                            <th scope="col" class="gs-numero">Discentes</th>
-                                            <th scope="col">Situação</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {#each listasImpressao as impressao (impressao.enquete.id)}
-                                            <TableBodyRow>
-                                                <td>{impressao.enquete.title || impressao.enquete.name}</td>
-                                                <td>{data(impressao.enquete.timecreated)}</td>
-                                                <td>{impressao.lista?.lista?.projetonome || SEM_DATA}</td>
-                                                <td>{impressao.lista?.lista?.cursonome || SEM_DATA}</td>
-                                                <td>{impressao.lista?.lista?.docentenome
-                                                    || (impressao.lista?.lista?.docenteausente
-                                                        ? 'Docente ausente' : SEM_DATA)}</td>
-                                                <td class="gs-numero">{impressao.lista?.eventos.length ?? 0}</td>
-                                                <td class="gs-numero">{impressao.lista?.alunos.length ?? 0}</td>
-                                                <td>{impressao.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</td>
-                                            </TableBodyRow>
-                                        {/each}
-                                    </tbody>
-                                </Table>
-
-                                <h4>Discentes</h4>
-                                <p class="sys-muted">
-                                    Presenças e ausências somadas das listas. A ocorrência de cada
-                                    lista fica na linha do discente, com as datas dos eventos e o
-                                    motivo da ausência (sigla).
-                                </p>
-                                {#if discentesConsolidados.length === 0}
-                                    <p class="sys-muted">Nenhum discente nas listas selecionadas.</p>
-                                {:else}
-                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">Discente</th>
-                                                <th scope="col" class="gs-numero">Listas</th>
-                                                <th scope="col" class="gs-numero">Presenças</th>
-                                                <th scope="col" class="gs-numero">Ausências</th>
-                                                <th scope="col">Presença por lista</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {#each discentesConsolidados as discente (discente.userid)}
-                                                <TableBodyRow>
-                                                    <td>{discente.nome}</td>
-                                                    <td class="gs-numero">{discente.ocorrencias.length}</td>
-                                                    <td class="gs-numero">{discente.presentes}</td>
-                                                    <td class="gs-numero">{discente.ausentes}</td>
-                                                    <td>
-                                                        <ul class="gs-impressao-ocorrencias">
-                                                            {#each discente.ocorrencias as ocorrencia, indice (indice)}
-                                                                <li>
-                                                                    <strong>{ocorrencia.lista}</strong>
-                                                                    · {ocorrencia.datas}
-                                                                    · {ocorrencia.presenca}
-                                                                    {#if ocorrencia.motivo !== SEM_DATA}
-                                                                        · motivo {ocorrencia.motivo}
-                                                                    {/if}
-                                                                </li>
-                                                            {/each}
-                                                        </ul>
-                                                    </td>
-                                                </TableBodyRow>
-                                            {/each}
-                                        </tbody>
-                                    </Table>
-                                {/if}
-
-                                {#each listasImpressao as impressao (impressao.enquete.id)}
-                                    <article class="gs-impressao-lista-bloco">
-                                        {@render fichaListaPresenca(impressao)}
-                                    </article>
-                                {/each}
+                        {#if listasImpressao.length && filtroImpressao && !impressaoDiarios}
+                            <!-- "Relatório em PDF": só as fichas de presença à instrução do
+                                 modelo listaPresencaPDF.odt (uma por dia e agenda). -->
+                            <!-- `use:portal`: o bloco vai para o fim do <body> e a impressão
+                                 tira todo o resto da página com display: none — sem páginas
+                                 em branco nem blocos repetidos (`gs-imprimindo-fichas`). -->
+                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
+                                aria-label="Fichas de presença à instrução para impressão">
+                                <FichaPresencaPdf fichas={fichasPdf} curso={filtroImpressao.curso} turma={filtroImpressao.turma} />
                             </section>
                         {/if}
+                        <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
+                             documento do Imprimir/PDF, com a escolha no cabeçalho. -->
+                        <Cartao acordeao leve titulo="Relatório em PDF" id="gs-lista-pdf">
+                            <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
+                                aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
+                        </Cartao>
                         <Cartao acordeao leve titulo="Listas de presença cadastradas" id="gs-lista-listas">
                             <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
                                 textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
@@ -5671,10 +5577,28 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 contagemExportacao={listasDaExportacao.length}
                                 aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
                                 aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
-                                aoExportar={exportarListasCsv} aoImprimir={imprimirListas}
-                                imprimindo={preparandoImpressao} aoDetalhar={abrirRegistro} />
+                                aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro} />
                         </Cartao>
                     {:else if modo === 'diario'}
+                        {#if erroImpressao}
+                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
+                        {/if}
+                        {#if listasImpressao.length && filtroImpressao && impressaoDiarios}
+                            <!-- "Relatório em PDF" dos diários: só as fichas do modelo
+                                 diarioInstrucaoPDF.odt, impressas sozinhas (`use:portal`). -->
+                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
+                                aria-label="Diários de instrução para impressão">
+                                <FichaDiarioPdf fichas={fichasDiarioPdf} curso={filtroImpressao.curso} />
+                            </section>
+                        {/if}
+                        <!-- Relatório em PDF: o mesmo card das listas de presença
+                             (curso → unidades → data do evento → diários). -->
+                        <Cartao acordeao leve titulo="Relatório em PDF" id="gs-diario-pdf">
+                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
+                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
+                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
+                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
+                        </Cartao>
                         <Cartao acordeao leve titulo="Diários de instrução cadastrados" id="gs-lista-diarios">
                             <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
                                 textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
@@ -6717,7 +6641,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-size: 0.78rem;
     }
 
-    .gs-oculto {
+    /* Texto só para o leitor de tela ("Detalhes <título>" lido inteiro, "Detalhes"
+       na tela). Global: os painéis (`paineis/*.svelte`) usam a classe e o estilo
+       local deste componente não chegava a eles — o título aparecia no botão. */
+    :global(.gs-oculto) {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -7050,9 +6977,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-size: 0.85rem;
     }
 
-    /* O documento do PDF único das listas só existe na impressão (§1): na tela
-       ele não ocupa espaço nem duplica o detalhe aberto. */
-    .gs-impressao-listas {
+    /* Fichas de presença do "Relatório em PDF": só existem na impressão — na
+       tela não ocupam espaço nem duplicam o detalhe aberto. */
+    .gs-impressao-fichas {
         display: none;
     }
 
@@ -7149,22 +7076,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         white-space: nowrap;
     }
 
-    /* Ocorrência de uma lista na linha do discente do PDF único (§1). */
-    .gs-impressao-ocorrencias {
-        margin: 0;
-        padding-left: 1rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
-        font-size: 0.85rem;
-    }
-
     @media print {
         :global(body *) {
             visibility: hidden;
         }
 
-        .gs-impressao-listas {
+        .gs-impressao-fichas {
             display: block;
         }
 
@@ -7172,17 +7089,28 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             display: block;
         }
 
-        /* PDF único das listas: cada lista começa numa página nova. */
-        .gs-impressao-lista-bloco {
-            break-inside: avoid;
+        /* "Relatório em PDF": as fichas estão no fim do <body> (`use:portal`) e
+           saem sozinhas — o resto da página não é só escondido, sai do fluxo, para
+           não deixar páginas em branco nem repetir os outros blocos de impressão. */
+        :global(body.gs-imprimindo-fichas > *:not(.gs-impressao-fichas)) {
+            display: none !important;
+        }
+        :global(body.gs-imprimindo-fichas) {
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        :global(body.gs-imprimindo-fichas > .gs-impressao-fichas) {
+            position: static !important;
+            display: block !important;
+            width: 100% !important;
         }
 
-        .gs-impressao-lista-bloco + .gs-impressao-lista-bloco {
-            break-before: page;
-        }
-
+        /* `:global(*)`: o documento impresso pode ser de outro componente (as
+           fichas do "Relatório em PDF" são do FichaPresencaPdf). Com o `*`
+           escopado, só os elementos deste componente voltavam a aparecer e a
+           página saía em branco. */
         .gs-relatorio-impressao,
-        .gs-relatorio-impressao * {
+        .gs-relatorio-impressao :global(*) {
             visibility: visible;
         }
 

@@ -2,6 +2,7 @@
     import { tick } from 'svelte';
     import type { RegistroCurriculo } from './types';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
 
     let { registro, aoFechar }: {
         registro: RegistroCurriculo;
@@ -83,6 +84,10 @@
                 <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : SEM_DATA}</dd>
             {/if}
             
+            {#if registro.entidade !== 'vinculo' && registro.entidade !== 'avaliacao'}
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado((registro as { arquivado?: unknown }).arquivado)}</dd>
+            {/if}
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

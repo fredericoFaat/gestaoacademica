@@ -4,6 +4,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
@@ -56,20 +57,24 @@
     // Filtros por coluna: filtram a lista da etapa aberta e a paginação passa a
     // valer sobre o resultado. Trocar de etapa zera os campos.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroSigla = $state('');
     let filtroQuadros = $state('');
     let quadrosFiltrados = $derived(quadros.filter((quadro) => casaFiltro(String(quadro.id), filtroId)
+        && casaFiltro(textoArquivado(quadro.arquivado), filtroArquivado)
         && casaFiltro(quadro.title, filtroTitulo)
         && casaFiltro(quadro.description ?? '', filtroDescricao)
         && casaFiltro(quadro.sigla ?? '', filtroSigla)));
     let especialidadesFiltradas = $derived(especialidades.filter((especialidade) => casaFiltro(String(especialidade.id), filtroId)
+        && casaFiltro(textoArquivado(especialidade.arquivado), filtroArquivado)
         && casaFiltro(especialidade.title, filtroTitulo)
         && casaFiltro(especialidade.description ?? '', filtroDescricao)
         && casaFiltro(especialidade.sigla ?? '', filtroSigla)
         && casaFiltro(especialidade.quadros.join(', '), filtroQuadros)));
     let certificacoesFiltradas = $derived(certificacoes.filter((certificacao) => casaFiltro(String(certificacao.id), filtroId)
+        && casaFiltro(textoArquivado(certificacao.arquivado), filtroArquivado)
         && casaFiltro(certificacao.title, filtroTitulo)
         && casaFiltro(certificacao.description ?? '', filtroDescricao)
         && casaFiltro(certificacao.sigla ?? '', filtroSigla)));
@@ -90,6 +95,7 @@
     /** Zera os filtros da etapa aberta. */
     function limparFiltros(): void {
         filtroId = '';
+        filtroArquivado = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroSigla = '';
@@ -173,6 +179,7 @@
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     <tr class="gs-filtros">
@@ -181,13 +188,14 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                         <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                     </thead>
                     <tbody>
                         {#if certificacoesPagina.length === 0}
                         <tr>
-                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -199,6 +207,7 @@
                                 <td>{certificacao.title}</td>
                                 <td>{certificacao.description || SEM_DATA}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
+                                <td>{textoArquivado(certificacao.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'certificacao', item: certificacao })}>
@@ -240,6 +249,7 @@
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     <tr class="gs-filtros">
@@ -248,13 +258,14 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                     </thead>
                     <tbody>
                         {#if quadrosPagina.length === 0}
                         <tr>
-                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -266,6 +277,7 @@
                                 <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
                                 <td>{quadro.description || SEM_DATA}</td>
+                                <td>{textoArquivado(quadro.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'quadro', item: quadro })}>
@@ -308,6 +320,7 @@
                             <th scope="col">Sigla</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Quadros</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     <tr class="gs-filtros">
@@ -317,13 +330,14 @@
                         <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                         <FiltroColuna rotulo="Quadros" bind:valor={filtroQuadros} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                     </thead>
                     <tbody>
                         {#if especialidadesPagina.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -336,6 +350,7 @@
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.description || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
+                                <td>{textoArquivado(especialidade.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'especialidade', item: especialidade })}>

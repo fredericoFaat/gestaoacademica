@@ -113,6 +113,7 @@ class informes {
             'itens' => self::decodificar_itens($modalidade->itens ?? ''),
             'timecreated' => (int) $modalidade->timecreated,
             'timemodified' => (int) $modalidade->timemodified,
+            'arquivado' => !empty($modalidade->arquivado),
         ], $modalidades));
     }
 
@@ -140,14 +141,14 @@ class informes {
                 $codigo = (string) $atual->title;
             }
             comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $codigo, $id);
-            $DB->update_record(self::TABELA_MODALIDADE, (object) [
+            $DB->update_record(self::TABELA_MODALIDADE, comum::com_arquivado([
                 'id' => $id,
                 'title' => \core_text::substr($codigo, 0, 80),
                 'description' => trim((string) ($dados['description'] ?? '')),
                 'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
                 'timemodified' => $agora,
                 'usermodified' => $userid,
-            ]);
+            ], $dados));
             return $id;
         }
 
@@ -156,14 +157,14 @@ class informes {
             $codigo = self::proximo_codigo('modalidade');
         }
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $codigo);
-        return (int) $DB->insert_record(self::TABELA_MODALIDADE, (object) [
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE, comum::com_arquivado([
             'title' => \core_text::substr($codigo, 0, 80),
             'description' => trim((string) ($dados['description'] ?? '')),
             'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
-        ]);
+        ], $dados));
     }
 
     /**
@@ -228,6 +229,7 @@ class informes {
             'tarefas' => $tipos[(int) ($modalidade->tipoid ?? 0)]['tarefas'] ?? [],
             'timecreated' => (int) $modalidade->timecreated,
             'timemodified' => (int) $modalidade->timemodified,
+            'arquivado' => !empty($modalidade->arquivado),
         ], $modalidades));
     }
 
@@ -277,14 +279,14 @@ class informes {
                 $codigo = (string) $atual->title;
             }
             comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo, $id);
-            $DB->update_record(self::TABELA_MODALIDADE_TEXTO, (object) [
+            $DB->update_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
                 'id' => $id,
                 'title' => \core_text::substr($codigo, 0, 80),
                 'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
                 'tipoid' => $tipoid,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
-            ]);
+            ], $dados));
             return $id;
         }
 
@@ -293,14 +295,14 @@ class informes {
             $codigo = self::proximo_codigo('modalidadetexto');
         }
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo);
-        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, (object) [
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
             'title' => \core_text::substr($codigo, 0, 80),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
             'tipoid' => $tipoid,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
-        ]);
+        ], $dados));
     }
 
     /**

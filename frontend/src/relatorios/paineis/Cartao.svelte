@@ -9,7 +9,8 @@
      * recebe o `aria-labelledby` do próprio título, então a tela só passa o texto e
      * o id — o resto (corpo, título e o texto de apoio opcional) vem do componente.
      *
-     * Com `acordeao`, o mesmo cartão vira um `<details>` aberto: o título é o
+     * Com `acordeao`, o mesmo cartão vira um `<details>` (fechado por padrão nos
+     * relatórios): o título é o
      * `summary` (com a seta que gira) e o conteúdo abre/fecha no clique do
      * cabeçalho, como os cards da Caixa. O Perfil cognitivo e os históricos
      * discente e docente têm muitos cards e usam o modo recolhível; as demais
@@ -28,7 +29,7 @@
         id,
         texto = '',
         acordeao = false,
-        aberto = true,
+        aberto = false,
         leve = false,
         children,
     }: {
@@ -39,7 +40,7 @@
         texto?: string;
         /** Card recolhível: o cabeçalho é o `summary`. */
         acordeao?: boolean;
-        /** Card recolhível começa aberto; falso abre fechado (o padrão das telas). */
+        /** Card recolhível começa fechado (padrão dos relatórios); `true` abre aberto. */
         aberto?: boolean;
         /** Cabeçalho claro (sem a faixa escura), como o card dos grupos cadastrados. */
         leve?: boolean;

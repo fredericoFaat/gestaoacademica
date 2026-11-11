@@ -309,6 +309,7 @@ class metodologias {
             'temimagem' => $imagemurl !== '',
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
     }
 }

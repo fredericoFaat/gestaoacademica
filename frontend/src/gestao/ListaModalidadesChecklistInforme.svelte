@@ -10,6 +10,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -45,10 +46,12 @@
     let pagina = $state(1);
     // Filtros por coluna da tabela de modalidades.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroItens = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
+        && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.description ?? '', filtroDescricao)
         && casaFiltro(modalidade.itens.map((item) => item.texto).join(' · '), filtroItens)));
@@ -106,6 +109,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Descrição</th>
                         <th scope="col">Itens</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                     <tr class="gs-filtros">
@@ -114,13 +118,14 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                         <FiltroColuna rotulo="Itens" bind:valor={filtroItens} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="6" class="sys-muted gs-filtro-vazio">
+                            <td colspan="7" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -132,6 +137,7 @@
                             <td>{modalidade.title}</td>
                             <td>{modalidade.description || SEM_DATA}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>
+                            <td>{textoArquivado(modalidade.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>

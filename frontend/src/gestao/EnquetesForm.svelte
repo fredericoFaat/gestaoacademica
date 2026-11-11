@@ -9,6 +9,8 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { ChevronDownOutline, ClipboardListOutline, OrderedListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -74,6 +76,8 @@
     // Modalidade de fluxo da modalidade de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
     let tipoFluxoModalidadeId = $state(0);
+    // Booleano da modalidade de enquete, padrão Não (false).
+    let arquivadoModalidade = $state(false);
     /** Unidade didática da enquete (opcional), escolhida no dropdown único. */
     let unidadeEnqueteId = $state(0);
     let unidadesOpcoes = $state<{ id: number; nome: string }[]>([]);
@@ -227,6 +231,7 @@
             geracaoCodigoModalidade++;
             codigoModalidade = r.title ?? '';
             tipoFluxoModalidadeId = Number(r.tipoid ?? 0);
+            arquivadoModalidade = estaArquivado((r as { arquivado?: unknown }).arquivado);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
                 enunciado: p.enunciado,
@@ -285,6 +290,7 @@
         if (entidade === 'modalidade') {
             nomeModalidade = '';
             tipoFluxoModalidadeId = 0;
+            arquivadoModalidade = false;
             perguntas = [];
             totalPaginas = 0;
             paginaAtual = 0;
@@ -308,6 +314,7 @@
     function limparModalidade(): void {
         nomeModalidade = '';
         tipoFluxoModalidadeId = 0;
+        arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
         paginaAtual = 0;
@@ -463,6 +470,7 @@
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
             
             tipoid: tipoFluxoModalidadeId,
+            arquivado: arquivadoModalidade,
             perguntas,
         });
         salvando = false;
@@ -474,6 +482,7 @@
         aoSalvo(editando ? 'Modalidade de enquete atualizado.' : 'Modalidade de enquete salva.');
         nomeModalidade = '';
         tipoFluxoModalidadeId = 0;
+        arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
         paginaAtual = 0;
@@ -732,6 +741,8 @@
                     </button>
                 </section>
             </fieldset>
+
+            <CampoArquivado id="enq-modalidade-arquivado" bind:arquivado={arquivadoModalidade} />
 
             <div class="gs-acesso-acoes">
                 {#if registro}

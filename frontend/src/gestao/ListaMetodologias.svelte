@@ -12,6 +12,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaPaginada from '../lib/ListaPaginada.svelte';
@@ -82,7 +83,7 @@
     {carregando}
     total={registros.length}
     itens={registros}
-    colspan={6}
+    colspan={7}
     chave={versao}
     vazio="Nenhuma metodologia didática cadastrada."
     bind:selecionados
@@ -96,6 +97,7 @@
             <th scope="col">Título</th>
             <th scope="col">Descrição</th>
             <th scope="col">Sigla</th>
+            <th scope="col">Arquivado</th>
             <th scope="col"><span class="sys-muted">Ações</span></th>
         </tr>
     {/snippet}
@@ -107,6 +109,7 @@
             <td>{registro.title}</td>
             <td>{registro.description || SEM_DATA}</td>
             <td>{registro.sigla || SEM_DATA}</td>
+            <td>{textoArquivado(registro.arquivado)}</td>
             <td class="gs-acoes">
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                     onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>

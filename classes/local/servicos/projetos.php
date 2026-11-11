@@ -334,6 +334,7 @@ class projetos {
             'perfilnome' => (string) ($perfis[$perfilid]['name'] ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
     }
 }

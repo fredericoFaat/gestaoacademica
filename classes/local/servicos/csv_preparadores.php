@@ -754,19 +754,8 @@ trait csv_preparadores {
      * @return array
      */
     private static function preparar_programacao(array $linha): array {
-        $erros = [];
-        $agendaid = self::id_por_codigo(programacao::TABELA_AGENDA, $linha['agendacodigo']);
-        if ($agendaid <= 0) {
-            $erros[] = 'Agenda não encontrada: ' . ($linha['agendacodigo'] ?: '(vazio)');
-        }
-        $dias = json_decode((string) $linha['dias'], true);
-        if (!is_array($dias)) {
-            $erros[] = 'Dias inválidos: informe um JSON de lista com data e eventos.';
-        }
-        return ['dados' => [
-            'agendaid' => $agendaid,
-            'dias' => is_array($dias) ? $dias : [],
-        ], 'erros' => $erros];
+        // Agenda e unidades didáticas resolvidas sem dúvida (ou pela escolha da prévia).
+        return programacao_upload::preparar($linha);
     }
 
     /**
@@ -1023,8 +1012,10 @@ trait csv_preparadores {
         // o término não pode ser anterior ao início (inclusivo no fim do dia).
         $datainicio = trim((string) ($linha['datainicio'] ?? ''));
         $datafim = trim((string) ($linha['datafim'] ?? ''));
-        $inicio = self::timestamp_data($datainicio);
-        $fim = self::timestamp_data($datafim, true);
+        // O timestamp_data do CSV recusa célula vazia (as outras entidades exigem
+        // a data); aqui vazio é "sem data" (0), como no formulário e no serviço.
+        $inicio = $datainicio === '' ? 0 : self::timestamp_data($datainicio);
+        $fim = $datafim === '' ? 0 : self::timestamp_data($datafim, true);
         if ($inicio === null || $fim === null) {
             $erros[] = 'Data inválida: informe início e término em dd/mm/aaaa ou aaaa-mm-dd.';
         } else if ($inicio > 0 && $fim > 0 && $fim < $inicio) {
@@ -1338,7 +1329,7 @@ trait csv_preparadores {
             ];
         }
 
-        // Ementas: obrigatórias, as das unidades didáticas dos eventos, por título
+        // Ementas: opcionais, as das unidades didáticas dos eventos, por título
         // (ou `Título#id`), separadas por `|`.
         $ementaids = [];
         $porementa = [];
@@ -1365,16 +1356,13 @@ trait csv_preparadores {
             }
             $ementaids[] = $ementaid;
         }
-        if (!$ementaids) {
-            $erros[] = 'Informe ao menos uma ementa das unidades didáticas dos eventos.';
-        }
-
         // Conteúdos curriculares: os das ementas escolhidas, por título (ou
-        // `Título#id`), separados por `|`.
+        // `Título#id`), separados por `|`. Sem ementa, nenhum conteúdo é aceito
+        // (a lista vazia de ementas não filtra e traria todos os das unidades).
         $conteudoids = [];
         $porcodigoconteudo = [];
         $poridconteudo = [];
-        foreach (diarios::conteudos($eventoids, 0, $ementaids) as $conteudo) {
+        foreach ($ementaids ? diarios::conteudos($eventoids, 0, $ementaids) : [] as $conteudo) {
             $porcodigoconteudo[(string) $conteudo['codigo']] = (int) $conteudo['id'];
             $poridconteudo[(int) $conteudo['id']] = (int) $conteudo['id'];
         }

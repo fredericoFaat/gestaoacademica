@@ -166,7 +166,8 @@ final class acoes_cadastros {
 
         case 'previa':
             $csv = (string) ($payload['csv'] ?? '');
-            $analise = csv::analisar($csv, $entidadeCsv);
+            $mapeamentos = is_array($payload['mapeamentos'] ?? null) ? $payload['mapeamentos'] : [];
+            $analise = csv::analisar($csv, $entidadeCsv, $mapeamentos);
             $amostra = csv::amostra($csv, 5);
             resposta::enviar([
                 'ok' => true,
@@ -174,11 +175,16 @@ final class acoes_cadastros {
                 'erros' => $analise['erros'],
                 'colunas' => $amostra['colunas'],
                 'amostra' => $amostra['linhas'],
-            ]);
+            ] + ($entidadeCsv === 'programacao'
+                // Agendas e unidades do arquivo com a resolução e o catálogo: a tela
+                // monta os seletores e só importa sem pendência.
+                ? ['mapa' => \local_gestaoacademica\local\servicos\programacao_upload::mapa()]
+                : []));
             return true;
 
         case 'importar':
-            $resultado = csv::importar((string) ($payload['csv'] ?? ''), $entidadeCsv, (int) $USER->id);
+            $resultado = csv::importar((string) ($payload['csv'] ?? ''), $entidadeCsv, (int) $USER->id,
+                is_array($payload['mapeamentos'] ?? null) ? $payload['mapeamentos'] : []);
             // Um registro por importação: o detalhe linha a linha já fica na própria tabela da entidade.
             resposta::auditar('importar', $entidadeCsv, 0, 'Importação de ' . $entidadeCsv . ': ' . $resultado['importados'] . ' registro(s).', [
                 'importados' => $resultado['importados'],

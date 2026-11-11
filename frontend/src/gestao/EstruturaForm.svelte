@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -89,6 +91,8 @@
     let sigla = $state('');
     // Descrição opcional do setor e da ocupação (a ação não tem o campo).
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Ocupação: certificações e perfis por competências (multiselect, opcionais).
     let certificacaoids = $state<number[]>([]);
     let perfilids = $state<number[]>([]);
@@ -128,6 +132,7 @@
         codigo = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         certificacaoids = [];
         perfilids = [];
         erro = '';
@@ -182,6 +187,7 @@
             codigo = r.item.title;
             sigla = r.item.sigla ?? '';
             descricao = r.item.description ?? '';
+            arquivado = estaArquivado((r.item as { arquivado?: unknown }).arquivado);
             certificacaoids = [...(r.item.certificacaoids ?? [])];
             perfilids = [...(r.item.perfilids ?? [])];
             erro = '';
@@ -189,6 +195,7 @@
             nome = '';
             sigla = '';
             descricao = '';
+            arquivado = false;
             certificacaoids = [];
             perfilids = [];
             erro = '';
@@ -224,6 +231,7 @@
         };
         if (item !== 'acao') {
             dados.description = descricao.trim();
+            dados.arquivado = arquivado;
         }
         if (item === 'ocupacao') {
             dados.certificacaoids = certificacaoids;
@@ -243,6 +251,7 @@
         nome = '';
         sigla = '';
         descricao = '';
+        arquivado = false;
         certificacaoids = [];
         perfilids = [];
         void atualizarCodigo();
@@ -312,6 +321,8 @@
                 <label class="sys-label" for="est-descricao">Descrição</label>
                 <textarea id="est-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="est-arquivado" bind:arquivado />
             </fieldset>
         {/if}
 

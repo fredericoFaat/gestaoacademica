@@ -203,6 +203,7 @@ class docencias {
             'timemodified' => $agora,
             'usermodified' => $autor,
         ];
+        comum::aplicar_arquivado($registro, $dados);
         if ($id > 0) {
             if (!$DB->record_exists(self::TABELA, ['id' => $id])) {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
@@ -551,6 +552,7 @@ class docencias {
             'datafimiso' => $fim > 0 ? date('Y-m-d', $fim) : '',
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
     }
 }

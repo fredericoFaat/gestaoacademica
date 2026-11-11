@@ -12,6 +12,8 @@ import type { ConfigApp } from '../../lib/mount';
 import type { DiaRascunho, EventoRascunho } from './tipos';
 
 export interface EventoPayload {
+    /** Ids do evento gravado: a gravação edita o evento no lugar, sem recriá-lo. */
+    ids: number[];
     name: string;
     starttime: string;
     endtime: string;
@@ -70,6 +72,9 @@ export function diasDaAgenda(dias: DiaRascunho[], agendaid: number, herdadas: nu
         eventos: dia.eventos
             .filter((evento) => eventoPertenceAAgenda(evento, agendaid))
             .map((evento, indice) => ({
+                // O backend reconcilia pelo id do evento nesta agenda (o rascunho
+                // pode juntar agendas: vão os ids de todas e vale o desta).
+                ids: [...new Set([evento.id ?? 0, ...(evento.ids ?? [])].filter((id) => id > 0))],
                 name: evento.name,
                 starttime: evento.starttime,
                 endtime: evento.endtime,
@@ -86,7 +91,10 @@ export function diasDaAgenda(dias: DiaRascunho[], agendaid: number, herdadas: nu
     }));
 }
 
-/** Grava a programação de uma agenda (substitui dias e eventos dela). */
+/**
+ * Grava a programação de uma agenda: o rascunho é a programação inteira, mas o
+ * backend reconcilia — o evento que continua mantém o id; sai só o que foi tirado.
+ */
 export function salvarProgramacao(
     config: ConfigApp,
     agendaid: number,

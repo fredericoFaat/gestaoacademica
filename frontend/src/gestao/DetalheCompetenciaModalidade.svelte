@@ -11,6 +11,7 @@
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import { dataHora, SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { Auditoria, CompetenciaModalidade } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -75,6 +76,8 @@
                 <dd>{detalhe.sigla || SEM_DATA}</dd>
                 <dt>Descrição</dt>
                 <dd>{detalhe.description || SEM_DATA}</dd>
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado((detalhe as { arquivado?: unknown }).arquivado)}</dd>
                 <dt>Criado em</dt>
                 <dd>{detalhe.timecreated ? dataHora(detalhe.timecreated) : SEM_DATA}</dd>
                 <dt>Alterado em</dt>

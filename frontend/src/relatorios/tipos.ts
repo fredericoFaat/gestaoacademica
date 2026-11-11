@@ -112,6 +112,11 @@ export interface ResumoLista {
     /** Campos da etapa: projeto, curso, prazo e responsável pelos motivos. */
     projeto?: string;
     curso?: string;
+    /** Lista de presença: projeto (liga ao curso acadêmico) e as unidades dos eventos. */
+    projetoid?: number;
+    unidadeids?: number[];
+    /** Eventos da lista (data `aaaa-mm-dd` e horário), em ordem cronológica. */
+    eventosdatas?: { data: string; starttime: string; endtime: string; agendaid?: number; agendanome?: string }[];
     tempo_limite?: number;
     observacoes?: string;
     responsavel?: string;
@@ -124,6 +129,29 @@ export interface ResumoLista {
     /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
     minhaetapa?: string;
     pareceres?: Parecer[];
+}
+
+/**
+ * Curso acadêmico das listas de presença (`listascursos` de `relatorio_listar`):
+ * catálogo do card "Relatório em PDF", com os projetos do vínculo do curso e as
+ * unidades didáticas do currículo dele.
+ */
+export interface CursoListas {
+    id: number;
+    nome: string;
+    projetoids: number[];
+    /** `sigla` é a da unidade (o título quando não há), usada na ficha de presença. */
+    unidades: { id: number; nome: string; sigla?: string }[];
+    /** Turmas herdadas pelo curso (vínculo do curso): o "Nome da turma" da ficha. */
+    turmas?: string[];
+}
+
+/** O que foi escolhido no card "Relatório em PDF", repetido no cabeçalho do documento. */
+export interface FiltroPdfListas {
+    curso: string;
+    /** Turmas herdadas pelo curso, juntas por ", ". */
+    turma: string;
+    unidades: string[];
 }
 
 /**

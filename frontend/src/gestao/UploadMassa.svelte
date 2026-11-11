@@ -6,6 +6,11 @@
     import type { EntidadeCsv } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import RelacaoUploadProgramacao, {
+        pendenciasDoMapa,
+        type MapaUploadProgramacao,
+        type MapeamentosProgramacao,
+    } from './programacao/RelacaoUploadProgramacao.svelte';
 
     let { config, entidade, aoImportado }: {
         config: ConfigApp;
@@ -86,6 +91,11 @@
     let processado: File | null = null;
     // A importação é uma gravação em massa: confirma antes, como todo Salvar (§8).
     let confirmacaoAberta = $state(false);
+    // Programação: agendas e unidades do arquivo relacionadas aos cadastros. As
+    // escolhas vão na prévia e na importação; com pendência, nada é importado.
+    let mapa = $state<MapaUploadProgramacao | null>(null);
+    let mapeamentos = $state<MapeamentosProgramacao>({ agendas: {}, unidades: {} });
+    const pendencias = $derived(pendenciasDoMapa(mapa, mapeamentos.exigirmodalidade));
 
     // Trocar de etapa invalida a prévia: o arquivo carregado era de outra entidade.
     $effect(() => {
@@ -98,6 +108,8 @@
         colunas = [];
         erro = '';
         arrastando = false;
+        mapa = null;
+        mapeamentos = { agendas: {}, unidades: {} };
     });
 
     /** Abre a confirmação da importação; nada é gravado antes do aceite. */
@@ -170,6 +182,9 @@
         erro = '';
         validas = 0;
         erros = [];
+        mapa = null;
+        // Arquivo novo: as escolhas do anterior não valem para ele.
+        mapeamentos = { agendas: {}, unidades: {} };
         if (!arquivo) return;
         nomeArquivo = arquivo.name;
         conteudo = await arquivo.text();
@@ -178,8 +193,10 @@
 
     async function previa(): Promise<void> {
         ocupado = true;
-        const r = await operationApi<{ validas: number; erros: Erro[]; colunas: string[]; amostra: string[][] }>(
-            config.apiUrl, config.sesskey, 'previa', { entidade, csv: conteudo },
+        const r = await operationApi<{
+            validas: number; erros: Erro[]; colunas: string[]; amostra: string[][]; mapa?: MapaUploadProgramacao;
+        }>(
+            config.apiUrl, config.sesskey, 'previa', { entidade, csv: conteudo, mapeamentos },
         );
         ocupado = false;
         if (r.ok) {
@@ -187,6 +204,7 @@
             erros = r.erros;
             colunas = r.colunas;
             amostra = r.amostra;
+            mapa = r.mapa ?? null;
         } else {
             erro = r.error;
         }
@@ -208,6 +226,7 @@
         const r = await operationApi<{ importados: number; erros: Erro[] }>(config.apiUrl, config.sesskey, 'importar', {
             entidade,
             csv: conteudo,
+            mapeamentos,
         }, TEMPO_LIMITE_LONGO_MS);
         ocupado = false;
         if (r.ok) {
@@ -218,6 +237,8 @@
             amostra = [];
             colunas = [];
             erros = r.erros;
+            mapa = null;
+            mapeamentos = { agendas: {}, unidades: {} };
         } else {
             erro = r.error;
         }
@@ -272,18 +293,32 @@
         </div>
     {/if}
 
+    {#if mapa && mapa.agendas.length > 0}
+        <RelacaoUploadProgramacao {mapa} {mapeamentos} {ocupado}
+            aoMudar={(novos) => {
+                mapeamentos = novos;
+                void previa();
+            }} />
+    {/if}
+
     {#if erros.length > 0}
         <ul class="gs-erros" aria-label="Erros da prévia">
-            {#each erros as e (e.linha)}
+            <!-- Uma linha pode ter vários erros (ex.: uma unidade por erro): a chave é a posição. -->
+            {#each erros as e, i (i)}
                 <li>Linha {e.linha}: {e.erro}</li>
             {/each}
         </ul>
     {/if}
 
     {#if validas > 0}
-        <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao} disabled={ocupado} aria-busy={ocupado}>
+        <!-- Programação: com agenda ou unidade sem relação, nada é importado. -->
+        <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao}
+            disabled={ocupado || pendencias > 0} aria-busy={ocupado}>
             Importar {validas} linha(s)
         </button>
+        {#if pendencias > 0}
+            <p class="sys-muted">Relacione as {pendencias} pendência(s) acima para importar.</p>
+        {/if}
     {/if}
 </div>
 

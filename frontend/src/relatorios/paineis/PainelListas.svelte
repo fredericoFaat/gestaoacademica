@@ -50,8 +50,6 @@
         aoAlternarTodas,
         aoAlternar,
         aoExportar,
-        aoImprimir,
-        imprimindo,
         aoDetalhar,
     }: {
         listas: ResumoLista[];
@@ -66,10 +64,6 @@
         aoAlternarTodas: (ids: number[]) => void;
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
-        /** Imprime/PDF as listas marcadas (ou a lista filtrada) num documento único. */
-        aoImprimir: () => void;
-        /** Buscando os detalhes das listas para a impressão. */
-        imprimindo: boolean;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
 
@@ -104,14 +98,10 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                disabled={imprimindo} onclick={aoImprimir}>
-                {imprimindo ? 'Preparando…' : `Imprimir/PDF (${contagemExportacao})`}
-            </button>
         </div>
+        <!-- O PDF das listas é o do card "Relatório em PDF" (fichas de presença). -->
         <p class="sys-muted gs-lista-nota">
-            Com linhas marcadas, o PDF sai com as listas incluídas, os discentes
-            consolidados e o detalhe de cada lista. Sem seleção, imprime a lista filtrada.
+            Com linhas marcadas, o CSV sai só com elas. Sem seleção, exporta a lista filtrada.
         </p>
     </div>
 {/if}

@@ -5,6 +5,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -132,6 +133,7 @@
                         <th scope="col">Curso do Moodle</th>
                         <th scope="col">Quizzes</th>
                         <th scope="col">Lessons</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -145,6 +147,7 @@
                             <td>{atividade.cursonome || SEM_DATA}</td>
                             <td>{nomes(atividade.quizzes)}</td>
                             <td>{nomes(atividade.lessons)}</td>
+                            <td>{textoArquivado(atividade.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(atividade)}>

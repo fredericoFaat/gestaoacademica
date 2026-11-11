@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -34,6 +36,8 @@
 
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let sigla = $state('');
     /** Regra de frequência em instruções: referência em % (0 = sem regra). */
     let frequencia = $state('');
@@ -70,6 +74,7 @@
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             sigla = registro.sigla ?? '';
             frequencia = registro.frequencia > 0 ? String(registro.frequencia) : '';
             curriculoid = registro.curriculoid ?? 0;
@@ -184,6 +189,7 @@
         const dados: Record<string, unknown> = {
             title: codigo.trim(),
             description: descricao.trim(),
+            arquivado,
             sigla: sigla.trim(),
             frequencia: textoFrequencia === '' ? 0 : Number(textoFrequencia),
             regranota: regraNota.map((item) => ({
@@ -205,6 +211,7 @@
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             descricao = '';
+            arquivado = false;
             sigla = '';
             frequencia = '';
             regraNota = [];
@@ -218,6 +225,7 @@
     function limpar(): void {
         codigo = '';
         descricao = '';
+        arquivado = false;
         sigla = '';
         frequencia = '';
         regraNota = [];
@@ -281,6 +289,8 @@
                 <textarea id="ppr-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
                 <p class="sys-muted">Opcional: informações complementares do projeto pedagógico.</p>
+
+                <CampoArquivado id="ppr-arquivado" bind:arquivado />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

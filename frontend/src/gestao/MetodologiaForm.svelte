@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     /**
      * Metodologia didática (§16): sigla, Título (código Metodologia_, editável
      * no modal de confirmação), a **descrição** opcional e a **imagem do passo a
@@ -43,6 +45,8 @@
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -62,6 +66,7 @@
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             imagemUrl = registro.imagemurl ?? '';
             carregando = false;
             return;
@@ -108,6 +113,7 @@
                 id: registro?.id ?? 0,
                 title: codigo.trim(),
                 description: descricao.trim(),
+                arquivado,
                 sigla: sigla.trim(),
                 draftitemid,
             });
@@ -134,6 +140,7 @@
     async function limpar(): Promise<void> {
         sigla = '';
         descricao = '';
+        arquivado = false;
         imagemUrl = '';
         draftitemid = 0;
         erro = '';
@@ -190,6 +197,8 @@
                 <label class="sys-label" for="gs-md-descricao">Descrição</label>
                 <textarea id="gs-md-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="gs-md-arquivado" bind:arquivado />
                 <label class="sys-label" for="gs-md-sigla">Sigla</label>
                 <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} />

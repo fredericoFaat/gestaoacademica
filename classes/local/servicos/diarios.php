@@ -398,6 +398,21 @@ class diarios {
             throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
         }
         $eventos = self::eventos_validos($eventoids, $cursoid);
+        // Vários eventos (de agendas diferentes) formam **um** encontro: mesmo dia,
+        // mesmo início e término e ao menos uma unidade didática em comum — a
+        // mesma regra da lista de presença (`listas_presenca::salvar_lista()`).
+        $encontro = null;
+        $unidadescomuns = null;
+        foreach ($eventos as $evento) {
+            $chave = date('Y-m-d', (int) $evento['data']) . '|' . $evento['starttime'] . '|' . $evento['endtime'];
+            $unidadescomuns = $unidadescomuns === null
+                ? $evento['unidadeids']
+                : array_values(array_intersect($unidadescomuns, $evento['unidadeids']));
+            if (($encontro !== null && $encontro !== $chave) || !$unidadescomuns) {
+                throw new \moodle_exception('erro_diario_eventos_incompativeis', 'local_gestaoacademica');
+            }
+            $encontro = $chave;
+        }
         // Designação em vigor: o calendário é filtro de tela, não autorização.
         // Na edição o escopo acadêmico já foi validado na criação; exigir a
         // designação do editor impediria a gestão de corrigir o registro.
@@ -417,12 +432,9 @@ class diarios {
             }
         }
 
-        // Ementas: obrigatórias — o diário registra ao menos uma ementa trabalhada
-        // na aula, das unidades didáticas dos eventos escolhidos.
+        // Ementas: opcionais — quando vêm, precisam ser das unidades didáticas dos
+        // eventos escolhidos.
         $ementaids = comum::ids_array($dados['ementaids'] ?? []);
-        if (!$ementaids) {
-            throw new \moodle_exception('erro_diario_sem_ementa', 'local_gestaoacademica');
-        }
         $ementaspermitidas = [];
         foreach (self::ementas($eventoids, $editando ? 0 : $userid) as $ementa) {
             $ementaspermitidas[(int) $ementa['id']] = true;
@@ -434,7 +446,12 @@ class diarios {
         }
 
         // Conteúdos curriculares: só os das ementas escolhidas, com designação em vigor.
+        // Sem ementa não há conteúdo: `conteudos()` com a lista vazia devolveria
+        // todos os das unidades, e o conteúdo deixaria de vir da ementa.
         $conteudoids = comum::ids_array($dados['conteudoids'] ?? []);
+        if ($conteudoids && !$ementaids) {
+            throw new \moodle_exception('erro_diario_conteudo_invalido', 'local_gestaoacademica');
+        }
         if ($conteudoids) {
             $permitidos = [];
             foreach (self::conteudos($eventoids, $editando ? 0 : $userid, $ementaids) as $conteudo) {

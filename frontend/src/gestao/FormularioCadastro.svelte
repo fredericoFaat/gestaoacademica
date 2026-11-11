@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -73,6 +75,7 @@
         geracaoCodigo++;
         codigo = d.title;
         descricao = d.description ?? '';
+        arquivado = estaArquivado((d as { arquivado?: unknown }).arquivado);
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
         groupids = d.groupids ?? [];
@@ -142,6 +145,8 @@
     // Descrição opcional: fica no topo do formulário, como na modalidade de
     // competência. Grupo, turma e subturma não têm mais o campo Sigla (§16).
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
 
     let usuarios = $state<Usuario[]>([]);
     let coortes = $state<Coorte[]>([]);
@@ -166,6 +171,7 @@
         tipoAnterior = tipoAtivo;
         erro = '';
         descricao = '';
+        arquivado = false;
         void atualizarCodigo();
     });
 
@@ -270,7 +276,7 @@
         erro = '';
         salvando = true;
 
-        const base = { name: nome, title: codigo, description: descricao.trim(), tipo: tipoAtivo, id: idEditando };
+        const base = { name: nome, title: codigo, description: descricao.trim(), arquivado, tipo: tipoAtivo, id: idEditando };
         let payload: Record<string, unknown>;
         if (tipoAtivo === 'grupo') {
             payload = { ...base, userids, cohortids };
@@ -303,6 +309,7 @@
         idEditando = 0;
         nome = '';
         descricao = '';
+        arquivado = false;
         userids = [];
         cohortids = [];
         groupids = [];
@@ -353,6 +360,8 @@
             <label class="sys-label" for="gs-cad-descricao">Descrição</label>
             <textarea id="gs-cad-descricao" class="sys-area-texto" rows="4"
                 bind:value={descricao}></textarea>
+
+            <CampoArquivado id="gs-cad-arquivado" bind:arquivado />
         </fieldset>
 
         <fieldset class="gs-acesso-bloco">

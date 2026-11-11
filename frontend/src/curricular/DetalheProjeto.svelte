@@ -2,6 +2,7 @@
     import { tick } from 'svelte';
     import type { ProjetoPedagogico } from './types';
     import { SEM_DATA, dataHora } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
 
     let { registro, aoFechar }: {
         registro: ProjetoPedagogico;
@@ -55,6 +56,8 @@
                     {SEM_DATA}
                 {/if}
             </dd>
+            <dt>Arquivado</dt>
+            <dd>{textoArquivado((registro as { arquivado?: unknown }).arquivado)}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

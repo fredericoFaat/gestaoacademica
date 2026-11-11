@@ -133,7 +133,10 @@ class csv {
         'agenda' => ['tipo', 'id', 'codigo', 'modalidadecodigo', 'descricao', 'curso', 'subturmas'],
         'horario_modalidade' => ['tipo', 'id', 'codigo', 'eventos'],
         // A modalidade de horário é da agenda: a programação herda dela e o
-        // arquivo não tem coluna de modalidade.
+        // arquivo não tem coluna de modalidade. Cada evento de `dias` leva os ids
+        // que a importação grava (unidadeids, cursoid, subturmaids, docenteids e,
+        // nos eventos antigos, courseid) e, só para leitura, os nomes, o projeto,
+        // as reprogramações e os registros (listas e diários) do evento.
         'programacao' => ['tipo', 'id', 'agendacodigo', 'dias'],
         // Avisos: a modalidade escolhe a modalidade de fluxo e tem os campos; o aviso
         // tem os valores preenchidos na ordem dos campos da modalidade. Não há etapa de
@@ -197,6 +200,51 @@ class csv {
         // linhas apontam a avaliação da unidade. O `id` é só referência.
         'livro_notas' => ['tipo', 'id', 'curso', 'projeto', 'curriculo', 'unidade', 'discente',
             'avaliacao', 'nota'],
+    ];
+
+    /**
+     * Entidades com o booleano "Arquivado" (padrão Não) → tabela do cadastro.
+     *
+     * A coluna `arquivado` entra no fim do cabeçalho delas (`cabecalho()`), sai
+     * na exportação por id e volta na importação pela chave do payload. Livro de
+     * notas e pré-requisito não têm registro próprio e ficam de fora.
+     */
+    private const ARQUIVAVEIS = [
+        'grupo' => 'local_gestaoacademica_grupo',
+        'turma' => 'local_gestaoacademica_turma',
+        'subturma' => 'local_gestaoacademica_subturma',
+        'setor' => 'local_gestaoacademica_setor',
+        'ocupacao' => 'local_gestaoacademica_ocupacao',
+        'contexto' => 'local_gestaoacademica_contexto_emprego',
+        'quadro' => 'local_gestaoacademica_quadro',
+        'especialidade' => 'local_gestaoacademica_especialidade',
+        'certificacao' => 'local_gestaoacademica_certificacao',
+        'competencia' => 'local_gestaoacademica_competencia',
+        'perfil' => 'local_gestaoacademica_perfil',
+        'funcao_cognitiva' => 'local_gestaoacademica_funcao_cognitiva',
+        'competencia_modalidade' => 'local_gestaoacademica_competencia_modalidade',
+        'informe_modalidade' => 'local_gestaoacademica_informe_modalidade',
+        'legenda' => 'local_gestaoacademica_legenda',
+        'agenda' => 'local_gestaoacademica_agenda',
+        'docencia' => 'local_gestaoacademica_docencia',
+        'metodologia' => 'local_gestaoacademica_metodologia_didatica',
+        'neuro_atividade' => 'local_gestaoacademica_neuro_atividade',
+        'fluxo_tipo' => 'local_gestaoacademica_fluxo_tipo',
+        'modalidade' => 'local_gestaoacademica_enquete_modalidade',
+        'publicacao_modalidade' => 'local_gestaoacademica_publicacao_modalidade',
+        'informe_modalidade_texto' => 'local_gestaoacademica_informe_modalidade_texto',
+        'horario_modalidade' => 'local_gestaoacademica_horario_modalidade',
+        'curriculo_modulo_tipo' => 'local_gestaoacademica_curriculo_modulo_tipo',
+        'curriculo_periodo_tipo' => 'local_gestaoacademica_curriculo_periodo_tipo',
+        'curriculo_campo' => 'local_gestaoacademica_curriculo_campo',
+        'unidade' => 'local_gestaoacademica_unidade_curricular',
+        'ementa' => 'local_gestaoacademica_unidade_curricular_ementa',
+        'elemento' => 'local_gestaoacademica_unidade_curricular_elemento',
+        'curriculo_avaliacao_tipo' => 'local_gestaoacademica_curriculo_avaliacao_tipo',
+        'curriculo' => 'local_gestaoacademica_curriculo',
+        'projeto' => 'local_gestaoacademica_projeto_pedagogico',
+        'curso_tipo' => 'local_gestaoacademica_curso_tipo',
+        'curso' => 'local_gestaoacademica_curso',
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -330,13 +378,19 @@ class csv {
      *
      * @param string $conteudo conteúdo do arquivo
      * @param string $entidade entidade esperada em todas as linhas
+     * @param array $mapeamentos escolhas da prévia (programação: agendas e unidades didáticas)
      * @return array ['validas' => array, 'erros' => array]
      */
-    public static function analisar(string $conteudo, string $entidade): array {
+    public static function analisar(string $conteudo, string $entidade, array $mapeamentos = []): array {
         self::validar_entidade($entidade);
+        if ($entidade === 'programacao') {
+            // Agenda e unidades do arquivo são relacionadas aos cadastros (ou à
+            // escolha feita na prévia); o mapa coletado vai para a tela.
+            programacao_upload::iniciar($mapeamentos);
+        }
         $arquivo = self::ler($conteudo);
         $colunas = self::mapear_cabecalho($arquivo['cabecalho']);
-        $esperado = self::CABECALHOS[$entidade];
+        $esperado = self::cabecalho($entidade);
         $faltando = array_diff($esperado, array_keys($colunas));
         $extras = array_diff(array_keys($colunas), $esperado);
         if ($faltando || $extras) {
@@ -403,10 +457,11 @@ class csv {
      * @param string $conteudo
      * @param string $entidade
      * @param int $userid
+     * @param array $mapeamentos escolhas da prévia (programação: agendas e unidades didáticas)
      * @return array ['importados' => int, 'erros' => array]
      */
-    public static function importar(string $conteudo, string $entidade, int $userid): array {
-        $analise = self::analisar($conteudo, $entidade);
+    public static function importar(string $conteudo, string $entidade, int $userid, array $mapeamentos = []): array {
+        $analise = self::analisar($conteudo, $entidade, $mapeamentos);
         $importados = 0;
         $erros = $analise['erros'];
         foreach ($analise['validas'] as $linha) {
@@ -510,7 +565,90 @@ class csv {
      */
     public static function exportar(string $entidade): string {
         self::validar_entidade($entidade);
-        return self::montar(self::CABECALHOS[$entidade], self::linhas_exportacao($entidade));
+        return self::montar(self::cabecalho($entidade),
+            self::com_coluna_arquivado($entidade, self::linhas_exportacao($entidade)));
+    }
+
+    /**
+     * Linha de exemplo da programação para um site ainda sem programação gravada.
+     *
+     * Usa a primeira agenda com modalidade de horário: um evento por tempo da
+     * modalidade, com o curso acadêmico e as subturmas da agenda (os mesmos que o
+     * modal do evento herda). Unidades e docentes ficam vazios para preencher.
+     *
+     * @return array
+     */
+    private static function exemplo_programacao(): array {
+        global $DB;
+        $agenda = $DB->get_record_select(programacao::TABELA_AGENDA, 'modalidadeid > 0', [], 'id, title, modalidadeid, cursoid, subturmaids',
+            IGNORE_MULTIPLE);
+        $tempos = $agenda
+            ? $DB->get_records(programacao::TABELA_MODALIDADE_EVENTO, ['modalidadeid' => $agenda->modalidadeid],
+                'sortorder ASC, starttime ASC', 'id, name, starttime, endtime')
+            : [];
+        $eventos = [];
+        foreach ($tempos as $tempo) {
+            $eventos[] = [
+                'name' => (string) $tempo->name,
+                'starttime' => (string) $tempo->starttime,
+                'endtime' => (string) $tempo->endtime,
+                'unidadeids' => [],
+                'cursoid' => (int) ($agenda->cursoid ?? 0),
+                'subturmaids' => comum::ids_array($agenda->subturmaids ?? '[]'),
+                'docenteids' => [],
+            ];
+        }
+        if (!$eventos) {
+            $eventos[] = ['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00',
+                'unidadeids' => [], 'cursoid' => 0, 'subturmaids' => [], 'docenteids' => []];
+        }
+        return [
+            'programacao',
+            '0',
+            (string) ($agenda->title ?? 'Agenda_9001'),
+            json_encode([['data' => date('Y-m-d'), 'eventos' => $eventos]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
+    }
+
+    /**
+     * Cabeçalho da entidade, com a coluna `arquivado` no fim quando ela tem o campo.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function cabecalho(string $entidade): array {
+        $cabecalho = self::CABECALHOS[$entidade];
+        if (isset(self::ARQUIVAVEIS[$entidade])) {
+            $cabecalho[] = 'arquivado';
+        }
+        return $cabecalho;
+    }
+
+    /**
+     * Acrescenta o "Arquivado" (Sim/Não) às linhas exportadas.
+     *
+     * Toda linha de exportação traz o `id` do registro na segunda coluna (o
+     * cabeçalho sempre começa por `tipo,id`), então o valor sai de uma leitura só
+     * da tabela, sem mexer em cada exportador.
+     *
+     * @param string $entidade
+     * @param array $linhas
+     * @return array
+     */
+    private static function com_coluna_arquivado(string $entidade, array $linhas): array {
+        global $DB;
+        $tabela = self::ARQUIVAVEIS[$entidade] ?? null;
+        if ($tabela === null || !$linhas) {
+            return $linhas;
+        }
+        $arquivados = $DB->get_records_menu($tabela, null, '', 'id, arquivado');
+        $colunas = count(self::CABECALHOS[$entidade]);
+        foreach ($linhas as $indice => $linha) {
+            $linha = array_pad(array_values($linha), $colunas, '');
+            $linha[] = !empty($arquivados[(int) ($linha[1] ?? 0)]) ? 'Sim' : 'Não';
+            $linhas[$indice] = $linha;
+        }
+        return $linhas;
     }
 
     /**
@@ -522,7 +660,26 @@ class csv {
      */
     public static function modalidade(string $entidade, int $userid = 0): string {
         self::validar_entidade($entidade);
-        return self::montar(self::CABECALHOS[$entidade], [self::linha_exemplo($entidade, $userid)]);
+        // Programação: o arquivo do Upload em massa é a **programação atual** de cada
+        // agenda, no formato completo da exportação (dias, tempos, unidades, curso,
+        // subturmas, docentes...). Importar uma linha substitui os dias da agenda, e
+        // um exemplo genérico apagaria a programação real de quem o reimportasse;
+        // com a atual, o arquivo serve de base para editar e reimporta igual.
+        if ($entidade === 'programacao') {
+            $atuais = self::linhas_exportacao($entidade);
+            if ($atuais) {
+                return self::montar(self::cabecalho($entidade), $atuais);
+            }
+        }
+        $exemplo = array_values(self::linha_exemplo($entidade, $userid));
+        if (isset(self::ARQUIVAVEIS[$entidade])) {
+            // Completa as colunas da entidade antes, para o Arquivado não cair numa
+            // coluna anterior quando o exemplo vem mais curto que o cabeçalho.
+            $exemplo = array_pad($exemplo, count(self::CABECALHOS[$entidade]), '');
+            // O exemplo nasce ativo, o padrão do campo.
+            $exemplo[] = 'Não';
+        }
+        return self::montar(self::cabecalho($entidade), [$exemplo]);
     }
 
     /**
@@ -981,17 +1138,11 @@ class csv {
                     ['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00'],
                 ], JSON_UNESCAPED_UNICODE),
             ],
-            'programacao' => [
-                $entidade,
-                '0',
-                (string) ($DB->get_field_select(programacao::TABELA_AGENDA, 'title',
-                    '1 = 1', [], IGNORE_MULTIPLE) ?: 'Agenda_9001'),
-                json_encode([[
-                    'data' => date('Y-m-d'),
-                    'eventos' => [['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00',
-                        'unidadeids' => []]],
-                ]], JSON_UNESCAPED_UNICODE),
-            ],
+            // Só sem nenhuma programação gravada (com programação, o arquivo é a atual,
+            // em `modalidade()`): um dia com os tempos da modalidade de horário da
+            // agenda e o curso e as subturmas herdados dela; unidades e docentes, a
+            // preencher.
+            'programacao' => self::exemplo_programacao(),
             'neuro_atividade' => [
                 $entidade,
                 '0',
@@ -1164,7 +1315,7 @@ class csv {
             return ['dados' => [], 'erros' => ['Informe o código.']];
         }
 
-        return match ($entidade) {
+        $preparada = match ($entidade) {
             'grupo', 'turma', 'subturma' => self::preparar_cadastro($linha, $entidade),
             'modalidade' => self::preparar_modalidade($linha),
             'enquete' => self::preparar_enquete($linha),
@@ -1222,6 +1373,12 @@ class csv {
                 ? self::preparar_programacao($linha)
                 : self::preparar_vinculo($linha),
         };
+        // "Arquivado" é a mesma coluna em todas as entidades que têm o campo:
+        // vazio ou "Não" = ativo (padrão); o serviço grava pela chave do payload.
+        if (isset(self::ARQUIVAVEIS[$entidade]) && empty($preparada['erros'])) {
+            $preparada['dados']['arquivado'] = self::sim_nao((string) ($linha['arquivado'] ?? ''));
+        }
+        return $preparada;
     }
 
 
@@ -1842,7 +1999,8 @@ class csv {
      */
     private static function linha(array $campos, array $mapa): array {
         $dados = [];
-        foreach (array_unique(array_merge(...array_values(self::CABECALHOS))) as $coluna) {
+        // `arquivado` não está em CABECALHOS: entra por `cabecalho()` nas entidades que têm o campo.
+        foreach (array_unique(array_merge(['arquivado'], ...array_values(self::CABECALHOS))) as $coluna) {
             $dados[$coluna] = isset($mapa[$coluna]) ? trim((string) ($campos[$mapa[$coluna]] ?? '')) : '';
         }
         $dados['tipo'] = strtolower($dados['tipo']);

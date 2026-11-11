@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
@@ -39,6 +41,8 @@
     let modalidades = $state<string[]>([]);
     let usuarios = $state<Usuario[]>([]);
     let tarefas = $state<TarefaFila[]>([]);
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -63,6 +67,7 @@
         if (registro) {
             codigo = registro.title;
             modalidades = [...(registro.modalidades ?? [])];
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             tarefas = (registro.tarefas ?? []).map((tarefa: TarefaEnquete) => ({
                 tipo: tarefa.tipo,
                 userid: Number(tarefa.userid),
@@ -109,6 +114,7 @@
             title: codigo.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
             
+            arquivado,
             modalidades,
             tarefas,
         });
@@ -123,6 +129,7 @@
         // próximo código para não tentar gravar o mesmo de novo.
         if (!registro) {
             modalidades = [];
+            arquivado = false;
             tarefas = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'informe_proximo_codigo', { campo: 'tipo' });
@@ -139,6 +146,7 @@
     /** Limpa modalidades e fila, mantendo o código já sugerido. */
     function limpar(): void {
         modalidades = [];
+        arquivado = false;
         tarefas = [];
         erro = '';
     }
@@ -200,6 +208,8 @@
                 <p class="sys-muted">As análises seguem a ordem; o arquivamento é único e fica por último.</p>
                 <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
             </fieldset>
+
+            <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />
 
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}

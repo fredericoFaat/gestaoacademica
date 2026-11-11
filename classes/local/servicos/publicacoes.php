@@ -182,6 +182,7 @@ class publicacoes {
             'slots' => self::normalizar_slots_salvos($slots),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
     }
 
@@ -236,6 +237,7 @@ class publicacoes {
         $registro->slots = json_encode($slots, JSON_UNESCAPED_UNICODE);
         $registro->timemodified = $agora;
         $registro->usermodified = $userid;
+        comum::aplicar_arquivado($registro, $dados);
 
         if ($id > 0) {
             $atual = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);

@@ -352,7 +352,40 @@ class comum {
         if (array_key_exists('description', $dados)) {
             $registro->description = trim((string) $dados['description']);
         }
+        self::aplicar_arquivado($registro, $dados);
         return [$registro, $id];
+    }
+
+    /**
+     * Copia o booleano "Arquivado" do payload para o registro.
+     *
+     * Só entra quando a tela (ou o CSV) envia a chave: o cadastro novo sem ela
+     * nasce com o padrão da coluna (0 = Não) e a edição sem ela mantém o valor
+     * gravado. Tabela sem a coluna ignora o campo (o DML descarta o que não é
+     * coluna), então o helper vale para todos os cadastros.
+     *
+     * @param \stdClass $registro
+     * @param array $dados
+     */
+    public static function aplicar_arquivado(\stdClass $registro, array $dados): void {
+        if (array_key_exists('arquivado', $dados)) {
+            $registro->arquivado = filter_var($dados['arquivado'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        }
+    }
+
+    /**
+     * Registro montado de uma lista de campos, com o "Arquivado" do payload.
+     *
+     * Para os serviços que gravam fora de `registro_cadastro()`.
+     *
+     * @param array $campos
+     * @param array $dados payload da tela ou linha do CSV
+     * @return \stdClass
+     */
+    public static function com_arquivado(array $campos, array $dados): \stdClass {
+        $registro = (object) $campos;
+        self::aplicar_arquivado($registro, $dados);
+        return $registro;
     }
 
     /**

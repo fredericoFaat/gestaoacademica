@@ -78,6 +78,7 @@ class especialidades {
                 'description' => (string) ($quadro->description ?? ''),
                 'timecreated' => (int) $quadro->timecreated,
                 'timemodified' => (int) $quadro->timemodified,
+                'arquivado' => !empty($quadro->arquivado),
             ];
         }
         return $saida;
@@ -107,6 +108,7 @@ class especialidades {
                 ))),
                 'timecreated' => (int) $especialidade->timecreated,
                 'timemodified' => (int) $especialidade->timemodified,
+                'arquivado' => !empty($especialidade->arquivado),
             ];
         }
         return $saida;
@@ -129,6 +131,7 @@ class especialidades {
                 'sigla' => (string) ($certificacao->sigla ?? ''),
                 'timecreated' => (int) $certificacao->timecreated,
                 'timemodified' => (int) $certificacao->timemodified,
+                'arquivado' => !empty($certificacao->arquivado),
             ];
         }
         return $saida;
@@ -222,6 +225,7 @@ class especialidades {
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($campo === 'especialidade') {
             $quadroids = comum::ids_array($registro->quadroids);

@@ -85,7 +85,11 @@ class relatorios {
             'enquetes' => [],
             'informes' => [],
             'listas' => [],
+            // Cursos acadêmicos e unidades das listas (card "Relatório em PDF").
+            'listascursos' => [],
             'diarios' => [],
+            // Cursos acadêmicos e unidades dos diários (card "Relatório em PDF").
+            'diarioscursos' => [],
             'publicacoes' => [],
             'programacoes' => [],
             'cursos' => [],
@@ -111,9 +115,12 @@ class relatorios {
         }
         if (autorizacoes::pode('rel_lista_presenca', $userid)) {
             $dados['listas'] = self::resumo_listas();
+            $dados['listascursos'] = self::cursos_das_listas($dados['listas']);
         }
         if (autorizacoes::pode('rel_diario', $userid)) {
             $dados['diarios'] = self::resumo_diarios();
+            // O catálogo é o mesmo da lista de presença: curso pelo projeto do evento.
+            $dados['diarioscursos'] = self::cursos_das_listas($dados['diarios']);
         }
         if (autorizacoes::pode('rel_programacao', $userid)) {
             $dados['programacoes'] = self::resumo_programacao(autorizacoes::pode('rel_diario', $userid));
@@ -122,6 +129,99 @@ class relatorios {
             $dados['cursos'] = self::resumo_cursos();
         }
         return $dados;
+    }
+
+    /**
+     * Cursos acadêmicos das listas de presença, com as unidades didáticas deles.
+     *
+     * Catálogo do card "Relatório em PDF" do relatório de listas: o curso vem do
+     * vínculo do curso (`_curso_vinculo`) cujo projeto pedagógico é o da lista, e
+     * as unidades são as do currículo desse vínculo (`_curriculo_vinculo`). Só
+     * entram os cursos que têm ao menos uma lista visível.
+     *
+     * @param array $listas linhas de `resumo_listas()`
+     * @return array [{id, nome, projetoids, unidades: [{id, nome}]}]
+     */
+    private static function cursos_das_listas(array $listas): array {
+        global $DB;
+        $projetoids = array_values(array_unique(array_filter(
+            array_map(static fn(array $lista): int => (int) ($lista['projetoid'] ?? 0), $listas))));
+        if (!$projetoids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($projetoids, SQL_PARAMS_NAMED, 'prj');
+        $vinculos = $DB->get_records_select(cursos::TABELA_VINCULO, "projetoid $insql", $params, 'id',
+            'id, cursoid, projetoid, curriculoid, turmaids');
+        // Turmas herdadas pelo curso (vínculo do curso): o "Nome da turma" da ficha.
+        $turmaids = [];
+        foreach ($vinculos as $vinculo) {
+            foreach (comum::ids_array($vinculo->turmaids ?? '[]') as $turmaid) {
+                $turmaids[$turmaid] = $turmaid;
+            }
+        }
+        $nomesTurmas = $turmaids
+            ? $DB->get_records_list('local_gestaoacademica_turma', 'id', array_values($turmaids), '', 'id, title')
+            : [];
+        if (!$vinculos) {
+            return [];
+        }
+        $cursoids = array_values(array_unique(array_map(static fn($v): int => (int) $v->cursoid, $vinculos)));
+        $curriculoids = array_values(array_unique(array_filter(
+            array_map(static fn($v): int => (int) $v->curriculoid, $vinculos))));
+        $cursos = $DB->get_records_list(cursos::TABELA_CURSO, 'id', $cursoids, '', 'id, title, sigla');
+        $unidadesPorCurriculo = [];
+        $unidadeids = [];
+        if ($curriculoids) {
+            foreach ($DB->get_records_list(curriculos::TABELA_VINCULO, 'curriculoid', $curriculoids, 'id',
+                    'id, curriculoid, unidadecurricularid') as $cv) {
+                $unidadesPorCurriculo[(int) $cv->curriculoid][] = (int) $cv->unidadecurricularid;
+                $unidadeids[(int) $cv->unidadecurricularid] = (int) $cv->unidadecurricularid;
+            }
+        }
+        $nomes = $unidadeids
+            ? $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_values($unidadeids), '', 'id, title, sigla')
+            : [];
+        $saida = [];
+        foreach ($vinculos as $vinculo) {
+            $cursoid = (int) $vinculo->cursoid;
+            if (!isset($cursos[$cursoid])) {
+                continue;
+            }
+            $saida[$cursoid] ??= [
+                'id' => $cursoid,
+                'nome' => (string) $cursos[$cursoid]->title
+                    . ($cursos[$cursoid]->sigla ? ' (' . $cursos[$cursoid]->sigla . ')' : ''),
+                'projetoids' => [],
+                'unidades' => [],
+                'turmas' => [],
+            ];
+            $saida[$cursoid]['projetoids'][(int) $vinculo->projetoid] = (int) $vinculo->projetoid;
+            foreach (comum::ids_array($vinculo->turmaids ?? '[]') as $turmaid) {
+                if (isset($nomesTurmas[$turmaid])) {
+                    $saida[$cursoid]['turmas'][$turmaid] = (string) $nomesTurmas[$turmaid]->title;
+                }
+            }
+            foreach ($unidadesPorCurriculo[(int) $vinculo->curriculoid] ?? [] as $unidadeid) {
+                if (isset($nomes[$unidadeid])) {
+                    $saida[$cursoid]['unidades'][$unidadeid] = [
+                        'id' => $unidadeid,
+                        'nome' => (string) $nomes[$unidadeid]->title
+                            . ($nomes[$unidadeid]->sigla ? ' (' . $nomes[$unidadeid]->sigla . ')' : ''),
+                        // A ficha de presença mostra a sigla da unidade do evento.
+                        'sigla' => (string) ($nomes[$unidadeid]->sigla ?: $nomes[$unidadeid]->title),
+                    ];
+                }
+            }
+        }
+        $saida = array_map(static fn(array $curso): array => [
+            'id' => $curso['id'],
+            'nome' => $curso['nome'],
+            'projetoids' => array_values($curso['projetoids']),
+            'unidades' => array_values($curso['unidades']),
+            'turmas' => array_values($curso['turmas']),
+        ], array_values($saida));
+        usort($saida, static fn(array $a, array $b): int => strcmp($a['nome'], $b['nome']));
+        return $saida;
     }
 
     /**
@@ -456,7 +556,7 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        t.title AS tiponame, pr.title AS projetonome,
-                       c.fullname AS cursodisplay, l.tempolimite, l.observacoes
+                       c.fullname AS cursodisplay, l.tempolimite, l.observacoes, l.projetoid
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.enqueteid = e.id
@@ -471,6 +571,37 @@ class relatorios {
 
         $ids = array_map(static fn($item): int => (int) $item->id, $listas);
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'lst');
+        // Unidades didáticas da lista: as do snapshot dos eventos (que já traz a
+        // unidade da reprogramação), para o card "Relatório em PDF" filtrar.
+        $unidadesPorLista = [];
+        // Data e horário dos eventos da lista (snapshot), para o card mostrar e
+        // filtrar pela data do evento — não pela data de criação da lista.
+        $eventosPorLista = [];
+        $snapshots = $DB->get_recordset_sql(
+            "SELECT ev.id, l.enqueteid, ev.unidadeids, ev.data, ev.starttime, ev.endtime,
+                    a.id AS agendaid, a.title AS agendanome
+               FROM {" . listas_presenca::TABELA_LISTA . "} l
+               JOIN {" . listas_presenca::TABELA_EVENTO . "} ev ON ev.listaid = l.id
+          LEFT JOIN {" . programacao::TABELA_EVENTO . "} pe ON pe.id = ev.eventoid
+          LEFT JOIN {" . programacao::TABELA_DIA . "} pd ON pd.id = pe.diaid
+          LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = pd.programacaoid
+          LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+              WHERE l.enqueteid $insql
+           ORDER BY ev.data ASC, ev.starttime ASC, ev.id ASC", $params);
+        foreach ($snapshots as $snapshot) {
+            foreach (comum::ids_array($snapshot->unidadeids ?? '[]') as $unidadeid) {
+                $unidadesPorLista[(int) $snapshot->enqueteid][$unidadeid] = $unidadeid;
+            }
+            $eventosPorLista[(int) $snapshot->enqueteid][] = [
+                'data' => date('Y-m-d', (int) $snapshot->data),
+                'starttime' => (string) $snapshot->starttime,
+                'endtime' => (string) $snapshot->endtime,
+                // Agenda do evento: a ficha de presença em PDF é uma por dia e agenda.
+                'agendaid' => (int) ($snapshot->agendaid ?? 0),
+                'agendanome' => (string) ($snapshot->agendanome ?? ''),
+            ];
+        }
+        $snapshots->close();
         $eventos = $DB->get_records_sql_menu(
             "SELECT l.enqueteid, COUNT(ev.id) AS total
                FROM {" . listas_presenca::TABELA_LISTA . "} l
@@ -512,6 +643,12 @@ class relatorios {
                 // justificativa e quem informa os motivos (a primeira tarefa).
                 'projeto' => (string) ($lista->projetonome ?? ''),
                 'curso' => (string) ($lista->cursodisplay ?? ''),
+                // Para o card "Relatório em PDF": projeto (liga ao curso acadêmico
+                // pelo vínculo do curso) e as unidades didáticas dos eventos.
+                'projetoid' => (int) ($lista->projetoid ?? 0),
+                'unidadeids' => array_values($unidadesPorLista[$id] ?? []),
+                // Eventos da lista (data `aaaa-mm-dd` e horário), em ordem cronológica.
+                'eventosdatas' => $eventosPorLista[$id] ?? [],
                 'tempo_limite' => (int) ($lista->tempolimite ?? 0),
                 'observacoes' => (string) ($lista->observacoes ?? ''),
                 'responsavel' => (static function (array $etapas): string {
@@ -580,6 +717,70 @@ class relatorios {
                JOIN {" . diarios::TABELA_ALUNO . "} a ON a.diarioid = d.id
               WHERE d.enqueteid $insql
            GROUP BY d.enqueteid", $params);
+        // Card "Relatório em PDF": unidades e data/horário dos eventos do diário
+        // (snapshot) e o projeto pedagógico do evento da programação, que liga o
+        // diário ao curso acadêmico pelo vínculo do curso.
+        $unidadesPorDiario = [];
+        $eventosPorDiario = [];
+        $projetoPorDiario = [];
+        $snapshots = $DB->get_recordset_sql(
+            "SELECT ev.id, d.enqueteid, ev.unidadeids, ev.data, ev.starttime, ev.endtime,
+                    pe.projetoid, a.id AS agendaid, a.title AS agendanome
+               FROM {" . diarios::TABELA . "} d
+               JOIN {" . diarios::TABELA_EVENTO . "} ev ON ev.diarioid = d.id
+          LEFT JOIN {" . programacao::TABELA_EVENTO . "} pe ON pe.id = ev.eventoid
+          LEFT JOIN {" . programacao::TABELA_DIA . "} pd ON pd.id = pe.diaid
+          LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = pd.programacaoid
+          LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+              WHERE d.enqueteid $insql
+           ORDER BY ev.data ASC, ev.starttime ASC, ev.id ASC", $params);
+        foreach ($snapshots as $snapshot) {
+            $enqueteid = (int) $snapshot->enqueteid;
+            foreach (comum::ids_array($snapshot->unidadeids ?? '[]') as $unidadeid) {
+                $unidadesPorDiario[$enqueteid][$unidadeid] = $unidadeid;
+            }
+            if ((int) ($snapshot->projetoid ?? 0) > 0 && empty($projetoPorDiario[$enqueteid])) {
+                $projetoPorDiario[$enqueteid] = (int) $snapshot->projetoid;
+            }
+            $eventosPorDiario[$enqueteid][] = [
+                'data' => date('Y-m-d', (int) $snapshot->data),
+                'starttime' => (string) $snapshot->starttime,
+                'endtime' => (string) $snapshot->endtime,
+                'agendaid' => (int) ($snapshot->agendaid ?? 0),
+                'agendanome' => (string) ($snapshot->agendanome ?? ''),
+            ];
+        }
+        $snapshots->close();
+        // Evento que saiu da programação (o snapshot ficou): o projeto vem das
+        // unidades do diário — unidade → currículo → vínculo do curso —, quando só
+        // um projeto corresponde a elas.
+        $semProjeto = array_diff_key($unidadesPorDiario, $projetoPorDiario);
+        if ($semProjeto) {
+            $projetosPorUnidade = [];
+            $curriculoProjetos = [];
+            foreach ($DB->get_records(cursos::TABELA_VINCULO, null, '', 'id, projetoid, curriculoid') as $vinculo) {
+                if ((int) $vinculo->projetoid > 0 && (int) $vinculo->curriculoid > 0) {
+                    $curriculoProjetos[(int) $vinculo->curriculoid][(int) $vinculo->projetoid] = (int) $vinculo->projetoid;
+                }
+            }
+            if ($curriculoProjetos) {
+                foreach ($DB->get_records_list(curriculos::TABELA_VINCULO, 'curriculoid', array_keys($curriculoProjetos), '',
+                        'id, curriculoid, unidadecurricularid') as $cv) {
+                    foreach ($curriculoProjetos[(int) $cv->curriculoid] as $projetoid) {
+                        $projetosPorUnidade[(int) $cv->unidadecurricularid][$projetoid] = $projetoid;
+                    }
+                }
+            }
+            foreach ($semProjeto as $enqueteid => $unidadeids) {
+                $candidatos = [];
+                foreach ($unidadeids as $unidadeid) {
+                    $candidatos += $projetosPorUnidade[$unidadeid] ?? [];
+                }
+                if (count($candidatos) === 1) {
+                    $projetoPorDiario[$enqueteid] = (int) reset($candidatos);
+                }
+            }
+        }
         $fluxos = tarefas::fluxo_por_enquetes($ids);
         $pareceres = self::pareceres_por_enquete();
 
@@ -610,6 +811,10 @@ class relatorios {
                 'curso' => (string) ($diario->cursodisplay ?? ''),
                 'ementas' => count(comum::ids_array($diario->ementaids ?? '')),
                 'metodologias' => count(comum::ids_array($diario->metodologiaids ?? '')),
+                // Para o card "Relatório em PDF" (mesma forma da lista de presença).
+                'projetoid' => (int) ($projetoPorDiario[$id] ?? 0),
+                'unidadeids' => array_values($unidadesPorDiario[$id] ?? []),
+                'eventosdatas' => $eventosPorDiario[$id] ?? [],
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
                 // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
                 // etapa atual é dele (análise ou arquivamento).

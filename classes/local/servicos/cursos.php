@@ -462,6 +462,7 @@ class cursos {
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($campo === self::CURSO) {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
@@ -469,6 +470,7 @@ class cursos {
             $saida['tiponome'] = '';
             $saida['datainicio'] = (int) ($registro->datainicio ?? 0);
             $saida['datafim'] = (int) ($registro->datafim ?? 0);
+            $saida['arquivado'] = !empty($registro->arquivado);
             // Datas já no formato do input type=date, sem depender do fuso do navegador.
             $saida['datainicioiso'] = $saida['datainicio'] > 0 ? date('Y-m-d', $saida['datainicio']) : '';
             $saida['datafimiso'] = $saida['datafim'] > 0 ? date('Y-m-d', $saida['datafim']) : '';

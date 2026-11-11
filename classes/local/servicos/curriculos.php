@@ -1108,6 +1108,7 @@ class curriculos {
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($campo === self::CURRICULO) {
             $saida['datainicio'] = (int) ($registro->datainicio ?? 0);

@@ -245,6 +245,7 @@ class estrutura {
                 'perfis' => comum::nomes($perfilids, $perfis),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
+                'arquivado' => !empty($registro->arquivado),
             ];
         }
         return $saida;
@@ -330,6 +331,7 @@ class estrutura {
                     $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title')),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
+                'arquivado' => !empty($registro->arquivado),
             ];
         }
         if (in_array($entidade, [self::SETOR, self::ACAO], true)) {
@@ -345,6 +347,7 @@ class estrutura {
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
+                'arquivado' => !empty($registro->arquivado),
             ];
         }
         if ($entidade === self::VINCULO) {
@@ -522,6 +525,7 @@ class estrutura {
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         if ($entidade === self::CONTEXTO) {
             $saida['ocupacaoids'] = comum::ids_array($registro->ocupacaoids ?? '[]');

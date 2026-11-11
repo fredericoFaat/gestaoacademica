@@ -15,6 +15,9 @@
      * confere curso e janela do tempo limite da agenda, o diário a designação com papel de
      * docente. Os eventos escolhidos ficam em “Eventos selecionados”, mesmo os de
      * outro dia.
+     *
+     * O desenho é o da matriz da Programação — a semana do dia, um dia embaixo do
+     * outro (`GradeSemana`) —, com o card de seleção no lugar do card de edição.
      */
     import type { Snippet } from 'svelte';
     import { untrack } from 'svelte';
@@ -24,9 +27,9 @@
     import type { ConfigApp } from '../../lib/mount';
     import type { Agenda, HorarioModalidade, ListaPresencaEventoMoodle } from '../../lib/types';
     import CartaoMatriz from './CartaoMatriz.svelte';
+    import GradeSemana from './GradeSemana.svelte';
     import MatrizAgendaEvento from './MatrizAgendaEvento.svelte';
-    import SeletorSemana from './SeletorSemana.svelte';
-    import type { EventoMatriz, LinhaMatriz, MatrizProgramacao, SlotMatriz } from './tipos';
+    import type { DiaGrade, EventoMatriz, LinhaMatriz, MatrizProgramacao, SlotMatriz } from './tipos';
 
     let {
         config,
@@ -97,7 +100,8 @@
     let agendaPorId = $derived(new Map(agendas.map((agenda) => [agenda.id, agenda])));
     let modalidadePorId = $derived(new Map(modalidades.map((modalidade) => [modalidade.id, modalidade])));
     let idsSelecionados = $derived(new Set(selecionados.map((evento) => evento.id)));
-    let eventoPorId = $derived(new Map(eventos.map((evento) => [evento.id, evento])));
+    // Da semana inteira: a vista da semana desenha cards de qualquer dia.
+    let eventoPorId = $derived(new Map(eventosDaSemana.map((evento) => [evento.id, evento])));
 
     function modalidadeDaAgenda(agendaid: number): number {
         return Number(agendaPorId.get(agendaid)?.modalidadeid ?? 0);
@@ -108,17 +112,23 @@
     }
     let nomesModalidades = $derived(modalidadesDe(agendaids)
         .map((item) => modalidadePorId.get(item)?.title ?? `#${item}`));
-    // Modalidades das agendas escolhidas (e de alguma agenda que só apareça nos
-    // eventos): dão as colunas mesmo no dia sem evento.
-    let modalidadesDaMatriz = $derived(modalidadesDe([...agendaids, ...eventos.map((evento) => evento.agendaid)]));
-    // Só as das agendas com evento no dia precisam da leitura de cores/numeração.
-    let modalidadesDoDia = $derived(modalidadesDe(eventos.map((evento) => evento.agendaid)));
+    // Leitura de cores/numeração: só as modalidades das agendas com evento, no dia
+    // escolhido ou, na vista da semana, em cada dia da semana que tem evento.
+    let pedidosInfo = $derived(semana
+        .map((data) => ({
+            data,
+            modalidadeids: modalidadesDe((eventosPorDia.get(data) ?? []).map((evento) => evento.agendaid)),
+        }))
+        .filter((pedido) => pedido.modalidadeids.length > 0));
 
     // Colunas: os tempos das modalidades das agendas, sem repetir o mesmo
     // horário; o id da coluna é a posição.
-    let slots = $derived.by(() => {
+    let slots = $derived(slotsDe(eventos));
+
+    /** Tempos das modalidades das agendas escolhidas (e das que só aparecem nos eventos). */
+    function slotsDe(doDia: ListaPresencaEventoMoodle[]): SlotMatriz[] {
         const mapa = new Map<string, Omit<SlotMatriz, 'id'>>();
-        for (const modalidadeid of modalidadesDaMatriz) {
+        for (const modalidadeid of modalidadesDe([...agendaids, ...doDia.map((evento) => evento.agendaid)])) {
             for (const slot of modalidadePorId.get(modalidadeid)?.eventos ?? []) {
                 const chave = `${slot.starttime}-${slot.endtime}`;
                 if (!mapa.has(chave)) {
@@ -131,7 +141,7 @@
                 || a.endtime.localeCompare(b.endtime)
                 || a.name.localeCompare(b.name))
             .map((slot, indice) => ({ id: indice, ...slot }));
-    });
+    }
 
     /** Evento da lista no formato do card, com a leitura da Programação. */
     function paraEventoMatriz(evento: ListaPresencaEventoMoodle): EventoMatriz {
@@ -157,10 +167,13 @@
     // Uma linha por agenda escolhida — inclusive no dia sem evento, para a
     // matriz manter as agendas à vista; cada evento cai na coluna do seu
     // horário numa consulta só, e o que não casa vai para “Fora da modalidade”.
-    let linhas = $derived.by(() => {
+    let linhas = $derived(linhasDe(eventos, slots));
+
+    /** Linhas de um dia: uma por agenda escolhida, cada evento na coluna do seu horário. */
+    function linhasDe(doDiaTodo: ListaPresencaEventoMoodle[], slots: SlotMatriz[]): LinhaMatriz[] {
         const porAgenda = new Map<number, ListaPresencaEventoMoodle[]>(
             agendaids.map((agendaid) => [agendaid, []]));
-        for (const evento of eventos) {
+        for (const evento of doDiaTodo) {
             const lista = porAgenda.get(evento.agendaid) ?? [];
             lista.push(evento);
             porAgenda.set(evento.agendaid, lista);
@@ -185,7 +198,15 @@
             });
         }
         return resultado.sort((a, b) => a.agendanome.localeCompare(b.agendanome));
-    });
+    }
+
+    // Vista da semana: os sete dias montados como na matriz da
+    // Programação, cada um com os seus tempos e linhas.
+    let diasDaSemana = $derived<DiaGrade[]>(semana.map((data) => {
+        const doDia = eventosPorDia.get(data) ?? [];
+        const slotsDoDia = slotsDe(doDia);
+        return { data, slots: slotsDoDia, linhas: linhasDe(doDia, slotsDoDia) };
+    }));
 
     /** Data de calendário do evento (o dia da programação, não o instante). */
     function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
@@ -224,16 +245,17 @@
         eventosDaSemana = r.eventos;
     }
 
-    /** Lê a matriz da Programação do dia (por modalidade) para enriquecer os cards. */
-    async function carregarInfo(data: string, ids: number[], modalidadeids: number[]): Promise<void> {
+    /** Lê a matriz da Programação dos dias (por modalidade) para enriquecer os cards. */
+    async function carregarInfo(pedidos: { data: string; modalidadeids: number[] }[], ids: number[]): Promise<void> {
         const pedido = ++requisicaoInfo;
-        if (modalidadeids.length === 0) {
+        if (pedidos.length === 0) {
             infoMatriz = new Map();
             return;
         }
-        const respostas = await Promise.all(modalidadeids.map((modalidadeid) =>
-            operationApi<MatrizProgramacao>(config.apiUrl, config.sesskey, 'programacao_matriz',
-                { modalidadeid, data, agendaids: ids })));
+        const respostas = await Promise.all(pedidos.flatMap(({ data, modalidadeids }) =>
+            modalidadeids.map((modalidadeid) =>
+                operationApi<MatrizProgramacao>(config.apiUrl, config.sesskey, 'programacao_matriz',
+                    { modalidadeid, data, agendaids: ids }))));
         if (pedido !== requisicaoInfo) return;
         const mapa = new Map<number, EventoMatriz>();
         for (const resposta of respostas) {
@@ -257,11 +279,11 @@
     });
 
     $effect(() => {
-        // Eventos do dia carregados: relê cores/numeração das modalidades deles.
-        const data = dia;
+        // Eventos carregados: relê cores/numeração das modalidades deles. A chave
+        // evita reler quando a lista de pedidos é recriada com o mesmo conteúdo.
+        const chave = JSON.stringify(pedidosInfo);
         const ids = [...agendaids];
-        const modalidadeids = modalidadesDoDia;
-        untrack(() => void carregarInfo(data, ids, modalidadeids));
+        untrack(() => void carregarInfo(JSON.parse(chave), ids));
     });
 
     async function alternar(evento: ListaPresencaEventoMoodle, campo?: HTMLInputElement): Promise<void> {
@@ -275,34 +297,14 @@
     }
 </script>
 
+<!-- O mesmo desenho da matriz da Programação (a semana do dia), com o card de
+     seleção da lista de presença e do diário. -->
 <MatrizAgendaEvento {id} {numero} bind:dia modalidades={nomesModalidades} {descricao}
     {slots} {linhas} {carregando} {erro}
-    nota={eventos.length === 0
-        ? `Nenhum evento da programação das agendas escolhidas em ${dataCurta(chaveDoDia(dia))}.`
-        : ''}
-    vazio="Selecione ao menos uma agenda para ver a matriz.">
-    {#snippet seletor()}
-        <!-- Dias da semana: escolher um dia leva a matriz (e a seleção) para ele. -->
-        <SeletorSemana bind:dia contagem={(data) => (eventosPorDia.get(data) ?? []).length}
-            desabilitado={carregando} />
-    {/snippet}
+    vazio="Selecione ao menos uma agenda para ver a matriz."
+    conteudo={conteudoSemana}>
     {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
-        {@const evento = eventoPorId.get(eventoMatriz.id)}
-        {#if evento}
-            {@const marcado = idsSelecionados.has(evento.id)}
-            <CartaoMatriz evento={eventoMatriz}
-                titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`}
-                selecao={{
-                    marcado,
-                    bloqueado: !marcado && !podeSelecionar(evento),
-                    rotulo: `${marcado ? 'Remover' : 'Selecionar'} ${evento.name} das ${evento.starttime} às ${evento.endtime}`,
-                    aoAlternar: (campo) => void alternar(evento, campo),
-                }}>
-                {#snippet selos()}
-                    {@render selosDoEvento(evento, marcado)}
-                {/snippet}
-            </CartaoMatriz>
-        {/if}
+        {@render cartaoSelecao(eventoMatriz)}
     {/snippet}
 
     {#if selecionados.length > 0}
@@ -332,4 +334,37 @@
 
 {#snippet selosDoEvento(evento: ListaPresencaEventoMoodle, marcado: boolean)}
     {@render selos?.(evento, marcado)}
+{/snippet}
+
+<!-- A semana do dia (segunda a domingo), um dia embaixo do outro, como na
+     Programação: o nome do dia escolhe o dia da matriz e o card de qualquer dia
+     seleciona o evento. -->
+{#snippet conteudoSemana()}
+    <GradeSemana bind:dia dias={diasDaSemana} {carregando}
+        aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
+        tituloDia="Escolher este dia na matriz">
+        {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
+            {@render cartaoSelecao(eventoMatriz)}
+        {/snippet}
+    </GradeSemana>
+{/snippet}
+
+<!-- Card da lista de presença/diário: só marca ou desmarca o evento já criado. -->
+{#snippet cartaoSelecao(eventoMatriz: EventoMatriz)}
+    {@const evento = eventoPorId.get(eventoMatriz.id)}
+    {#if evento}
+        {@const marcado = idsSelecionados.has(evento.id)}
+        <CartaoMatriz evento={eventoMatriz}
+            titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`}
+            selecao={{
+                marcado,
+                bloqueado: !marcado && !podeSelecionar(evento),
+                rotulo: `${marcado ? 'Remover' : 'Selecionar'} ${evento.name} das ${evento.starttime} às ${evento.endtime}`,
+                aoAlternar: (campo) => void alternar(evento, campo),
+            }}>
+            {#snippet selos()}
+                {@render selosDoEvento(evento, marcado)}
+            {/snippet}
+        </CartaoMatriz>
+    {/if}
 {/snippet}

@@ -4,6 +4,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
@@ -65,22 +66,25 @@
     let confirmarExclusaoSelecionados = $state(false);
     let excluindoSelecionados = $state(false);
     // Filtros por coluna da lista de cada etapa.
-    let filtroUnidade = $state({ id: '', titulo: '', descricao: '', sigla: '', tipo: '' });
-    let filtroEmenta = $state({ id: '', titulo: '', unidades: '', conteudos: '' });
-    let filtroElemento = $state({ id: '', titulo: '', ementas: '', natureza: '', competencias: '', tipos: '' });
+    let filtroUnidade = $state({ arquivado: '', id: '', titulo: '', descricao: '', sigla: '', tipo: '' });
+    let filtroEmenta = $state({ arquivado: '', id: '', titulo: '', unidades: '', conteudos: '' });
+    let filtroElemento = $state({ arquivado: '', id: '', titulo: '', ementas: '', natureza: '', competencias: '', tipos: '' });
     let unidadesFiltradas = $derived(unidades.filter((unidade) =>
         casaFiltro(String(unidade.id), filtroUnidade.id)
+        && casaFiltro(textoArquivado(unidade.arquivado), filtroUnidade.arquivado)
         && casaFiltro(unidade.title, filtroUnidade.titulo)
         && casaFiltro(unidade.description ?? '', filtroUnidade.descricao)
         && casaFiltro(unidade.sigla ?? '', filtroUnidade.sigla)
         && casaFiltro(unidade.tiponome ?? '', filtroUnidade.tipo)));
     let ementasFiltradas = $derived(ementas.filter((ementa) =>
         casaFiltro(String(ementa.id), filtroEmenta.id)
+        && casaFiltro(textoArquivado(ementa.arquivado), filtroEmenta.arquivado)
         && casaFiltro(ementa.title, filtroEmenta.titulo)
         && casaFiltro(ementa.unidades.join(', '), filtroEmenta.unidades)
         && casaFiltro(ementa.elementos.join(', '), filtroEmenta.conteudos)));
     let elementosFiltrados = $derived(elementos.filter((elemento) =>
         casaFiltro(String(elemento.id), filtroElemento.id)
+        && casaFiltro(textoArquivado(elemento.arquivado), filtroElemento.arquivado)
         && casaFiltro(elemento.title, filtroElemento.titulo)
         && casaFiltro(elemento.ementas.join(', '), filtroElemento.ementas)
         && casaFiltro(natureza(elemento), filtroElemento.natureza)
@@ -302,6 +306,7 @@
                             <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Tipo</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -311,13 +316,14 @@
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroUnidade.descricao} />
                             <FiltroColuna rotulo="Sigla" bind:valor={filtroUnidade.sigla} />
                             <FiltroColuna rotulo="Tipo" bind:valor={filtroUnidade.tipo} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroUnidade.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if unidadesPagina.length === 0}
                             <tr>
-                                <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                <td colspan="8" class="sys-muted gs-filtro-vazio">
                                     Nenhuma unidade didática encontrada com os filtros.
                                 </td>
                             </tr>
@@ -330,6 +336,7 @@
                                 <td>{unidade.description || SEM_DATA}</td>
                                 <td>{unidade.sigla || SEM_DATA}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
+                                <td>{textoArquivado(unidade.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(unidade)}>
@@ -368,6 +375,7 @@
                             <th scope="col">Título</th>
                             <th scope="col">Unidades didáticas</th>
                             <th scope="col">Conteúdos curriculares</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -376,13 +384,14 @@
                             <FiltroColuna rotulo="Título" bind:valor={filtroEmenta.titulo} />
                             <FiltroColuna rotulo="Unidades didáticas" bind:valor={filtroEmenta.unidades} />
                             <FiltroColuna rotulo="Conteúdos curriculares" bind:valor={filtroEmenta.conteudos} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroEmenta.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if ementasPagina.length === 0}
                             <tr>
-                                <td colspan="6" class="sys-muted gs-filtro-vazio">
+                                <td colspan="7" class="sys-muted gs-filtro-vazio">
                                     Nenhuma ementa encontrada com os filtros.
                                 </td>
                             </tr>
@@ -394,6 +403,7 @@
                                 <td>{ementa.title}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : SEM_DATA}</td>
+                                <td>{textoArquivado(ementa.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(ementa)}>
@@ -436,6 +446,7 @@
                             <th scope="col">Te/Pr</th>
                             <th scope="col">Competências</th>
                             <th scope="col">Tipos de conteúdo</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -448,6 +459,7 @@
                             <FiltroColuna rotulo="Te/Pr" bind:valor={filtroElemento.natureza} />
                             <FiltroColuna rotulo="Competências" bind:valor={filtroElemento.competencias} />
                             <FiltroColuna rotulo="Tipos de conteúdo" bind:valor={filtroElemento.tipos} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroElemento.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
@@ -473,6 +485,7 @@
                                 <td>{natureza(elemento)}</td>
                                 <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : SEM_DATA}</td>
                                 <td>{elemento.tiposconteudo.length > 0 ? elemento.tiposconteudo.join(', ') : SEM_DATA}</td>
+                                <td>{textoArquivado(elemento.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(elemento)}>

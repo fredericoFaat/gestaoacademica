@@ -16,6 +16,8 @@
     import type { ConfigApp } from '../lib/mount';
     import type { ModalidadeInforme, TarefaEnquete, TipoCampoInforme } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import { ChevronDownOutline, FilePenOutline } from 'flowbite-svelte-icons';
@@ -57,6 +59,8 @@
     // usar a modalidade. Vazio ('' ) = nada escolhido: a escolha é obrigatória.
     let tipoid = $state<number | ''>('');
     let tipos = $state<TipoInforme[]>([]);
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Uma linha por campo do informe; a ordem da lista é a ordem do formulário.
     let campos = $state<CampoNovo[]>([{ nome: '', tipo: 'texto' }]);
     let carregando = $state(true);
@@ -79,6 +83,7 @@
         if (registro) {
             nome = registro.name;
             codigo = registro.title;
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             // Registro antigo sem modalidade de fluxo abre com o seletor vazio, e não
             // com um valor 0 que passaria pelo `required` do formulário.
             tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
@@ -157,6 +162,7 @@
             title: codigo.trim(),
             tipoid: tipoid === '' ? 0 : Number(tipoid),
             areas: lista,
+            arquivado,
         });
         salvando = false;
         if (!r.ok) {
@@ -172,6 +178,7 @@
         // próximo MINF para não tentar gravar o mesmo código de novo. A modalidade de fluxo
         // fica escolhida, porque é comum cadastrar várias modalidades para o mesmo fluxo.
         nome = '';
+        arquivado = false;
         campos = [{ nome: '', tipo: 'texto' }];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modalidadetexto' });
@@ -273,6 +280,8 @@
                     </button>
                 </div>
             </fieldset>
+
+            <CampoArquivado id="gs-im-arquivado" bind:arquivado={arquivado} />
 
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}

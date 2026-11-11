@@ -8,6 +8,7 @@
      * não cria, edita nem exclui eventos. A cor vem da unidade didática (§6).
      */
     import type { Snippet } from 'svelte';
+    import { CheckOutline } from 'flowbite-svelte-icons';
     import ReprogramacaoEvento from '../../lib/ReprogramacaoEvento.svelte';
     import { estiloCor } from './cores';
     import type { EventoMatriz } from './tipos';
@@ -76,9 +77,18 @@
         class:gs-matriz-card-marcado={selecao.marcado}
         class:gs-matriz-card-bloqueado={selecao.bloqueado}
         style={estilo} title={titulo || undefined}>
+        <!-- O checkbox nativo fica transparente por cima da caixa desenhada (mantém
+             teclado, foco e leitor de tela); a caixa mostra o estado: vazia ou
+             preenchida em azul-marinho com o check branco. -->
         <input type="checkbox" class="gs-matriz-marca" checked={selecao.marcado}
             disabled={selecao.bloqueado} aria-label={selecao.rotulo}
             onchange={(e) => selecao.aoAlternar(e.currentTarget)} />
+        <span class="gs-matriz-marca-caixa" class:gs-matriz-marca-caixa-marcada={selecao.marcado}
+            aria-hidden="true">
+            {#if selecao.marcado}
+                <CheckOutline />
+            {/if}
+        </span>
         {@render conteudo()}
     </label>
 {:else}
@@ -119,19 +129,54 @@
     /* Seleção (lista de presença): o checkbox fica no canto e o texto reserva o
        espaço dele; o card marcado ganha o anel azul-claro do kit. */
     .gs-matriz-card-selecao {
-        padding-right: 1.9rem;
+        padding-right: 2.1rem;
     }
+    /* Checkbox nativo: mesmo lugar e tamanho da caixa desenhada, transparente
+       e acima dela, para o clique, o teclado e o leitor de tela. */
     .gs-matriz-marca {
         position: absolute;
-        top: 0.4rem;
-        right: 0.45rem;
-        width: 1rem;
-        height: 1rem;
+        top: 0.35rem;
+        right: 0.4rem;
+        z-index: 1;
+        width: 1.25rem;
+        height: 1.25rem;
         margin: 0;
-        accent-color: var(--sys-brand);
+        opacity: 0;
+        cursor: inherit;
     }
+    /* Caixa de marcação visível: legível também sobre a cor da unidade. */
+    .gs-matriz-marca-caixa {
+        position: absolute;
+        top: 0.35rem;
+        right: 0.4rem;
+        display: grid;
+        place-items: center;
+        width: 1.25rem;
+        height: 1.25rem;
+        border: 2px solid var(--sys-brand);
+        border-radius: calc(var(--sys-raio) / 2);
+        background: var(--sys-superficie);
+        color: var(--sys-superficie);
+        box-shadow: 0 0 0 1px var(--sys-superficie);
+        pointer-events: none;
+    }
+    .gs-matriz-marca-caixa :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+        stroke-width: 3;
+    }
+    /* Marcado: preenchida em azul-marinho com o check branco. */
+    .gs-matriz-marca-caixa-marcada {
+        background: var(--sys-brand);
+    }
+    /* Foco pelo teclado no checkbox transparente: o anel aparece na caixa. */
+    .gs-matriz-marca:focus-visible + .gs-matriz-marca-caixa {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+    /* Card marcado: anel duplo (azul-marinho + azul-claro), visível em qualquer cor de unidade. */
     .gs-matriz-card-marcado {
-        box-shadow: 0 0 0 3px var(--sys-acento);
+        box-shadow: 0 0 0 2px var(--sys-brand), 0 0 0 5px var(--sys-acento);
     }
     .gs-matriz-card-bloqueado {
         cursor: not-allowed;
@@ -169,6 +214,17 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem;
+        min-width: 0;
         margin-top: 0.15rem;
+    }
+    /* O selo do kit não quebra (`nowrap`, `flex-shrink: 0`): dentro do card ele
+       quebra linha, senão um selo longo alarga a coluna do tempo e a tabela do
+       dia ganha rolagem horizontal. `:global` porque o selo é o componente Selo. */
+    .gs-matriz-selos :global(.sys-etiqueta) {
+        flex-shrink: 1;
+        max-width: 100%;
+        white-space: normal;
+        text-align: left;
+        border-radius: var(--sys-raio);
     }
 </style>

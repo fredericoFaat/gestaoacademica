@@ -2,6 +2,7 @@
     import { tick } from 'svelte';
     import type { RegistroCursoAcademico } from './types';
     import { SEM_DATA, dataCurta, dataHora } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
 
     let { registro, aoFechar }: {
         registro: RegistroCursoAcademico;
@@ -69,7 +70,8 @@
                     <dt>Término em</dt>
                     <dd>{registro.datafim ? dataCurta(registro.datafim) : SEM_DATA}</dd>
                 {/if}
-                
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado(registro.arquivado)}</dd>
             {/if}
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>

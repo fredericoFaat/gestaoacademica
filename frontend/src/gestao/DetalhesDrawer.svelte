@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { textoArquivado } from '../lib/arquivado';
     import Selo from '../lib/ui/Selo.svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import { tick } from 'svelte';
@@ -265,6 +266,10 @@
                     <dd>{(estrutura.competencias ?? []).length > 0
                         ? (estrutura.competencias ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
+                {#if estrutura.entidade !== 'acao'}
+                    <dt>Arquivado</dt>
+                    <dd>{textoArquivado(estrutura.arquivado)}</dd>
+                {/if}
                 <dt>Criado em</dt>
                 <dd>{data(estrutura.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -284,6 +289,10 @@
                     <dd>{data(itemEnquete.datafim)}</dd>
                     <dt>Anônima</dt>
                     <dd>{itemEnquete.anonima ? 'Sim' : 'Não'}</dd>
+                {/if}
+                {#if itemEnquete.entidade !== 'enquete'}
+                    <dt>Arquivado</dt>
+                    <dd>{textoArquivado(itemEnquete.arquivado)}</dd>
                 {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemEnquete.timecreated)}</dd>
@@ -417,6 +426,10 @@
                         <dd>{itemProgramacao.tempolimite ? `${itemProgramacao.tempolimite} minuto(s)` : SEM_DATA}</dd>
                     {/if}
                 {/if}
+                {#if itemProgramacao.entidade !== 'programacao'}
+                    <dt>Arquivado</dt>
+                    <dd>{textoArquivado(itemProgramacao.arquivado)}</dd>
+                {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemProgramacao.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -489,6 +502,10 @@
                         <dt>Arquivada em</dt>
                         <dd>{data(itemPublicacao.arquivadaem)}</dd>
                     {/if}
+                {/if}
+                {#if itemPublicacao.entidade === 'modalidade'}
+                    <dt>Arquivado</dt>
+                    <dd>{textoArquivado(itemPublicacao.arquivado)}</dd>
                 {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemPublicacao.timecreated)}</dd>
@@ -630,6 +647,8 @@
                     <dd>{(itemCompetencia.modalidades ?? []).length > 0
                         ? (itemCompetencia.modalidades ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado(itemCompetencia.arquivado)}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(itemCompetencia.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -645,6 +664,8 @@
                     <dt>Descrição</dt>
                     <dd>{itemEspecialidade.description || SEM_DATA}</dd>
                 {/if}
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado(itemEspecialidade.arquivado)}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(itemEspecialidade.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -669,6 +690,8 @@
                 <dd>{grupo.title}</dd>
                 <dt>Descrição</dt>
                 <dd>{grupo.description || SEM_DATA}</dd>
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado(grupo.arquivado)}</dd>
             </dl>
 
             <h3 class="gs-detalhe-titulo">Usuários</h3>

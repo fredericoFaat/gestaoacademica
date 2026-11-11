@@ -90,6 +90,14 @@ export interface LinhaMatriz {
     celulas: { slot: number; eventos: EventoMatriz[] }[];
 }
 
+/** Um dia da matriz da semana (`GradeSemana`), já com tempos e linhas. */
+export interface DiaGrade {
+    /** `aaaa-mm-dd`. */
+    data: string;
+    slots: SlotMatriz[];
+    linhas: LinhaMatriz[];
+}
+
 /** Resposta de `programacao_matriz`: a leitura do dia pela modalidade. */
 export interface MatrizProgramacao {
     data: string;

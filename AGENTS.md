@@ -176,8 +176,11 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   marcação, a lista filtrada. A seleção é só de exportação: KPIs, gráficos e
   detalhe continuam sobre a lista filtrada. Em **todas** as modalidades os
   filtros (`gs-barra gs-barra-ampla`), os **KPIs** (`gs-kpis`) e os gráficos
-  (`gs-graficos`) ficam no **mesmo card**, recolhível por um accordion (aberto
-  por padrão). Cada relatório mostra as informações
+  (`gs-graficos`) ficam no **mesmo card**, recolhível por um accordion
+  (**fechado por padrão**). Todos os accordions dos relatórios abrem fechados: o
+  de filtros/KPIs/gráficos, os cards “… cadastrados” (`paineis/Cartao.svelte`
+  com `acordeao`, padrão `aberto = false`) e os cursos/vínculos do Histórico
+  acadêmico discente. Cada relatório mostra as informações
   da própria etapa de origem: na **enquete**, perguntas e subturmas de destino;
   no **informe**, modalidade de informe, modalidade de check-list e campos
   preenchidos; no **aviso**, modalidade de aviso e a visibilidade (`Visível
@@ -195,15 +198,59 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   com identificação (quem criou e quando), projeto pedagógico, unidades
   didáticas dos eventos, eventos, presenças com o motivo (sigla), o **estudante
   responsável pelos motivos de ausência**, observações e
-  pareceres. Com linhas **marcadas**, o botão **Imprimir/PDF (N)** das ações da
-  lista gera um **PDF único** com todas elas: um bloco
-  `.gs-relatorio-impressao.gs-impressao-listas` com as listas incluídas, os
-  **discentes consolidados** — o mesmo estudante entra uma vez, com presenças e
-  ausências somadas e a ocorrência de cada lista (título, datas dos eventos,
-  presença e motivo/sigla) na própria linha — e, em seguida, o detalhe de cada
-  lista pelo snippet `conteudoLista` (o mesmo da impressão de uma lista só).
-  Sem marcação, o botão imprime a lista filtrada, como o CSV; os detalhes vêm de
-  `relatorio_registro` por lista e o bloco é descartado no `afterprint`. O CSV do resultado de enquete exporta, nas questões
+  pareceres. O card **Listas de presença cadastradas** **não tem** botão de
+  Imprimir/PDF (só Selecionar todas e Exportar CSV): o PDF de várias listas é o
+  do card **Relatório em PDF** — o antigo documento consolidado
+  (`.gs-impressao-listas`, discentes consolidados) saiu. Antes do
+  card **Listas de presença cadastradas** fica o card **Relatório em PDF**
+  (`paineis/RelatorioPdfListas.svelte`, accordion fechado): escolha em cascata do
+  **curso acadêmico**, das **unidades didáticas** do currículo dele e das **listas
+  de presença** dessas unidades (projeto do vínculo do curso + unidade no snapshot
+  dos eventos), com Selecionar todas/Limpar. Cada opção mostra a **data e o
+  horário do evento** da lista (não a data de criação), em ordem cronológica, e o
+  campo **Data do evento** filtra as opções — o filtro só recorta a escolha: as
+  listas já escolhidas de outras datas continuam no relatório (a linha de
+  `listas` leva `eventosdatas`, do snapshot `_lista_presenca_evento`, com a agenda
+  do evento); o botão **Relatório em PDF** gera **só** as **fichas de presença à
+  instrução** do modelo `listaPresencaPDF.odt` (`paineis/FichaPresencaPdf.svelte`
+  + `paineis/fichaPresenca.ts`, bloco `.gs-impressao-fichas`): uma ficha por
+  **dia** — cada coluna é um **tempo** do dia e reúne as listas desse tempo de
+  todas as agendas (subturmas A e B na mesma coluna; chefe, docente e parecer
+  distintos aparecem juntos por “ / ” e os totais somam) —, A4 deitado e cada dia
+  começando numa página. A tabela **não tem `<thead>`/`<tfoot>`** (o navegador os
+  repetiria a cada página): são três `<tbody>` — topo e rodapé inteiros, e os
+  discentes que passam da página continuam na seguinte **só com as linhas**, sem
+  repetir o cabeçalho do dia — cabeçalho ACADEMIA DA FORÇA AÉREA /
+  DIVISÃO DE ENSINO / FICHA DE PRESENÇA À INSTRUÇÃO, Dia, Nome do curso (o curso
+  acadêmico escolhido), Nome da turma (as turmas herdadas pelo vínculo do curso,
+  `listascursos[].turmas`), uma coluna por evento do dia na ordem dos horários (Chefe
+  da turma = quem encaminhou a lista, Docente ausente? = docente designado +
+  SIM/NÃO, Unidade didática do evento = sigla), uma linha por discente (Nº = nome de usuário do Moodle, `alunos[].username`,
+  nome e P ou A (sigla do motivo)), Parecer do docente e Total de Discentes/de
+  Ausências por coluna. A sigla vem de `listascursos` (`unidades[].sigla`); os
+  detalhes vêm de `relatorio_registro` por lista e o bloco é descartado no
+  `afterprint`. A impressão abre a caixa do navegador — “Salvar como PDF”
+  gera o arquivo. O catálogo é o `listascursos` de
+  `relatorio_listar` (`relatorios::cursos_das_listas()`, só os cursos com lista
+  visível), e cada linha de `listas` leva `projetoid` e `unidadeids`. O relatório de **diários de
+  instrução** tem o **mesmo card Relatório em PDF** (o mesmo
+  `paineis/RelatorioPdfListas.svelte`, com `rotuloItens`/`nomeItens`/`nenhum`/`idBase`),
+  antes de “Diários de instrução cadastrados”: curso acadêmico → unidades didáticas →
+  data do evento → diários, com Selecionar todas/Limpar. O catálogo é `diarioscursos`
+  (`cursos_das_listas()` sobre as linhas dos diários) e cada linha de `diarios` leva
+  `projetoid` (do evento da programação; evento que saiu da programação cai no projeto
+  único das unidades do diário), `unidadeids` e `eventosdatas` do snapshot. O PDF são
+  as fichas do modelo `diarioInstrucaoPDF.odt` (`paineis/FichaDiarioPdf.svelte` +
+  `paineis/fichaDiario.ts`), com as mesmas regras da ficha de presença — uma por **dia**,
+  uma coluna por **tempo** reunindo as agendas, A4 deitado, três `<tbody>` sem
+  `<thead>`/`<tfoot>` e impressão sozinha (`use:portal` + `gs-imprimindo-fichas`): DIA,
+  Nome do curso, a linha dos eventos, Docente (quem encaminhou o diário,
+  `enquete.criadopor`), Unidade didática (sigla), Ementas, Conteúdos curriculares e
+  Metodologias didáticas (siglas), Nº (id do discente)/Discente/eventos com as
+  observações e os fatos observados (siglas) entre parênteses, Parecer do analista (os
+  pareceres da linha) e Total de Discentes. Cada diário registra todos os discentes do
+  curso: no mesmo tempo, o total conta discentes **distintos** e as observações
+  diferentes das agendas aparecem juntas por “ / ”. O CSV do resultado de enquete exporta, nas questões
   **likert5**, o **peso** de cada rótulo (Concordo totalmente = 5, Concordo
   parcialmente = 4, Nem concordo nem discordo = 3, Discordo parcialmente = 2,
   Discordo totalmente = 1) no lugar do texto da escala; os pesos são fixos em
@@ -660,6 +707,34 @@ Componentes compartilhados (usar as classes, não copiar CSS):
   resposta atrasada de `*_proximo_codigo` (contador de geração) para não trocar
   o valor em edição. Enviado vazio, o serviço gera no cadastro novo e preserva o
   gravado na edição; preenchido, grava o valor digitado.
+
+- **Arquivado**: 35 cadastros têm o booleano `arquivado` (padrão **Não**, coluna
+  `int(1)` NOT NULL default 0, passos `2026111022`/`2026111023`): grupo, turma,
+  subturma, setor, ocupação, contexto ocupacional, quadro, especialidade,
+  certificação, competência, perfil por competências, função cognitiva,
+  modalidade de competência, modalidade de check-list, legenda, agenda,
+  designação, metodologia didática, atividade especializada, modalidade de
+  fluxo, modalidade de enquete, modalidade de aviso, modalidade de informe,
+  modalidade de horário, módulo, período, campo curricular, unidade didática,
+  ementa, conteúdo curricular, modalidade de avaliação, currículo, projeto
+  pedagógico, modalidade de curso e curso. **Livro de notas e pré-requisito não
+  têm** (não têm registro próprio). Uma regra só em cada camada:
+  - **Gravação**: `comum::aplicar_arquivado()` (dentro de `registro_cadastro()`
+    e, nos serviços que gravam por fora, direto ou por `comum::com_arquivado()`)
+    só grava quando o payload traz a chave — cadastro novo sem ela nasce Não e
+    edição sem ela (Design, CSV antigo, outra tela) preserva o gravado.
+  - **Leitura**: os formatadores devolvem `'arquivado' => !empty(...)`; os que
+    devolvem o registro cru mandam `"0"`/`"1"`, por isso a tela lê **sempre** por
+    `estaArquivado()`/`textoArquivado()` de `lib/arquivado.ts` (`"0"` é
+    verdadeiro em JS).
+  - **Tela**: `lib/CampoArquivado.svelte` no formulário (ao lado da Descrição ou
+    antes das ações), coluna **Arquivado** com filtro nas listas e a linha
+    **Arquivado** no detalhe. No aviso (post) o `arquivado` do detalhe é outro
+    (arquivado no fluxo): o campo do cadastro é só da modalidade de aviso.
+  - **CSV**: `csv::ARQUIVAVEIS` (entidade → tabela) acrescenta a coluna
+    `arquivado` no fim do cabeçalho (`cabecalho()`), exporta `Sim`/`Não` pelo id
+    da linha (`com_coluna_arquivado()`), põe `Não` no exemplo e importa por
+    `sim_nao()` (vazio = Não). Entidade nova com o campo entra só nesse mapa.
 
 - **Datas**: toda data de tela sai de `lib/datas.ts` — `dataCurta(ts)`
   (dd/mm/aaaa) e `dataHora(ts)` (dd/mm/aaaa hh:mm:ss), com `SEM_DATA` (`'—'`)
@@ -1716,8 +1791,8 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   atalho vira **Acesso ao diário de instrução** e o drawer abre nele). Duplica a lista de
   presença com as mudanças do diário: sem presença P/A e sem estudante responsável
   pela primeira tarefa — quem responde é o responsável da **primeira tarefa da modalidade de fluxo**,como nas demais modalidades — a Caixa não oferece **Informar motivos** ao diário,
-  que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher a agenda**:
-  ela mostra os eventos da programação dela no dia escolhido (o curso do diário vem dos eventos
+  que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher o curso e uma ou mais agendas** (multiseleção “Agendas da programação”, como na lista de presença):
+  ela mostra os eventos da programação delas na semana do dia escolhido (o curso do diário vem dos eventos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
 - **Título**: `<sigla do projeto pedagógico>_<título da unidade didática>_<data do
   evento>_<título do evento>_` + 4 números crescentes desde `0000`, pelo mesmo
@@ -1731,16 +1806,34 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   **Fato observado** — os fatos observados são as **legendas marcadas como fato
   observado** no atalho **Modalidade de fluxo, check-list e legenda**
   (`legenda_listar` com `uso`), oferecidas direto no multiselect de cada
-  estudante; não existe catálogo intermediário. A etapa escolhe só a **agenda da
-  programação** — o curso vem dos eventos escolhidos, sem dropdown de curso — e
-  mostra na **matriz agenda × evento** os eventos dessa agenda no dia escolhido,
-  como a lista de presença (card com checkbox; os escolhidos ficam em “Eventos
-  selecionados” e trocar de agenda limpa a seleção da anterior), carrega os estudantes e, para cada um, pede a **observação**
+  estudante; não existe catálogo intermediário. A etapa escolhe o curso (filtro)
+  e **uma ou mais agendas da programação** — o curso do Moodle vem dos eventos
+  escolhidos — e mostra na **matriz agenda × evento** os eventos dessas agendas
+  (uma linha por agenda), como a lista de presença (card com checkbox; os
+  escolhidos ficam em “Eventos selecionados”, podem ser de agendas diferentes e
+  tirar uma agenda da escolha tira só os eventos dela). A **multiseleção é de um
+  encontro só**, a mesma regra da lista de presença: os eventos precisam ser do
+  **mesmo dia**, com o **mesmo início e término** e ao menos uma **unidade
+  didática em comum** — a tela bloqueia o card que não combina (selo **Outro
+  encontro**, `mesmoEncontro()` no `DiarioForm`) e `diarios::salvar()` recusa
+  (`erro_diario_eventos_incompativeis`), inclusive na edição. O card de cada
+  evento mostra o selo **“N diário(s)”**: quantos **outros** diários de instrução
+  já registram o evento — `eventos_do_mes()` devolve `diarios` (só com
+  `diario: true`, por `diarios::por_eventos()`; na lista vai 0) e, na edição, o
+  `DiarioForm` desconta o próprio diário nos eventos dele (`outrosDiarios()`). Na edição, as agendas
+  voltam a ser as de todos os eventos gravados. O servidor não grava agenda: valida
+  cada evento (curso, designação e papel de docente). A etapa carrega os estudantes e, para cada um, pede a **observação**
   (textarea) e o **multiselect das legendas** (`MultiSelect`) — sem legenda
   marcada como fato observado a etapa recusa montar o diário. O formulário é
   `frontend/src/gestao/DiarioForm.svelte`, e o diário grava o snapshot das
   legendas em `_diario_fato` com o `diarioid` dele. O fluxo não tem seção
-  Cadastrados: a lista fica no fim do formulário Novo (§13).
+  Cadastrados: a lista fica no fim do formulário Novo (§13). **Os cards
+  aparecem em sequência**: o **Eventos da programação** (com a matriz) só depois
+  de escolhida a **modalidade de fluxo**, e o **Discentes, observações e fatos
+  observados** só com **ao menos um evento selecionado** (vale para o Novo, a
+  edição e o Acesso, que usam o mesmo `DiarioForm`). Os botões **Limpar** e
+  **Encaminhar diário** (**Enviar diário** no Acesso; **Cancelar**/**Salvar
+  diário** na edição) aparecem **junto desse card**, logo abaixo dele.
 - **Ementas, conteúdos e metodologias**: escolhidos os eventos, a etapa mostra
   **primeiro o multiselect das ementas** das unidades didáticas dos eventos
   (as unidades em que o usuário tem designação em vigor), por `diario_ementas`
@@ -1748,14 +1841,22 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   das ementas selecionadas**, por `diario_conteudos` com `ementaids`
   (`diarios::conteudos()` resolve unidade ← ementa ← conteúdo e filtra pelas
   ementas escolhidas). Antes de escolher ementa o segundo multiselect fica
-  desabilitado. A **ementa é obrigatória** (ao menos uma; `erro_diario_sem_ementa`
-  e `erro_diario_ementa_invalida`) e vai em `ementaids` (JSON em
+  desabilitado. A **ementa é opcional** (na tela, em `diarios::salvar()` e no
+  CSV): quando vem, precisa ser das unidades dos eventos
+  (`erro_diario_ementa_invalida`) e vai em `ementaids` (JSON em
   `_diario.ementaids`); os conteúdos são opcionais, vão em `conteudoids` (JSON em
   `_diario.conteudoids`) e `diarios::salvar()` recusa conteúdo fora das ementas e
-  das unidades dos eventos (`erro_diario_conteudo_invalido`). O **multiselect das metodologias
+  das unidades dos eventos (`erro_diario_conteudo_invalido`) — **sem ementa não há
+  conteúdo**: a lista vazia de ementas não filtra `diarios::conteudos()`, então o
+  serviço e o CSV recusam conteúdo quando nenhuma ementa foi escolhida. O **multiselect das metodologias
   didáticas** (`diario_metodologias`, do cadastro `metodologias`) grava
   `metodologiaids` em `_diario.metodologiaids` e recusa id inexistente
-  (`erro_diario_metodologia_invalida`). `detalhar()`/`resultado()` devolvem
+  (`erro_diario_metodologia_invalida`). Abaixo dele, cada metodologia escolhida
+  tem o botão **Detalhes**, que abre o `DetalheMetodologia` do App (drawer da
+  direita, não modal, Esc em camadas e foco de volta ao botão) pela prop
+  `aoDetalharMetodologia` do `DiarioForm`; o App só passa a prop com `podeVer`
+  (`metodologia_detalhar` e `auditoria_listar` pedem `view`), então o Acesso sem
+  `view` não mostra o botão. `detalhar()`/`resultado()` devolvem
   `conteudos` e `metodologias` com id e título para o detalhe, as telas de fluxo
   e o CSV; as ementas são filtro de tela, não snapshot.
 - **Modalidade e tabelas próprias**: o diário é a modalidade **`diario`** em
@@ -1803,7 +1904,8 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   designação do editor nos eventos, porque o escopo acadêmico já foi validado na
   criação. `excluir()` apaga fatos, eventos, alunos, a linha do diário e a
   `_enquete` (com etapas, caixas e pareceres).
-- **CSV**: a etapa tem **Exportar CSV** (`BotaoExportar` no formulário) e
+- **CSV**: a etapa tem **Exportar CSV** (`BotaoExportar` **só** no card
+  **Diários de instrução cadastrados**, `ListaDiarios`; o formulário não repete o botão) e
   **Upload em massa** (`secaoVisivel`), com a entidade `diario` (Diário de
   instrução, §16) — a legenda é importada no atalho da modalidade de fluxo,
   check-list e legenda. Importar um diário
@@ -1830,7 +1932,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `_diario_fato` entram em `TABELAS_COM_USUARIO_MODIFICADOR` (não têm `userid`),
   com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
   (é o estudante), com os metadados `observacao`/`fatolegendaids`.
-A matriz mostra **todos** os eventos da agenda escolhida no dia, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação e papel de docente**.
+A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação/papel** (texto completo na dica; o card da matriz deixa o selo quebrar linha, para não alargar a coluna).
 
 ## 12. Drawer (assistente lateral)
 
@@ -2858,9 +2960,14 @@ continua no fluxo da estrutura organizacional.
   anterior/Próxima semana** movem o campo Dia. A semana relê ao trocar de
   semana e depois de cada gravação (`recarregarMatriz()`), não a cada troca de
   dia dentro dela. O card separado "Matrizes da semana" e a faixa de dias
-  (`SeletorSemana`) saíram da Programação — o seletor continua na lista de
-  presença e no diário. As datas saem de `semanaDoDia()`/`somarDias()` em
-  `lib/calendario.ts`.
+  (`SeletorSemana`) saíram do plugin — não recriar a faixa de dias. O
+  desenho da semana (setas, dias empilhados, cabeçalho do dia com o resumo,
+  realce do dia escolhido e a tabela de cada dia) é o componente compartilhado
+  `programacao/GradeSemana.svelte`: a `MatrizSemana` da Programação lê uma
+  `programacao_matriz` por dia e o usa com `marcavel` (caixas e "Marcar a
+  semana", da replicação); a lista de presença e o diário usam o mesmo desenho
+  (§16). As
+  datas saem de `semanaDoDia()`/`somarDias()` em `lib/calendario.ts`.
 - **Programação herda a modalidade da agenda**: a programação **não escolhe**
   modalidade — a coluna `_programacao.modalidadeid` saiu no passo `2026111003`,
   com a agenda preenchida pelo backfill e o descarte arquivado em
@@ -3118,7 +3225,13 @@ diário na etapa **Diário de instrução**.
   - programação: `tipo,id,agendacodigo,dias` (sem nome, sem código e sem
     modalidade próprios: o rótulo exibido é o código da agenda e a modalidade é
     a dela; `dias` é um JSON de lista com `data` (`aaaa-mm-dd`) e `eventos` com
-    `name`, `starttime`, `endtime` e `unidadeids`)
+    `name`, `starttime`, `endtime` e os ids que a gravação lê — `unidadeids`,
+    `cursoid` (curso acadêmico; o projeto é herdado dele), `subturmaids`,
+    `docenteids` e, nos eventos antigos, `courseid` (Moodle). A exportação leva
+    também, **só para leitura** (a importação ignora), `unidades`, `curso`,
+    `projetoid`/`projeto`, `subturmas`, `docentes`, `reprogramacoes` (unidade e
+    lista) e `registros` (listas e diários do evento); o arquivo exportado
+    reimporta com os mesmos eventos)
   - modalidade de aviso: `tipo,id,codigo,tipocodigo,template,slots`
     (código `Modalidade_de_aviso_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
     `template` é a frase com tokens `{{token}}` e
@@ -3145,7 +3258,7 @@ diário na etapa **Diário de instrução**.
   - currículo e avaliação: `tipo,id,codigo,sigla,ementas,unidades,tiposavaliacao,quizzes`
     (as `ementas` são opcionais e precisam citar uma das unidades escolhidas)
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
-    `tipo,id,codigo,descricao,sigla,tipocodigo,datainicio,datafim` (a modalidade é **opcional**: célula vazia
+    `tipo,id,codigo,descricao,sigla,tipocodigo,datainicio,datafim` (+ `arquivado`, como nos demais cadastros; a modalidade é **opcional**: célula vazia
     grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres; as datas são opcionais,
     em `dd/mm/aaaa` ou `aaaa-mm-dd`, com término inclusivo no fim do dia e nunca antes do início)
   - projeto pedagógico: `tipo,id,codigo,sigla,frequencia` (`Projeto_`
@@ -3513,14 +3626,64 @@ entre aspas e as aspas internas duplicadas no Excel/Calc.
 
 ```csv
 tipo;id;agendacodigo;dias
-programacao;0;Agenda_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [] }] }]"
+programacao;0;Agenda_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [], ""cursoid"": 0, ""subturmaids"": [], ""docenteids"": [] }] }]"
 ```
 
 `agendacodigo` precisa existir (com modalidade de horário) e `dias` é um JSON de lista
 com `data` (`aaaa-mm-dd`) e `eventos`. Cada evento aceita `unidadeids`
-(ids de unidades didáticas, opcional); a programação não tem nome nem código
-próprios — o nome exibido é o da agenda, e importar o mesmo arquivo de novo cria
-outra programação.
+(unidades didáticas), `cursoid` (curso acadêmico do plugin, do qual o projeto é
+herdado), `subturmaids` (só as herdadas do projeto) e `docenteids` (docentes com
+designação na unidade) — todos opcionais e validados como no modal do evento. As
+demais chaves da exportação (nomes, projeto, reprogramações e registros) são só
+leitura. A programação não tem nome nem código próprios — o nome exibido é o da
+agenda —, e importar o arquivo edita **somente os eventos presentes nele**
+(`somenteinformados`). **A programação nunca é apagada e recriada**: tanto o upload
+quanto o Salvar da tela passam por `programacao::reconciliar_dias()`, que casa cada
+evento recebido primeiro pelo **id** (`ids` no payload: o arquivo exportado leva o
+`id` de cada evento e o rascunho da tela manda os ids das agendas de origem — vale o
+desta programação; casado pelo id, o evento pode mudar de dia e de horário) e depois
+pelo nome + início + término no mesmo dia, **atualiza no lugar** (o id continua, e
+com ele as listas de presença e os diários ligados) e cria só o que não casou. No
+upload **nada é removido** — nem os outros dias nem os outros eventos do mesmo dia; o
+Salvar da tela, que envia o rascunho inteiro, remove só o evento e o dia que o
+usuário tirou. Não voltar a `remover_dias()` + reinserção na gravação: os ids novos
+deixavam listas e diários apontando para eventos inexistentes. **Padrões do evento carregado**
+(`programacao_upload::com_padroes()`): nome, início, término e unidade didática vêm
+do arquivo (a unidade pela relação da prévia); quando o arquivo não traz, o evento
+grava o **curso acadêmico da agenda** (o projeto é herdado dele), **todas as
+subturmas herdadas pela agenda** e **todos os docentes com designação em vigor**
+nas unidades do evento (`listas_presenca::docentes_das_unidades()`, a lista do
+modal do evento). Valor preenchido no arquivo é mantido; a gravação revalida
+curso, subturmas e docentes. **Encaixe na modalidade de horário**
+(`programacao_upload::encaixe()`): a prévia marca cada evento do arquivo como **na
+modalidade** (nome, início e término iguais aos de um tempo da modalidade de horário
+da agenda; nome sem diferença de maiúsculas) ou **avulso** (vai para “Fora da
+modalidade” na matriz), com a correção sugerida (o tempo de mesmo nome, senão o de
+início mais próximo) em `mapa.eventos`. A opção **Exigir que todos os eventos
+estejam na modalidade de horário da agenda** (`mapeamentos.exigirmodalidade`,
+desmarcada por padrão) transforma cada avulso em erro com o pedido de correção e
+bloqueia a importação. **Relação de agendas e unidades no upload**
+(`servicos/programacao_upload.php` + `gestao/programacao/RelacaoUploadProgramacao.svelte`):
+a prévia da programação devolve `mapa` (cada agenda e cada unidade citadas no
+arquivo, a resolução e o catálogo de agendas com as unidades **herdadas** — agenda
+→ curso acadêmico → vínculo do curso → currículo → unidades) e a tela mostra um
+seletor por agenda e, dentro dela, um por unidade, só com as herdadas pela agenda
+escolhida. O texto do arquivo resolve sozinho quando corresponde a **um** cadastro
+só (Título, sigla, “Título (sigla)” ou `Título#id`; sem diferença de maiúsculas);
+o resto fica pendente. As escolhas vão em `mapeamentos`
+(`{agendas: {token: id}, unidades: {agenda: {token: id}}}`) na `previa` e na
+`importar`, e o servidor revalida: linha com agenda ou unidade sem relação, ou com
+unidade não herdada, é erro — **a importação só grava sem dúvida**, e o botão
+Importar fica desabilitado com pendência. Quando o evento traz `unidades` (nomes),
+elas valem e os `unidadeids` do arquivo são só referência; sem nomes, os ids
+precisam ser herdados pela agenda. A prévia também acusa a coluna `dias` sem
+`data` (inclusive a linha inteira aninhada em `{"dias": [...]}`). Por isso o **arquivo do Upload em massa** (o “Baixar
+arquivo de exemplo”, `csv::modalidade('programacao')`) é a **programação atual**
+de cada agenda, no formato completo da exportação — o mesmo arquivo do Exportar
+CSV: editar e reimportar mexe só no que mudou, e reimportar sem mudar mantém os
+mesmos eventos. Só num site sem programação gravada sai o exemplo
+(`exemplo_programacao()`): um dia com os tempos da modalidade de horário da
+primeira agenda e o curso e as subturmas dela.
 
 **Modalidade de aviso** (etapa Modalidade, em Avisos):
 
@@ -3715,13 +3878,22 @@ vazia = ausente sem motivo, como no formulário).
     opcional das linhas, vazio = todas as agendas da modalidade), mostra o card
     com checkbox e “Eventos selecionados”, e só **seleciona** eventos já
     criados — não cria, edita nem exclui. A regra de seleção é do formulário
-    (`podeSelecionar`/`aoAlternar`). Acima da tabela, `programacao/SeletorSemana.svelte` mostra os
-    dias da semana (segunda a domingo) do dia escolhido, com a contagem de
-    eventos de cada um, o dia escolhido marcado e setas de semana anterior e
-    próxima; clicar num dia leva a matriz e a seleção para ele. A casca lê os
+    (`podeSelecionar`/`aoAlternar`). Na **lista de presença** e no **diário** a
+    matriz é **igual à da Programação**: a semana do dia (segunda a domingo), um
+    dia embaixo do outro, pela `GradeSemana` (entregue no snippet `conteudo` de
+    `MatrizAgendaEvento`, sem as caixas de replicação), com o card de seleção e os
+    selos de cada formulário — na lista, listas, Sem subturma, Fora do prazo e
+    Outro encontro; no diário, Sem designação/papel —, a **caixa de marcação**
+    do card (`CartaoMatriz`: quadrado próprio, vazio ou preenchido em
+    `--sys-brand` com o `CheckOutline` branco, sobre o checkbox nativo
+    transparente que mantém teclado e leitor de tela, e o card marcado com anel
+    duplo), “Eventos
+    selecionados” e as opções de cada formulário (na lista, Acesso irregular,
+    Presença de turma e Reprogramação; no diário, ementas, conteúdos e
+    metodologias). As cores e a numeração dos cards são lidas
+    (`programacao_matriz`) para cada dia da semana com evento. A casca lê os
     eventos da **semana inteira** numa chamada (`lista_presenca_eventos` de
-    segunda a domingo) e filtra o dia na tela: trocar o dia dentro da semana
-    não relê. O seletor entra pelo snippet `seletor` de `MatrizAgendaEvento`. O resumo `N evento(s) · N unidade(s) · N
+    segunda a domingo); trocar o dia dentro da semana não relê. O resumo `N evento(s) · N unidade(s) · N
     fora` sai de `textoResumo()` (`programacao/matriz.ts`) e a barra de filtros
     (`.gs-matriz-filtros`) mora em `gestao/app.css`. Não recriar outra
     tabela/card de matriz numa tela.
@@ -3810,6 +3982,16 @@ que o formulário recusa (designação em vigor, prazo do tempo limite, estudant
 fora do projeto). A etapa do docente fica acima da fila do tipo: a fila copiada
 desce uma posição e continua intacta. Com `docenteausente = Sim`, nenhuma etapa
 de docente é criada e a lista entra na primeira tarefa do fluxo.
+
+No formulário (Novo, edição e Acesso), o card **Discentes e presença** mostra os
+discentes numa **tabela do kit** (`Table`/`TableBodyRow` com `.sys-tabela`, §6):
+colunas **Discente**, **Presença** (os botões P/A com `role="radio"`, sem rádio
+oculto — §21) e **Motivo da ausência** (o select das legendas, só para o
+ausente; o presente mostra `SEM_DATA`). O filtro por presença fica acima da
+tabela. Os cards **Discentes e presença** e **Observações** só aparecem com ao
+menos um evento selecionado, e os botões **Limpar** e **Encaminhar lista**
+(**Enviar lista** no Acesso) aparecem **junto do card Observações** — antes de
+escolher evento o formulário não oferece encaminhar.
 
 **Legenda** (etapa Fato observado do diário de instrução):
 
@@ -5054,6 +5236,9 @@ verificado.
 | Detalhes de enquete/modalidade mostra “Tipo ou modalidade inexistente” (ou outro cadastro) | `DetalhesDrawer` mandava `entidade: 'tipo'` fixo para tipo, modalidade e enquete, e `enquete_detalhar` busca na tabela da entidade pedida | enviar a entidade real (`enquete`, `modalidade` ou `tipo`; o informe (`Informe_`) usa `enquete`, a mesma `_enquete`) |
 | Detalhe para de responder (não rola, não clica) quando aberto a partir de um `<dialog>` modal | o `.sys-painel-direita` ficou **fora** do `<dialog>`; com `showModal()` tudo o que está fora da top layer fica inerte | manter o detalhe como filho do próprio `<dialog>` (é `position: fixed`, então continua abrindo na direita, por cima) |
 | Gestor abre a Análise e recebe “Esta enquete não está em sua caixa de entrada” | `caixa_historico` autorizava só por linha de caixa ou etapa do próprio usuário | `caixa_historico` recebe `vertudo` (`capabilities::can_manage()`), como `analise_listar`/`analise_resultado` (§15) |
+| PDF do relatório sai em branco quando o documento impresso é de outro componente (ex.: fichas do “Relatório em PDF”) | a regra de impressão `.gs-relatorio-impressao *` do `RelatoriosPainel` é escopada (`:where(.svelte-…)`) e só devolve a visibilidade aos elementos do próprio componente; o resto fica no `visibility: hidden` de `body *` | `.gs-relatorio-impressao :global(*)`; e para a página deitada usar `@page` montado só durante a impressão (`<svelte:head>` no componente), não página nomeada (`page:` força quebra e pode abrir com página vazia) |
+| PDF do “Relatório em PDF” com blocos repetidos e páginas em branco | impressão por `visibility`: os outros `.gs-relatorio-impressao` da página também aparecem (sobrepostos, `position: absolute`) e o que fica escondido continua ocupando altura | o documento vai para o fim do `<body>` (`use:portal`, `lib/portal.ts`) e, com a marca `body.gs-imprimindo-fichas` (posta antes do `print()` e tirada no `afterprint`), todo o resto sai com `display: none` — a impressão leva só as fichas |
+| Botão do relatório mostra “Detalhes <título>” (e os cabeçalhos “Selecionar”/“Ações” aparecem) | `.gs-oculto` definido no `<style>` do `RelatoriosPainel` sem `:global`: o Svelte escopa a regra e ela não chega aos `paineis/*.svelte` | a regra é `:global(.gs-oculto)` no `RelatoriosPainel`; classe usada em componente filho precisa de `:global` (ou da classe do tema) |
 
 ## 22. Checklist de alteração
 

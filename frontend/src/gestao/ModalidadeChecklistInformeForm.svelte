@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     /**
      * Etapa Modalidade de check-list do fluxo de informes (§11).
      *
@@ -38,6 +40,8 @@
 
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Uma linha por item; a ordem da lista é a ordem da check-list.
     let itens = $state<string[]>(['']);
     let carregando = $state(true);
@@ -50,6 +54,7 @@
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             itens = registro.itens.length ? registro.itens.map((item) => item.texto) : [''];
             carregando = false;
             return;
@@ -103,6 +108,7 @@
             id: registro?.id ?? 0,
             title: codigo.trim(),
             description: descricao.trim(),
+            arquivado,
             itens: lista.map((texto) => ({ texto })),
         });
         salvando = false;
@@ -119,6 +125,7 @@
         // próximo Modalidade_de_check-list_ para não tentar gravar o mesmo código de novo.
         itens = [''];
         descricao = '';
+        arquivado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modalidade' });
         codigo = c.ok ? c.codigo : '';
@@ -127,6 +134,7 @@
     /** Limpa o preenchimento mantendo o código já sugerido. */
     function limpar(): void {
         descricao = '';
+        arquivado = false;
         itens = [''];
         erro = '';
     }
@@ -178,6 +186,8 @@
                 <label class="sys-label" for="gs-mc-descricao">Descrição</label>
                 <textarea id="gs-mc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="gs-mc-arquivado" bind:arquivado />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

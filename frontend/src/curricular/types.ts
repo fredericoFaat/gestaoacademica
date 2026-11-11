@@ -34,6 +34,8 @@ export interface TipoUnidadeCurricular {
 
 /** Unidade didática (`Unidade_didática_` + 4 dígitos), ligada a um único tipo. */
 export interface UnidadeCurricular {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'unidade';
     name: string;
@@ -50,6 +52,8 @@ export interface UnidadeCurricular {
 
 /** Ementa (Ementa_ + 4 dígitos), com as unidades didáticas escolhidas. */
 export interface Ementa {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'ementa';
     name: string;
@@ -71,6 +75,8 @@ export interface Ementa {
  * tipos de conteúdo.
  */
 export interface ElementoCurricular {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'elemento';
     name: string;
@@ -100,6 +106,8 @@ export type RegistroUnidade =
 
 /** Módulo do currículo (Módulo_ + 4 dígitos). */
 export interface TipoModuloCurriculo {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'modulo';
     name: string;
@@ -112,6 +120,8 @@ export interface TipoModuloCurriculo {
 
 /** Período do currículo (Período_ + 4 dígitos). */
 export interface TipoPeriodoCurriculo {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'periodo';
     name: string;
@@ -124,6 +134,8 @@ export interface TipoPeriodoCurriculo {
 
 /** Campo curricular (Campo_curricular_ + 4 dígitos), escolhido no vínculo. */
 export interface CampoCurricular {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'campo_curricular';
     name: string;
@@ -136,6 +148,8 @@ export interface CampoCurricular {
 
 /** Currículo (Currículo_ + 4 dígitos), com a data de início. */
 export interface Curriculo {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'curriculo';
     name: string;
@@ -191,6 +205,8 @@ export interface VinculoCurriculo {
 
 /** Modalidade de avaliação do currículo (Modalidade_de_avaliação_ + 4 dígitos). */
 export interface TipoAvaliacaoCurriculo {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'avaliacao_tipo';
     name: string;
@@ -265,6 +281,8 @@ export interface RegraNotaProjeto {
 
 /** Projeto pedagógico de curso (Projeto_ + 4 dígitos): só o cadastro. */
 export interface ProjetoPedagogico {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'projeto';
     name: string;
@@ -294,6 +312,8 @@ export type EntidadeCursoAcademico = 'curso_tipo' | 'curso' | 'projeto' | 'curso
 
 /** Modalidade de curso (Modalidade_de_curso_ + 4 dígitos). */
 export interface TipoCursoAcademico {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'curso_tipo';
     name: string;
@@ -320,6 +340,8 @@ export interface CursoAcademico {
     /** Datas no formato do input type=date (vazio quando não há data). */
     datainicioiso: string;
     datafimiso: string;
+    /** Curso arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;

@@ -403,6 +403,8 @@ class listas_presenca {
                 // Mesmo marcador dos demais serviços (não é texto fixo em pt).
                 'nome' => $usuario ? fullname($usuario) : get_string('usuario_removido', 'local_gestaoacademica'),
                 'email' => $usuario ? (string) $usuario->email : '',
+                // Nome de usuário do Moodle: o "Nº" da ficha de presença em PDF.
+                'username' => $usuario ? (string) $usuario->username : '',
                 'presenca' => (string) $aluno->presenca,
                 // Motivo da ausência: a legenda marcada como motivo de ausência.
                 'motivolegendaid' => (int) ($aluno->motivolegendaid ?? 0),
@@ -660,6 +662,14 @@ class listas_presenca {
         // lista e evento em TABELA_EVENTO).
         $idsDosEventos = array_map(static fn(\stdClass $evento): int => (int) $evento->id, $registros);
         $listasPorEvento = self::listas_por_evento($idsDosEventos);
+        // Diário de instrução: quantos diários já registram cada evento (a matriz
+        // do diário mostra a contagem no card, como a de listas na lista).
+        $diariosPorEvento = [];
+        if ($exigepapeldocente && $idsDosEventos) {
+            foreach (diarios::por_eventos(array_values($idsDosEventos)) as $eventoid => $vinculos) {
+                $diariosPorEvento[(int) $eventoid] = count($vinculos);
+            }
+        }
         // Reprogramações registradas por listas de presença em cada evento.
         $reprogramacoesPorEvento = self::reprogramacoes_por_eventos($idsDosEventos);
         // As unidades permitidas de cada evento decidem o curso e o projeto herdado:
@@ -724,6 +734,9 @@ class listas_presenca {
                 'souestudante' => $souestudante,
                 // Quantidade de listas de presença que já registram este evento.
                 'listas' => $listasPorEvento[(int) $evento->id] ?? 0,
+                // Quantidade de diários de instrução que já registram este evento
+                // (só na leitura do diário; na lista vai 0).
+                'diarios' => $diariosPorEvento[(int) $evento->id] ?? 0,
                 // Reprogramações (unidade didática escolhida) já registradas no evento.
                 'reprogramacoes' => $reprogramacoesPorEvento[(int) $evento->id] ?? [],
                 'unidades' => array_values(array_map(

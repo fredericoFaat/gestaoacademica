@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -80,6 +82,8 @@
     ];
     let cor = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
@@ -188,6 +192,7 @@
             nome = registro.name;
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             if (registro.entidade === 'unidade') {
                 tiponome = registro.tiponome;
                 sigla = registro.sigla ?? '';
@@ -268,6 +273,7 @@
                 : (semNome ? '' : nome.trim()),
             title: codigo.trim(),
             description: descricao.trim(),
+            arquivado,
         };
         if (ehUnidade) {
             dados.tiponome = tiponome;
@@ -301,6 +307,7 @@
             sigla = '';
             cor = '';
             descricao = '';
+            arquivado = false;
             unidadecurricularids = [];
             ementaids = [];
             competenciaids = [];
@@ -320,6 +327,7 @@
         sigla = '';
         cor = '';
         descricao = '';
+        arquivado = false;
         unidadecurricularids = [];
         ementaids = [];
         competenciaids = [];
@@ -509,6 +517,8 @@
                 <label class="sys-label" for="ucr-descricao">Descrição</label>
                 <textarea id="ucr-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="ucr-arquivado" bind:arquivado />
             </fieldset>
 
             <div class="gs-acesso-acoes">

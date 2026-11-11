@@ -57,6 +57,8 @@ export interface AtividadeNeuro {
  * vinculado a ela e os quizzes/lessons escolhidos (§16).
  */
 export interface RegistroNeuroAtividade {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     unidadecurricularid: number;
     unidadenome: string;
@@ -102,6 +104,8 @@ export interface SubturmaOpcao extends Opcao {
 }
 
 export interface Registro {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;
@@ -143,6 +147,8 @@ export type EntidadeEstrutura =
 
 /** Setor, ocupação ou ação da estrutura organizacional. */
 export interface ItemEstrutura {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;
@@ -164,6 +170,8 @@ export type RegistroEstrutura = { entidade: EntidadeEstrutura; item: ItemEstrutu
 
 /** Resposta de estrutura_detalhar para o drawer somente leitura. */
 export interface DetalheEstrutura {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeEstrutura;
     name?: string;
@@ -229,6 +237,8 @@ export type EntidadeLegenda = 'legenda';
 
 /** Legenda cadastrada: vira motivo de ausência e/ou fato observado. */
 export interface RegistroLegenda {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeLegenda;
     name: string;
@@ -263,6 +273,8 @@ export interface AreaModalidadeInforme {
  * formulário (cada um como textarea ou input).
  */
 export interface ModalidadeInforme {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;
@@ -287,6 +299,8 @@ export interface CampoInforme {
 
 /** Modalidade de check-list do informe (Modalidade_de_check-list_ + 4 dígitos). */
 export interface ModalidadeChecklistInforme {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'modalidade';
     name: string;
@@ -304,6 +318,8 @@ export type EntidadeCompetencia =
 
 /** Competência (Competência_ + 4 dígitos): o próprio código a identifica. */
 export interface Competencia {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'competencia';
     name: string;
@@ -321,6 +337,8 @@ export interface Competencia {
 
 /** Perfil (Perfil_de_egresso_ + 4 dígitos), com as competências escolhidas no multiselect. */
 export interface Perfil {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'perfil';
     name: string;
@@ -337,6 +355,8 @@ export interface Perfil {
 
 /** Função cognitiva (Função_cognitiva__ + 4 dígitos): o próprio código a identifica. */
 export interface FuncaoCognitiva {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'funcao_cognitiva';
     name: string;
@@ -354,6 +374,8 @@ export type RegistroCompetencia = Competencia | Perfil | FuncaoCognitiva;
 
 /** Resposta de competencia_detalhar para o drawer somente leitura. */
 export interface DetalheCompetencia {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeCompetencia;
     name: string;
@@ -372,6 +394,8 @@ export interface DetalheCompetencia {
 
 /** Contexto ocupacional (Contexto_ocupacional_ + 4 dígitos), com as ocupações e as competências escolhidas. */
 export interface ContextoEmprego {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'contexto';
     name: string;
@@ -396,6 +420,8 @@ export type EntidadeEspecialidade = 'quadro' | 'especialidade' | 'certificacao';
 
 /** Quadro de serviços acadêmicos: nome, código editável e descrição. */
 export interface ItemQuadro {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;
@@ -429,6 +455,8 @@ export type RegistroEspecialidade =
 
 /** Resposta de especialidade_detalhar para o drawer somente leitura. */
 export interface DetalheEspecialidade {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeEspecialidade;
     name: string;
@@ -481,6 +509,8 @@ export interface EtapaEnquete {
  * mesmo drawer e o mesmo formulário servem às duas etapas.
  */
 export interface DetalheEnquete {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeEnquete;
     name: string;
@@ -586,6 +616,8 @@ export type EntidadeProgramacao = 'agenda' | 'modalidade' | 'programacao';
 
 /** Agenda ("Agenda" + 4 dígitos), identificada pelo próprio código. */
 export interface Agenda {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'agenda';
     name: string;
@@ -623,6 +655,8 @@ export interface HorarioModalidadeEvento {
 
 /** Modalidade de horário ("Modalidade de horário" + 4 dígitos), com os eventos do dia. */
 export interface HorarioModalidade {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'modalidade';
     name: string;
@@ -710,6 +744,8 @@ export type RegistroProgramacao = Agenda | HorarioModalidade | Programacao;
 
 /** Resposta de programacao_detalhar para o drawer somente leitura. */
 export interface DetalheProgramacao {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: EntidadeProgramacao;
     name: string;
@@ -786,6 +822,8 @@ export interface TipoPublicacao {
 
 /** Modalidade de aviso (Modalidade_de_aviso_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
 export interface ModalidadePublicacao {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'modalidade';
     name: string;
@@ -876,6 +914,8 @@ export type EntidadeListaPresenca = 'motivo' | 'lista';
  * aviso (pela modalidade) e a lista de presença (no próprio formulário).
  */
 export interface TipoFluxo {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     entidade: 'tipo';
     name: string;
@@ -907,6 +947,8 @@ export interface ListaPresencaEventoMoodle {
     souestudante?: boolean;
     /** Quantidade de listas de presença que já registram o evento. */
     listas?: number;
+    /** Quantidade de diários de instrução que já registram o evento (leitura do diário). */
+    diarios?: number;
     /** Reprogramações (unidade didática escolhida) já registradas no evento. */
     reprogramacoes?: Reprogramacao[];
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
@@ -1024,6 +1066,8 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
  * o período de vigência que habilita os eventos da lista de presença e do diário.
  */
 export interface Docencia {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     title: string;
     name: string;
@@ -1054,6 +1098,8 @@ export interface Docencia {
 
 /** Metodologia didática (Metodologia_): cadastro simples com a imagem do passo a passo. */
 export interface Metodologia {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;
@@ -1073,6 +1119,8 @@ export interface Metodologia {
  * competências, com o Título (código editável), sigla e descrição opcionais.
  */
 export interface CompetenciaModalidade {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
     id: number;
     name: string;
     title: string;

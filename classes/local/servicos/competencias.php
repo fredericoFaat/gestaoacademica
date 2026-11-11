@@ -306,6 +306,7 @@ class competencias {
             'title' => (string) $registro->title,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
         ];
         $saida['description'] = (string) ($registro->description ?? '');
         if ($campo === self::COMPETENCIA) {

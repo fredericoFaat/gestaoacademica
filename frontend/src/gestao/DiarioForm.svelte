@@ -18,12 +18,11 @@
      * - o fluxo é o do tipo escolhido: o diário não troca o responsável pela
      *   primeira tarefa, então não há seleção de discente responsável.
      */
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { isoDoDia } from '../lib/calendario';
     import { hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -57,6 +56,7 @@
         aoDetalhar,
         registro = null,
         aoCancelar = () => {},
+        aoDetalharMetodologia,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -75,6 +75,11 @@
         registro?: DetalheDiario | null;
         /** Sai da edição e volta ao Novo. */
         aoCancelar?: () => void;
+        /**
+         * Abre o detalhe de uma metodologia escolhida (drawer da direita do App).
+         * Sem ele (Acesso, sem `view`) o botão Detalhes não aparece.
+         */
+        aoDetalharMetodologia?: (registro: { id: number; title: string }, gatilho: HTMLElement) => void;
     } = $props();
 
     // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
@@ -83,14 +88,25 @@
     // Edição aberta pela lista: o fluxo já copiado é preservado e a gravação
     // atualiza o snapshot do registro (não cria outro diário).
     let editandoId = $derived(registro?.id ?? 0);
+    // Eventos gravados no diário em edição: a contagem do card mostra os **outros**
+    // diários do evento, então o próprio não entra.
+    let eventosDoDiarioEditado = $derived(new Set((registro?.eventos ?? []).map((evento) => evento.eventoid)));
+
+    /** Outros diários de instrução já cadastrados no evento. */
+    function outrosDiarios(evento: ListaPresencaEventoMoodle): number {
+        const total = Number(evento.diarios ?? 0);
+        return Math.max(0, total - (eventosDoDiarioEditado.has(evento.id) ? 1 : 0));
+    }
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
-    // Agenda escolhida: a matriz mostra só os eventos dela.
+    // Agendas da programação; as escolhidas são as linhas da matriz.
     let agendas = $state<Agenda[]>([]);
     // Modalidades de horário: os tempos dão as colunas da matriz agenda × evento.
     let modalidades = $state<HorarioModalidade[]>([]);
-    let agendaid = $state(0);
+    // Uma ou mais agendas do curso, como na lista de presença: a matriz mostra
+    // os eventos de todas elas.
+    let agendaids = $state<number[]>([]);
     // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
     // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
     // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
@@ -121,8 +137,8 @@
     })));
 
     /**
-     * Troca o filtro e limpa a agenda escolhida quando ela sai da lista ou o
-     * curso volta ao estado inicial (a agenda fica escondida até a escolha).
+     * Troca o filtro e tira da escolha as agendas que saem da lista (ou todas,
+     * quando o curso volta ao estado inicial: as agendas ficam escondidas).
      */
     function filtrarAgendas(valor: number): void {
         cursoFiltro = valor;
@@ -131,9 +147,7 @@
                 ? Number(agenda.cursoid ?? 0) <= 0
                 : Number(agenda.cursoid ?? 0) === valor)
             .map((agenda) => agenda.id));
-        if (valor === 0 || !permitidas.has(agendaid)) {
-            agendaid = 0;
-        }
+        agendaids = valor === 0 ? [] : agendaids.filter((id) => permitidas.has(id));
     }
     let discentes = $state<Estudante[]>([]);
     // Modalidade de fluxo escolhida.
@@ -153,6 +167,9 @@
     // Metodologias didáticas usadas na aula (cadastro próprio da Gestão).
     let metodologiasDisponiveis = $state<Opcao[]>([]);
     let metodologiaids = $state<number[]>([]);
+    // As escolhidas, na ordem do catálogo, para o botão Detalhes de cada uma.
+    let metodologiasEscolhidas = $derived(metodologiasDisponiveis
+        .filter((metodologia) => metodologiaids.includes(metodologia.id)));
     // Eventos escolhidos na matriz agenda × evento (a aula a que o diário se
     // refere) e o dia aberto nela.
     let diaMatriz = $state(hojeInputData());
@@ -199,8 +216,45 @@
             erro = 'Este evento não tem unidade didática com designação sua em vigor e papel de docente no curso do Moodle.';
             return;
         }
+        if (!mesmoEncontro(evento)) {
+            erro = 'Os eventos do diário precisam ser do mesmo dia, ter o mesmo início e término e a mesma unidade didática.';
+            return;
+        }
         selecionados = [...selecionados, evento].sort((a, b) =>
             a.data - b.data || a.starttime.localeCompare(b.starttime));
+    }
+
+    /** O evento entra no diário: designação com papel de docente e o mesmo encontro dos já escolhidos. */
+    function podeSelecionarEvento(evento: ListaPresencaEventoMoodle): boolean {
+        return evento.unidadesdocente.length > 0 && mesmoEncontro(evento);
+    }
+
+    /** Unidades didáticas presentes em todos os eventos. */
+    function unidadesComuns(lista: ListaPresencaEventoMoodle[]): number[] {
+        if (lista.length === 0) return [];
+        return lista.slice(1).reduce(
+            (comuns, evento) => comuns.filter((id) => (evento.unidadeids ?? []).includes(id)),
+            [...(lista[0].unidadeids ?? [])],
+        );
+    }
+
+    /**
+     * Vários eventos (de agendas diferentes) formam um único encontro: mesmo dia,
+     * mesmo início e término e ao menos uma unidade didática em comum — a mesma
+     * regra da lista de presença e de `diarios::salvar()`.
+     */
+    function mesmoEncontro(evento: ListaPresencaEventoMoodle): boolean {
+        if (selecionados.length === 0) return true;
+        const referencia = selecionados[0];
+        return diaDoEvento(evento) === diaDoEvento(referencia)
+            && evento.starttime === referencia.starttime
+            && evento.endtime === referencia.endtime
+            && unidadesComuns([...selecionados, evento]).length > 0;
+    }
+
+    /** Data de calendário do evento (o dia da programação, não o instante). */
+    function diaDoEvento(evento: ListaPresencaEventoMoodle): string {
+        return evento.datacalendario ?? String(evento.data);
     }
 
     async function carregarEstudantes(): Promise<void> {
@@ -289,8 +343,8 @@
             erro = 'Nenhuma legenda marcada como fato observado: marque o uso em Modalidade de fluxo, check-list, legenda e ações antes de montar o diário.';
             return;
         }
-        if (!agendaid) {
-            erro = 'Selecione o curso e a agenda da programação do diário.';
+        if (agendaids.length === 0) {
+            erro = 'Selecione o curso e ao menos uma agenda da programação do diário.';
             return;
         }
         if (selecionados.length === 0) {
@@ -305,11 +359,7 @@
             erro = 'Selecione eventos da programação de um mesmo curso do Moodle.';
             return;
         }
-        // A ementa é obrigatória: os conteúdos curriculares saem dela.
-        if (ementaids.length === 0) {
-            erro = 'Selecione ao menos uma ementa das unidades didáticas dos eventos.';
-            return;
-        }
+        // A ementa é opcional; sem ela não há conteúdo curricular (eles saem dela).
         if (discentes.length === 0) {
             erro = 'Não há discentes inscritos no curso selecionado.';
             return;
@@ -386,7 +436,10 @@
         const agenda = agendas.find((item) => item.id === primeiro.agendaid);
         const cursoDaAgenda = Number(agenda?.cursoid ?? 0);
         cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
-        agendaid = primeiro.agendaid ?? 0;
+        // Todas as agendas dos eventos gravados: o diário pode reunir várias.
+        agendaids = [...new Set(diario.eventos
+            .map((evento) => Number(evento.agendaid ?? 0))
+            .filter((id) => id > 0))];
         const dia = primeiro.datacalendario ?? isoDoDia(new Date(primeiro.data * 1000));
         diaMatriz = dia;
         selecionados = diario.eventos.map((evento) => ({
@@ -499,9 +552,11 @@
     });
 
     $effect(() => {
-        // Trocar a agenda troca os eventos: a seleção da agenda anterior sai.
-        agendaid;
-        const mantidos = selecionados.filter((evento) => evento.agendaid === agendaid);
+        // Tirar uma agenda da escolha tira os eventos dela da seleção; os das
+        // agendas que continuam escolhidas ficam.
+        const escolhidas = new Set(agendaids);
+        const mantidos = untrack(() => selecionados)
+            .filter((evento) => escolhidas.has(Number(evento.agendaid ?? 0)));
         if (mantidos.length !== selecionados.length) {
             selecionados = mantidos;
         }
@@ -592,13 +647,10 @@
             <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
 
             {#if cursoFiltro !== 0}
-            <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
-            <select id="gs-di-agenda" class="sys-selecao" required bind:value={agendaid}>
-                <option value={0}>Selecione a agenda…</option>
-                {#each opcoesAgendas as agenda (agenda.id)}
-                    <option value={agenda.id}>{agenda.nome}</option>
-                {/each}
-            </select>
+                <!-- Uma ou mais agendas do curso, como na lista de presença. -->
+                <MultiSelect rotulo="Agendas da programação"
+                    opcoes={opcoesAgendas}
+                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
             {/if}
             {/snippet}
 
@@ -606,19 +658,39 @@
             <!-- Matriz agenda × evento (componente compartilhado com a Programação e a
                  lista de presença): aqui só seleciona os eventos já criados para o
                  diário. O curso do diário vem dos eventos escolhidos. -->
-            {#if cursoFiltro === 0 || agendaid === 0}
+            {#if cursoFiltro === 0 || agendaids.length === 0}
                 <p class="sys-muted" role="status">
-                    Selecione o curso e a agenda para ver a matriz agenda × evento.
+                    Selecione o curso e ao menos uma agenda para ver a matriz agenda × evento.
                 </p>
             {:else}
-                <MatrizSelecaoEventos {config} id="gs-di-matriz" agendaids={[agendaid]} {agendas} {modalidades}
+                <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
+                     outro), com o card de seleção do diário. -->
+                <MatrizSelecaoEventos {config} id="gs-di-matriz" {agendaids} {agendas} {modalidades}
                     diario bind:dia={diaMatriz} {selecionados}
-                    podeSelecionar={(evento) => evento.unidadesdocente.length > 0}
+                    podeSelecionar={podeSelecionarEvento}
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}
-                    descricao="Cada linha é a agenda escolhida e cada coluna, um tempo da modalidade de horário herdada dela; os eventos com horário fora dos tempos aparecem em “Fora da modalidade”. Marque os eventos do diário — a matriz não cria, edita nem exclui eventos e só libera os que têm unidade didática com designação sua em vigor e papel de docente no curso do Moodle vinculado a ela.">
+                    descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda escolhida e cada coluna, um tempo da modalidade de horário herdada dela (os horários fora dos tempos ficam em “Fora da modalidade”). Marque os eventos do diário no card de qualquer dia — a matriz não cria, edita nem exclui eventos e só libera os que têm unidade didática com designação sua em vigor e papel de docente no curso do Moodle vinculado a ela. Vários eventos (inclusive de agendas diferentes) entram no mesmo diário quando são do mesmo dia, com o mesmo início e término e a mesma unidade didática.">
                     {#snippet selos(evento, marcado)}
+                        <!-- Quantos outros diários de instrução já registram este evento
+                             (como o "N lista(s)" da lista de presença). -->
+                        <Selo tom="neutro" tamanho="sm"
+                            titulo="Outros diários de instrução cadastrados neste evento">
+                            {outrosDiarios(evento)} diário(s)
+                        </Selo>
+                        <!-- Selo curto como os da lista de presença: o texto longo
+                             alargava a coluna e a tabela do dia ganhava rolagem. -->
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso" tamanho="sm">Sem designação e papel de docente</Selo>
+                            <Selo tom="aviso" tamanho="sm"
+                                titulo="Sem designação em vigor e papel de docente na unidade didática do evento">
+                                Sem designação/papel<span class="sr-only"> de docente</span>
+                            </Selo>
+                        {:else if !marcado && !mesmoEncontro(evento)}
+                            <!-- Não forma o mesmo encontro dos já escolhidos (dia,
+                                 horário ou unidade didática diferente). -->
+                            <Selo tom="aviso" tamanho="sm"
+                                titulo="Outro dia, horário ou unidade didática dos eventos já escolhidos">
+                                Outro encontro
+                            </Selo>
                         {/if}
                     {/snippet}
 
@@ -626,7 +698,7 @@
                         <!-- Ementas das unidades didáticas dos eventos e, delas, os
                              conteúdos curriculares: duas multiseleções em sequência. -->
                         <div class="gs-diario-conteudos">
-                            <MultiSelect rotulo="Ementas da unidade didática (obrigatório)"
+                            <MultiSelect rotulo="Ementas da unidade didática"
                                 opcoes={ementasDisponiveis}
                                 bind:selecionados={ementaids}
                                 textoVazio="Nenhuma ementa nas unidades didáticas dos eventos selecionados." />
@@ -641,6 +713,23 @@
                                 opcoes={metodologiasDisponiveis}
                                 bind:selecionados={metodologiaids}
                                 textoVazio="Nenhuma metodologia didática cadastrada." />
+                            <!-- Detalhes de cada metodologia escolhida: o drawer da direita da
+                                 lista de metodologias (somente leitura, não modal). -->
+                            {#if aoDetalharMetodologia && metodologiasEscolhidas.length > 0}
+                                <ul class="gs-diario-metodologias" aria-label="Metodologias didáticas selecionadas">
+                                    {#each metodologiasEscolhidas as metodologia (metodologia.id)}
+                                        <li>
+                                            <span>{metodologia.nome}</span>
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                onclick={(e) => aoDetalharMetodologia?.(
+                                                    { id: metodologia.id, title: metodologia.nome },
+                                                    e.currentTarget as HTMLElement)}>
+                                                Detalhes<span class="sr-only"> {metodologia.nome}</span>
+                                            </button>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
                         </div>
                     {/if}
                 </MatrizSelecaoEventos>
@@ -698,47 +787,50 @@
                     {@render blocoDados()}
                 </fieldset>
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
-                    </legend>
-                    <p class="sys-muted">
-                        Selecione os eventos das suas unidades como docente; o diário usa o mesmo curso do Moodle.
-                    </p>
-                    {@render blocoEventos()}
-                </fieldset>
+                <!-- Os eventos (e a matriz onde são escolhidos) só aparecem depois
+                     da modalidade de fluxo: é ela que define o fluxo do diário. -->
+                {#if tipoid > 0}
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
+                        </legend>
+                        <p class="sys-muted">
+                            Selecione os eventos das suas unidades como docente; o diário usa o mesmo curso do Moodle.
+                        </p>
+                        {@render blocoEventos()}
+                    </fieldset>
 
-                {@render blocoMatriz()}
-
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes, observações e fatos observados
-                    </legend>
-                    {@render blocoEstudantes()}
-                </fieldset>
-
-                {#if !ehAcesso && !editandoId && config.podeGerir === true}
-                    <!-- Exportação da etapa (§16): os diários encaminhados. A lista
-                         de cadastrados e o CSV são da gestão (`manage`). -->
-                    <div class="gs-exportar">
-                        <BotaoExportar {config} entidade="diario" {aoErro} />
-                    </div>
+                    {@render blocoMatriz()}
                 {/if}
 
-                <div class="gs-acesso-acoes">
-                    {#if editandoId}
-                        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>
-                            Cancelar
+                <!-- Os discentes vêm do curso dos eventos: o card só aparece com ao
+                     menos um evento selecionado. -->
+                {#if tipoid > 0 && selecionados.length > 0}
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes, observações e fatos observados
+                        </legend>
+                        {@render blocoEstudantes()}
+                    </fieldset>
+
+                    <!-- Limpar/Encaminhar (ou Cancelar/Salvar na edição) só aparecem junto
+                         do card dos discentes: antes de escolher um evento não há diário a
+                         encaminhar. O Exportar CSV fica só na lista de diários cadastrados. -->
+                    <div class="gs-acesso-acoes">
+                        {#if editandoId}
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>
+                                Cancelar
+                            </button>
+                        {:else}
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
+                                Limpar
+                            </button>
+                        {/if}
+                        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+                            {editandoId ? 'Salvar diário' : (ehAcesso ? 'Enviar diário' : 'Encaminhar diário')}
                         </button>
-                    {:else}
-                        <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
-                            Limpar
-                        </button>
-                    {/if}
-                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        {editandoId ? 'Salvar diário' : (ehAcesso ? 'Enviar diário' : 'Encaminhar diário')}
-                    </button>
-                </div>
+                    </div>
+                {/if}
         </form>
     {/if}
     </div>
@@ -809,9 +901,23 @@
             clip-path: none;
         }
     }
-    /* Exportar CSV da etapa: botão à direita, como nos cadastrados da lista. */
-    .gs-exportar {
+    /* Metodologias escolhidas: nome e o botão Detalhes, um por linha. */
+    .gs-diario-metodologias {
+        display: grid;
+        gap: 0.35rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .gs-diario-metodologias li {
         display: flex;
-        justify-content: flex-end;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.35rem 0.6rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
     }
 </style>

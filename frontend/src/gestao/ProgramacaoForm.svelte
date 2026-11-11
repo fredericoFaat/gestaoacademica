@@ -3,6 +3,8 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
@@ -59,6 +61,8 @@
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
     let descricao = $state('');
+    // Agenda e modalidade de horário: booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Curso acadêmico cadastrado no plugin: a relação é opcional e identifica a
     // agenda pelo curso da Gestão (não pelo curso do Moodle).
     let cursoid = $state(0);
@@ -163,6 +167,7 @@
             if (atual && atual.entidade === entidade) {
                 codigo = atual.title;
                 descricao = atual.entidade === 'agenda' ? (atual.description ?? '') : '';
+                arquivado = estaArquivado((atual as { arquivado?: unknown }).arquivado);
                 if (atual.entidade === 'agenda') {
                     cursoid = Number((atual as { cursoid?: number }).cursoid ?? 0);
                     modalidadeid = Number((atual as { modalidadeid?: number }).modalidadeid ?? 0);
@@ -236,6 +241,9 @@
             // Sem curso não há subturmas herdadas: a lista vai vazia.
             dados.subturmaids = cursoid > 0 ? subturmaids : [];
         }
+        if (entidade === 'agenda' || entidade === 'modalidade') {
+            dados.arquivado = arquivado;
+        }
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
             dados.eventos = eventos.map((item, indice) => ({
@@ -257,6 +265,7 @@
         if (!editando) {
             eventos = [];
             descricao = '';
+            arquivado = false;
             await atualizarCodigo();
         }
     }
@@ -264,6 +273,7 @@
     function limpar(): void {
         codigo = '';
         descricao = '';
+        arquivado = false;
         cursoid = 0;
         subturmaids = [];
         modalidadeid = 0;
@@ -435,6 +445,10 @@
                             </ul>
                         {/if}
                     </fieldset>
+                {/if}
+
+                {#if entidade === 'agenda' || entidade === 'modalidade'}
+                    <CampoArquivado id="gs-prog-arquivado" bind:arquivado />
                 {/if}
 
                 <div class="gs-acesso-acoes">

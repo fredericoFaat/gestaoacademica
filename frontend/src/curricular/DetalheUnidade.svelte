@@ -2,6 +2,7 @@
     import { tick } from 'svelte';
     import type { RegistroUnidade } from './types';
     import { SEM_DATA, dataHora } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
 
     let { registro, aoFechar, aoAbrirElemento }: {
         registro: RegistroUnidade;
@@ -74,6 +75,8 @@
                 <dd>{registro.teoria && registro.pratica ? 'Te/Pr'
                     : registro.teoria ? 'Te' : registro.pratica ? 'Pr' : SEM_DATA}</dd>
             {/if}
+            <dt>Arquivado</dt>
+            <dd>{textoArquivado((registro as { arquivado?: unknown }).arquivado)}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

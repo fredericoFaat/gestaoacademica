@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     /**
      * Etapa Legenda do atalho "Modalidade de fluxo, check-list, legenda e ações" (§11).
      *
@@ -43,6 +45,8 @@
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     // Usos da legenda: motivo de ausência na lista e fato observado no diário.
     let motivoausencia = $state(false);
     let fatoobservado = $state(false);
@@ -57,6 +61,7 @@
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             motivoausencia = Boolean(registro.motivoausencia);
             fatoobservado = Boolean(registro.fatoobservado);
             carregando = false;
@@ -100,6 +105,7 @@
             id: registro?.id ?? 0,
             title: codigo.trim(),
             description: descricao.trim(),
+            arquivado,
             sigla: sigla.trim(),
             motivoausencia,
             fatoobservado,
@@ -118,6 +124,7 @@
         // próximo código para não tentar gravar o mesmo de novo.
         sigla = '';
         descricao = '';
+        arquivado = false;
         motivoausencia = false;
         fatoobservado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
@@ -129,6 +136,7 @@
     function limpar(): void {
         sigla = '';
         descricao = '';
+        arquivado = false;
         motivoausencia = false;
         fatoobservado = false;
         erro = '';
@@ -179,6 +187,8 @@
                 <label class="sys-label" for="gs-lg-descricao">Descrição</label>
                 <textarea id="gs-lg-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="gs-lg-arquivado" bind:arquivado />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

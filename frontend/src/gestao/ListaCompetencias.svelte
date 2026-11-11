@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -54,20 +55,24 @@
     // Filtros por coluna: valem para a lista da etapa aberta e alimentam também
     // a seleção em lote. Trocar de etapa zera os campos.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroDescricao = $state('');
     let filtroSigla = $state('');
     let filtroCompetencias = $state('');
     let filtroModalidades = $state('');
     let perfisFiltrados = $derived(perfis.filter((perfil) => casaFiltro(String(perfil.id), filtroId)
+        && casaFiltro(textoArquivado(perfil.arquivado), filtroArquivado)
         && casaFiltro(perfil.title, filtroTitulo)
         && casaFiltro(perfil.description ?? '', filtroDescricao)
         && casaFiltro(perfil.competencias.join(', '), filtroCompetencias)));
     let funcoesFiltradas = $derived(funcoescognitivas.filter((funcao) => casaFiltro(String(funcao.id), filtroId)
+        && casaFiltro(textoArquivado(funcao.arquivado), filtroArquivado)
         && casaFiltro(funcao.title, filtroTitulo)
         && casaFiltro(funcao.description ?? '', filtroDescricao)
         && casaFiltro(funcao.sigla ?? '', filtroSigla)));
     let competenciasFiltradas = $derived(competencias.filter((competencia) => casaFiltro(String(competencia.id), filtroId)
+        && casaFiltro(textoArquivado(competencia.arquivado), filtroArquivado)
         && casaFiltro(competencia.title, filtroTitulo)
         && casaFiltro(competencia.description ?? '', filtroDescricao)
         && casaFiltro((competencia.modalidades ?? []).join(', '), filtroModalidades)));
@@ -76,6 +81,7 @@
     /** Zera os filtros da etapa aberta. */
     function limparFiltros(): void {
         filtroId = '';
+        filtroArquivado = '';
         filtroTitulo = '';
         filtroDescricao = '';
         filtroSigla = '';
@@ -150,7 +156,7 @@
         {carregando}
         total={perfis.length}
         itens={perfisFiltrados}
-        colspan={6}
+        colspan={7}
         chave={entidade}
         vazio="Nenhum perfil por competências cadastrado."
         bind:selecionados
@@ -164,6 +170,7 @@
                 <th scope="col">Título</th>
                 <th scope="col">Descrição</th>
                 <th scope="col">Competências</th>
+                <th scope="col">Arquivado</th>
                 <th scope="col"><span class="sys-muted">Ações</span></th>
             </tr>
             <tr class="gs-filtros">
@@ -172,6 +179,7 @@
                 <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                 <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                 <FiltroColuna rotulo="Competências" bind:valor={filtroCompetencias} />
+                <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                 <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
             </tr>
         {/snippet}
@@ -183,6 +191,7 @@
                 <td>{perfil.title}</td>
                 <td>{perfil.description || SEM_DATA}</td>
                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
+                <td>{textoArquivado(perfil.arquivado)}</td>
                 <td class="gs-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                         onclick={() => aoEditar(perfil)}>
@@ -211,7 +220,7 @@
         {carregando}
         total={funcoescognitivas.length}
         itens={funcoesFiltradas}
-        colspan={6}
+        colspan={7}
         chave={entidade}
         vazio="Nenhuma função cognitiva cadastrada."
         bind:selecionados
@@ -225,6 +234,7 @@
                 <th scope="col">Sigla</th>
                 <th scope="col">Título</th>
                 <th scope="col">Descrição</th>
+                <th scope="col">Arquivado</th>
                 <th scope="col"><span class="sys-muted">Ações</span></th>
             </tr>
             <tr class="gs-filtros">
@@ -233,6 +243,7 @@
                 <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
                 <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                 <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                 <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
             </tr>
         {/snippet}
@@ -244,6 +255,7 @@
                 <td>{funcao.sigla || SEM_DATA}</td>
                 <td>{funcao.title}</td>
                 <td>{funcao.description || SEM_DATA}</td>
+                <td>{textoArquivado(funcao.arquivado)}</td>
                 <td class="gs-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                         onclick={() => aoEditar(funcao)}>
@@ -272,7 +284,7 @@
         {carregando}
         total={competencias.length}
         itens={competenciasFiltradas}
-        colspan={6}
+        colspan={7}
         chave={entidade}
         vazio="Nenhuma competência cadastrada."
         bind:selecionados
@@ -286,6 +298,7 @@
                 <th scope="col">Título</th>
                 <th scope="col">Descrição</th>
                 <th scope="col">Modalidades</th>
+                <th scope="col">Arquivado</th>
                 <th scope="col"><span class="sys-muted">Ações</span></th>
             </tr>
             <tr class="gs-filtros">
@@ -294,6 +307,7 @@
                 <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                 <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                 <FiltroColuna rotulo="Modalidades" bind:valor={filtroModalidades} />
+                <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                 <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
             </tr>
         {/snippet}
@@ -307,6 +321,7 @@
                 <td>{(competencia.modalidades ?? []).length > 0
                     ? (competencia.modalidades ?? []).join(', ')
                     : SEM_DATA}</td>
+                <td>{textoArquivado(competencia.arquivado)}</td>
                 <td class="gs-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                         onclick={() => aoEditar(competencia)}>

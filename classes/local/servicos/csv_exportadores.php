@@ -552,6 +552,8 @@ trait csv_exportadores {
     private static function exportar_programacao(string $entidade): array {
         global $DB;
         $linhas = [];
+        // Cursos acadêmicos do plugin: o nome acompanha o id do evento no arquivo.
+        $cursos = $DB->get_records_menu(cursos::TABELA_CURSO, null, '', 'id, title');
         foreach (programacao::listar()['programacoes'] as $item) {
             // A agenda nasce com uma programação vazia; só entra no CSV a
             // que já tem modalidade de horário e dias configurados.
@@ -563,14 +565,55 @@ trait csv_exportadores {
             foreach ($detalhe['dias'] as $dia) {
                 $eventos = [];
                 foreach ($dia['eventos'] as $evento) {
-                    $eventos[] = [
+                    // Tudo o que o evento grava sai com o id que a importação lê
+                    // (`programacao::salvar_programacao()`): unidades, curso
+                    // acadêmico (o projeto é herdado dele), subturmas e docentes.
+                    // Ao lado de cada id vai o nome, só para leitura: a importação
+                    // ignora as chaves de nome, as reprogramações e os registros.
+                    $linha = [
+                        // Id do evento: a importação edita este evento (mesmo que o
+                        // nome ou o horário mudem no arquivo), sem recriá-lo.
+                        'id' => (int) ($evento['id'] ?? 0),
                         'name' => $evento['name'],
                         'starttime' => $evento['starttime'],
                         'endtime' => $evento['endtime'],
                         'unidadeids' => $evento['unidadeids'],
+                        'unidades' => $evento['unidades'],
+                        'cursoid' => (int) $evento['cursoid'],
+                        'curso' => (int) $evento['cursoid'] > 0
+                            ? (string) ($cursos[(int) $evento['cursoid']] ?? '') : '',
+                        'projetoid' => (int) $evento['projetoid'],
+                        'projeto' => (string) ($evento['projetonome'] ?? ''),
+                        'subturmaids' => $evento['subturmaids'],
+                        'subturmas' => $evento['subturmas'],
+                        'docenteids' => $evento['docenteids'],
+                        'docentes' => $evento['docentes'],
                     ];
+                    // Curso do Moodle: só nos eventos antigos (anteriores ao curso
+                    // acadêmico do plugin), que a importação ainda aceita.
+                    if ((int) $evento['courseid'] > 0) {
+                        $linha['courseid'] = (int) $evento['courseid'];
+                    }
+                    // Unidade para a qual uma lista de presença reprogramou a presença.
+                    $reprogramacoes = array_map(
+                        static fn(array $r): array => ['unidade' => $r['unidade'], 'lista' => $r['lista']],
+                        $evento['reprogramacoes'] ?? []
+                    );
+                    if ($reprogramacoes) {
+                        $linha['reprogramacoes'] = $reprogramacoes;
+                    }
+                    // Listas de presença e diários de instrução que registram o evento.
+                    $registros = array_values(array_map(
+                        static fn(array $r): string => (string) $r['title'],
+                        $evento['listas'] ?? []
+                    ));
+                    if ($registros) {
+                        $linha['registros'] = $registros;
+                    }
+                    $eventos[] = $linha;
                 }
-                $dias[] = ['data' => date('Y-m-d', (int) $dia['data']), 'eventos' => $eventos];
+                $dias[] = ['data' => (string) ($dia['datacalendario'] ?? date('Y-m-d', (int) $dia['data'])),
+                    'eventos' => $eventos];
             }
             $linhas[] = [
                 $entidade,

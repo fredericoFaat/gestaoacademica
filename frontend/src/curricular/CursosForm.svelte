@@ -3,6 +3,8 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
@@ -66,6 +68,8 @@
     // Vazio = sem data; o serviço grava 0 e valida a ordem do período.
     let datainicio = $state('');
     let datafim = $state('');
+    // Booleano do curso, padrão Não (false).
+    let arquivado = $state(false);
 
     // Etapa de vínculo: uma seleção para curso, projeto, currículo, perfil e
     // turma; multiseleção para especialidade.
@@ -223,6 +227,7 @@
             descricao = (registro as { description?: string }).description ?? '';
             // A sigla só existe no curso; a carga ignora o campo nas demais etapas.
             sigla = registro.entidade === 'curso' ? registro.sigla : '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             if (registro.entidade === 'curso') {
                 tipoid = registro.tipoid;
                 datainicio = registro.datainicioiso ?? '';
@@ -371,6 +376,8 @@
             dados.datainicio = datainicio;
             dados.datafim = datafim;
         }
+        // Modalidade de curso e curso: o mesmo booleano (padrão Não).
+        dados.arquivado = arquivado;
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
         }
@@ -413,6 +420,7 @@
             tipoid = 0;
             datainicio = '';
             datafim = '';
+            arquivado = false;
             projetoid = 0;
             curriculoid = 0;
             perfilid = 0;
@@ -431,6 +439,7 @@
         tipoid = 0;
         datainicio = '';
         datafim = '';
+        arquivado = false;
         vinculoid = 0;
         vinculotitulo = '';
         cursoid = 0;
@@ -599,6 +608,8 @@
                 <textarea id="crs-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
                 <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
+
+                <CampoArquivado id="crs-arquivado" bind:arquivado />
             {/if}
 
             </fieldset>

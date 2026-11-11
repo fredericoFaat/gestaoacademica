@@ -11,6 +11,7 @@
     import Paginacao from '../lib/Paginacao.svelte';
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
+    import { textoArquivado } from '../lib/arquivado';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURSOS } from './types';
     import type {
@@ -60,14 +61,15 @@
     // Seleção em lote (§16) das etapas com tabela própria do fluxo de cursos.
     let selecionados = $state<number[]>([]);
     // Filtros por coluna das listas de modalidade de curso e de curso acadêmico.
-    let filtroCursoTipo = $state({ id: '', titulo: '', descricao: '' });
+    let filtroCursoTipo = $state({ id: '', titulo: '', descricao: '', arquivado: '' });
     let filtroCurso = $state({
-        id: '', titulo: '', sigla: '', modalidade: '', inicio: '', termino: '', descricao: '',
+        id: '', titulo: '', sigla: '', modalidade: '', inicio: '', termino: '', arquivado: '', descricao: '',
         projeto: '', curriculo: '', perfil: '', turmas: '', especialidades: '',
     });
     let tiposFiltrados = $derived(tipos.filter((tipo) => casaFiltro(String(tipo.id), filtroCursoTipo.id)
         && casaFiltro(tipo.title, filtroCursoTipo.titulo)
-        && casaFiltro(tipo.description ?? '', filtroCursoTipo.descricao)));
+        && casaFiltro(tipo.description ?? '', filtroCursoTipo.descricao)
+        && casaFiltro(textoArquivado(tipo.arquivado), filtroCursoTipo.arquivado)));
     let cursosFiltrados = $derived(cursos.filter((curso) =>
         casaFiltro(String(curso.id), filtroCurso.id)
         && casaFiltro(curso.title, filtroCurso.titulo)
@@ -75,6 +77,7 @@
         && casaFiltro(curso.tiponome ?? '', filtroCurso.modalidade)
         && casaFiltro(curso.datainicio ? dataCurta(curso.datainicio) : SEM_DATA, filtroCurso.inicio)
         && casaFiltro(curso.datafim ? dataCurta(curso.datafim) : SEM_DATA, filtroCurso.termino)
+        && casaFiltro(textoArquivado(curso.arquivado), filtroCurso.arquivado)
         && casaFiltro(curso.description ?? '', filtroCurso.descricao)
         && casaFiltro(nomeDoVinculo(curso.id, 'projetonome'), filtroCurso.projeto)
         && casaFiltro(nomeDoVinculo(curso.id, 'curriculonome'), filtroCurso.curriculo)
@@ -202,6 +205,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                         <tr class="gs-filtros">
@@ -209,13 +213,14 @@
                             <FiltroColuna rotulo="ID" bind:valor={filtroCursoTipo.id} />
                             <FiltroColuna rotulo="Título" bind:valor={filtroCursoTipo.titulo} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroCursoTipo.descricao} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroCursoTipo.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#if tiposPagina.length === 0}
                             <tr>
-                                <td colspan="5" class="sys-muted gs-filtro-vazio">
+                                <td colspan="6" class="sys-muted gs-filtro-vazio">
                                     Nenhuma modalidade de curso encontrada com os filtros.
                                 </td>
                             </tr>
@@ -226,6 +231,7 @@
                                 <td><code title="Use Nome#id no CSV para desambiguar">{tipo.id}</code></td>
                                 <td>{tipo.title}</td>
                                 <td>{tipo.description || SEM_DATA}</td>
+                                <td>{textoArquivado(tipo.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
@@ -266,6 +272,7 @@
                             <th scope="col">Modalidade de curso</th>
                             <th scope="col">Início em</th>
                             <th scope="col">Término em</th>
+                            <th scope="col">Arquivado</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Projeto pedagógico</th>
                             <th scope="col">Currículo</th>
@@ -282,6 +289,7 @@
                             <FiltroColuna rotulo="Modalidade de curso" bind:valor={filtroCurso.modalidade} />
                             <FiltroColuna rotulo="Início em" bind:valor={filtroCurso.inicio} />
                             <FiltroColuna rotulo="Término em" bind:valor={filtroCurso.termino} />
+                            <FiltroColuna rotulo="Arquivado" bind:valor={filtroCurso.arquivado} />
                             <FiltroColuna rotulo="Descrição" bind:valor={filtroCurso.descricao} />
                             <FiltroColuna rotulo="Projeto pedagógico" bind:valor={filtroCurso.projeto} />
                             <FiltroColuna rotulo="Currículo" bind:valor={filtroCurso.curriculo} />
@@ -294,7 +302,7 @@
                     <tbody>
                         {#if cursosPagina.length === 0}
                             <tr>
-                                <td colspan="14" class="sys-muted gs-filtro-vazio">
+                                <td colspan="15" class="sys-muted gs-filtro-vazio">
                                     Nenhum curso acadêmico encontrado com os filtros.
                                 </td>
                             </tr>
@@ -308,6 +316,7 @@
                                 <td>{curso.tiponome || SEM_DATA}</td>
                                 <td>{curso.datainicio ? dataCurta(curso.datainicio) : SEM_DATA}</td>
                                 <td>{curso.datafim ? dataCurta(curso.datafim) : SEM_DATA}</td>
+                                <td>{textoArquivado(curso.arquivado)}</td>
                                 <td>{curso.description || SEM_DATA}</td>
                                 <td>{nomeDoVinculo(curso.id, 'projetonome')}</td>
                                 <td>{nomeDoVinculo(curso.id, 'curriculonome')}</td>

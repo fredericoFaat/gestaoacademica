@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, untrack } from 'svelte';
@@ -684,47 +685,66 @@
                         {:else if discentesFiltrados.length === 0}
                             <p class="sys-vazio">Nenhum discente com a presença selecionada neste filtro.</p>
                         {:else}
-                            <ul class="gs-discentes-lista">
-                                {#each discentesFiltrados as discente (discente.id)}
-                                    <li class="gs-discente">
-                                        <span class="gs-discente-nome">
-                                            <strong>{discente.nome}</strong>
-                                        </span>
-                                        <!-- Botões (não rádio oculto): o foco não rola o formulário ao
-                                             marcar P/A, que era o salto de tela ao clicar (§17). -->
-                                        <span class="gs-presenca" role="radiogroup" aria-label={`Presença de ${discente.nome}`}>
-                                            <button type="button" role="radio"
-                                                aria-checked={alunos[discente.id] === 'P'}
-                                                class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                class:gs-presenca-ativo={alunos[discente.id] === 'P'}
-                                                onclick={() => (alunos = { ...alunos, [discente.id]: 'P' })}>
-                                                P
-                                            </button>
-                                            <button type="button" role="radio"
-                                                aria-checked={alunos[discente.id] === 'A'}
-                                                class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                class:gs-presenca-ativo={alunos[discente.id] === 'A'}
-                                                onclick={() => (alunos = { ...alunos, [discente.id]: 'A' })}>
-                                                A
-                                            </button>
-                                        </span>
-                                        {#if alunos[discente.id] === 'A'}
-                                            <label class="gs-motivo">
-                                                <span class="sr-only">Motivo da ausência de {discente.nome}</span>
-                                                <select class="sys-selecao sys-selecao-sm"
-                                                    bind:value={motivos[discente.id]}>
-                                                    <option value={0}>Selecione o motivo…</option>
-                                                    {#each legendas as legenda (legenda.id)}
-                                                        <option value={legenda.id}>
-                                                            {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
-                                                        </option>
-                                                    {/each}
-                                                </select>
-                                            </label>
-                                        {/if}
-                                    </li>
-                                {/each}
-                            </ul>
+                            <!-- Uma linha por discente: nome, presença (P/A) e o motivo, que só
+                                 é pedido para o ausente. Tabela do kit (§6). -->
+                            <div class="gs-lp-presencas">
+                                <Table striped={true} border={false} class="sys-tabela"
+                                    aria-label="Discentes e presença">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Discente</th>
+                                            <th scope="col">Presença</th>
+                                            <th scope="col">Motivo da ausência</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {#each discentesFiltrados as discente (discente.id)}
+                                            <TableBodyRow>
+                                                <th scope="row" class="gs-lp-discente">{discente.nome}</th>
+                                                <td>
+                                                    <!-- Botões (não rádio oculto): o foco não rola o formulário ao
+                                                         marcar P/A, que era o salto de tela ao clicar (§17). -->
+                                                    <span class="gs-presenca" role="radiogroup"
+                                                        aria-label={`Presença de ${discente.nome}`}>
+                                                        <button type="button" role="radio"
+                                                            aria-checked={alunos[discente.id] === 'P'}
+                                                            class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                            class:gs-presenca-ativo={alunos[discente.id] === 'P'}
+                                                            onclick={() => (alunos = { ...alunos, [discente.id]: 'P' })}>
+                                                            P
+                                                        </button>
+                                                        <button type="button" role="radio"
+                                                            aria-checked={alunos[discente.id] === 'A'}
+                                                            class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                            class:gs-presenca-ativo={alunos[discente.id] === 'A'}
+                                                            onclick={() => (alunos = { ...alunos, [discente.id]: 'A' })}>
+                                                            A
+                                                        </button>
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    {#if alunos[discente.id] === 'A'}
+                                                        <label class="gs-motivo">
+                                                            <span class="sr-only">Motivo da ausência de {discente.nome}</span>
+                                                            <select class="sys-selecao sys-selecao-sm"
+                                                                bind:value={motivos[discente.id]}>
+                                                                <option value={0}>Selecione o motivo…</option>
+                                                                {#each legendas as legenda (legenda.id)}
+                                                                    <option value={legenda.id}>
+                                                                        {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
+                                                                    </option>
+                                                                {/each}
+                                                            </select>
+                                                        </label>
+                                                    {:else}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {/if}
+                                                </td>
+                                            </TableBodyRow>
+                                        {/each}
+                                    </tbody>
+                                </Table>
+                            </div>
                         {/if}
                     </fieldset>
                 {/if}
@@ -782,10 +802,12 @@
                             Selecione o curso e ao menos uma agenda para ver a matriz agenda × evento.
                         </p>
                     {:else}
+                    <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
+                         outro), com o card de seleção da lista. -->
                     <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
                         versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
                         aoErro={(mensagem) => (erro = mensagem)}
-                        descricao="Cada linha é uma agenda selecionada e cada coluna, um tempo da modalidade de horário herdada dela; os eventos com horário fora dos tempos aparecem em “Fora da modalidade”. Marque os eventos da nova lista — a matriz não cria, edita nem exclui eventos e só libera os da sua subturma, dentro do tempo limite da agenda de cada evento (“Acesso irregular” para fora do prazo e “Presença de turma” para quem não é da subturma).">
+                        descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda selecionada e cada coluna, um tempo da modalidade de horário herdada dela (os horários fora dos tempos ficam em “Fora da modalidade”). Marque os eventos da nova lista no card de qualquer dia — a matriz não cria, edita nem exclui eventos e só libera os da sua subturma, dentro do tempo limite da agenda de cada evento (“Acesso irregular” para fora do prazo e “Presença de turma” para quem não é da subturma).">
                         {#snippet selos(evento, marcado)}
                             <!-- Quantas listas de presença já registram este evento. -->
                             <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
@@ -890,16 +912,18 @@
                         </legend>
                         {@render blocoObservacoes()}
                     </fieldset>
-                {/if}
 
-                <div class="gs-acesso-acoes">
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
-                        Limpar
-                    </button>
-                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        {ehAcesso ? 'Enviar lista' : 'Encaminhar lista'}
-                    </button>
-                </div>
+                    <!-- Limpar e Encaminhar só aparecem junto do card Observações: antes
+                         de escolher um evento não há lista a encaminhar. -->
+                    <div class="gs-acesso-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
+                            Limpar
+                        </button>
+                        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+                            {ehAcesso ? 'Enviar lista' : 'Encaminhar lista'}
+                        </button>
+                    </div>
+                {/if}
         </form>
     {/if}
     </div>
@@ -940,6 +964,19 @@
     .gs-presenca {
         display: inline-flex;
         gap: 0.35rem;
+    }
+    /* Tabela dos discentes: rola na horizontal só em tela estreita e o motivo
+       ocupa a coluna dele. */
+    .gs-lp-presencas {
+        overflow-x: auto;
+    }
+    .gs-lp-discente {
+        font-weight: 600;
+        text-align: left;
+    }
+    .gs-lp-presencas .gs-motivo {
+        display: block;
+        min-width: 12rem;
     }
     .gs-presenca-ativo {
         background: var(--sys-dark);

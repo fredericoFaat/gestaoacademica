@@ -3,6 +3,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
+    import { textoArquivado } from '../lib/arquivado';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
@@ -39,11 +40,13 @@
     let pagina = $state(1);
     // Filtros por coluna da tabela de modalidades de aviso.
     let filtroId = $state('');
+    let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroFluxo = $state('');
     let filtroTemplate = $state('');
     let filtroSlots = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
+        && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
         && casaFiltro(modalidade.template ?? '', filtroTemplate)
@@ -122,6 +125,7 @@
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Template</th>
                         <th scope="col">Slots</th>
+                        <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
                     <tr class="gs-filtros">
@@ -131,13 +135,14 @@
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
                         <FiltroColuna rotulo="Template" bind:valor={filtroTemplate} />
                         <FiltroColuna rotulo="Slots" bind:valor={filtroSlots} />
+                        <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -150,6 +155,7 @@
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>
+                            <td>{textoArquivado(m.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(m.id)}>

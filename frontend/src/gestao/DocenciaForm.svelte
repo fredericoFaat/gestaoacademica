@@ -1,4 +1,6 @@
 <script lang="ts">
+    import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import { estaArquivado } from '../lib/arquivado';
     /**
      * Designação (AGENTS.md §16): vínculo de um usuário docente com uma ou mais
      * unidades didáticas, com data de início e data de término da vigência.
@@ -41,6 +43,8 @@
 
     let codigo = $state('');
     let descricao = $state('');
+    // Booleano do cadastro, padrão Não (false).
+    let arquivado = $state(false);
     let usuarioId = $state(0);
     let unidadeids = $state<number[]>([]);
     // Ocupações, setores e certificações do docente: multiseleção opcional,
@@ -64,6 +68,7 @@
     async function limpar(): Promise<void> {
         usuarioId = 0;
         descricao = '';
+        arquivado = false;
         unidadeids = [];
         ocupacaoids = [];
         setorids = [];
@@ -116,6 +121,7 @@
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
+            arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             usuarioId = registro.userid;
             unidadeids = [...registro.unidadeids];
             ocupacaoids = [...(registro.ocupacaoids ?? [])];
@@ -163,6 +169,7 @@
             id: registro?.id ?? 0,
             title: codigo.trim(),
             description: descricao.trim(),
+            arquivado,
             userid: usuarioId,
             unidadeids,
             ocupacaoids,
@@ -225,6 +232,8 @@
                 <label class="sys-label" for="gs-doc-descricao">Descrição</label>
                 <textarea id="gs-doc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
+
+                <CampoArquivado id="gs-doc-arquivado" bind:arquivado />
                 <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
                     textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
             </fieldset>
