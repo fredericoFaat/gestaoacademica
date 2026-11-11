@@ -420,13 +420,13 @@ class listas_presenca {
         $alunosids = array_map(static fn(array $aluno): int => (int) $aluno['userid'], $alunos);
         $subturmas = [];
         $turmaids = [];
-        foreach ($DB->get_records('local_gestaoacademica_subturma', null, 'name ASC',
-                'id, name, turmaids, userids') as $subturma) {
+        foreach ($DB->get_records('local_gestaoacademica_subturma', null, 'title ASC',
+                'id, title, turmaids, userids') as $subturma) {
             $membros = comum::ids_array(json_decode((string) $subturma->userids, true));
             if (!array_intersect($membros, $alunosids)) {
                 continue;
             }
-            $subturmas[] = (string) $subturma->name;
+            $subturmas[] = (string) $subturma->title;
             $turmaids = array_merge($turmaids,
                 comum::ids_array(json_decode((string) $subturma->turmaids, true)));
         }
@@ -434,8 +434,8 @@ class listas_presenca {
         $turmaids = array_values(array_unique($turmaids));
         if ($turmaids) {
             foreach ($DB->get_records_list('local_gestaoacademica_turma', 'id', $turmaids,
-                    'name ASC', 'id, name') as $turma) {
-                $turmas[] = (string) $turma->name;
+                    'title ASC', 'id, title') as $turma) {
+                $turmas[] = (string) $turma->title;
             }
         }
 
