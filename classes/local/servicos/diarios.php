@@ -888,11 +888,16 @@ class diarios {
              LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
                  WHERE de.diarioid = :diarioid
               ORDER BY de.data ASC, de.starttime ASC, de.id ASC";
+        $registros = $DB->get_records_sql($sql, ['diarioid' => $diarioid]);
+        // Reprogramações das listas de presença nos mesmos eventos da programação.
+        $reprogramacoes = listas_presenca::reprogramacoes_por_eventos(array_map(
+            static fn($evento): int => (int) $evento->eventoid, array_values($registros)));
         $saida = [];
-        foreach ($DB->get_records_sql($sql, ['diarioid' => $diarioid]) as $evento) {
+        foreach ($registros as $evento) {
             $saida[] = [
                 'id' => (int) $evento->id,
                 'eventoid' => (int) $evento->eventoid,
+                'reprogramacoes' => $reprogramacoes[(int) $evento->eventoid] ?? [],
                 'data' => (int) $evento->data,
                 'nome' => (string) $evento->name,
                 'name' => (string) $evento->name,

@@ -602,6 +602,12 @@ export interface Agenda {
     modalidadeid: number;
     modalidadenome: string;
     modalidadecode: string;
+    /** Minutos, a partir do início do evento, para a lista de presença selecioná-lo. */
+    tempolimite?: number;
+    /** Subturmas herdadas do curso escolhidas para a agenda. */
+    subturmaids?: number[];
+    /** Títulos das subturmas escolhidas, resolvidos pelo servidor. */
+    subturmas?: string[];
     timecreated: number;
     timemodified: number;
 }
@@ -627,6 +633,18 @@ export interface HorarioModalidade {
 }
 
 /** Evento de um dia programado, com as unidades didáticas e as subturmas. */
+/**
+ * Reprogramação registrada por uma lista de presença num evento da programação:
+ * a unidade didática para a qual a presença foi lançada.
+ */
+export interface Reprogramacao {
+    unidadeid: number;
+    unidade: string;
+    /** Lista de presença (id da enquete) que registrou a reprogramação. */
+    listaid: number;
+    lista: string;
+}
+
 export interface ProgramacaoEvento {
     id: number;
     name: string;
@@ -650,6 +668,8 @@ export interface ProgramacaoEvento {
     docentes?: string[];
     projetonome?: string;
     sortorder?: number;
+    /** Reprogramações registradas por listas de presença no evento. */
+    reprogramacoes?: Reprogramacao[];
 }
 
 /** Dia de uma programação, com os eventos replicados ou criados no dia. */
@@ -701,6 +721,12 @@ export interface DetalheProgramacao {
     /** Curso acadêmico do plugin vinculado à agenda, no detalhe de agenda. */
     cursoid?: number;
     cursonome?: string;
+    /** Minutos, a partir do início do evento, para a lista de presença selecioná-lo. */
+    tempolimite?: number;
+    /** Subturmas herdadas do curso escolhidas para a agenda. */
+    subturmaids?: number[];
+    /** Títulos das subturmas escolhidas, resolvidos pelo servidor. */
+    subturmas?: string[];
     tipoid?: number;
     tiponome?: string;
     tipocode?: string;
@@ -875,16 +901,14 @@ export interface ListaPresencaEventoMoodle {
     agendaid: number;
     agendanome: string;
     unidadeids: number[];
-    /** Unidades com aviso do usuário como docente em vigor (habilita a seleção). */
+    /** Diário: unidades com designação em vigor e papel de docente (habilita a seleção). */
     unidadesdocente: number[];
-    /** O usuário é estudante da subturma do evento: também habilita a seleção. */
+    /** Lista de presença: o usuário é discente da subturma do evento (habilita a seleção). */
     souestudante?: boolean;
-    /** O usuário está em alguma turma das unidades didáticas do evento. */
-    souturma?: boolean;
-    /** Unidades do evento em que o usuário está na turma do vínculo do curso. */
-    unidadesturma?: number[];
     /** Quantidade de listas de presença que já registram o evento. */
     listas?: number;
+    /** Reprogramações (unidade didática escolhida) já registradas no evento. */
+    reprogramacoes?: Reprogramacao[];
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
     unidades?: string[];
     courseids: number[];
@@ -894,7 +918,9 @@ export interface ListaPresencaEventoMoodle {
     /** Subturmas herdadas pelo evento na programação (a lista herda delas os discentes). */
     subturmaids?: number[];
     subturmas?: string[];
-    /** Janela de 20 minutos do evento: false quando já passou. */
+    /** Minutos da agenda do evento para a lista selecioná-lo. */
+    tempolimite?: number;
+    /** Janela do tempo limite da agenda: false quando já passou. */
     dentro_do_prazo?: boolean;
     /** O evento tem unidade com designação em vigor: só então é selecionável. */
     selecionavel?: boolean;
@@ -913,6 +939,8 @@ export interface ListaPresencaEvento {
     endtime: string;
     unidadeids: number[];
     courseids: number[];
+    /** Diário: reprogramações das listas de presença no mesmo evento da programação. */
+    reprogramacoes?: Reprogramacao[];
     /** Agenda da programação do evento (o formulário de edição reabre nela). */
     agendaid?: number;
     agendanome?: string;
@@ -972,6 +1000,12 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     pode_parecer?: boolean;
     /** Acesso irregular declarado na criação (fora da janela de 20 minutos). */
     acessoirregular?: number;
+    /** 1 = Presença de turma: a lista foi criada por quem não é da subturma do evento. */
+    presencadeturma?: number;
+    /** 1 = reprogramação: presença registrada para outra unidade didática do currículo. */
+    reprogramacao?: number;
+    unidadereprogramadaid?: number;
+    unidadereprogramadanome?: string;
     /** Docente designado que assina a lista. */
     docenteid?: number;
     docentenome?: string;

@@ -139,27 +139,6 @@ class capabilities {
         return self::can_view() || self::has_docencia();
     }
 
-    /**
-     * Indica se o usuário é comum: sem gestão e sem designação em vigor.
-     *
-     * É o perfil mais restrito do plugin: no Relatório vê só o Histórico
-     * acadêmico discente (apenas o próprio) e o Explorador de formação (§15).
-     *
-     * @param int $userid id do usuário; 0 usa o usuário atual
-     * @return bool
-     */
-    public static function is_usuario_comum(int $userid = 0): bool {
-        global $USER;
-
-        $userid = $userid ?: (int) $USER->id;
-        if ($userid <= 0) {
-            return false;
-        }
-        if (is_siteadmin($userid) || self::can(self::MANAGE)) {
-            return false;
-        }
-        return !self::has_docencia($userid);
-    }
 
     /**
      * Indica se o usuário é responsável por alguma tarefa de análise.
@@ -216,10 +195,4 @@ class capabilities {
         require_capability(self::VIEW, \context_system::instance());
     }
 
-    /**
-     * Guarda de operação de escrita.
-     */
-    public static function require_manage(): void {
-        require_capability(self::MANAGE, \context_system::instance());
-    }
 }

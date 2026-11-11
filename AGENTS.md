@@ -608,7 +608,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Tabela | `Table` e `TableBodyRow` do Flowbite Svelte com `striped={true}`; manter `.sys-tabela` no componente da tabela e as linhas do `tbody` como `TableBodyRow` |
 | Chip/etiqueta | `Selo` (`tom`: `neutro`, `info`, `sucesso`, `aviso`, `erro`; `tamanho="sm"`, `classe` para o extra da tela e `como="button"` no selo que é ação) — ele desenha `.sys-etiqueta` + a variante do tom, então a tela **não** repete `sys-etiqueta*` no markup. Como o selo é componente, o CSS local que mira a classe extra usa `:global(...)` |
 | Campo e textarea | `.sys-label` + `.sys-campo` / `.sys-area-texto` / `.sys-selecao`; o formulário agrupa os campos em `.gs-campos` (grade definida pela própria tela, §13) |
-| Calendário do mês | `lib/CalendarioMes.svelte` + `lib/calendario.ts`: cabeçalho, navegação (Anterior/Próximo) e grade do mês em `gs-calendario`/`gs-dia`, com o **dia atual**  marcado pelo componente (anel azul-claro `gs-dia-hoje` e “, hoje” no nome acessível do dia — a tela não calcula isso); a tela passa `celulas`, `rotuloDia`, `aoDia` e, opcionalmente, `selecionado` (dia alternável, com `aria-pressed`), `ferramentas` (controles à esquerda da navegação) e `conteudo` (marcas dentro do dia). Usado pela programação, pela lista de presença e pelo diário de instrução — não recriar a grade na tela |
+| Calendário do mês | `lib/CalendarioMes.svelte` + `lib/calendario.ts`: cabeçalho, navegação (Anterior/Próximo) e grade do mês em `gs-calendario`/`gs-dia`, com o **dia atual**  marcado pelo componente (anel azul-claro `gs-dia-hoje` e “, hoje” no nome acessível do dia — a tela não calcula isso); a tela passa `celulas`, `rotuloDia`, `aoDia` e, opcionalmente, `selecionado` (dia alternável, com `aria-pressed`), `ferramentas` (controles à esquerda da navegação) e `conteudo` (marcas dentro do dia). Usado pelo relatório de programação — a lista de presença e o diário escolhem os eventos pela **matriz agenda × evento** (§16), não pelo calendário; não recriar a grade na tela |
 | Fila de tarefas do tipo | `FilaTarefas.svelte`: `fieldset.gs-tarefas` com a lista de tarefas (tipo + responsável + Remover) e o seletor de nova tarefa; `bind:tarefas` e `prefixo` dos ids. É a **edição** da fila; a leitura é o `FluxoTipo`. Usado pelas modalidades de fluxo, aviso e lista de presença; a validação fica na tela e o backend reforça em `tarefas::normalizar()` |
 | Prévia do fluxo de um tipo | `FluxoTipo.svelte`: `section.gs-fluxo` com `p.sys-label`, `ol.gs-tarefas-lista` e `li.gs-tarefa` (número em `sys-etiqueta`, Análise/Arquivamento e responsável). É o desenho da **Enquete**, padrão do plugin: todos os formulários que mostram a fila de um tipo usam este componente (`tarefas`, `rotulo`, `nomeUsuario` opcional e `nota`), nunca a frase “Fluxo: a → b” |
 | Seletor de arquivo | `SeletorAnexo.svelte` (padrão do plugin): `.gs-anexo` > `.gs-anexo-campo` (input nativo oculto) + `.gs-anexo-area` (label com `.gs-anexo-icone`, `.gs-anexo-texto`, `.gs-anexo-nome`, `.gs-anexo-botao`) e `.gs-arquivo-ok` |
@@ -1670,7 +1670,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   exclusão em lote, Editar e Excluir confirmado (§13) e as colunas de unidades,
   ocupações e setores.
 - **Para que serve**: `docencias::unidades_em_vigor($userid)` é a lista que
-  habilita os eventos da **lista de presença** e do **diário de instrução**;
+  habilita os eventos do **diário de instrução** e define os **docentes
+  designados** que recebem a lista de presença (na lista ela não libera a
+  seleção do evento);
   `docencias::tem_ocupacao($userid, 'Docente' | 'Técnico acadêmico')` é o que define o
   **perfil de acesso** (a ocupação da designação vigente), com ou sem unidade escolhida — vale da data de início até o fim do dia do término.
   Os perfis **acumulam**: `autorizacoes::perfis_do_usuario()` devolve todos os do
@@ -1714,8 +1716,8 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   atalho vira **Acesso ao diário de instrução** e o drawer abre nele). Duplica a lista de
   presença com as mudanças do diário: sem presença P/A e sem estudante responsável
   pela primeira tarefa — quem responde é o responsável da **primeira tarefa da modalidade de fluxo**,como nas demais modalidades — a Caixa não oferece **Informar motivos** ao diário,
-  que percorre só as análises e o arquivamento do tipo. O **calendário do mês** é o mesmo da lista de presença (`lib/CalendarioMes.svelte`) e no diário aparece **depois de escolher a agenda**, como na lista de
-  presença: escolhida a agenda, ele mostra os eventos da programação dela (o curso do diário vem dos eventos
+  que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher a agenda**:
+  ela mostra os eventos da programação dela no dia escolhido (o curso do diário vem dos eventos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
 - **Título**: `<sigla do projeto pedagógico>_<título da unidade didática>_<data do
   evento>_<título do evento>_` + 4 números crescentes desde `0000`, pelo mesmo
@@ -1731,10 +1733,9 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   (`legenda_listar` com `uso`), oferecidas direto no multiselect de cada
   estudante; não existe catálogo intermediário. A etapa escolhe só a **agenda da
   programação** — o curso vem dos eventos escolhidos, sem dropdown de curso — e
-  mostra no **calendário** os eventos dessa agenda, como a lista de presença (dia
-  com evento abre o modal de `gs-modal-largo` com Selecionar/Remover; os
-  escolhidos ficam em “Eventos selecionados” e trocar de agenda limpa a seleção
-  da anterior), carrega os estudantes e, para cada um, pede a **observação**
+  mostra na **matriz agenda × evento** os eventos dessa agenda no dia escolhido,
+  como a lista de presença (card com checkbox; os escolhidos ficam em “Eventos
+  selecionados” e trocar de agenda limpa a seleção da anterior), carrega os estudantes e, para cada um, pede a **observação**
   (textarea) e o **multiselect das legendas** (`MultiSelect`) — sem legenda
   marcada como fato observado a etapa recusa montar o diário. O formulário é
   `frontend/src/gestao/DiarioForm.svelte`, e o diário grava o snapshot das
@@ -1829,7 +1830,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `_diario_fato` entram em `TABELAS_COM_USUARIO_MODIFICADOR` (não têm `userid`),
   com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
   (é o estudante), com os metadados `observacao`/`fatolegendaids`.
-O calendário mostra **todos** os eventos da agenda escolhida, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação e papel de docente**.
+A matriz mostra **todos** os eventos da agenda escolhida no dia, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação e papel de docente**.
 
 ## 12. Drawer (assistente lateral)
 
@@ -2209,8 +2210,8 @@ presença** e **diário de instrução** — abrem **embutidos na própria pági
 **não** usam o drawer da direita. Os blocos que só existem no Relatório —
 CSV/impressão, KPIs e o formulário do parecer — chegam pelos snippets `acoes`,
 `extras` e `rodape` (`embutido` também é o caminho de quem já monta o painel). O
-drawer da direita no Relatório fica com a **resposta de enquete**, a
-**programação** e o **curso**. Na **Caixa** o componente recebe
+drawer da direita no Relatório fica com a **resposta de enquete** e a
+**programação** (o **curso** abre na própria página). Na **Caixa** o componente recebe
 `nomesvisiveis={false}` e `mostrarPareceres={false}`. Tela nova de detalhe de
 registro usa esse componente; os blocos dele são, nos mesmos componentes:
 
@@ -2431,8 +2432,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 ## 15. Capabilities e contexto
 
 - Helper obrigatório: `classes/local/capabilities.php` (`can()`,
-  `can_view()`, `can_manage()`, `can_analyse()`, `can_archive()`,
-  `require_view()`, `require_manage()`). Nunca chamar `has_capability()`
+  `can_view()`, `can_manage()`, `can_analyse()`, `can_archive()` e
+  `require_view()`). Nunca chamar `has_capability()`
   direto para capabilities do plugin.
 - Convenção: `local/gestaoacademica:<ação>`. Hoje existem apenas
   `local/gestaoacademica:view` (leitura e uso) e
@@ -2466,8 +2467,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   mesma guarda. O resto
   do mapa usa `capabilities::can()` **ou** `autorizacoes::permite_operacao()`.
   O helper traz ainda `can_for()`, `is_gestor()`, `has_docencia()`,
-  `is_usuario_comum()`, `can_view_relatorios_discente()`, `require_view()` e
-  `require_manage()`; nunca chamar `has_capability()` direto.
+  `can_view_relatorios_discente()` e `require_view()`; nunca chamar
+  `has_capability()` direto.
 - Arquétipos: `manager`, `editingteacher` e `teacher` recebem `view`; só
   `manager` recebe `manage`. Operações de análise/arquivo não declaram
   capability própria: a autorização fina é a etapa atual (responsável pela
@@ -2834,6 +2835,32 @@ continua no fluxo da estrutura organizacional.
   (`modalidadeid`, passo `2026111003`). A lista de Cadastrados e o detalhe
   mostram o nome do curso e o código da modalidade. O CSV da agenda leva
   `modalidadecodigo`.
+- **Tempo limite da lista de presença na agenda**: a etapa Agenda tem o campo
+  numérico **Tempo limite da lista de presença (minutos)**, inteiro de 1 a 1440
+  (`_agenda.tempolimite`, passo `2026111020`, padrão 20 — as agendas existentes
+  ficaram com 20). `salvar_agenda()` recusa valor fora da faixa
+  (`erro_agenda_tempo_limite`) e, sem a chave no payload (CSV), preserva o
+  gravado. A lista de agendas e o detalhe mostram o valor. O CSV da agenda ainda
+  não tem a coluna.
+- **Matriz da semana na Programação**: a matriz agenda × evento da Programação
+  mostra a **semana do dia escolhido, de segunda a domingo, um dia embaixo do
+  outro** (`programacao/MatrizSemana.svelte`, entregue pelo snippet `conteudo`
+  de `MatrizAgendaEvento` no lugar da tabela de um dia). Cada dia tem a sua
+  tabela (`programacao_matriz` com `agendaids` + `TabelaMatriz`); o **nome do
+  dia** escolhe o dia das ações (Detalhes, Novo evento, Replicar modalidade no
+  dia), destacado na semana, e o **card de qualquer dia** abre o evento para
+  edição naquele dia (`abrirEventoDaMatriz(linha, evento, data)`). Cada dia
+  tem uma caixa de seleção (e **Marcar a semana**/**Desmarcar**): com dias
+  marcados — inclusive de semanas diferentes — o botão vira **Replicar
+  modalidade em N dia(s) marcado(s)** e replica nos dias marcados numa
+  confirmação e numa gravação só (o Cancelar desfaz todos); sem marcação vale o
+  dia do campo Dia. A gravação limpa as marcações. **Semana
+  anterior/Próxima semana** movem o campo Dia. A semana relê ao trocar de
+  semana e depois de cada gravação (`recarregarMatriz()`), não a cada troca de
+  dia dentro dela. O card separado "Matrizes da semana" e a faixa de dias
+  (`SeletorSemana`) saíram da Programação — o seletor continua na lista de
+  presença e no diário. As datas saem de `semanaDoDia()`/`somarDias()` em
+  `lib/calendario.ts`.
 - **Programação herda a modalidade da agenda**: a programação **não escolhe**
   modalidade — a coluna `_programacao.modalidadeid` saiu no passo `2026111003`,
   com a agenda preenchida pelo backfill e o descarte arquivado em
@@ -2985,7 +3012,7 @@ continua no fluxo da estrutura organizacional.
   todos os perfis**. A entrega nas caixas continua sendo para todos; a leitura é
   que filtra, em `publicacoes::boletim()` (lista, CSV e selo "Novo"), pelo perfil
   do usuário — gestor (`is_gestor()`), docente (`has_docencia()`) ou comum
-  (`is_usuario_comum()`). A seleção aparece no detalhe e no card Avisos (selo com
+  (sem os dois perfis). A seleção aparece no detalhe e no card Avisos (selo com
   os perfis), e o CSV do aviso leva a coluna `perfis` (valores separados por `|`).
   O selo **Novo** por usuário fica em `local_gestaoacademica_aviso_visto` e é
   marcado por `boletim_marcar_vistos`. A edição regrava a seleção sem reentregar
@@ -3082,9 +3109,11 @@ diário na etapa **Diário de instrução**.
   - contexto de emprego: `tipo,id,codigo,sigla,ocupacoes,competencias`
     (`Contexto_ocupacional_`; as competências do contexto são opcionais e podem
     ir vazias)
-  - agenda: `tipo,id,codigo,modalidadecodigo,descricao` e modalidade de horário:
+  - agenda: `tipo,id,codigo,modalidadecodigo,descricao,curso,subturmas` e
+    modalidade de horário:
     `tipo,id,codigo,eventos` (`Agenda`/`Modalidade de horário`; os dois são
-    identificados pelo código e **não têm coluna `nome`**); `eventos` é
+    identificados pelo código e **não têm coluna `nome`**); `curso` e
+    `subturmas` são os herdados pelo cadastro da agenda e `eventos` é
     um JSON de lista com `name`, `starttime` e `endtime` (`HH:MM`)
   - programação: `tipo,id,agendacodigo,dias` (sem nome, sem código e sem
     modalidade próprios: o rótulo exibido é o código da agenda e a modalidade é
@@ -3622,7 +3651,8 @@ lista_presenca;;TLPR0001;Projeto_0001;docente01;Não;Não;;"[{ ""data"": ""2027-
 `tipocodigo` precisa ser o código (ou o nome) de uma **modalidade de fluxo** da
 modalidade lista de presença (`TLPR0001`; o tipo é conferido pela modalidade) e
 `responsavel` o `username` do **docente designado** que assina a lista.
-`acessoirregular` (`Sim`/`Não`) reproduz a janela ampliada dos 20 minutos e
+`acessoirregular` (`Sim`/`Não`) libera os eventos fora do prazo, como no
+formulário, e
 `docenteausente` (`Sim`/`Não`) a lista que vai direto para a primeira tarefa do
 fluxo — importada com `Sim`, nenhuma etapa de docente é criada. O `motivo` de
 cada presença é o **código da legenda** marcada como motivo de ausência (célula
@@ -3640,10 +3670,16 @@ vazia = ausente sem motivo, como no formulário).
     auditoria). Com **docente ausente** a etapa não é criada e a lista vai direto
     para a primeira tarefa da fila do tipo.
 
-    **Acesso irregular** abre a janela de 20 minutos na tela e no serviço
-    (`salvar_lista()` não confere o prazo) e fica gravado em
-    `_lista_presenca.acessoirregular`, para o relatório mostrar que a janela foi
-    ampliada. Os **motivos de ausência** são escolhidos na criação, um por ausente
+    **Acesso irregular** é para o discente da subturma do evento que **não
+    conseguiu dentro do tempo limite**: libera o evento fora do prazo e fica
+    gravado em `_lista_presenca.acessoirregular` (“fora do prazo”). **Presença de
+    turma** é para quando quem cria a lista **não é da subturma** do evento —
+    qualquer usuário com acesso ao serviço — e fica gravado em
+    `_lista_presenca.presencadeturma` (“sem subturma”, passo `2026111021`). Sem
+    subturma **e** fora do prazo exige as **duas** marcadas, e a lista registra as
+    duas situações. Detalhe, Análise, Caixa e Relatório mostram “Acesso irregular
+    (fora do prazo)” e “Presença de turma (sem subturma)”; as duas também entram
+    no resumo da auditoria de `lista_presenca_salvar`. Os **motivos de ausência** são escolhidos na criação, um por ausente
     (`_lista_presenca_aluno.motivolegendaid`); o serviço valida a legenda quando
     vem preenchida, mas não a exige — a lista importada sem `motivo` também entra.
 
@@ -3662,16 +3698,96 @@ vazia = ausente sem motivo, como no formulário).
     (`estudantes_das_subturmas()`) filtradas pelos inscritos no curso do Moodle da
     unidade; evento sem subturma cai na turma do projeto.
 
-    **Quem monta a lista**: o evento só é selecionável quando o usuário logado tem
-    **designação como docente** para a unidade didática dele, é **estudante na
-    subturma** do evento (`souestudante`) ou marca **Presença de turma** no modal
-    do dia — aí vale a **turma do vínculo do curso** da unidade
-    (`unidadesturma`), mesmo sem o usuário pertencer à subturma do evento. Fora
-    dos três casos o evento aparece no calendário e não entra na lista — a tela
-    desabilita e o serviço recusa em `salvar_lista()` (discente e presença de
-    turma usam a unidade didática do próprio evento). O
-    dropdown **Docente designado** lista os docentes das unidades dos eventos, que
-    é quem recebe a lista nos dois casos. O `codigo` da lista é gerado na
+    **Matriz agenda × evento (componente compartilhado)**: Programação, lista de
+    presença e diário de instrução usam o mesmo bloco,
+    `gestao/programacao/MatrizAgendaEvento.svelte` — título com o dia e o resumo,
+    modalidade de horário herdada, campo **Dia**, estados e a tabela
+    (`TabelaMatriz.svelte`: linhas por agenda, colunas pelos tempos, “Fora da
+    modalidade” e filtro pela contagem da linha) com o card
+    `CartaoMatriz.svelte` (cor da unidade, Instrução N/M, docentes e subturmas).
+    Na **Programação** ele recebe as ações (Detalhes, Novo evento, Replicar
+    modalidade no dia) e o card abre o evento para edição/exclusão. Na **lista
+    de presença** e no **diário** ele vem pela casca
+    `programacao/MatrizSelecaoEventos.svelte`, que **substitui o antigo
+    calendário + modal do dia**: lê os eventos do dia em
+    `lista_presenca_eventos` (com `diario` no diário), lê
+    `programacao_matriz` com `agendaids` para as cores/numeração (recorte
+    opcional das linhas, vazio = todas as agendas da modalidade), mostra o card
+    com checkbox e “Eventos selecionados”, e só **seleciona** eventos já
+    criados — não cria, edita nem exclui. A regra de seleção é do formulário
+    (`podeSelecionar`/`aoAlternar`). Acima da tabela, `programacao/SeletorSemana.svelte` mostra os
+    dias da semana (segunda a domingo) do dia escolhido, com a contagem de
+    eventos de cada um, o dia escolhido marcado e setas de semana anterior e
+    próxima; clicar num dia leva a matriz e a seleção para ele. A casca lê os
+    eventos da **semana inteira** numa chamada (`lista_presenca_eventos` de
+    segunda a domingo) e filtra o dia na tela: trocar o dia dentro da semana
+    não relê. O seletor entra pelo snippet `seletor` de `MatrizAgendaEvento`. O resumo `N evento(s) · N unidade(s) · N
+    fora` sai de `textoResumo()` (`programacao/matriz.ts`) e a barra de filtros
+    (`.gs-matriz-filtros`) mora em `gestao/app.css`. Não recriar outra
+    tabela/card de matriz numa tela.
+
+    **Tempo limite (por evento)**: cada evento só pode ser selecionado do **início
+    dele** até o **tempo limite da agenda dele** (`início ≤ agora < início +
+    tempo limite`, `listas_presenca::dentro_do_prazo()` no servidor e
+    `dentroDaJanela()` na tela) — evento que **ainda não começou** também está
+    fora do prazo. Não há mais 20 minutos fixos nem a janela do primeiro evento. `eventos_do_mes()` devolve `tempolimite` e
+    `dentro_do_prazo` por evento, a tela confere pela mesma conta
+    (`dentroDaJanela()`, selo **Fora do prazo**) e `salvar_lista()` recusa
+    evento fora da janela sem **Acesso irregular**
+    (`erro_lista_presenca_fora_do_prazo`). O
+    snapshot `_lista_presenca.tempolimite` guarda o tempo da agenda do primeiro
+    evento. `listas_presenca::TEMPO_LIMITE` (20) fica só como reserva e padrão.
+
+    **Reprogramação**: opção no bloco da matriz. Marcada, a tela
+    pede uma **unidade didática do currículo do projeto pedagógico herdado**
+    (`lista_presenca_unidades_projeto` → `listas_presenca::unidades_do_projeto()`:
+    currículo do projeto e dos vínculos de curso que o usam). A permissão de
+    montar a lista continua sendo conferida no evento escolhido, mas a
+    **presença**, a **lista de docentes designados** e o **docente escolhido**
+    passam a ser da unidade escolhida: `salvar_lista()` valida a unidade
+    (`erro_lista_presenca_reprogramacao_unidade`), confere o docente nela e grava
+    o snapshot do evento (`_lista_presenca_evento.unidadeids`) com ela — é de lá
+    que frequência, diagnóstico e histórico leem a presença. A lista grava
+    `reprogramacao` e `unidadereprogramadaid` (passo `2026111019`), o Título
+    automático usa a unidade escolhida e detalhe, Análise, Caixa e Relatório
+    mostram “Reprogramação: Sim — <unidade>”. O CSV da lista ainda não tem a
+    coluna: a importação cria a lista sem reprogramação.
+
+    **Reprogramação no evento da programação**: a unidade escolhida aparece no
+    próprio evento — “Reprogramado para <unidade>” — na matriz da Programação
+    (card e modal do dia), nas matrizes da lista e do diário, no detalhe do
+    diário, na Análise, na Caixa e nos relatórios de programação e de diário. A
+    fonte é única, a lista que registrou
+    (`listas_presenca::reprogramacoes_por_eventos()`, lida em lote por
+    `programacao::dias_da_programacao()`/`matriz()`, `eventos_do_mes()`,
+    `relatorios::dados_das_programacoes()` e `diarios::eventos_do_diario()`): nada
+    é copiado para `_programacao_evento`, e excluir a lista retira a informação.
+    O texto vem de `lib/ReprogramacaoEvento.svelte` + `lib/reprogramacao.ts`; a
+    gravação da programação não envia o campo.
+
+    **Vários eventos, um encontro**: a lista aceita eventos de **agendas
+    diferentes** desde que sejam do **mesmo dia**, com o **mesmo início e
+    término** e ao menos uma **unidade didática em comum**. A tela bloqueia o
+    evento que não combina (`mesmoEncontro()`, selo **Outro encontro**) e
+    `salvar_lista()` recusa (`erro_lista_presenca_eventos_incompativeis`). A
+    unidade da lista é a comum aos eventos (o snapshot de cada evento grava ela,
+    ou a da reprogramação), os discentes são os das **subturmas de todos os
+    eventos** e a reprogramação aparece em **cada** evento selecionado.
+
+    **Quem monta a lista**: por evento, `pertence && noPrazo`, com
+    `pertence = souestudante || Presença de turma` e
+    `noPrazo = dentro_do_prazo || Acesso irregular`. `eventos_do_mes()` devolve
+    `souestudante` e `dentro_do_prazo`; `selecionavel` é a regra sem as opções
+    (`souestudante && dentro_do_prazo`) e a tela aplica as duas marcações
+    (`pertenceAoEvento()`/`noPrazo()`), que `salvar_lista()` repete. A
+    **designação de docente não é critério** (o docente designado é quem
+    **recebe** a lista): `eventos_do_mes()` só calcula `unidadesdocente` no
+    diário (`diario: true`). Os selos da matriz são **Sem subturma** (pede
+    Presença de turma) e **Fora do prazo** (pede Acesso irregular). Fora disso o evento aparece na matriz e não entra na lista — a tela desabilita e o serviço
+    recusa em `salvar_lista()` (`erro_lista_presenca_sem_docencia` /
+    `erro_lista_presenca_fora_do_prazo`); a unidade da lista é a do próprio
+    evento. O dropdown **Docente designado** lista os docentes das unidades dos
+    eventos, que é quem recebe a lista. O `codigo` da lista é gerado na
 gravação (`Lista_de_presença_` + 4 números) e a coluna serve só de referência, como nas
 demais etapas com código automático.
 
@@ -4529,7 +4645,7 @@ unidade).
 - **Serviço** (`servicos/historico_discente.php`): `usuarios()`, `relatorio()`
   (`usuario`, `moodle`, `cursos`, `avaliacoes`, `resumo`, `listas_presenca`,
   `diarios`), `progresso_moodle()`,
-  `cursos_academicos()`, `unidades_do_curriculo()`, `conteudos_da_unidade()`,
+  `cursos_academicos()`, `unidades_do_curriculo()`,
   `avaliacoes()` (notas de `_avaliacao_nota`; `avaliacaoid = 0` é a nota da
   unidade, as demais são as avaliações da unidade), `listas_presenca()`,
   `diarios()` e `salvar_status()` (valida
@@ -4559,8 +4675,8 @@ unidade).
   conteúdo), no mesmo desenho do card **Principais gargalos** do Dashboard,
   **sem accordion**.
 - **Docente é quem tem designação**: `usuarios()` lê os `userid` distintos de
-  `_docencia` (a mesma base que habilita os eventos da lista de presença e do
-  diário) e resolve os nomes por `usuarios::por_ids()`.
+  `_docencia` (a mesma base que habilita os eventos do diário e lista os
+  docentes que recebem a lista de presença) e resolve os nomes por `usuarios::por_ids()`.
 - **Serviço** (`classes/local/servicos/historico_docente.php`): `usuarios()`,
   `relatorio($userid)`, `unidades($userid)` (todas as designações, com vigência
   acumulada por unidade, pela mesma regra de `docencias::unidades_em_vigor()` —

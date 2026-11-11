@@ -914,6 +914,8 @@
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle da agenda — relação antiga (0 = sem curso)"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do plugin vinculado à agenda (0 = sem curso)"/>
         <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de horário herdada pela programação da agenda"/>
+        <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Subturmas herdadas do curso acadêmico da agenda (JSON)"/>
+        <FIELD NAME="tempolimite" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="20" SEQUENCE="false" COMMENT="Minutos, a partir do início do evento, para a lista de presença selecioná-lo"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1040,6 +1042,9 @@
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle comum aos eventos"/>
         <FIELD NAME="acessoirregular" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = lista montada fora da janela de 20 minutos (abertura declarada)"/>
+        <FIELD NAME="presencadeturma" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = lista criada por usuário fora da subturma do evento (Presença de turma)"/>
+        <FIELD NAME="reprogramacao" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = presença registrada para outra unidade didática do currículo do projeto (reprogramação)"/>
+        <FIELD NAME="unidadereprogramadaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unidade didática escolhida na reprogramação (0 = sem reprogramação)"/>
         <FIELD NAME="docenteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Docente designado que assina a lista"/>
         <FIELD NAME="docenteausente" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = sem etapa do docente; a lista vai direto para a primeira tarefa do fluxo"/>
         <FIELD NAME="encaminhadorid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário que primeiro encaminhou a lista"/>

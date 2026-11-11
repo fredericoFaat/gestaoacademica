@@ -397,10 +397,39 @@ trait csv_preparadores {
             $erros[] = 'Modalidade de horário não encontrada: '
                 . ($linha['modalidadecodigo'] ?: '(vazio)');
         }
+        // Curso acadêmico e subturmas da agenda: o curso entra pelo Título e as
+        // subturmas (separadas por |) precisam ser herdadas por ele — o serviço
+        // recusa subturma de outra turma ao gravar.
+        $cursoid = 0;
+        $curso = trim((string) ($linha['curso'] ?? ''));
+        if ($curso !== '') {
+            $cursoid = self::id_por_codigo(cursos::TABELA_CURSO, $curso);
+            if ($cursoid <= 0) {
+                $erros[] = 'Curso acadêmico não encontrado: ' . $curso;
+            }
+        }
+        $subturmaids = [];
+        foreach (explode('|', (string) ($linha['subturmas'] ?? '')) as $token) {
+            $token = trim($token);
+            if ($token === '') {
+                continue;
+            }
+            $subturmaid = self::id_por_codigo('local_gestaoacademica_subturma', $token);
+            if ($subturmaid <= 0) {
+                $erros[] = 'Subturma não encontrada: ' . $token;
+                continue;
+            }
+            $subturmaids[] = $subturmaid;
+        }
+        if ($subturmaids && $cursoid <= 0) {
+            $erros[] = 'Informe o curso da agenda para relacionar as subturmas.';
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
             'modalidadeid' => $modalidadeid,
+            'cursoid' => $cursoid,
+            'subturmaids' => $subturmaids,
         ], 'erros' => $erros];
     }
 

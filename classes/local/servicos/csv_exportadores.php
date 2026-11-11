@@ -508,9 +508,17 @@ trait csv_exportadores {
         global $DB;
         $linhas = [];
         foreach (programacao::listar()['agendas'] as $agenda) {
+            // Curso e subturmas da agenda: o Título do curso (a importação resolve
+            // por Título, código ou Título#id) e as subturmas relacionadas a ela.
+            $cursoid = (int) ($agenda['cursoid'] ?? 0);
+            $curso = $cursoid > 0
+                ? (string) $DB->get_field(cursos::TABELA_CURSO, 'title', ['id' => $cursoid])
+                : '';
             $linhas[] = [$entidade, $agenda['id'], $agenda['title'],
                 (string) ($agenda['modalidadecode'] ?? ''),
-                (string) ($agenda['description'] ?? '')];
+                (string) ($agenda['description'] ?? ''),
+                $curso,
+                implode('|', array_map('strval', $agenda['subturmas'] ?? []))];
         }
         return $linhas;
     }

@@ -499,9 +499,9 @@ class cursos {
             'perfilid' => (int) $registro->perfilid,
             'perfilnome' => self::nome($mapas['perfis'], (int) $registro->perfilid),
             'turmaids' => $turmaids,
-            'turmas' => self::nomes($turmaids, $mapas['turmas']),
+            'turmas' => comum::nomes($turmaids, $mapas['turmas'], 'name'),
             'especialidadeids' => $especialidadeids,
-            'especialidades' => self::nomes($especialidadeids, $mapas['especialidades']),
+            'especialidades' => comum::nomes($especialidadeids, $mapas['especialidades'], 'name'),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -518,19 +518,6 @@ class cursos {
         return (string) ($opcoes[$id]['name'] ?? '');
     }
 
-    /**
-     * Nomes na ordem dos ids gravados.
-     *
-     * @param int[] $ids
-     * @param array $opcoes id => opção
-     * @return string[]
-     */
-    private static function nomes(array $ids, array $opcoes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $opcoes[$id]['name'] ?? null,
-            $ids
-        )));
-    }
 
     /**
      * Grade curricular de um curso acadêmico.

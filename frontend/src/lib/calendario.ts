@@ -76,3 +76,29 @@ export function montarCalendario(base: Date): (Celula | null)[] {
     }
     return lista;
 }
+
+/** Nomes completos dos dias, de segunda a domingo (a semana da matriz). */
+export const DIAS_SEMANA_COMPLETOS = [
+    'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo',
+];
+
+/**
+ * Datas (`aaaa-mm-dd`) da semana de segunda a domingo que contém o dia.
+ * Conta em datas de calendário locais, sem passar por timestamp do site.
+ */
+export function semanaDoDia(iso: string): string[] {
+    const [ano, mes, dia] = iso.split('-').map(Number);
+    if (!ano || !mes || !dia) return [];
+    const base = new Date(ano, mes - 1, dia);
+    // getDay(): 0 = domingo; a semana da matriz começa na segunda.
+    const segunda = new Date(ano, mes - 1, dia - ((base.getDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, indice) =>
+        isoDoDia(new Date(segunda.getFullYear(), segunda.getMonth(), segunda.getDate() + indice)));
+}
+
+/** O mesmo dia `dias` dias depois (negativo = antes), em `aaaa-mm-dd`. */
+export function somarDias(iso: string, dias: number): string {
+    const [ano, mes, dia] = iso.split('-').map(Number);
+    if (!ano || !mes || !dia) return iso;
+    return isoDoDia(new Date(ano, mes - 1, dia + dias));
+}

@@ -40,6 +40,8 @@ class programacao {
 
     /** Tabelas do fluxo. */
     public const TABELA_AGENDA = 'local_gestaoacademica_agenda';
+    /** Teto do tempo limite da lista de presença cadastrado na agenda (minutos de um dia). */
+    public const TEMPO_LIMITE_MAXIMO = 1440;
     public const TABELA_MODALIDADE = 'local_gestaoacademica_horario_modalidade';
     public const TABELA_MODALIDADE_EVENTO = 'local_gestaoacademica_horario_modalidade_evento';
     public const TABELA_PROGRAMACAO = 'local_gestaoacademica_programacao';
@@ -574,6 +576,34 @@ class programacao {
         if (array_key_exists('cursoid', $dados)) {
             $dados['cursoid'] = self::curso_plugin_valido($dados['cursoid']);
         }
+        // Subturmas da agenda: só entram as herdadas do curso escolhido (as
+        // subturmas das turmas do vínculo dele). Id de outra turma é recusado em
+        // vez de virar uma relação que a tela não mostra.
+        if (array_key_exists('subturmaids', $dados)) {
+            $subturmaids = comum::ids_array($dados['subturmaids']);
+            if ($subturmaids) {
+                $cursoid = (int) ($dados['cursoid'] ?? 0);
+                if ($cursoid <= 0) {
+                    throw new \moodle_exception('erro_agenda_subturma_curso', 'local_gestaoacademica');
+                }
+                $permitidas = array_column(self::subturmas_do_curso($cursoid)['subturmas'], 'id');
+                if (array_diff($subturmaids, $permitidas)) {
+                    throw new \moodle_exception('erro_agenda_subturma_invalida', 'local_gestaoacademica');
+                }
+            }
+            $dados['subturmaids'] = comum::ids_json($subturmaids);
+        }
+        // Tempo limite da lista de presença (minutos a partir do início do
+        // evento): obrigatório e inteiro de 1 a 1440 (um dia). Sem a chave — CSV
+        // ou cliente antigo — o gravado é preservado e a agenda nova recebe o
+        // padrão de 20 minutos do schema.
+        if (array_key_exists('tempolimite', $dados)) {
+            $tempo = $dados['tempolimite'];
+            if (!is_numeric($tempo) || (int) $tempo != $tempo || (int) $tempo < 1 || (int) $tempo > self::TEMPO_LIMITE_MAXIMO) {
+                throw new \moodle_exception('erro_agenda_tempo_limite', 'local_gestaoacademica');
+            }
+            $dados['tempolimite'] = (int) $tempo;
+        }
         // A modalidade de horário é escolhida na agenda: é dela que a edição da
         // programação herda os tempos usados para criar os eventos do dia
         // (AGENTS.md §16). Sem modalidade a agenda não monta a programação.
@@ -760,6 +790,269 @@ class programacao {
         return $id;
     }
 
+    /**
+     * Salva **um** evento da programação, sem substituir os dias da agenda.
+     *
+     * É o caminho do card da matriz: o modal edita o evento que foi clicado e a
+     * gravação toca só nele — e só na agenda dele (`agendaid` da linha), em vez
+     * de regravar o rascunho inteiro nas agendas selecionadas, o que levaria
+     * junto o que outra agenda tem no rascunho.
+     *
+     * @param array $dados `agendaid`, `data`, `versao` e `evento` (com `id` na edição)
+     * @param int $userid
+     * @param callable|null $auditar recebe o id da programação gravada
+     * @return array{id: int, diaid: int, evento: array}
+     */
+    public static function salvar_evento(array $dados, int $userid, ?callable $auditar = null): array {
+        global $DB;
+
+        $agendaid = (int) ($dados['agendaid'] ?? 0);
+        if ($agendaid <= 0) {
+            throw new \moodle_exception('erro_programacao_agenda_obrigatoria', 'local_gestaoacademica');
+        }
+        $agenda = $DB->get_record(self::TABELA_AGENDA, ['id' => $agendaid], 'id, modalidadeid');
+        if (!$agenda) {
+            throw new \moodle_exception('erro_programacao_agenda_invalida', 'local_gestaoacademica');
+        }
+        if ((int) $agenda->modalidadeid <= 0) {
+            throw new \moodle_exception('erro_agenda_sem_modalidade', 'local_gestaoacademica');
+        }
+
+        $valor = $dados['data'] ?? '';
+        $data = is_numeric($valor) ? (int) $valor : self::data_para_timestamp((string) $valor);
+        if ($data <= 0) {
+            throw new \moodle_exception('erro_programacao_data_invalida', 'local_gestaoacademica');
+        }
+
+        $informado = is_array($dados['evento'] ?? null) ? $dados['evento'] : [];
+        // As validaaões do evento são as mesmas do Salvar da programação: nome,
+        // horário, unidades, curso/projeto herdado, subturmas e docentes.
+        $eventos = self::normalizar_eventos_programacao([$informado]);
+        if (!$eventos) {
+            throw new \moodle_exception('erro_evento_nome_obrigatorio', 'local_gestaoacademica');
+        }
+        $evento = reset($eventos);
+
+        // O direito sobre a agenda é conferido antes de qualquer gravação: o id
+        // do cliente não autoriza nada (§14).
+        $dias = [$data => [$evento]];
+        if (!self::pode_editar($agendaid, $dias, $userid)) {
+            throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+        }
+
+        $versao = (int) ($dados['versao'] ?? 0);
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock(self::LOCK_PREFIXO . $agendaid, self::LOCK_ESPERA);
+        if (!$lock) {
+            throw new \moodle_exception('erro_programacao_ocupada', 'local_gestaoacademica');
+        }
+
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            $programacaoid = self::garantir_programacao($agendaid, $userid);
+            // Reconfere dentro do lock: outra pessoa pode ter preenchido a
+            // programação entre a primeira checagem e a espera pelo lock.
+            if (!self::pode_editar($agendaid, $dias, $userid)) {
+                throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+            }
+            $atual = (int) $DB->get_field(self::TABELA_PROGRAMACAO, 'timemodified', ['id' => $programacaoid]);
+            if ($versao > 0 && $versao !== $atual) {
+                throw new \moodle_exception('erro_programacao_desatualizada', 'local_gestaoacademica');
+            }
+            $agora = time();
+            // A versão da agenda avança: a próxima leitura da matriz/tela vê a
+            // alteração e o Salvar completo continua recusando edição alheia.
+            $DB->update_record(self::TABELA_PROGRAMACAO, (object) [
+                'id' => $programacaoid,
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ]);
+
+            // O dia é uma data do calendário: os registros antigos podem ter o
+            // timestamp da meia-noite do navegador, que cai em outro instante
+            // quando o fuso difere do site. Casa pela data civil, não pelo
+            // timestamp bruto, para o evento não criar um dia duplicado.
+            $chave = date('Y-m-d', $data);
+            $diaid = 0;
+            $diasgravados = $DB->get_records(
+                self::TABELA_DIA, ['programacaoid' => $programacaoid], 'id ASC', 'id, data');
+            foreach ($diasgravados as $registroDia) {
+                if (date('Y-m-d', (int) $registroDia->data) === $chave) {
+                    $diaid = (int) $registroDia->id;
+                    break;
+                }
+            }
+            if ($diaid <= 0) {
+                // Dia novo: grava a data civil no fuso do site.
+                $diaid = (int) $DB->insert_record(self::TABELA_DIA, (object) [
+                    'programacaoid' => $programacaoid,
+                    'data' => $data,
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                ]);
+            }
+
+            $campos = (object) [
+                'diaid' => $diaid,
+                'name' => $evento->name,
+                'starttime' => $evento->starttime,
+                'endtime' => $evento->endtime,
+                'unidadeids' => $evento->unidadeids,
+                'courseid' => $evento->courseid,
+                'cursoid' => $evento->cursoid,
+                'projetoid' => $evento->projetoid,
+                'subturmaids' => $evento->subturmaids,
+                'docenteids' => $evento->docenteids,
+                'timemodified' => $agora,
+            ];
+            $eventoid = (int) ($informado['id'] ?? 0);
+            if ($eventoid > 0) {
+                // O evento tem de ser desta agenda: o id do cliente não autoriza
+                // editar (nem apagar) a programação de outra agenda.
+                $existente = $DB->get_record(self::TABELA_EVENTO, ['id' => $eventoid], 'id, diaid');
+                $doprogramacao = $existente
+                    ? (int) $DB->get_field(self::TABELA_DIA, 'programacaoid', ['id' => (int) $existente->diaid])
+                    : 0;
+                if (!$existente || $doprogramacao !== $programacaoid) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                $campos->id = $eventoid;
+                $DB->update_record(self::TABELA_EVENTO, $campos);
+            } else {
+                // Evento novo entra no fim da lista do dia.
+                $proxima = (int) $DB->get_field_sql(
+                    'SELECT COALESCE(MAX(sortorder), -1) + 1 FROM {' . self::TABELA_EVENTO . '} WHERE diaid = :diaid',
+                    ['diaid' => $diaid]
+                );
+                $campos->sortorder = $proxima;
+                $campos->timecreated = $agora;
+                $eventoid = (int) $DB->insert_record(self::TABELA_EVENTO, $campos);
+            }
+
+            // A trilha entra na mesma transação da gravação (GA-09).
+            if ($auditar !== null) {
+                $auditar($programacaoid);
+            }
+
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        } finally {
+            $lock->release();
+        }
+
+        return [
+            'id' => $eventoid,
+            'diaid' => $diaid,
+            'evento' => [
+                'id' => $eventoid,
+                'name' => $evento->name,
+                'starttime' => $evento->starttime,
+                'endtime' => $evento->endtime,
+                'unidadeids' => comum::ids_array($evento->unidadeids),
+                'cursoid' => (int) $evento->cursoid,
+                'projetoid' => (int) $evento->projetoid,
+                'subturmaids' => comum::ids_array($evento->subturmaids),
+                'docenteids' => comum::ids_array($evento->docenteids),
+            ],
+        ];
+    }
+
+    /**
+     * Exclui um evento da programação sem regravar os dias da agenda.
+     *
+     * A exclusão é pontual: o evento e a trilha de auditoria entram na mesma
+     * transação, e o restante do rascunho da tela (outras edições ainda não
+     * salvas) não é tocado. A guarda é a mesma do Salvar — a agenda precisa ser
+     * editável pelo usuário e o evento tem de pertencer a ela.
+     *
+     * @param int $eventoid evento da programação
+     * @param int $userid usuário da sessão
+     * @param callable|null $auditar callback da trilha (id da programação, dados do evento)
+     * @return array{id:int,agendaid:int,diaid:int,versao:int}
+     */
+    public static function excluir_evento(int $eventoid, int $userid, ?callable $auditar = null): array {
+        global $DB;
+
+        if ($eventoid <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $evento = $DB->get_record(self::TABELA_EVENTO, ['id' => $eventoid]);
+        if (!$evento) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $dia = $DB->get_record(self::TABELA_DIA, ['id' => (int) $evento->diaid], 'id, programacaoid, data');
+        if (!$dia) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $programacaoid = (int) $dia->programacaoid;
+        $agendaid = (int) $DB->get_field(self::TABELA_PROGRAMACAO, 'agendaid', ['id' => $programacaoid]);
+        if ($agendaid <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        // A unidade do evento é o escopo da designação: a exclusão usa a mesma
+        // regra do Salvar, sem aceitar o id do cliente como autorização.
+        $dias = [(int) $dia->data => [[
+            'unidadeids' => comum::ids_array($evento->unidadeids),
+        ]]];
+        if (!self::pode_editar($agendaid, $dias, $userid)) {
+            throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+        }
+
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock(self::LOCK_PREFIXO . $agendaid, self::LOCK_ESPERA);
+        if (!$lock) {
+            throw new \moodle_exception('erro_programacao_ocupada', 'local_gestaoacademica');
+        }
+
+        $agora = time();
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            // Reconfere dentro do lock: o evento pode ter mudado de dia/agenda
+            // entre a leitura inicial e a espera.
+            $atual = $DB->get_record(self::TABELA_EVENTO, ['id' => $eventoid], 'id, diaid');
+            $diaatual = $atual
+                ? $DB->get_record(self::TABELA_DIA, ['id' => (int) $atual->diaid], 'id, programacaoid')
+                : false;
+            if (!$atual || !$diaatual || (int) $diaatual->programacaoid !== $programacaoid) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            // A versão avança: o Salvar completo seguinte não é recusado como
+            // desatualizado e a matriz relê a alteração.
+            $DB->update_record(self::TABELA_PROGRAMACAO, (object) [
+                'id' => $programacaoid,
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ]);
+            $DB->delete_records(self::TABELA_EVENTO, ['id' => $eventoid]);
+            if ($auditar !== null) {
+                $auditar($programacaoid, [
+                    'id' => $eventoid,
+                    'name' => (string) $evento->name,
+                    'starttime' => (string) $evento->starttime,
+                    'endtime' => (string) $evento->endtime,
+                    'agendaid' => $agendaid,
+                    'data' => date('Y-m-d', (int) $dia->data),
+                ]);
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        } finally {
+            $lock->release();
+        }
+
+        return [
+            'id' => $eventoid,
+            'agendaid' => $agendaid,
+            'diaid' => (int) $dia->id,
+            'versao' => $agora,
+        ];
+    }
+
     /** Recurso do lock por agenda na edição da programação. */
     private const LOCK_PREFIXO = 'programacao_';
 
@@ -841,6 +1134,74 @@ class programacao {
             }
         }
         return $ids;
+    }
+
+    /**
+     * Agendas cuja programação o usuário pode ler na matriz agenda × evento.
+     *
+     * A matriz é leitura: `agendas_editaveis()` é a regra da escrita do Acesso
+     * (só agendas ainda sem dias) e, usada aqui, escondia justamente a
+     * programação já gravada — quem não tem `manage` via a matriz sempre vazia.
+     * A gestão (`view`) lê todas; os demais leem a agenda que criaram e as cuja
+     * programação está toda nas unidades didáticas da sua designação em vigor.
+     * Agenda sem dias entra como no Acesso (sem unidade, não há o que restringir).
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return int[]
+     */
+    public static function agendas_visiveis(int $userid = 0): array {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return [];
+        }
+        $agendas = $DB->get_records(self::TABELA_AGENDA, null, 'id ASC', 'id, usermodified');
+        if (\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::VIEW, $userid)) {
+            return array_map('intval', array_keys($agendas));
+        }
+        $unidades = docencias::unidades_em_vigor($userid);
+        $ids = [];
+        foreach ($agendas as $agenda) {
+            $agendaid = (int) $agenda->id;
+            if ((int) $agenda->usermodified === $userid) {
+                $ids[] = $agendaid;
+                continue;
+            }
+            // Agenda sem dias ou com a programação toda nas unidades da
+            // designação em vigor: dá para ler o dia, como no Acesso.
+            if (!array_diff(self::unidades_da_agenda($agendaid), $unidades)) {
+                $ids[] = $agendaid;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * Unidades didáticas dos eventos gravados na programação de uma agenda.
+     *
+     * @param int $agendaid
+     * @return int[]
+     */
+    private static function unidades_da_agenda(int $agendaid): array {
+        global $DB;
+
+        $programacaoid = (int) $DB->get_field(self::TABELA_PROGRAMACAO, 'id', ['agendaid' => $agendaid]);
+        if ($programacaoid <= 0) {
+            return [];
+        }
+        $sql = "SELECT e.unidadeids
+                  FROM {" . self::TABELA_EVENTO . "} e
+                  JOIN {" . self::TABELA_DIA . "} d ON d.id = e.diaid
+                 WHERE d.programacaoid = :programacaoid";
+        $unidades = [];
+        foreach ($DB->get_records_sql($sql, ['programacaoid' => $programacaoid]) as $registro) {
+            foreach (comum::ids_array($registro->unidadeids) as $unidadeid) {
+                $unidades[$unidadeid] = $unidadeid;
+            }
+        }
+        return array_values($unidades);
     }
 
     /**
@@ -938,23 +1299,29 @@ class programacao {
      * programação herda os tempos. A célula recebe os eventos daquele dia cujo horário coincide
      * com o tempo da coluna: o evento não guarda o id do tempo da modalidade, então o
      * casamento é por `starttime`/`endtime`. O evento avulso — horário digitado fora
-     * dos tempos da modalidade — continua gravado na programação e **não** entra na
-     * matriz; a linha informa quantos ficaram de fora.
+     * dos tempos da modalidade — não tem coluna e vai na lista `avulsos` da linha,
+     * que a tela desenha na coluna **Fora da modalidade**: nada fica só contado.
      *
      * Cada evento leva as **cores das unidades didáticas** do cadastro (uma por
      * unidade) e a **numeração do encontro** na agenda (`ordem`/`total` da
      * primeira unidade do evento), e a linha leva o `cursoid` da agenda: o card
      * abre a edição do evento no modal.
      *
-     * Sem `view`, o usuário só vê as agendas que pode editar (`agendas_editaveis()`),
-     * a mesma regra de `programacao_por_agenda` (§15). Só leitura: nada é gravado.
+     * Sem `view`, o usuário vê as agendas que pode ler (`agendas_visiveis()`): as
+     * que criou e aquelas cuja programação está toda nas unidades da sua designação
+     * em vigor — inclusive as já preenchidas, que `agendas_editaveis()` esconde por
+     * ser a regra de escrita do Acesso. Só leitura: nada é gravado.
      *
      * @param int $modalidadeid modalidade de horário das colunas
      * @param string $data dia do calendário em `aaaa-mm-dd` (vazio ou inválido = hoje)
      * @param int $userid usuário da sessão
+     * @param int[] $agendaids recorte opcional das linhas (vazio = todas as agendas
+     *     da modalidade); a lista de presença lê só as agendas escolhidas e evita
+     *     montar a programação inteira das demais
      * @return array
      */
-    public static function matriz(int $modalidadeid, string $data = '', int $userid = 0): array {
+    public static function matriz(int $modalidadeid, string $data = '', int $userid = 0,
+            array $agendaids = []): array {
         global $DB, $USER;
 
         $userid = $userid ?: (int) $USER->id;
@@ -971,7 +1338,7 @@ class programacao {
         $modalidade = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $modalidadeid], 'id, title');
         $visiveis = \local_gestaoacademica\local\capabilities::can_view()
             ? null
-            : self::agendas_editaveis($userid);
+            : self::agendas_visiveis($userid);
 
         // Cor das unidades: uma consulta para a paleta inteira, usada pelos cards
         // da matriz (§16 — nada de uma consulta por evento).
@@ -981,14 +1348,27 @@ class programacao {
         // A modalidade é da agenda: as linhas são as agendas que a escolheram.
         $agendasmodalidade = $DB->get_records(self::TABELA_AGENDA,
             ['modalidadeid' => $modalidadeid], 'id ASC', 'id, title, cursoid');
+        $recorte = comum::ids_array($agendaids);
+        $agendasmodalidade = array_filter($agendasmodalidade, static function($agenda) use ($visiveis, $recorte): bool {
+            $agendaid = (int) $agenda->id;
+            return ($visiveis === null || in_array($agendaid, $visiveis, true))
+                && ($recorte === [] || in_array($agendaid, $recorte, true));
+        });
+        // Cursos das agendas numa consulta só (antes, uma por linha da matriz).
+        $cursoids = array_values(array_unique(array_filter(array_map(
+            static fn($agenda): int => (int) ($agenda->cursoid ?? 0), $agendasmodalidade))));
+        $cursosporid = $cursoids
+            ? $DB->get_records_list(cursos::TABELA_CURSO, 'id', $cursoids, '', 'id, title, sigla')
+            : [];
+        // Coluna de cada tempo pelo horário: o evento acha a célula numa consulta,
+        // sem percorrer todos os tempos da modalidade.
+        $colunadohorario = [];
+        foreach ($slots as $indice => $slot) {
+            $colunadohorario[$slot['starttime'] . '-' . $slot['endtime']] ??= $indice;
+        }
         foreach ($agendasmodalidade as $agenda) {
             $agendaid = (int) $agenda->id;
-            if ($visiveis !== null && !in_array($agendaid, $visiveis, true)) {
-                continue;
-            }
-            $curso = (int) ($agenda->cursoid ?? 0) > 0
-                ? $DB->get_record(cursos::TABELA_CURSO, ['id' => (int) $agenda->cursoid], 'id, title, sigla')
-                : false;
+            $curso = $cursosporid[(int) ($agenda->cursoid ?? 0)] ?? false;
 
             $celulas = [];
             foreach (array_keys($slots) as $indice) {
@@ -1015,26 +1395,16 @@ class programacao {
                 }
             }
 
-            $avulsos = 0;
+            // Evento fora dos tempos da modalidade não tem coluna pela qual se
+            // casar: ele vai na lista própria da linha, que a tela desenha na
+            // coluna "Fora da modalidade", em vez de só ser contado.
+            $avulsos = [];
             foreach ($diasdaagenda as $dia) {
                 if ((string) $dia['datacalendario'] !== $chave) {
                     continue;
                 }
                 foreach ($dia['eventos'] as $evento) {
-                    $coluna = null;
-                    foreach ($slots as $indice => $slot) {
-                        if ($slot['starttime'] === $evento['starttime']
-                                && $slot['endtime'] === $evento['endtime']) {
-                            $coluna = $indice;
-                            break;
-                        }
-                    }
-                    if ($coluna === null) {
-                        // Evento avulso: fica gravado na programação, mas não é um
-                        // tempo da modalidade — não entra na matriz.
-                        $avulsos++;
-                        continue;
-                    }
+                    $coluna = $colunadohorario[$evento['starttime'] . '-' . $evento['endtime']] ?? null;
                     // Cada unidade do evento leva a sua cor da paleta; o card
                     // desenha uma faixa por unidade com a fonte ajustada ao fundo.
                     $unidadesinfo = [];
@@ -1043,17 +1413,22 @@ class programacao {
                         $unidadesinfo[] = [
                             'id' => $unidadeid,
                             'nome' => (string) ($evento['unidades'][$indiceUnidade] ?? ''),
-                            'cor' => $unidadeid > 0 ? (string) ($cores[$unidadeid] ?? '') : '',
+                            'cor' => self::cor_da_unidade($unidadeid, $cores),
                         ];
                     }
                     // A numeração do encontro continua sendo a da primeira unidade.
                     $primeira = (int) ($evento['unidadeids'][0] ?? 0);
-                    $celulas[$coluna]['eventos'][] = self::evento_da_matriz(
+                    $eventomatriz = self::evento_da_matriz(
                         $evento,
                         $unidadesinfo,
                         $primeira > 0 ? (int) ($numeracao[(int) $evento['id']][$primeira] ?? 0) : 0,
                         $primeira > 0 ? (int) ($sequencia[$primeira] ?? 0) : 0,
                     );
+                    if ($coluna === null) {
+                        $avulsos[] = $eventomatriz;
+                        continue;
+                    }
+                    $celulas[$coluna]['eventos'][] = $eventomatriz;
                 }
             }
 
@@ -1075,6 +1450,33 @@ class programacao {
             'slots' => array_values($slots),
             'linhas' => $linhas,
         ];
+    }
+
+    /**
+     * Cor do card da unidade na matriz.
+     *
+     * A unidade guarda a **chave da paleta** (`--gs-cor-<chave>`); quando não há
+     * escolha gravada — o caso dos cadastros anteriores ao campo —, o id dá um
+     * índice estável na paleta. Sem isso o card de toda unidade antiga saía sem
+     * cor, porque o payload só levava a coluna vazia.
+     *
+     * @param int $unidadeid
+     * @param array<int,string> $cores id => chave escolhida no cadastro
+     * @return string chave da paleta ('' sem unidade)
+     */
+    private static function cor_da_unidade(int $unidadeid, array $cores): string {
+        if ($unidadeid <= 0) {
+            return '';
+        }
+        $cor = trim((string) ($cores[$unidadeid] ?? ''));
+        if ($cor !== '' && in_array($cor, unidades::CORES, true)) {
+            return $cor;
+        }
+        $chaves = array_values(unidades::CORES);
+        if ($chaves === []) {
+            return '';
+        }
+        return (string) $chaves[$unidadeid % count($chaves)];
     }
 
     /**
@@ -1100,6 +1502,7 @@ class programacao {
             'unidadesinfo' => $unidadesinfo,
             'ordem' => $ordem,
             'total' => $total,
+            'reprogramacoes' => $evento['reprogramacoes'] ?? [],
         ];
     }
 
@@ -1160,13 +1563,109 @@ class programacao {
      */
     public static function cursos(): array {
         global $DB;
+
+        // A agenda escolhe o curso e as subturmas herdadas por ele: a tela recebe
+        // cursos + turmas + subturmas numa lista só, resolvida em três consultas.
+        $heranca = self::heranca_por_curso();
+        $turmas = $DB->get_records_menu('local_gestaoacademica_turma', null, '', 'id, title');
+        $subturmas = $DB->get_records_menu('local_gestaoacademica_subturma', null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(cursos::TABELA_CURSO, null, 'title ASC, id ASC', 'id, title, sigla') as $curso) {
+            $cursoid = (int) $curso->id;
+            $turmaids = $heranca[$cursoid]['turmaids'] ?? [];
+            $subturmaids = $heranca[$cursoid]['subturmaids'] ?? [];
             $saida[] = [
-                'id' => (int) $curso->id,
+                'id' => $cursoid,
                 'title' => (string) $curso->title,
                 'sigla' => (string) ($curso->sigla ?? ''),
+                'turmas' => array_map(static fn(int $id): array => [
+                    'id' => $id,
+                    'title' => (string) ($turmas[$id] ?? ('#' . $id)),
+                ], array_values($turmaids)),
+                'subturmas' => array_map(static fn(int $id): array => [
+                    'id' => $id,
+                    'title' => (string) ($subturmas[$id] ?? ('#' . $id)),
+                ], array_values($subturmaids)),
             ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Herança de turmas e subturmas por curso acadêmico.
+     *
+     * A cadeia é curso → vínculo do curso (`_curso_vinculo.turmaids`) → turma →
+     * subturmas que citam a turma (`_subturma.turmaids`). As duas pontas são JSON
+     * em coluna de texto, então a interseção é feita em PHP (não existe FK de
+     * subturma para curso) — o mesmo caminho da herança do evento pelo projeto.
+     *
+     * @return array cursoid => ['turmaids' => int[], 'subturmaids' => int[]]
+     */
+    private static function heranca_por_curso(): array {
+        global $DB;
+
+        $saida = [];
+        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null,
+            'id ASC', 'id, cursoid, turmaids');
+        foreach ($vinculos as $vinculo) {
+            $cursoid = (int) $vinculo->cursoid;
+            if ($cursoid <= 0) {
+                continue;
+            }
+            foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
+                $saida[$cursoid]['turmaids'][$turmaid] = $turmaid;
+            }
+        }
+        $vinculos->close();
+        if (!$saida) {
+            return [];
+        }
+
+        $subturmas = $DB->get_recordset('local_gestaoacademica_subturma', null,
+            'title ASC, id ASC', 'id, turmaids');
+        foreach ($subturmas as $subturma) {
+            $turmaids = comum::ids_array($subturma->turmaids);
+            if (!$turmaids) {
+                continue;
+            }
+            foreach ($saida as $cursoid => $dados) {
+                if (array_intersect($turmaids, $dados['turmaids'])) {
+                    $saida[$cursoid]['subturmaids'][] = (int) $subturma->id;
+                }
+            }
+        }
+        $subturmas->close();
+
+        return $saida;
+    }
+
+    /**
+     * Turmas e subturmas herdadas de um curso acadêmico.
+     *
+     * @param int $cursoid
+     * @return array{turmas: array<int,array{id:int,title:string}>, subturmas: array<int,array{id:int,title:string}>}
+     */
+    public static function subturmas_do_curso(int $cursoid): array {
+        global $DB;
+
+        $saida = ['turmas' => [], 'subturmas' => []];
+        if ($cursoid <= 0) {
+            return $saida;
+        }
+        $heranca = self::heranca_por_curso()[$cursoid] ?? [];
+        $turmaids = array_values($heranca['turmaids'] ?? []);
+        $subturmaids = array_values($heranca['subturmaids'] ?? []);
+        if ($turmaids) {
+            foreach ($DB->get_records_list('local_gestaoacademica_turma', 'id', $turmaids,
+                    'title ASC, id ASC', 'id, title') as $turma) {
+                $saida['turmas'][] = ['id' => (int) $turma->id, 'title' => (string) $turma->title];
+            }
+        }
+        if ($subturmaids) {
+            foreach ($DB->get_records_list('local_gestaoacademica_subturma', 'id', $subturmaids,
+                    'title ASC, id ASC', 'id, title') as $subturma) {
+                $saida['subturmas'][] = ['id' => (int) $subturma->id, 'title' => (string) $subturma->title];
+            }
         }
         return $saida;
     }
@@ -1233,6 +1732,16 @@ class programacao {
             // `comum::salvar_cadastro()`, que só grava os campos do cadastro.
             if (array_key_exists('modalidadeid', $dados)) {
                 $extras['modalidadeid'] = (int) $dados['modalidadeid'];
+            }
+            // As subturmas da agenda também são relação (JSON em coluna de texto),
+            // não campo do cadastro: sem entrar nos extras, o salvar_cadastro()
+            // gravava a agenda e descartava a seleção em silêncio.
+            if (array_key_exists('subturmaids', $dados)) {
+                $extras['subturmaids'] = (string) $dados['subturmaids'];
+            }
+            // Tempo limite da lista de presença: já validado em `salvar_agenda()`.
+            if (array_key_exists('tempolimite', $dados)) {
+                $extras['tempolimite'] = (int) $dados['tempolimite'];
             }
         }
         try {
@@ -1700,6 +2209,9 @@ class programacao {
         // Listas e diários vinculados a eventos: o diário tem tabela própria e
         // sinaliza o vínculo do mesmo jeito na programação.
         $listasPorEvento = listas_presenca::por_eventos($eventoids);
+        // Reprogramação registrada por lista de presença: a unidade didática
+        // para a qual a presença do evento foi lançada.
+        $reprogramacoesPorEvento = listas_presenca::reprogramacoes_por_eventos($eventoids);
         foreach (diarios::por_eventos($eventoids) as $eventoid => $vinculos) {
             foreach ($vinculos as $vinculo) {
                 $listasPorEvento[$eventoid][] = $vinculo;
@@ -1723,6 +2235,7 @@ class programacao {
                     ? (string) ($nomesProjetos[$evento['projetoid']]->title ?? '')
                     : '';
                 $lista[$indice]['listas'] = $listasPorEvento[(int) $evento['id']] ?? [];
+                $lista[$indice]['reprogramacoes'] = $reprogramacoesPorEvento[(int) $evento['id']] ?? [];
             }
             $saida[] = [
                 'id' => (int) $dia->id,
@@ -1780,6 +2293,20 @@ class programacao {
             $saida['modalidadeid'] = $modalidadeid;
             $saida['modalidadenome'] = $modalidade ? (string) $modalidade->title : '';
             $saida['modalidadecode'] = $modalidade ? (string) $modalidade->title : '';
+            // Minutos para a lista de presença selecionar os eventos da agenda.
+            $saida['tempolimite'] = (int) ($registro->tempolimite ?? listas_presenca::TEMPO_LIMITE);
+            // Subturmas da agenda: as herdadas do curso que ficaram marcadas na
+            // tela, com o Título resolvido para a lista e o detalhe.
+            $subturmaids = comum::ids_array($registro->subturmaids ?? '');
+            $saida['subturmaids'] = $subturmaids;
+            $saida['subturmas'] = [];
+            if ($subturmaids) {
+                $nomes = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $subturmaids,
+                    '', 'id, title');
+                foreach ($subturmaids as $subturmaid) {
+                    $saida['subturmas'][] = (string) ($nomes[$subturmaid]->title ?? ('#' . $subturmaid));
+                }
+            }
         }
         return $saida;
     }

@@ -7,9 +7,9 @@
      * Duplica o formulário da lista de presença com as mudanças do diário:
      *
      * - não há presença P/A;
-     * - os **eventos da programação** do curso escolhido aparecem no **calendário**
-     *   do mês, como na lista de presença, e os dias escolhidos são gravados com o
-     *   diário (a aula a que a observação se refere);
+     * - os **eventos da programação** da agenda escolhida são selecionados na
+     *   **matriz agenda × evento** (`MatrizSelecaoEventos`, a mesma da lista de
+     *   presença) e gravados com o diário (a aula a que a observação se refere);
      * - os **fatos observados** são as **legendas marcadas como fato observado**
      *   em Modalidade de fluxo, check-list, legenda e ações: a tela oferece as
      *   legendas direto, sem cadastro intermediário;
@@ -18,22 +18,23 @@
      * - o fluxo é o do tipo escolhido: o diário não troca o responsável pela
      *   primeira tarefa, então não há seleção de discente responsável.
      */
-    import { onMount, tick } from 'svelte';
+    import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { chave, chaveDoDia, inicioDoMes, isoDoDia, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import CalendarioMes from '../lib/CalendarioMes.svelte';
-    import { dataCurta, mesAno } from '../lib/datas';
+    import { isoDoDia } from '../lib/calendario';
+    import { hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
         DetalheDiario,
         DiarioResumo,
+        HorarioModalidade,
         ListaPresencaEventoMoodle,
         Opcao,
         RegistroLegenda,
@@ -85,8 +86,10 @@
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
-    // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
+    // Agenda escolhida: a matriz mostra só os eventos dela.
     let agendas = $state<Agenda[]>([]);
+    // Modalidades de horário: os tempos dão as colunas da matriz agenda × evento.
+    let modalidades = $state<HorarioModalidade[]>([]);
     let agendaid = $state(0);
     // Filtro do seletor de agendas pelo curso acadêmico do cadastro da agenda
     // (etapa Agenda): 0 = nenhum curso escolhido (a agenda só aparece depois da
@@ -150,21 +153,15 @@
     // Metodologias didáticas usadas na aula (cadastro próprio da Gestão).
     let metodologiasDisponiveis = $state<Opcao[]>([]);
     let metodologiaids = $state<number[]>([]);
-    // Calendário do mês com os eventos da programação do curso escolhido: os dias
-    // marcados são a aula a que o diário se refere, como na lista de presença.
-    let referencia = $state<Date>(inicioDoMes(new Date()));
-    let eventos = $state<ListaPresencaEventoMoodle[]>([]);
+    // Eventos escolhidos na matriz agenda × evento (a aula a que o diário se
+    // refere) e o dia aberto nela.
+    let diaMatriz = $state(hojeInputData());
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let carregando = $state(true);
     let carregandoEstudantes = $state(false);
-    let carregandoEventos = $state(false);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
-    // Dia aberto no modal dos eventos e a requisição corrente (descarta resposta atrasada).
-    let diaAberto = $state<number | null>(null);
-    let dialogoDia: HTMLDialogElement | undefined = $state();
-    let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
     // Os fatos observados são as legendas marcadas como fato observado no atalho
@@ -188,80 +185,6 @@
             .reduce((comuns, atuais) => comuns.filter((id) => atuais.includes(id)));
     });
     let cursoDerivado = $derived(cursosDosSelecionados[0] ?? 0);
-    let celulas = $derived(montarCalendario(referencia));
-    let rotuloMes = $derived(mesAno(referencia));
-    /** Chave local do dia do evento (a data de calendário, não o instante do site). */
-    function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
-        return evento.datacalendario ? chaveDoDia(evento.datacalendario) : evento.data;
-    }
-    let eventosPorDia = $derived.by(() => {
-        const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
-        for (const evento of eventos) {
-            const dia = diaDoEvento(evento);
-            const lista = mapa.get(dia) ?? [];
-            lista.push(evento);
-            mapa.set(dia, lista);
-        }
-        return mapa;
-    });
-    let diaDetalhe = $derived(eventosPorDia.get(diaAberto ?? 0) ?? []);
-
-    function mesAnterior(): void {
-        referencia = mesAnteriorDe(referencia);
-    }
-
-    function mesSeguinte(): void {
-        referencia = mesSeguinteDe(referencia);
-    }
-
-    /** Nome acessível do dia: data e quantidade de eventos do curso. */
-    function rotuloDiaDiario(celula: Celula): string {
-        const doDia = eventosPorDia.get(celula.data) ?? [];
-        return `${dataCurta(celula.data)}${doDia.length > 0 ? `, ${doDia.length} evento(s)` : ''}`;
-    }
-
-    /** Eventos da agenda escolhida no mês, nas unidades em que o usuário é docente. */
-    async function carregarEventos(): Promise<void> {
-        if (!agendaid) {
-            eventos = [];
-            carregandoEventos = false;
-            return;
-        }
-        const inicio = chave(referencia);
-        const ultimoDia = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0);
-        const fim = chave(ultimoDia) + 86399;
-        const requisicao = ++requisicaoEventos;
-        carregandoEventos = true;
-        // O recorte do mês vai também em datas ISO: o dia da programação é gravado
-        // no fuso do site e o timestamp bruto pode cair no mês anterior.
-        const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_eventos',
-            {
-                agendaid, inicio, fim,
-                inicioData: isoDoDia(referencia), fimData: isoDoDia(ultimoDia),
-                diario: true,
-            },
-        );
-        if (requisicao !== requisicaoEventos) return;
-        carregandoEventos = false;
-        if (!r.ok) {
-            erro = r.error;
-            eventos = [];
-            return;
-        }
-        eventos = r.eventos;
-    }
-
-    async function abrirDia(data: number): Promise<void> {
-        diaAberto = data;
-        await tick();
-        if (dialogoDia && !dialogoDia.open) dialogoDia.showModal();
-    }
-
-    function fecharDia(): void {
-        diaAberto = null;
-        if (dialogoDia?.open) dialogoDia.close();
-    }
 
     function alternarEvento(evento: ListaPresencaEventoMoodle): void {
         erro = '';
@@ -277,7 +200,7 @@
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) =>
-            diaDoEvento(a) - diaDoEvento(b) || a.starttime.localeCompare(b.starttime));
+            a.data - b.data || a.starttime.localeCompare(b.starttime));
     }
 
     async function carregarEstudantes(): Promise<void> {
@@ -443,8 +366,8 @@
     /**
      * Abre o formulário em edição com o snapshot gravado: eventos, ementas,
      * conteúdos, metodologias, observações e fatos de cada discente. A agenda e o
-     * mês vêm do primeiro evento; a seleção é montada do próprio snapshot e o
-     * calendário do mês permite acrescentar ou remover eventos.
+     * dia da matriz vêm do primeiro evento; a seleção é montada do próprio
+     * snapshot e a matriz permite acrescentar ou remover eventos.
      */
     function aplicarRegistro(diario: DetalheDiario): void {
         codigo = diario.title;
@@ -465,7 +388,7 @@
         cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
         agendaid = primeiro.agendaid ?? 0;
         const dia = primeiro.datacalendario ?? isoDoDia(new Date(primeiro.data * 1000));
-        referencia = inicioDoMes(new Date(`${dia}T12:00:00`));
+        diaMatriz = dia;
         selecionados = diario.eventos.map((evento) => ({
             id: evento.eventoid,
             name: evento.nome || evento.name || `Evento ${evento.eventoid}`,
@@ -491,7 +414,8 @@
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
                 'legenda_listar', { uso: 'fatoobservado' }),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'diario_proximo_codigo'),
-            operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
+            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(config.apiUrl, config.sesskey,
+                'programacao_listar'),
         ]);
         carregando = false;
         codigo = codigoR.ok ? codigoR.codigo : '';
@@ -505,6 +429,7 @@
         }
         if (progR.ok) {
             agendas = progR.agendas;
+            modalidades = progR.modalidades ?? [];
         }
         const metR = await operationApi<{ metodologias: Opcao[] }>(
             config.apiUrl, config.sesskey, 'diario_metodologias',
@@ -558,12 +483,6 @@
         void carregarEstudantes();
     });
 
-    $effect(() => {
-        // Recarrega o calendário ao trocar o mês ou a agenda; o curso filtra a lista.
-        referencia;
-        agendaid;
-        void carregarEventos();
-    });
 
 
     $effect(() => {
@@ -680,77 +599,51 @@
                     <option value={agenda.id}>{agenda.nome}</option>
                 {/each}
             </select>
-
-            <!-- Calendário do mês com os eventos da agenda: o curso do diário vem
-                 dos eventos escolhidos (todos do mesmo curso), sem dropdown. Como na
-                 lista de presença, o calendário só aparece depois da agenda. -->
-            {#if agendaid === 0}
-                <p class="sys-muted" role="status">
-                    Selecione a agenda para ver o calendário da programação.
-                </p>
-            {:else}
-                {#if carregandoEventos}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
-                {/if}
-
-                <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas}
-                    aoAnterior={mesAnterior} aoSeguinte={mesSeguinte} aoDia={abrirDia}
-                    rotuloDia={rotuloDiaDiario}
-                    contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
-
-                <p class="sys-muted">
-                    O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com designação sua em vigor e em que você tem papel de docente no
-                    curso do Moodle vinculado a ela.
-                </p>
-
-                {#if selecionados.length > 0}
-                    <fieldset class="gs-selecionados">
-                        <legend>Eventos selecionados</legend>
-                        <ul class="gs-eventos-lista">
-                            {#each selecionados as evento (evento.id)}
-                                <li class="gs-evento-item">
-                                    <span class="gs-evento-info">
-                                        <strong>{evento.name}</strong>
-                                        <span class="sys-muted">
-                                            {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
-                                            {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
-                                        </span>
-                                    </span>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                        onclick={() => alternarEvento(evento)}>
-                                        Remover<span class="sr-only"> {evento.name}</span>
-                                    </button>
-                                </li>
-                            {/each}
-                        </ul>
-                    </fieldset>
-
-                    <!-- Ementas das unidades didáticas dos eventos e, delas, os
-                         conteúdos curriculares: duas multiseleções em sequência. -->
-                    <div class="gs-diario-conteudos">
-                        <MultiSelect rotulo="Ementas da unidade didática (obrigatório)"
-                            opcoes={ementasDisponiveis}
-                            bind:selecionados={ementaids}
-                            textoVazio="Nenhuma ementa nas unidades didáticas dos eventos selecionados." />
-                        <MultiSelect rotulo="Conteúdos curriculares das ementas selecionadas"
-                            opcoes={conteudosDisponiveis}
-                            bind:selecionados={conteudoids}
-                            desabilitado={ementaids.length === 0}
-                            textoVazio={ementaids.length === 0
-                                ? 'Selecione ao menos uma ementa para ver os conteúdos curriculares.'
-                                : 'Nenhum conteúdo curricular nas ementas selecionadas.'} />
-                        <MultiSelect rotulo="Metodologias didáticas"
-                            opcoes={metodologiasDisponiveis}
-                            bind:selecionados={metodologiaids}
-                            textoVazio="Nenhuma metodologia didática cadastrada." />
-                    </div>
-                {/if}
             {/if}
-            {:else}
+            {/snippet}
+
+            {#snippet blocoMatriz()}
+            <!-- Matriz agenda × evento (componente compartilhado com a Programação e a
+                 lista de presença): aqui só seleciona os eventos já criados para o
+                 diário. O curso do diário vem dos eventos escolhidos. -->
+            {#if cursoFiltro === 0 || agendaid === 0}
                 <p class="sys-muted" role="status">
-                    Selecione o curso para ver as agendas da programação.
+                    Selecione o curso e a agenda para ver a matriz agenda × evento.
                 </p>
+            {:else}
+                <MatrizSelecaoEventos {config} id="gs-di-matriz" agendaids={[agendaid]} {agendas} {modalidades}
+                    diario bind:dia={diaMatriz} {selecionados}
+                    podeSelecionar={(evento) => evento.unidadesdocente.length > 0}
+                    aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}
+                    descricao="Cada linha é a agenda escolhida e cada coluna, um tempo da modalidade de horário herdada dela; os eventos com horário fora dos tempos aparecem em “Fora da modalidade”. Marque os eventos do diário — a matriz não cria, edita nem exclui eventos e só libera os que têm unidade didática com designação sua em vigor e papel de docente no curso do Moodle vinculado a ela.">
+                    {#snippet selos(evento, marcado)}
+                        {#if !marcado && evento.unidadesdocente.length === 0}
+                            <Selo tom="aviso" tamanho="sm">Sem designação e papel de docente</Selo>
+                        {/if}
+                    {/snippet}
+
+                    {#if selecionados.length > 0}
+                        <!-- Ementas das unidades didáticas dos eventos e, delas, os
+                             conteúdos curriculares: duas multiseleções em sequência. -->
+                        <div class="gs-diario-conteudos">
+                            <MultiSelect rotulo="Ementas da unidade didática (obrigatório)"
+                                opcoes={ementasDisponiveis}
+                                bind:selecionados={ementaids}
+                                textoVazio="Nenhuma ementa nas unidades didáticas dos eventos selecionados." />
+                            <MultiSelect rotulo="Conteúdos curriculares das ementas selecionadas"
+                                opcoes={conteudosDisponiveis}
+                                bind:selecionados={conteudoids}
+                                desabilitado={ementaids.length === 0}
+                                textoVazio={ementaids.length === 0
+                                    ? 'Selecione ao menos uma ementa para ver os conteúdos curriculares.'
+                                    : 'Nenhum conteúdo curricular nas ementas selecionadas.'} />
+                            <MultiSelect rotulo="Metodologias didáticas"
+                                opcoes={metodologiasDisponiveis}
+                                bind:selecionados={metodologiaids}
+                                textoVazio="Nenhuma metodologia didática cadastrada." />
+                        </div>
+                    {/if}
+                </MatrizSelecaoEventos>
             {/if}
             {/snippet}
 
@@ -815,6 +708,8 @@
                     {@render blocoEventos()}
                 </fieldset>
 
+                {@render blocoMatriz()}
+
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes, observações e fatos observados
@@ -849,48 +744,6 @@
     </div>
     </details>
 </div>
-
-<!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->
-<dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-di-dia-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-di-dia-titulo">
-                {diaAberto ? dataCurta(diaAberto) : 'Dia'}
-            </h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo">
-
-        {#if diaDetalhe.length === 0}
-            <p class="sys-vazio">Nenhum evento da programação deste curso nesta data.</p>
-        {:else}
-            <ul class="gs-eventos-lista">
-                {#each diaDetalhe as evento (evento.id)}
-                    {@const marcado = selecionados.some((item) => item.id === evento.id)}
-                    <li class="gs-evento-item">
-                        <div class="gs-evento-info">
-                            <strong>{evento.name}</strong>
-                            <span class="sys-muted">
-                                {evento.starttime}–{evento.endtime} · {evento.agendanome}
-                                {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
-                            </span>
-                        </div>
-                        {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem designação e papel de docente</Selo>
-                        {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                            disabled={!marcado && evento.unidadesdocente.length === 0}
-                            onclick={() => alternarEvento(evento)}>
-                            {marcado ? 'Remover' : 'Selecionar'}
-                        </button>
-                    </li>
-                {/each}
-            </ul>
-        {/if}
-    </div>
-</dialog>
 
 <DialogoConfirmacao aberto={confirmar}
     titulo={editandoId ? 'Atualizar diário de instrução' : 'Encaminhar diário de instrução'}

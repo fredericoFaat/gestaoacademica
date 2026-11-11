@@ -28,6 +28,8 @@
         perfil_salvar: 'Perfil salvo',
         perfil_excluir: 'Perfil excluído',
         programacao_salvar: 'Programação salva',
+        programacao_evento_salvar: 'Evento da programação salvo',
+        programacao_evento_excluir: 'Evento da programação excluído',
         programacao_excluir: 'Programação excluída',
         publicacao_salvar: 'Tipo, modalidade ou aviso salvos',
         publicacao_excluir: 'Tipo, modalidade ou aviso excluídos',

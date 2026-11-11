@@ -334,22 +334,6 @@ class livro_digital {
         return $livroid;
     }
 
-    /**
-     * Conteúdos curriculares disponíveis para relação (id + title).
-     *
-     * @return array
-     */
-    public static function conteudos_disponiveis(): array {
-        global $DB;
-        $saida = [];
-        foreach ($DB->get_records(self::TABELA_CONTEUDO, null, 'title ASC, id ASC') as $reg) {
-            $saida[] = [
-                'id' => (int) $reg->id,
-                'title' => (string) $reg->title,
-            ];
-        }
-        return $saida;
-    }
 
     /**
      * Itens disponíveis para relacionar, com os pais da cascata.

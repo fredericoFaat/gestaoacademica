@@ -1573,7 +1573,54 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111003); a programação herda dela os tempos para criar os eventos do dia
 // e deixa de ter seleção/replicação de modalidade, com a coluna antiga
 // `_programacao.modalidadeid` arquivada e removida.
-$plugin->version   = 2026111003;
+// Agenda: subturmas herdadas do curso acadêmico escolhido, selecionadas na
+// própria agenda (coluna subturmaids, passo 2026111004).
+// Programação: tipos, cálculos da matriz, gravação por agenda e os modais do dia
+// e do evento saem do ProgramacaoCalendario.svelte para programacao/ (tipos,
+// matriz, gravacao, ModalDia e ModalEvento), sem mudança de comportamento.
+// Removido o KpiCards órfão do Dashboard; bundle gestao recompilado.
+// Matriz: Cancelar a confirmação da replicação desfaz os eventos criados no
+// rascunho do dia (antes eles ficavam e podiam ser gravados sem intenção).
+// Programação: a gravação envia o dia como data de calendário (aaaa-mm-dd), não
+// como o timestamp da meia-noite do navegador — o backend converte no fuso do
+// site e o dia não desliza quando os fusos diferem. O modal do dia ganha seleção
+// por checkbox e Excluir selecionados, com confirmação.
+// Matriz: o rótulo da posição do encontro passa de "Encontro" para "Instrução".
+// Programação: excluir evento no modal do dia (individual ou em lote) grava na
+// hora pela ação `programacao_evento_excluir`, sem exigir o Salvar da
+// programação; a matriz é relida inclusive quando uma leitura estava em curso.
+// Matriz agenda × evento: o modal do card também exclui o evento na hora e o
+// botão "Remover dia da programação" saiu da matriz (o dia continua removível
+// pelo modal do dia).
+// Programação: o botão Salvar do card de edição saiu e criar os eventos da
+// modalidade no modal do dia passa a gravar na hora, com confirmação. O botão
+// "Remover dia" também saiu do modal do dia (não recriar).
+// Replicação da modalidade na matriz: cada agenda selecionada recebe só os
+// tempos que ainda faltam nela, sem duplicar os que já existem em outra agenda.
+// Detalhes do dia: os eventos agora ficam em cards separados por agenda, com
+// checkbox por evento e indicação das outras agendas do evento compartilhado.
+// Evento: as subturmas herdadas pela agenda/projeto entram marcadas por padrão
+// ao abrir o modal. Agenda: a modalidade de horário selecionada mostra os
+// horários que serão herdados pela programação.
+// Lista de presença: o card "Eventos da programação" fica somente com os
+// seletores de curso e agendas; o calendário, os eventos selecionados e a
+// matriz agenda × horário ficam no card "Matriz de eventos" abaixo dele.
+// Lista de presença: opção "Reprogramação" ao lado de "Presença de turma". A
+// presença, a lista de docentes designados e o docente escolhido passam a ser
+// da unidade didática escolhida no currículo do projeto herdado; a lista grava
+// `reprogramacao` e `unidadereprogramadaid` (passo 2026111019). Matriz agenda ×
+// evento compartilhada por Programação, lista de presença e diário de instrução.
+// Agenda: tempo limite (minutos) para a lista de presença selecionar os eventos
+// dela (coluna `_agenda.tempolimite`, passo 2026111020, 20 nas agendas
+// existentes); a lista usa o valor da agenda do primeiro evento no lugar dos
+// 20 minutos fixos.
+// Lista de presença: "Presença de turma" é a declaração de que a lista foi
+// criada por usuário fora da subturma do evento (qualquer um com acesso ao
+// serviço) e fica gravada em `_lista_presenca.presencadeturma` (passo
+// 2026111021), como o "Acesso irregular" (fora do prazo). A reprogramação
+// registrada pela lista aparece no evento da programação, do diário e dos
+// relatórios.
+$plugin->version   = 2026111021;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

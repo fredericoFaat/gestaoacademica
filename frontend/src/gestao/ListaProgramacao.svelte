@@ -67,6 +67,8 @@
     let filtroDescricao = $state('');
     let filtroCurso = $state('');
     let filtroModalidadeAgenda = $state('');
+    let filtroSubturmasAgenda = $state('');
+    let filtroTempoAgenda = $state('');
     let agendasFiltradas = $derived(agendas
         .filter((agenda) => cursoFiltro === 0 ? true
             : cursoFiltro === -1 ? Number(agenda.cursoid ?? 0) <= 0
@@ -75,7 +77,9 @@
             && casaFiltro(agenda.title, filtroTitulo)
             && casaFiltro(agenda.description ?? '', filtroDescricao)
             && casaFiltro(agenda.modalidadecode || agenda.modalidadenome || SEM_DATA, filtroModalidadeAgenda)
-            && casaFiltro(textoCursoAgenda(agenda), filtroCurso)));
+            && casaFiltro(textoCursoAgenda(agenda), filtroCurso)
+            && casaFiltro(textoSubturmasAgenda(agenda), filtroSubturmasAgenda)
+            && casaFiltro(String(agenda.tempolimite ?? ''), filtroTempoAgenda)));
     // Filtros por coluna da lista de modalidades de horário (etapa Modalidade de horário).
     let filtroModalidadeId = $state('');
     let filtroModalidadeTitulo = $state('');
@@ -140,6 +144,11 @@
     /** Texto da coluna Curso da agenda, o mesmo usado no filtro. */
     function textoCursoAgenda(agenda: Agenda): string {
         return (agenda.cursonome ?? '').trim();
+    }
+
+    /** Texto da coluna Subturmas da agenda, o mesmo usado no filtro. */
+    function textoSubturmasAgenda(agenda: Agenda): string {
+        return (agenda.subturmas ?? []).join(', ');
     }
 
     /** Texto da coluna Agenda da programação, o mesmo desenhado na célula. */
@@ -236,6 +245,8 @@
                             <th scope="col">Descrição</th>
                             <th scope="col">Modalidade</th>
                             <th scope="col">Curso</th>
+                            <th scope="col">Subturmas</th>
+                            <th scope="col">Tempo limite (min)</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     <tr class="gs-filtros">
@@ -245,13 +256,15 @@
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                         <FiltroColuna rotulo="Modalidade" bind:valor={filtroModalidadeAgenda} />
                         <FiltroColuna rotulo="Curso" bind:valor={filtroCurso} />
+                        <FiltroColuna rotulo="Subturmas" bind:valor={filtroSubturmasAgenda} />
+                        <FiltroColuna rotulo="Tempo limite" bind:valor={filtroTempoAgenda} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
                     </thead>
                     <tbody>
                         {#if agendasPagina.length === 0}
                             <tr>
-                                <td colspan="7" class="sys-muted gs-filtro-vazio">
+                                <td colspan="9" class="sys-muted gs-filtro-vazio">
                                     Nenhuma agenda encontrada com os filtros.
                                 </td>
                             </tr>
@@ -264,6 +277,8 @@
                                 <td>{agenda.description || SEM_DATA}</td>
                                 <td>{agenda.modalidadecode || SEM_DATA}</td>
                                 <td>{textoCursoAgenda(agenda) || SEM_DATA}</td>
+                                <td>{textoSubturmasAgenda(agenda) || SEM_DATA}</td>
+                                <td>{agenda.tempolimite ?? SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(agenda)}>

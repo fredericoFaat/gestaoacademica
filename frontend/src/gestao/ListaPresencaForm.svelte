@@ -1,21 +1,19 @@
 <script lang="ts">
     import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
-    import { onMount, tick } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { mesAnterior as mesAnteriorDe, chave, chaveDoDia, inicioDoMes, isoDoDia, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import CalendarioMes from '../lib/CalendarioMes.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
-        DadosDetalhe,
-        ListaPresencaAluno,
+        HorarioModalidade,
         ListaPresencaEventoMoodle,
         TipoFluxo,
     } from '../lib/types';
@@ -31,8 +29,6 @@
         config,
         aoSalvo,
         variante = 'novo',
-        aoErro = () => {},
-        aoDetalhar = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -41,24 +37,21 @@
          * alternativo de envio, numa tela só e no desenho do Acesso (§12).
          */
         variante?: 'novo' | 'acesso';
-        /** Erro da lista embutida de listas cadastradas (etapa, não Acesso). */
-        aoErro?: (mensagem: string) => void;
-        aoDetalhar?: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
     // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
     // O estado e a gravação são únicos para as duas telas não divergirem.
     let ehAcesso = $derived(variante === 'acesso');
-    // Recarrega as listas cadastradas no fim da etapa depois de encaminhar ou excluir.
-    let versaoListas = $state(0);
 
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
-    // Tempo limite fixo (20 minutos) para montar a lista depois do primeiro evento;
-    // o backend grava o snapshot na lista.
-    const TEMPO_LIMITE = 20;
+    // Reserva do tempo limite quando o evento não traz o da agenda (o padrão do
+    // cadastro). O valor de verdade é o `tempolimite` da agenda de cada evento.
+    const TEMPO_LIMITE_PADRAO = 20;
     let agendas = $state<Agenda[]>([]);
+    // Eventos de cada modalidade de horário: dão as colunas da matriz de seleção.
+    let modalidades = $state<HorarioModalidade[]>([]);
     // Legendas marcadas como motivo de ausência: escolhidas já na criação da lista.
     let legendas = $state<{ id: number; name: string; sigla?: string }[]>([]);
     // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
@@ -116,8 +109,6 @@
         selecionados = selecionados.filter((evento) => agendaids.includes(evento.agendaid));
     }
     let observacoes = $state('');
-    let referencia = $state<Date>(inicioDoMes(new Date()));
-    let eventos = $state<ListaPresencaEventoMoodle[]>([]);
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let discentes = $state<Estudante[]>([]);
     let alunos = $state<Record<number, 'P' | 'A'>>({});
@@ -129,59 +120,42 @@
     let docenteid = $state(0);
     // Docente ausente: a lista vai direto para a primeira tarefa do fluxo.
     let docenteausente = $state(false);
-    // Acesso irregular: declara que a lista está sendo montada depois da janela de
-    // 20 minutos. Libera a seleção do evento e fica gravado na lista.
+    // Acesso irregular: o discente da subturma não conseguiu montar a lista dentro
+    // do tempo limite da agenda; libera o evento fora do prazo e fica gravado.
     let acessoirregular = $state(false);
-    // Presença de turma: libera os eventos das unidades em que o usuário está na
-    // turma do vínculo do curso, mesmo sem ser estudante da subturma do evento.
+    // Presença de turma: quem cria a lista não é da subturma do evento (qualquer
+    // usuário com acesso ao serviço); fica gravado na lista. Fora da subturma e
+    // fora do prazo, as duas opções precisam estar marcadas.
     let presencadeturma = $state(false);
+    // Reprogramação: a presença é registrada para outra unidade didática do
+    // currículo do projeto herdado; os docentes designados e o docente escolhido
+    // passam a ser dessa unidade, e a lista grava que houve reprogramação.
+    let reprogramacao = $state(false);
+    let unidadeReprogramadaId = $state(0);
+    let unidadesProjeto = $state<{ id: number; nome: string }[]>([]);
+    let carregandoUnidadesProjeto = $state(false);
+    let requisicaoUnidadesProjeto = 0;
     // Filtro da lista de discentes: presentes, ausentes ou ambos. A marcação
     // padrão já nasce 'P' (ver carregarEstudantes).
     let filtroPresenca = $state<'todos' | 'P' | 'A'>('todos');
 
     let carregando = $state(true);
-    let carregandoEventos = $state(false);
     let carregandoEstudantes = $state(false);
     let salvando = $state(false);
     let erro = $state('');
     let aviso = $state('');
     let confirmar = $state(false);
-    let diaAberto = $state<number | null>(null);
-    let dialogoDia: HTMLDialogElement | undefined = $state();
-    let requisicaoEventos = 0;
+    // Muda depois de encaminhar: a matriz relê os eventos (contagem de listas).
+    let versaoEventos = $state(0);
     /** Evita que uma resposta atrasada do Título sobrescreva a seleção atual. */
     let requisicaoTitulo = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    const tempoLimite = TEMPO_LIMITE;
-    let celulas = $derived(montarCalendario(referencia));
-    let rotuloMes = $derived(mesAno(referencia));
-    // O servidor já filtra por agenda; a tela reforça o filtro para a troca de
-    // agenda não deixar no calendário um evento da agenda anterior.
-    let eventosDaAgenda = $derived(
-        agendaids.length > 0
-            ? eventos.filter((evento) => agendaids.includes(evento.agendaid))
-            : eventos,
-    );
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
             ? discentes
             : discentes.filter((discente) => (alunos[discente.id] ?? 'P') === filtroPresenca),
     );
-    /** Chave local do dia do evento (a data de calendário, não o instante do site). */
-    function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
-        return evento.datacalendario ? chaveDoDia(evento.datacalendario) : evento.data;
-    }
-    let eventosPorDia = $derived.by(() => {
-        const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
-        for (const evento of eventosDaAgenda) {
-            const dia = diaDoEvento(evento);
-            const lista = mapa.get(dia) ?? [];
-            lista.push(evento);
-            mapa.set(dia, lista);
-        }
-        return mapa;
-    });
     // Subturmas herdadas pelos eventos selecionados: delas saem os discentes.
     let subturmasSelecionadas = $derived.by(() => {
         const ids = new Set<number>();
@@ -190,37 +164,22 @@
         }
         return [...ids];
     });
-    // Unidades da lista: as da designação em vigor e, no caminho da "Presença de
-    // turma", as unidades em que o usuário está na turma do vínculo do curso.
-    let unidadesSelecionadas = $derived.by(() => {
-        const ids = new Set<number>();
-        for (const evento of selecionados) {
-            const unidades = evento.unidadesdocente.length > 0
-                ? evento.unidadesdocente
-                : (evento.unidadesturma ?? []);
-            for (const id of unidades) ids.add(id);
-        }
-        return [...ids];
-    });
-    // Todas as unidades dos eventos escolhidos: os docentes designados saem delas,
-    // inclusive para quem monta a lista como estudante da subturma (§11).
-    let unidadesDosEventos = $derived.by(() => {
-        const ids = new Set<number>();
-        for (const evento of selecionados) {
-            for (const id of evento.unidadeids ?? []) ids.add(id);
-        }
-        return [...ids];
-    });
-    let cursoComum = $derived.by(() => {
-        if (selecionados.length === 0) return 0;
-        let comuns = [...selecionados[0].courseids];
-        for (const evento of selecionados.slice(1)) {
-            comuns = comuns.filter((id) => evento.courseids.includes(id));
-        }
-        return comuns[0] ?? 0;
-    });
-    // O projeto pedagógico é **herdado dos eventos**: a unidade didática com
-    // designação em vigor chega ao currículo e o vínculo do curso traz o
+    // Unidade da lista: a unidade didática **comum** aos eventos escolhidos (os
+    // eventos do encontro precisam compartilhar a unidade) — a mesma regra de
+    // `salvar_lista()`. Os discentes e os docentes designados saem dela.
+    let unidadesDosEventos = $derived(unidadesComuns(selecionados));
+    let unidadesSelecionadas = $derived(unidadesDosEventos);
+    // Unidades que definem os docentes designados: a da reprogramação (quando
+    // marcada) ou as dos eventos. Reprogramação sem unidade escolhida não lista
+    // docentes — o docente precisa ser da unidade para a qual a presença vai.
+    let unidadesDosDocentes = $derived(reprogramacao
+        ? (unidadeReprogramadaId > 0 ? [unidadeReprogramadaId] : [])
+        : unidadesDosEventos);
+    // Ids escolhidos: o card e a seleção perguntam "está marcado?" por evento.
+    let idsSelecionados = $derived(new Set(selecionados.map((evento) => evento.id)));
+    let cursoComum = $derived(cursosEmComum(selecionados)[0] ?? 0);
+    // O projeto pedagógico é **herdado dos eventos**: a unidade didática do
+    // evento chega ao currículo e o vínculo do curso traz o
     // projeto. Só vale o projeto comum a todos os eventos escolhidos — a tela não
     // oferece dropdown para trocar (§16).
     let projetosComuns = $derived.by(() => {
@@ -249,17 +208,9 @@
             ? 'As unidades didáticas dos eventos selecionados estão em mais de um projeto pedagógico.'
             : 'As unidades didáticas dos eventos selecionados não estão em nenhum projeto pedagógico.';
     });
-    let diaDetalhe = $derived(eventosPorDia.get(diaAberto ?? 0) ?? []);
-    let horarioLimite = $derived.by(() => {
-        if (!tipoSelecionado || selecionados.length === 0) return 0;
-        const primeiro = selecionados.reduce((menor, evento) => {
-            const inicio = inicioDoEvento(evento);
-            return menor === 0 || inicio < menor ? inicio : menor;
-        }, 0);
-        return primeiro + tempoLimite * 60;
-    });
-    // Acesso irregular abre a janela: a marcação é o registro de que ela foi ampliada.
-    let dentroDoPrazo = $derived(acessoirregular || horarioLimite === 0 || Date.now() / 1000 < horarioLimite);
+    // Todos os eventos escolhidos ainda dentro da janela da sua agenda (a regra é
+    // por evento, como em `salvar_lista()`).
+    let dentroDoPrazo = $derived(acessoirregular || selecionados.every(dentroDaJanela));
 
     function inicioDoEvento(evento: ListaPresencaEventoMoodle): number {
         // `data` é a meia-noite do site: somar o horário dá o instante real do
@@ -268,45 +219,32 @@
         return evento.data + (hora || 0) * 3600 + (minuto || 0) * 60;
     }
 
-    function mesAnterior(): void {
-        referencia = mesAnteriorDe(referencia);
+    /**
+     * O evento está no prazo: já começou e ainda não passou do tempo limite da
+     * agenda (início ≤ agora < início + tempo limite) — a mesma conta de
+     * `salvar_lista()`.
+     */
+    function dentroDaJanela(evento: ListaPresencaEventoMoodle): boolean {
+        // Evento que ainda não começou também está fora do prazo.
+        const agora = Date.now() / 1000;
+        const inicio = inicioDoEvento(evento);
+        return agora >= inicio && agora < inicio + minutosDaAgenda(evento) * 60;
     }
 
-    function mesSeguinte(): void {
-        referencia = mesSeguinteDe(referencia);
+    /** Tempo limite (minutos) cadastrado na agenda do evento. */
+    function minutosDaAgenda(evento: ListaPresencaEventoMoodle): number {
+        return evento.tempolimite && evento.tempolimite > 0 ? evento.tempolimite : TEMPO_LIMITE_PADRAO;
     }
 
-    /** Nome acessível do dia: data e quantidade de eventos da programação. */
-    function rotuloDiaPresenca(celula: Celula): string {
-        const doDia = eventosPorDia.get(celula.data) ?? [];
-        return `${dataCurta(celula.data)}${doDia.length > 0 ? `, ${doDia.length} evento(s)` : ''}`;
-    }
-
-    /** Eventos da programação nas unidades em que o usuário é docente em vigor. */
-    async function carregarEventos(): Promise<void> {
-        const inicio = chave(referencia);
-        const ultimoDia = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0);
-        const fim = chave(ultimoDia) + 86399;
-        const requisicao = ++requisicaoEventos;
-        carregandoEventos = true;
-        erro = '';
-        // O recorte do mês vai também em datas ISO: o dia da programação é gravado
-        // no fuso do site e o timestamp bruto pode cair no mês anterior.
-        const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_eventos', {
-                agendaids, inicio, fim,
-                inicioData: isoDoDia(referencia), fimData: isoDoDia(ultimoDia),
-            },
+    /** Cursos do Moodle comuns a todos os eventos (a lista é de um curso só). */
+    function cursosEmComum(lista: ListaPresencaEventoMoodle[]): number[] {
+        if (lista.length === 0) return [];
+        return lista.slice(1).reduce(
+            (comuns, evento) => comuns.filter((id) => evento.courseids.includes(id)),
+            [...lista[0].courseids],
         );
-        if (requisicao !== requisicaoEventos) return;
-        carregandoEventos = false;
-        if (!r.ok) {
-            erro = r.error;
-            eventos = [];
-            return;
-        }
-        eventos = r.eventos;
     }
+
 
     async function carregarEstudantes(): Promise<void> {
         if (!projetoid || !cursoComum) {
@@ -329,11 +267,11 @@
             return;
         }
         discentes = r.estudantes;
-        const marcações: Record<number, 'P' | 'A'> = {};
+        const marcacoes: Record<number, 'P' | 'A'> = {};
         for (const discente of discentes) {
-            marcações[discente.id] = alunos[discente.id] ?? 'P';
+            marcacoes[discente.id] = alunos[discente.id] ?? 'P';
         }
-        alunos = marcações;
+        alunos = marcacoes;
         // Trocar os eventos muda as subturmas: motivo de quem saiu da lista cai.
         const motivosAtuais: Record<number, number> = {};
         for (const discente of discentes) {
@@ -344,16 +282,16 @@
         motivos = motivosAtuais;
     }
 
-    /** Docentes com designação de docente em vigor nas unidades dos eventos. */
-    async function carregarDocentes(): Promise<void> {
-        if (unidadesDosEventos.length === 0) {
+    /** Docentes com designação de docente em vigor na unidade da lista. */
+    async function carregarDocentes(unidadeids: number[]): Promise<void> {
+        if (unidadeids.length === 0) {
             docentes = [];
             docenteid = 0;
             return;
         }
         const r = await operationApi<{ docentes: { id: number; nome: string; username: string }[] }>(
             config.apiUrl, config.sesskey, 'lista_presenca_docentes', {
-                unidadeids: unidadesDosEventos,
+                unidadeids,
             },
         );
         if (!r.ok) {
@@ -365,50 +303,95 @@
         }
     }
 
-    /** Mesmo curso do Moodle e dentro do tempo limite do primeiro evento. */
-    function podeSelecionar(evento: ListaPresencaEventoMoodle): boolean {
-        const usado = selecionados.find((item) => item.id === evento.id);
-        if (usado) return true;
-        if (!temPermissaoEvento(evento)) return false;
-        if (!tipoSelecionado) return false;
-        const lista = [...selecionados, evento];
-        let cursos = [...lista[0].courseids];
-        for (const item of lista.slice(1)) {
-            cursos = cursos.filter((id) => item.courseids.includes(id));
+    /** Unidades didáticas do currículo do projeto herdado (opção Reprogramação). */
+    async function carregarUnidadesProjeto(projeto: number): Promise<void> {
+        const pedido = ++requisicaoUnidadesProjeto;
+        if (projeto <= 0) {
+            unidadesProjeto = [];
+            unidadeReprogramadaId = 0;
+            return;
         }
-        if (cursos.length === 0) return false;
-        // Acesso irregular declarado pela gestão: a janela de 20 minutos não é
-        // conferida aqui nem no servidor, e a marcação vai gravada na lista.
-        if (acessoirregular) return true;
-        const primeiro = lista.reduce((menor, item) => {
-            const inicio = inicioDoEvento(item);
-            return menor === 0 || inicio < menor ? inicio : menor;
-        }, 0);
-        return Date.now() / 1000 < primeiro + tempoLimite * 60;
+        carregandoUnidadesProjeto = true;
+        const r = await operationApi<{ unidades: { id: number; nome: string }[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_unidades_projeto', { projetoid: projeto },
+        );
+        if (pedido !== requisicaoUnidadesProjeto) return;
+        carregandoUnidadesProjeto = false;
+        unidadesProjeto = r.ok ? r.unidades : [];
+        if (!r.ok) erro = r.error;
+        // Outro projeto: a unidade escolhida antes pode não ser do novo currículo.
+        if (!unidadesProjeto.some((unidade) => unidade.id === unidadeReprogramadaId)) {
+            unidadeReprogramadaId = 0;
+        }
     }
 
     /**
-     * Permissão de montar a lista com o evento: designação em vigor na unidade
-     * didática, estudante da subturma do evento (§11) ou — com **Presença de
-     * turma** marcada — a turma do vínculo do curso da unidade.
+     * Quem pode selecionar: o **discente da subturma** do evento (§11) — ou, com
+     * **Presença de turma**, qualquer usuário com acesso ao serviço — dentro do tempo
+     * limite da agenda do evento ou, fora dele, com **Acesso irregular**. Os
+     * eventos precisam estar no mesmo curso do Moodle. A designação de docente
+     * não libera a seleção — o docente designado é quem recebe a lista.
      */
-    function temPermissaoEvento(evento: ListaPresencaEventoMoodle): boolean {
-        if (evento.unidadesdocente.length > 0 || evento.souestudante) return true;
-        return presencadeturma && (evento.unidadesturma?.length ?? 0) > 0;
+    function podeSelecionar(evento: ListaPresencaEventoMoodle): boolean {
+        if (idsSelecionados.has(evento.id)) return true;
+        if (!pertenceAoEvento(evento) || !noPrazo(evento) || !tipoSelecionado) return false;
+        return mesmoEncontro(evento) && cursosEmComum([...selecionados, evento]).length > 0;
+    }
+
+    /** Unidades didáticas presentes em todos os eventos da lista. */
+    function unidadesComuns(lista: ListaPresencaEventoMoodle[]): number[] {
+        if (lista.length === 0) return [];
+        return lista.slice(1).reduce(
+            (comuns, evento) => comuns.filter((id) => (evento.unidadeids ?? []).includes(id)),
+            [...(lista[0].unidadeids ?? [])],
+        );
+    }
+
+    /**
+     * Vários eventos (de agendas diferentes) formam um único encontro: mesmo dia,
+     * mesmo início e término e ao menos uma unidade didática em comum — a mesma
+     * regra de `salvar_lista()`.
+     */
+    function mesmoEncontro(evento: ListaPresencaEventoMoodle): boolean {
+        if (selecionados.length === 0) return true;
+        const referencia = selecionados[0];
+        return diaDoEvento(evento) === diaDoEvento(referencia)
+            && evento.starttime === referencia.starttime
+            && evento.endtime === referencia.endtime
+            && unidadesComuns([...selecionados, evento]).length > 0;
+    }
+
+    /** Data de calendário do evento (o dia da programação, não o instante). */
+    function diaDoEvento(evento: ListaPresencaEventoMoodle): string {
+        return evento.datacalendario ?? String(evento.data);
+    }
+
+    /** Subturma do evento ou, fora dela, com "Presença de turma" declarada. */
+    function pertenceAoEvento(evento: ListaPresencaEventoMoodle): boolean {
+        return evento.souestudante === true || presencadeturma;
+    }
+
+    /** Dentro da janela da agenda ou, fora dela, com "Acesso irregular". */
+    function noPrazo(evento: ListaPresencaEventoMoodle): boolean {
+        return acessoirregular || dentroDaJanela(evento);
     }
 
     async function alternarEvento(evento: ListaPresencaEventoMoodle): Promise<void> {
         erro = '';
         aviso = '';
-        if (selecionados.some((item) => item.id === evento.id)) {
+        if (idsSelecionados.has(evento.id)) {
             selecionados = selecionados.filter((item) => item.id !== evento.id);
             await recarregarSelecao();
             return;
         }
         if (!podeSelecionar(evento)) {
-            erro = !temPermissaoEvento(evento)
-                ? 'Este evento não tem unidade didática com designação sua em vigor, turma sua sem “Presença de turma” marcado nem subturma sua.'
-                : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
+            erro = !pertenceAoEvento(evento)
+                ? 'Você não está na subturma deste evento: marque “Presença de turma” para criar a lista mesmo assim.'
+                : !noPrazo(evento)
+                    ? 'O tempo limite da agenda para este evento já passou: marque “Acesso irregular”.'
+                    : !mesmoEncontro(evento)
+                        ? 'Os eventos da lista precisam ser do mesmo dia, ter o mesmo início e término e a mesma unidade didática.'
+                        : 'Os eventos precisam ser do mesmo curso do Moodle.';
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) => inicioDoEvento(a) - inicioDoEvento(b));
@@ -422,16 +405,6 @@
         await carregarEstudantes();
     }
 
-    async function abrirDia(data: number): Promise<void> {
-        diaAberto = data;
-        await tick();
-        if (dialogoDia && !dialogoDia.open) dialogoDia.showModal();
-    }
-
-    function fecharDia(): void {
-        diaAberto = null;
-        if (dialogoDia?.open) dialogoDia.close();
-    }
 
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -442,11 +415,16 @@
             return;
         }
         if (selecionados.length === 0) {
-            erro = 'Selecione ao menos um evento no calendário.';
+            erro = 'Selecione ao menos um evento na matriz agenda × evento.';
             return;
         }
         if (!dentroDoPrazo) {
-            erro = 'O tempo limite para montar a lista de presença já passou.';
+            erro = 'O tempo limite da agenda de um dos eventos escolhidos já passou: marque “Acesso irregular” ou remova-o da lista.';
+            return;
+        }
+        // A opção que liberou um evento pode ter sido desmarcada depois da escolha.
+        if (!selecionados.every(pertenceAoEvento)) {
+            erro = 'Você não está na subturma de um dos eventos escolhidos: marque “Presença de turma” ou remova-o da lista.';
             return;
         }
         if (!projetoid) {
@@ -465,6 +443,10 @@
             erro = 'Selecione o motivo de ausência de cada discente marcado como ausente.';
             return;
         }
+        if (reprogramacao && !unidadeReprogramadaId) {
+            erro = 'Selecione a unidade didática da reprogramação.';
+            return;
+        }
         if (!docenteausente && !docenteid) {
             erro = 'Selecione o docente designado que recebe a lista ou marque “Docente ausente”.';
             return;
@@ -478,6 +460,8 @@
         // O Título automático depende do projeto e do primeiro evento: refaz a
         // sugestão quando a seleção muda (o valor é editável na confirmação).
         projetoid;
+        reprogramacao;
+        unidadeReprogramadaId;
         selecionados.map((evento) => evento.id).join(',');
         void carregarProximoTitulo();
     });
@@ -495,6 +479,8 @@
             docenteausente: docenteausente ? 1 : 0,
             acessoirregular: acessoirregular ? 1 : 0,
             presencadeturma: presencadeturma ? 1 : 0,
+            reprogramacao: reprogramacao ? 1 : 0,
+            unidadereprogramadaid: reprogramacao ? unidadeReprogramadaId : 0,
             observacoes,
             eventos: selecionados.map((evento) => evento.id),
             alunos: discentes.map((discente) => ({
@@ -508,17 +494,10 @@
             erro = r.error;
             return;
         }
-        versaoListas++;
         aoSalvo(docenteausente
             ? 'Lista de presença encaminhada direto para a primeira tarefa do fluxo (docente ausente).'
             : 'Lista de presença encaminhada ao docente designado.');
-        reiniciar();
-    }
-
-    /** Exclusão na lista embutida: atualiza as listas e avisa pelo toast. */
-    function excluiu(mensagem: string): void {
-        versaoListas++;
-        aoSalvo(mensagem);
+        void reiniciar();
     }
 
     async function reiniciar(): Promise<void> {
@@ -532,8 +511,10 @@
         docenteausente = false;
         acessoirregular = false;
         presencadeturma = false;
+        reprogramacao = false;
+        unidadeReprogramadaId = 0;
+        versaoEventos++;
         await carregarProximoTitulo();
-        await carregarEventos();
     }
 
     /**
@@ -547,6 +528,8 @@
                 campo: 'lista',
                 projetoid,
                 eventos: selecionados.map((evento) => evento.id),
+                // A reprogramação troca a unidade do Título pela escolhida.
+                unidadereprogramadaid: reprogramacao ? unidadeReprogramadaId : 0,
             });
         if (requisicao !== requisicaoTitulo) return;
         titulo = r.ok ? (r.titulo ?? '') : '';
@@ -556,7 +539,8 @@
         const [lista, prog, tituloLista] = await Promise.all([
             operationApi<{ tipos: TipoFluxo[]; legendas: { id: number; name: string; sigla?: string }[] }>(
                 config.apiUrl, config.sesskey, 'lista_presenca_listar'),
-            operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
+            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(config.apiUrl, config.sesskey,
+                'programacao_listar'),
             operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
                 'lista_presenca_proximo_codigo', { campo: 'lista' }),
         ]);
@@ -569,24 +553,24 @@
         }
         if (prog.ok) {
             agendas = prog.agendas;
+            modalidades = prog.modalidades ?? [];
         }
         if (tituloLista.ok) {
             titulo = tituloLista.titulo ?? '';
         }
-        await carregarEventos();
     });
 
     $effect(() => {
-        // Recarrega o calendário ao trocar mês ou agenda.
-        referencia;
-        agendaids.join(',');
-        void carregarEventos();
+        // Reprogramação marcada: as unidades vêm do currículo do projeto herdado
+        // (que muda com os eventos escolhidos).
+        const projeto = reprogramacao ? projetoid : 0;
+        untrack(() => void carregarUnidadesProjeto(projeto));
     });
 
     $effect(() => {
-        // As unidades dos eventos definem os docentes designados disponíveis.
-        unidadesDosEventos.join(',');
-        void carregarDocentes();
+        // A unidade da lista (eventos ou reprogramação) define os docentes designados disponíveis.
+        const unidadeids = unidadesDosDocentes;
+        untrack(() => void carregarDocentes(unidadeids));
     });
 
     $effect(() => {
@@ -662,64 +646,11 @@
                         <option value={curso.id}>{curso.nome}</option>
                     {/each}
                 </select>
-                <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
 
-                {#if cursoFiltro === 0}
-                    <p class="sys-muted" role="status">
-                        Selecione o curso para ver as agendas da programação.
-                    </p>
-                {:else}
-                <MultiSelect rotulo="Agendas"
-                    opcoes={opcoesAgendas}
-                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
-
-                {#if agendaids.length === 0}
-                    <p class="sys-muted" role="status">
-                        Selecione ao menos uma agenda para ver o calendário da programação.
-                    </p>
-                {:else}
-                {#if carregandoEventos}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
-                {/if}
-
-                <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
-                    aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
-                    contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
-
-                <p class="sys-muted">
-                    O calendário mostra todos os eventos das agendas selecionadas. Só é possível selecionar os que têm
-                    unidade didática com designação sua em vigor — cadastrada em Designação com o usuário,
-                    as unidades didáticas e o período de início e término.
-                </p>
-
-                {#if selecionados.length > 0}
-                    <fieldset class="gs-selecionados">
-                        <legend>Eventos selecionados</legend>
-                        <ul class="gs-eventos-lista">
-                            {#each selecionados as evento (evento.id)}
-                                <li class="gs-evento-item">
-                                    <span>
-                                        <strong>{evento.name}</strong>
-                                        <span class="sys-muted">
-                                            {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
-                                            {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
-                                        </span>
-                                    </span>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                        onclick={() => void alternarEvento(evento)}>
-                                        Remover<span class="sr-only"> {evento.name}</span>
-                                    </button>
-                                </li>
-                            {/each}
-                        </ul>
-                        <p class="sys-muted">
-                            Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
-                            A opção <strong>Acesso irregular</strong> fica no modal do dia, junto da seleção
-                            dos eventos.
-                        </p>
-                    </fieldset>
-                {/if}
-                {/if}
+                {#if cursoFiltro !== 0}
+                    <MultiSelect rotulo="Agendas"
+                        opcoes={opcoesAgendas}
+                        bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
                 {/if}
             {/snippet}
 
@@ -815,7 +746,7 @@
                     Docente ausente
                 </label>
                 <p class="sys-muted">
-                    O docente escolhido recebe a lista com as marcações e os motivos já registrados:
+                    O docente escolhido recebe a lista com as marcacoes e os motivos já registrados:
                     ele não altera presença nem motivo, registra o parecer (ou não) e encaminha para o
                     responsável pela primeira tarefa do fluxo. Com <strong>docente ausente</strong> a
                     lista vai direto para essa primeira tarefa.
@@ -823,7 +754,7 @@
             {/snippet}
 
             {#snippet blocoObservacoes()}
-                <label class="sys-label" for="gs-lp-observacoes">Observações do docente</label>
+                <label class="sys-label" for="gs-lp-observacoes">Observações</label>
                 <textarea id="gs-lp-observacoes" class="sys-area-texto" rows="4" bind:value={observacoes}></textarea>
             {/snippet}
 
@@ -834,29 +765,132 @@
                     {@render blocoDados()}
                 </fieldset>
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
-                    </legend>
-                    <p class="sys-muted">
-                        Selecione os eventos das suas unidades como docente; a lista usa o mesmo curso do Moodle.
+                <!-- Eventos da programação (e a matriz) só depois da modalidade de
+                     fluxo: sem ela nenhum evento pode ser selecionado. -->
+                {#if tipoid > 0}
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
+                        </legend>
+                        {@render blocoEventos()}
+                    </fieldset>
+
+                    <!-- Matriz agenda × evento (componente compartilhado com a Programação):
+                         aqui só seleciona os eventos já criados para a nova lista. -->
+                    {#if cursoFiltro === 0 || agendaids.length === 0}
+                        <p class="sys-muted" role="status">
+                            Selecione o curso e ao menos uma agenda para ver a matriz agenda × evento.
+                        </p>
+                    {:else}
+                    <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
+                        versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
+                        aoErro={(mensagem) => (erro = mensagem)}
+                        descricao="Cada linha é uma agenda selecionada e cada coluna, um tempo da modalidade de horário herdada dela; os eventos com horário fora dos tempos aparecem em “Fora da modalidade”. Marque os eventos da nova lista — a matriz não cria, edita nem exclui eventos e só libera os da sua subturma, dentro do tempo limite da agenda de cada evento (“Acesso irregular” para fora do prazo e “Presença de turma” para quem não é da subturma).">
+                        {#snippet selos(evento, marcado)}
+                            <!-- Quantas listas de presença já registram este evento. -->
+                            <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
+                            <!-- Fora da subturma do evento: só com "Presença de turma". -->
+                            {#if !marcado && !evento.souestudante}
+                                <Selo tom="aviso" tamanho="sm">Sem subturma</Selo>
+                            {/if}
+                            <!-- A janela da agenda (início + tempo limite) já passou:
+                                 só com "Acesso irregular". -->
+                            {#if !marcado && !dentroDaJanela(evento)}
+                                <Selo tom="aviso" tamanho="sm">Fora do prazo</Selo>
+                            {/if}
+                            <!-- Não forma o mesmo encontro dos já escolhidos (dia,
+                                 horário ou unidade didática diferente). -->
+                            {#if !marcado && !mesmoEncontro(evento)}
+                                <Selo tom="aviso" tamanho="sm">Outro encontro</Selo>
+                            {/if}
+                        {/snippet}
+
+                        <!-- Opções da seleção, junto da matriz onde o evento é escolhido. -->
+                        <div class="gs-acesso-opcoes">
+                            <!-- Acesso irregular: discente da subturma fora do tempo limite. -->
+                            <label class="gs-acesso-opcao">
+                                <input type="checkbox" bind:checked={acessoirregular} />
+                                Acesso irregular
+                            </label>
+                            <!-- Presença de turma: quem cria a lista não é da subturma do evento. -->
+                            <label class="gs-acesso-opcao">
+                                <input type="checkbox" bind:checked={presencadeturma} />
+                                Presença de turma
+                            </label>
+                            <!-- Reprogramação: a presença vai para outra unidade didática do
+                                 currículo do projeto herdado (e o docente também). -->
+                            <label class="gs-acesso-opcao">
+                                <input type="checkbox" bind:checked={reprogramacao} />
+                                Reprogramação
+                            </label>
+                        </div>
+                        {#if reprogramacao}
+                            <div class="gs-lp-reprogramacao">
+                                <label class="sys-label" for="gs-lp-unidade-reprogramada">
+                                    Unidade didática da reprogramação
+                                </label>
+                                {#if !projetoid}
+                                    <p class="sys-muted" role="status">
+                                        Selecione os eventos para herdar o projeto pedagógico; as unidades didáticas
+                                        vêm do currículo dele.
+                                    </p>
+                                {:else if carregandoUnidadesProjeto}
+                                    <p class="sys-muted" role="status" aria-busy="true">Carregando as unidades didáticas…</p>
+                                {:else}
+                                    <select id="gs-lp-unidade-reprogramada" class="sys-selecao" required
+                                        bind:value={unidadeReprogramadaId} disabled={unidadesProjeto.length === 0}>
+                                        <option value={0}>
+                                            {unidadesProjeto.length === 0
+                                                ? 'Nenhuma unidade didática no currículo do projeto'
+                                                : 'Selecione a unidade didática…'}
+                                        </option>
+                                        {#each unidadesProjeto as unidade (unidade.id)}
+                                            <option value={unidade.id}>{unidade.nome}</option>
+                                        {/each}
+                                    </select>
+                                {/if}
+                            </div>
+                        {/if}
+                        <p class="sys-muted">
+                            Cada evento é selecionado por um discente da subturma dele, do início do evento até o tempo
+                            limite cadastrado na agenda (antes de o evento começar, ele também está fora do prazo). Vários eventos (de agendas diferentes) entram na mesma lista
+                            quando são do mesmo dia, com o mesmo início e término e a mesma unidade didática; a lista
+                            recebe os discentes das subturmas de todos eles. <strong>Acesso irregular</strong>: o discente da subturma
+                            monta a lista fora do prazo (fica registrado como fora do prazo). <strong>Presença de
+                            turma</strong>: quem cria a lista não é da subturma do evento (fica registrado como sem
+                            subturma). Sem subturma e fora do prazo, marque as duas. Com
+                            <strong>Reprogramação</strong>, a presença, os docentes designados e o docente escolhido
+                            passam a ser da unidade didática escolhida no currículo do projeto herdado, e a lista
+                            registra que houve reprogramação.
+                            {#if !dentroDoPrazo}
+                                <strong>O prazo de um dos eventos escolhidos terminou; marque “Acesso irregular” ou remova-o.</strong>
+                            {/if}
+                        </p>
+                    </MatrizSelecaoEventos>
+                    {/if}
+                {:else}
+                    <p class="sys-muted" role="status">
+                        Selecione a modalidade de fluxo para escolher os eventos da programação.
                     </p>
-                    {@render blocoEventos()}
-                </fieldset>
+                {/if}
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes e presença
-                    </legend>
-                    {@render blocoEstudantes()}
-                </fieldset>
+                <!-- Discentes, presença e observações só depois de escolher um
+                     evento: os discentes saem das subturmas dos eventos selecionados. -->
+                {#if selecionados.length > 0}
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes e presença
+                        </legend>
+                        {@render blocoEstudantes()}
+                    </fieldset>
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">4</span> Observações do docente
-                    </legend>
-                    {@render blocoObservacoes()}
-                </fieldset>
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">4</span> Observações
+                        </legend>
+                        {@render blocoObservacoes()}
+                    </fieldset>
+                {/if}
 
                 <div class="gs-acesso-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
@@ -871,79 +905,6 @@
     </div>
     </details>
 </div>
-
-<dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-lp-dia-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-lp-dia-titulo">
-                {diaAberto ? dataCurta(diaAberto) : 'Dia'}
-            </h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo">
-
-        {#if diaDetalhe.length === 0}
-            <p class="sys-vazio">Nenhum evento da programação nesta data.</p>
-        {:else}
-            <ul class="gs-eventos-lista">
-                {#each diaDetalhe as evento (evento.id)}
-                    {@const marcado = selecionados.some((item) => item.id === evento.id)}
-                    <li class="gs-evento-item">
-                        <div class="gs-evento-info">
-                            <strong>{evento.name}</strong>
-                            <span class="sys-muted">
-                                {evento.starttime}–{evento.endtime} · {evento.agendanome}
-                                {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
-                            </span>
-                        </div>
-                        <!-- Quantas listas de presença já registram este evento. -->
-                        <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
-                        {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem designação</Selo>
-                        {/if}
-                        <!-- O usuário logado não está em nenhuma turma das unidades do evento. -->
-                        {#if !evento.souturma}
-                            <Selo tom="aviso">Sem turma nas unidades</Selo>
-                        {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                            disabled={!marcado && !podeSelecionar(evento)}
-                            onclick={() => void alternarEvento(evento)}>
-                            {marcado ? 'Remover' : 'Selecionar'}
-                        </button>
-                    </li>
-                {/each}
-            </ul>
-        {/if}
-
-        <!-- Acesso irregular e presença de turma moram no modal do dia: é onde o
-             evento é escolhido e onde o botão Selecionar fica bloqueado.
-             Mesma fonte de estado do formulário, gravada em `acessoirregular`. -->
-        <div class="gs-acesso-opcoes">
-            <label class="gs-acesso-opcao">
-                <input type="checkbox" bind:checked={acessoirregular} />
-                Acesso irregular
-            </label>
-            <!-- Presença de turma: os eventos das unidades em que o usuário está na
-                 turma do vínculo do curso ficam selecionáveis, mesmo sem ele ser
-                 estudante da subturma do evento. -->
-            <label class="gs-acesso-opcao">
-                <input type="checkbox" bind:checked={presencadeturma} />
-                Presença de turma
-            </label>
-        </div>
-        <p class="sys-muted">
-            Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
-            Com <strong>Acesso irregular</strong> marcado a janela não é conferida e a marcação fica
-            registrada na lista. Com <strong>Presença de turma</strong>, os eventos das unidades da sua
-            turma ficam selecionáveis mesmo que você não pertença à subturma do evento.
-            {#if !dentroDoPrazo}
-                <strong>O prazo terminou; marque “Acesso irregular” ou remova eventos.</strong>
-            {/if}
-        </p>
-    </div>
-</dialog>
 
 <DialogoConfirmacao
     aberto={confirmar}
@@ -962,13 +923,19 @@
 </DialogoConfirmacao>
 
 <style>
-    /* Calendário, eventos escolhidos e discentes vêm de `gestao/app.css`: as
-       mesmas classes são usadas pelo diário de instrução. */
-    /* As duas opções de liberação ficam lado a lado no rodapé do modal do dia. */
+    /* A matriz agenda × evento vem de `programacao/MatrizSelecaoEventos`; os
+       discentes, de `gestao/app.css` (as mesmas classes do diário). */
+    /* As duas opções de liberação ficam lado a lado no card da matriz. */
     .gs-acesso-opcoes {
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem 1.5rem;
+    }
+    /* Unidade da reprogramação logo abaixo das opções, no mesmo bloco da matriz. */
+    .gs-lp-reprogramacao {
+        display: grid;
+        gap: 0.25rem;
+        max-width: 32rem;
     }
     .gs-presenca {
         display: inline-flex;

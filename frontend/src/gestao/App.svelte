@@ -2440,7 +2440,7 @@ import DiarioForm from './DiarioForm.svelte';
                             registro={diarioEditando} aoCancelar={cancelarEdicaoDiario} />
                     {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
-                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
+                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
                     {#key publicacaoEditando?.id ?? 0}
                         <PublicacaoModalidadeForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}

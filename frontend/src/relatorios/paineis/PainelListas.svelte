@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
+    import FiltroColuna from '../../lib/FiltroColuna.svelte';
     /**
      * Relatório de listas de presença (AGENTS.md §1).
      *
@@ -18,11 +19,33 @@
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
     import type { ResumoLista } from '../tipos';
 
+    /** Filtros por coluna da tabela — o pai os aplica na lista filtrada. */
+    type FiltroColunas = {
+        lista: string;
+        curso: string;
+        criada: string;
+        eventos: string;
+        discentes: string;
+        progresso: string;
+        tempo: string;
+        situacao: string;
+    };
+
     let {
         listas,
         abertaId,
         textoVazio,
         selecionadas,
+        filtro = $bindable({
+            lista: '',
+            curso: '',
+            criada: '',
+            eventos: '',
+            discentes: '',
+            progresso: '',
+            tempo: '',
+            situacao: '',
+        }),
         contagemExportacao,
         aoAlternarTodas,
         aoAlternar,
@@ -35,6 +58,8 @@
         abertaId: number | null;
         textoVazio: string;
         selecionadas: number[];
+        /** Valores digitados na linha de filtro; o pai filtra a lista por eles. */
+        filtro: FiltroColunas;
         /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
         contagemExportacao: number;
         /** Recebe os ids da página visível: a seleção em lote marca só o que está à vista. */
@@ -99,6 +124,7 @@
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                     <th scope="col">Lista de presença</th>
+                    <th scope="col">Curso</th>
                     <th scope="col">Criada em</th>
                     <th scope="col" class="gs-numero">Eventos</th>
                     <th scope="col" class="gs-numero">Discentes</th>
@@ -106,6 +132,19 @@
                     <th scope="col">Tempo na etapa</th>
                     <th scope="col">Situação</th>
                     <th scope="col"><span class="gs-oculto">Ações</span></th>
+                </tr>
+                <!-- Filtro por coluna: um campo por coluna da tabela (§6). -->
+                <tr class="gs-filtros">
+                    <th scope="col"><span class="gs-oculto">Filtros</span></th>
+                    <FiltroColuna rotulo="Lista de presença" bind:valor={filtro.lista} />
+                    <FiltroColuna rotulo="Curso" bind:valor={filtro.curso} />
+                    <FiltroColuna rotulo="Criada em" bind:valor={filtro.criada} />
+                    <FiltroColuna rotulo="Eventos" bind:valor={filtro.eventos} />
+                    <FiltroColuna rotulo="Discentes" bind:valor={filtro.discentes} />
+                    <FiltroColuna rotulo="Progresso do fluxo" bind:valor={filtro.progresso} />
+                    <FiltroColuna rotulo="Tempo na etapa" bind:valor={filtro.tempo} />
+                    <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
+                    <th scope="col"><span class="gs-oculto">Sem filtro em ações</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -126,7 +165,6 @@
                                 {/if}
                                 <Selo tom="neutro" tamanho="sm">{lista.tipo}</Selo>
                                 {#if lista.projeto}<span>{lista.projeto}</span>{/if}
-                                {#if lista.curso}<span>{lista.curso}</span>{/if}
                                 {#if lista.responsavel}
                                     <span>Docente designado: {lista.responsavel}</span>
                                 {/if}
@@ -140,6 +178,7 @@
                                 <Selo tom="aviso">Seu arquivo</Selo>
                             {/if}
                         </td>
+                        <td>{lista.curso || SEM_DATA}</td>
                         <td>{data(lista.timecreated)}</td>
                         <td class="gs-numero">{lista.eventos}</td>
                         <td class="gs-numero">{lista.estudantes}</td>

@@ -1,5 +1,6 @@
 <script lang="ts">
     import Selo from '../lib/ui/Selo.svelte';
+    import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import { tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -410,6 +411,10 @@
                     {#if itemProgramacao.entidade === 'agenda'}
                         <dt>Curso</dt>
                         <dd>{itemProgramacao.cursonome || SEM_DATA}</dd>
+                        <dt>Subturmas</dt>
+                        <dd>{(itemProgramacao.subturmas ?? []).join(', ') || SEM_DATA}</dd>
+                        <dt>Tempo limite da lista de presença</dt>
+                        <dd>{itemProgramacao.tempolimite ? `${itemProgramacao.tempolimite} minuto(s)` : SEM_DATA}</dd>
                     {/if}
                 {/if}
                 <dt>Criado em</dt>
@@ -446,6 +451,7 @@
                                     {#each dia.eventos as evento (evento.id)}
                                         <li>
                                             <strong>{evento.starttime}–{evento.endtime}</strong> · {evento.name}
+                                            <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} />
                                             <span class="gs-detalhe-meta">
                                                 {(evento.unidades ?? []).length > 0
                                                     ? evento.unidades.join(', ')

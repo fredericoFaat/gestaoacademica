@@ -1,5 +1,6 @@
 <script lang="ts">
     import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, LockOutline } from 'flowbite-svelte-icons';
+    import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -1153,7 +1154,11 @@
                         {#if listaPresenca.encaminhadorid}
                             · encaminhada por {listaPresenca.encaminhadornome || SEM_DATA}
                         {/if}
-                        {#if listaPresenca.acessoirregular}· <strong>acesso irregular</strong>{/if}
+                        {#if listaPresenca.acessoirregular}· <strong>acesso irregular (fora do prazo)</strong>{/if}
+                        {#if listaPresenca.presencadeturma}· <strong>presença de turma (sem subturma)</strong>{/if}
+                        {#if listaPresenca.reprogramacao}
+                            · <strong>reprogramação</strong> para {listaPresenca.unidadereprogramadanome || SEM_DATA}
+                        {/if}
                     </p>
 
                     {#if listaPresenca.observacoes}
@@ -1165,7 +1170,8 @@
                     <h3 class="gs-detalhe-titulo">Eventos</h3>
                     <ul class="gs-lista-simples">
                         {#each listaPresenca.eventos as evento (evento.id)}
-                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                                <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                         {/each}
                     </ul>
 

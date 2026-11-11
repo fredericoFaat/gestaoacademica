@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
+    import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Detalhe somente leitura do diário de instrução (§12).
@@ -105,6 +106,7 @@
                             <span class="sys-muted">
                                 {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
                             </span>
+                            <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} />
                         </li>
                     {/each}
                 </ul>

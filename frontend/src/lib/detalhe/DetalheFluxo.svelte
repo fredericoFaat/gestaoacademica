@@ -6,8 +6,9 @@
     // `embutido` monta só o conteúdo: o Relatório já tem o painel dele aberto e
     // coloca o detalhe dentro. Os demais abrem o drawer inteiro.
     import type { Snippet } from 'svelte';
+    import ReprogramacaoEvento from '../ReprogramacaoEvento.svelte';
     import ChecklistInforme from '../ChecklistInforme.svelte';
-    import type { ItemChecklistInforme } from '../types';
+    import type { ItemChecklistInforme, Reprogramacao } from '../types';
     import type { AuditoriaLinha } from '../auditoria';
     import BarChart from '../graficos/BarChart.svelte';
     import PieChart from '../graficos/PieChart.svelte';
@@ -88,6 +89,10 @@
                 docentenome?: string;
                 docenteausente?: number;
                 acessoirregular?: number;
+                presencadeturma?: number;
+                /** Reprogramação: presença registrada para outra unidade do currículo. */
+                reprogramacao?: number;
+                unidadereprogramadanome?: string;
                 encaminhadornome?: string;
                 assinatura?: {
                     docenteid: number;
@@ -100,7 +105,8 @@
                 conteudos?: { id: number; nome: string; codigo?: string }[];
                 metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
-            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
+            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string;
+                reprogramacoes?: Reprogramacao[] }[];
             alunos: {
                 id: number;
                 nome: string;
@@ -133,7 +139,7 @@
     let { config, resultado = null, historico = null, auditoria = null, carregando = false,
         carregandoAuditoria = false,
         situacao = '', tituloCustom = '', nomesvisiveis = true, mostrarPareceres = true,
-        embutido = false, acoes, extras, rodape, aoFechar = () => {}, aoErro }: {
+        embutido = false, resumoNoTopo = false, acoes, topo, extras, rodape, aoFechar = () => {}, aoErro }: {
         config: ConfigApp;
         resultado?: Resultado | null;
         historico?: Historico | null;
@@ -153,6 +159,14 @@
         embutido?: boolean;
         /** Ações da tela no topo do conteúdo (CSV, impressão). */
         acoes?: Snippet;
+        /** Bloco da tela logo depois das ações e antes dos cards de identificação. */
+        topo?: Snippet;
+        /**
+         * O `topo` já traz a identificação, o conteúdo e os pareceres do registro
+         * (Relatório de lista de presença): os cards, a seção da modalidade e os
+         * pareceres não são repetidos.
+         */
+        resumoNoTopo?: boolean;
         /** Blocos próprios da tela antes do fluxo (KPIs do relatório). */
         extras?: Snippet;
         /** Bloco próprio da tela no fim (registrar parecer). */
@@ -253,10 +267,12 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if resultado}
+        {@render topo?.()}
         <!-- Identificação no padrão único de todos os detalhes (§12). O criador, a
              data de envio, a etapa atual e os participantes ficam só no mapa do
              fluxo logo abaixo: a lista de usuários e a de participantes repetiam
              cada um desses campos. -->
+        {#if !resumoNoTopo}
         <DetalheCards cards={[
             ...(mostrarTituloCard
                 ? [{ rotulo: 'Título', valor: tituloRegistro }]
@@ -271,6 +287,7 @@
                 }]
                 : []),
         ]} />
+        {/if}
 
         {@render extras?.()}
 
@@ -325,6 +342,8 @@
                     </dl>
                 {/if}
             </section>
+        {:else if resumoNoTopo}
+            <!-- Identificação, eventos e presenças já estão no bloco do topo. -->
         {:else if ehLista || ehDiario}
             <section aria-labelledby="gs-detalhe-lista-titulo">
                 <!-- Diário de instrução: mesma modalidade da lista, com fatos
@@ -341,22 +360,31 @@
                         {#if !ehDiario}
                             <dt>Tempo limite</dt>
                             <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
-                            <dt>Acesso irregular</dt>
+                            <dt>Acesso irregular (fora do prazo)</dt>
                             <dd>{resultado.lista.lista.acessoirregular ? 'Sim' : 'Não'}</dd>
+                            <dt>Presença de turma (sem subturma)</dt>
+                            <dd>{resultado.lista.lista.presencadeturma ? 'Sim' : 'Não'}</dd>
+                            <dt>Reprogramação</dt>
+                            <dd>{resultado.lista.lista.reprogramacao
+                                ? `Sim — ${resultado.lista.lista.unidadereprogramadanome || SEM_DATA}`
+                                : 'Não'}</dd>
+                            <!-- O parecer e a data da assinatura já estão em Pareceres e na
+                                 etapa do docente no Mapa do fluxo: só aparecem aqui quando a
+                                 tela não mostra os pareceres (Caixa). -->
                             <dt>Docente designado (assinatura)</dt>
                             <dd>{resultado.lista.lista.docenteausente
                                 ? 'Docente ausente'
                                 : (resultado.lista.lista.docentenome || SEM_DATA)}</dd>
-                            {#if resultado.lista.lista.assinatura?.parecer}
+                            {#if !mostrarPareceres && resultado.lista.lista.assinatura?.parecer}
                                 <dt>Parecer da assinatura</dt>
                                 <dd>{resultado.lista.lista.assinatura.parecer}</dd>
                             {/if}
-                            {#if resultado.lista.lista.assinatura?.data}
+                            {#if !mostrarPareceres && resultado.lista.lista.assinatura?.data}
                                 <dt>Assinado em</dt>
                                 <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
                             {/if}
                         {/if}
-                        <dt>Observações do docente</dt>
+                        <dt>Observações</dt>
                         <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
                         {#if ehDiario && resultado.lista.lista.assinatura}
                             <!-- O diário não tem etapa de docente designado: quem assina é
@@ -380,7 +408,8 @@
                 {:else}
                     <ul class="gs-lista-simples">
                         {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                                <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                         {/each}
                     </ul>
                 {/if}
@@ -603,7 +632,9 @@
             </section>
         {/if}
 
-        {#if mostrarPareceres}
+        <!-- Com `resumoNoTopo` os pareceres já estão no bloco do topo (Relatório de
+             lista de presença): o bloco não se repete aqui. -->
+        {#if mostrarPareceres && !resumoNoTopo}
             <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
         {/if}
 

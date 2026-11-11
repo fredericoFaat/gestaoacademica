@@ -240,9 +240,9 @@ class estrutura {
                 'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'certificacaoids' => $certificacaoids,
-                'certificacoes' => self::nomes($certificacaoids, $certificacoes),
+                'certificacoes' => comum::nomes($certificacaoids, $certificacoes),
                 'perfilids' => $perfilids,
-                'perfis' => self::nomes($perfilids, $perfis),
+                'perfis' => comum::nomes($perfilids, $perfis),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
             ];
@@ -290,8 +290,8 @@ class estrutura {
         $saida = [];
         foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CONTEXTO);
-            $item['ocupacoes'] = self::nomes($item['ocupacaoids'], $ocupacoes);
-            $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
+            $item['ocupacoes'] = comum::nomes($item['ocupacaoids'], $ocupacoes);
+            $item['competencias'] = comum::nomes($item['competenciaids'], $competencias);
             $saida[] = $item;
         }
         return $saida;
@@ -323,10 +323,10 @@ class estrutura {
                 'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'certificacaoids' => $certificacaoids,
-                'certificacoes' => self::nomes($certificacaoids,
+                'certificacoes' => comum::nomes($certificacaoids,
                     $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title')),
                 'perfilids' => $perfilids,
-                'perfis' => self::nomes($perfilids,
+                'perfis' => comum::nomes($perfilids,
                     $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title')),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
@@ -371,9 +371,9 @@ class estrutura {
         if ($entidade === self::CONTEXTO) {
             $registro = $DB->get_record(self::TABELA_CONTEXTO, ['id' => $id], '*', MUST_EXIST);
             $saida = self::formatar($registro, self::CONTEXTO);
-            $saida['ocupacoes'] = self::nomes($saida['ocupacaoids'],
+            $saida['ocupacoes'] = comum::nomes($saida['ocupacaoids'],
                 $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title'));
-            $saida['competencias'] = self::nomes($saida['competenciaids'],
+            $saida['competencias'] = comum::nomes($saida['competenciaids'],
                 $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title'));
             return $saida;
         }
@@ -533,19 +533,6 @@ class estrutura {
         return $saida;
     }
 
-    /**
-     * Nomes na ordem dos ids gravados.
-     *
-     * @param int[] $ids
-     * @param array $nomes id => nome
-     * @return string[]
-     */
-    private static function nomes(array $ids, array $nomes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $nomes[$id] ?? null,
-            $ids
-        )));
-    }
 
     /**
      * Remove um id de um campo JSON dos vínculos ativos.

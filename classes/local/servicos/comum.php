@@ -108,6 +108,33 @@ class comum {
     }
 
     /**
+     * Nomes na ordem dos ids gravados, sem os ids removidos.
+     *
+     * Era o mesmo `nomes()` copiado em cinco serviços: o mapa de opções pode
+     * guardar o nome direto (id => nome) ou o registro (id => ['name' => ...]).
+     *
+     * @param int[] $ids
+     * @param array $mapa id => nome ou id => registro
+     * @param string $chave '' quando o mapa guarda o nome; 'name' quando guarda o registro
+     * @return string[]
+     */
+    public static function nomes(array $ids, array $mapa, string $chave = ''): array {
+        return array_values(array_filter(array_map(
+            static function (int $id) use ($mapa, $chave): ?string {
+                $valor = $mapa[$id] ?? null;
+                if ($valor === null) {
+                    return null;
+                }
+                if ($chave === '') {
+                    return (string) $valor;
+                }
+                return isset($valor[$chave]) ? (string) $valor[$chave] : null;
+            },
+            $ids
+        )));
+    }
+
+    /**
      * Converte uma data `dd/mm/aaaa` ou `aaaa-mm-dd` em timestamp.
      *
      * Era o mesmo bloco copiado na enquete e no currículo. A data inválida é

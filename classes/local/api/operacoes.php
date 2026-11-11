@@ -199,6 +199,11 @@ final class operacoes {
     'programacao_detalhar' => capabilities::VIEW,
     'programacao_proximo_codigo' => capabilities::VIEW,
     'programacao_salvar' => self::REGISTRO,
+    // Card da matriz: grava um evento só, na agenda dele (a guarda de agenda é
+    // a mesma do Salvar da programação, no serviço).
+    'programacao_evento_salvar' => self::REGISTRO,
+    // Modal do dia: exclui um evento pontual, sem regravar a programação.
+    'programacao_evento_excluir' => self::REGISTRO,
     'programacao_excluir' => capabilities::MANAGE,
     'publicacao_listar' => capabilities::VIEW,
     // Catálogo de formulário (modalidades de fluxo e modalidades de aviso): o
@@ -219,6 +224,7 @@ final class operacoes {
     // Docentes com designação de docente em vigor nas unidades dos eventos: o
     // formulário da lista escolhe quem assina (sem manage: quem monta a lista).
     'lista_presenca_docentes' => null,
+    'lista_presenca_unidades_projeto' => null,
     // A 3.ª etapa carrega a programação da agenda escolhida.
     'programacao_por_agenda' => null,
     // Matriz agenda × evento da modalidade de horário: só leitura, recortada

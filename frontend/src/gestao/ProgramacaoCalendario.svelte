@@ -1,18 +1,36 @@
 <script lang="ts">
-    import { onMount, tick } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
 
     import { operationApi } from '../lib/api';
-    import { chaveDoDia, mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import { dataCurta, hojeInputData, mesAno } from '../lib/datas';
+    import { chaveDoDia, isoDoDia } from '../lib/calendario';
+    import { dataCurta, hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import ModalDia from './programacao/ModalDia.svelte';
+    import ModalEvento from './programacao/ModalEvento.svelte';
+    import CartaoMatriz from './programacao/CartaoMatriz.svelte';
+    import MatrizAgendaEvento from './programacao/MatrizAgendaEvento.svelte';
+    import MatrizSemana from './programacao/MatrizSemana.svelte';
+    import {
+        diasDaAgenda,
+        eventoPertenceAAgenda,
+        excluirEventoDaProgramacao,
+        salvarEventoDaMatriz,
+        salvarProgramacao,
+        subturmasNaAgenda,
+    } from './programacao/gravacao';
+    import { resumoDaLinha, resumoDosDias, textoResumo } from './programacao/matriz';
+    import type {
+        DiaRascunho,
+        EventoMatriz,
+        EventoRascunho,
+        LinhaMatriz,
+        MatrizProgramacao,
+        SobreposicaoEvento,
+    } from './programacao/tipos';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import Paginacao from '../lib/Paginacao.svelte';
-    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import Selo from '../lib/ui/Selo.svelte';
-    import { Table } from 'flowbite-svelte';
     import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import type {
         Agenda,
@@ -32,42 +50,9 @@
         aoSalvo: (mensagem: string) => void;
     } = $props();
 
-    interface EventoRascunho {
-        name: string;
-        starttime: string;
-        endtime: string;
-        unidadeids: number[];
-        /** Curso acadêmico do plugin: o projeto pedagógico é herdado dele. */
-        cursoid: number;
-        /** Projeto pedagógico herdado do curso: a turma e as subturmas vêm dele. */
-        projetoid: number;
-        /** Subturmas da turma herdada que continuam valendo no evento. */
-        subturmaids: number[];
-        /** Docentes com designação na unidade didática, vinculados ao evento. */
-        docenteids: number[];
-        /** Nomes dos docentes vinculados, para a lista do dia. */
-        docentes?: string[];
-        /**
-         * Agendas em que o evento está gravado. O rascunho é a união das agendas
-         * selecionadas; o mesmo evento em mais de uma soma os ids aqui, e é o que
-         * o modal do evento mostra ("Agenda(s) do evento").
-         */
-        agendas?: number[];
-    }
 
-    interface DiaRascunho {
-        data: number;
-        eventos: EventoRascunho[];
-    }
 
     /** Sobreposição encontrada no mesmo dia, com o intervalo e as agendas envolvidas. */
-    interface SobreposicaoEvento {
-        data: number;
-        inicio: string;
-        fim: string;
-        nome: string;
-        agendas: string;
-    }
 
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
@@ -141,6 +126,29 @@
     let subturmasDoProjeto = $derived(
         projetos.find((projeto) => projeto.id === projetoEvento)?.subturmas ?? [],
     );
+
+    // Agenda do evento aberto: a seleção de subturmas do modal é a herdada por
+    // ela (o curso da agenda → turma → subturmas escolhidas no cadastro).
+    let agendaDoEvento = $state(0);
+    let agendaDoEventoDados = $derived(
+        agendas.find((agenda) => agenda.id === agendaDoEvento) ?? null,
+    );
+
+    /**
+     * Subturmas oferecidas no modal do evento.
+     *
+     * A agenda já escolheu as subturmas herdadas do curso dela: o evento só
+     * oferece essas. Agenda sem seleção (cadastro antigo) mantém a herança do
+     * projeto do curso do evento, para a edição continuar funcionando.
+     */
+    let subturmasDoEvento = $derived.by(() => {
+        const subturmaids = agendaDoEventoDados?.subturmaids ?? [];
+        if (subturmaids.length > 0) {
+            const titulos = agendaDoEventoDados?.subturmas ?? [];
+            return subturmaids.map((id, indice) => ({ id, title: titulos[indice] ?? `#${id}` }));
+        }
+        return subturmasDoProjeto;
+    });
 
     // Nomes para a lista dos eventos do dia: o rascunho guarda ids, e o nome vem
     // do cadastro do projeto/subturma que a tela já carregou.
@@ -284,7 +292,6 @@
     // Versão carregada de cada agenda: o salvamento recusa (409) quando outra
     // pessoa gravou a programação no meio do caminho.
     const versoes = new Map<number, number>();
-    let referencia = $state<Date>(inicioDoMes(new Date()));
     let confirmar = $state(false);
 
     // A programação da agenda escolhida: carregada para edição dos dias/eventos.
@@ -292,77 +299,73 @@
     let requisicaoProgramacao = 0;
 
     /** Evento da matriz: o que a célula desenha (unidades, docentes e subturmas). */
-    interface EventoMatriz {
-        id: number;
-        name: string;
-        starttime: string;
-        endtime: string;
-        unidades: string[];
-        docentes: string[];
-        subturmas: string[];
-        projetonome: string;
-        /** Unidades do evento, cada uma com a sua cor (chave da paleta; vazio = sem cor). */
-        unidadesinfo: { id: number; nome: string; cor: string }[];
-        /** Posição do encontro na unidade didática da agenda (0 = sem numeração). */
-        ordem: number;
-        /** Total de encontros daquela unidade didática na agenda. */
-        total: number;
-    }
 
     /** Coluna da matriz: um tempo cadastrado na modalidade de horário. */
-    interface SlotMatriz {
-        id: number;
-        name: string;
-        starttime: string;
-        endtime: string;
-    }
 
     /** Linha da matriz: uma agenda cuja programação usa a modalidade. */
-    interface LinhaMatriz {
-        agendaid: number;
-        agendanome: string;
-        /** Curso acadêmico da agenda (filtro da lista de agendas). */
-        cursoid: number;
-        cursonome: string;
-        /** Eventos do dia com horário fora dos tempos da modalidade (avulsos). */
-        avulsos: number;
-        celulas: { slot: number; eventos: EventoMatriz[] }[];
-    }
 
     /** Resposta de `programacao_matriz`: a leitura do dia pela modalidade. */
-    interface MatrizProgramacao {
-        data: string;
-        dataformatada: string;
-        modalidadeid: number;
-        modalidadenome: string;
-        slots: SlotMatriz[];
-        linhas: LinhaMatriz[];
-    }
 
     // Matriz agenda × evento: leitura pela modalidade de horário **herdada da
     // agenda** — a tela não escolhe outra. O evento avulso (horário fora dos
     // tempos da modalidade) continua gravado na programação e não entra na matriz.
     let matrizData = $state(hojeInputData());
     let matriz = $state<MatrizProgramacao | null>(null);
+    // Muda depois de cada gravação (relida da matriz): as matrizes da semana
+    // relêem junto. Trocar o dia na mesma semana não relê a semana.
+    let versaoSemana = $state(0);
     let carregandoMatriz = $state(false);
     let erroMatriz = $state('');
+    // Descarta a resposta atrasada de uma leitura da matriz já trocada.
+    let requisicaoMatriz = 0;
+    // Texto da confirmação quando a replicação partiu da matriz: o botão
+    // persiste os eventos, então a gravação também passa pelo §9.
+    let replicacaoMatriz = $state('');
+    // Dias marcados na semana da matriz para replicar a modalidade (`aaaa-mm-dd`);
+    // sem marcação, vale o dia escolhido no campo Dia.
+    let diasMarcados = $state<string[]>([]);
+    /** Rascunho anterior à replicação da matriz: o Cancelar devolve este estado. */
+    let replicacaoPendente: DiaRascunho[] | null = $state(null);
+    // Evento aberto pelo card da matriz esperando a confirmação de exclusão.
+    let excluirEventoMatriz = $state<{ data: number; id: number; nome: string } | null>(null);
 
-    // Lista plana do dia, na ordem do modal de eventos (horário, agenda e nome):
-    // é a mesma leitura que o modal com Editar/Excluir mostra em cada evento.
-    let eventosDaMatriz = $derived.by(() => {
-        if (!matriz) return [];
-        const lista: { evento: EventoMatriz; agenda: string }[] = [];
-        for (const linha of matriz.linhas) {
-            for (const celula of linha.celulas) {
-                for (const evento of celula.eventos) {
-                    lista.push({ evento, agenda: linha.agendanome });
-                }
-            }
-        }
-        return lista.sort((a, b) => a.evento.starttime.localeCompare(b.evento.starttime)
-            || a.agenda.localeCompare(b.agenda)
-            || a.evento.name.localeCompare(b.evento.name));
-    });
+    // Evento aberto pelo card da matriz: guarda a agenda (a da linha) e o id do
+    // evento para o **Salvar evento** gravar só ele, sem tocar no rascunho das
+    // outras agendas.
+    let eventoDaMatriz = $state<{ agendaid: number; data: number; id: number } | null>(null);
+    // Evento esperando a confirmação de gravação (§9) pelo caminho da matriz.
+    let eventoUnico = $state<{ agendaid: number; data: number; id: number; evento: EventoRascunho } | null>(null);
+
+    /**
+     * Dia escolhido no título do card da matriz.
+     *
+     * Vem da leitura (`dataformatada`) quando ela já chegou; antes disso o
+     * componente usa o próprio campo Dia.
+     */
+    let rotuloDiaMatriz = $derived(matriz?.dataformatada ?? '');
+
+
+    /**
+     * Resumo do dia no cabeçalho do modal: eventos, avulsos (horário fora dos
+     * tempos da modalidade) e unidades didáticas distintas — a mesma leitura do
+     * título da matriz, agora sobre o rascunho do dia aberto.
+     */
+    // `$derived.by`: o dia e a modalidade são declarados mais abaixo no script.
+    let textoResumoDiaDetalhe = $derived.by(() => (diaDetalhe
+        ? textoResumo(resumoDosDias([diaDetalhe], modalidadeEscolhido?.eventos ?? []))
+        : ''));
+
+    /**
+     * Resumo do que o **Salvar** vai gravar: dias do rascunho, eventos, unidades
+     * didáticas distintas e eventos fora dos tempos da modalidade.
+     */
+    let resumoRascunho = $derived.by(() => resumoDosDias(dias, modalidadeEscolhido?.eventos ?? []));
+
+    // A matriz mostra só as agendas selecionadas para edição: o serviço devolve
+    // todas as agendas da modalidade e o recorte é da tela.
+    let linhasMatriz = $derived((matriz?.linhas ?? [])
+        .filter((linha) => agendaids.includes(linha.agendaid)));
+
 
     // A matriz pertence à modalidade herdada: trocar a agenda (ou a modalidade
     // dela) descarta a matriz já gerada, senão a tela mostraria os tempos de
@@ -373,9 +376,21 @@
         erroMatriz = '';
     });
 
+    // A matriz é gerada sozinha: escolher o dia (no campo ou no calendário) ou
+    // trocar a modalidade herdada recarrega a leitura, sem botão de gerar.
+    // `untrack` evita que as leituras de agendas/modalidades dentro de
+    // `carregarMatriz()` virem dependência do efeito.
+    $effect(() => {
+        const dia = matrizData;
+        const modalidade = modalidadeid;
+        if (modalidade <= 0 || dia === '') {
+            return;
+        }
+        untrack(() => void carregarMatriz());
+    });
+
     // Dia aberto no modal de detalhes e evento em edição no modal central.
     let diaAberto = $state<number | null>(null);
-    let dialogoDia: HTMLDialogElement | undefined = $state();
     let eventoEmEdicao = $state<number | null | undefined>(undefined);
     let formEvento = $state<EventoRascunho>({
         name: '',
@@ -387,9 +402,15 @@
         subturmaids: [],
         docenteids: [],
     });
-    let dialogoEvento: HTMLDialogElement | undefined = $state();
-    let dialogoMatriz: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
+    // Preenchimento padrão das subturmas herdadas: a lista de agendas/projetos
+    // pode chegar depois de o modal abrir, então o efeito abaixo aplica o
+    // padrão quando ela estiver pronta.
+    let subturmasPadraoPendente = $state(false);
+    // Eventos marcados no modal do dia esperando a confirmação de exclusão.
+    let paraExcluirLote = $state<{ dia: number; indices: number[] } | null>(null);
+    // Exclusão pontual em andamento: evita duas chamadas para o mesmo evento.
+    let excluindo = $state(false);
 
     // Sobreposição do evento em edição calculada sobre o rascunho do dia: a
     // tela avisa onde e entre quais agendas o choque acontece, sem bloquear a
@@ -402,15 +423,30 @@
         return sobreposicoesDoEvento(formEvento, diaAberto, ignorar);
     });
 
+    // A abertura do modal pode acontecer antes de a lista de subturmas da
+    // agenda/projeto estar pronta. Quando isso ocorre, o padrão é aplicado uma
+    // única vez assim que a lista chega; depois disso a escolha do usuário manda.
+    $effect(() => {
+        if (!subturmasPadraoPendente || eventoEmEdicao === undefined) {
+            return;
+        }
+        if (subturmasDoEvento.length === 0) {
+            return;
+        }
+        subturmasPadraoPendente = false;
+        if (formEvento.subturmaids.length === 0) {
+            formEvento = {
+                ...formEvento,
+                subturmaids: subturmasDoEvento.map((subturma) => subturma.id),
+            };
+        }
+    });
+
     // Estudantes das subturmas marcadas no evento: o modal mostra quem participa do
     // encontro (o snapshot `userids` de cada subturma é resolvido no servidor).
     let usuariosSubturmas = $state<{ id: number; nome: string; email?: string }[]>([]);
     let carregandoUsuarios = $state(false);
     let requisicaoUsuarios = 0;
-    // Dias selecionados: a lista de cards também pagina de 5 em 5 (§6).
-    let paginaDias = $state(1);
-    let paginasDias = $derived(totalPaginas(dias));
-    let diasVisiveis = $derived(paginar(dias, paginaDias));
 
     // Estudantes das subturmas: a lista do modal é paginada de 5 em 5 (§6).
     let paginaEstudantes = $state(1);
@@ -426,9 +462,6 @@
 
     let modalidadeEscolhido = $derived(modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null);
     let diaDetalhe = $derived(dias.find((dia) => dia.data === diaAberto) ?? null);
-    let celulas = $derived(montarCalendario(referencia));
-    let rotuloMes = $derived(mesAno(referencia));
-    let selecionados = $derived(dias.map((dia) => dia.data));
 
     /**
      * Curso vinculado à agenda em edição: o curso padrão do evento.
@@ -449,19 +482,28 @@
     async function carregarMatriz(): Promise<void> {
         erroMatriz = '';
         matriz = null;
-        if (modalidadeid <= 0) {
+        const modalidade = modalidadeid;
+        const dia = matrizData;
+        if (modalidade <= 0) {
+            // Invalida uma leitura em voo: a modalidade saiu da seleção.
+            requisicaoMatriz++;
             erroMatriz = agendasSemModalidade.length > 0
-                ? 'Defina a modalidade de horário da agenda antes de gerar a matriz.'
+                ? 'Defina a modalidade de horário da agenda antes de ler a matriz.'
                 : 'As agendas selecionadas precisam da mesma modalidade de horário.';
             return;
         }
+        // Trocar o dia em sequência descarta a resposta atrasada da leitura anterior.
+        const pedido = ++requisicaoMatriz;
         carregandoMatriz = true;
         const resposta = await operationApi<MatrizProgramacao>(
             config.apiUrl,
             config.sesskey,
             'programacao_matriz',
-            { modalidadeid, data: matrizData },
+            { modalidadeid: modalidade, data: dia },
         );
+        if (pedido !== requisicaoMatriz) {
+            return;
+        }
         carregandoMatriz = false;
         if (!resposta.ok) {
             erroMatriz = resposta.error;
@@ -470,24 +512,19 @@
         matriz = resposta;
     }
 
-    function mesAnterior(): void {
-        referencia = mesAnteriorDe(referencia);
-    }
-
-    function mesSeguinte(): void {
-        referencia = mesSeguinteDe(referencia);
-    }
-
-    /** Eventos da programação do dia, contando também o rascunho de dia desmarcado. */
-    function totalEventosDoDia(data: number): number {
-        const dia = dias.find((item) => item.data === data);
-        return dia ? dia.eventos.length : (eventosGuardados.get(data) ?? []).length;
-    }
-
-    /** Nome acessível do dia: data e eventos da programação. */
-    function rotuloDiaProgramacao(celula: Celula): string {
-        const total = totalEventosDoDia(celula.data);
-        return `${dataCurta(celula.data)}${total > 0 ? `, ${total} evento(s) da programação` : ''}`;
+    /**
+     * Relê a matriz quando ela está em uso.
+     *
+     * A matriz fica `null` enquanto uma leitura está em andamento; usar
+     * `matriz` como condição fazia a gravação pular a recarga e a tela seguir
+     * com o retrato anterior (ou com a resposta atrasada da leitura antiga).
+     */
+    async function recarregarMatriz(): Promise<void> {
+        // Toda gravação passa por aqui: as matrizes da semana relêem também.
+        versaoSemana++;
+        if (modalidadeid > 0 && matrizData !== '') {
+            await carregarMatriz();
+        }
     }
 
     /**
@@ -554,14 +591,26 @@
                 }
                 const eventos = porData.get(dataDia) ?? [];
                 for (const evento of dia.eventos as ProgramacaoEvento[]) {
+                    const eventoid = Number(evento.id ?? 0);
                     const repetido = eventos.find((item) => item.name === evento.name
                         && item.starttime === evento.starttime && item.endtime === evento.endtime);
                     if (repetido) {
                         // O mesmo evento veio de outra agenda: a linha guarda onde ele está.
                         repetido.agendas = [...(repetido.agendas ?? []), origem];
+                        repetido.reprogramacoes = [...(repetido.reprogramacoes ?? []), ...(evento.reprogramacoes ?? [])];
+                        // Cada agenda tem o seu id para o mesmo encontro: a
+                        // exclusão pontual precisa remover todas as linhas.
+                        if (eventoid > 0) {
+                            const ids = repetido.ids ?? (repetido.id ? [repetido.id] : []);
+                            if (!ids.includes(eventoid)) {
+                                repetido.ids = [...ids, eventoid];
+                            }
+                        }
                         continue;
                     }
                     eventos.push({
+                        id: eventoid,
+                        ids: eventoid > 0 ? [eventoid] : [],
                         name: evento.name,
                         starttime: evento.starttime,
                         endtime: evento.endtime,
@@ -572,6 +621,8 @@
                         docenteids: [...(evento.docenteids ?? [])],
                         docentes: [...(evento.docentes ?? [])],
                         agendas: [origem],
+                        // Só leitura: a gravação da programação não envia este campo.
+                        reprogramacoes: [...(evento.reprogramacoes ?? [])],
                     });
                 }
                 porData.set(dataDia, eventos);
@@ -580,10 +631,6 @@
         dias = [...porData.entries()]
             .map(([data, eventos]) => ({ data, eventos }))
             .sort((a, b) => a.data - b.data);
-        paginaDias = 1;
-        // O calendário abre sempre no mês atual, mesmo quando a agenda tem
-        // programação gravada em outro mês: trocar de mês é ação do usuário.
-        referencia = inicioDoMes(new Date());
     }
 
     $effect(() => {
@@ -625,6 +672,8 @@
             return;
         }
         const guardados = (eventosGuardados.get(data) ?? []).map((evento) => ({
+            id: evento.id,
+            ids: [...(evento.ids ?? (evento.id ? [evento.id] : []))],
             name: evento.name,
             starttime: evento.starttime,
             endtime: evento.endtime,
@@ -634,16 +683,88 @@
             subturmaids: [...evento.subturmaids],
             docenteids: [...evento.docenteids],
             docentes: [...(evento.docentes ?? [])],
+            // A origem volta junto: sem ela o evento restaurado seria tratado
+            // como novo e gravado em todas as agendas selecionadas.
+            agendas: [...(evento.agendas ?? [])],
+            reprogramacoes: [...(evento.reprogramacoes ?? [])],
         }));
         dias = [...dias, { data, eventos: guardados }].sort((a, b) => a.data - b.data);
+        // O dia clicado no calendário passa a ser o dia da matriz: a leitura
+        // mostra o mesmo encontro que está sendo marcado (e recarrega se já
+        // estiver gerada).
+        matrizData = isoDoDia(new Date(data * 1000));
     }
 
     /**
-     * Cria no dia aberto os eventos da modalidade herdada pela agenda.
+     * Cria no dia os tempos da modalidade herdada pela agenda.
      *
-     * Os tempos vêm da modalidade da agenda; evento idêntico (nome e horário)
-     * não é duplicado. O evento nasce sem unidade/curso e pode ser editado.
+     * A comparação é por agenda: o mesmo tempo pode já existir em uma agenda
+     * selecionada e faltar em outra, e só a que falta recebe o evento. Quando o
+     * tempo já existe em alguma agenda, a agenda faltante é acrescentada à
+     * origem dele, em vez de criar um segundo evento idêntico no dia. O evento
+     * nasce sem unidade/curso e pode ser editado. Devolve quantas agendas
+     * receberam eventos, para a tela dizer o que mudou.
      */
+    function replicarModalidade(data: number): number {
+        if (!modalidadeEscolhido) {
+            return 0;
+        }
+        const selecionadas = [...new Set(agendaids)];
+        if (selecionadas.length === 0) {
+            return 0;
+        }
+        let replicados = 0;
+        dias = dias.map((dia) => {
+            if (dia.data !== data) return dia;
+            const existentes = [...dia.eventos];
+            for (const slot of modalidadeEscolhido.eventos) {
+                const faltantes = selecionadas.filter((agendaid) => !existentes.some((item) =>
+                    item.name === slot.name && item.starttime === slot.starttime
+                    && item.endtime === slot.endtime
+                    && eventoPertenceAAgenda(item, agendaid)));
+                if (faltantes.length === 0) {
+                    continue;
+                }
+                const base = existentes.findIndex((item) => item.name === slot.name
+                    && item.starttime === slot.starttime && item.endtime === slot.endtime);
+                if (base >= 0) {
+                    // O tempo já existe em outra agenda: acrescentar a agenda
+                    // faltante à origem dele mantém um único evento no dia.
+                    const atual = existentes[base];
+                    existentes[base] = {
+                        ...atual,
+                        agendas: [...new Set([...(atual.agendas ?? []), ...faltantes])],
+                    };
+                } else {
+                    existentes.push({
+                        name: slot.name,
+                        starttime: slot.starttime,
+                        endtime: slot.endtime,
+                        unidadeids: [],
+                        cursoid: 0,
+                        projetoid: 0,
+                        subturmaids: [],
+                        docenteids: [],
+                        agendas: faltantes,
+                    });
+                }
+                replicados += faltantes.length;
+            }
+            return { ...dia, eventos: existentes };
+        });
+        return replicados;
+    }
+
+    /** Subturmas herdadas pela agenda ou, sem seleção nela, pelo projeto do curso. */
+    function subturmasHerdadas(): number[] {
+        const daAgenda = agendaDoEventoDados?.subturmaids ?? [];
+        if (daAgenda.length > 0) {
+            return [...daAgenda];
+        }
+        return subturmasDoProjeto.map((subturma) => subturma.id);
+    }
+
+    /** Replica os tempos da modalidade no dia aberto (botão do modal do dia). */
     function criarEventosDoDia(): void {
         aviso = '';
         erro = '';
@@ -657,50 +778,43 @@
             return;
         }
         const data = diaDetalhe.data;
-        dias = dias.map((dia) => {
-            if (dia.data !== data) return dia;
-            const existentes = [...dia.eventos];
-            for (const evento of modalidadeEscolhido.eventos) {
-                const repetido = existentes.some((item) => item.name === evento.name
-                    && item.starttime === evento.starttime && item.endtime === evento.endtime);
-                if (!repetido) {
-                    existentes.push({
-                        name: evento.name,
-                        starttime: evento.starttime,
-                        endtime: evento.endtime,
-                        unidadeids: [],
-                        cursoid: 0,
-                        projetoid: 0,
-                        subturmaids: [],
-                        docenteids: [],
-                    });
-                }
-            }
-            return { ...dia, eventos: existentes };
-        });
-        aviso = `Eventos da modalidade criados em ${dataCurta(data)}.`;
+        // Sem o botão Salvar da programação, criar os tempos da modalidade
+        // também precisa gravar na hora: o snapshot permite desfazer no Cancelar.
+        replicacaoPendente = $state.snapshot(dias);
+        const criados = replicarModalidade(data);
+        if (criados === 0) {
+            replicacaoPendente = null;
+            aviso = `Os eventos da modalidade já estavam em ${dataCurta(data)}.`;
+            return;
+        }
+        replicacaoMatriz = `${criados} evento(s) da modalidade criado(s) em ${dataCurta(data)}.`;
+        eventoUnico = null;
+        if (validarProgramacao()) {
+            confirmar = true;
+        } else {
+            descartarReplicacaoPendente();
+            replicacaoMatriz = '';
+        }
     }
 
     async function abrirDia(data: number): Promise<void> {
         diaAberto = data;
         await tick();
-        if (dialogoDia && !dialogoDia.open) {
-            dialogoDia.showModal();
-        }
     }
 
     function fecharDia(): void {
         diaAberto = null;
-        if (dialogoDia?.open) {
-            dialogoDia.close();
-        }
     }
 
     async function abrirEvento(indice: number | null): Promise<void> {
         if (!diaDetalhe) return;
+        // O contexto do card da matriz é limpo ao fechar o modal (`fecharEvento`);
+        // aqui só se lê a agenda de origem para a herança das subturmas.
         erro = '';
         if (indice === null) {
             formEvento = {
+                id: 0,
+                ids: [],
                 name: '',
                 starttime: '',
                 endtime: '',
@@ -716,6 +830,8 @@
         } else {
             const evento = diaDetalhe.eventos[indice];
             formEvento = {
+                id: evento.id,
+                ids: [...(evento.ids ?? (evento.id ? [evento.id] : []))],
                 name: evento.name,
                 starttime: evento.starttime,
                 endtime: evento.endtime,
@@ -768,25 +884,41 @@
                 }
             }
         }
-        // Subturmas herdadas pelo curso entram marcadas por padrão: na edição,
-        // um evento ainda sem subturma recebe todas as herdadas do projeto do
-        // curso. Uma seleção já gravada (mesmo parcial) é preservada.
-        if (formEvento.subturmaids.length === 0) {
+        // A agenda do evento define a herança das subturmas do modal (a agenda
+        // da linha da matriz, a primeira agenda de origem do evento ou a agenda
+        // selecionada, nessa ordem).
+        agendaDoEvento = eventoDaMatriz?.agendaid
+            ?? formEvento.agendas?.[0]
+            ?? agendaids[0]
+            ?? 0;
+        // Subturmas herdadas pela agenda entram marcadas por padrão. Na edição,
+        // a seleção gravada vale só no que a agenda herda (a mesma regra da
+        // gravação, `subturmasNaAgenda()`): um evento sem subturma — ou só com
+        // subturma de outra agenda, que o modal não mostra — recebe todas as
+        // herdadas. A lista pode chegar depois da abertura; nesse caso
+        // `subturmasPadraoPendente` aplica o padrão no efeito.
+        const subturmasIniciais = subturmasHerdadas();
+        // No evento novo o curso da agenda pode ter preenchido todas as subturmas
+        // do projeto em `escolherCursoEvento()`; a agenda é mais específica e o
+        // padrão dela prevalece.
+        if (subturmasIniciais.length > 0) {
             formEvento = {
                 ...formEvento,
-                subturmaids: subturmasDoProjeto.map((subturma) => subturma.id),
+                // Evento novo ou sem subturma: todas as herdadas; com seleção, só
+                // o que a agenda herda (a de outra agenda some do modal).
+                subturmaids: indice === null || formEvento.subturmaids.length === 0
+                    ? subturmasIniciais
+                    : subturmasNaAgenda(formEvento.subturmaids, subturmasIniciais),
             };
         }
+        subturmasPadraoPendente = formEvento.subturmaids.length === 0
+            && subturmasIniciais.length === 0;
         // O curso é reencontrado pela opção correspondente; o evento anterior ao
         // dropdown (sem curso) fica com a seleção vazia e mantém o projeto gravado.
         cursoEvento = cursosDoEvento.find((curso) => curso.id === formEvento.cursoid
             && (projetoEvento <= 0 || curso.projetoid === projetoEvento))?.chave ?? '';
         paginaEstudantes = 1;
         eventoEmEdicao = indice;
-        await tick();
-        if (dialogoEvento && !dialogoEvento.open) {
-            dialogoEvento.showModal();
-        }
     }
 
     /**
@@ -797,6 +929,8 @@
      * porque manter a anterior misturaria turmas de projetos diferentes.
      */
     function escolherCursoEvento(chave: string): void {
+        // O curso escolhido já traz todas as subturmas herdadas do projeto.
+        subturmasPadraoPendente = false;
         cursoEvento = chave;
         const curso = cursosDoEvento.find((item) => item.chave === chave);
         const projetoid = curso?.projetoid ?? 0;
@@ -814,6 +948,8 @@
 
     /** Mantém ou remove uma subturma herdada no evento. */
     function alternarSubturmaEvento(subturmaid: number): void {
+        // A interação do usuário fecha o preenchimento padrão pendente.
+        subturmasPadraoPendente = false;
         const atuais = new Set(formEvento.subturmaids);
         if (atuais.has(subturmaid)) {
             atuais.delete(subturmaid);
@@ -822,7 +958,7 @@
         }
         // A ordem das herdadas é a da lista: o envio não depende dela, mas o
         // rascunho fica estável entre abrir e salvar.
-        formEvento.subturmaids = subturmasDoProjeto
+        formEvento.subturmaids = subturmasDoEvento
             .map((subturma) => subturma.id)
             .filter((id) => atuais.has(id));
     }
@@ -851,10 +987,11 @@
     }
 
     function fecharEvento(): void {
+        // Fechar sem salvar desfaz o contexto do card: o próximo Salvar volta a
+        // ser o da programação.
+        subturmasPadraoPendente = false;
+        eventoDaMatriz = null;
         eventoEmEdicao = undefined;
-        if (dialogoEvento?.open) {
-            dialogoEvento.close();
-        }
     }
 
     /**
@@ -868,9 +1005,10 @@
      * volta ao rascunho com os eventos guardados. Devolve a data preparada, ou 0
      * quando o dia não pôde ser aberto.
      */
-    async function prepararDiaDaMatriz(linha: LinhaMatriz): Promise<number> {
-        if (!matriz) return 0;
-        const data = chaveDoDia(matriz.data);
+    async function prepararDiaDaMatriz(linha: LinhaMatriz, dataIso = ''): Promise<number> {
+        // O card da semana informa o dia dele; sem isso, vale o dia da matriz.
+        if (!dataIso && !matriz) return 0;
+        const data = chaveDoDia(dataIso || matriz!.data);
         if (data <= 0) return 0;
         if (!agendaids.includes(linha.agendaid)) {
             cursoFiltro = linha.cursoid > 0 ? linha.cursoid : -1;
@@ -882,7 +1020,7 @@
             alternarDia(data);
         }
         if (!dias.some((dia) => dia.data === data)) {
-            erro = 'O dia da matriz não está no rascunho desta agenda. Gere a matriz de novo e tente outra vez.';
+            erro = 'O dia da matriz não está no rascunho desta agenda. Abra o dia no calendário e tente outra vez.';
             return 0;
         }
         return data;
@@ -894,10 +1032,10 @@
      * O modal é preenchido pelo evento do rascunho — o casamento é por nome e
      * horário, que é o mesmo critério da união e da matriz.
      */
-    async function abrirEventoDaMatriz(linha: LinhaMatriz, evento: EventoMatriz): Promise<void> {
+    async function abrirEventoDaMatriz(linha: LinhaMatriz, evento: EventoMatriz, dataIso = ''): Promise<void> {
         erro = '';
         aviso = '';
-        const data = await prepararDiaDaMatriz(linha);
+        const data = await prepararDiaDaMatriz(linha, dataIso);
         if (data <= 0) return;
         const dia = dias.find((item) => item.data === data);
         const indice = dia
@@ -905,59 +1043,35 @@
                 && item.starttime === evento.starttime && item.endtime === evento.endtime)
             : -1;
         if (!dia || indice < 0) {
-            erro = 'O evento não está no rascunho desta agenda. Gere a matriz de novo e tente outra vez.';
+            erro = 'O evento não está no rascunho desta agenda. Abra o dia no calendário e tente outra vez.';
             return;
         }
+        // O contexto da matriz precisa existir antes de abrir o evento: o modal
+        // usa a agenda da linha para herdar as subturmas por padrão.
+        eventoDaMatriz = { agendaid: linha.agendaid, data, id: evento.id };
+        agendaDoEvento = linha.agendaid;
         await abrirDia(data);
         await abrirEvento(indice);
     }
 
     /**
-     * Contraste do texto sobre a cor da unidade.
+     * Abre o modal do **dia** a partir da matriz.
      *
-     * A paleta é do tema (`--gs-cor-*`) e pode mudar sem tocar na tela: a cor é
-     * lida do CSS computado e a fonte escolhe o token claro ou o escuro, em vez
-     * de um hex fixo no componente (§6). O cache evita reler o tema por card.
+     * O detalhe da matriz é o mesmo modal do dia do calendário (eventos,
+     * Novo/Editar/Excluir e a replicação da modalidade), sem um segundo desenho
+     * para a mesma leitura. O modal lê o rascunho das agendas selecionadas: a
+     * linha escolhida é a primeira selecionada com eventos no dia (sem nenhuma
+     * selecionada, a primeira da tabela, e a agenda dela passa a ser a
+     * selecionada, como no **Novo evento** da matriz).
      */
-    const coresFonte = new Map<string, string>();
-    function corDaFonte(chave: string): string {
-        if (chave === '') return 'inherit';
-        const emcache = coresFonte.get(chave);
-        if (emcache) return emcache;
-        const bruto = getComputedStyle(document.documentElement)
-            .getPropertyValue(`--gs-cor-${chave}`).trim().replace('#', '');
-        const hex = bruto.length === 3
-            ? bruto.split('').map((digito) => digito + digito).join('')
-            : bruto;
-        const numero = Number.parseInt(hex, 16);
-        const luminancia = Number.isNaN(numero)
-            ? 0
-            : (0.299 * ((numero >> 16) & 255)
-                + 0.587 * ((numero >> 8) & 255)
-                + 0.114 * (numero & 255)) / 255;
-        const cor = luminancia > 0.55 ? 'var(--sys-texto)' : 'var(--color-primary-content)';
-        coresFonte.set(chave, cor);
-        return cor;
-    }
-
-    /**
-     * Abre os detalhes da matriz em modo somente leitura.
-     *
-     * A leitura vem do próprio `matriz`, e não do rascunho do calendário: a
-     * matriz mostra todas as agendas da modalidade, inclusive as que não estão
-     * selecionadas para edição.
-     */
-    function abrirDetalheMatriz(): void {
-        if (!matriz) return;
-        if (dialogoMatriz && !dialogoMatriz.open) {
-            dialogoMatriz.showModal();
-        }
-    }
-
-    function fecharDetalheMatriz(): void {
-        if (dialogoMatriz?.open) {
-            dialogoMatriz.close();
-        }
+    async function abrirDetalheDoDiaDaMatriz(): Promise<void> {
+        erro = '';
+        erroMatriz = '';
+        if (!matriz || linhasMatriz.length === 0) return;
+        const linha = linhasMatriz.find((item) => resumoDaLinha(item).eventos > 0) ?? linhasMatriz[0];
+        const data = await prepararDiaDaMatriz(linha);
+        if (data <= 0) return;
+        await abrirDia(data);
     }
 
     /**
@@ -973,8 +1087,14 @@
         aviso = '';
         erroMatriz = '';
         if (!matriz) return;
-        const data = chaveDoDia(matriz.data);
-        if (data <= 0) return;
+        // O dia é o do campo Dia, como na replicação: a releitura da matriz é
+        // assíncrona e, logo depois de trocar o campo, `matriz.data` ainda é o
+        // dia anterior — o modal abria no dia errado.
+        const data = chaveDoDia(matrizData);
+        if (data <= 0) {
+            erroMatriz = 'Escolha o dia no campo Dia antes de criar um evento.';
+            return;
+        }
         if (agendaids.length === 0) {
             erroMatriz = 'Selecione ao menos uma agenda no calendário antes de criar um evento.';
             return;
@@ -984,6 +1104,84 @@
         }
         await abrirDia(data);
         await abrirEvento(null);
+    }
+
+    /**
+     * Replica os eventos da modalidade de horário no dia da matriz e grava.
+     *
+     * A matriz é leitura da programação gravada: os eventos entram no rascunho
+     * do dia e são persistidos na hora — com a confirmação de gravação (§9) —
+     * pelo mesmo contrato do **Salvar** (`programacao_salvar`), que grava e faz a
+     * tela reler a matriz já com os eventos replicados. O dia da matriz é marcado no
+     * calendário quando ainda não estava no rascunho, como em
+     * `prepararDiaDaMatriz()`.
+     */
+    /** Desfaz a replicação ainda não confirmada (eventos e dia criados só para ela). */
+    function descartarReplicacaoPendente(): void {
+        if (!replicacaoPendente) {
+            return;
+        }
+        dias = replicacaoPendente;
+        replicacaoPendente = null;
+    }
+
+    async function replicarModalidadeNaMatriz(): Promise<void> {
+        erro = '';
+        aviso = '';
+        erroMatriz = '';
+        if (salvando || !matriz) return;
+        if (agendaids.length === 0) {
+            erroMatriz = 'Selecione ao menos uma agenda no calendário antes de replicar os eventos.';
+            return;
+        }
+        if (!modalidadeEscolhido || modalidadeEscolhido.eventos.length === 0) {
+            erroMatriz = 'A modalidade de horário da agenda não tem tempos cadastrados.';
+            return;
+        }
+        // Os dias da replicação: os marcados na semana da matriz ou, sem
+        // marcação, o do campo Dia — não o da leitura da matriz, que é
+        // assíncrona e podia ainda ser o dia anterior. A modalidade continua
+        // sendo a herdada da agenda.
+        const datas = (diasMarcados.length > 0 ? diasMarcados : [matrizData])
+            .map(chaveDoDia)
+            .filter((data) => data > 0);
+        if (datas.length === 0) {
+            erroMatriz = 'Escolha o dia no campo Dia (ou marque os dias na semana) antes de replicar os eventos.';
+            return;
+        }
+        // A replicação altera o rascunho antes da confirmação: guarda o estado
+        // anterior para o Cancelar (ou uma validação que falhe) remover os
+        // eventos criados, em vez de deixá-los no dia para um Salvar posterior.
+        replicacaoPendente = $state.snapshot(dias);
+        let criados = 0;
+        // `alternarDia()` leva a matriz para o dia que entra no rascunho: em
+        // vários dias, o campo Dia volta para onde estava no fim.
+        const diaDaMatriz = matrizData;
+        for (const data of datas) {
+            if (!dias.some((dia) => dia.data === data)) {
+                alternarDia(data);
+            }
+            criados += replicarModalidade(data);
+        }
+        matrizData = diaDaMatriz;
+        const rotuloDias = datas.length === 1
+            ? dataCurta(datas[0])
+            : `${datas.length} dias (${datas.map((data) => dataCurta(data).slice(0, 5)).join(', ')})`;
+        if (criados === 0) {
+            replicacaoPendente = null;
+            aviso = `Os eventos da modalidade já estavam em ${rotuloDias}.`;
+            return;
+        }
+        replicacaoMatriz = `${criados} evento(s) da modalidade replicado(s) em ${rotuloDias}.`;
+        // Grava na hora: o botão existe para persistir os eventos no dia, não só
+        // para deixá-los no rascunho.
+        eventoUnico = null;
+        if (validarProgramacao()) {
+            confirmar = true;
+        } else {
+            descartarReplicacaoPendente();
+            replicacaoMatriz = '';
+        }
     }
 
     /**
@@ -1009,6 +1207,8 @@
             return;
         }
         const evento: EventoRascunho = {
+            id: formEvento.id,
+            ids: [...(formEvento.ids ?? (formEvento.id ? [formEvento.id] : []))],
             name: formEvento.name.trim(),
             starttime: formEvento.starttime,
             endtime: formEvento.endtime,
@@ -1031,21 +1231,197 @@
             }
             return { ...dia, eventos: lista };
         });
+        // Fecha o evento **e** o dia: salvar o evento não pode deixar o modal de
+        // detalhes do dia aberto por cima (parecia que o Salvar abria os
+        // detalhes). A gravação é confirmada no diálogo.
+        const daMatriz = eventoDaMatriz;
+        eventoDaMatriz = null;
         fecharEvento();
-        // O evento é gravado na programação da agenda: salvar no diálogo do dia
-        // também pede a confirmação de gravação, como o Salvar do formulário.
+        fecharDia();
+        if (daMatriz) {
+            // Card da matriz: o Salvar grava **só** este evento, na agenda dele,
+            // sem regravar o rascunho das outras agendas.
+            eventoUnico = { agendaid: daMatriz.agendaid, data: daMatriz.data, id: daMatriz.id, evento };
+            confirmar = true;
+            return;
+        }
         if (validarProgramacao()) {
             confirmar = true;
         }
     }
 
-    function confirmarExclusaoEvento(): void {
+    /**
+     * Exclui os eventos gravados pela API, um id por vez.
+     *
+     * A exclusão é pontual e não regrava os dias da agenda: o restante do
+     * rascunho (outras edições ainda não salvas) continua intacto. Devolve os
+     * ids que chegaram a ser excluídos para a tela retirar do rascunho.
+     */
+    async function excluirEventosGravados(eventos: EventoRascunho[]): Promise<{ ok: boolean; ids: number[] }> {
+        const ids = [...new Set(eventos.flatMap((evento) => evento.ids
+            ?? (evento.id && evento.id > 0 ? [evento.id] : [])))];
+        if (ids.length === 0) {
+            return { ok: true, ids: [] };
+        }
+        if (excluindo) {
+            return { ok: false, ids: [] };
+        }
+        excluindo = true;
+        const excluidos: number[] = [];
+        try {
+            for (const eventoid of ids) {
+                const r = await excluirEventoDaProgramacao(config, eventoid);
+                if (!r.ok) {
+                    erro = r.error;
+                    return { ok: false, ids: excluidos };
+                }
+                if (r.agendaid > 0 && r.versao > 0) {
+                    // A exclusão avança a versão da agenda: o Salvar completo
+                    // seguinte não pode ser recusado como desatualizado.
+                    versoes.set(r.agendaid, r.versao);
+                }
+                excluidos.push(eventoid);
+            }
+            return { ok: true, ids: excluidos };
+        } finally {
+            excluindo = false;
+        }
+    }
+
+    /**
+     * Retira do rascunho os eventos excluídos no servidor.
+     *
+     * Evento que existia em mais de uma agenda continua no rascunho enquanto
+     * restar algum id não excluído; evento que só existia no rascunho (sem id)
+     * sai junto com a confirmação local.
+     */
+    function retirarEventosDoRascunho(data: number, indices: number[], excluidos: number[]): void {
+        const removidos = new Set(excluidos);
+        const alvos = new Set(indices);
+        dias = dias.map((dia) => {
+            if (dia.data !== data) {
+                return dia;
+            }
+            const eventos = dia.eventos.flatMap((evento, indice) => {
+                if (!alvos.has(indice)) {
+                    return [evento];
+                }
+                const ids = evento.ids ?? (evento.id && evento.id > 0 ? [evento.id] : []);
+                const agendas = evento.agendas ?? [];
+                // `ids` e `agendas` são paralelos na carga: excluir o id de uma
+                // agenda precisa tirar a agenda correspondente, senão o próximo
+                // Salvar recriaria o evento nela.
+                const restantes = ids
+                    .map((id, posicao) => ({ id, agenda: agendas[posicao] }))
+                    .filter((item) => !removidos.has(item.id));
+                if (ids.length === 0 || restantes.length === 0) {
+                    return [];
+                }
+                return [{
+                    ...evento,
+                    id: restantes[0].id,
+                    ids: restantes.map((item) => item.id),
+                    agendas: agendas.length > 0
+                        ? restantes
+                            .map((item) => item.agenda)
+                            .filter((agenda): agenda is number => typeof agenda === 'number')
+                        : agendas,
+                }];
+            });
+            return { ...dia, eventos };
+        });
+    }
+
+    /** Exclui o evento confirmado e relê a matriz, sem exigir o Salvar da programação. */
+    async function confirmarExclusaoEvento(): Promise<void> {
         const alvo = paraExcluir;
         paraExcluir = null;
+        if (!alvo || excluindo) return;
+        const dia = dias.find((item) => item.data === alvo.dia);
+        const evento = dia?.eventos[alvo.indice];
+        if (!evento) return;
+        const resultado = await excluirEventosGravados([evento]);
+        if (resultado.ok || resultado.ids.length > 0) {
+            retirarEventosDoRascunho(alvo.dia, [alvo.indice], resultado.ids);
+        }
+        if (!resultado.ok) return;
+        aoSalvo(resultado.ids.length > 0
+            ? 'Evento excluído da programação.'
+            : 'Evento removido do rascunho.');
+        await recarregarMatriz();
+    }
+
+    /** Abre a confirmação para excluir os eventos marcados no modal do dia. */
+    function excluirEventosSelecionados(indices: number[]): void {
+        if (!diaDetalhe || indices.length === 0) {
+            return;
+        }
+        paraExcluirLote = { dia: diaDetalhe.data, indices: [...indices] };
+    }
+
+    /** Abre a confirmação para excluir o evento aberto pelo card da matriz. */
+    function pedirExclusaoEventoDaMatriz(): void {
+        const alvo = eventoDaMatriz;
         if (!alvo) return;
-        dias = dias.map((dia) => dia.data === alvo.dia
-            ? { ...dia, eventos: dia.eventos.filter((_, indice) => indice !== alvo.indice) }
-            : dia);
+        erro = '';
+        excluirEventoMatriz = { data: alvo.data, id: alvo.id, nome: formEvento.name };
+    }
+
+    /**
+     * Exclui o evento do card da matriz e relê a matriz na hora.
+     *
+     * A exclusão é só da linha daquela agenda: o mesmo encontro em outra agenda
+     * selecionada continua no rascunho com o id que sobrou.
+     */
+    async function confirmarExclusaoEventoDaMatriz(): Promise<void> {
+        const alvo = excluirEventoMatriz;
+        excluirEventoMatriz = null;
+        if (!alvo || excluindo || alvo.id <= 0) return;
+        excluindo = true;
+        const r = await excluirEventoDaProgramacao(config, alvo.id);
+        excluindo = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        if (r.agendaid > 0 && r.versao > 0) {
+            versoes.set(r.agendaid, r.versao);
+        }
+        const dia = dias.find((item) => item.data === alvo.data);
+        const indice = dia
+            ? dia.eventos.findIndex((evento) => (evento.ids
+                ?? (evento.id && evento.id > 0 ? [evento.id] : [])).includes(alvo.id))
+            : -1;
+        if (indice >= 0) {
+            retirarEventosDoRascunho(alvo.data, [indice], [alvo.id]);
+        }
+        fecharEvento();
+        aoSalvo('Evento excluído da programação.');
+        await recarregarMatriz();
+    }
+
+    /** Exclui os eventos marcados na hora e relê a matriz. */
+    async function confirmarExclusaoEventos(): Promise<void> {
+        const alvo = paraExcluirLote;
+        paraExcluirLote = null;
+        if (!alvo || excluindo) {
+            return;
+        }
+        const dia = dias.find((item) => item.data === alvo.dia);
+        if (!dia) return;
+        const eventos = alvo.indices
+            .map((indice) => dia.eventos[indice])
+            .filter((evento): evento is EventoRascunho => !!evento);
+        if (eventos.length === 0) return;
+        const resultado = await excluirEventosGravados(eventos);
+        if (resultado.ok || resultado.ids.length > 0) {
+            retirarEventosDoRascunho(alvo.dia, alvo.indices, resultado.ids);
+        }
+        if (!resultado.ok) return;
+        aoSalvo(resultado.ids.length > 0
+            ? `${alvo.indices.length} evento(s) excluído(s) da programação.`
+            : `${alvo.indices.length} evento(s) removido(s) do rascunho.`);
+        await recarregarMatriz();
     }
 
     /** Valida o rascunho antes de pedir a confirmação; o servidor repete as regras. */
@@ -1065,50 +1441,38 @@
                 : 'As agendas selecionadas precisam da mesma modalidade de horário.';
             return false;
         }
-        if (dias.length === 0) {
-            erro = 'Selecione ao menos um dia no calendário.';
-            return false;
-        }
+        // Sem dia no rascunho não há erro: as gravações pontuais só não têm o
+        // que gravar (ver `salvar`).
         return true;
-    }
-
-    /** Valida o rascunho e abre a confirmação de gravação. */
-    function pedirConfirmacao(evento: SubmitEvent): void {
-        evento.preventDefault();
-        if (validarProgramacao()) {
-            confirmar = true;
-        }
     }
 
     async function salvar(): Promise<void> {
         confirmar = false;
+        // Confirmação aceita: a replicação pendente é exatamente o que será gravado.
+        replicacaoPendente = null;
+        if (eventoUnico) {
+            await gravarEvento();
+            return;
+        }
+        if (dias.length === 0) {
+            // A gravação substitui os dias da agenda: com o rascunho vazio não há
+            // o que gravar (enviar lista vazia apagaria a programação).
+            aviso = 'Nenhum dia no rascunho: nada para salvar.';
+            return;
+        }
+        await gravarProgramacao();
+    }
+
+    /** Grava o rascunho nas agendas selecionadas e relê programação e matriz. */
+    async function gravarProgramacao(): Promise<void> {
+        if (salvando) return;
         salvando = true;
         erro = '';
-        const diasPayload = dias.map((dia) => ({
-            data: dia.data,
-            eventos: dia.eventos.map((evento, indice) => ({
-                name: evento.name,
-                starttime: evento.starttime,
-                endtime: evento.endtime,
-                unidadeids: evento.unidadeids,
-                cursoid: evento.cursoid,
-                projetoid: evento.projetoid,
-                subturmaids: evento.subturmaids,
-                docenteids: evento.docenteids,
-                sortorder: indice,
-            })),
-        }));
-        // Uma gravação por agenda: o evento criado no rascunho é gravado em todas as
-        // agendas selecionadas (cada agenda tem a sua programação, §16).
         for (const agenda of agendaids) {
-            const r = await operationApi<{ id: number }>(
-                config.apiUrl, config.sesskey, 'programacao_salvar', {
-                    entidade: 'programacao',
-                    agendaid: agenda,
-                    // Versão carregada da agenda: evita sobrescrever edição alheia.
-                    versao: versoes.get(agenda) ?? 0,
-                    dias: diasPayload,
-                },
+            const r = await salvarProgramacao(
+                config, agenda,
+                diasDaAgenda(dias, agenda, agendas.find((item) => item.id === agenda)?.subturmaids ?? []),
+                versoes.get(agenda) ?? 0,
             );
             if (!r.ok) {
                 salvando = false;
@@ -1117,15 +1481,49 @@
             }
         }
         salvando = false;
+        // Replicação gravada: as marcações dos dias cumpriram o papel.
+        if (replicacaoMatriz !== '') {
+            diasMarcados = [];
+        }
+        replicacaoMatriz = '';
         aoSalvo(agendaids.length > 1
             ? `Programação atualizada em ${agendaids.length} agendas.`
             : 'Programação da agenda atualizada.');
         await carregarProgramacaoAgenda();
         // A matriz é leitura da programação gravada: com ela aberta, reflete o
         // que acabou de ser salvo (inclusive o evento criado pelo cruzamento).
-        if (matriz) {
-            await carregarMatriz();
+        await recarregarMatriz();
+    }
+
+    /**
+     * Grava **só** o evento aberto pelo card da matriz, na agenda dele.
+     *
+     * O Salvar da programação regrava os dias de todas as agendas selecionadas;
+     * o card da matriz não pode levar junto o que outra agenda tem no rascunho.
+     * A gravação vai pelo `programacao_evento_salvar`, que toca só na linha do
+     * evento, e depois a tela relê a programação (quando é a agenda selecionada)
+     * e a matriz.
+     */
+    async function gravarEvento(): Promise<void> {
+        const alvo = eventoUnico;
+        eventoUnico = null;
+        if (!alvo || salvando) return;
+        salvando = true;
+        erro = '';
+        const r = await salvarEventoDaMatriz(
+            config, alvo, alvo.evento, versoes.get(alvo.agendaid) ?? 0,
+        );
+        salvando = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
         }
+        replicacaoMatriz = '';
+        aoSalvo('Evento salvo na agenda.');
+        if (agendaids.includes(alvo.agendaid)) {
+            await carregarProgramacaoAgenda();
+        }
+        await recarregarMatriz();
     }
 
     /**
@@ -1261,7 +1659,8 @@
             </p>
         {/if}
 
-        <form class="gs-acesso-form" aria-labelledby="gs-prog-cal-titulo" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="gs-prog-cal-titulo"
+            onsubmit={(evento) => evento.preventDefault()}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Agendas
@@ -1289,39 +1688,28 @@
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
-            <!-- Matriz agenda × evento: as colunas são os tempos da modalidade de
-                 horário e as linhas, as agendas cuja programação usa essa modalidade.
-                 O evento avulso (horário fora dos tempos) continua gravado na
-                 programação e não entra na matriz. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Matriz agenda × evento
-                </legend>
-                <p class="sys-muted">
-                    A matriz usa a modalidade de horário herdada da agenda, no dia escolhido: cada
-                    linha é uma agenda que usa essa modalidade e cada coluna, um tempo dela. Os
-                    eventos com horário fora dos tempos da modalidade não entram na matriz.
-                </p>
-
-                <div class="gs-matriz-filtros">
-                    <div>
-                        <span class="sys-label">Modalidade de horário (herdada da agenda)</span>
-                        <p class="gs-matriz-modalidade">
-                            <strong>{modalidadeEscolhido?.title || 'Nenhuma'}</strong>
-                        </p>
-                    </div>
-                    <div>
-                        <label class="sys-label" for="gs-matriz-data">Dia</label>
-                        <input id="gs-matriz-data" class="sys-campo" type="date" bind:value={matrizData} />
-                    </div>
-                    <button type="button" class="sys-botao sys-botao-contorno"
-                        disabled={carregandoMatriz || modalidadeid <= 0}
-                        aria-busy={carregandoMatriz} onclick={() => void carregarMatriz()}>
-                        Gerar matriz
-                    </button>
+            <!-- Matriz agenda × evento (componente compartilhado com a lista de
+                 presença e o diário): aqui com as ações de Detalhes, Novo evento e
+                 Replicar e o card que abre o evento para edição/exclusão. -->
+            <MatrizAgendaEvento id="gs-matriz" numero={2} bind:dia={matrizData} rotuloDia={rotuloDiaMatriz}
+                aoAbrirDia={matriz ? () => void abrirDetalheDoDiaDaMatriz() : undefined}
+                modalidades={modalidadeEscolhido ? [modalidadeEscolhido.title] : []}
+                descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda selecionada que usa a modalidade de horário herdada e cada coluna, um tempo dela (os horários fora dos tempos ficam em “Fora da modalidade”). Clique no nome de um dia para usá-lo em Detalhes, Novo evento e Replicar; o card de qualquer dia abre o evento para edição."
+                slots={matriz?.slots ?? []} linhas={linhasMatriz}
+                carregando={carregandoMatriz} erro={erroMatriz}
+                aviso={matriz && matriz.slots.length === 0 ? 'A modalidade escolhida não tem tempos cadastrados.' : ''}
+                vazio="Nenhuma agenda selecionada tem eventos nesta modalidade no dia.">
+                {#snippet conteudo()}
+                    <!-- A semana do dia escolhido (segunda a domingo), um dia embaixo do
+                         outro: o nome do dia escolhe o dia das ações acima e o card de
+                         qualquer dia abre o evento naquele dia. -->
+                    <MatrizSemana {config} {modalidadeid} {agendaids} bind:dia={matrizData}
+                        bind:marcados={diasMarcados} versao={versaoSemana} card={cardDaSemana} />
+                {/snippet}
+                {#snippet acoes()}
                     <button type="button" class="sys-botao sys-botao-contorno"
                         disabled={!matriz || carregandoMatriz}
-                        onclick={abrirDetalheMatriz}>
+                        onclick={() => void abrirDetalheDoDiaDaMatriz()}>
                         Detalhes
                     </button>
                     <button type="button" class="sys-botao sys-botao-primario"
@@ -1329,167 +1717,27 @@
                         onclick={() => void criarEventoDaMatriz()}>
                         Novo evento
                     </button>
-                </div>
+                    <button type="button" class="sys-botao sys-botao-contorno"
+                        disabled={carregandoMatriz || salvando || !matriz || !modalidadeEscolhido
+                            || modalidadeEscolhido.eventos.length === 0}
+                        onclick={() => void replicarModalidadeNaMatriz()}>
+                        {diasMarcados.length > 0
+                            ? `Replicar modalidade em ${diasMarcados.length} dia(s) marcado(s)`
+                            : 'Replicar modalidade no dia'}
+                    </button>
+                {/snippet}
+                {#snippet card(linha: LinhaMatriz, evento: EventoMatriz)}
+                    <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
+                        aoAbrir={() => void abrirEventoDaMatriz(linha, evento)} />
+                {/snippet}
+            </MatrizAgendaEvento>
 
-                {#if erroMatriz}
-                    <Alerta tom="erro" papel="alert">{erroMatriz}</Alerta>
-                {/if}
+            <!-- Card do evento na semana: abre a edição no dia do próprio card. -->
+            {#snippet cardDaSemana(linha: LinhaMatriz, evento: EventoMatriz, data: string)}
+                <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
+                    aoAbrir={() => void abrirEventoDaMatriz(linha, evento, data)} />
+            {/snippet}
 
-                {#if carregandoMatriz}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando a matriz…</p>
-                {:else if matriz}
-                    {#if matriz.slots.length === 0}
-                        <p class="sys-vazio">A modalidade escolhida não tem tempos cadastrados.</p>
-                    {:else if matriz.linhas.length === 0}
-                        <p class="sys-vazio">Nenhuma agenda usa esta modalidade de horário.</p>
-                    {:else}
-                        <div class="gs-matriz-rolagem">
-                            <Table hoverable={true} striped={true} border={false}
-                                class="sys-tabela gs-matriz-tabela"
-                                aria-label={`Matriz de ${matriz.modalidadenome} em ${matriz.dataformatada}`}>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Agenda</th>
-                                        {#each matriz.slots as slot (slot.id)}
-                                            <th scope="col">
-                                                {slot.name}
-                                                <span class="sys-muted">{slot.starttime}–{slot.endtime}</span>
-                                            </th>
-                                        {/each}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each matriz.linhas as linha (linha.agendaid)}
-                                        <tr>
-                                            <th scope="row" class="gs-matriz-agenda">
-                                                <strong>{linha.agendanome}</strong>
-                                                {#if linha.cursonome}
-                                                    <span class="sys-muted">{linha.cursonome}</span>
-                                                {/if}
-                                                {#if linha.avulsos > 0}
-                                                    <span class="sys-muted">
-                                                        {linha.avulsos} evento(s) fora da modalidade
-                                                    </span>
-                                                {/if}
-                                            </th>
-                                            {#each linha.celulas as celula (celula.slot)}
-                                                <td>
-                                                    {#each celula.eventos as evento (evento.id)}
-                                                        {@const unica = evento.unidadesinfo.length === 1
-                                                            ? evento.unidadesinfo[0]
-                                                            : null}
-                                                        <button type="button" class="gs-matriz-card"
-                                                            class:gs-matriz-card-cor={unica !== null && unica.cor !== ''}
-                                                            style={unica !== null && unica.cor !== ''
-                                                                ? `--gs-cor-unidade: var(--gs-cor-${unica.cor}); --gs-cor-fonte: ${corDaFonte(unica.cor)}`
-                                                                : undefined}
-                                                            title={`Abrir o evento ${evento.name} para edição`}
-                                                            onclick={() => void abrirEventoDaMatriz(linha, evento)}>
-                                                            {#if unica}
-                                                                <strong>{unica.nome || evento.name}</strong>
-                                                            {:else if evento.unidadesinfo.length > 1}
-                                                                <span class="gs-matriz-unidades">
-                                                                    {#each evento.unidadesinfo as unidade (unidade.id)}
-                                                                        <span class="gs-matriz-unidade"
-                                                                            class:gs-matriz-unidade-cor={unidade.cor !== ''}
-                                                                            style={unidade.cor !== ''
-                                                                                ? `--gs-cor-unidade: var(--gs-cor-${unidade.cor}); --gs-cor-fonte: ${corDaFonte(unidade.cor)}`
-                                                                                : undefined}>
-                                                                            {unidade.nome || `#${unidade.id}`}
-                                                                        </span>
-                                                                    {/each}
-                                                                </span>
-                                                            {:else}
-                                                                <strong>{evento.name}</strong>
-                                                            {/if}
-                                                            {#if evento.ordem > 0}
-                                                                <span class="gs-matriz-numero">Encontro {evento.ordem}/{evento.total}</span>
-                                                            {/if}
-                                                            {#if evento.docentes.length > 0}
-                                                                <span class="sys-muted">{evento.docentes.join(', ')}</span>
-                                                            {/if}
-                                                            {#if evento.subturmas.length > 0}
-                                                                <span class="sys-muted">
-                                                                    Subturmas: {evento.subturmas.join(', ')}
-                                                                </span>
-                                                            {/if}
-                                                        </button>
-                                                    {/each}
-                                                </td>
-                                            {/each}
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </Table>
-                        </div>
-                    {/if}
-                {/if}
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Dias e eventos
-                </legend>
-            <p class="sys-muted">
-                Os eventos já gravados nas agendas selecionadas estão carregados abaixo e podem ser
-                editados; salvar grava o mesmo rascunho em todas elas.
-            </p>
-
-            {#if modalidadeEscolhido}
-                <p class="sys-muted gs-dia-modalidade">
-                    Modalidade de horário da agenda: <strong>{modalidadeEscolhido.title}</strong>
-                    ({modalidadeEscolhido.eventos.length} evento(s)). Use o dia no calendário para criar os
-                    eventos dele.
-                </p>
-            {:else if agendasSemModalidade.length > 0}
-                <Alerta tom="aviso" papel="status">
-                    {agendasSemModalidade.join(', ')} sem modalidade de horário. Edite a agenda para escolher uma.
-                </Alerta>
-            {:else if modalidadesDasAgendas.length > 1}
-                <Alerta tom="aviso" papel="status">
-                    As agendas selecionadas têm modalidades de horário diferentes. Escolha agendas da mesma modalidade.
-                </Alerta>
-            {/if}
-
-            <!-- A contagem vale para o dia marcado e para o desmarcado (rascunho guardado). -->
-
-            <CalendarioMes titulo="Dias da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
-                aoSeguinte={mesSeguinte} aoDia={alternarDia} rotuloDia={rotuloDiaProgramacao}
-                selecionado={(data: number) => selecionados.includes(data)}
-                contagem={(data: number) => totalEventosDoDia(data)} />
-
-            <p class="gs-calendario-legenda sys-muted">
-                Clique em um dia para selecioná-lo; use Detalhes para abrir os eventos e incluir novos.
-            </p>
-
-            <p class="sys-muted">{dias.length} dia(s) selecionado(s).</p>
-
-            {#if dias.length > 0}
-                <ul class="gs-dias-lista" aria-label="Dias selecionados">
-                    {#each diasVisiveis as dia (dia.data)}
-                        <li class="gs-dia-item">
-                            <div class="gs-dia-info">
-                                <strong>{dataCurta(dia.data)}</strong>
-                                <span class="sys-muted">{dia.eventos.length} evento(s)</span>
-                            </div>
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                onclick={() => abrirDia(dia.data)}>
-                                Detalhes<span class="sr-only"> de {dataCurta(dia.data)}</span>
-                            </button>
-                        </li>
-                    {/each}
-                </ul>
-                <Paginacao pagina={paginaEfetiva(paginaDias, paginasDias)}
-                    paginas={paginasDias} rotulo="Dias selecionados"
-                    aoMudar={(nova) => (paginaDias = nova)} />
-            {/if}
-
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}
-                    aria-busy={salvando}>Salvar</button>
-            </div>
             {/if}
         </form>
     {/if}
@@ -1497,519 +1745,87 @@
     </details>
 </div>
 
-<dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-dia-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-dia-titulo">
-                {diaDetalhe ? dataCurta(diaDetalhe.data) : 'Dia'}
-            </h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo">
+<ModalDia aberto={diaAberto !== null} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
+    {unidades} {nomesProjetos} {nomesSubturmas} {nomeAgenda} conflitos={sobreposicoesDoEvento}
+    podeCriarEventos={!!modalidadeEscolhido && modalidadeEscolhido.eventos.length > 0}
+    aoFechar={fecharDia} aoEditar={(indice) => void abrirEvento(indice)}
+    aoExcluir={(alvo) => (paraExcluir = alvo)} aoExcluirVarios={excluirEventosSelecionados}
+    aoCriarEventos={criarEventosDoDia} aoNovoEvento={() => void abrirEvento(null)} />
 
-        {#if diaDetalhe && diaDetalhe.eventos.length === 0}
-            <p class="sys-vazio">Nenhum evento da programação neste dia.</p>
-        {:else if diaDetalhe}
-            <ul class="gs-eventos-dia">
-                {#each diaDetalhe.eventos as evento, indice (indice)}
-                    {@const conflitos = sobreposicoesDoEvento(evento, diaDetalhe.data, indice)}
-                    <li class="gs-evento-dia">
-                        <div class="gs-evento-dia-info">
-                            <strong>{evento.name}</strong>
-                            <span class="sys-muted">{evento.starttime}–{evento.endtime}</span>
-                            <span class="gs-evento-unidades">
-                                {evento.unidadeids.length > 0
-                                    ? evento.unidadeids.map((id) => unidades.find((u) => u.id === id)?.nome ?? `#${id}`).join(', ')
-                                    : 'Sem unidade didática'}
-                            </span>
-                            {#if (evento.docentes ?? []).length > 0}
-                                <span class="gs-evento-unidades">
-                                    Docentes: {(evento.docentes ?? []).join(', ')}
-                                </span>
-                            {/if}
-                            {#if (evento.agendas ?? []).length > 0}
-                                <span class="gs-evento-unidades">
-                                    Agenda: {(evento.agendas ?? []).map(nomeAgenda).join(' · ')}
-                                </span>
-                            {/if}
-                            {#if evento.projetoid > 0}
-                                <span class="gs-evento-unidades">
-                                    {nomesProjetos.get(evento.projetoid) ?? 'Projeto pedagógico'} ·
-                                    {evento.subturmaids.length > 0
-                                        ? `subturmas: ${evento.subturmaids.map((id) => nomesSubturmas.get(id) ?? `#${id}`).join(', ')}`
-                                        : 'sem subturma mantida'}
-                                </span>
-                            {/if}
-                            {#if conflitos.length > 0}
-                                <span class="gs-evento-conflito-linha">
-                                    <Selo tom="aviso" tamanho="sm">Sobreposição</Selo>
-                                    {conflitos.map((conflito) =>
-                                        `${dataCurta(conflito.data)} · ${conflito.inicio}–${conflito.fim} · ${conflito.nome} · ${conflito.agendas}`
-                                    ).join(' | ')}
-                                </span>
-                            {/if}
-                        </div>
-                        <div class="gs-evento-dia-acoes">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                onclick={() => abrirEvento(indice)}>
-                                Editar<span class="sr-only"> {evento.name}</span>
-                            </button>
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                onclick={() => (paraExcluir = { dia: diaDetalhe.data, indice, nome: evento.name })}>
-                                Excluir<span class="sr-only"> {evento.name}</span>
-                            </button>
-                        </div>
-                    </li>
-                {/each}
-            </ul>
-        {/if}
-
-        <div class="sys-dialogo-rodape">
-            <button type="button" class="sys-botao sys-botao-contorno"
-                disabled={!modalidadeEscolhido || modalidadeEscolhido.eventos.length === 0}
-                onclick={criarEventosDoDia}>
-                Criar os eventos da modalidade neste dia
-            </button>
-            <button type="button" class="sys-botao sys-botao-primario" onclick={() => abrirEvento(null)}>
-                Novo evento
-            </button>
-        </div>
-    </div>
-</dialog>
-
-<dialog bind:this={dialogoMatriz} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-matriz-detalhe-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharDetalheMatriz(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-matriz-detalhe-titulo">Detalhes da matriz</h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalheMatriz}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo">
-        {#if !matriz}
-            <p class="sys-vazio">Gere a matriz para ver os detalhes.</p>
-        {:else}
-            <p class="sys-muted">
-                <strong>{matriz.modalidadenome}</strong> · {matriz.dataformatada}
-            </p>
-            {#if eventosDaMatriz.length === 0}
-                <p class="sys-vazio">Nenhum evento da programação neste dia.</p>
-            {:else}
-                <ul class="gs-eventos-dia">
-                    {#each eventosDaMatriz as { evento, agenda } (agenda + '-' + evento.id)}
-                        <li class="gs-evento-dia">
-                            <div class="gs-evento-dia-info">
-                                <strong>{evento.name}</strong>
-                                <span class="sys-muted">{evento.starttime}–{evento.endtime}</span>
-                                <span class="gs-evento-unidades">
-                                    {evento.unidades.length > 0
-                                        ? evento.unidades.join(', ')
-                                        : 'Sem unidade didática'}
-                                </span>
-                                {#if evento.docentes.length > 0}
-                                    <span class="gs-evento-unidades">
-                                        Docentes: {evento.docentes.join(', ')}
-                                    </span>
-                                {/if}
-                                <span class="gs-evento-unidades">Agenda: {agenda}</span>
-                                {#if evento.projetonome}
-                                    <span class="gs-evento-unidades">
-                                        {evento.projetonome} ·
-                                        {evento.subturmas.length > 0
-                                            ? `subturmas: ${evento.subturmas.join(', ')}`
-                                            : 'sem subturma mantida'}
-                                    </span>
-                                {/if}
-                            </div>
-                        </li>
-                    {/each}
-                </ul>
-            {/if}
-        {/if}
-    </div>
-</dialog>
-
-<dialog bind:this={dialogoEvento} class="sys-caixa-dialogo gs-modal-evento" aria-labelledby="gs-evento-titulo"
-    oncancel={(evento) => { evento.preventDefault(); fecharEvento(); }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-evento-titulo">
-                {eventoEmEdicao === null || eventoEmEdicao === undefined ? 'Novo evento' : 'Editar evento'}
-            </h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharEvento}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo gs-evento-form">
-
-        {#if erro}
-            <Alerta tom="erro" papel="alert">{erro}</Alerta>
-        {/if}
-
-        <label class="sys-label" for="gs-evento-nome">Nome do evento</label>
-        <input id="gs-evento-nome" class="sys-campo" type="text" maxlength="255" bind:value={formEvento.name} />
-
-        <!-- Agenda do evento: o rascunho reúne as agendas selecionadas, e salvar grava
-             o mesmo evento em todas elas — a linha diz onde ele já está hoje. -->
-        {#if eventoEmEdicao === null || eventoEmEdicao === undefined}
-            <p class="sys-muted gs-evento-agendas">
-                Será criado nas agendas selecionadas: {agendaids.map(nomeAgenda).join(', ')
-                    || 'nenhuma agenda selecionada'}.
-            </p>
-        {:else}
-            <p class="sys-muted gs-evento-agendas">
-                Agenda(s) do evento: {(formEvento.agendas ?? []).map(nomeAgenda).join(', ')
-                    || (agendaids.length > 1 ? 'nenhuma agenda selecionada' : nomeAgenda(agendaids[0]))}.
-                {#if agendaids.length > 1}
-                    Ao salvar, o evento é gravado nas {agendaids.length} agendas selecionadas.
-                {/if}
-            </p>
-        {/if}
-
-        {#if conflitosEvento.length > 0}
-            <Alerta tom="aviso" papel="status">
-                <strong>Sobreposição de horário</strong>
-                <ul class="gs-conflitos">
-                    {#each conflitosEvento as conflito, i (i)}
-                        <li>
-                            {dataCurta(conflito.data)} · {conflito.inicio}–{conflito.fim} · {conflito.nome}
-                            · Agendas: {conflito.agendas}
-                        </li>
-                    {/each}
-                </ul>
-            </Alerta>
-        {/if}
-
-        <div class="gs-evento-horarios">
-            <div>
-                <label class="sys-label" for="gs-evento-inicio">Início</label>
-                <input id="gs-evento-inicio" class="sys-campo" type="time" bind:value={formEvento.starttime} />
-            </div>
-            <div>
-                <label class="sys-label" for="gs-evento-fim">Término</label>
-                <input id="gs-evento-fim" class="sys-campo" type="time" bind:value={formEvento.endtime} />
-            </div>
-        </div>
-
-        <label class="sys-label" for="gs-evento-curso">Curso</label>
-        <select id="gs-evento-curso" class="sys-selecao" value={cursoEvento}
-            onchange={(evento) => escolherCursoEvento(evento.currentTarget.value)}>
-            <option value="">Selecione o curso…</option>
-            {#each cursosDoEvento as curso (curso.chave)}
-                <option value={curso.chave}>{curso.nome}</option>
-            {/each}
-        </select>
-
-        {#if projetoEvento > 0}
-            <div class="gs-evento-heranca">
-                <span class="sys-label" id="gs-evento-projeto">Projeto pedagógico herdado</span>
-                <p class="gs-evento-turma" aria-labelledby="gs-evento-projeto">
-                    {nomesProjetos.get(projetoEvento) ?? `#${projetoEvento}`}
-                </p>
-
-                <span class="sys-label" id="gs-evento-turma">Turma herdada</span>
-                <p class="gs-evento-turma" aria-labelledby="gs-evento-turma">
-                    {turmasDoProjeto.length > 0
-                        ? turmasDoProjeto.join(', ')
-                        : 'O projeto não tem turma no vínculo do curso.'}
-                </p>
-
-                <span class="sys-label" id="gs-evento-subturmas">Subturmas herdadas</span>
-                {#if subturmasDoProjeto.length > 0}
-                    <ul class="gs-subturmas" aria-labelledby="gs-evento-subturmas">
-                        {#each subturmasDoProjeto as subturma (subturma.id)}
-                            <li>
-                                <label class="gs-subturma">
-                                    <input type="checkbox"
-                                        checked={formEvento.subturmaids.includes(subturma.id)}
-                                        onchange={() => alternarSubturmaEvento(subturma.id)} />
-                                    {subturma.title}
-                                </label>
-                            </li>
-                        {/each}
-                    </ul>
-                    <p class="sys-muted">
-                        {formEvento.subturmaids.length} de {subturmasDoProjeto.length} subturma(s)
-                        mantida(s) no evento. Desmarque a subturma que não participa deste encontro.
-                    </p>
-
-                    {#if formEvento.subturmaids.length > 0}
-                        <span class="sys-label" id="gs-evento-estudantes">
-                            Estudantes das subturmas ({usuariosSubturmas.length})
-                        </span>
-                        {#if carregandoUsuarios}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando os estudantes…</p>
-                        {:else if usuariosSubturmas.length === 0}
-                            <p class="sys-muted">Nenhum estudante nas subturmas selecionadas.</p>
-                        {:else}
-                            <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-estudantes">
-                                {#each estudantesVisiveis as usuario (usuario.id)}
-                                    <li>{usuario.nome}</li>
-                                {/each}
-                            </ul>
-                            <Paginacao pagina={paginaEfetiva(paginaEstudantes, paginasEstudantes)}
-                                paginas={paginasEstudantes} rotulo="Estudantes das subturmas"
-                                aoMudar={(nova) => (paginaEstudantes = nova)} />
-                        {/if}
-                    {/if}
-                {:else}
-                    <p class="sys-muted">Nenhuma subturma cadastrada nas turmas deste projeto.</p>
-                {/if}
-            </div>
-        {/if}
-
-        <label class="sys-label" for="gs-evento-unidade">Unidade didática</label>
-        <select id="gs-evento-unidade" class="sys-selecao" disabled={projetoEvento <= 0}
-            value={formEvento.unidadeids[0] ?? 0}
-            onchange={(evento) => escolherUnidadeEvento(Number(evento.currentTarget.value))}>
-            <option value={0}>
-                {projetoEvento <= 0 ? 'Selecione o curso primeiro…' : 'Selecione a unidade didática…'}
-            </option>
-            {#each unidadesDoProjeto as unidade (unidade.id)}
-                <option value={unidade.id}>{unidade.nome}</option>
-            {/each}
-        </select>
-
-        <!-- Docentes designados: a designação em vigor da unidade didática do
-             evento, escolhida no multiselect e gravada com o evento (o cadastro
-             é do atalho Designação). -->
-        {#if formEvento.unidadeids.length === 0}
-            <span class="sys-label">Docentes designados</span>
-            <p class="sys-muted">Escolha a unidade didática para selecionar os docentes designados.</p>
-        {:else if carregandoDocentesUnidade}
-            <span class="sys-label">Docentes designados</span>
-            <p class="sys-muted" role="status" aria-busy="true">Carregando os docentes…</p>
-        {:else if docentesUnidade.length === 0}
-            <span class="sys-label">Docentes designados</span>
-            <p class="sys-muted">Nenhuma designação em vigor para a unidade didática do evento.</p>
-        {:else}
-            <MultiSelect rotulo="Docentes designados"
-                opcoes={docentesUnidade.map((docente) => ({
-                    id: docente.id,
-                    nome: `${docente.nome} (${docente.username})`,
-                }))}
-                bind:selecionados={formEvento.docenteids}
-                textoVazio="Nenhuma designação em vigor para a unidade didática do evento." />
-            <p class="sys-muted">Os docentes escolhidos ficam vinculados ao evento.</p>
-        {/if}
-
-        <div class="sys-dialogo-rodape">
-            <button type="button" class="sys-botao sys-botao-contorno" onclick={fecharEvento}>Cancelar</button>
-            <button type="button" class="sys-botao sys-botao-primario" onclick={salvarEvento}>Salvar evento</button>
-        </div>
-    </div>
-</dialog>
+<ModalEvento aberto={eventoEmEdicao !== undefined} novo={eventoEmEdicao === null}
+    erro={erro} bind:formEvento conflitos={conflitosEvento} {agendaids} {nomeAgenda}
+    {cursoEvento} {cursosDoEvento} {projetoEvento} {nomesProjetos} {turmasDoProjeto}
+    {subturmasDoEvento} {usuariosSubturmas} {carregandoUsuarios} {paginaEstudantes}
+    {paginasEstudantes} {estudantesVisiveis} {unidadesDoProjeto} {docentesUnidade}
+    {carregandoDocentesUnidade} podeExcluir={eventoDaMatriz !== null}
+    aoFechar={fecharEvento} aoSalvar={salvarEvento} aoExcluir={pedirExclusaoEventoDaMatriz}
+    aoEscolherCurso={escolherCursoEvento} aoAlternarSubturma={alternarSubturmaEvento}
+    aoEscolherUnidade={escolherUnidadeEvento} aoPaginar={(pagina) => (paginaEstudantes = pagina)} />
 
 
 <DialogoConfirmacao aberto={paraExcluir !== null} titulo="Excluir evento"
     mensagem={paraExcluir
-        ? `Excluir "${paraExcluir.nome}" do dia ${dataCurta(paraExcluir.dia)}? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        ? `Excluir "${paraExcluir.nome}" do dia ${dataCurta(paraExcluir.dia)}? O evento é excluído da programação agora e a ação fica no histórico de auditoria.`
         : ''}
-    textoConfirmar="Excluir" aoConfirmar={confirmarExclusaoEvento}
+    textoConfirmar="Excluir" aoConfirmar={() => void confirmarExclusaoEvento()}
     aoCancelar={() => (paraExcluir = null)} />
 
-<DialogoConfirmacao aberto={confirmar} titulo="Salvar programação"
-    mensagem={`Gravar ${dias.length} dia(s) com os eventos montados para a agenda selecionada?`}
-    textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)} />
+<DialogoConfirmacao aberto={paraExcluirLote !== null} titulo="Excluir eventos"
+    mensagem={paraExcluirLote
+        ? `Excluir ${paraExcluirLote.indices.length} evento(s) do dia ${dataCurta(paraExcluirLote.dia)}? A exclusão é imediata e fica no histórico de auditoria.`
+        : ''}
+    textoConfirmar="Excluir" aoConfirmar={() => void confirmarExclusaoEventos()}
+    aoCancelar={() => (paraExcluirLote = null)} />
+
+<DialogoConfirmacao aberto={excluirEventoMatriz !== null} titulo="Excluir evento da programação"
+    mensagem={excluirEventoMatriz
+        ? `Excluir "${excluirEventoMatriz.nome}" do dia ${dataCurta(excluirEventoMatriz.data)}? O evento é excluído da programação agora e a ação fica no histórico de auditoria.`
+        : ''}
+    textoConfirmar="Excluir" aoConfirmar={() => void confirmarExclusaoEventoDaMatriz()}
+    aoCancelar={() => (excluirEventoMatriz = null)} />
+
+<DialogoConfirmacao aberto={confirmar}
+    titulo={eventoUnico ? 'Salvar evento' : 'Salvar programação'}
+    mensagem={eventoUnico
+        ? `Gravar "${eventoUnico.evento.name}" só nesta agenda? O rascunho das outras agendas não é gravado.`
+        : (replicacaoMatriz !== ''
+            ? `${replicacaoMatriz} Gravar a programação da agenda com ${dias.length} dia(s)?`
+            : `Gravar ${dias.length} dia(s) com os eventos montados para a agenda selecionada?`)}
+    textoConfirmar="Salvar" aoConfirmar={salvar}
+    aoCancelar={() => {
+        descartarReplicacaoPendente();
+        confirmar = false;
+        replicacaoMatriz = '';
+        eventoUnico = null;
+    }}>
+    {#snippet detalhe()}
+        <ul class="gs-resumo-gravacao" aria-label="Resumo do que será gravado">
+            {#if eventoUnico}
+                <li>{eventoUnico.evento.name}</li>
+                <li>{dataCurta(eventoUnico.data)} · {eventoUnico.evento.starttime}–{eventoUnico.evento.endtime}</li>
+                <li>{eventoUnico.evento.unidadeids.length} unidade(s)</li>
+            {:else}
+                <li>{dias.length} dia(s)</li>
+                <li>{resumoRascunho.eventos} evento(s)</li>
+                <li>{resumoRascunho.unidades} unidade(s)</li>
+                {#if resumoRascunho.avulsos > 0}
+                    <li>{resumoRascunho.avulsos} fora da modalidade</li>
+                {/if}
+            {/if}
+        </ul>
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
-    .gs-calendario-legenda {
+    /* Resumo do que o Salvar grava, dentro da confirmação (§8). */
+    .gs-resumo-gravacao {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: 0.75rem;
-        font-size: 0.8rem;
-    }
-    /* Matriz agenda × evento: a grade rola na horizontal (uma coluna por tempo da
-       modalidade) e cada célula recebe um card por evento do dia. */
-    .gs-matriz-filtros {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-end;
-        gap: 0.6rem;
-        margin-bottom: 0.4rem;
-    }
-    .gs-matriz-filtros > div {
-        display: grid;
-        gap: 0.25rem;
-        min-width: 12rem;
-    }
-    /* Modalidade herdada da agenda: leitura, sem seletor próprio. */
-    .gs-matriz-modalidade {
-        margin: 0;
-        font-size: 0.9rem;
-    }
-    .gs-matriz-rolagem {
-        overflow-x: auto;
-    }
-    /* A tabela é o componente `Table` do Flowbite: a classe extra chega ao
-       elemento dele, então o seletor precisa ser global (§6). */
-    :global(.gs-matriz-tabela) {
-        min-width: 48rem;
-    }
-    :global(.gs-matriz-tabela th),
-    :global(.gs-matriz-tabela td) {
-        vertical-align: top;
-    }
-    .gs-matriz-agenda {
-        display: grid;
-        gap: 0.15rem;
-        text-align: left;
-    }
-    /* Card do evento: é o botão que abre a edição no modal. A cor da unidade vem
-       do cadastro como chave da paleta — a tela só aplica a variável do tema (§6). */
-    .gs-matriz-card {
-        display: grid;
-        gap: 0.15rem;
-        width: 100%;
-        padding: 0.4rem 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-        color: inherit;
-        font: inherit;
-        font-size: 0.85rem;
-        text-align: left;
-        cursor: pointer;
-    }
-    .gs-matriz-card:hover,
-    .gs-matriz-card:focus-visible {
-        border-color: var(--sys-acento);
-    }
-    .gs-matriz-card-cor {
-        background: var(--gs-cor-unidade);
-        border-color: transparent;
-        color: var(--gs-cor-fonte, var(--color-primary-content));
-    }
-    /* Evento com mais de uma unidade (dados anteriores ao modal de unidade única):
-       cada unidade é uma faixa com a sua cor e a fonte ajustada ao contraste. */
-    .gs-matriz-unidades {
-        display: grid;
-        gap: 0.15rem;
-    }
-    .gs-matriz-unidade {
-        display: block;
-        padding: 0.05rem 0.3rem;
-        border-radius: calc(var(--sys-raio) / 2);
-        background: var(--sys-fundo-subtil);
-        color: var(--sys-texto);
-        font-weight: 600;
-    }
-    .gs-matriz-unidade-cor {
-        background: var(--gs-cor-unidade);
-        color: var(--gs-cor-fonte, var(--color-primary-content));
-    }
-    /* Sobre a cor da unidade o texto de apoio herda a cor: o cinza do .sys-muted
-       ficaria ilegível no card colorido. */
-    .gs-matriz-card-cor .sys-muted {
-        color: inherit;
-        opacity: 0.85;
-    }
-    .gs-matriz-numero {
-        font-size: 0.75rem;
-        font-weight: 600;
-    }
-    .gs-dia-modalidade {
-        margin-top: 0.4rem;
-    }
-    .gs-eventos-dia {
-        list-style: none;
+        gap: 0.25rem 0.75rem;
         margin: 0;
         padding: 0;
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-evento-dia {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.5rem 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-    }
-    .gs-evento-dia-info {
-        display: grid;
-        gap: 0.15rem;
-    }
-    .gs-evento-dia-info {
-        grid-template-columns: auto auto;
-        align-items: baseline;
-        column-gap: 0.6rem;
-    }
-    .gs-evento-unidades {
-        grid-column: 1 / -1;
+        list-style: none;
         font-size: 0.85rem;
         color: var(--sys-muted);
-    }
-    .gs-evento-conflito-linha {
-        grid-column: 1 / -1;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.35rem;
-        font-size: 0.82rem;
-    }
-    .gs-conflitos {
-        margin: 0.25rem 0 0;
-        padding-left: 1.2rem;
-    }
-    .gs-evento-dia-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-    }
-    /* `.gs-modal-largo` fica em `gestao/app.css`: a lista de presença e o diário
-       abrem o mesmo modal do dia. O evento tem mais campos (curso, projeto,
-       subturmas e docentes) e abre mais largo. */
-    .gs-modal-evento {
-        width: min(880px, calc(100vw - 2rem));
-    }
-    .gs-evento-form {
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-evento-horarios {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-        gap: 0.5rem;
-    }
-    .gs-evento-heranca {
-        display: grid;
-        gap: 0.25rem;
-        padding: 0.6rem 0.7rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-fundo-subtil);
-    }
-    .gs-evento-turma {
-        margin: 0;
-        font-size: 0.9rem;
-    }
-    .gs-subturmas {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.2rem;
-    }
-    .gs-subturma {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-size: 0.9rem;
-    }
-    /* Estudantes das subturmas marcadas no evento: lista curta e rolável. */
-    .gs-evento-estudantes {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.15rem;
-        max-height: 12rem;
-        overflow: auto;
-        font-size: 0.9rem;
     }
 </style>

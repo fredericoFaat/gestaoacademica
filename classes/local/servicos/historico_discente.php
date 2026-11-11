@@ -943,21 +943,6 @@ class historico_discente {
         return array_values($saida);
     }
 
-    /**
-     * Conteúdos curriculares de uma unidade didática.
-     *
-     * A unidade não tem o conteúdo como filha direta: o elemento aponta para a
-     * ementa (`ementaids`) e é a ementa que aponta para as unidades
-     * (`unidadecurricularids`). As duas colunas são JSON de texto, então o
-     * caminho é resolvido em PHP — a consulta por `unidadecurricularid` que o
-     * desenho inicial previa não existe no schema.
-     *
-     * @param int $unidadeid
-     * @return array lista de ['id','nome','codigo']
-     */
-    public static function conteudos_da_unidade(int $unidadeid): array {
-        return array_values(self::elementos_por_unidade()[$unidadeid] ?? []);
-    }
 
     /**
      * Notas de avaliação da aprendizagem do estudante.

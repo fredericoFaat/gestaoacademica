@@ -259,7 +259,7 @@ class unidades {
         $saida = [];
         foreach ($DB->get_records(self::TABELA_EMENTA, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::EMENTA);
-            $item['unidades'] = self::nomes($item['unidadecurricularids'], $unidades);
+            $item['unidades'] = comum::nomes($item['unidadecurricularids'], $unidades);
             $vinculos = $elementos[(int) $registro->id] ?? [];
             $item['elementosids'] = array_column($vinculos, 'id');
             $item['elementos'] = array_column($vinculos, 'name');
@@ -284,11 +284,11 @@ class unidades {
         $saida = [];
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::ELEMENTO);
-            $item['ementas'] = self::nomes($item['ementaids'], $ementas);
+            $item['ementas'] = comum::nomes($item['ementaids'], $ementas);
             $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesDaEmenta);
-            $item['unidades'] = self::nomes($item['unidadecurricularids'], $unidades);
-            $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
-            $item['tiposconteudo'] = self::nomes($item['tipoconteudoids'], $tiposconteudo);
+            $item['unidades'] = comum::nomes($item['unidadecurricularids'], $unidades);
+            $item['competencias'] = comum::nomes($item['competenciaids'], $competencias);
+            $item['tiposconteudo'] = comum::nomes($item['tipoconteudoids'], $tiposconteudo);
             $saida[] = $item;
         }
         return $saida;
@@ -313,7 +313,7 @@ class unidades {
         }
         if ($campo === self::EMENTA) {
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
-            $saida['unidades'] = self::nomes($saida['unidadecurricularids'], $unidades);
+            $saida['unidades'] = comum::nomes($saida['unidadecurricularids'], $unidades);
             $vinculos = self::elementos_por_ementa()[$id] ?? [];
             $saida['elementosids'] = array_column($vinculos, 'id');
             $saida['elementos'] = array_column($vinculos, 'name');
@@ -323,11 +323,11 @@ class unidades {
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
             $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
             $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
-            $saida['ementas'] = self::nomes($saida['ementaids'], $ementas);
+            $saida['ementas'] = comum::nomes($saida['ementaids'], $ementas);
             $saida['unidadecurricularids'] = self::ids_das_ementas($saida['ementaids'], self::unidades_por_ementa());
-            $saida['unidades'] = self::nomes($saida['unidadecurricularids'], $unidades);
-            $saida['competencias'] = self::nomes($saida['competenciaids'], $competencias);
-            $saida['tiposconteudo'] = self::nomes($saida['tipoconteudoids'], $tiposconteudo);
+            $saida['unidades'] = comum::nomes($saida['unidadecurricularids'], $unidades);
+            $saida['competencias'] = comum::nomes($saida['competenciaids'], $competencias);
+            $saida['tiposconteudo'] = comum::nomes($saida['tipoconteudoids'], $tiposconteudo);
         }
         return $saida;
     }
@@ -694,19 +694,6 @@ class unidades {
         return $saida;
     }
 
-    /**
-     * Nomes na ordem dos ids gravados.
-     *
-     * @param int[] $ids
-     * @param array $nomes id => nome
-     * @return string[]
-     */
-    private static function nomes(array $ids, array $nomes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $nomes[$id] ?? null,
-            $ids
-        )));
-    }
 
     /**
      * Tabela do campo informado.

@@ -365,3 +365,23 @@
     height: 4.5rem;
     padding: 1.25rem;
 }
+
+/* Filtros da matriz agenda × evento (modalidade herdada e campo Dia): a mesma
+   barra na Programação e na lista de presença. A tabela e o card ficam em
+   `programacao/TabelaMatriz.svelte` e `programacao/CartaoMatriz.svelte`. */
+.gs-matriz-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.6rem;
+    margin-bottom: 0.4rem;
+}
+.gs-matriz-filtros > div {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 12rem;
+}
+.gs-matriz-modalidade {
+    margin: 0;
+    font-size: 0.9rem;
+}

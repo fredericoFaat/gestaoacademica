@@ -5,6 +5,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { CalendarPlusOutline, ChevronDownOutline, ClockOutline } from 'flowbite-svelte-icons';
     import type {
@@ -61,11 +62,30 @@
     // Curso acadêmico cadastrado no plugin: a relação é opcional e identifica a
     // agenda pelo curso da Gestão (não pelo curso do Moodle).
     let cursoid = $state(0);
-    let cursos = $state<{ id: number; title: string; sigla: string }[]>([]);
+    // Curso com a herança resolvida pelo servidor: `turmas` vem do vínculo do
+    // curso e `subturmas` são as subturmas dessas turmas.
+    type CursoAgenda = {
+        id: number;
+        title: string;
+        sigla: string;
+        turmas?: { id: number; title: string }[];
+        subturmas?: { id: number; title: string }[];
+    };
+    let cursos = $state<CursoAgenda[]>([]);
+    // Subturmas da agenda: a escolha só vale entre as herdadas do curso escolhido.
+    let subturmaids = $state<number[]>([]);
     // Modalidade de horário da agenda: a programação herda dela os tempos usados
     // para criar os eventos do dia (AGENTS.md §16).
     let modalidadeid = $state(0);
-    let modalidades = $state<{ id: number; title: string }[]>([]);
+    // Minutos, a partir do início do evento, para a lista de presença selecionar
+    // os eventos desta agenda (padrão 20, o valor que era fixo).
+    const TEMPO_LIMITE_PADRAO = 20;
+    let tempolimite = $state<number | null>(TEMPO_LIMITE_PADRAO);
+    let modalidades = $state<{
+        id: number;
+        title: string;
+        eventos: HorarioModalidadeEvento[];
+    }[]>([]);
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -74,6 +94,19 @@
 
     let editando = $derived(Number((registro as { id?: number } | null)?.id ?? 0) > 0);
     let ehModalidade = $derived(entidade === 'modalidade');
+    let cursoSelecionado = $derived(cursos.find((curso) => curso.id === cursoid) ?? null);
+    // Turmas herdadas pelo curso (a cadeia é curso → vínculo → turma → subturma).
+    let turmasDoCurso = $derived(cursoSelecionado?.turmas ?? []);
+    let subturmasDoCurso = $derived((cursoSelecionado?.subturmas ?? [])
+        .map((subturma) => ({ id: subturma.id, nome: subturma.title })));
+    let nomesSubturmas = $derived(Object.fromEntries(
+        (cursoSelecionado?.subturmas ?? []).map((subturma) => [subturma.id, subturma.title]),
+    ) as Record<number, string>);
+    // Horários da modalidade escolhida: a agenda herda esses tempos para criar
+    // os eventos da programação, então a tela mostra o que está sendo herdado.
+    let modalidadeSelecionada = $derived(
+        modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null,
+    );
     // A agenda e a modalidade de horário são identificados pelo próprio código.
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
@@ -95,13 +128,26 @@
     /** Cursos acadêmicos do plugin do dropdown da agenda (a relação é opcional). */
     async function carregarCursos(): Promise<void> {
         const r = await operationApi<{
-            cursos: { id: number; title: string; sigla: string }[];
-            modalidades: { id: number; title: string }[];
+            cursos: CursoAgenda[];
+            modalidades: { id: number; title: string; eventos: HorarioModalidadeEvento[] }[];
         }>(config.apiUrl, config.sesskey, 'programacao_listar');
         if (r.ok) {
             cursos = r.cursos ?? [];
             modalidades = r.modalidades ?? [];
         }
+    }
+
+    /**
+     * Troca o curso da agenda e descarta a seleção que deixou de ser herdada.
+     *
+     * A lista de subturmas é a das turmas do vínculo do curso escolhido: manter
+     * a seleção anterior misturaria subturmas de outro curso.
+     */
+    function escolherCurso(valor: number): void {
+        cursoid = valor;
+        const permitidas = new Set((cursos.find((curso) => curso.id === valor)?.subturmas ?? [])
+            .map((subturma) => subturma.id));
+        subturmaids = subturmaids.filter((id) => permitidas.has(id));
     }
 
     onMount(() => {
@@ -120,6 +166,8 @@
                 if (atual.entidade === 'agenda') {
                     cursoid = Number((atual as { cursoid?: number }).cursoid ?? 0);
                     modalidadeid = Number((atual as { modalidadeid?: number }).modalidadeid ?? 0);
+                    tempolimite = Number((atual as { tempolimite?: number }).tempolimite ?? TEMPO_LIMITE_PADRAO);
+                    subturmaids = [...((atual as { subturmaids?: number[] }).subturmaids ?? [])];
                 }
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
@@ -153,6 +201,11 @@
             erro = 'Selecione a modalidade de horário da agenda.';
             return;
         }
+        if (entidade === 'agenda' && (tempolimite === null || !Number.isInteger(tempolimite)
+                || tempolimite < 1 || tempolimite > 1440)) {
+            erro = 'Informe o tempo limite da lista de presença em minutos: um número inteiro de 1 a 1440.';
+            return;
+        }
         if (ehModalidade) {
             for (const item of eventos) {
                 if (item.name.trim() === '' || item.starttime === '' || item.endtime === '') {
@@ -179,6 +232,9 @@
             dados.description = descricao.trim();
             dados.cursoid = cursoid;
             dados.modalidadeid = modalidadeid;
+            dados.tempolimite = tempolimite;
+            // Sem curso não há subturmas herdadas: a lista vai vazia.
+            dados.subturmaids = cursoid > 0 ? subturmaids : [];
         }
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
@@ -209,7 +265,9 @@
         codigo = '';
         descricao = '';
         cursoid = 0;
+        subturmaids = [];
         modalidadeid = 0;
+        tempolimite = TEMPO_LIMITE_PADRAO;
         eventos = [];
         erro = '';
         void atualizarCodigo();
@@ -272,13 +330,34 @@
                             bind:value={descricao}></textarea>
 
                         <label class="sys-label" for="gs-agenda-curso">Curso</label>
-                        <select id="gs-agenda-curso" class="sys-selecao" bind:value={cursoid}>
+                        <select id="gs-agenda-curso" class="sys-selecao" value={cursoid}
+                            onchange={(evento) => escolherCurso(Number(evento.currentTarget.value))}>
                             <option value={0}>Sem curso</option>
                             {#each cursos as curso (curso.id)}
                                 <option value={curso.id}>{curso.title}{curso.sigla ? ` (${curso.sigla})` : ''}</option>
                             {/each}
                         </select>
                         <p class="sys-muted">Relaciona a agenda ao curso acadêmico cadastrado no plugin (opcional).</p>
+
+                        {#if cursoid > 0}
+                            {#if turmasDoCurso.length > 0}
+                                <p class="sys-muted">
+                                    Turma herdada pelo curso: {turmasDoCurso.map((turma) => turma.title).join(', ')}.
+                                </p>
+                            {/if}
+                            {#if subturmasDoCurso.length > 0}
+                                <MultiSelect rotulo="Subturmas da agenda" opcoes={subturmasDoCurso}
+                                    bind:selecionados={subturmaids} nomes={nomesSubturmas} />
+                                <p class="sys-muted">
+                                    As subturmas escolhidas ficam relacionadas à agenda; a lista vem das turmas
+                                    herdadas pelo curso selecionado.
+                                </p>
+                            {:else}
+                                <p class="sys-vazio">
+                                    O curso escolhido não tem subturmas nas turmas herdadas por ele.
+                                </p>
+                            {/if}
+                        {/if}
 
                         <label class="sys-label" for="gs-agenda-modalidade">Modalidade de horário</label>
                         <select id="gs-agenda-modalidade" class="sys-selecao" bind:value={modalidadeid}
@@ -291,6 +370,33 @@
                         <p class="sys-muted">
                             A programação herda desta modalidade os tempos usados para criar os eventos do dia.
                         </p>
+
+                        <label class="sys-label" for="gs-agenda-tempo-limite">
+                            Tempo limite da lista de presença (minutos)
+                        </label>
+                        <input id="gs-agenda-tempo-limite" class="sys-campo gs-agenda-tempo" type="number"
+                            min="1" max="1440" step="1" required bind:value={tempolimite} />
+                        <p class="sys-muted">
+                            A lista de presença só seleciona um evento desta agenda até esse número de minutos depois
+                            do início dele (com “Acesso irregular” a janela não é conferida).
+                        </p>
+                        {#if modalidadeSelecionada}
+                            <div class="gs-agenda-horarios">
+                                <span class="sys-label">Horários da modalidade</span>
+                                {#if modalidadeSelecionada.eventos.length === 0}
+                                    <p class="sys-vazio">A modalidade selecionada não tem horários cadastrados.</p>
+                                {:else}
+                                    <ul class="gs-agenda-horarios-lista">
+                                        {#each modalidadeSelecionada.eventos as horario (`${horario.id}-${horario.starttime}-${horario.endtime}-${horario.name}`)}
+                                            <li>
+                                                <strong>{horario.name}</strong>
+                                                <span class="sys-muted">{horario.starttime}–{horario.endtime}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                {/if}
+                            </div>
+                        {/if}
                     </fieldset>
                 {/if}
 
@@ -359,6 +465,32 @@
 {/if}
 
 <style>
+    /* Campo numérico curto: o tempo limite tem no máximo 4 dígitos. */
+    .gs-agenda-tempo {
+        max-width: 10rem;
+    }
+    .gs-agenda-horarios {
+        display: grid;
+        gap: 0.35rem;
+        padding: 0.6rem 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-agenda-horarios-lista {
+        display: grid;
+        gap: 0.2rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.9rem;
+    }
+    .gs-agenda-horarios-lista li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.35rem;
+    }
     .gs-eventos-cabecalho {
         display: flex;
         flex-wrap: wrap;

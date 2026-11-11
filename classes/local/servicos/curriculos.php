@@ -810,15 +810,15 @@ class curriculos {
      */
     private static function completar_avaliacao(array &$item): void {
         global $DB;
-        $item['unidades'] = self::nomes(
+        $item['unidades'] = comum::nomes(
             $item['unidadecurricularids'],
             $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title')
         );
-        $item['ementas'] = self::nomes(
+        $item['ementas'] = comum::nomes(
             $item['ementaids'],
             $DB->get_records_menu(unidades::TABELA_EMENTA, null, '', 'id, title')
         );
-        $item['tipos'] = self::nomes(
+        $item['tipos'] = comum::nomes(
             $item['avaliacaotipoids'],
             $DB->get_records_menu(self::TABELA_AVALIACAO_TIPO, null, '', 'id, title')
         );
@@ -1082,9 +1082,9 @@ class curriculos {
             'periodotipoid' => (int) $registro->periodotipoid,
             'periodonome' => (string) ($mapas['periodos'][(int) $registro->periodotipoid] ?? ''),
             'courseids' => $courseids,
-            'cursos' => self::nomes($courseids, $mapas['cursos']),
+            'cursos' => comum::nomes($courseids, $mapas['cursos']),
             'prerequisitoids' => $prerequisitoids,
-            'prerequisitos' => self::nomes($prerequisitoids, $mapas['unidades']),
+            'prerequisitos' => comum::nomes($prerequisitoids, $mapas['unidades']),
             'avaliacoes' => $mapas['avaliacoes'][(int) $registro->id] ?? [],
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -1159,19 +1159,6 @@ class curriculos {
         return $nomes;
     }
 
-    /**
-     * Nomes na ordem dos ids gravados.
-     *
-     * @param int[] $ids
-     * @param array $nomes id => nome
-     * @return string[]
-     */
-    private static function nomes(array $ids, array $nomes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $nomes[$id] ?? null,
-            $ids
-        )));
-    }
 
     /**
      * Converte a data de início (aaaa-mm-dd ou dd/mm/aaaa) em timestamp.

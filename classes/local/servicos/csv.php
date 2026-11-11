@@ -130,7 +130,7 @@ class csv {
         'contexto' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ocupacoes', 'competencias'],
         // Agenda e modalidade de horário são identificados pelo código: o arquivo não
         // tem coluna de nome (a gravação usa o código como rótulo).
-        'agenda' => ['tipo', 'id', 'codigo', 'modalidadecodigo', 'descricao'],
+        'agenda' => ['tipo', 'id', 'codigo', 'modalidadecodigo', 'descricao', 'curso', 'subturmas'],
         'horario_modalidade' => ['tipo', 'id', 'codigo', 'eventos'],
         // A modalidade de horário é da agenda: a programação herda dela e o
         // arquivo não tem coluna de modalidade.
@@ -970,6 +970,8 @@ class csv {
                 $codigo,
                 self::token_ou_exemplo(programacao::TABELA_MODALIDADE, 'Modalidade_de_horário_9001'),
                 'Agenda de exemplo',
+                self::token_ou_exemplo(cursos::TABELA_CURSO, 'Curso_9001'),
+                self::token_ou_exemplo('local_gestaoacademica_subturma', 'Subturma_9001'),
             ],
             'horario_modalidade' => [
                 $entidade,

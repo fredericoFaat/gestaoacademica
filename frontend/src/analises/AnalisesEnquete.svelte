@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
+    import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import { CheckOutline, ClockOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
@@ -8,7 +9,7 @@
     import { dica } from '../lib/dica';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../lib/ToastStack.svelte';
-    import type { Auditoria, ItemChecklistInforme } from '../lib/types';
+    import type { Auditoria, ItemChecklistInforme, Reprogramacao } from '../lib/types';
     import { linhaSecundaria } from '../lib/registros';
     import { rotuloSituacao, rotuloTipoEtapa, type Situacao } from '../lib/fluxo';
     import DialogoParecer from './DialogoParecer.svelte';
@@ -166,6 +167,10 @@
                 docentenome?: string;
                 docenteausente?: number;
                 acessoirregular?: number;
+                presencadeturma?: number;
+                /** Reprogramação: presença registrada para outra unidade do currículo. */
+                reprogramacao?: number;
+                unidadereprogramadanome?: string;
                 /** Usuário que encaminhou a lista primeiro (0 quando ainda não houve). */
                 encaminhadorid?: number;
                 encaminhadornome?: string;
@@ -180,7 +185,8 @@
                 conteudos?: { id: number; nome: string; codigo?: string }[];
                 metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
-            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
+            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string;
+                reprogramacoes?: Reprogramacao[] }[];
             alunos: {
                 id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string;
                 /** Sigla da legenda de motivo de ausência. */
@@ -862,8 +868,14 @@
                                 {#if !diario}
                                     <dt>Tempo limite</dt>
                                     <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
-                                    <dt>Acesso irregular</dt>
+                                    <dt>Acesso irregular (fora do prazo)</dt>
                                     <dd>{resultado.lista.lista.acessoirregular ? 'Sim' : 'Não'}</dd>
+                                    <dt>Presença de turma (sem subturma)</dt>
+                                    <dd>{resultado.lista.lista.presencadeturma ? 'Sim' : 'Não'}</dd>
+                                    <dt>Reprogramação</dt>
+                                    <dd>{resultado.lista.lista.reprogramacao
+                                        ? `Sim — ${resultado.lista.lista.unidadereprogramadanome || SEM_DATA}`
+                                        : 'Não'}</dd>
                                     {#if resultado.lista.lista.encaminhadorid}
                                         <!-- Quem encaminhou a lista primeiro (§11): o analista
                                              vê o remetente, não só o docente que assina. -->
@@ -912,7 +924,8 @@
                         {:else}
                             <ul class="gs-lista-simples">
                                 {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                                        <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                                 {/each}
                             </ul>
                         {/if}

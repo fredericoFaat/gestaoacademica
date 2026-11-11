@@ -567,7 +567,8 @@ final class acoes_cadastros {
             resposta::enviar(['ok' => true] + programacao::matriz(
                 (int) ($payload['modalidadeid'] ?? 0),
                 (string) ($payload['data'] ?? ''),
-                (int) $USER->id
+                (int) $USER->id,
+                (array) ($payload['agendaids'] ?? [])
             ));
             return true;
 
@@ -642,6 +643,53 @@ final class acoes_cadastros {
                 ),
             };
             resposta::enviar(['ok' => true, 'id' => $idProgramacao]);
+            return true;
+
+        case 'programacao_evento_salvar':
+            // Card da matriz: grava **um** evento na agenda da linha, sem
+            // substituir os dias da programação. A guarda é a do Salvar da
+            // programação (agenda editável), conferida no serviço.
+            $eventoProgramacao = is_array($payload['evento'] ?? null) ? $payload['evento'] : [];
+            $auditarEventoProgramacao = static function (int $id) use ($payload, $eventoProgramacao): void {
+                resposta::auditar('programacao_evento_salvar',
+                    auditoria::entidade('programacao', programacao::PROGRAMACAO), $id,
+                    'Evento salvo na programação da agenda #' . (int) ($payload['agendaid'] ?? 0)
+                        . ': ' . (string) ($eventoProgramacao['name'] ?? ''),
+                    [
+                        'agendaid' => (int) ($payload['agendaid'] ?? 0),
+                        'data' => (string) ($payload['data'] ?? ''),
+                        'eventoid' => (int) ($eventoProgramacao['id'] ?? 0),
+                        'unidades' => (array) ($eventoProgramacao['unidadeids'] ?? []),
+                    ]);
+            };
+            resposta::enviar(['ok' => true] + programacao::salvar_evento(
+                $payload,
+                (int) $USER->id,
+                $auditarEventoProgramacao
+            ));
+            return true;
+
+        case 'programacao_evento_excluir':
+            // Exclusão pontual pelo modal do dia: não regrava os dias da agenda
+            // (o rascunho pode ter outras edições) e audita junto da remoção.
+            $eventoidExcluido = (int) ($payload['eventoid'] ?? 0);
+            $auditarExclusaoEvento = static function (int $id, array $evento): void {
+                resposta::auditar('programacao_evento_excluir',
+                    auditoria::entidade('programacao', programacao::PROGRAMACAO), $id,
+                    'Evento excluído da programação da agenda #' . (int) $evento['agendaid']
+                        . ': ' . (string) $evento['name'],
+                    [
+                        'agendaid' => (int) $evento['agendaid'],
+                        'eventoid' => (int) $evento['id'],
+                        'data' => (string) $evento['data'],
+                        'nome' => (string) $evento['name'],
+                    ]);
+            };
+            resposta::enviar(['ok' => true] + programacao::excluir_evento(
+                $eventoidExcluido,
+                (int) $USER->id,
+                $auditarExclusaoEvento
+            ));
             return true;
 
         case 'programacao_excluir':

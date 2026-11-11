@@ -109,7 +109,8 @@ final class acoes_listas {
                 'codigo' => listas_presenca::proximo_codigo(),
                 'titulo' => listas_presenca::proximo_titulo(
                     (int) ($payload['projetoid'] ?? 0),
-                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []
+                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                    (int) ($payload['unidadereprogramadaid'] ?? 0)
                 )]);
             return true;
 
@@ -134,6 +135,10 @@ final class acoes_listas {
                     'projetoid' => (int) ($payload['projetoid'] ?? 0),
                     'eventos' => count(is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []),
                     'alunos' => count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : []),
+                    'acessoirregular' => (int) ($payload['acessoirregular'] ?? 0) ? 1 : 0,
+                    'presencadeturma' => (int) ($payload['presencadeturma'] ?? 0) ? 1 : 0,
+                    'reprogramacao' => (int) ($payload['reprogramacao'] ?? 0) ? 1 : 0,
+                    'unidadereprogramadaid' => (int) ($payload['unidadereprogramadaid'] ?? 0),
                 ]
                 : $payload;
             resposta::auditar('lista_presenca_salvar',
@@ -200,6 +205,14 @@ final class acoes_listas {
                     : listas_presenca::estudantes_do_curso($cursoLista);
             }
             resposta::enviar(['ok' => true, 'estudantes' => $estudantesLista]);
+            return true;
+
+        case 'lista_presenca_unidades_projeto':
+            // Reprogramação: unidades didáticas do currículo do projeto herdado.
+            // Só títulos de unidades (cadastro já aberto pelo `unidade_listar`).
+            resposta::enviar(['ok' => true, 'unidades' => listas_presenca::unidades_do_projeto(
+                (int) ($payload['projetoid'] ?? 0)
+            )]);
             return true;
 
         case 'lista_presenca_docentes':

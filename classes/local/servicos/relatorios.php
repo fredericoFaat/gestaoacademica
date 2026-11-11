@@ -1338,6 +1338,8 @@ class relatorios {
         foreach ($dias as $dia) {
             $saida['dias'][(int) $dia->programacaoid][(int) $dia->data] = 0;
         }
+        $reprogramacoes = listas_presenca::reprogramacoes_por_eventos(array_map(
+            static fn($evento): int => (int) $evento->id, array_values($eventos)));
         foreach ($eventos as $evento) {
             $programacaoid = (int) $evento->programacaoid;
             $data = (int) $evento->data;
@@ -1357,6 +1359,7 @@ class relatorios {
                     static fn(int $id): ?string => $saida['nomes'][$id] ?? null,
                     $unidadeids
                 ))),
+                'reprogramacoes' => $reprogramacoes[(int) $evento->id] ?? [],
             ];
         }
 
@@ -1467,10 +1470,23 @@ class relatorios {
         if ($vinculo && $vinculo['projetoid'] > 0) {
             $registroProjeto = $DB->get_record(projetos::TABELA, ['id' => $vinculo['projetoid']]);
             if ($registroProjeto) {
+                // Projeto pedagógico com os campos atuais da etapa Projeto: sigla,
+                // descrição, regra de frequência, currículo e perfil herdados e a
+                // regra da nota da unidade (modalidades e pesos).
                 $projeto = [
                     'id' => (int) $registroProjeto->id,
                     'name' => (string) $registroProjeto->title,
                     'title' => (string) $registroProjeto->title,
+                    'description' => (string) ($registroProjeto->description ?? ''),
+                    'sigla' => (string) ($registroProjeto->sigla ?? ''),
+                    'frequencia' => (int) ($registroProjeto->frequencia ?? 0),
+                    'regranota' => projetos::regra((int) $registroProjeto->id),
+                    'curriculoid' => (int) ($registroProjeto->curriculoid ?? 0),
+                    'curriculonome' => (string) ($vinculo['curriculonome'] ?? ''),
+                    'perfilid' => (int) ($registroProjeto->perfilid ?? 0),
+                    'perfilnome' => (string) ($vinculo['perfilnome'] ?? ''),
+                    'timecreated' => (int) $registroProjeto->timecreated,
+                    'timemodified' => (int) $registroProjeto->timemodified,
                 ];
             }
         }
@@ -1481,6 +1497,7 @@ class relatorios {
                     'id' => (int) $registroCurriculo->id,
                     'name' => (string) $registroCurriculo->title,
                     'title' => (string) $registroCurriculo->title,
+                    'description' => (string) ($registroCurriculo->description ?? ''),
                     'datainicio' => (int) ($registroCurriculo->datainicio ?? 0),
                 ];
             }
@@ -1521,7 +1538,108 @@ class relatorios {
             'totalunidades' => count($vinculosuc),
             'cargahorariatotal' => array_sum(array_column($vinculosuc, 'cargahoraria')),
             'totalavaliacoes' => count($avaliacoes),
+            // Percentuais dos conteúdos curriculares do currículo: natureza (Te/Pr)
+            // e tipo (Conceitual/Procedimental/Atitudinal), sem repetir conteúdo
+            // que aparece em mais de uma ementa.
+            'percentuais' => self::percentuais_conteudos($vinculosuc),
         ];
+    }
+
+    /**
+     * Detalhe de um conteúdo curricular: Te/Pr, tipos e competências.
+     *
+     * @param \stdClass $elemento
+     * @param array $competencias id => título
+     * @param array $tiposConteudo id => nome
+     * @return array
+     */
+    private static function detalhe_conteudo(\stdClass $elemento, array $competencias,
+            array $tiposConteudo): array {
+        $nomesTipos = [];
+        foreach (comum::ids_array($elemento->tipoconteudoids ?? '') as $tipoid) {
+            if (isset($tiposConteudo[$tipoid])) {
+                $nomesTipos[] = (string) $tiposConteudo[$tipoid];
+            }
+        }
+        $competenciasDoConteudo = [];
+        foreach (comum::ids_array($elemento->competenciaids) as $competenciaid) {
+            if (isset($competencias[$competenciaid])) {
+                $competenciasDoConteudo[] = (string) $competencias[$competenciaid];
+            }
+        }
+        return [
+            'id' => (int) $elemento->id,
+            'title' => (string) $elemento->title,
+            'description' => (string) ($elemento->description ?? ''),
+            'teoria' => !empty($elemento->teoria),
+            'pratica' => !empty($elemento->pratica),
+            'tiposconteudo' => $nomesTipos,
+            'competencias' => $competenciasDoConteudo,
+        ];
+    }
+
+    /**
+     * Percentual dos conteúdos curriculares por natureza e por tipo.
+     *
+     * Cada conteúdo entra uma vez, mesmo citado por mais de uma ementa. A
+     * natureza Te/Pr é a do cadastro e o tipo é a categoria fixa
+     * (Conceitual/Procedimental/Atitudinal).
+     *
+     * @param array $unidades unidades do currículo, com `conteudosdetalhe`
+     * @return array
+     */
+    private static function percentuais_conteudos(array $unidades): array {
+        $conteudos = [];
+        foreach ($unidades as $unidade) {
+            foreach ($unidade['conteudosdetalhe'] ?? [] as $conteudo) {
+                $conteudos[(int) $conteudo['id']] = $conteudo;
+            }
+        }
+        $contagem = [
+            'teoricos' => 0,
+            'praticos' => 0,
+            'teoricospraticos' => 0,
+            'semnatureza' => 0,
+            'conceituais' => 0,
+            'procedimentais' => 0,
+            'atitudinais' => 0,
+            'semtipo' => 0,
+        ];
+        foreach ($conteudos as $conteudo) {
+            $teoria = !empty($conteudo['teoria']);
+            $pratica = !empty($conteudo['pratica']);
+            if ($teoria && $pratica) {
+                $contagem['teoricospraticos']++;
+            } else if ($teoria) {
+                $contagem['teoricos']++;
+            } else if ($pratica) {
+                $contagem['praticos']++;
+            } else {
+                $contagem['semnatureza']++;
+            }
+            $tipos = array_map(static fn($tipo): string => mb_strtolower(trim((string) $tipo)),
+                $conteudo['tiposconteudo'] ?? []);
+            if (in_array('conceitual', $tipos, true)) {
+                $contagem['conceituais']++;
+            }
+            if (in_array('procedimental', $tipos, true)) {
+                $contagem['procedimentais']++;
+            }
+            if (in_array('atitudinal', $tipos, true)) {
+                $contagem['atitudinais']++;
+            }
+            if (!$tipos) {
+                $contagem['semtipo']++;
+            }
+        }
+        $total = count($conteudos);
+        $saida = ['total' => $total] + $contagem;
+        foreach (array_keys($contagem) as $chave) {
+            $saida[$chave . 'percentual'] = $total > 0
+                ? round($contagem[$chave] * 100 / $total, 1)
+                : 0.0;
+        }
+        return $saida;
     }
 
     /**
@@ -1558,8 +1676,8 @@ class relatorios {
             }
             $turmaids = comum::ids_array($registro->turmaids);
             $especialidadeids = comum::ids_array($registro->especialidadeids);
-            $turmas = self::nomes_das_listas($turmaids, $mapas['turmas']);
-            $especialidades = self::nomes_das_listas($especialidadeids, $mapas['especialidades']);
+            $turmas = comum::nomes($turmaids, $mapas['turmas']);
+            $especialidades = comum::nomes($especialidadeids, $mapas['especialidades']);
             $projetoid = (int) $registro->projetoid;
             $curriculoid = (int) $registro->curriculoid;
             $perfilid = (int) $registro->perfilid;
@@ -1629,32 +1747,46 @@ class relatorios {
             return [];
         }
 
-        $unidades = $DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, title, tipoid');
+        $unidades = $DB->get_records(unidades::TABELA_UNIDADE, null, '',
+            'id, title, description, sigla, tipoid');
         $tipos = $DB->get_records_menu(unidades::TABELA_TIPO, null, '', 'id, name');
         $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, title');
         $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, title');
+        $campos = $DB->get_records_menu(curriculos::TABELA_CAMPO, null, '', 'id, title');
         $cursosMoodle = $DB->get_records_menu('course', null, '', 'id, fullname');
+        // Tipos fixos do conteúdo (Conceitual/Procedimental/Atitudinal): o conteúdo
+        // guarda os ids e o relatório mostra o nome de cada categoria.
+        $tiposConteudo = $DB->get_records_menu(unidades::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
         // Ementas e conteúdos em lote: uma consulta por tabela para o curso inteiro.
         $ementas = $DB->get_records(unidades::TABELA_EMENTA, null, 'title ASC, id ASC',
-            'id, title, unidadecurricularids');
+            'id, title, description, unidadecurricularids');
         $ementasDaUnidade = [];
+        $ementasDetalheDaUnidade = [];
         $ementaidsUsados = [];
         foreach ($ementas as $ementa) {
+            $detalhe = [
+                'id' => (int) $ementa->id,
+                'title' => (string) $ementa->title,
+                'description' => (string) ($ementa->description ?? ''),
+            ];
             foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
                 $ementasDaUnidade[$unidadeid][] = (string) $ementa->title;
+                $ementasDetalheDaUnidade[$unidadeid][] = $detalhe;
                 $ementaidsUsados[(int) $ementa->id] = true;
             }
         }
         $elementos = $DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC',
-            'id, title, ementaids, competenciaids');
+            'id, title, description, ementaids, competenciaids, tipoconteudoids, teoria, pratica');
         $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         $conteudosDaEmenta = [];
         foreach ($elementos as $elemento) {
+            $detalhe = self::detalhe_conteudo($elemento, $competencias, $tiposConteudo);
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
                 if (!isset($ementaidsUsados[$ementaid])) {
                     continue;
                 }
                 $conteudosDaEmenta[$ementaid]['conteudos'][] = (string) $elemento->title;
+                $conteudosDaEmenta[$ementaid]['detalhes'][(int) $elemento->id] = $detalhe;
                 foreach (comum::ids_array($elemento->competenciaids) as $competenciaid) {
                     if (isset($competencias[$competenciaid])) {
                         $conteudosDaEmenta[$ementaid]['competencias'][(string) $competencias[$competenciaid]] = true;
@@ -1670,7 +1802,9 @@ class relatorios {
             $courseids = comum::ids_array($registro->courseids);
             $prerequisitoids = comum::ids_array($registro->prerequisitoids);
             $ementasDaUc = $ementasDaUnidade[$unidadeid] ?? [];
+            $ementasDetalhe = $ementasDetalheDaUnidade[$unidadeid] ?? [];
             $conteudos = [];
+            $conteudosDetalhe = [];
             $competenciasDaUc = [];
             foreach ($ementas as $ementa) {
                 if (!in_array((string) $ementa->title, $ementasDaUc, true)) {
@@ -1678,6 +1812,7 @@ class relatorios {
                 }
                 $dadosDaEmenta = $conteudosDaEmenta[(int) $ementa->id] ?? [];
                 $conteudos = array_merge($conteudos, $dadosDaEmenta['conteudos'] ?? []);
+                $conteudosDetalhe += $dadosDaEmenta['detalhes'] ?? [];
                 $competenciasDaUc += $dadosDaEmenta['competencias'] ?? [];
             }
             $saida[] = [
@@ -1685,6 +1820,10 @@ class relatorios {
                 'unidadecurricularid' => $unidadeid,
                 'unidadecurricularnome' => (string) ($unidade->title ?? ''),
                 'unidadecode' => (string) ($unidade->title ?? ''),
+                'unidadesigla' => (string) ($unidade->sigla ?? ''),
+                'unidadedescricao' => (string) ($unidade->description ?? ''),
+                'campoid' => (int) ($registro->campoid ?? 0),
+                'campo' => (string) ($campos[(int) ($registro->campoid ?? 0)] ?? ''),
                 'tiponome' => (string) ($tipos[(int) ($unidade->tipoid ?? 0)] ?? ''),
                 'cargahoraria' => (int) $registro->cargahoraria,
                 'modulotipoid' => (int) $registro->modulotipoid,
@@ -1692,13 +1831,15 @@ class relatorios {
                 'periodotipoid' => (int) $registro->periodotipoid,
                 'periodonome' => (string) ($periodos[(int) $registro->periodotipoid] ?? ''),
                 'courseids' => $courseids,
-                'cursos' => self::nomes_das_listas($courseids, $cursosMoodle),
+                'cursos' => comum::nomes($courseids, $cursosMoodle),
                 'prerequisitoids' => $prerequisitoids,
-                'prerequisitos' => self::nomes_das_listas($prerequisitoids, array_map(
+                'prerequisitos' => comum::nomes($prerequisitoids, array_map(
                     static fn(\stdClass $item): string => (string) $item->title, $unidades
                 )),
                 'ementas' => array_values(array_unique($ementasDaUc)),
+                'ementasdetalhe' => $ementasDetalhe,
                 'conteudos' => array_values(array_unique($conteudos)),
+                'conteudosdetalhe' => array_values($conteudosDetalhe),
                 'competencias' => array_keys($competenciasDaUc),
             ];
         }
@@ -1744,9 +1885,11 @@ class relatorios {
                 'id' => (int) $registro->id,
                 'name' => (string) $registro->title,
                 'title' => (string) $registro->title,
-                'tipos' => self::nomes_das_listas(comum::ids_array($registro->avaliacaotipoids), $tipos),
-                'unidades' => self::nomes_das_listas($ids, $unidades),
-                'ementas' => self::nomes_das_listas(comum::ids_array($registro->ementaids ?? ''), $ementas),
+                'sigla' => (string) ($registro->sigla ?? ''),
+                'description' => (string) ($registro->description ?? ''),
+                'tipos' => comum::nomes(comum::ids_array($registro->avaliacaotipoids), $tipos),
+                'unidades' => comum::nomes($ids, $unidades),
+                'ementas' => comum::nomes(comum::ids_array($registro->ementaids ?? ''), $ementas),
                 'quizzes' => self::quizzes_dos_ids(comum::ids_array($registro->quizids)),
                 'courseids' => array_values($courseids),
             ];
@@ -1784,17 +1927,4 @@ class relatorios {
         return $saida;
     }
 
-    /**
-     * Nomes na ordem dos ids gravados, sem ids removidos.
-     *
-     * @param int[] $ids
-     * @param array $nomes id => nome
-     * @return string[]
-     */
-    private static function nomes_das_listas(array $ids, array $nomes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $nomes[$id] ?? null,
-            $ids
-        )));
-    }
 }
