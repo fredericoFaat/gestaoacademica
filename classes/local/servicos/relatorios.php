@@ -2214,4 +2214,632 @@ class relatorios {
         }
         return $saida;
     }
+
+    /**
+     * Discentes do curso acadêmico: os usuários das turmas herdadas pelo vínculo
+     * do curso (`_curso_vinculo.turmaids` → `_turma_usuario`). Alimenta o seletor
+     * do "Relatório por discente" do card Relatório em PDF das listas.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @return array [{id, nome}]
+     */
+    public static function discentes_do_curso(int $cursoid): array {
+        global $DB;
+        $turmaids = [];
+        foreach ($DB->get_records(cursos::TABELA_VINCULO, ['cursoid' => $cursoid], '', 'id, turmaids') as $vinculo) {
+            foreach (comum::ids_array($vinculo->turmaids ?? '[]') as $turmaid) {
+                $turmaids[$turmaid] = $turmaid;
+            }
+        }
+        if (!$turmaids) {
+            return [];
+        }
+        return usuarios::por_ids(gestor::participantes_das_turmas(array_values($turmaids)));
+    }
+
+    /**
+     * Discentes do curso com as subturmas deles, para o filtro do "Relatório por
+     * discente". As subturmas são as que citam uma das turmas herdadas pelo
+     * vínculo do curso (`_subturma.turmaids`); a participação é o snapshot
+     * `_subturma.userids`. As duas pontas são JSON, então o cruzamento é em PHP.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @return array {discentes: [{id, nome, subturmaids}], subturmas: [{id, nome}]}
+     */
+    public static function discentes_e_subturmas_do_curso(int $cursoid): array {
+        global $DB;
+        $discentes = self::discentes_do_curso($cursoid);
+        $turmaids = [];
+        foreach ($DB->get_records(cursos::TABELA_VINCULO, ['cursoid' => $cursoid], '', 'id, turmaids') as $vinculo) {
+            foreach (comum::ids_array($vinculo->turmaids ?? '[]') as $turmaid) {
+                $turmaids[$turmaid] = true;
+            }
+        }
+        $porusuario = [];
+        $subturmas = [];
+        foreach (
+            $DB->get_records('local_gestaoacademica_subturma', null, 'title ASC', 'id, title, turmaids, userids')
+                as $subturma
+        ) {
+            $dasturmas = array_filter(
+                comum::ids_array($subturma->turmaids ?? '[]'),
+                static fn(int $id): bool => isset($turmaids[$id])
+            );
+            if (!$dasturmas) {
+                continue;
+            }
+            $subturmas[] = ['id' => (int) $subturma->id, 'nome' => (string) $subturma->title];
+            foreach (comum::ids_array($subturma->userids ?? '[]') as $userid) {
+                $porusuario[$userid][] = (int) $subturma->id;
+            }
+        }
+        foreach ($discentes as $indice => $discente) {
+            $discentes[$indice]['subturmaids'] = $porusuario[(int) $discente['id']] ?? [];
+        }
+        return ['discentes' => $discentes, 'subturmas' => $subturmas];
+    }
+
+    /**
+     * Presença de um discente nas listas de presença do curso acadêmico.
+     *
+     * As listas são as dos projetos pedagógicos dos vínculos do curso (a mesma
+     * cadeia do card Relatório em PDF) em que o discente foi registrado. Cada
+     * linha traz a marcação, o motivo da ausência, a observação do discente e o
+     * contexto da lista (eventos, unidades, docente, reprogramação, acesso
+     * irregular, presença de turma, situação do fluxo). Somente leitura.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @param int $userid discente
+     * @return array {usuario, resumo, listas}
+     */
+    public static function presencas_do_discente(int $cursoid, int $userid): array {
+        global $DB;
+        $discentes = self::discentes_do_curso($cursoid);
+        $usuario = null;
+        foreach ($discentes as $discente) {
+            if ((int) $discente['id'] === $userid) {
+                $usuario = $discente;
+            }
+        }
+        if (!$usuario) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $projetoids = array_values(array_unique(array_map(
+            'intval',
+            $DB->get_fieldset_select(cursos::TABELA_VINCULO, 'projetoid', 'cursoid = :c', ['c' => $cursoid])
+        )));
+        $vazio = ['unidades' => self::frequencia_por_unidade($cursoid, [], []),
+            'projetos' => self::regras_frequencia_do_curso($cursoid),
+            'usuario' => $usuario, 'resumo' => ['listas' => 0, 'presencas' => 0, 'ausencias' => 0,
+            'percentual' => null], 'listas' => []];
+        if (!$projetoids) {
+            return $vazio;
+        }
+        [$insql, $params] = $DB->get_in_or_equal($projetoids, SQL_PARAMS_NAMED, 'prj');
+        $params['userid'] = $userid;
+        $enqueteids = $DB->get_fieldset_sql(
+            "SELECT l.enqueteid
+               FROM {" . listas_presenca::TABELA_LISTA . "} l
+               JOIN {" . listas_presenca::TABELA_ALUNO . "} a ON a.listaid = l.id
+              WHERE l.projetoid $insql AND a.userid = :userid",
+            $params
+        );
+        $nomesunidades = [];
+        foreach ($DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, title, sigla') as $unidade) {
+            $nomesunidades[(int) $unidade->id] = (string) ($unidade->sigla ?: $unidade->title);
+        }
+        $linhas = [];
+        $presencas = 0;
+        $ausencias = 0;
+        $unidadesdalista = [];
+        $horasporlista = [];
+        foreach ($enqueteids as $enqueteid) {
+            $lista = listas_presenca::detalhar_lista((int) $enqueteid);
+            $aluno = null;
+            foreach ($lista['alunos'] as $item) {
+                if ((int) $item['userid'] === $userid) {
+                    $aluno = $item;
+                }
+            }
+            if (!$aluno) {
+                continue;
+            }
+            $aluno['presenca'] === 'P' ? $presencas++ : $ausencias++;
+            $unidades = [];
+            $eventos = [];
+            $primeiro = 0;
+            // Horas do encontro: a lista reúne eventos do mesmo horário (agendas
+            // diferentes), então a duração conta uma vez, pela maior.
+            $horaslista = 0.0;
+            foreach ($lista['eventos'] as $evento) {
+                $primeiro = $primeiro ?: (int) $evento['data'];
+                $horaslista = max($horaslista, listas_presenca::duracao_horas((string) $evento['starttime'], (string) $evento['endtime']));
+                foreach ($evento['unidadeids'] as $unidadeid) {
+                    $unidadesdalista[(int) $lista['enqueteid']][$unidadeid] = $unidadeid;
+                    if (isset($nomesunidades[$unidadeid])) {
+                        $unidades[$unidadeid] = $nomesunidades[$unidadeid];
+                    }
+                }
+                $eventos[] = [
+                    'data' => (int) $evento['data'],
+                    'nome' => (string) $evento['nome'],
+                    'starttime' => (string) $evento['starttime'],
+                    'endtime' => (string) $evento['endtime'],
+                ];
+            }
+            $etapa = $lista['etapaatual'] ?? null;
+            $horasporlista[(int) $lista['enqueteid']] = $horaslista;
+            $linhas[] = [
+                'enqueteid' => (int) $lista['enqueteid'],
+                'title' => (string) $lista['title'],
+                'data' => $primeiro,
+                'eventos' => $eventos,
+                'unidades' => array_values($unidades),
+                'horas' => $horaslista,
+                'presenca' => (string) $aluno['presenca'],
+                'retificada' => !empty($aluno['retificada']),
+                'presencaoriginal' => (string) ($aluno['presencaoriginal'] ?? ''),
+                'motivo' => (string) $aluno['motivo'],
+                'motivosigla' => (string) $aluno['motivosigla'],
+                'observacao' => (string) $aluno['observacao'],
+                'observacoes' => (string) $lista['observacoes'],
+                'docente' => (string) $lista['docentenome'],
+                'docenteausente' => (int) $lista['docenteausente'] === 1,
+                'encaminhador' => (string) $lista['encaminhadornome'],
+                'reprogramacao' => (int) $lista['reprogramacao'] === 1,
+                'unidadereprogramada' => (string) $lista['unidadereprogramadanome'],
+                'acessoirregular' => (int) $lista['acessoirregular'] === 1,
+                'presencadeturma' => (int) $lista['presencadeturma'] === 1,
+                'projeto' => (string) $lista['projetonome'],
+                'tipo' => (string) $lista['tiponome'],
+                'arquivado' => (bool) $lista['arquivado'],
+                'etapa' => is_array($etapa) ? (string) ($etapa['tipo'] ?? '') : '',
+                'timecreated' => (int) $lista['timecreated'],
+            ];
+        }
+        usort($linhas, static fn(array $a, array $b): int => [$a['data'], $a['enqueteid']] <=> [$b['data'], $b['enqueteid']]);
+        $total = $presencas + $ausencias;
+        $unidadesfrequencia = self::frequencia_por_unidade($cursoid, $linhas, $unidadesdalista);
+        // Frequência geral: a mesma regra das unidades, sobre a soma das cargas
+        // das unidades que já têm lista ((Σ carga − Σ horas de ausência) ÷ Σ carga).
+        $cargatotal = 0;
+        $ausenciatotal = 0.0;
+        foreach ($unidadesfrequencia as $unidade) {
+            if ($unidade['listas'] > 0 && $unidade['cargahoraria'] > 0) {
+                $cargatotal += $unidade['cargahoraria'];
+                $ausenciatotal += $unidade['horasausentes'];
+            }
+        }
+        $geral = listas_presenca::percentual_presenca($ausenciatotal, $cargatotal, $presencas, $total);
+        return [
+            'unidades' => $unidadesfrequencia,
+            'projetos' => self::regras_frequencia_do_curso($cursoid),
+            'usuario' => $usuario,
+            'resumo' => [
+                'listas' => $total,
+                'presencas' => $presencas,
+                'ausencias' => $ausencias,
+                'percentual' => $total > 0 ? $geral['percentual'] : null,
+                'base' => $geral['base'],
+                'cargahoraria' => $cargatotal,
+                'horasausentes' => round($ausenciatotal, 2),
+            ],
+            'listas' => $linhas,
+        ];
+    }
+
+    /**
+     * Listas de presença de uma unidade didática no curso acadêmico.
+     *
+     * Entram as listas dos projetos pedagógicos dos vínculos do curso cujo
+     * snapshot de eventos (`_lista_presenca_evento.unidadeids`) cita a unidade —
+     * a mesma regra do card Relatório em PDF, que já traz a unidade da
+     * reprogramação. Cada linha leva os eventos, as contagens de presença e o
+     * contexto da lista (docente, reprogramação, acesso irregular, presença de
+     * turma, observações e situação). Somente leitura.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @param int $unidadeid unidade didática
+     * @return array {unidade, resumo, listas}
+     */
+    public static function listas_da_unidade(int $cursoid, int $unidadeid): array {
+        global $DB;
+        $curso = null;
+        foreach (self::cursos_das_listas(self::resumo_listas()) as $item) {
+            if ((int) $item['id'] === $cursoid) {
+                $curso = $item;
+            }
+        }
+        $unidade = null;
+        foreach ($curso['unidades'] ?? [] as $item) {
+            if ((int) $item['id'] === $unidadeid) {
+                $unidade = $item;
+            }
+        }
+        if (!$curso || !$unidade) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $projetoids = array_map('intval', $curso['projetoids']);
+        [$insql, $params] = $DB->get_in_or_equal($projetoids, SQL_PARAMS_NAMED, 'prj');
+        $enqueteids = [];
+        foreach (
+            $DB->get_records_sql(
+                "SELECT ev.id, l.enqueteid, ev.unidadeids
+                   FROM {" . listas_presenca::TABELA_LISTA . "} l
+                   JOIN {" . listas_presenca::TABELA_EVENTO . "} ev ON ev.listaid = l.id
+                  WHERE l.projetoid $insql",
+                $params
+            ) as $evento
+        ) {
+            if (in_array($unidadeid, comum::ids_array(json_decode((string) $evento->unidadeids, true)), true)) {
+                $enqueteids[(int) $evento->enqueteid] = (int) $evento->enqueteid;
+            }
+        }
+        return ['unidade' => $unidade] + self::relatorio_de_listas(array_values($enqueteids));
+    }
+
+    /**
+     * Linhas e resumo de um conjunto de listas de presença (relatórios por unidade
+     * didática e por docente designado): eventos, unidades, contagens, motivos e o
+     * contexto de cada lista. A presença é a marcação efetiva (com retificações).
+     *
+     * @param int[] $enqueteids
+     * @return array {resumo, listas}
+     */
+    private static function relatorio_de_listas(array $enqueteids): array {
+        global $DB;
+        $nomesunidades = [];
+        foreach ($DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, title, sigla') as $registro) {
+            $nomesunidades[(int) $registro->id] = (string) ($registro->sigla ?: $registro->title);
+        }
+        $linhas = [];
+        $totalpresencas = 0;
+        $totalausencias = 0;
+        // Agregado por unidade didática (painel do relatório por docente):
+        // horas dos encontros, discentes distintos e horas de ausência.
+        $porunidade = [];
+        foreach ($enqueteids as $enqueteid) {
+            $lista = listas_presenca::detalhar_lista($enqueteid);
+            $presentes = 0;
+            $ausentes = 0;
+            $motivos = [];
+            foreach ($lista['alunos'] as $aluno) {
+                if ($aluno['presenca'] === 'P') {
+                    $presentes++;
+                    continue;
+                }
+                $ausentes++;
+                $rotulo = (string) ($aluno['motivosigla'] ?: $aluno['motivo']);
+                if ($rotulo !== '') {
+                    $motivos[$rotulo] = ($motivos[$rotulo] ?? 0) + 1;
+                }
+            }
+            $totalpresencas += $presentes;
+            $totalausencias += $ausentes;
+            $eventos = [];
+            $primeiro = 0;
+            $unidadesdalista = [];
+            $idsdalista = [];
+            $horaslista = 0.0;
+            foreach ($lista['eventos'] as $evento) {
+                $primeiro = $primeiro ?: (int) $evento['data'];
+                $horaslista = max($horaslista, listas_presenca::duracao_horas(
+                    (string) $evento['starttime'],
+                    (string) $evento['endtime']
+                ));
+                foreach ($evento['unidadeids'] as $unidadeidevento) {
+                    $idsdalista[(int) $unidadeidevento] = (int) $unidadeidevento;
+                }
+                foreach ($evento['unidadeids'] as $unidadeidevento) {
+                    if (isset($nomesunidades[$unidadeidevento])) {
+                        $unidadesdalista[$unidadeidevento] = $nomesunidades[$unidadeidevento];
+                    }
+                }
+                $eventos[] = [
+                    'data' => (int) $evento['data'],
+                    'nome' => (string) $evento['nome'],
+                    'starttime' => (string) $evento['starttime'],
+                    'endtime' => (string) $evento['endtime'],
+                ];
+            }
+            foreach ($idsdalista as $unidadeidlista) {
+                $porunidade[$unidadeidlista] ??= ['listas' => 0, 'horas' => 0.0, 'discentes' => [],
+                    'horasausentes' => 0.0, 'presencas' => 0, 'ausencias' => 0];
+                $porunidade[$unidadeidlista]['listas']++;
+                $porunidade[$unidadeidlista]['horas'] += $horaslista;
+                foreach ($lista['alunos'] as $aluno) {
+                    $porunidade[$unidadeidlista]['discentes'][(int) $aluno['userid']] = true;
+                    if ($aluno['presenca'] === 'P') {
+                        $porunidade[$unidadeidlista]['presencas']++;
+                    } else {
+                        $porunidade[$unidadeidlista]['ausencias']++;
+                        $porunidade[$unidadeidlista]['horasausentes'] += $horaslista;
+                    }
+                }
+            }
+            $etapa = $lista['etapaatual'] ?? null;
+            $linhas[] = [
+                'enqueteid' => (int) $lista['enqueteid'],
+                'title' => (string) $lista['title'],
+                'data' => $primeiro,
+                'eventos' => $eventos,
+                'unidades' => array_values($unidadesdalista),
+                'discentes' => $presentes + $ausentes,
+                'presentes' => $presentes,
+                'ausentes' => $ausentes,
+                'motivos' => array_map(
+                    static fn(string $rotulo, int $quantidade): array => ['rotulo' => $rotulo, 'quantidade' => $quantidade],
+                    array_keys($motivos),
+                    array_values($motivos)
+                ),
+                'observacoes' => (string) $lista['observacoes'],
+                'docente' => (string) $lista['docentenome'],
+                'docenteausente' => (int) $lista['docenteausente'] === 1,
+                'encaminhador' => (string) $lista['encaminhadornome'],
+                'reprogramacao' => (int) $lista['reprogramacao'] === 1,
+                'unidadereprogramada' => (string) $lista['unidadereprogramadanome'],
+                'acessoirregular' => (int) $lista['acessoirregular'] === 1,
+                'presencadeturma' => (int) $lista['presencadeturma'] === 1,
+                'projeto' => (string) $lista['projetonome'],
+                'tipo' => (string) $lista['tiponome'],
+                'arquivado' => (bool) $lista['arquivado'],
+                'etapa' => is_array($etapa) ? (string) ($etapa['tipo'] ?? '') : '',
+            ];
+        }
+        usort($linhas, static fn(array $a, array $b): int => [$a['data'], $a['enqueteid']] <=> [$b['data'], $b['enqueteid']]);
+        $total = $totalpresencas + $totalausencias;
+        return [
+            'unidades' => self::frequencia_da_turma_por_unidade($porunidade),
+            'resumo' => [
+                'listas' => count($linhas),
+                'presencas' => $totalpresencas,
+                'ausencias' => $totalausencias,
+                'percentual' => $total > 0 ? round($totalpresencas * 100 / $total, 1) : null,
+            ],
+            'listas' => $linhas,
+        ];
+    }
+
+    /**
+     * Frequência da turma por unidade didática, em relação à carga horária.
+     *
+     * Para cada unidade das listas: presença = (carga × discentes − Σ horas de
+     * ausência) ÷ (carga × discentes) — a regra única do plugin aplicada à turma
+     * (`listas_presenca::percentual_presenca()`) — e a execução da carga, horas
+     * dos encontros registrados ÷ carga horária. Sem carga, cai nas listas.
+     *
+     * @param array<int, array> $porunidade agregado de `relatorio_de_listas()`
+     * @return array
+     */
+    private static function frequencia_da_turma_por_unidade(array $porunidade): array {
+        global $DB;
+        if (!$porunidade) {
+            return [];
+        }
+        $cargas = listas_presenca::cargas_das_unidades(array_keys($porunidade));
+        $nomes = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_keys($porunidade), '', 'id, title, sigla');
+        $saida = [];
+        foreach ($porunidade as $id => $dados) {
+            $carga = (int) ($cargas[$id] ?? 0);
+            $discentes = count($dados['discentes']);
+            $calculo = listas_presenca::percentual_presenca(
+                (float) $dados['horasausentes'],
+                $carga * $discentes,
+                (int) $dados['presencas'],
+                (int) $dados['presencas'] + (int) $dados['ausencias']
+            );
+            $saida[] = [
+                'id' => (int) $id,
+                'nome' => isset($nomes[$id])
+                    ? (string) $nomes[$id]->title . ($nomes[$id]->sigla ? ' (' . $nomes[$id]->sigla . ')' : '')
+                    : (string) $id,
+                'listas' => (int) $dados['listas'],
+                'discentes' => $discentes,
+                'presencas' => (int) $dados['presencas'],
+                'ausencias' => (int) $dados['ausencias'],
+                'horasregistradas' => round((float) $dados['horas'], 2),
+                'horasausentes' => round((float) $dados['horasausentes'], 2),
+                'cargahoraria' => $carga,
+                'percentual' => $calculo['percentual'],
+                'base' => $calculo['base'],
+                'execucao' => $carga > 0 ? round((float) $dados['horas'] * 100 / $carga, 1) : null,
+            ];
+        }
+        usort($saida, static fn(array $a, array $b): int => strcmp($a['nome'], $b['nome']));
+        return $saida;
+    }
+
+    /**
+     * Docentes com designação em alguma unidade didática do curso acadêmico.
+     *
+     * As unidades são as do currículo dos vínculos do curso (o mesmo catálogo do
+     * card Relatório em PDF); a designação é `_docencia.unidadeids` (JSON), em
+     * qualquer vigência — o relatório é histórico, não só o que vale hoje.
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @return array [{id, nome}]
+     */
+    public static function docentes_designados_do_curso(int $cursoid): array {
+        global $DB;
+        $curso = null;
+        foreach (self::cursos_das_listas(self::resumo_listas()) as $item) {
+            if ((int) $item['id'] === $cursoid) {
+                $curso = $item;
+            }
+        }
+        if (!$curso) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $unidadesdocurso = array_flip(array_map(static fn(array $u): int => (int) $u['id'], $curso['unidades']));
+        $userids = [];
+        foreach ($DB->get_records(docencias::TABELA, null, '', 'id, userid, unidadeids') as $docencia) {
+            foreach (comum::ids_array(json_decode((string) $docencia->unidadeids, true)) as $unidadeid) {
+                if (isset($unidadesdocurso[$unidadeid])) {
+                    $userids[(int) $docencia->userid] = (int) $docencia->userid;
+                }
+            }
+        }
+        return usuarios::por_ids(array_values($userids));
+    }
+
+    /**
+     * Listas de presença do curso acadêmico em que o docente é o **docente
+     * designado** (`_lista_presenca.docenteid`).
+     *
+     * @param int $cursoid curso acadêmico do plugin
+     * @param int $docenteid usuário com designação em unidade do curso
+     * @return array {docente, resumo, listas}
+     */
+    public static function listas_do_docente(int $cursoid, int $docenteid): array {
+        global $DB;
+        $docente = null;
+        foreach (self::docentes_designados_do_curso($cursoid) as $item) {
+            if ((int) $item['id'] === $docenteid) {
+                $docente = $item;
+            }
+        }
+        if (!$docente) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $projetoids = array_values(array_unique(array_map('intval',
+            $DB->get_fieldset_select(cursos::TABELA_VINCULO, 'projetoid', 'cursoid = :c', ['c' => $cursoid]))));
+        $enqueteids = [];
+        if ($projetoids) {
+            [$insql, $params] = $DB->get_in_or_equal($projetoids, SQL_PARAMS_NAMED, 'prj');
+            $params['docente'] = $docenteid;
+            $enqueteids = array_map('intval', $DB->get_fieldset_select(
+                listas_presenca::TABELA_LISTA,
+                'enqueteid',
+                "projetoid $insql AND docenteid = :docente",
+                $params
+            ));
+        }
+        return ['docente' => $docente] + self::relatorio_de_listas($enqueteids);
+    }
+
+    /** Margem acima da referência em que a frequência ainda acende o alerta (a do Dashboard). */
+    private const MARGEM_FREQUENCIA_DISCENTE = 5;
+
+    /**
+     * Regra de frequência dos projetos pedagógicos do curso (`_projeto_pedagogico.frequencia`).
+     *
+     * @return array [{id, nome, frequencia}] (frequencia 0 = sem regra)
+     */
+    private static function regras_frequencia_do_curso(int $cursoid): array {
+        global $DB;
+        $ids = array_values(array_unique(array_map('intval',
+            $DB->get_fieldset_select(cursos::TABELA_VINCULO, 'projetoid', 'cursoid = :c', ['c' => $cursoid]))));
+        if (!$ids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', $ids, 'title ASC',
+                'id, title, sigla, frequencia') as $projeto) {
+            $saida[] = [
+                'id' => (int) $projeto->id,
+                'nome' => (string) $projeto->title . ($projeto->sigla ? ' (' . $projeto->sigla . ')' : ''),
+                'frequencia' => (int) $projeto->frequencia,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Percentual de presença do discente por unidade didática do currículo do curso.
+     *
+     * Para cada unidade dos currículos dos vínculos do curso: listas, presenças,
+     * ausências e percentual (presenças ÷ listas da unidade), as horas presentes
+     * e registradas (duração dos encontros) contra a carga horária do vínculo do
+     * currículo, e a regra de frequência do projeto pedagógico do vínculo, com a
+     * situação: `abaixo` (< referência), `alerta` (até referência + margem, a regra
+     * do card Alertas) ou `regular`. Unidade sem lista fica com percentual nulo.
+     *
+     * @param array $linhas linhas de `presencas_do_discente()`
+     * @param array<int, array<int, int>> $unidadesdalista enqueteid => unidades dos eventos
+     * @return array
+     */
+    private static function frequencia_por_unidade(int $cursoid, array $linhas, array $unidadesdalista): array {
+        global $DB;
+        $vinculos = $DB->get_records(cursos::TABELA_VINCULO, ['cursoid' => $cursoid], '', 'id, projetoid, curriculoid');
+        $frequencias = [];
+        foreach (self::regras_frequencia_do_curso($cursoid) as $projeto) {
+            $frequencias[$projeto['id']] = $projeto;
+        }
+        $unidades = [];
+        foreach ($vinculos as $vinculo) {
+            if (!(int) $vinculo->curriculoid) {
+                continue;
+            }
+            foreach ($DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => (int) $vinculo->curriculoid], '',
+                    'id, unidadecurricularid, cargahoraria') as $cv) {
+                $id = (int) $cv->unidadecurricularid;
+                $unidades[$id] ??= ['id' => $id, 'cargahoraria' => 0, 'referencia' => 0, 'projeto' => ''];
+                $unidades[$id]['cargahoraria'] = max($unidades[$id]['cargahoraria'], (int) $cv->cargahoraria);
+                $projeto = $frequencias[(int) $vinculo->projetoid] ?? null;
+                if ($projeto && $projeto['frequencia'] > $unidades[$id]['referencia']) {
+                    // Mais de um projeto cobre a unidade: vale a regra mais exigente.
+                    $unidades[$id]['referencia'] = $projeto['frequencia'];
+                    $unidades[$id]['projeto'] = $projeto['nome'];
+                }
+            }
+        }
+        if (!$unidades) {
+            return [];
+        }
+        $nomes = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_keys($unidades), '', 'id, title, sigla');
+        $saida = [];
+        foreach ($unidades as $id => $unidade) {
+            $listas = 0;
+            $presentes = 0;
+            $horaspresentes = 0.0;
+            $horasregistradas = 0.0;
+            foreach ($linhas as $linha) {
+                if (!isset($unidadesdalista[$linha['enqueteid']][$id])) {
+                    continue;
+                }
+                $listas++;
+                $horasregistradas += (float) $linha['horas'];
+                if ($linha['presenca'] === 'P') {
+                    $presentes++;
+                    $horaspresentes += (float) $linha['horas'];
+                }
+            }
+            // Presença em relação à carga horária da unidade (regra única do plugin).
+            $calculo = $listas > 0
+                ? listas_presenca::percentual_presenca($horasregistradas - $horaspresentes,
+                    (int) $unidade['cargahoraria'], $presentes, $listas)
+                : ['percentual' => null, 'base' => (int) $unidade['cargahoraria'] > 0 ? 'carga' : 'listas'];
+            $percentual = $calculo['percentual'];
+            $referencia = (int) $unidade['referencia'];
+            $situacao = 'sem-dados';
+            if ($percentual !== null) {
+                $situacao = $referencia <= 0 ? 'sem-regra'
+                    : ($percentual < $referencia ? 'abaixo'
+                        : ($percentual <= $referencia + self::MARGEM_FREQUENCIA_DISCENTE ? 'alerta' : 'regular'));
+            }
+            $saida[] = [
+                'id' => $id,
+                'nome' => isset($nomes[$id])
+                    ? (string) $nomes[$id]->title . ($nomes[$id]->sigla ? ' (' . $nomes[$id]->sigla . ')' : '')
+                    : (string) $id,
+                'listas' => $listas,
+                'presencas' => $presentes,
+                'ausencias' => $listas - $presentes,
+                'percentual' => $percentual,
+                'base' => $calculo['base'],
+                'horasausentes' => round($horasregistradas - $horaspresentes, 2),
+                'horaspresentes' => round($horaspresentes, 2),
+                'horasregistradas' => round($horasregistradas, 2),
+                'cargahoraria' => (int) $unidade['cargahoraria'],
+                'percentualcarga' => (int) $unidade['cargahoraria'] > 0
+                    ? round($horaspresentes * 100 / (int) $unidade['cargahoraria'], 1) : null,
+                'referencia' => $referencia,
+                'projeto' => (string) $unidade['projeto'],
+                'margem' => self::MARGEM_FREQUENCIA_DISCENTE,
+                'situacao' => $situacao,
+            ];
+        }
+        usort($saida, static fn(array $a, array $b): int => strcmp($a['nome'], $b['nome']));
+        return $saida;
+    }
 }

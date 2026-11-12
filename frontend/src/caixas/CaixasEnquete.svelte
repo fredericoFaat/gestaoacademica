@@ -28,6 +28,7 @@
     import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
+    import { antesDoCabecalho } from '../lib/portal';
     // Card de Alertas: veio do Dashboard do Relatório para a Caixa.
     import AlertasPainel from './AlertasPainel.svelte';
 
@@ -747,10 +748,14 @@
         if (!config.podeAlertas) {
             return;
         }
-        const r = await operationApi<{ alertas: AlertaPainel[]; alertasFrequencia: AlertaFrequencia[] }>(
-            config.apiUrl, config.sesskey, 'dashboard_resumo', { dias: 30 });
+        // O resumo do Dashboard só traz a contagem da frequência: a lista com nome,
+        // curso, turma e subturma vem da ação própria `alertas_frequencia_listar`.
+        const [r, f] = await Promise.all([
+            operationApi<{ alertas: AlertaPainel[] }>(config.apiUrl, config.sesskey, 'dashboard_resumo', { dias: 30 }),
+            operationApi<{ alertas: AlertaFrequencia[] }>(config.apiUrl, config.sesskey, 'alertas_frequencia_listar'),
+        ]);
         alertas = r.ok ? r.alertas : [];
-        alertasFrequencia = r.ok ? (r.alertasFrequencia ?? []) : [];
+        alertasFrequencia = f.ok ? (f.alertas ?? []) : [];
     }
 
     onMount(async () => {
@@ -784,7 +789,10 @@
 <svelte:window onkeydown={aoTeclar} />
 
 <div class="gs-caixas">
-    <PerfilAcesso perfis={perfisAcesso} />
+    <!-- Perfil de acesso acima do cabeçalho "Caixas" (impresso pelo PHP). -->
+    <div class="gs-perfil-topo" use:antesDoCabecalho>
+        <PerfilAcesso perfis={perfisAcesso} />
+    </div>
     <!-- Alertas vindos do Dashboard: ficam acima das caixas, depois do Avisos. -->
     {#if config.podeAlertas && alertas}
         <AlertasPainel {alertas} frequencias={alertasFrequencia} />
@@ -826,7 +834,7 @@
             {#if carregandoAvisos}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando o boletim…</p>
             {:else if boletim.length === 0}
-                <p class="sys-vazio">Nenhumo aviso arquivado ainda.</p>
+                <p class="sys-vazio">Nenhum aviso</p>
             {:else if boletimVisivel.length === 0}
                 <p class="sys-vazio">Nenhumo aviso para esta modalidade.</p>
             {:else}
@@ -1188,6 +1196,9 @@
                                 {#if aluno.presenca === 'A'}
                                     <!-- Motivo escolhido na criação: o docente não altera (§16). -->
                                     <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
+                                {/if}
+                                {#if aluno.observacao}
+                                    <span class="sys-muted">{aluno.observacao}</span>
                                 {/if}
                             </li>
                         {/each}
@@ -1595,5 +1606,9 @@
         margin: 0;
         font-size: 0.8125rem;
         color: var(--sys-muted);
+    }
+    /* Fora do app, antes do cabeçalho: o espaço até a faixa escura. */
+    :global(.gs-perfil-topo) {
+        margin-bottom: 0.75rem;
     }
 </style>

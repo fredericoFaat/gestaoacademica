@@ -63,6 +63,147 @@ class listas_presenca {
     public const TABELA_EVENTO = 'local_gestaoacademica_lista_presenca_evento';
     /** Tabela local_gestaoacademica_lista_presenca_aluno. */
     public const TABELA_ALUNO = 'local_gestaoacademica_lista_presenca_aluno';
+    /**
+     * Inverte (ou desfaz a inversão de) a presença de um discente numa lista.
+     *
+     * Marcar grava a marcação de origem em `presencaoriginal`, liga `retificada`
+     * e troca `presenca` pelo oposto (P ↔ A); desmarcar devolve o original. Como
+     * `presenca` guarda sempre a marcação efetiva, as contagens do plugin
+     * (frequência, alertas, diagnóstico, históricos, relatórios e fichas)
+     * seguem a retificação sem mudar as consultas. Quem retificou e quando ficam
+     * em `usermodified`/`timemodified`; a auditoria é da API (§10).
+     *
+     * Ao retificar, a **justificativa** é obrigatória e entra na observação do
+     * discente (linha "Retificação para …: texto", depois do que já havia); a
+     * retificação para **ausente** exige o motivo (legenda marcada como motivo
+     * de ausência). Desfazer devolve a marcação e o motivo de origem; a
+     * observação fica como histórico, com a linha do desfazer quando há texto.
+     *
+     * @param int $enqueteid lista de presença (id da `_enquete`)
+     * @param int $userid discente
+     * @param bool $retificar true inverte, false volta ao original
+     * @param int $autor usuário da sessão
+     * @param string $justificativa texto registrado na observação do discente
+     * @param int $motivolegendaid motivo da ausência (retificação para ausente)
+     * @return array {presenca, presencaoriginal, retificada, observacao, motivolegendaid}
+     */
+    public static function retificar_presenca(int $enqueteid, int $userid, bool $retificar, int $autor,
+            string $justificativa = '', int $motivolegendaid = 0): array {
+        global $DB;
+        $lista = $DB->get_record(self::TABELA_LISTA, ['enqueteid' => $enqueteid], 'id', MUST_EXIST);
+        $aluno = $DB->get_record(self::TABELA_ALUNO, ['listaid' => (int) $lista->id, 'userid' => $userid]);
+        if (!$aluno) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $original = (int) ($aluno->retificada ?? 0) === 1
+            ? (string) $aluno->presencaoriginal
+            : (string) $aluno->presenca;
+        if (!in_array($original, [self::PRESENTE, self::AUSENTE], true)) {
+            throw new \moodle_exception('erro_lista_presenca_presenca_invalida', 'local_gestaoacademica');
+        }
+        $efetiva = $retificar ? ($original === self::PRESENTE ? self::AUSENTE : self::PRESENTE) : $original;
+        $justificativa = trim(clean_param($justificativa, PARAM_TEXT));
+        if ($retificar && $justificativa === '') {
+            throw new \moodle_exception('erro_lista_presenca_retificar_justificativa', 'local_gestaoacademica');
+        }
+        // Motivo: o original fica quando a origem é ausente; a retificação para
+        // ausente (origem presente) exige um motivo válido, e desfazer a limpa.
+        $motivo = (int) $aluno->motivolegendaid;
+        if ($retificar && $efetiva === self::AUSENTE) {
+            if (!in_array($motivolegendaid, array_column(self::legendas_motivo(), 'id'), true)) {
+                throw new \moodle_exception('erro_lista_presenca_retificar_motivo', 'local_gestaoacademica');
+            }
+            $motivo = $motivolegendaid;
+        } else if (!$retificar && $original === self::PRESENTE) {
+            $motivo = 0;
+        }
+        $observacao = trim((string) ($aluno->observacao ?? ''));
+        if ($justificativa !== '') {
+            $prefixo = $retificar
+                ? 'Retificação para ' . ($efetiva === self::PRESENTE ? 'presente' : 'ausente')
+                : 'Retificação desfeita';
+            $observacao = trim($observacao . "\n" . $prefixo . ': ' . $justificativa);
+        }
+        if (\core_text::strlen($observacao) > self::MAX_OBSERVACAO_ALUNO * 4) {
+            throw new \moodle_exception('erro_lista_presenca_observacao_aluno', 'local_gestaoacademica');
+        }
+        $DB->update_record(self::TABELA_ALUNO, (object) [
+            'id' => (int) $aluno->id,
+            'presenca' => $efetiva,
+            'retificada' => $retificar ? 1 : 0,
+            'presencaoriginal' => $retificar ? $original : null,
+            'motivolegendaid' => $motivo,
+            'observacao' => $observacao === '' ? null : $observacao,
+            'timemodified' => time(),
+            'usermodified' => $autor,
+        ]);
+        return ['presenca' => $efetiva, 'presencaoriginal' => $retificar ? $original : '', 'retificada' => $retificar,
+            'observacao' => $observacao, 'motivolegendaid' => $motivo];
+    }
+
+    /**
+     * Duração em horas de um evento `HH:MM`–`HH:MM` (0 quando inválido).
+     *
+     * É a hora-aula da frequência: a presença é medida contra a carga horária da
+     * unidade didática, então cada lista vale a duração do encontro.
+     */
+    public static function duracao_horas(string $inicio, string $fim): float {
+        $minutos = static function (string $hora): ?int {
+            return preg_match('/^(\d{1,2}):(\d{2})$/', trim($hora), $m) ? ((int) $m[1]) * 60 + (int) $m[2] : null;
+        };
+        $a = $minutos($inicio);
+        $b = $minutos($fim);
+        return $a !== null && $b !== null && $b > $a ? round(($b - $a) / 60, 2) : 0.0;
+    }
+
+    /**
+     * Carga horária de cada unidade didática (`_curriculo_vinculo.cargahoraria`).
+     *
+     * A mesma unidade pode estar em mais de um currículo: vale a maior carga.
+     *
+     * @param int[] $unidadeids
+     * @return array<int, int> unidadeid => horas (só as que têm carga)
+     */
+    public static function cargas_das_unidades(array $unidadeids): array {
+        global $DB;
+        $unidadeids = comum::ids_array($unidadeids);
+        if (!$unidadeids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($unidadeids, SQL_PARAMS_NAMED, 'uni');
+        $saida = [];
+        foreach ($DB->get_records_select(curriculos::TABELA_VINCULO, "unidadecurricularid $insql", $params, '',
+                'id, unidadecurricularid, cargahoraria') as $vinculo) {
+            $id = (int) $vinculo->unidadecurricularid;
+            if ((int) $vinculo->cargahoraria > 0) {
+                $saida[$id] = max($saida[$id] ?? 0, (int) $vinculo->cargahoraria);
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Percentual de presença da unidade **em relação à carga horária**.
+     *
+     * Regra única do plugin: (carga horária − horas de ausência) ÷ carga horária,
+     * a leitura da frequência mínima do projeto pedagógico (75% da carga = no
+     * máximo 25% de faltas). Sem carga horária cadastrada, cai na proporção de
+     * listas (presenças ÷ listas), e `base` diz qual das duas foi usada.
+     *
+     * @return array{percentual: ?float, base: string}
+     */
+    public static function percentual_presenca(float $horasausentes, int $carga, int $presencas, int $listas): array {
+        if ($carga > 0) {
+            return [
+                'percentual' => round(max(0.0, ($carga - $horasausentes) * 100 / $carga), 1),
+                'base' => 'carga',
+            ];
+        }
+        return ['percentual' => $listas > 0 ? round($presencas * 100 / $listas, 1) : null, 'base' => 'listas'];
+    }
+
+    /** Tamanho máximo da observação de cada discente na lista. */
+    public const MAX_OBSERVACAO_ALUNO = 500;
 
     /** Marcação de presença. */
     public const PRESENTE = 'P';
@@ -433,12 +574,17 @@ class listas_presenca {
                 'email' => $usuario ? (string) $usuario->email : '',
                 // Nome de usuário do Moodle: o "Nº" da ficha de presença em PDF.
                 'username' => $usuario ? (string) $usuario->username : '',
+                // `presenca` é a marcação efetiva; retificada, a de origem fica em
+                // `presencaoriginal` (Relatório por discente).
                 'presenca' => (string) $aluno->presenca,
+                'retificada' => (int) ($aluno->retificada ?? 0) === 1,
+                'presencaoriginal' => (string) ($aluno->presencaoriginal ?? ''),
                 // Motivo da ausência: a legenda marcada como motivo de ausência.
                 'motivolegendaid' => (int) ($aluno->motivolegendaid ?? 0),
                 'motivo' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['nome'] ?? ''),
                 'motivosigla' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['sigla'] ?? ''),
-                'observacao' => '',
+                // Observação opcional do discente, registrada na criação da lista.
+                'observacao' => (string) ($aluno->observacao ?? ''),
                 'fatolegendaids' => [],
                 'fatos' => [],
                 'fatosiglas' => [],
@@ -1602,6 +1748,7 @@ class listas_presenca {
         $alunos = is_array($dados['alunos'] ?? null) ? $dados['alunos'] : [];
         $presencas = [];
         $motivos = [];
+        $observacoesalunos = [];
         $legendasvalidas = array_column(self::legendas_motivo(), 'id');
         foreach ($alunos as $aluno) {
             $alunoid = (int) ($aluno['userid'] ?? 0);
@@ -1618,6 +1765,14 @@ class listas_presenca {
                     throw new \moodle_exception('erro_lista_presenca_motivo_invalido', 'local_gestaoacademica');
                 }
                 $motivos[$alunoid] = $motivo;
+            }
+            // Observação do discente: opcional, texto livre de uma linha.
+            $observacao = trim(clean_param((string) ($aluno['observacao'] ?? ''), PARAM_TEXT));
+            if (\core_text::strlen($observacao) > self::MAX_OBSERVACAO_ALUNO) {
+                throw new \moodle_exception('erro_lista_presenca_observacao_aluno', 'local_gestaoacademica');
+            }
+            if ($observacao !== '') {
+                $observacoesalunos[$alunoid] = $observacao;
             }
         }
         foreach (array_keys($porid) as $alunoid) {
@@ -1716,6 +1871,7 @@ class listas_presenca {
                     'userid' => $alunoid,
                     'presenca' => $presenca,
                     'motivolegendaid' => (int) ($motivos[$alunoid] ?? 0),
+                    'observacao' => $observacoesalunos[$alunoid] ?? null,
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => $userid,

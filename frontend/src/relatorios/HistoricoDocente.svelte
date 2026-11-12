@@ -161,11 +161,8 @@
     });
 </script>
 
-<section class="gs-painel-relatorio" aria-labelledby="gs-historico-docente-titulo">
-    <div class="sys-faixa-escura">
-        <h2 id="gs-historico-docente-titulo">Histórico acadêmico docente</h2>
-        <p class="sys-muted">Unidades didáticas, eventos, participação nos fluxos e avisos do docente.</p>
-    </div>
+<!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
+<section class="gs-painel-relatorio" aria-label="Histórico acadêmico docente">
 
     <div class="gs-conteudo gs-relatorio">
         <label class="gs-filtro">

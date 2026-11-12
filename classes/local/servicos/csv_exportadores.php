@@ -1005,6 +1005,7 @@ trait csv_exportadores {
                     // importação aceita. Ausente sem motivo sai com a célula vazia.
                     'motivo' => $motivolegendaid > 0
                         ? self::codigo_registro('local_gestaoacademica_legenda', $motivolegendaid) : '',
+                    'observacao' => (string) ($aluno['observacao'] ?? ''),
                 ];
             }
             // A coluna `responsavel` é o **docente designado** que assina a lista;

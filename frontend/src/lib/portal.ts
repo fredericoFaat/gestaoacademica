@@ -14,3 +14,23 @@ export function portal(elemento: HTMLElement): { destroy: () => void } {
         },
     };
 }
+
+/**
+ * Coloca o elemento logo **antes** do cabeçalho da página (`header.sys-page-heading`,
+ * impresso pelo PHP antes do painel do app), enquanto ele estiver montado.
+ *
+ * O cabeçalho fica fora do bundle (§5), então a única forma de um card do app
+ * aparecer acima dele é mover o nó. Sem cabeçalho na página, o elemento fica onde
+ * foi montado.
+ */
+export function antesDoCabecalho(elemento: HTMLElement): { destroy: () => void } {
+    const cabecalho = document.querySelector('header.sys-page-heading');
+    cabecalho?.before(elemento);
+    return {
+        destroy(): void {
+            if (cabecalho) {
+                elemento.remove();
+            }
+        },
+    };
+}

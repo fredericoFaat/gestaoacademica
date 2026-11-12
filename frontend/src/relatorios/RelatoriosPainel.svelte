@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, UserOutline, FilePdfOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -45,11 +45,13 @@
     import type { CursoListas, EtapaInforme, FiltroPdfListas, Parecer, ResumoCurso, ResumoDiario,
         ResumoEnquete, ResumoInforme, ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
     import RelatorioPdfListas from './paineis/RelatorioPdfListas.svelte';
+    import RelatorioDiscenteListas from './paineis/RelatorioDiscenteListas.svelte';
+    import RelatorioUnidadeListas from './paineis/RelatorioUnidadeListas.svelte';
     import FichaPresencaPdf from './paineis/FichaPresencaPdf.svelte';
     import FichaDiarioPdf from './paineis/FichaDiarioPdf.svelte';
     import { montarFichasDiario } from './paineis/fichaDiario';
     import { montarFichas } from './paineis/fichaPresenca';
-    import { portal } from '../lib/portal';
+    import { antesDoCabecalho, portal } from '../lib/portal';
     import PainelEnquetes from './paineis/PainelEnquetes.svelte';
     import PainelProgramacao from './paineis/PainelProgramacao.svelte';
     import PainelCursos from './paineis/PainelCursos.svelte';
@@ -627,27 +629,99 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      */
     let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
 
-    // Card "Filtros, indicadores e gráficos" do Relatório de enquetes: o botão
-    // Indicadores, ao lado de Análise/Arquivo de enquete, mostra e esconde o card
-    // (§1). O accordion interno abre junto, para o clique no botão já revelar os
-    // filtros, os KPIs e os gráficos.
-    let indicadoresAbertos = $state(false);
+    // Cards do Relatório de enquetes — Análise, Arquivo, Indicadores (filtros,
+    // KPIs e gráficos) e Cadastrados — abrem logo abaixo do cabeçalho, **um de
+    // cada vez**: clicar num botão abre o card dele e fecha o que estava aberto;
+    // clicar de novo no botão marcado fecha o card (§1). O botão do card aberto
+    // fica marcado (variante primária + `aria-pressed`).
+    type CardEnquete = 'analise' | 'arquivo' | 'indicadores' | 'cadastrados' | 'pdf';
+    let cardEnquete = $state<CardEnquete | null>(null);
+    let analiseEnqueteAberta = $derived(cardEnquete === 'analise');
+    let arquivoEnqueteAberto = $derived(cardEnquete === 'arquivo');
+    let indicadoresAbertos = $derived(cardEnquete === 'indicadores');
+    let cadastradosAbertos = $derived(cardEnquete === 'cadastrados');
+    // "Relatório em PDF" (lista de presença e diário), depois de Cadastrados.
+    let pdfAberto = $derived(cardEnquete === 'pdf');
+    // O accordion interno dos indicadores abre junto, para o clique no botão já
+    // revelar os filtros, os KPIs e os gráficos.
     let acordeaoIndicadores = $state(false);
+    // Registro em que a Análise/o Arquivo abrem (0 = lista do app).
+    let analiseEnqueteRegistro = $state(0);
+    let arquivoEnqueteRegistro = $state(0);
 
-    function alternarIndicadores(): void {
-        indicadoresAbertos = !indicadoresAbertos;
-        if (indicadoresAbertos) {
+    // O mesmo comportamento vale para o Relatório de informes; trocar de
+    // modalidade fecha o card aberto.
+    const MODOS_CARDS: Modo[] = ['enquete', 'informe', 'publicacao', 'diario', 'curso', 'lista_presenca', 'programacao'];
+    let modoComCards = $derived(MODOS_CARDS.includes(modo));
+    // Relatórios sem o card do cabeçalho (título da modalidade): só a bottom
+    // navigation fica, sem a moldura do card.
+    const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'curso', 'programacao', 'publicacao',
+        'lista_presenca'];
+    let semCartaoCabecalho = $derived(MODOS_SEM_CABECALHO.includes(modo));
+    $effect(() => {
+        void modo;
+        untrack(() => {
+            cardEnquete = null;
+        });
+    });
+
+    // Colunas da bottom navigation: uma por item visível. Nomes literais para
+    // o Tailwind gerar as classes.
+    const COLUNAS_BOTTOM_NAV = ['grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5'];
+    let colunasBottomNav = $derived(
+        COLUNAS_BOTTOM_NAV[(podeAnalisar ? 1 : 0) + (podeArquivar ? 1 : 0)
+            + (modo === 'lista_presenca' || modo === 'diario' ? 1 : 0)]);
+
+    function alternarCardEnquete(card: CardEnquete): void {
+        cardEnquete = cardEnquete === card ? null : card;
+        if (cardEnquete === 'indicadores') {
             acordeaoIndicadores = true;
+        }
+        if (cardEnquete === 'analise') {
+            analiseEnqueteRegistro = 0;
+        }
+        if (cardEnquete === 'arquivo') {
+            arquivoEnqueteRegistro = 0;
         }
     }
 
-    // Card "Enquetes cadastradas" do Relatório de enquetes: o botão Cadastrados,
-    // ao lado do Indicadores, mostra e esconde a lista (§1). O card nasce aberto
-    // no clique, para a lista já aparecer sem um segundo clique no cabeçalho.
-    let cadastradosAbertos = $state(false);
+    function alternarIndicadores(): void {
+        alternarCardEnquete('indicadores');
+    }
+
+    function alternarAnaliseEnquete(): void {
+        alternarCardEnquete('analise');
+    }
+
+    function alternarArquivoEnquete(): void {
+        alternarCardEnquete('arquivo');
+    }
 
     function alternarCadastrados(): void {
-        cadastradosAbertos = !cadastradosAbertos;
+        alternarCardEnquete('cadastrados');
+    }
+
+    function alternarPdf(): void {
+        alternarCardEnquete('pdf');
+    }
+
+    // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
+    // presença à instrução, o formulário de sempre) ou "Relatório por discente".
+    let tipoPdfLista = $state<'dia' | 'discente' | 'unidade' | 'docente'>('dia');
+
+    /** Analisar/Arquivar da linha: abre o card já no registro (fecha os demais). */
+    async function abrirAnaliseEnqueteNoRelatorio(enqueteid: number): Promise<void> {
+        analiseEnqueteRegistro = enqueteid;
+        cardEnquete = 'analise';
+        await tick();
+        document.getElementById('gs-enquete-analise')?.scrollIntoView({ block: 'start' });
+    }
+
+    async function abrirArquivoEnqueteNoRelatorio(enqueteid: number): Promise<void> {
+        arquivoEnqueteRegistro = enqueteid;
+        cardEnquete = 'arquivo';
+        await tick();
+        document.getElementById('gs-enquete-arquivo')?.scrollIntoView({ block: 'start' });
     }
 
     let enqueteAbertaId = $state<number | null>(null);
@@ -3308,10 +3382,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     linhas.push([aluno.nome, aluno.email, aluno.observacao ?? '', (aluno.fatos ?? []).join(' | ')]);
                 }
             } else {
-                linhas.push(['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']);
+                linhas.push(['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo', 'Observação']);
                 for (const aluno of registro.lista.alunos) {
                     linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
-                        aluno.motivosigla, aluno.motivo]);
+                        aluno.motivosigla, aluno.motivo, aluno.observacao ?? '']);
                 }
             }
             linhas.push([]);
@@ -3485,10 +3559,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!registro?.lista) {
             return;
         }
-        const linhas: string[][] = [['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']];
+        const linhas: string[][] = [['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo', 'Observação']];
         for (const aluno of alunosFiltrados) {
             linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
-                aluno.motivosigla, aluno.motivo]);
+                aluno.motivosigla, aluno.motivo, aluno.observacao ?? '']);
         }
         baixarCsv(`lista-presenca-${registro.enquete.title.toLowerCase()}-discentes.csv`, linhas);
     }
@@ -3746,6 +3820,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     } : null);
 </script>
 
+<!-- Perfil de acesso acima do cabeçalho "Relatório" (impresso pelo PHP): um só,
+     nas duas vistas (Dashboard e Relatório detalhado). -->
+<div class="gs-perfil-topo" use:antesDoCabecalho>
+    <PerfilAcesso perfis={perfisAcesso} />
+</div>
+
 
 {#snippet icone(nome: string)}
     {#if nome === 'enquete'}
@@ -3877,14 +3957,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <div class="gs-detalhado">
             {@render menuRelatorios()}
             <div class="gs-detalhado-corpo">
-        <PerfilAcesso perfis={perfisAcesso} />
-        <section class="sys-cartao" aria-labelledby="gs-dashboard-titulo">
+        <!-- Sem a faixa do título "Dashboard": o nome fica só no `aria-label`. -->
+        <section class="sys-cartao" aria-label="Dashboard">
             <div class="sys-cartao-corpo">
-                <!-- Mesmo cabeçalho do kit dos painéis do Relatório e das páginas (§6):
-                     faixa escura com o título, sem parágrafo de apoio. -->
-                <div class="sys-faixa-escura">
-                    <h2 id="gs-dashboard-titulo">Dashboard</h2>
-                </div>
                 <!-- As telas por estudante e o Relatório detalhado abrem pela
                      sidebar; o card não repete os botões (§1). -->
                 <DashboardPainel config={{
@@ -3910,7 +3985,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {/if}
 
         <div class="gs-detalhado-corpo">
-            <PerfilAcesso perfis={perfisAcesso} />
             {#if analiseAlvo}
                 <!-- A Análise abre em card próprio, como o relatório da
                      modalidade: o app fica dentro do corpo do cartão, com a
@@ -3978,135 +4052,295 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                          do relatório. No relatório de enquetes o accordion de
                          filtros, KPIs e gráficos fica em card próprio, separado
                          deste cabeçalho (§1). -->
-                    <section class="sys-cartao" aria-labelledby="gs-relatorio-titulo">
-                        <div class="sys-cartao-corpo gs-cartao-cabecalho">
-                            {@render cabecalhoRelatorio()}
+                    <!-- No Relatório de enquetes o card do cabeçalho não aparece: só
+                         a bottom navigation (fixa) segue no lugar, sem a moldura. -->
+                    <section class="sys-cartao" class:gs-sem-cartao={semCartaoCabecalho}
+                        aria-labelledby={semCartaoCabecalho ? undefined : 'gs-relatorio-titulo'}>
+                        <div class="sys-cartao-corpo gs-cartao-cabecalho" class:gs-sem-cartao={semCartaoCabecalho}>
+                            {#if !semCartaoCabecalho}
+                                {@render cabecalhoRelatorio()}
+                            {/if}
                             {#if modo === 'enquete'}
-                                <!-- Análise, arquivo e indicadores de enquete no topo
-                                     do card do relatório, antes dos filtros (§1). -->
-                                <div class="gs-barra gs-barra-acoes" role="group" aria-label="Ações do relatório de enquetes">
+                                <!-- Ações do Relatório de enquetes na bottom navigation do
+                                     Flowbite Svelte, fixa no rodapé da tela: um card de cada
+                                     vez abaixo do cabeçalho, com o item ativo marcado (§1). -->
+                                <BottomNav position="fixed" class="gs-bottom-nav"
+                                    classes={{ inner: colunasBottomNav }}
+                                    aria-label="Ações do relatório de enquetes">
                                     {#if podeAnalisar}
-                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                            onclick={(evento) => abrirAnalise(evento, 'enquete')}>
+                                        <BottomNavItem btnName="Análise de enquete" active={analiseEnqueteAberta}
+                                            aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
+                                            onclick={alternarAnaliseEnquete}>
                                             <ClipboardListOutline />
-                                            Análise de enquete
-                                        </button>
+                                            <span class="gs-bn-rotulo">Análise de enquete</span>
+                                        </BottomNavItem>
                                     {/if}
                                     {#if podeArquivar}
-                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                            onclick={(evento) => abrirArquivo(evento, 'enquete')}>
-                                            <ClipboardListOutline />
-                                            Arquivo de enquete
-                                        </button>
+                                        <BottomNavItem btnName="Arquivo de enquete" active={arquivoEnqueteAberto}
+                                            aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
+                                            onclick={alternarArquivoEnquete}>
+                                            <ArchiveOutline />
+                                            <span class="gs-bn-rotulo">Arquivo de enquete</span>
+                                        </BottomNavItem>
                                     {/if}
-                                    <!-- O card de filtros, indicadores e gráficos só
-                                         aparece quando este botão é acionado. -->
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                        aria-expanded={indicadoresAbertos}
-                                        onclick={alternarIndicadores}>
+                                    <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                        aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                         <GridOutline />
-                                        Indicadores
-                                    </button>
-                                    <!-- A lista de enquetes cadastradas só aparece
-                                         quando este botão é acionado. -->
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                        aria-expanded={cadastradosAbertos}
-                                        onclick={alternarCadastrados}>
+                                        <span class="gs-bn-rotulo">Indicadores</span>
+                                    </BottomNavItem>
+                                    <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                        aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
                                         <ListOutline />
-                                        Cadastrados
-                                    </button>
-                                </div>
+                                        <span class="gs-bn-rotulo">Cadastrados</span>
+                                    </BottomNavItem>
+                                </BottomNav>
                             {/if}
-                    {#if modo === 'informe' && (podeAnalisar || podeArquivar)}
-                        <!-- Análise e arquivo de informe moram no Relatório de informes,
-                             logo abaixo do cabeçalho e antes dos filtros (§1). -->
-                        <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de informes">
+                    {#if modo === 'informe'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé): um card de cada vez, item ativo marcado. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: colunasBottomNav }}
+                            aria-label="Ações do relatório de informes">
                             {#if podeAnalisar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirAnalise(evento, 'informe')}>
+                                <BottomNavItem btnName="Análise de informe" active={analiseEnqueteAberta}
+                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
+                                    onclick={alternarAnaliseEnquete}>
                                     <IconeInforme />
-                                    Análise de informe
-                                </button>
+                                    <span class="gs-bn-rotulo">Análise de informe</span>
+                                </BottomNavItem>
                             {/if}
                             {#if podeArquivar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirArquivo(evento, 'informe')}>
-                                    <IconeInforme />
-                                    Arquivo de informe
-                                </button>
+                                <BottomNavItem btnName="Arquivo de informe" active={arquivoEnqueteAberto}
+                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
+                                    onclick={alternarArquivoEnquete}>
+                                    <ArchiveOutline />
+                                    <span class="gs-bn-rotulo">Arquivo de informe</span>
+                                </BottomNavItem>
                             {/if}
-                        </div>
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                        </BottomNav>
                     {/if}
-                    {#if modo === 'publicacao' && (podeAnalisar || podeArquivar)}
-                        <!-- Análise e arquivo de aviso moram no Relatório de avisos,
-                             logo abaixo do cabeçalho e antes dos filtros (§1). -->
-                        <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de avisos">
+                    {#if modo === 'publicacao'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé): um card de cada vez, item ativo marcado. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: colunasBottomNav }}
+                            aria-label="Ações do relatório de avisos">
                             {#if podeAnalisar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
+                                <BottomNavItem btnName="Análise de aviso" active={analiseEnqueteAberta}
+                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
+                                    onclick={alternarAnaliseEnquete}>
                                     <IconePublicacao />
-                                    Análise de aviso
-                                </button>
+                                    <span class="gs-bn-rotulo">Análise de aviso</span>
+                                </BottomNavItem>
                             {/if}
                             {#if podeArquivar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
-                                    <IconePublicacao />
-                                    Arquivo de aviso
-                                </button>
+                                <BottomNavItem btnName="Arquivo de aviso" active={arquivoEnqueteAberto}
+                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
+                                    onclick={alternarArquivoEnquete}>
+                                    <ArchiveOutline />
+                                    <span class="gs-bn-rotulo">Arquivo de aviso</span>
+                                </BottomNavItem>
                             {/if}
-                        </div>
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                        </BottomNav>
                     {/if}
-                    {#if modo === 'lista_presenca' && (podeAnalisar || podeArquivar)}
-                        <!-- Análise e arquivo da lista de presença moram no Relatório
-                             de listas de presença, abaixo do cabeçalho (§1). -->
-                        <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de listas de presença">
+                    {#if modo === 'lista_presenca'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé), com o Relatório em PDF depois de
+                             Cadastrados: um card de cada vez, item ativo marcado. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: colunasBottomNav }}
+                            aria-label="Ações do relatório de listas de presença">
                             {#if podeAnalisar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
-                                    Análise de lista de presença
-                                </button>
+                                <BottomNavItem btnName="Análise de lista de presença" active={analiseEnqueteAberta}
+                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
+                                    onclick={alternarAnaliseEnquete}>
+                                    <ClipboardCheckOutline />
+                                    <span class="gs-bn-rotulo">Análise de lista de presença</span>
+                                </BottomNavItem>
                             {/if}
                             {#if podeArquivar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
-                                    Arquivo de lista de presença
-                                </button>
+                                <BottomNavItem btnName="Arquivo de lista de presença" active={arquivoEnqueteAberto}
+                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
+                                    onclick={alternarArquivoEnquete}>
+                                    <ArchiveOutline />
+                                    <span class="gs-bn-rotulo">Arquivo de lista de presença</span>
+                                </BottomNavItem>
                             {/if}
-                        </div>
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                                aria-pressed={pdfAberto} aria-controls="gs-lista-pdf" onclick={alternarPdf}>
+                                <FilePdfOutline />
+                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                            </BottomNavItem>
+                        </BottomNav>
                     {/if}
-                    {#if modo === 'diario' && (podeAnalisar || podeArquivar)}
-                        <!-- Análise e arquivo do diário de instrução moram no Relatório
-                             de diários de instrução, abaixo do cabeçalho (§1). -->
-                        <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de diários de instrução">
+                    {#if modo === 'diario'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé), com o Relatório em PDF depois de
+                             Cadastrados: um card de cada vez, item ativo marcado. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: colunasBottomNav }}
+                            aria-label="Ações do relatório de diários de instrução">
                             {#if podeAnalisar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={abrirAnaliseDiario}>
-                                    Análise de diário de instrução
-                                </button>
+                                <BottomNavItem btnName="Análise de diário de instrução" active={analiseEnqueteAberta}
+                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
+                                    onclick={alternarAnaliseEnquete}>
+                                    <BookOutline />
+                                    <span class="gs-bn-rotulo">Análise de diário de instrução</span>
+                                </BottomNavItem>
                             {/if}
                             {#if podeArquivar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={abrirArquivoDiario}>
-                                    Arquivo de diário de instrução
-                                </button>
+                                <BottomNavItem btnName="Arquivo de diário de instrução" active={arquivoEnqueteAberto}
+                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
+                                    onclick={alternarArquivoEnquete}>
+                                    <ArchiveOutline />
+                                    <span class="gs-bn-rotulo">Arquivo de diário de instrução</span>
+                                </BottomNavItem>
                             {/if}
-                        </div>
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                                aria-pressed={pdfAberto} aria-controls="gs-diario-pdf" onclick={alternarPdf}>
+                                <FilePdfOutline />
+                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                            </BottomNavItem>
+                        </BottomNav>
+                    {/if}
+                    {#if modo === 'programacao'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé). A programação não tem Análise nem
+                             Arquivo: só Indicadores e Cadastrados. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: 'grid-cols-2' }}
+                            aria-label="Ações do relatório de programação">
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                        </BottomNav>
+                    {/if}
+                    {#if modo === 'curso'}
+                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
+                             Svelte, fixa no rodapé). Cursos não têm Análise nem Arquivo:
+                             só Indicadores e Cadastrados. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: 'grid-cols-2' }}
+                            aria-label="Ações do relatório de cursos">
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                        </BottomNav>
                     {/if}
                         </div>
 
-                        {#if modo !== 'enquete'}
+                        {#if !modoComCards}
                             {@render filtrosIndicadores()}
                         {/if}
                     </section>
 
-                    {#if modo === 'enquete' && indicadoresAbertos}
+                    {#if modoComCards && analiseEnqueteAberta && podeAnalisar}
+                        <!-- Análise de enquete no mesmo lugar do card de filtros,
+                             indicadores e gráficos: o relatório continua na página. -->
+                        <section id="gs-enquete-analise" class="sys-cartao gs-cartao-filtros"
+                            aria-label={modo === 'informe' ? 'Análise de informe' : modo === 'lista_presenca' ? 'Análise de lista de presença' : modo === 'publicacao' ? 'Análise de aviso' : modo === 'diario' ? 'Análise de diário de instrução' : 'Análise de enquete'}>
+                            <div class="sys-cartao-corpo">
+                                {#key `${modo}-${analiseEnqueteRegistro}`}
+                                    <AnalisesEnquete
+                                        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                                            podeGerir: config.podeGerir }}
+                                        naPagina
+                                        semCabecalho
+                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : modo === 'diario' ? 'lista_presenca' : 'enquete'}
+                                        registroInicial={analiseEnqueteRegistro}
+                                        diario={modo === 'diario'}
+                                        aoAtualizar={atualizarRelatorios} />
+                                {/key}
+                            </div>
+                        </section>
+                    {/if}
+
+                    {#if modoComCards && arquivoEnqueteAberto && podeArquivar}
+                        <!-- Arquivo de enquete no mesmo lugar do card de filtros,
+                             indicadores e gráficos: o relatório continua na página. -->
+                        <section id="gs-enquete-arquivo" class="sys-cartao gs-cartao-filtros"
+                            aria-label={modo === 'informe' ? 'Arquivo de informe' : modo === 'lista_presenca' ? 'Arquivo de lista de presença' : modo === 'publicacao' ? 'Arquivo de aviso' : modo === 'diario' ? 'Arquivo de diário de instrução' : 'Arquivo de enquete'}>
+                            <div class="sys-cartao-corpo">
+                                {#key `${modo}-${arquivoEnqueteRegistro}`}
+                                    <ArquivoEnquete
+                                        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                                            podeGerir: config.podeGerir }}
+                                        naPagina
+                                        semCabecalho
+                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : modo === 'diario' ? 'lista_presenca' : 'enquete'}
+                                        registroInicial={arquivoEnqueteRegistro}
+                                        diario={modo === 'diario'}
+                                        aoAtualizar={atualizarRelatorios} />
+                                {/key}
+                            </div>
+                        </section>
+                    {/if}
+
+                    {#if modoComCards && indicadoresAbertos}
                         <!-- Filtros, indicadores e gráficos em card próprio, separado
                              do cabeçalho do Relatório de enquetes e mostrado pelo botão
                              Indicadores (§1). -->
+                        <!-- Card simples, sem accordion nem título: o botão Indicadores
+                             já mostra e esconde o conteúdo. -->
                         <section id="gs-enquete-indicadores" class="sys-cartao gs-cartao-filtros"
                             aria-label="Filtros, indicadores e gráficos">
-                            {@render filtrosIndicadores()}
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
+                                {@render conteudoIndicadores()}
+                            </div>
                         </section>
                     {/if}
 
@@ -4408,6 +4642,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 Filtros, indicadores e gráficos
                             </summary>
                             <div class="sys-cartao-corpo gs-acordeao-corpo">
+                                {@render conteudoIndicadores()}
+                            </div>
+                        </details>
+                    {/snippet}
+
+                    <!-- Conteúdo do card de filtros, KPIs e gráficos: o mesmo no
+                         accordion das modalidades e no Cartao do Relatório de enquetes. -->
+                    {#snippet conteudoIndicadores()}
                                 {@render barraFiltros()}
                                 {#if erro}
                                     <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -4432,8 +4674,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <IntegracaoProgramacaoDiario dados={integracaoProgramacaoDiario}
                                         escopo={modo === 'programacao' ? 'programações filtradas' : 'todas as programações autorizadas'} />
                                 {/if}
-                            </div>
-                        </details>
                     {/snippet}
 
                     {#if cursoAbertoId !== null}
@@ -5460,8 +5700,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- A lista de enquetes cadastradas só aparece quando o botão
                              Cadastrados é acionado (§1). -->
                         {#if cadastradosAbertos}
-                            <Cartao acordeao leve aberto titulo="Enquetes cadastradas"
-                                id="gs-lista-enquetes">
+                            <!-- Card simples, sem accordion nem título: o botão
+                                 Cadastrados já mostra e esconde a lista. -->
+                            <section id="gs-lista-enquetes" class="sys-cartao"
+                                aria-label="Enquetes cadastradas">
+                                <div class="sys-cartao-corpo">
                                 <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
                                     textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
                                     todasMarcadas={todasEnquetesMarcadas}
@@ -5469,9 +5712,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     contagemExportacao={enquetesDaExportacao.length}
                                     aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
                                     aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
-                                    aoAnalisar={(id, evento) => abrirAnalise(evento, 'enquete', id)}
-                                    aoArquivar={(id, evento) => abrirArquivo(evento, 'enquete', id)} />
-                            </Cartao>
+                                    aoAnalisar={(id) => void abrirAnaliseEnqueteNoRelatorio(id)}
+                                    aoArquivar={(id) => void abrirArquivoEnqueteNoRelatorio(id)} />
+                                </div>
+                            </section>
                         {/if}
                     {:else if modo === 'informe'}
                         {#if informeAbertoId !== null}
@@ -5616,14 +5860,20 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
                         {/if}
-                        <Cartao acordeao leve titulo="Informes cadastrados" id="gs-lista-informes">
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes:
+                             o botão Cadastrados mostra e esconde a lista. -->
+                        <section id="gs-lista-informes" class="sys-cartao" aria-label="Informes cadastrados">
+                            <div class="sys-cartao-corpo">
                             <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
                                 textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
                                 contagemExportacao={informesDaExportacao.length}
                                 aoAlternarTodas={(ids) => { informesSelecionados = alternarLote(informesSelecionados, ids); }}
                                 aoAlternar={(id) => { informesSelecionados = alternarSelecionado(informesSelecionados, id); }}
                                 aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme} />
-                        </Cartao>
+                            </div>
+                        </section>
+                        {/if}
                     {:else if modo === 'lista_presenca'}
                         {#if erroImpressao}
                             <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
@@ -5641,11 +5891,64 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
                              documento do Imprimir/PDF, com a escolha no cabeçalho. -->
-                        <Cartao acordeao leve titulo="Relatório em PDF" id="gs-lista-pdf">
-                            <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
-                                aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
-                        </Cartao>
-                        <Cartao acordeao leve titulo="Listas de presença cadastradas" id="gs-lista-listas">
+                        {#if pdfAberto}
+                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
+                        <section id="gs-lista-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                                <!-- Dois relatórios no mesmo card: o botão marcado diz qual
+                                     está aberto (o padrão dos botões do relatório). -->
+                                <div class="gs-pdf-tipos" role="group" aria-label="Tipo de relatório">
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'dia'}
+                                        class:sys-botao-primario={tipoPdfLista === 'dia'}
+                                        aria-pressed={tipoPdfLista === 'dia'}
+                                        onclick={() => (tipoPdfLista = 'dia')}>
+                                        <CalendarWeekOutline />
+                                        Relatório por dia
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'discente'}
+                                        class:sys-botao-primario={tipoPdfLista === 'discente'}
+                                        aria-pressed={tipoPdfLista === 'discente'}
+                                        onclick={() => (tipoPdfLista = 'discente')}>
+                                        <UserGraduateOutline />
+                                        Relatório por discente
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'unidade'}
+                                        class:sys-botao-primario={tipoPdfLista === 'unidade'}
+                                        aria-pressed={tipoPdfLista === 'unidade'}
+                                        onclick={() => (tipoPdfLista = 'unidade')}>
+                                        <BookOutline />
+                                        Relatório por unidade didática
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'docente'}
+                                        class:sys-botao-primario={tipoPdfLista === 'docente'}
+                                        aria-pressed={tipoPdfLista === 'docente'}
+                                        onclick={() => (tipoPdfLista = 'docente')}>
+                                        <UserOutline />
+                                        Relatório por docente designado
+                                    </button>
+                                </div>
+                                {#if tipoPdfLista === 'dia'}
+                                    <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
+                                        aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
+                                {:else if tipoPdfLista === 'discente'}
+                                    <RelatorioDiscenteListas {config} cursos={listasCursos} podeGerir={config.podeGerir === true} />
+                                {:else if tipoPdfLista === 'unidade'}
+                                    <RelatorioUnidadeListas {config} cursos={listasCursos} />
+                                {:else}
+                                    {#key 'docente'}
+                                        <RelatorioUnidadeListas {config} cursos={listasCursos} modo="docente" />
+                                    {/key}
+                                {/if}
+                            </div>
+                        </section>
+                        {/if}
+                        {#if cadastradosAbertos}
+                        <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
+                            <div class="sys-cartao-corpo">
                             <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
                                 textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
                                 bind:filtro={filtroColunasListas}
@@ -5653,7 +5956,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
                                 aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
                                 aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro} />
-                        </Cartao>
+                            </div>
+                        </section>
+                        {/if}
                     {:else if modo === 'diario'}
                         {#if erroImpressao}
                             <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
@@ -5668,22 +5973,35 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: o mesmo card das listas de presença
                              (curso → unidades → data do evento → diários). -->
-                        <Cartao acordeao leve titulo="Relatório em PDF" id="gs-diario-pdf">
+                        {#if pdfAberto}
+                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
+                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
                             <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
                                 rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
                                 nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
                                 aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
-                        </Cartao>
-                        <Cartao acordeao leve titulo="Diários de instrução cadastrados" id="gs-lista-diarios">
+                            </div>
+                        </section>
+                        {/if}
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
+                            <div class="sys-cartao-corpo">
                             <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
                                 textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
                                 contagemExportacao={diariosDaExportacao.length}
                                 aoAlternarTodas={(ids) => { diariosSelecionados = alternarLote(diariosSelecionados, ids); }}
                                 aoAlternar={(id) => { diariosSelecionados = alternarSelecionado(diariosSelecionados, id); }}
                                 aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
-                        </Cartao>
+                            </div>
+                        </section>
+                        {/if}
                     {:else if modo === 'programacao'}
-                        <Cartao acordeao leve titulo="Programações cadastradas" id="gs-lista-programacao">
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-programacao" class="sys-cartao" aria-label="Programações cadastradas">
+                            <div class="sys-cartao-corpo">
                             <PainelProgramacao programacoes={filtradasProgramacoes}
                                 abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
                                 textoVazio={textoVazioProgramacao}
@@ -5693,15 +6011,25 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoAlternarTodas={() => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, filtradasProgramacoes.map((item) => item.id)); }}
                                 aoAlternar={(id) => { programacoesSelecionadas = alternarSelecionado(programacoesSelecionadas, id); }}
                                 aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
-                        </Cartao>
+                            </div>
+                        </section>
+                        {/if}
                     {:else if modo === 'curso'}
-                        <Cartao acordeao leve titulo="Cursos cadastrados" id="gs-lista-cursos">
-                            <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
-                                podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
-                                aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
-                        </Cartao>
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-cursos" class="sys-cartao" aria-label="Cursos cadastrados">
+                            <div class="sys-cartao-corpo">
+                                <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
+                                    podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
+                                    aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
+                            </div>
+                        </section>
+                        {/if}
                     {:else}
-                        <Cartao acordeao leve titulo="Avisos cadastrados" id="gs-lista-publicacoes">
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-publicacoes" class="sys-cartao" aria-label="Avisos cadastrados">
+                            <div class="sys-cartao-corpo">
                             <PainelPublicacoes publicacoes={filtradasPublicacoes}
                                 abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
                                 selecionadas={publicacoesSelecionadas}
@@ -5709,7 +6037,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoAlternarTodas={(ids) => { publicacoesSelecionadas = alternarLote(publicacoesSelecionadas, ids); }}
                                 aoAlternar={(id) => { publicacoesSelecionadas = alternarSelecionado(publicacoesSelecionadas, id); }}
                                 aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro} />
-                        </Cartao>
+                            </div>
+                        </section>
+                        {/if}
                     {/if}
                 {:else}
                     {#if erro}
@@ -5984,6 +6314,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <th scope="col">Discente</th>
                             <th scope="col">Presença</th>
                             <th scope="col">Motivo da ausência</th>
+                            <th scope="col">Observação</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -5997,6 +6328,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </td>
                                 <!-- Só a sigla do motivo, como nas demais telas da lista. -->
                                 <td>{aluno.motivosigla || aluno.motivo || SEM_DATA}</td>
+                                <td>{aluno.observacao || SEM_DATA}</td>
                             </TableBodyRow>
                         {/each}
                     </tbody>
@@ -6581,9 +6913,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /* As modalidades têm muitos filtros: alinhar à esquerda. */
-    .gs-barra-ampla,
-    /* Ações do relatório de enquetes (Análise e Arquivo) ficam à esquerda. */
-    .gs-barra-acoes {
+    .gs-barra-ampla {
         justify-content: flex-start;
     }
 
@@ -7297,5 +7627,83 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         margin: 0;
         color: var(--sys-texto);
         font-size: 1rem;
+    }
+    /* Bottom navigation do Relatório de enquetes (Flowbite Svelte): fixa no
+       rodapé, acima do conteúdo do Moodle, com as cores do kit (§6). */
+    :global(.gs-bottom-nav) {
+        z-index: 1030;
+        background: var(--sys-superficie);
+        box-shadow: var(--sys-sombra-card);
+    }
+    /* Barra mais larga que o `max-w-lg` (32rem) do Flowbite e itens em colunas
+       iguais, ícone e rótulo centralizados no mesmo eixo. */
+    :global(.gs-bottom-nav > div) {
+        max-width: 48rem;
+        width: 100%;
+        align-items: stretch;
+        justify-items: stretch;
+    }
+    :global(.gs-bottom-nav button) {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 0 0.5rem;
+        border: 0;
+        background: transparent;
+        color: var(--sys-muted);
+        font-size: 0.75rem;
+        line-height: 1.2;
+        text-align: center;
+    }
+    /* O BottomNavItem já imprime o `btnName` num span `text-sm`: fica só o
+       rótulo menor (`.gs-bn-rotulo`); o nome acessível continua no aria-label. */
+    :global(.gs-bottom-nav button span:not(.gs-bn-rotulo)) {
+        display: none;
+    }
+    :global(.gs-bottom-nav button .gs-bn-rotulo) {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    :global(.gs-bottom-nav button:hover) {
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-dark);
+    }
+    :global(.gs-bottom-nav button[aria-pressed='true']) {
+        color: var(--sys-dark);
+        font-weight: 650;
+        box-shadow: inset 0 3px 0 var(--sys-acento);
+    }
+    :global(.gs-bottom-nav svg) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+    /* Espaço no fim da página para a barra fixa não cobrir o conteúdo. */
+    :global(body:has(.gs-bottom-nav) #page) {
+        padding-bottom: 4.5rem;
+    }
+    /* Botões Relatório por dia / por discente no topo do card do PDF. */
+    .gs-pdf-tipos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 0.85rem;
+    }
+    /* Card do cabeçalho sem moldura (Relatório de enquetes): os filhos sobem
+       para o fluxo da página e a bottom navigation fixa continua montada. */
+    .gs-sem-cartao {
+        display: contents;
+    }
+    /* Fora do app, antes do cabeçalho: o espaço até a faixa escura. */
+    :global(.gs-perfil-topo) {
+        margin-bottom: 0.75rem;
     }
 </style>

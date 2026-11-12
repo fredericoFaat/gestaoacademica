@@ -354,8 +354,52 @@ class historico_discente {
             'avaliacoes' => $avaliacoes,
             'resumo' => self::resumo($cursos, $avaliacoes),
             'listas_presenca' => $listas,
+            // Frequência por curso acadêmico: a mesma leitura do "Relatório por
+            // discente" das listas (presença em relação à carga horária, regra do
+            // projeto pedagógico e ausências por motivo), uma por curso do discente.
+            'frequencia' => self::frequencia($userid, $cursos),
             'diarios' => $diarios,
         ];
+    }
+
+    /**
+     * Frequência do discente em cada curso acadêmico do histórico.
+     *
+     * Reaproveita `relatorios::presencas_do_discente()` — a regra única de
+     * frequência do plugin —, então o histórico e o relatório não divergem. O
+     * curso em que o discente não está pelas turmas do vínculo fica de fora.
+     *
+     * @param int $userid
+     * @param array $cursos linhas de `cursos_academicos()`
+     * @return array [{cursoid, curso, unidades, projetos, resumo, listas}]
+     */
+    private static function frequencia(int $userid, array $cursos): array {
+        $saida = [];
+        foreach ($cursos as $curso) {
+            $cursoid = (int) ($curso['id'] ?? 0);
+            if ($cursoid <= 0) {
+                continue;
+            }
+            try {
+                $dados = relatorios::presencas_do_discente($cursoid, $userid);
+            } catch (\moodle_exception $e) {
+                continue;
+            }
+            $saida[] = [
+                'cursoid' => $cursoid,
+                'curso' => (string) ($curso['nome'] ?? $curso['title'] ?? ''),
+                'unidades' => $dados['unidades'],
+                'projetos' => $dados['projetos'],
+                'resumo' => $dados['resumo'],
+                'listas' => array_map(static fn(array $linha): array => [
+                    'presenca' => $linha['presenca'],
+                    'motivo' => $linha['motivo'],
+                    'motivosigla' => $linha['motivosigla'],
+                    'horas' => $linha['horas'],
+                ], $dados['listas']),
+            ];
+        }
+        return $saida;
     }
 
     /**
@@ -373,7 +417,9 @@ class historico_discente {
         global $DB;
 
         $sql = "SELECT a.id, a.listaid, a.presenca, a.motivolegendaid, a.timecreated,
-                       l.enqueteid, l.projetoid, l.cursoid, l.observacoes,
+                       a.observacao, a.retificada, a.presencaoriginal,
+                       l.enqueteid, l.projetoid, l.cursoid, l.observacoes, l.docenteid, l.docenteausente,
+                       l.reprogramacao, l.unidadereprogramadaid, l.acessoirregular, l.presencadeturma,
                        e.title AS titulo, e.arquivadaem
                   FROM {local_gestaoacademica_lista_presenca_aluno} a
                   JOIN {local_gestaoacademica_lista_presenca} l ON l.id = a.listaid
@@ -397,6 +443,11 @@ class historico_discente {
         $cursos = self::cursos_moodle(array_column($registros, 'cursoid'));
         $legendas = self::legendas(array_column($registros, 'motivolegendaid'));
         $eventos = self::eventos_por_lista(array_column($registros, 'listaid'));
+        $docentes = usuarios::nomes_por_ids(array_map('intval', array_column($registros, 'docenteid')));
+        $reprogramadas = self::titulos(
+            unidades::TABELA_UNIDADE,
+            array_column($registros, 'unidadereprogramadaid')
+        );
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -415,6 +466,19 @@ class historico_discente {
                 'motivo' => $legenda ? (string) $legenda['nome'] : '',
                 'motivosigla' => $legenda ? (string) $legenda['sigla'] : '',
                 'observacoes' => (string) ($registro->observacoes ?? ''),
+                // Observação do discente e retificação da presença (Relatório por
+                // discente): `presenca` já é a marcação efetiva.
+                'observacao' => (string) ($registro->observacao ?? ''),
+                'retificada' => (int) ($registro->retificada ?? 0) === 1,
+                'presencaoriginal' => (string) ($registro->presencaoriginal ?? ''),
+                'docente' => (int) $registro->docenteausente === 1
+                    ? 'Docente ausente'
+                    : (string) ($docentes[(int) $registro->docenteid] ?? ''),
+                'reprogramacao' => (int) $registro->reprogramacao === 1
+                    ? (string) ($reprogramadas[(int) $registro->unidadereprogramadaid] ?? '')
+                    : '',
+                'acessoirregular' => (int) $registro->acessoirregular === 1,
+                'presencadeturma' => (int) $registro->presencadeturma === 1,
                 'eventos' => $eventos[(int) $registro->listaid] ?? [],
             ];
         }

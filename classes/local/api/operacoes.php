@@ -114,6 +114,8 @@ final class operacoes {
         'enquete_proximo_codigo' => null,
         // Painel executivo: lê os mesmos resumos do Relatório.
         'dashboard_resumo' => capabilities::VIEW,
+        // Alertas de frequência com nome, curso, turma e subturma (card Alertas da Caixa).
+        'alertas_frequencia_listar' => capabilities::VIEW,
         'relatorio_listar' => capabilities::VIEW,
         // Relatórios por estudante: leitura com view, parecer com manage.
         // Relatórios por estudante: a leitura abre também para quem tem designação em
@@ -135,6 +137,14 @@ final class operacoes {
         // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
         'relatorio_detalhar' => capabilities::VIEW,
         'relatorio_registro' => capabilities::VIEW,
+        // Relatório por discente das listas de presença (card Relatório em PDF).
+        'relatorio_lista_discentes' => capabilities::VIEW,
+        'relatorio_lista_discente' => capabilities::VIEW,
+        'relatorio_lista_unidade' => capabilities::VIEW,
+        'relatorio_lista_docentes' => capabilities::VIEW,
+        'relatorio_lista_docente' => capabilities::VIEW,
+        // Retificação da presença do discente (Relatório por discente): escrita.
+        'lista_presenca_retificar' => capabilities::MANAGE,
         // Programação: detalhe somente leitura dos dias, eventos e unidades.
         'relatorio_programacao' => capabilities::VIEW,
         // Curso acadêmico: vínculo, PPC, currículo, unidades, avaliações e perfil.

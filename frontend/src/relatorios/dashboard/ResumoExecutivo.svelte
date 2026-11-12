@@ -16,6 +16,7 @@
         kpis,
         alertas,
         alertasFrequenciaTotal,
+        alertasFrequenciaAbaixo = null,
         gargalos,
         pendenciasCriticas,
         pendenciasAtencao,
@@ -26,6 +27,7 @@
         kpis: Kpis;
         alertas: Alerta[];
         alertasFrequenciaTotal: number | null;
+        alertasFrequenciaAbaixo?: number | null;
         gargalos: Gargalo[];
         pendenciasCriticas: number;
         pendenciasAtencao: number;
@@ -94,7 +96,9 @@
         <article class="exec-sinal">
             <span>Ocorrências de frequência</span>
             <strong>{alertasFrequenciaTotal === null ? '—' : alertasFrequenciaTotal}</strong>
-            <small>{alertasFrequenciaTotal === null ? 'Indicador não autorizado para este perfil' : 'Registros por discente e unidade didática'}</small>
+            <small>{alertasFrequenciaTotal === null
+                ? 'Indicador não autorizado para este perfil'
+                : `${alertasFrequenciaAbaixo ?? 0} abaixo da regra · ${alertasFrequenciaTotal - (alertasFrequenciaAbaixo ?? 0)} próximas — presença pela carga horária`}</small>
         </article>
     </div>
 

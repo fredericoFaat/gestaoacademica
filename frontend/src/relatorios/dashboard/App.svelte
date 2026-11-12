@@ -77,6 +77,7 @@
             presenca: resposta.presenca,
             alertas: resposta.alertas,
             alertasFrequenciaTotal: resposta.alertasFrequenciaTotal ?? null,
+            alertasFrequenciaAbaixo: resposta.alertasFrequenciaAbaixo ?? null,
             integracaoProgramacaoDiario: resposta.integracaoProgramacaoDiario ?? null,
         };
         atualizadoEm = Math.floor(Date.now() / 1000);
@@ -182,6 +183,7 @@
             kpis={resumo.kpis}
             alertas={resumo.alertas}
             alertasFrequenciaTotal={resumo.alertasFrequenciaTotal}
+            alertasFrequenciaAbaixo={resumo.alertasFrequenciaAbaixo}
             gargalos={resumo.gargalos}
             pendenciasCriticas={resumo.pendenciasCriticas}
             pendenciasAtencao={resumo.pendenciasAtencao}
@@ -221,7 +223,24 @@
                 {/if}
                 <p class="sys-muted dash-presenca-taxa">
                     Taxa de presença: <strong>{resumo.kpis.taxaPresenca}%</strong>
+                    · Retificadas: <strong>{resumo.presenca.retificadas ?? 0}</strong>
+                    · Com observação: <strong>{resumo.presenca.comObservacao ?? 0}</strong>
                 </p>
+                <!-- Ausências por motivo (marcação efetiva, já com as retificações). -->
+                {#if (resumo.presenca.porMotivo ?? []).length > 0}
+                    <ul class="dash-motivos" aria-label="Ausências por motivo">
+                        {#each resumo.presenca.porMotivo ?? [] as motivo (motivo.id)}
+                            <li>
+                                <span>{motivo.rotulo}</span>
+                                <strong>{motivo.quantidade}</strong>
+                                <span class="sys-muted">
+                                    ({resumo.presenca.ausentes > 0
+                                        ? Math.round((motivo.quantidade * 100) / resumo.presenca.ausentes) : 0}%)
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
             </CartaoPainel>
             {/if}
 
@@ -331,6 +350,22 @@
         transition: width 0.4s ease;
     }
 
+    .dash-motivos {
+        display: grid;
+        gap: 0.25rem;
+        margin: 0.5rem 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.85rem;
+    }
+    .dash-motivos li {
+        display: flex;
+        gap: 0.4rem;
+        align-items: baseline;
+    }
+    .dash-motivos li span:first-child {
+        flex: 1;
+    }
     .dash-presenca-taxa {
         margin: 0;
         font-size: 0.8rem;

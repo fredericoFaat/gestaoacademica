@@ -106,6 +106,8 @@
     // Motivo de ausência de cada ausente, escolhido já na criação da lista: o
     // docente que a recebe não altera a marcação nem o motivo.
     let motivos = $state<Record<number, number>>({});
+    // Observação opcional de cada discente (texto livre de uma linha).
+    let observacoesAlunos = $state<Record<number, string>>({});
     // Docentes com designação de **docente** em vigor nas unidades dos eventos.
     let docentes = $state<{ id: number; nome: string; username: string }[]>([]);
     let docenteid = $state(0);
@@ -271,6 +273,14 @@
             }
         }
         motivos = motivosAtuais;
+        // A observação de quem continua na lista é preservada; a de quem saiu cai.
+        const observacoesAtuais: Record<number, string> = {};
+        for (const discente of discentes) {
+            if (observacoesAlunos[discente.id]) {
+                observacoesAtuais[discente.id] = observacoesAlunos[discente.id];
+            }
+        }
+        observacoesAlunos = observacoesAtuais;
     }
 
     /** Docentes com designação de docente em vigor na unidade da lista. */
@@ -478,6 +488,7 @@
                 userid: discente.id,
                 presenca: alunos[discente.id],
                 motivolegendaid: motivos[discente.id] ?? 0,
+                observacao: (observacoesAlunos[discente.id] ?? '').trim(),
             })),
         });
         salvando = false;
@@ -498,6 +509,7 @@
         discentes = [];
         alunos = {};
         motivos = {};
+        observacoesAlunos = {};
         docenteid = 0;
         docenteausente = false;
         acessoirregular = false;
@@ -680,6 +692,7 @@
                                             <th scope="col">Discente</th>
                                             <th scope="col">Presença</th>
                                             <th scope="col">Motivo da ausência</th>
+                                            <th scope="col">Observação (opcional)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -724,6 +737,13 @@
                                                     {:else}
                                                         <span class="sys-muted">{SEM_DATA}</span>
                                                     {/if}
+                                                </td>
+                                                <td>
+                                                    <label class="gs-lp-observacao">
+                                                        <span class="sr-only">Observação sobre {discente.nome}</span>
+                                                        <input type="text" class="sys-campo sys-campo-sm" maxlength="500"
+                                                            bind:value={observacoesAlunos[discente.id]} />
+                                                    </label>
                                                 </td>
                                             </TableBodyRow>
                                         {/each}
@@ -940,7 +960,8 @@
         font-weight: 600;
         text-align: left;
     }
-    .gs-lp-presencas .gs-motivo {
+    .gs-lp-presencas .gs-motivo,
+    .gs-lp-presencas .gs-lp-observacao {
         display: block;
         min-width: 12rem;
     }

@@ -88,6 +88,17 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
                 return true;
 
+            case 'alertas_frequencia_listar':
+                // Alertas de frequência por discente e unidade didática, com os dados
+                // pessoais (nome, curso, turma, subturma): ação própria, separada do
+                // resumo do Dashboard, que só leva a contagem. Mesma chave da contagem
+                // (`rel_lista_presenca`) ou gestão. Leitura, sem auditoria (§10).
+                if (!autorizacoes::pode('rel_lista_presenca', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => true, 'alertas' => []]);
+                }
+                resposta::enviar(['ok' => true, 'alertas' => dashboard::alertas_frequencia(true)]);
+                return true;
+
             case 'relatorio_listar':
                 // Relatório: somente leitura, não entra na trilha de auditoria (§10).
                 // Cada bloco exige a chave da **sua** modalidade na matriz (GA-06);
@@ -138,6 +149,76 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'registro' => relatorios::detalhar_registro(
                     $idregistrorelatorio
                 )]);
+                return true;
+
+            case 'relatorio_lista_discentes':
+            case 'relatorio_lista_discente':
+            case 'relatorio_lista_unidade':
+            case 'relatorio_lista_docentes':
+            case 'relatorio_lista_docente':
+                // Relatório por discente das listas de presença: a chave é a do
+                // relatório de listas (GA-06). Leitura, sem auditoria (§10).
+                if (!autorizacoes::pode('rel_lista_presenca', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $cursodiscente = (int) ($payload['cursoid'] ?? 0);
+                if ($action === 'relatorio_lista_docentes') {
+                    resposta::enviar(['ok' => true, 'docentes' => relatorios::docentes_designados_do_curso(
+                        $cursodiscente
+                    )]);
+                }
+                if ($action === 'relatorio_lista_docente') {
+                    resposta::enviar(['ok' => true, 'relatorio' => relatorios::listas_do_docente(
+                        $cursodiscente,
+                        (int) ($payload['docenteid'] ?? 0)
+                    )]);
+                }
+                if ($action === 'relatorio_lista_unidade') {
+                    resposta::enviar(['ok' => true, 'relatorio' => relatorios::listas_da_unidade(
+                        $cursodiscente,
+                        (int) ($payload['unidadeid'] ?? 0)
+                    )]);
+                }
+                if ($action === 'relatorio_lista_discentes') {
+                    resposta::enviar(['ok' => true] + relatorios::discentes_e_subturmas_do_curso($cursodiscente));
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => relatorios::presencas_do_discente(
+                    $cursodiscente,
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
+
+            case 'lista_presenca_retificar':
+                // Inverte (ou desfaz) a presença do discente na lista: `manage`, uma
+                // linha de auditoria na entidade da lista (§10), sem dado pessoal.
+                $listaretificada = (int) ($payload['enqueteid'] ?? 0);
+                $discenteretificado = (int) ($payload['userid'] ?? 0);
+                $retificar = !empty($payload['retificar']);
+                $resultadoretificacao = listas_presenca::retificar_presenca(
+                    $listaretificada,
+                    $discenteretificado,
+                    $retificar,
+                    (int) $USER->id,
+                    (string) ($payload['justificativa'] ?? ''),
+                    (int) ($payload['motivolegendaid'] ?? 0)
+                );
+                resposta::auditar(
+                    'lista_presenca_retificar',
+                    'lista_presenca',
+                    $listaretificada,
+                    $retificar
+                        ? 'Presença retificada para ' . ($resultadoretificacao['presenca'] === 'P' ? 'presente' : 'ausente') . '.'
+                        : 'Retificação de presença desfeita.',
+                    [
+                        'userid' => $discenteretificado,
+                        'retificada' => $retificar ? 1 : 0,
+                        'presenca' => $resultadoretificacao['presenca'],
+                        'motivolegendaid' => $resultadoretificacao['motivolegendaid'],
+                        // Só a indicação: o texto da justificativa fica na observação.
+                        'justificada' => trim((string) ($payload['justificativa'] ?? '')) !== '' ? 1 : 0,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'retificacao' => $resultadoretificacao]);
                 return true;
 
             case 'relatorio_programacao':

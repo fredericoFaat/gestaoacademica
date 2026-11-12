@@ -384,6 +384,7 @@ class autorizacoes {
      */
     public const OPERACOES = [
         'dashboard_resumo' => ['rel_dashboard'],
+        'alertas_frequencia_listar' => ['rel_dashboard', 'rel_lista_presenca'],
         'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_programacao', 'rel_curso'],
         // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
@@ -393,6 +394,11 @@ class autorizacoes {
         'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario'],
         'relatorio_respostas' => ['rel_enquete'],
+        'relatorio_lista_discentes' => ['rel_lista_presenca'],
+        'relatorio_lista_discente' => ['rel_lista_presenca'],
+        'relatorio_lista_unidade' => ['rel_lista_presenca'],
+        'relatorio_lista_docentes' => ['rel_lista_presenca'],
+        'relatorio_lista_docente' => ['rel_lista_presenca'],
         'relatorio_programacao' => ['rel_programacao'],
         'relatorio_curso' => ['rel_curso'],
         'neuro_usuarios' => ['rel_neuro'],

@@ -23,6 +23,8 @@
     import Kpi from './paineis/Kpi.svelte';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import PainelFrequenciaDiscente from './paineis/PainelFrequenciaDiscente.svelte';
+    import type { FrequenciaUnidade, PresencaDiscente, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
 
     let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
@@ -143,7 +145,28 @@
         motivo: string;
         motivosigla: string;
         observacoes: string;
+        /** Observação do discente nesta lista (inclui as justificativas de retificação). */
+        observacao: string;
+        /** Presença retificada no Relatório por discente; `presenca` já é a efetiva. */
+        retificada: boolean;
+        presencaoriginal: string;
+        /** Docente designado (ou "Docente ausente"). */
+        docente: string;
+        /** Unidade da reprogramação (vazio = sem reprogramação). */
+        reprogramacao: string;
+        acessoirregular: boolean;
+        presencadeturma: boolean;
         eventos: Evento[];
+    }
+
+    /** Frequência do discente num curso acadêmico (regra única do plugin). */
+    interface FrequenciaCurso {
+        cursoid: number;
+        curso: string;
+        unidades: FrequenciaUnidade[];
+        projetos: RegraFrequencia[];
+        resumo: { listas: number; presencas: number; ausencias: number; percentual: number | null };
+        listas: PresencaDiscente[];
     }
 
     interface Diario {
@@ -179,6 +202,7 @@
             avaliacoes: number;
         };
         listas_presenca: ListaPresenca[];
+        frequencia?: FrequenciaCurso[];
         diarios: Diario[];
     }
 
@@ -213,6 +237,9 @@
     // acadêmica, as notas às unidades do curso e as listas/diários pelo curso
     // do Moodle dos currículos do vínculo — que é o curso gravado neles.
     let cursoFiltro = $state(0);
+    // Frequência por curso acadêmico, no filtro de curso da tela.
+    let frequenciasFiltradas = $derived((relatorio?.frequencia ?? [])
+        .filter((item) => !cursoFiltro || item.cursoid === cursoFiltro));
 
     let cursosVisiveis = $derived(
         (relatorio?.cursos ?? []).filter((curso) => !cursoFiltro || curso.id === cursoFiltro),
@@ -946,9 +973,25 @@
                 {/if}
             </CartaoPainel>
 
+            <!-- Frequência pela carga horária, regra do projeto e ausências por motivo:
+                 o mesmo painel do "Relatório por discente" das listas de presença. -->
+            <CartaoPainel titulo="Frequência" id="gs-historico-frequencia">
+                {#if frequenciasFiltradas.length === 0}
+                    <p class="sys-vazio">Nenhuma frequência calculada para este discente.</p>
+                {:else}
+                    {#each frequenciasFiltradas as item (item.cursoid)}
+                        <h4 class="gs-historico-curso-frequencia">{item.curso}</h4>
+                        <PainelFrequenciaDiscente nome={relatorio?.usuario.nome ?? ''} unidades={item.unidades}
+                            projetos={item.projetos} listas={item.listas}
+                            idBase={`gs-historico-frequencia-${item.cursoid}`} />
+                    {/each}
+                {/if}
+            </CartaoPainel>
+
             <CartaoPainel titulo="Listas de presença" id="gs-historico-listas">
                 <p class="sys-muted gs-historico-nota">
-                    Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
+                    Presença (com a retificação, quando houver), motivo da ausência, observação do discente,
+                    eventos e o contexto das listas em que o discente aparece.
                 </p>
                 {#if listasFiltradas.length === 0}
                     <p class="sys-vazio">
@@ -962,7 +1005,9 @@
                             <thead>
                                 <tr>
                                     <th>Título</th><th>Curso / Projeto</th><th>Data</th>
-                                    <th>Presença</th><th>Motivo</th><th>Eventos</th><th>Observações</th>
+                                    <th>Presença</th><th>Motivo</th><th>Observação do discente</th><th>Eventos</th>
+                                    <th>Docente designado</th><th>Reprogramação</th><th>Acesso irregular</th>
+                                    <th>Presença de turma</th><th>Observações da lista</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -985,6 +1030,11 @@
                                             <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'}>
                                                 {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
                                             </Selo>
+                                            {#if lista.retificada}
+                                                <span class="sys-muted gs-historico-codigo">
+                                                    Retificada; original: {lista.presencaoriginal === 'P' ? 'Presente' : 'Ausente'}
+                                                </span>
+                                            {/if}
                                         </td>
                                         <td>
                                             {#if lista.motivo}
@@ -993,9 +1043,14 @@
                                                 {SEM_DATA}
                                             {/if}
                                         </td>
+                                        <td class="gs-historico-observacao">{lista.observacao || SEM_DATA}</td>
                                         <td class="gs-historico-eventos">
                                             {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
                                         </td>
+                                        <td>{lista.docente || SEM_DATA}</td>
+                                        <td>{lista.reprogramacao ? `Sim — ${lista.reprogramacao}` : 'Não'}</td>
+                                        <td>{lista.acessoirregular ? 'Sim' : 'Não'}</td>
+                                        <td>{lista.presencadeturma ? 'Sim' : 'Não'}</td>
                                         <td>{lista.observacoes || SEM_DATA}</td>
                                     </TableBodyRow>
                                 {/each}
@@ -1084,11 +1139,8 @@
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o histórico abre no painel da página, sem
          drawer e sem camada (§1). -->
-    <section class="gs-painel-relatorio" aria-labelledby="gs-historico-titulo">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
-            <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
-        </div>
+    <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
+    <section class="gs-painel-relatorio" aria-label="Histórico acadêmico discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
         </div>
@@ -1329,5 +1381,14 @@
     .gs-historico-selecao-col {
         width: 2.5rem;
         text-align: center;
+    }
+    .gs-historico-curso-frequencia {
+        margin: 0.25rem 0 0.5rem;
+        font-size: 1rem;
+        font-weight: 650;
+    }
+    /* A observação guarda as justificativas em linhas: preserva a quebra. */
+    .gs-historico-observacao {
+        white-space: pre-line;
     }
 </style>

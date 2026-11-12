@@ -396,14 +396,8 @@
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o explorador abre no painel da página,
          sem drawer e sem camada (§1). -->
-    <section class="gs-painel-relatorio" aria-labelledby="gs-explorador-titulo">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-explorador-titulo">Explorador de formação</h2>
-            <p class="sys-muted">
-                Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
-                para percorrer currículo, ementas, conteúdos, perfis e contextos.
-            </p>
-        </div>
+    <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
+    <section class="gs-painel-relatorio" aria-label="Explorador de formação">
         <div class="gs-explorador-corpo">
             {@render corpo()}
         </div>

@@ -1712,7 +1712,89 @@ $plugin->component = 'local_gestaoacademica';
 // flex — os botões ficam inline, com margem entre eles.
 // Relatório de enquetes: a Análise e o Arquivo da modalidade abrem em card
 // próprio, dentro do corpo do cartão, como o relatório da modalidade.
-$plugin->version   = 2026111061;
+// Lista de presença: observação opcional por discente (coluna `observacao`
+// de `_lista_presenca_aluno`, já no schema) e, no Relatório de enquetes, a
+// Análise de enquete abre no lugar do card de filtros, indicadores e gráficos.
+// Relatório de enquetes: o Arquivo de enquete também abre no lugar do card de
+// filtros, indicadores e gráficos, como a Análise.
+// Relatório de enquetes: Análise, Arquivo, Indicadores e Cadastrados abrem um
+// card de cada vez, com o botão do card aberto marcado.
+// Relatório de enquetes: os cards de Análise e Arquivo de enquete saem sem a
+// faixa escura do título (prop `semCabecalho`).
+// Relatório de enquetes: o card de filtros, indicadores e gráficos usa o
+// accordion do Cartao (leve), como os demais cards do relatório.
+// Relatório de enquetes: o card de filtros, indicadores e gráficos sai sem
+// accordion e sem título.
+// Relatório de enquetes: o card de enquetes cadastradas sai sem accordion e
+// sem título.
+// Relatório de informes: mesmo comportamento do de enquetes — Análise,
+// Arquivo, Indicadores e Cadastrados em cards simples, um de cada vez.
+// Caixas: o card Avisos vazio mostra "Nenhum aviso".
+// Relatório de avisos: mesmo comportamento do de enquetes (cards simples,
+// um de cada vez, com o botão marcado).
+// Relatório de diários de instrução: mesmo comportamento do de enquetes.
+// Relatório de cursos: mesmo comportamento do de enquetes (Indicadores e
+// Cadastrados em cards simples, um de cada vez).
+// Relatório de enquetes: Análise, Arquivo, Indicadores e Cadastrados passam
+// para uma bottom navigation do Flowbite Svelte, fixa no rodapé.
+// Relatório de enquetes: bottom navigation mais larga e com os itens alinhados.
+// Relatório de enquetes: bottom navigation com o nome de cada item uma vez só.
+// Relatório de informes: mesma bottom navigation do de enquetes.
+// Relatório de avisos: mesma bottom navigation do de enquetes.
+// Relatórios de listas de presença e de diários de instrução: mesma UI e
+// bottom navigation do de enquetes, com o Relatório em PDF após Cadastrados.
+// Relatório de programação: mesma UI e bottom navigation do de enquetes.
+// Relatório de cursos: mesma bottom navigation do de enquetes.
+// Relatório de listas de presença: o card Relatório em PDF ganha "Relatório
+// por dia" (fichas) e "Relatório por discente" (relatorio_lista_discente[s]).
+// Relatório de enquetes: sai o card do cabeçalho "Relatório de enquetes".
+// Relatório de informes: sai o card do cabeçalho "Relatório de informes".
+// Relatório de diários de instrução: sai o card do cabeçalho.
+// Histórico acadêmico discente: sai o card do título na página do Relatório.
+// Perfil cognitivo: sai o card do título na página do Relatório.
+// Relatório por discente das listas de presença: filtro de discentes por subturma.
+// Relatório de listas de presença: "Relatório por unidade didática" no card
+// Relatório em PDF (relatorio_lista_unidade).
+// Relatório por discente das listas de presença: filtro em cada coluna.
+// Relatório por unidade didática das listas de presença: filtro em cada coluna.
+// Relatório por discente: painel de frequência por unidade didática, horas
+// presentes / carga horária e a regra de frequência do projeto pedagógico.
+// Lista de presença: retificação da presença do discente (`retificada` e
+// `presencaoriginal` em `_lista_presenca_aluno`, passo 2026111093); a coluna
+// `presenca` guarda a marcação efetiva, seguida por todas as contagens.
+// Caixa, card Alertas: a frequência por discente volta pela ação própria
+// `alertas_frequencia_listar` (o resumo do Dashboard só leva a contagem), com
+// curso, turma e subturma, contada por lista.
+// Retificação de presença: justificativa obrigatória (registrada na observação
+// do discente) e motivo obrigatório na retificação para ausente.
+// Caixas: o card Perfil de acesso fica antes do cabeçalho da página.
+// Relatório: o card Perfil de acesso fica antes do cabeçalho da página.
+// Retificação de presença: o motivo escolhido no diálogo volta a ser enviado.
+// Frequência em relação à carga horária da unidade didática em todo o plugin:
+// (carga − horas de ausência) ÷ carga (`listas_presenca::percentual_presenca()`),
+// no Relatório por discente, nos alertas da Caixa e no Diagnóstico discente.
+// Histórico acadêmico docente: sai o card do título.
+// Explorador de formação: sai o card do título na página do Relatório.
+// Relatório de cursos: sai o card do cabeçalho.
+// Relatório de programação: sai o card do cabeçalho.
+// Caixas: sai a faixa do cabeçalho da página.
+// Gestão: sai a faixa do cabeçalho da página.
+// Perfil de acesso: fundo `--sys-fundo-subtil` no card.
+// Relatório: sai a faixa do cabeçalho da página.
+// Relatório de avisos: sai o card do cabeçalho.
+// Relatório de listas de presença: sai o card do cabeçalho.
+// Relatório por discente: ausências por motivo (percentual e horas) no painel.
+// Histórico acadêmico discente: observação, retificação e contexto das listas,
+// e a frequência por curso (carga horária, regra e motivos) pelo painel
+// compartilhado `PainelFrequenciaDiscente`.
+// Dashboard: sai a faixa do título do card.
+// Dashboard: presença com ausências por motivo, retificações e observações, e
+// os alertas de frequência divididos entre abaixo e próximos da regra.
+// Relatório de listas de presença: "Relatório por docente designado"
+// (relatorio_lista_docentes / relatorio_lista_docente) no card Relatório em PDF.
+// Relatório por docente designado: painel da presença da turma por unidade
+// didática pela carga horária e a execução da carga.
+$plugin->version   = 2026111115;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

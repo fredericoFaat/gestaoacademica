@@ -503,6 +503,9 @@
                                     {aluno.motivosigla || aluno.motivo
                                         ? ` · ${aluno.motivosigla || aluno.motivo}`
                                         : ''}
+                                    {#if aluno.observacao}
+                                        <span class="sys-muted"> — {aluno.observacao}</span>
+                                    {/if}
                                 </li>
                             {/each}
                         </ul>

@@ -442,8 +442,10 @@ class diagnostico {
     /**
      * Presenças do estudante por unidade, a partir dos eventos da lista.
      *
-     * Cada lista de presença é uma linha por estudante (P/A), então a
-     * porcentagem da unidade é a das listas cujos eventos incluem a unidade.
+     * Cada lista de presença é uma linha por estudante (P/A). A porcentagem da
+     * unidade é em relação à **carga horária** dela — (carga − horas de ausência)
+     * ÷ carga, `listas_presenca::percentual_presenca()` —, com a duração dos
+     * encontros como hora-aula; sem carga, cai nas listas cujos eventos a incluem.
      *
      * @param int $userid
      * @param int[] $unidadeids
@@ -456,7 +458,7 @@ class diagnostico {
             return [];
         }
 
-        $sql = "SELECT a.listaid, a.presenca, a.motivolegendaid,
+        $sql = "SELECT e.id, a.listaid, a.presenca, a.motivolegendaid,
                        e.data, e.name, e.starttime, e.endtime, e.unidadeids
                   FROM {local_gestaoacademica_lista_presenca_aluno} a
                   JOIN {local_gestaoacademica_lista_presenca_evento} e ON e.listaid = a.listaid
@@ -480,6 +482,7 @@ class diagnostico {
                         'presentes' => 0,
                         'ausentes' => 0,
                         'com_motivo' => 0,
+                        'horasausentes' => 0.0,
                     ];
                 }
                 // Uma lista tem várias linhas de evento: a presença conta uma vez
@@ -493,6 +496,10 @@ class diagnostico {
                     $saida[$unidadeid]['presentes']++;
                 } else {
                     $saida[$unidadeid]['ausentes']++;
+                    $saida[$unidadeid]['horasausentes'] += listas_presenca::duracao_horas(
+                        (string) $registro->starttime,
+                        (string) $registro->endtime
+                    );
                     if ((int) $registro->motivolegendaid > 0) {
                         $saida[$unidadeid]['com_motivo']++;
                     }
@@ -500,9 +507,15 @@ class diagnostico {
             }
         }
 
+        $cargas = listas_presenca::cargas_das_unidades(array_keys($saida));
         foreach ($saida as $unidadeid => $dados) {
             unset($saida[$unidadeid]['listas_ids']);
-            $saida[$unidadeid]['percentual'] = self::percentual($dados['presentes'], $dados['listas']);
+            $calculo = listas_presenca::percentual_presenca((float) $dados['horasausentes'],
+                (int) ($cargas[$unidadeid] ?? 0), (int) $dados['presentes'], (int) $dados['listas']);
+            $saida[$unidadeid]['percentual'] = $calculo['percentual'];
+            $saida[$unidadeid]['base'] = $calculo['base'];
+            $saida[$unidadeid]['cargahoraria'] = (int) ($cargas[$unidadeid] ?? 0);
+            $saida[$unidadeid]['horasausentes'] = round((float) $dados['horasausentes'], 2);
         }
         return $saida;
     }

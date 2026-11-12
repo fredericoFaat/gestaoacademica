@@ -1211,8 +1211,10 @@ trait csv_preparadores {
                     continue;
                 }
             }
+            // Observação do discente: chave opcional do JSON (vazia = sem observação).
             $alunos[] = ['userid' => $userid, 'presenca' => $marcacao,
-                'motivolegendaid' => $motivolegendaid];
+                'motivolegendaid' => $motivolegendaid,
+                'observacao' => trim((string) ($presenca['observacao'] ?? ''))];
         }
 
         if ($erros) {

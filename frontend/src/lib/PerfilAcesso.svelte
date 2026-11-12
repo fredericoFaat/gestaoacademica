@@ -45,5 +45,7 @@
     /* Resumo do perfil de acesso, acima dos atalhos e das listas. */
     .gs-perfil {
         margin-bottom: 1rem;
+        /* Fundo azul-acinzentado do kit (`--sys-fundo-subtil`, #f4f7fb). */
+        background: var(--sys-fundo-subtil);
     }
 </style>
