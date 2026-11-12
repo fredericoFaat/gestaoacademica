@@ -1,0 +1,44 @@
+/* Prévia do relatório mensal (relatorio_mensal.php). É um documento de
+   impressão: só layout, sem cor fixa, para o tema do site e o PDF decidirem o
+   contraste. Carregado pela própria página, antes do header. */
+.ga-relatorio-mensal-conteudo {
+    padding: 1.5rem;
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+}
+
+.ga-relatorio-mensal-conteudo h1 {
+    font-size: 1.6rem;
+    margin: 0 0 0.5rem;
+}
+
+.ga-relatorio-mensal-conteudo h2 {
+    font-size: 1.15rem;
+    margin: 1.5rem 0 0.5rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid currentColor;
+}
+
+.ga-relatorio-mensal-conteudo h3 {
+    font-size: 1rem;
+    margin: 1rem 0 0.4rem;
+}
+
+.ga-relatorio-mensal-conteudo table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.5rem 0 1rem;
+}
+
+.ga-relatorio-mensal-conteudo td,
+.ga-relatorio-mensal-conteudo th {
+    padding: 0.45rem;
+    border: 1px solid currentColor;
+}
+
+@media print {
+    .ga-relatorio-mensal-conteudo {
+        border: 0;
+        padding: 0;
+    }
+}

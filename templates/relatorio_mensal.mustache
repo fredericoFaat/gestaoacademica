@@ -1,0 +1,168 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_gestaoacademica/relatorio_mensal
+
+    Corpo do relatório mensal da Gestão Acadêmica. O mesmo HTML vai para a
+    prévia da página e para o PDF (TCPDF): por isso as tabelas mantêm
+    cellpadding/border/align, que o writeHTML do TCPDF entende e o CSS não.
+
+    Context variables required for this template:
+    * periodo, comparacao, emitidoem, responsavel - textos do cabeçalho
+    * volume - linhas {rotulo, atual, anterior, variacao}
+    * cursostotal, cursosvinculados - posição atual (ou "Sem acesso")
+    * fluxospendentes, pendenciascriticas, pendenciasatencao
+    * gargalos - linhas {modalidade, etapa, quantidade, idademedia, maisantigo}
+    * temintegracao, integracao - linhas {rotulo, atual, anterior, destaque}
+    * presenca - linhas {rotulo, atual, anterior}
+    * alertas - linhas {nivel, descricao, quantidade}
+    * recomendacoes - lista de textos
+
+    Example context (json):
+    {
+        "periodo": "outubro 2026", "comparacao": "setembro 2026",
+        "emitidoem": "11/11/2026 10:00", "responsavel": "Admin User",
+        "volume": [{"rotulo": "Enquetes criadas", "atual": "3", "anterior": "1", "variacao": "+200,0%"}],
+        "cursostotal": "4", "cursosvinculados": "2",
+        "fluxospendentes": "5", "pendenciascriticas": "1", "pendenciasatencao": "2",
+        "gargalos": [], "temintegracao": false, "integracao": [],
+        "presenca": [{"rotulo": "Presenças", "atual": "10", "anterior": "8"}],
+        "alertas": [], "recomendacoes": ["Manter o acompanhamento periódico."]
+    }
+}}
+<h1 style="font-size:20px;">{{#str}} relmensal_titulo, local_gestaoacademica {{/str}}</h1>
+<p><strong>{{#str}} relmensal_periodo, local_gestaoacademica {{/str}}</strong> {{periodo}} &nbsp; | &nbsp; <strong>{{#str}} relmensal_comparacao, local_gestaoacademica {{/str}}</strong> {{comparacao}}</p>
+<p><strong>{{#str}} relmensal_emitidoem, local_gestaoacademica {{/str}}</strong> {{emitidoem}} &nbsp; | &nbsp; <strong>{{#str}} relmensal_responsavel, local_gestaoacademica {{/str}}</strong> {{responsavel}}</p>
+
+<h2>{{#str}} relmensal_sec_sintese, local_gestaoacademica {{/str}}</h2>
+<p>{{#str}} relmensal_sintese_texto, local_gestaoacademica {{/str}}</p>
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_area, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mes, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mesanterior, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_variacao, local_gestaoacademica {{/str}}</th>
+    </tr>
+    {{#volume}}
+    <tr><td>{{rotulo}}</td><td align="right">{{atual}}</td><td align="right">{{anterior}}</td><td align="right">{{variacao}}</td></tr>
+    {{/volume}}
+    <tr>
+        <td>{{#str}} relmensal_cursos_total, local_gestaoacademica {{/str}}</td>
+        <td align="right">{{cursostotal}}</td><td align="right">—</td>
+        <td align="right">{{#str}} relmensal_nao_comparavel, local_gestaoacademica {{/str}}</td>
+    </tr>
+    <tr>
+        <td>{{#str}} relmensal_cursos_vinculados, local_gestaoacademica {{/str}}</td>
+        <td align="right">{{cursosvinculados}}</td><td align="right">—</td>
+        <td align="right">{{#str}} relmensal_nao_comparavel, local_gestaoacademica {{/str}}</td>
+    </tr>
+</table>
+
+<h2>{{#str}} relmensal_sec_fluxos, local_gestaoacademica {{/str}}</h2>
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_situacao, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_quantidade, local_gestaoacademica {{/str}}</th>
+    </tr>
+    <tr><td>{{#str}} relmensal_fluxos_abertos, local_gestaoacademica {{/str}}</td><td align="right">{{fluxospendentes}}</td></tr>
+    <tr><td>{{#str}} relmensal_pendencias_criticas, local_gestaoacademica {{/str}}</td><td align="right">{{pendenciascriticas}}</td></tr>
+    <tr><td>{{#str}} relmensal_pendencias_atencao, local_gestaoacademica {{/str}}</td><td align="right">{{pendenciasatencao}}</td></tr>
+</table>
+<h3>{{#str}} relmensal_gargalos, local_gestaoacademica {{/str}}</h3>
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_modalidade, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_etapa, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_quantidade, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_idademedia, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_maisantiga, local_gestaoacademica {{/str}}</th>
+    </tr>
+    {{#gargalos}}
+    <tr><td>{{modalidade}}</td><td>{{etapa}}</td><td align="right">{{quantidade}}</td><td align="right">{{idademedia}}</td><td align="right">{{maisantigo}}</td></tr>
+    {{/gargalos}}
+    {{^gargalos}}
+    <tr><td colspan="5">{{#str}} relmensal_gargalos_vazio, local_gestaoacademica {{/str}}</td></tr>
+    {{/gargalos}}
+</table>
+
+<h2>{{#str}} relmensal_sec_execucao, local_gestaoacademica {{/str}}</h2>
+<h3>{{#str}} relmensal_integracao, local_gestaoacademica {{/str}}</h3>
+{{#temintegracao}}
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_indicador, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mes, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mesanterior, local_gestaoacademica {{/str}}</th>
+    </tr>
+    {{#integracao}}
+    {{#destaque}}
+    <tr><td><strong>{{rotulo}}</strong></td><td align="right"><strong>{{atual}}</strong></td><td align="right"><strong>{{anterior}}</strong></td></tr>
+    {{/destaque}}
+    {{^destaque}}
+    <tr><td>{{rotulo}}</td><td align="right">{{atual}}</td><td align="right">{{anterior}}</td></tr>
+    {{/destaque}}
+    {{/integracao}}
+</table>
+{{/temintegracao}}
+{{^temintegracao}}
+<p>{{#str}} relmensal_integracao_sem_acesso, local_gestaoacademica {{/str}}</p>
+{{/temintegracao}}
+<p><em>{{#str}} relmensal_integracao_ressalva, local_gestaoacademica {{/str}}</em></p>
+<h3>{{#str}} relmensal_frequencia, local_gestaoacademica {{/str}}</h3>
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_indicador, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mes, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_mesanterior, local_gestaoacademica {{/str}}</th>
+    </tr>
+    {{#presenca}}
+    <tr><td>{{rotulo}}</td><td align="right">{{atual}}</td><td align="right">{{anterior}}</td></tr>
+    {{/presenca}}
+</table>
+
+<h2>{{#str}} relmensal_sec_alertas, local_gestaoacademica {{/str}}</h2>
+<table cellpadding="5" border="1">
+    <tr>
+        <th>{{#str}} relmensal_col_nivel, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_ocorrencia, local_gestaoacademica {{/str}}</th>
+        <th>{{#str}} relmensal_col_quantidade, local_gestaoacademica {{/str}}</th>
+    </tr>
+    {{#alertas}}
+    <tr><td>{{nivel}}</td><td>{{descricao}}</td><td align="right">{{quantidade}}</td></tr>
+    {{/alertas}}
+    {{^alertas}}
+    <tr><td colspan="3">{{#str}} relmensal_alertas_vazio, local_gestaoacademica {{/str}}</td></tr>
+    {{/alertas}}
+</table>
+
+<h2>{{#str}} relmensal_sec_recomendacoes, local_gestaoacademica {{/str}}</h2>
+<ul>
+    {{#recomendacoes}}
+    <li>{{.}}</li>
+    {{/recomendacoes}}
+</ul>
+
+<h2>{{#str}} relmensal_sec_criterios, local_gestaoacademica {{/str}}</h2>
+<ul>
+    <li>{{#str}} relmensal_criterio_comparacao, local_gestaoacademica {{/str}}</li>
+    <li>{{#str}} relmensal_criterio_cursos, local_gestaoacademica {{/str}}</li>
+    <li>{{#str}} relmensal_criterio_situacao, local_gestaoacademica {{/str}}</li>
+    <li>{{#str}} relmensal_criterio_acesso, local_gestaoacademica {{/str}}</li>
+    <li>{{#str}} relmensal_criterio_agregado, local_gestaoacademica {{/str}}</li>
+</ul>
+<p><strong>{{#str}} relmensal_validacao, local_gestaoacademica {{/str}}</strong> ____________________________________________</p>
+<p><strong>{{#str}} relmensal_data, local_gestaoacademica {{/str}}</strong> ____/____/________</p>
