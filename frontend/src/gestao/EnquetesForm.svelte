@@ -719,9 +719,8 @@
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Perguntas da modalidade
                 </legend>
                 <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
-                    {#if totalPaginas === 0}
-                        <p class="sys-muted">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
-                    {:else}
+                    <!-- Sem páginas o resumo não aparece: o botão ao lado já traz a ação. -->
+                    {#if totalPaginas > 0}
                         <p class="sys-muted">
                             {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
                             {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
@@ -771,7 +770,7 @@
         {/if}
 
         {#if totalPaginas === 0}
-            <p class="sys-vazio">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
+            <!-- Sem páginas o texto de estado vazio não aparece: o botão cria a primeira. -->
             <div class="sys-dialogo-rodape">
                 <button type="button" class="sys-botao sys-botao-primario" onclick={novaPagina}>Nova página</button>
             </div>

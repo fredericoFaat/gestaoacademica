@@ -50,9 +50,7 @@
 
 <fieldset class="gs-tarefas">
     <legend>Tarefas do fluxo</legend>
-    {#if tarefas.length === 0}
-        <p class="sys-muted">Nenhuma tarefa adicionada. A primeira tarefa deve ser de análise.</p>
-    {:else}
+    {#if tarefas.length > 0}
         <ol class="gs-tarefas-lista">
             {#each tarefas as tarefa, indice (indice)}
                 <li class="gs-tarefa">
@@ -95,9 +93,6 @@
             O arquivamento é a última tarefa: depois de adicionado, não é possível inserir novas tarefas.
         </p>
     {/if}
-    <p class="sys-muted">
-        Podem existir uma ou mais análises, na ordem exibida, e exatamente um arquivamento.
-    </p>
 </fieldset>
 
 <style>

@@ -1689,7 +1689,30 @@ $plugin->component = 'local_gestaoacademica';
 // Padrões do Moodle: código no padrão moodle-cs (phpcbf, variáveis em minúsculas,
 // docblocks), riskbitmask nas capabilities, confirm_sesskey() nos uploads e as
 // mensagens de erro da API em strings de idioma.
-$plugin->version   = 2026111054;
+// Card Perfil de acesso: o gestor aparece só com o perfil, sem o resumo
+// "Acesso a todo o plugin: Gestão completa e todos os relatórios."
+// Modalidade de fluxo: a fila de tarefas não repete os textos de estado vazio e
+// de regra ("Nenhuma tarefa adicionada…", "Podem existir uma ou mais análises…").
+// Modalidade de aviso: o formulário mostra os slots disponíveis, com o token de
+// cada tipo pronto para inserir no template.
+// Modalidade de enquete: sem páginas, o texto "Nenhuma página criada…" sai do
+// resumo e do modal de perguntas — o botão da ação continua.
+// Projeto pedagógico de curso: a regra da nota da unidade não repete o texto
+// "Nenhuma modalidade na regra: a nota da unidade é lançada à mão."
+// Caixas: o card Alertas não repete o texto de apoio "Indicadores fora do
+// esperado nos fluxos, nas listas e nos cursos." e o card Avisos não repete
+// "Avisos que concluíram o fluxo de análise e arquivamento." nem oferece o
+// Exportar CSV do boletim — o card mostra os avisos e o filtro por modalidade.
+// Relatório de enquetes: filtros, indicadores e gráficos ficam em card próprio,
+// separado do cabeçalho do relatório, e só aparecem pelo botão Indicadores, ao
+// lado de Análise e Arquivo de enquete.
+// Relatório de enquetes: o botão Cadastrados, ao lado do Indicadores, mostra e
+// esconde o card "Enquetes cadastradas".
+// Relatório de enquetes: a célula .gs-acoes das tabelas de cadastrados não é
+// flex — os botões ficam inline, com margem entre eles.
+// Relatório de enquetes: a Análise e o Arquivo da modalidade abrem em card
+// próprio, dentro do corpo do cartão, como o relatório da modalidade.
+$plugin->version   = 2026111061;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

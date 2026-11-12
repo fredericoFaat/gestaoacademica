@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -626,6 +626,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * abre a modalidade pedida (o valor vem validado pelo PHP).
      */
     let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
+
+    // Card "Filtros, indicadores e gráficos" do Relatório de enquetes: o botão
+    // Indicadores, ao lado de Análise/Arquivo de enquete, mostra e esconde o card
+    // (§1). O accordion interno abre junto, para o clique no botão já revelar os
+    // filtros, os KPIs e os gráficos.
+    let indicadoresAbertos = $state(false);
+    let acordeaoIndicadores = $state(false);
+
+    function alternarIndicadores(): void {
+        indicadoresAbertos = !indicadoresAbertos;
+        if (indicadoresAbertos) {
+            acordeaoIndicadores = true;
+        }
+    }
+
+    // Card "Enquetes cadastradas" do Relatório de enquetes: o botão Cadastrados,
+    // ao lado do Indicadores, mostra e esconde a lista (§1). O card nasce aberto
+    // no clique, para a lista já aparecer sem um segundo clique no cabeçalho.
+    let cadastradosAbertos = $state(false);
+
+    function alternarCadastrados(): void {
+        cadastradosAbertos = !cadastradosAbertos;
+    }
 
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
@@ -3889,25 +3912,38 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <div class="gs-detalhado-corpo">
             <PerfilAcesso perfis={perfisAcesso} />
             {#if analiseAlvo}
-                <AnalisesEnquete
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
-                        podeGerir: config.podeGerir }}
-                    naPagina
-                    modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
-                    registroInicial={analiseRegistro}
-                    diario={analiseDiario}
-                    aoAtualizar={atualizarRelatorios}
-                    aoAbrirRelatorio={voltarAoRelatorio} />
+                <!-- A Análise abre em card próprio, como o relatório da
+                     modalidade: o app fica dentro do corpo do cartão, com a
+                     faixa escura do título dele (§1). -->
+                <section class="sys-cartao" aria-label="Análise de enquete">
+                    <div class="sys-cartao-corpo">
+                        <AnalisesEnquete
+                            config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                                podeGerir: config.podeGerir }}
+                            naPagina
+                            modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
+                            registroInicial={analiseRegistro}
+                            diario={analiseDiario}
+                            aoAtualizar={atualizarRelatorios}
+                            aoAbrirRelatorio={voltarAoRelatorio} />
+                    </div>
+                </section>
             {:else if arquivoAlvo}
-                <ArquivoEnquete
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
-                        podeGerir: config.podeGerir }}
-                    naPagina
-                    modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
-                    registroInicial={arquivoRegistro}
-                    diario={arquivoDiario}
-                    aoAtualizar={atualizarRelatorios}
-                    aoAbrirRelatorio={voltarAoRelatorio} />
+                <!-- O Arquivo abre em card próprio, como a Análise e o
+                     relatório da modalidade (§1). -->
+                <section class="sys-cartao" aria-label="Arquivo de enquete">
+                    <div class="sys-cartao-corpo">
+                        <ArquivoEnquete
+                            config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                                podeGerir: config.podeGerir }}
+                            naPagina
+                            modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
+                            registroInicial={arquivoRegistro}
+                            diario={arquivoDiario}
+                            aoAtualizar={atualizarRelatorios}
+                            aoAbrirRelatorio={voltarAoRelatorio} />
+                    </div>
+                </section>
             {:else if secaoAtiva === 'neuro'}
                 <NeuroRelatorio
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
@@ -3938,15 +3974,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <div class="gs-painel-relatorio">
                     <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
-                    <!-- Cabeçalho da modalidade, botões de Análise/Arquivo e o
-                         accordion de filtros, KPIs e gráficos no mesmo card (§1). -->
+                    <!-- Cabeçalho da modalidade e botões de Análise/Arquivo no card
+                         do relatório. No relatório de enquetes o accordion de
+                         filtros, KPIs e gráficos fica em card próprio, separado
+                         deste cabeçalho (§1). -->
                     <section class="sys-cartao" aria-labelledby="gs-relatorio-titulo">
                         <div class="sys-cartao-corpo gs-cartao-cabecalho">
                             {@render cabecalhoRelatorio()}
-                            {#if modo === 'enquete' && (podeAnalisar || podeArquivar)}
-                                <!-- Análise e arquivo de enquete no topo do card do
-                                     relatório, antes dos filtros (§1). -->
-                                <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de enquetes">
+                            {#if modo === 'enquete'}
+                                <!-- Análise, arquivo e indicadores de enquete no topo
+                                     do card do relatório, antes dos filtros (§1). -->
+                                <div class="gs-barra gs-barra-acoes" role="group" aria-label="Ações do relatório de enquetes">
                                     {#if podeAnalisar}
                                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                             onclick={(evento) => abrirAnalise(evento, 'enquete')}>
@@ -3961,6 +3999,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             Arquivo de enquete
                                         </button>
                                     {/if}
+                                    <!-- O card de filtros, indicadores e gráficos só
+                                         aparece quando este botão é acionado. -->
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                        aria-expanded={indicadoresAbertos}
+                                        onclick={alternarIndicadores}>
+                                        <GridOutline />
+                                        Indicadores
+                                    </button>
+                                    <!-- A lista de enquetes cadastradas só aparece
+                                         quando este botão é acionado. -->
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                        aria-expanded={cadastradosAbertos}
+                                        onclick={alternarCadastrados}>
+                                        <ListOutline />
+                                        Cadastrados
+                                    </button>
                                 </div>
                             {/if}
                     {#if modo === 'informe' && (podeAnalisar || podeArquivar)}
@@ -4040,6 +4094,21 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </div>
                     {/if}
                         </div>
+
+                        {#if modo !== 'enquete'}
+                            {@render filtrosIndicadores()}
+                        {/if}
+                    </section>
+
+                    {#if modo === 'enquete' && indicadoresAbertos}
+                        <!-- Filtros, indicadores e gráficos em card próprio, separado
+                             do cabeçalho do Relatório de enquetes e mostrado pelo botão
+                             Indicadores (§1). -->
+                        <section id="gs-enquete-indicadores" class="sys-cartao gs-cartao-filtros"
+                            aria-label="Filtros, indicadores e gráficos">
+                            {@render filtrosIndicadores()}
+                        </section>
+                    {/if}
 
                         <!-- A barra de filtros é a mesma em todas as modalidades e entra
                              dentro do card do accordion, junto dos KPIs e dos gráficos
@@ -4328,12 +4397,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     </div>
                     {/snippet}
 
-                    <!-- Filtros, indicadores e gráficos da modalidade no mesmo card,
-                         recolhível pelo accordion (§1). Cada relatório mostra só os
-                         indicadores e os gráficos da própria modalidade: os painéis
-                         das demais não são montados (não ficam ocultos na página).
-                         Fechado por padrão, como os demais accordions dos relatórios. -->
-                        <details class="gs-acordeao">
+                    <!-- Filtros, indicadores e gráficos da modalidade, recolhível pelo
+                         accordion (§1). Cada relatório mostra só os indicadores e os
+                         gráficos da própria modalidade: os painéis das demais não são
+                         montados (não ficam ocultos na página). Fechado por padrão,
+                         como os demais accordions dos relatórios. -->
+                    {#snippet filtrosIndicadores()}
+                        <details class="gs-acordeao" bind:open={acordeaoIndicadores}>
                             <summary class="gs-acordeao-resumo">
                                 Filtros, indicadores e gráficos
                             </summary>
@@ -4364,7 +4434,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {/if}
                             </div>
                         </details>
-                    </section>
+                    {/snippet}
 
                     {#if cursoAbertoId !== null}
                         <!-- O detalhe do curso abre na própria página, como o da
@@ -5387,17 +5457,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     {/if}
                             </DetalheEnquete>
                         {/if}
-                        <Cartao acordeao leve titulo="Enquetes cadastradas" id="gs-lista-enquetes">
-                            <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
-                                textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
-                                todasMarcadas={todasEnquetesMarcadas}
-                                marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
-                                contagemExportacao={enquetesDaExportacao.length}
-                                aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
-                                aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
-                                aoAnalisar={(id, evento) => abrirAnalise(evento, 'enquete', id)}
-                                aoArquivar={(id, evento) => abrirArquivo(evento, 'enquete', id)} />
-                        </Cartao>
+                        <!-- A lista de enquetes cadastradas só aparece quando o botão
+                             Cadastrados é acionado (§1). -->
+                        {#if cadastradosAbertos}
+                            <Cartao acordeao leve aberto titulo="Enquetes cadastradas"
+                                id="gs-lista-enquetes">
+                                <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
+                                    textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
+                                    todasMarcadas={todasEnquetesMarcadas}
+                                    marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
+                                    contagemExportacao={enquetesDaExportacao.length}
+                                    aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
+                                    aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
+                                    aoAnalisar={(id, evento) => abrirAnalise(evento, 'enquete', id)}
+                                    aoArquivar={(id, evento) => abrirArquivo(evento, 'enquete', id)} />
+                            </Cartao>
+                        {/if}
                     {:else if modo === 'informe'}
                         {#if informeAbertoId !== null}
                             <!-- O detalhe do informe abre na própria página (§12), acima da

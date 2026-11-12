@@ -344,8 +344,6 @@
                             </div>
                         {/each}
                     </div>
-                {:else}
-                    <p class="sys-muted">Nenhuma modalidade na regra: a nota da unidade é lançada à mão.</p>
                 {/if}
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                     onclick={adicionarRegra}>Adicionar modalidade</button>

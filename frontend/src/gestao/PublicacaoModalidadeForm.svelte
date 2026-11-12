@@ -12,6 +12,7 @@
     import { ChevronDownOutline, RectangleListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
+    // Tipos de slot aceitos pela gravação da modalidade de aviso (§16).
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
         { valor: 'ocupacoes', rotulo: 'Lista de ocupações' },
@@ -117,6 +118,13 @@
         slots = tokensDoTemplate().map((token) =>
             slots.find((slot) => slot.token === token) ?? { token, tipo: 'acoes' },
         );
+    }
+
+    /** Insere o token do slot no fim do template e sincroniza os slots. */
+    function inserirToken(token: string): void {
+        const separador = template && !/\s$/.test(template) ? ' ' : '';
+        template = `${template}${separador}{{${token}}}`;
+        analisarTemplate();
     }
 
     /** Indica se sobrou uma chave de template sem token válido. */
@@ -258,6 +266,27 @@
                     value={template}
                     oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
 
+                <!-- Catálogo dos slots aceitos: o token entra no template com um clique. -->
+                <div class="gs-slots-disponiveis">
+                    <span class="sys-label" id="gs-pm-slots-disponiveis">Slots disponíveis</span>
+                    <ul class="gs-slots-disponiveis-lista" aria-labelledby="gs-pm-slots-disponiveis">
+                        {#each TIPOS_SLOT as opcao (opcao.valor)}
+                            <li>
+                                <button type="button"
+                                    class="sys-botao sys-botao-contorno sys-botao-xs gs-slot-disponivel"
+                                    title={`Inserir ${opcao.rotulo} no template`}
+                                    onclick={() => inserirToken(opcao.valor)}>
+                                    <code>{`{{${opcao.valor}}}`}</code>
+                                    <span class="gs-slot-disponivel-rotulo">{opcao.rotulo}</span>
+                                </button>
+                            </li>
+                        {/each}
+                    </ul>
+                    <p class="sys-muted">
+                        Clique para inserir o slot no template. O texto livre é escrito direto, sem token.
+                    </p>
+                </div>
+
                 {#if slots.length > 0}
                     <div class="gs-slots">
                         <span class="sys-label">Slots do template</span>
@@ -315,6 +344,26 @@
 <style>
     .gs-template {
         font-family: var(--sys-fonte-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    }
+    .gs-slots-disponiveis {
+        display: grid;
+        gap: 0.4rem;
+    }
+    .gs-slots-disponiveis-lista {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .gs-slot-disponivel {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .gs-slot-disponivel-rotulo {
+        font-size: 0.75rem;
     }
     .gs-slots {
         display: grid;

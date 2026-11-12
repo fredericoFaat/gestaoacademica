@@ -10,8 +10,6 @@
     import ToastStack from '../lib/ToastStack.svelte';
     // Rótulo da visibilidade do aviso no Avisos (mesma regra da Gestão).
     import { rotuloPerfis } from '../lib/publicacao';
-    // Exportação do boletim: mesmo botão (e mesmo formato CSV) das listas de cadastro.
-    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { rotuloCaixa, rotuloSituacao, type Situacao } from '../lib/fluxo';
@@ -807,13 +805,8 @@
                 </h2>
             </summary>
             <div class="sys-cartao-corpo gs-boletim-corpo">
-            <p class="sys-cartao-texto">
-                Avisos que concluíram o fluxo de análise e arquivamento.
-            </p>
-            {#if podeBotao('cx_aviso_csv')}
-                <BotaoExportar {config} acao="boletim_exportar" arquivo="boletim.csv"
-                    aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
-            {/if}
+            <!-- O texto de apoio do card saiu e o Exportar CSV do boletim foi
+                 removido: o card mostra os avisos e o filtro por modalidade. -->
             {#if boletim.length > 0}
                 <div class="gs-boletim-controles">
                     <label class="sys-label" for="gs-boletim-modalidade">Modalidade</label>

@@ -98,9 +98,7 @@
             <ChevronDownOutline />
         </summary>
         <div class="sys-cartao-corpo gs-alertas-corpo">
-            <p class="sys-cartao-texto">
-                Indicadores fora do esperado nos fluxos, nas listas e nos cursos.
-            </p>
+            <!-- O texto de apoio do card saiu: o resumo já traz a contagem. -->
         {#if alertas.length}
             <ul class="gs-alertas">
                 {#each alertasVisiveis as alerta (alerta.chave)}

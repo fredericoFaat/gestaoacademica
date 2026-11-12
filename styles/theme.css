@@ -884,15 +884,17 @@
     gap: 0.6rem;
 }
 
-/* Ações compactas das listas de Cadastrados (Detalhes, Editar, Excluir). Os
-   botões ficam na mesma linha: com `wrap` a célula encolhia e a linha dos
-   cadastrados se desmontava, um botão por linha (a lista do diário de
-   instrução, com três ações, era a mais afetada). Quando a tabela não cabe na
-   largura, ela rola na horizontal por `.gs-lista-tabela`. */
+/* Ações compactas das listas de Cadastrados (Detalhes, Editar, Excluir). A
+   célula não é flex: os botões ficam inline, um ao lado do outro, com a
+   margem entre eles. Antes o `display: flex` esticava a coluna de ações e a
+   tabela de cadastrados perdia a largura natural da célula. Quando a tabela
+   não cabe na largura, ela rola na horizontal por `.gs-lista-tabela`. */
 .gs-acoes {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0.4rem;
+    white-space: nowrap;
+}
+
+.gs-acoes .sys-botao + .sys-botao {
+    margin-left: 0.4rem;
 }
 
 /* Sidebar só com ícones: botões de 2,25rem, sem rótulo visível.
