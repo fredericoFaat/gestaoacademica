@@ -65,10 +65,7 @@
     import InformeForm from './InformeForm.svelte';
     import InformeModalidadeForm from './InformeModalidadeForm.svelte';
 
-    import AcessoInforme from './AcessoInforme.svelte';
-    import AcessoEnquete from './AcessoEnquete.svelte';
     import AcessoPublicacao from './AcessoPublicacao.svelte';
-    import AcessoProgramacao from './AcessoProgramacao.svelte';
 
     import EspecialidadesForm from './EspecialidadesForm.svelte';
     import CompetenciasForm from './CompetenciasForm.svelte';
@@ -618,12 +615,22 @@ import DiarioForm from './DiarioForm.svelte';
      * (padrão do Novo grupo, §13) em vez de manter a seção Cadastrados.
      */
     function cadastradosEmbutidos(): boolean {
-        if (!podeVer || gestaoRestrita) {
-            return false;
+        // As listas de presença e os diários de instrução cadastrados são da
+        // gestão: sem `manage` o card não aparece no fim do formulário Novo (quem
+        // só envia vê o formulário).
+        if (listaPresencaAberta || diarioAberto) {
+            return config.podeGerir === true;
         }
-        // A lista de diários de instrução é da gestão: sem `manage` ela não
-        // aparece no fim do formulário Novo.
-        if (diarioAberto && config.podeGerir !== true) {
+        if (enqueteAberta && etapaEnquete === 'enquete') {
+            return config.podeGerirEnquete === true;
+        }
+        if (publicacaoAberta && etapaPublicacao === 'publicacao') {
+            return config.podeGerirPublicacao === true;
+        }
+        if (programacaoAberta && etapaProgramacao === 'programacao') {
+            return config.podeGerirProgramacao === true;
+        }
+        if (!podeVer || gestaoRestrita) {
             return false;
         }
         return competenciaModalidadeAberta || docenciaAberta || metodologiaAberta
@@ -787,16 +794,14 @@ import DiarioForm from './DiarioForm.svelte';
         return competenciaModalidadeAberta ? 'Modalidade de competência'
             : livroAberto ? 'Gestão de conteúdo'
             : metodologiaAberta ? 'Metodologia didática'
-            : diarioAberto ? (secaoAtiva === 'acesso' ? 'Acesso ao diário de instrução'
-                : 'Diário de instrução')
+            : diarioAberto ? 'Diário de instrução'
             : listaPresencaAberta ? 'Lista de presença'
             : publicacaoAberta ? (etapaPublicacao === 'modalidade'
                 // A primeira etapa cadastra a modalidade, não o aviso: o título
                 // acompanha o formulário.
                 ? (publicacaoEditando ? 'Editar: Modalidade de aviso' : 'Modalidade de aviso')
                 : 'Aviso')
-                : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
-                    : secaoAtiva === 'cadastrados'
+                : programacaoAberta ? (secaoAtiva === 'cadastrados'
                         ? (CADASTRADOS_PROGRAMACAO[etapaProgramacao] ?? 'Cadastrados')
                     : etapaProgramacao === 'agenda' ? 'Agenda'
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
@@ -974,11 +979,9 @@ import DiarioForm from './DiarioForm.svelte';
                         : modo === 'projeto' ? 'projeto'
                             : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
         } else {
-            // A seção Acesso só existe nos fluxos de enquete, aviso, programação,
-            // lista de presença e diário: não pode ficar ativa ao trocar de fluxo.
-            if (!gestaoRestrita && modo !== 'enquete' && modo !== 'publicacao'
-                && modo !== 'programacao' && modo !== 'listapresenca' && modo !== 'diario'
-                && secaoAtiva === 'acesso') {
+            // A seção Acesso só existe no fluxo de aviso: não pode ficar ativa ao
+            // trocar de fluxo.
+            if (!gestaoRestrita && modo !== 'publicacao' && secaoAtiva === 'acesso') {
                 secaoAtiva = 'novo';
             }
             // As seções Design e Arquivo são só da gestão curricular.
@@ -986,14 +989,18 @@ import DiarioForm from './DiarioForm.svelte';
                 secaoAtiva = 'novo';
             }
             // Usuário logado sem view (ou sem gestão e sem designação) só tem o
-            // envio pelo Acesso: o drawer já abre nele.
+            // envio pelo Acesso: o drawer já abre nele. A lista de presença e o
+            // diário não têm Acesso: quem só envia usa o próprio formulário Novo.
             if (!podeVer || gestaoRestrita) {
-                secaoAtiva = 'acesso';
+                secaoAtiva = modo === 'listapresenca' || modo === 'diario' || modo === 'informe'
+                    || modo === 'enquete' || modo === 'programacao' ? 'novo' : 'acesso';
             }
             // A seção do fluxo anterior pode não existir neste: nas etapas que embutem
             // as listas no fim do Novo não há Cadastrados, então abre em Novo.
             if (!secaoVisivel(secaoAtiva)) {
-                secaoAtiva = podeVer && !gestaoRestrita ? 'novo' : 'acesso';
+                secaoAtiva = (podeVer && !gestaoRestrita) || modo === 'listapresenca'
+                    || modo === 'diario' || modo === 'informe' || modo === 'enquete'
+                    || modo === 'programacao' ? 'novo' : 'acesso';
             }
         }
         // Todos os atalhos da home abrem na página; só os modos internos e
@@ -1408,19 +1415,6 @@ import DiarioForm from './DiarioForm.svelte';
         programacaoEditando = null;
     }
 
-    /**
-     * Acesso da programação: abre a Edição de programação da agenda escolhida.
-     *
-     * A programação é única por agenda, então o Acesso não cria outra: entra no
-     * editor com os dias e eventos já gravados (o ProgramacaoCalendario carrega a
-     * programação pelo `agendaid` do registro).
-     */
-    function abrirProgramacaoDaAgenda(agendaid: number): void {
-        programacaoEditando = { id: agendaid, entidade: 'agenda', name: '', agendaid };
-        etapaProgramacao = 'programacao';
-        secaoAtiva = 'novo';
-    }
-
     /** Salvar limpa a edição das etapas de cadastro e recarrega as listas. */
     function salvoProgramacao(mensagem: string): void {
         // A 3.ª etapa é a edição da programação da agenda: manter a agenda
@@ -1642,6 +1636,9 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Salvar a metodologia avisa pelo toast: a lista embutida recarrega sozinha. */
     function salvoMetodologia(mensagem: string): void {
+        // Salvar, excluir e excluir em lote passam por aqui: a versão recarrega a
+        // lista embutida no fim do Novo.
+        versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
 
@@ -1654,6 +1651,11 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Salvar a designação avisa pelo toast: a lista embutida recarrega sozinha. */
     function salvoDocencia(mensagem: string): void {
+        // Salvar, excluir e excluir em lote passam por aqui: sem subir a versão a
+        // lista de designações cadastradas não recarregava. A edição termina com
+        // a gravação, como nos demais cadastros.
+        docenciaEditando = null;
+        versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
 
@@ -1684,11 +1686,36 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Seção da sidebar visível no fluxo aberto (§12). */
     function secaoVisivel(valor: Secao): boolean {
+        // A lista de presença e o diário não têm Acesso: todos abrem o Novo, e o
+        // Upload em massa (como o card de cadastrados) é só da gestão (`manage`).
+        if (listaPresencaAberta || diarioAberto) {
+            return valor === 'novo' || (valor === 'upload' && config.podeGerir === true);
+        }
+        // Informe: o Upload em massa (como o card de cadastrados) é do gestor e do
+        // técnico acadêmico com o Informe liberado nas Autorizações.
+        if (informeAberto && etapaInforme === 'informe') {
+            return valor === 'novo' || (valor === 'upload' && config.podeGerirInforme === true);
+        }
+        // Enquete: o Upload em massa (como o card de cadastradas) é do gestor e do
+        // técnico acadêmico com a Enquete liberada nas Autorizações.
+        if (enqueteAberta && etapaEnquete === 'enquete') {
+            return valor === 'novo' || (valor === 'upload' && config.podeGerirEnquete === true);
+        }
+        // Programação: o Upload em massa (como o card das programações
+        // cadastradas) é do gestor e do técnico acadêmico.
+        if (programacaoAberta && etapaProgramacao === 'programacao') {
+            return valor === 'novo' || (valor === 'upload' && config.podeGerirProgramacao === true);
+        }
         if (!podeVer) {
             return valor === 'acesso';
         }
         if (gestaoRestrita) {
             return valor === 'acesso';
+        }
+        // Aviso: o Upload em massa (como o card de cadastrados) é do gestor e do
+        // técnico acadêmico com o Aviso liberado nas Autorizações.
+        if (publicacaoAberta && etapaPublicacao === 'publicacao') {
+            return valor === 'novo' || (valor === 'upload' && config.podeGerirPublicacao === true);
         }
         if (docenciaAberta) {
             // A lista da designação é embutida no fim do Novo; sobram Novo e Upload
@@ -2120,7 +2147,7 @@ import DiarioForm from './DiarioForm.svelte';
         <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-servicos gs-atalhos-icones">
         <!-- Informe: o primeiro serviço da home restrita. -->
         {#if permiteAcesso('informe')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso ao informe' : 'Informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso ao informe' : 'Informe'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label="Informe">
             <IconeInforme />
         </button>
         {/if}
@@ -2130,24 +2157,24 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if permiteAcesso('enquete')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Enquete' : 'Acesso à enquete', aoAbrir: (elemento) => abrir(elemento, 'enquete') }} aria-label={podeVer ? 'Enquete' : 'Acesso à enquete'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Enquete', aoAbrir: (elemento) => abrir(elemento, 'enquete') }} aria-label="Enquete">
             <ClipboardListOutline />
         </button>
         {/if}
         {#if permiteAcesso('programacao')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Programação' : 'Acesso à programação', aoAbrir: (elemento) => abrir(elemento, 'programacao') }} aria-label={podeVer ? 'Programação' : 'Acesso à programação'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Programação', aoAbrir: (elemento) => abrir(elemento, 'programacao') }} aria-label="Programação">
             <CalendarWeekOutline />
         </button>
         {/if}
         {#if permiteAcesso('listapresenca')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso à lista de presença' : 'Lista de presença', aoAbrir: (elemento) => abrir(elemento, 'listapresenca') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso à lista de presença' : 'Lista de presença'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Lista de presença', aoAbrir: (elemento) => abrir(elemento, 'listapresenca') }} aria-label="Lista de presença">
             <ClipboardCheckOutline />
         </button>
         {/if}
         {#if permiteAcesso('diario')}
         <!-- Diário de instrução: a lista de presença com fatos observados por
              estudante. Ícone Lucide `notebook-pen`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso ao diário de instrução' : 'Diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso ao diário de instrução' : 'Diário de instrução'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label="Diário de instrução">
             <BookOutline />
         </button>
         {/if}
@@ -2259,7 +2286,7 @@ import DiarioForm from './DiarioForm.svelte';
 
             <div class="gs-conteudo">
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && secaoAtiva !== 'grade' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
+                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && secaoAtiva !== 'grade' && !(publicacaoAberta && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-etapas gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -2413,8 +2440,6 @@ import DiarioForm from './DiarioForm.svelte';
                                 aoDetalhar={abrirDetalheCurricular} />
                         {/if}
                     {/if}
-                {:else if listaPresencaAberta && secaoAtiva === 'acesso'}
-                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} variante="acesso" />
                 {:else if autorizacoesAberta && secaoAtiva === 'novo'}
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
                 {:else if metodologiaAberta && secaoAtiva === 'novo'}
@@ -2431,9 +2456,6 @@ import DiarioForm from './DiarioForm.svelte';
                             aoErro={erro} registro={competenciaModalidadeEditando}
                             aoCancelar={cancelarEdicaoCompetenciaModalidade} />
                     {/key}
-                {:else if diarioAberto && secaoAtiva === 'acesso'}
-                    <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso"
-                        aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined} />
                 {:else if diarioAberto && secaoAtiva === 'novo'}
                     {#key diarioEditando?.id ?? 0}
                         <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
@@ -2460,14 +2482,6 @@ import DiarioForm from './DiarioForm.svelte';
                          Acesso na sidebar (§12); o envio alternativo só aparece na
                          gestão restrita. -->
                     <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
-                {:else if programacaoAberta && secaoAtiva === 'acesso'}
-                    <AcessoProgramacao {config} aoAbrir={abrirProgramacaoDaAgenda} />
-                {:else if enqueteAberta && secaoAtiva === 'acesso'}
-                    <AcessoEnquete {config} aoSalvo={sucesso} />
-                {:else if informeAberto && secaoAtiva === 'acesso'}
-                    <!-- Fallback de quem não tem `view`: o Informe não expõe o item
-                         Acesso na sidebar, mas o envio alternativo continua disponível. -->
-                    <AcessoInforme {config} aoSalvo={salvoInforme} />
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'tipo'}
                     {#key informeTipoEditando?.id ?? 0}
                         <InformeTipoForm {config} aoSalvo={salvoInforme} registro={informeTipoEditando}

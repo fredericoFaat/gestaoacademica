@@ -84,29 +84,60 @@ const GFE_SENHA = 'Fixture#2026a';
 function gfe_limpar(): void {
     global $DB;
 
-    $enquetes = $DB->get_records_select(enquetes::TABELA_ENQUETE,
-        $DB->sql_like('title', ':prefixo'), ['prefixo' => GFE_PREFIXO . '%'], '', 'id');
+    $enquetes = $DB->get_records_select(
+        enquetes::TABELA_ENQUETE,
+        $DB->sql_like('title', ':prefixo'),
+        ['prefixo' => GFE_PREFIXO . '%'],
+        '',
+        'id'
+    );
     foreach ($enquetes as $enquete) {
         enquetes::excluir('enquete', (int) $enquete->id);
     }
 
-    foreach ($DB->get_records_select('local_gestaoacademica_subturma',
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFE_PREFIXO . '%'], '', 'id') as $subturma) {
+    foreach (
+        $DB->get_records_select(
+            'local_gestaoacademica_subturma',
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFE_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $subturma
+    ) {
         $DB->delete_records('local_gestaoacademica_subturma', ['id' => $subturma->id]);
     }
 
-    foreach ($DB->get_records_select(enquetes::TABELA_MODALIDADE,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFE_PREFIXO . '%'], '', 'id') as $modalidade) {
+    foreach (
+        $DB->get_records_select(
+            enquetes::TABELA_MODALIDADE,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFE_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $modalidade
+    ) {
         enquetes::excluir('modalidade', (int) $modalidade->id);
     }
 
-    foreach ($DB->get_records_select(enquetes::TABELA_TIPO,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFE_PREFIXO . '%'], '', 'id') as $tipo) {
+    foreach (
+        $DB->get_records_select(
+            enquetes::TABELA_TIPO,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFE_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $tipo
+    ) {
         enquetes::excluir('tipo', (int) $tipo->id);
     }
 
-    $usuarios = $DB->get_records_select('user',
-        $DB->sql_like('username', ':prefixo'), ['prefixo' => GFE_USUARIO . '%'], '', 'id');
+    $usuarios = $DB->get_records_select(
+        'user',
+        $DB->sql_like('username', ':prefixo'),
+        ['prefixo' => GFE_USUARIO . '%'],
+        '',
+        'id'
+    );
     foreach ($usuarios as $usuario) {
         delete_user($DB->get_record('user', ['id' => $usuario->id], '*', MUST_EXIST));
     }
@@ -251,60 +282,61 @@ $tipoid = enquetes::salvar_tipo([
     ],
 ], (int) $admin->id);
 
-$perguntasEscala = [
+$perguntasescala = [
     ['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento da coordenação?'],
     ['tipo' => 'alternativas5', 'enunciado' => 'Com que frequência você usa a biblioteca?',
         'alternativas' => ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Diariamente']],
     ['tipo' => 'longa', 'enunciado' => 'Que melhorias você sugere para o campus?'],
 ];
 
-$perguntasLikert = [
+$perguntaslikert = [
     ['tipo' => 'rotulo', 'enunciado' => 'Sobre a prática docente neste semestre'],
     ['tipo' => 'likert5', 'enunciado' => 'O plano de ensino foi apresentado com clareza.'],
     ['tipo' => 'likert5', 'enunciado' => 'As atividades práticas contribuíram para o aprendizado.'],
     ['tipo' => 'numerica', 'enunciado' => 'Quantas horas por semana você dedica ao estudo?'],
 ];
 
-$perguntasCurta = [
+$perguntascurta = [
     ['tipo' => 'curta', 'enunciado' => 'Qual é o seu curso?'],
     ['tipo' => 'alternativas5', 'enunciado' => 'Como avalia a infraestrutura do campus?',
         'alternativas' => ['Muito ruim', 'Ruim', 'Regular', 'Boa', 'Muito boa']],
     ['tipo' => 'escala10', 'enunciado' => 'De 1 a 10, quanto recomendaria a instituição?'],
 ];
 
-$modalidadeEscala = enquetes::salvar_modalidade([
+$modalidadeescala = enquetes::salvar_modalidade([
     'title' => GFE_PREFIXO . 'Modalidade escala e alternativas',
     'tipoid' => $tipoid,
-    'perguntas' => $perguntasEscala,
+    'perguntas' => $perguntasescala,
 ], (int) $admin->id);
 
-$modalidadeLikert = enquetes::salvar_modalidade([
+$modalidadelikert = enquetes::salvar_modalidade([
     'title' => GFE_PREFIXO . 'Modalidade Likert',
     'tipoid' => $tipoid,
-    'perguntas' => $perguntasLikert,
+    'perguntas' => $perguntaslikert,
 ], (int) $admin->id);
 
-$modalidadeCurta = enquetes::salvar_modalidade([
+$modalidadecurta = enquetes::salvar_modalidade([
     'title' => GFE_PREFIXO . 'Modalidade curta e alternativas',
     'tipoid' => $tipoid,
-    'perguntas' => $perguntasCurta,
+    'perguntas' => $perguntascurta,
 ], (int) $admin->id);
 
 $agora = time();
 $formato = static fn(int $timestamp): string => date('d/m/Y', $timestamp);
 
-/**
- * Cria uma enquete pelo serviço real (copia o fluxo e entrega nas caixas).
- *
- * @param string $titulo
- * @param int $modalidadeid
- * @param int $inicio
- * @param int $fim
- * @param bool $anonima
- * @return int
- */
-$criar = static function (string $titulo, int $modalidadeid, int $inicio, int $fim,
-        bool $anonima) use ($subturmaid, $admin, $formato): int {
+// Cria uma enquete pelo serviço real (copia o fluxo e entrega nas caixas) e
+// devolve o id gravado.
+$criar = static function (
+    string $titulo,
+    int $modalidadeid,
+    int $inicio,
+    int $fim,
+    bool $anonima
+) use (
+    $subturmaid,
+    $admin,
+    $formato
+): int {
     return enquetes::salvar_enquete([
         'title' => $titulo,
         'modalidadeid' => $modalidadeid,
@@ -318,51 +350,89 @@ $criar = static function (string $titulo, int $modalidadeid, int $inicio, int $f
 cli_writeln('Criando as enquetes e as respostas...');
 
 // 1. Aberta, com respostas parciais: metade dos alunos já respondeu.
-$aberta = $criar(GFE_PREFIXO . 'Clima acadêmico 2026.2', $modalidadeEscala,
-    $agora - 5 * DAYSECS, $agora + 20 * DAYSECS, false);
+$aberta = $criar(
+    GFE_PREFIXO . 'Clima acadêmico 2026.2',
+    $modalidadeescala,
+    $agora - 5 * DAYSECS,
+    $agora + 20 * DAYSECS,
+    false
+);
 foreach (array_slice($usuarios, 0, (int) ceil($alunos / 2)) as $posicao => $userid) {
-    gfe_responder($aberta, $userid, $perguntasEscala, $posicao + 2);
+    gfe_responder($aberta, $userid, $perguntasescala, $posicao + 2);
 }
 
 // 2. Anônima: as respostas não guardam o respondente, e o relatório mostra
 // "Respondente anônimo" no detalhe.
-$anonima = $criar(GFE_PREFIXO . 'Avaliação da prática docente', $modalidadeLikert,
-    $agora - 3 * DAYSECS, $agora + 12 * DAYSECS, true);
+$anonima = $criar(
+    GFE_PREFIXO . 'Avaliação da prática docente',
+    $modalidadelikert,
+    $agora - 3 * DAYSECS,
+    $agora + 12 * DAYSECS,
+    true
+);
 foreach (array_slice($usuarios, 0, 3) as $posicao => $userid) {
-    gfe_responder($anonima, $userid, $perguntasLikert, $posicao + 1);
+    gfe_responder($anonima, $userid, $perguntaslikert, $posicao + 1);
 }
 
 // 3. Sem nenhuma resposta: pendentes = 100% e taxa = 0.
-$criar(GFE_PREFIXO . 'Infraestrutura do campus', $modalidadeCurta,
-    $agora - 1 * DAYSECS, $agora + 30 * DAYSECS, false);
+$criar(
+    GFE_PREFIXO . 'Infraestrutura do campus',
+    $modalidadecurta,
+    $agora - 1 * DAYSECS,
+    $agora + 30 * DAYSECS,
+    false
+);
 
 // 4. Encerrada: a janela é ajustada depois das respostas porque responder exige
 // a enquete aberta. A situação e o relatório leem as datas gravadas.
-$encerrada = $criar(GFE_PREFIXO . 'Enquete encerrada do semestre anterior', $modalidadeEscala,
-    $agora - 2 * DAYSECS, $agora + 2 * DAYSECS, false);
+$encerrada = $criar(
+    GFE_PREFIXO . 'Enquete encerrada do semestre anterior',
+    $modalidadeescala,
+    $agora - 2 * DAYSECS,
+    $agora + 2 * DAYSECS,
+    false
+);
 foreach (array_slice($usuarios, 0, 2) as $posicao => $userid) {
-    gfe_responder($encerrada, $userid, $perguntasEscala, $posicao + 6);
+    gfe_responder($encerrada, $userid, $perguntasescala, $posicao + 6);
 }
 $DB->set_field(enquetes::TABELA_ENQUETE, 'datainicio', $agora - 60 * DAYSECS, ['id' => $encerrada]);
 $DB->set_field(enquetes::TABELA_ENQUETE, 'datafim', $agora - 30 * DAYSECS, ['id' => $encerrada]);
 
 // 5. Aguardando: a janela começa amanhã.
-$criar(GFE_PREFIXO . 'Pesquisa de satisfação do próximo semestre', $modalidadeCurta,
-    $agora + DAYSECS, $agora + 40 * DAYSECS, false);
+$criar(
+    GFE_PREFIXO . 'Pesquisa de satisfação do próximo semestre',
+    $modalidadecurta,
+    $agora + DAYSECS,
+    $agora + 40 * DAYSECS,
+    false
+);
 
 // Resumo: as quatro linhas que o Relatório de enquetes lista.
-$total = $DB->get_records_select(enquetes::TABELA_ENQUETE,
-    $DB->sql_like('title', ':prefixo'), ['prefixo' => GFE_PREFIXO . '%'], 'id', 'id, title, datainicio, datafim, anonima');
+$total = $DB->get_records_select(
+    enquetes::TABELA_ENQUETE,
+    $DB->sql_like('title', ':prefixo'),
+    ['prefixo' => GFE_PREFIXO . '%'],
+    'id',
+    'id, title, datainicio, datafim, anonima'
+);
 
 cli_writeln('');
 cli_writeln('Enquetes de teste criadas (relatorio.php?modo=enquete):');
 foreach ($total as $enquete) {
     $respostas = $DB->count_records('local_gestaoacademica_resposta', ['enqueteid' => $enquete->id]);
-    $destinatarios = count(json_decode((string) $DB->get_field(enquetes::TABELA_ENQUETE,
-        'userids', ['id' => $enquete->id]), true) ?: []);
-    cli_writeln(sprintf('  #%d  %-52s  %d/%d respostas%s',
-        $enquete->id, $enquete->title, $respostas, $destinatarios,
-        $enquete->anonima ? '  (anônima)' : ''));
+    $destinatarios = count(json_decode((string) $DB->get_field(
+        enquetes::TABELA_ENQUETE,
+        'userids',
+        ['id' => $enquete->id]
+    ), true) ?: []);
+    cli_writeln(sprintf(
+        '  #%d  %-52s  %d/%d respostas%s',
+        $enquete->id,
+        $enquete->title,
+        $respostas,
+        $destinatarios,
+        $enquete->anonima ? '  (anônima)' : ''
+    ));
 }
 
 cli_writeln('');

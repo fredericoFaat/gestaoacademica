@@ -468,8 +468,10 @@ class csv {
             try {
                 // Código automático gerado na hora da gravação: gerar na prévia daria
                 // o mesmo número para todas as linhas novas do arquivo.
-                if (in_array($entidade, self::CODIGO_AUTOMATICO, true)
-                        && trim((string) ($linha['title'] ?? '')) === '') {
+                if (
+                    in_array($entidade, self::CODIGO_AUTOMATICO, true)
+                        && trim((string) ($linha['title'] ?? '')) === ''
+                ) {
                     $linha['title'] = self::codigo_automatico($entidade);
                 }
                 match ($entidade) {
@@ -506,7 +508,9 @@ class csv {
                     'curriculo' => curriculos::salvar_curriculo($linha, $userid),
                     'curriculo_vinculo' => self::importar_curriculo_vinculo($linha, $userid),
                     'curriculo_prerequisito' => curriculos::salvar_prerequisitos(
-                        (int) $linha['vinculoid'], $linha['prerequisitoids'], $userid),
+                        (int) $linha['vinculoid'],
+                        $linha['prerequisitoids'], $userid
+                    ),
                     'curriculo_avaliacao_tipo' => curriculos::salvar_avaliacao_tipo($linha, $userid),
                     'curriculo_avaliacao' => curriculos::salvar_avaliacao($linha, $userid),
                     'curso_tipo' => cursos::salvar_tipo($linha, $userid),
@@ -565,8 +569,10 @@ class csv {
      */
     public static function exportar(string $entidade): string {
         self::validar_entidade($entidade);
-        return self::montar(self::cabecalho($entidade),
-            self::com_coluna_arquivado($entidade, self::linhas_exportacao($entidade)));
+        return self::montar(
+            self::cabecalho($entidade),
+            self::com_coluna_arquivado($entidade, self::linhas_exportacao($entidade))
+        );
     }
 
     /**
@@ -580,11 +586,20 @@ class csv {
      */
     private static function exemplo_programacao(): array {
         global $DB;
-        $agenda = $DB->get_record_select(programacao::TABELA_AGENDA, 'modalidadeid > 0', [], 'id, title, modalidadeid, cursoid, subturmaids',
-            IGNORE_MULTIPLE);
+        $agenda = $DB->get_record_select(
+            programacao::TABELA_AGENDA,
+            'modalidadeid > 0',
+            [],
+            'id, title, modalidadeid, cursoid, subturmaids',
+            IGNORE_MULTIPLE
+        );
         $tempos = $agenda
-            ? $DB->get_records(programacao::TABELA_MODALIDADE_EVENTO, ['modalidadeid' => $agenda->modalidadeid],
-                'sortorder ASC, starttime ASC', 'id, name, starttime, endtime')
+            ? $DB->get_records(
+                programacao::TABELA_MODALIDADE_EVENTO,
+                ['modalidadeid' => $agenda->modalidadeid],
+                'sortorder ASC, starttime ASC',
+                'id, name, starttime, endtime'
+            )
             : [];
         $eventos = [];
         foreach ($tempos as $tempo) {
@@ -714,7 +729,7 @@ class csv {
             $c = $DB->get_record('cohort', ['id' => $cid], 'id, idnumber', IGNORE_MISSING);
             if ($c && $c->idnumber !== '') {
                 $coortes[] = $c->idnumber;
-            } elseif ($c) {
+            } else if ($c) {
                 $coortes[] = (string) $cid;
             }
         }
@@ -841,23 +856,23 @@ class csv {
         $eu = $eu !== '' ? $eu : 'usuario';
         // Subturma por token (Nome#id quando o nome se repete): o exemplo precisa ser reimportável.
         $subturmaid = (int) $DB->get_field_select('local_gestaoacademica_subturma', 'id', '1 = 1', [], IGNORE_MULTIPLE);
-        $subturmaToken = $subturmaid > 0
+        $subturmatoken = $subturmaid > 0
             ? self::token_registro('local_gestaoacademica_subturma', $subturmaid)
             : 'Subturma9001';
 
         // Grupo, turma e subturma: o exemplo traz as colunas atuais do cadastro —
         // usuários e a relação do tipo (coortes/grupos/turmas) — com um token que a
         // importação consegue resolver, para o arquivo baixado ser reimportável.
-        $coorteExemplo = '';
+        $coorteexemplo = '';
         $coorteid = (int) $DB->get_field_select('cohort', 'id', '1 = 1', [], IGNORE_MULTIPLE);
         if ($coorteid > 0) {
             $coorte = $DB->get_record('cohort', ['id' => $coorteid], 'id, idnumber', IGNORE_MISSING);
-            $coorteExemplo = $coorte && (string) $coorte->idnumber !== ''
+            $coorteexemplo = $coorte && (string) $coorte->idnumber !== ''
                 ? (string) $coorte->idnumber : (string) $coorteid;
         }
 
         return match ($entidade) {
-            'grupo' => [$entidade, '0', $codigo, 'Grupo de exemplo', $eu, $coorteExemplo],
+            'grupo' => [$entidade, '0', $codigo, 'Grupo de exemplo', $eu, $coorteexemplo],
             'turma' => [$entidade, '0', $codigo, 'Turma de exemplo', $eu,
                 self::token_ou_exemplo('local_gestaoacademica_grupo', 'Grupo9001')],
             'subturma' => [$entidade, '0', $codigo, 'Subturma de exemplo', $eu,
@@ -873,7 +888,7 @@ class csv {
                 $entidade,
                 '0',
                 (string) ($DB->get_field_select(enquetes::TABELA_MODALIDADE, 'title', '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_enquete_9001'),
-                $subturmaToken,
+                $subturmatoken,
                 $eu,
                 // Unidade didática da enquete: opcional, então o exemplo mostra vazio.
                 '',
@@ -1193,15 +1208,15 @@ class csv {
             ],
         };
         $vinculos = [];
-        $naoEncontrados = [];
+        $naoencontrados = [];
         foreach ($mapa as $destino => [$coluna, $tabela, $campo]) {
             $resultado = self::resolver_ids((string) ($linha[$coluna] ?? ''), $tabela, $campo);
             $vinculos[$destino] = $resultado['ids'];
             foreach ($resultado['nao_encontrados'] as $token) {
-                $naoEncontrados[] = $coluna . ':' . $token;
+                $naoencontrados[] = $coluna . ':' . $token;
             }
         }
-        return ['vinculos' => $vinculos, 'nao_encontrados' => $naoEncontrados];
+        return ['vinculos' => $vinculos, 'nao_encontrados' => $naoencontrados];
     }
 
     /**
@@ -1217,14 +1232,14 @@ class csv {
     public static function resolver_ids(string $valor, string $tabela, string $campo, bool $deduplicar = true): array {
         global $DB;
         $ids = [];
-        $naoEncontrados = [];
+        $naoencontrados = [];
         foreach (array_filter(array_map('trim', explode('|', $valor)), 'strlen') as $token) {
             if (ctype_digit($token)) {
                 // Id numérico: confirma que o registro existe.
                 if ($DB->record_exists($tabela, ['id' => (int) $token])) {
                     $ids[] = (int) $token;
                 } else {
-                    $naoEncontrados[] = $token;
+                    $naoencontrados[] = $token;
                 }
                 continue;
             }
@@ -1234,7 +1249,7 @@ class csv {
                 if ($DB->record_exists($tabela, ['id' => (int) $partes[2], $campo => $partes[1]])) {
                     $ids[] = (int) $partes[2];
                 } else {
-                    $naoEncontrados[] = $token;
+                    $naoencontrados[] = $token;
                 }
                 continue;
             }
@@ -1243,17 +1258,17 @@ class csv {
             $registros = $DB->get_records($tabela, [$campo => $token], '', 'id');
             if (count($registros) === 1) {
                 $ids[] = (int) reset($registros)->id;
-            } elseif (count($registros) > 1) {
-                $naoEncontrados[] = $token . ' (ambíguo: ' . count($registros) . ' registros)';
+            } else if (count($registros) > 1) {
+                $naoencontrados[] = $token . ' (ambíguo: ' . count($registros) . ' registros)';
             } else {
-                $naoEncontrados[] = $token;
+                $naoencontrados[] = $token;
             }
         }
         // Aviso: as listas são pareadas por linha, então a repetição é
         // significativa e `$deduplicar` fica falso; nas demais entidades a lista
         // é um conjunto de escolhas do multiselect.
         return ['ids' => $deduplicar ? array_values(array_unique($ids)) : $ids,
-            'nao_encontrados' => $naoEncontrados];
+            'nao_encontrados' => $naoencontrados];
     }
 
     /**
@@ -1309,9 +1324,11 @@ class csv {
         // Enquete tem código automático: a coluna é informativa e não é exigida na importação.
         // A metodologia didática também não exige: vazia, o serviço gera o próximo Metodologia_
         // (preenchida, o código digitado é o que fica — o campo é editável na tela).
-        if ($entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
+        if (
+            $entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
                 && !in_array($entidade, ['programacao', 'neuro_atividade', 'livro_notas'], true)
-                && $linha['codigo'] === '') {
+                && $linha['codigo'] === ''
+        ) {
             return ['dados' => [], 'erros' => ['Informe o código.']];
         }
 
@@ -1737,9 +1754,9 @@ class csv {
     private static function resolver_atividades_neuro(int $courseid, string $valor, array $validos): array {
         $ids = [];
         $erros = [];
-        $porNome = [];
+        $pornome = [];
         foreach ($validos as $item) {
-            $porNome[\core_text::strtolower(trim((string) $item['name']))][] = (int) $item['id'];
+            $pornome[\core_text::strtolower(trim((string) $item['name']))][] = (int) $item['id'];
         }
         $permitidos = array_column($validos, 'id');
         foreach (array_filter(array_map('trim', explode('|', $valor)), 'strlen') as $token) {
@@ -1754,7 +1771,7 @@ class csv {
                 }
                 continue;
             }
-            $encontrados = $porNome[\core_text::strtolower($token)] ?? [];
+            $encontrados = $pornome[\core_text::strtolower($token)] ?? [];
             if (count($encontrados) === 1) {
                 $ids[] = $encontrados[0];
             } else if (count($encontrados) > 1) {
@@ -1766,6 +1783,13 @@ class csv {
         return ['ids' => array_values(array_unique($ids)), 'erros' => $erros];
     }
 
+    /**
+     * Título (código) de um registro para a coluna de referência do CSV.
+     *
+     * @param string $tabela tabela do registro
+     * @param int $id id do registro
+     * @return string vazio quando o id é 0
+     */
     private static function codigo_registro(string $tabela, int $id): string {
         global $DB;
         return $id > 0 ? (string) $DB->get_field($tabela, 'title', ['id' => $id]) : '';
@@ -1906,7 +1930,7 @@ class csv {
         $texto = trim($data);
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m)) {
             [$ano, $mes, $dia] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-        } elseif (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
+        } else if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
             [$ano, $mes, $dia] = [(int) $m[3], (int) $m[2], (int) $m[1]];
         } else {
             return null;
@@ -2018,24 +2042,24 @@ class csv {
         $linhas = preg_split('/\r\n|\n|\r/', $conteudo);
         $cabecalho = $linhas[0] ?? '';
         $virgulas = 0;
-        $pontoEVirgulas = 0;
-        $entreAspas = false;
+        $pontoevirgulas = 0;
+        $entreaspas = false;
         $total = strlen($cabecalho);
         for ($i = 0; $i < $total; $i++) {
             $caractere = $cabecalho[$i];
             if ($caractere === '"') {
-                $entreAspas = !$entreAspas;
+                $entreaspas = !$entreaspas;
                 continue;
             }
-            if ($entreAspas) {
+            if ($entreaspas) {
                 continue;
             }
             if ($caractere === ',') {
                 $virgulas++;
-            } elseif ($caractere === ';') {
-                $pontoEVirgulas++;
+            } else if ($caractere === ';') {
+                $pontoevirgulas++;
             }
         }
-        return $pontoEVirgulas > $virgulas ? ';' : ',';
+        return $pontoevirgulas > $virgulas ? ';' : ',';
     }
 }

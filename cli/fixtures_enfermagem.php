@@ -295,9 +295,9 @@ $USER = $DB->get_record('user', ['id' => (int) $admins[0]->id], '*', MUST_EXIST)
 $autor = (int) $USER->id;
 
 cli_writeln('Unidades didáticas, ementas e conteúdos curriculares de enfermagem...');
-$totalUnidades = 0;
-$totalEmentas = 0;
-$totalConteudos = 0;
+$totalunidades = 0;
+$totalementas = 0;
+$totalconteudos = 0;
 
 foreach (gfenf_plano() as $plano) {
     $unidadeid = unidades::salvar_unidade([
@@ -306,35 +306,40 @@ foreach (gfenf_plano() as $plano) {
         'sigla' => $plano['sigla'],
         'tiponome' => $plano['tipo'],
     ], $autor);
-    $totalUnidades++;
+    $totalunidades++;
 
-    foreach ($plano['ementas'] as $numeroEmenta => $ementa) {
+    foreach ($plano['ementas'] as $numeroementa => $ementa) {
         $ementaid = unidades::salvar_ementa([
-            'title' => gfenf_titulo($plano['sigla'], 'E' . ($numeroEmenta + 1), '-', $ementa['titulo']),
+            'title' => gfenf_titulo($plano['sigla'], 'E' . ($numeroementa + 1), '-', $ementa['titulo']),
             'description' => $ementa['descricao'],
             'unidadecurricularids' => [$unidadeid],
         ], $autor);
-        $totalEmentas++;
+        $totalementas++;
 
-        foreach ($ementa['conteudos'] as $numeroConteudo => $conteudo) {
+        foreach ($ementa['conteudos'] as $numeroconteudo => $conteudo) {
             unidades::salvar_elemento([
-                'title' => gfenf_titulo($plano['sigla'], 'E' . ($numeroEmenta + 1),
-                    'C' . ($numeroConteudo + 1), '-', $conteudo['titulo']),
+                'title' => gfenf_titulo(
+                    $plano['sigla'],
+                    'E' . ($numeroementa + 1),
+                    'C' . ($numeroconteudo + 1),
+                    '-',
+                    $conteudo['titulo']
+                ),
                 'description' => $conteudo['titulo'] . ' (' . $plano['unidade'] . ').',
                 'ementaids' => [$ementaid],
                 'tipoconteudonome' => $conteudo['tipo'],
                 'teoria' => $conteudo['te'] ? 1 : 0,
                 'pratica' => $conteudo['pr'] ? 1 : 0,
             ], $autor);
-            $totalConteudos++;
+            $totalconteudos++;
         }
     }
 }
 
 cli_writeln('');
 cli_writeln('Fixtures do currículo de enfermagem criadas:');
-cli_writeln('  unidades didáticas: ' . $totalUnidades);
-cli_writeln('  ementas: ' . $totalEmentas . ' (2 por unidade)');
-cli_writeln('  conteúdos curriculares: ' . $totalConteudos . ' (4 por ementa)');
+cli_writeln('  unidades didáticas: ' . $totalunidades);
+cli_writeln('  ementas: ' . $totalementas . ' (2 por unidade)');
+cli_writeln('  conteúdos curriculares: ' . $totalconteudos . ' (4 por ementa)');
 cli_writeln('');
 cli_writeln('Para apagar depois: php local/gestaoacademica/cli/fixtures_enfermagem.php --limpar');

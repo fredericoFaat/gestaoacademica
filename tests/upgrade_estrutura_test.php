@@ -39,8 +39,11 @@ final class upgrade_estrutura_test extends \basic_testcase {
             $this->assertStringContainsString("defined('MOODLE_INTERNAL') || die();", $fonte);
             preg_match_all('/if \(\$oldversion < (\d+)\) \{/', $fonte, $achados);
             $this->assertNotEmpty($achados[1], 'Sem passos em ' . basename($arquivo));
-            $this->assertSame(count($achados[1]), substr_count($fonte, 'upgrade_plugin_savepoint'),
-                'Passo sem savepoint em ' . basename($arquivo));
+            $this->assertSame(
+                count($achados[1]),
+                substr_count($fonte, 'upgrade_plugin_savepoint'),
+                'Passo sem savepoint em ' . basename($arquivo)
+            );
             foreach ($achados[1] as $versao) {
                 $versoes[] = (int) $versao;
             }

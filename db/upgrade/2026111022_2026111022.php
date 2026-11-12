@@ -28,14 +28,22 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111022) {
-    $tabelaCurso = new xmldb_table('local_gestaoacademica_curso');
+    $tabelacurso = new xmldb_table('local_gestaoacademica_curso');
 
     // Ordem dos argumentos (§16): nome, tipo, precisão, unsigned, notnull,
     // sequence, default, previous.
-    $campoArquivado = new xmldb_field('arquivado', XMLDB_TYPE_INTEGER, '1', null,
-        XMLDB_NOTNULL, null, '0', 'datafim');
-    if (!$dbman->field_exists($tabelaCurso, $campoArquivado)) {
-        $dbman->add_field($tabelaCurso, $campoArquivado);
+    $campoarquivado = new xmldb_field(
+        'arquivado',
+        XMLDB_TYPE_INTEGER,
+        '1',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'datafim'
+    );
+    if (!$dbman->field_exists($tabelacurso, $campoarquivado)) {
+        $dbman->add_field($tabelacurso, $campoarquivado);
     }
 
     upgrade_plugin_savepoint(true, 2026111022, 'local', 'gestaoacademica');

@@ -91,8 +91,11 @@
     let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
     let slots = $derived(modalidade?.slots ?? []);
     let slotsLista = $derived(slots.filter((slot) => ehLista(slot)));
+    // O id da modalidade de fluxo chega como texto do banco e o `tipoid` da
+    // modalidade como número: compara pelos dois números, senão o fluxo herdado
+    // não aparece.
     let tipoDoModalidade = $derived(
-        modalidade ? (tipos.find((tipo) => tipo.id === modalidade?.tipoid) ?? null) : null,
+        modalidade ? (tipos.find((tipo) => Number(tipo.id) === Number(modalidade?.tipoid ?? 0)) ?? null) : null,
     );
 
     /** Slot cujo preenchimento é uma lista pareada por linha (regra em publicacao.ts). */
@@ -312,10 +315,6 @@
             <h3 id="gs-pub-titulo">
                 {registro ? 'Editar aviso' : 'Novo aviso'}
             </h3>
-            <p class="sys-muted">
-                Escolha a modalidade, defina quem vê o aviso no painel Avisos e preencha o texto
-                publicado.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -344,7 +343,7 @@
         <form class="gs-acesso-form" aria-labelledby="gs-pub-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade e visibilidade
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade
                 </legend>
             <label class="sys-label" for="gs-pub-modalidade">Modalidade</label>
             <select id="gs-pub-modalidade" class="sys-selecao" required value={modalidadeid}
@@ -355,22 +354,13 @@
                     <option value={item.id}>{item.title}</option>
                 {/each}
             </select>
+            <!-- Fluxo herdado da modalidade, no padrão do informe: as tarefas na
+                 ordem e o responsável de cada uma, logo abaixo da escolha. -->
+            {#if tipoDoModalidade && (tipoDoModalidade.tarefas ?? []).length > 0}
+                <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`} />
+            {/if}
 
-            <p class="sys-label" id="gs-pub-perfis-rotulo">Visível para</p>
-            <div class="gs-campos" role="group" aria-labelledby="gs-pub-perfis-rotulo">
-                {#each PERFIS_PUBLICACAO as opcao (opcao.valor)}
-                    <label>
-                        <input type="checkbox" class="sys-caixa-selecao"
-                            checked={perfis.includes(opcao.valor)}
-                            onchange={() => alternarPerfil(opcao.valor)} />
-                        {opcao.rotulo}
-                    </label>
-                {/each}
-            </div>
-            <p class="sys-muted">
-                Perfis que veem o aviso no painel Avisos da Caixa depois do arquivamento.
-                Nenhum marcado: todos os perfis.
-            </p>
             </fieldset>
 
             {#if modalidade}
@@ -378,9 +368,19 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Conteúdo do aviso
                     </legend>
-                <p class="sys-muted">
-                    {#if modalidade.tiponome}Modalidade de fluxo: {modalidade.tiponome}{/if}
-                </p>
+                    <!-- Quem vê o aviso no painel Avisos: primeira escolha do conteúdo. -->
+                    <p class="sys-label" id="gs-pub-perfis-rotulo">Visível para</p>
+                    <div class="gs-campos" role="group" aria-labelledby="gs-pub-perfis-rotulo">
+                        {#each PERFIS_PUBLICACAO as opcao (opcao.valor)}
+                            <label>
+                                <input type="checkbox" class="sys-caixa-selecao"
+                                    checked={perfis.includes(opcao.valor)}
+                                    onchange={() => alternarPerfil(opcao.valor)} />
+                                {opcao.rotulo}
+                            </label>
+                        {/each}
+                    </div>
+
                 <p class="gs-pub-template"><code>{modalidade.template}</code></p>
 
                 {#if slots.some((slot) => !ehLista(slot))}
@@ -408,11 +408,6 @@
                 {#if slotsLista.length > 0}
                     <div class="gs-pub-linhas">
                         <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas do aviso *</p>
-                        <p class="sys-muted">
-                            Cada linha vira uma frase com o nome, a ocupação, a ação e a unidade escolhidos
-                            nela. A mesma pessoa, a mesma ocupação, a mesma ação ou a mesma unidade podem
-                            aparecer em mais de uma linha.
-                        </p>
                         <div class="overflow-x-auto">
                             <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
                                 <thead>
@@ -467,7 +462,7 @@
                     <p class="sys-label">Prévia do texto</p>
                     {#if previa.erro}
                         <p class="sys-muted">{previa.erro}</p>
-                    {:else}
+                    {:else if previa.texto}
                         <p class="gs-pub-template">{previa.texto}</p>
                     {/if}
                 </div>
@@ -476,22 +471,19 @@
 
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list e fluxo
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list
                     </legend>
-                    <p class="sys-muted">A check-list é opcional e pode ser marcada na análise.</p>
                     <!-- Check-list opcional: mesma modalidade de informe, marcado na análise
                          pelo responsável pela etapa atual (§11). -->
-                    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub"
+                    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub" ajudaCopia={false}
                         aoErro={(mensagem) => (erro = mensagem)} />
 
-                    {#if tipoDoModalidade}
-                        <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
-                            rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
-                            nota="O aviso entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
-                    {/if}
                 </fieldset>
             {/if}
 
+            <!-- As ações só aparecem com a modalidade escolhida: sem ela não há
+                 o que limpar nem encaminhar. -->
+            {#if modalidade}
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
@@ -499,10 +491,11 @@
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
-                    disabled={salvando || !modalidade} aria-busy={salvando}>
+                    disabled={salvando} aria-busy={salvando}>
                     {registro ? 'Salvar alterações' : 'Encaminhar aviso'}
                 </button>
             </div>
+            {/if}
         </form>
     {/if}
     </div>

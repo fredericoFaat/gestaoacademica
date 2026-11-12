@@ -85,8 +85,12 @@ if ($tipo === 'todos' || $tipo === 'diarios') {
  */
 function gs_ids(string $modalidade): array {
     global $DB;
-    return array_map('intval', $DB->get_fieldset_select(enquetes::TABELA_ENQUETE, 'id',
-        'modalidade = ?', [$modalidade]));
+    return array_map('intval', $DB->get_fieldset_select(
+        enquetes::TABELA_ENQUETE,
+        'id',
+        'modalidade = ?',
+        [$modalidade]
+    ));
 }
 
 /**
@@ -138,13 +142,15 @@ function gs_contar(string $modalidade, array $ids): array {
     }
     // O rastro do fluxo é o que o serviço limpa junto do registro.
     [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gs');
-    foreach ([
+    foreach (
+        [
         'etapas' => tarefas::TABELA_ETAPA,
         'caixas' => 'local_gestaoacademica_caixa',
         'pareceres' => 'local_gestaoacademica_parecer',
         'movimentos' => 'local_gestaoacademica_movimento',
         'respostas' => 'local_gestaoacademica_resposta',
-    ] as $rotulo => $tabela) {
+        ] as $rotulo => $tabela
+    ) {
         try {
             $conta[$rotulo] = $DB->count_records_select($tabela, "enqueteid {$insql}", $params);
         } catch (\Throwable $e) {

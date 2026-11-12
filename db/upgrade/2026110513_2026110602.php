@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 /**
  * Passos de upgrade do plugin gestaoacademica — versões 2026110513 a 2026110602.
  *
@@ -28,13 +27,13 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110513) {
-        // A competência passa a escolher as modalidades de competência que a
-        // descrevem: lista JSON de ids, como as competências do perfil (§16).
-        $tabelaCompetencia = new \xmldb_table('local_gestaoacademica_competencia');
-        $campoModalidades = new \xmldb_field('modalidadeids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'sigla');
-        if (!$dbman->field_exists($tabelaCompetencia, $campoModalidades)) {
-            $dbman->add_field($tabelaCompetencia, $campoModalidades);
-        }
-        upgrade_plugin_savepoint(true, 2026110513, 'local', 'gestaoacademica');
+if ($oldversion < 2026110513) {
+    // A competência passa a escolher as modalidades de competência que a
+    // descrevem: lista JSON de ids, como as competências do perfil (§16).
+    $tabelacompetencia = new \xmldb_table('local_gestaoacademica_competencia');
+    $campomodalidades = new \xmldb_field('modalidadeids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'sigla');
+    if (!$dbman->field_exists($tabelacompetencia, $campomodalidades)) {
+        $dbman->add_field($tabelacompetencia, $campomodalidades);
     }
+    upgrade_plugin_savepoint(true, 2026110513, 'local', 'gestaoacademica');
+}

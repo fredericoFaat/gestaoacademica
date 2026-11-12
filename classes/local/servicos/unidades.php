@@ -164,6 +164,11 @@ class unidades {
         ]);
     }
 
+    /**
+     * Lista os tipos de unidade didática.
+     *
+     * @return array
+     */
     public static function listar_tipos(): array {
         global $DB;
         $saida = [];
@@ -280,12 +285,12 @@ class unidades {
         $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
         $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
-        $unidadesDaEmenta = self::unidades_por_ementa();
+        $unidadesdaementa = self::unidades_por_ementa();
         $saida = [];
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::ELEMENTO);
             $item['ementas'] = comum::nomes($item['ementaids'], $ementas);
-            $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesDaEmenta);
+            $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesdaementa);
             $item['unidades'] = comum::nomes($item['unidadecurricularids'], $unidades);
             $item['competencias'] = comum::nomes($item['competenciaids'], $competencias);
             $item['tiposconteudo'] = comum::nomes($item['tipoconteudoids'], $tiposconteudo);
@@ -715,5 +720,4 @@ class unidades {
     private static function prefixo(string $campo): string {
         return comum::prefixo_do_campo(self::MAPA, $campo);
     }
-
 }

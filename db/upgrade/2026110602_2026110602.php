@@ -27,13 +27,13 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110602) {
-        // O editor de conteúdo saiu do plugin: a tabela da página não é
-        // mais usada nem declarada no install.xml. O passo só a apaga quando
-        // existe, para instalações que chegaram a criar a página.
-        $tabelaLivro = new \xmldb_table('local_gestaoacademica_livro_pagina');
-        if ($dbman->table_exists($tabelaLivro)) {
-            $dbman->drop_table($tabelaLivro);
-        }
-        upgrade_plugin_savepoint(true, 2026110602, 'local', 'gestaoacademica');
+if ($oldversion < 2026110602) {
+    // O editor de conteúdo saiu do plugin: a tabela da página não é
+    // mais usada nem declarada no install.xml. O passo só a apaga quando
+    // existe, para instalações que chegaram a criar a página.
+    $tabelalivro = new \xmldb_table('local_gestaoacademica_livro_pagina');
+    if ($dbman->table_exists($tabelalivro)) {
+        $dbman->drop_table($tabelalivro);
     }
+    upgrade_plugin_savepoint(true, 2026110602, 'local', 'gestaoacademica');
+}

@@ -162,18 +162,36 @@ function gfx_limpar(): void {
 
     // Lesson criada diretamente para a atividade especializada; o curso do
     // fixture cognitivo não a remove em cascata quando ela não tem módulo.
-    foreach ($DB->get_records_select('lesson',
-            $DB->sql_like('name', ':gfxp'), ['gfxp' => GFX_PREFIXO . '%'], 'id ASC', 'id') as $lesson) {
+    foreach (
+        $DB->get_records_select(
+            'lesson',
+            $DB->sql_like('name', ':gfxp'),
+            ['gfxp' => GFX_PREFIXO . '%'],
+            'id ASC',
+            'id'
+        ) as $lesson
+    ) {
         $DB->delete_records('lesson', ['id' => (int) $lesson->id]);
     }
 
     // Atividades especializadas da unidade do fixture cognitivo.
-    $unidades = $DB->get_fieldset_select('local_gestaoacademica_unidade_curricular', 'id',
-        $DB->sql_like('title', ':prefixo'), ['prefixo' => '[FIXTURE]%']);
+    $unidades = $DB->get_fieldset_select(
+        'local_gestaoacademica_unidade_curricular',
+        'id',
+        $DB->sql_like('title', ':prefixo'),
+        ['prefixo' => '[FIXTURE]%']
+    );
     if ($unidades) {
         [$insql, $inparams] = $DB->get_in_or_equal($unidades, SQL_PARAMS_NAMED, 'gfxu');
-        foreach ($DB->get_records_select(neuro_atividades::TABELA, "unidadecurricularid $insql",
-                $inparams, 'id ASC', 'id') as $atividade) {
+        foreach (
+            $DB->get_records_select(
+                neuro_atividades::TABELA,
+                "unidadecurricularid $insql",
+                $inparams,
+                'id ASC',
+                'id'
+            ) as $atividade
+        ) {
             neuro_atividades::excluir((int) $atividade->id);
         }
     }
@@ -190,18 +208,32 @@ function gfx_limpar(): void {
 
     // Ocupação `Docente` criada por este fixture (a designação é removida pelo
     // fixture filho; uma ocupação `Docente` que já existia no site é preservada).
-    foreach ($DB->get_records_select(estrutura::TABELA_OCUPACAO,
-            $DB->sql_like('description', ':gfxp'), ['gfxp' => GFX_PREFIXO . '%'], 'id ASC', 'id') as $ocupacao) {
+    foreach (
+        $DB->get_records_select(
+            estrutura::TABELA_OCUPACAO,
+            $DB->sql_like('description', ':gfxp'),
+            ['gfxp' => GFX_PREFIXO . '%'],
+            'id ASC',
+            'id'
+        ) as $ocupacao
+    ) {
         estrutura::excluir(estrutura::OCUPACAO, (int) $ocupacao->id, $autor);
     }
 
     // Notas da cadeia `[TESTE-LD]` (o script é o único que as cria).
-    $unidadesTeste = $DB->get_fieldset_select('local_gestaoacademica_unidade_curricular', 'id',
-        $DB->sql_like('title', ':prefixo'), ['prefixo' => '[TESTE-LD]%']);
-    if ($unidadesTeste) {
-        [$insql, $inparams] = $DB->get_in_or_equal($unidadesTeste, SQL_PARAMS_NAMED, 'gfxn');
-        $DB->delete_records_select(avaliacao_aprendizagem::TABELA,
-            "unidadecurricularid $insql", $inparams);
+    $unidadesteste = $DB->get_fieldset_select(
+        'local_gestaoacademica_unidade_curricular',
+        'id',
+        $DB->sql_like('title', ':prefixo'),
+        ['prefixo' => '[TESTE-LD]%']
+    );
+    if ($unidadesteste) {
+        [$insql, $inparams] = $DB->get_in_or_equal($unidadesteste, SQL_PARAMS_NAMED, 'gfxn');
+        $DB->delete_records_select(
+            avaliacao_aprendizagem::TABELA,
+            "unidadecurricularid $insql",
+            $inparams
+        );
     }
 
     // Avaliação complementar. O tipo não é criado nem apagado por este fixture:
@@ -233,10 +265,18 @@ function gfx_contexto(): array {
     $conteudo = $obter('local_gestaoacademica_unidade_curricular_elemento', '[TESTE-LD] Conteúdo 1.1');
     $turma = $obter('local_gestaoacademica_turma', '[TESTE-LD] Turma do curso de teste');
     $subturma = $obter('local_gestaoacademica_subturma', '[TESTE-LD] Subturma do curso de teste');
-    $evento = $DB->get_record(programacao::TABELA_EVENTO,
-        ['name' => '[TESTE-LD] Aula 01'], '*', MUST_EXIST);
-    $curso = $DB->get_record('course',
-        ['fullname' => '[TESTE-LD] Curso de teste'], '*', MUST_EXIST);
+    $evento = $DB->get_record(
+        programacao::TABELA_EVENTO,
+        ['name' => '[TESTE-LD] Aula 01'],
+        '*',
+        MUST_EXIST
+    );
+    $curso = $DB->get_record(
+        'course',
+        ['fullname' => '[TESTE-LD] Curso de teste'],
+        '*',
+        MUST_EXIST
+    );
 
     return [
         'cursoacademico' => (int) $cursoacademico->id,
@@ -314,8 +354,11 @@ function gfx_livro_notas(array $contexto, int $autor): array {
     global $DB;
 
     $estudantes = avaliacao_aprendizagem::estudantes(
-        $contexto['cursoacademico'], $contexto['projeto'], $contexto['curriculo'],
-        $contexto['unidade'], $contexto['courseid']
+        $contexto['cursoacademico'],
+        $contexto['projeto'],
+        $contexto['curriculo'],
+        $contexto['unidade'],
+        $contexto['courseid']
     );
     if (!$estudantes) {
         cli_error('Nenhum estudante na turma do curso `[TESTE-LD]`: confira a matrícula do fixture de listas.');
@@ -323,8 +366,14 @@ function gfx_livro_notas(array $contexto, int $autor): array {
 
     // Reutiliza uma modalidade de avaliação já cadastrada (o fixture de
     // avaliações usa as primeiras e não teria como criar outra sem conflito).
-    $tipos = array_values($DB->get_records(curriculos::TABELA_AVALIACAO_TIPO,
-        null, 'id ASC', 'id', 0, 1));
+    $tipos = array_values($DB->get_records(
+        curriculos::TABELA_AVALIACAO_TIPO,
+        null,
+        'id ASC',
+        'id',
+        0,
+        1
+    ));
     if (!$tipos) {
         cli_error('Nenhuma modalidade de avaliação cadastrada para o livro de notas.');
     }
@@ -353,8 +402,12 @@ function gfx_livro_notas(array $contexto, int $autor): array {
     }
 
     $resultado = avaliacao_aprendizagem::salvar_livro(
-        $contexto['cursoacademico'], $contexto['projeto'], $contexto['curriculo'],
-        $contexto['unidade'], $linhas, $autor
+        $contexto['cursoacademico'],
+        $contexto['projeto'],
+        $contexto['curriculo'],
+        $contexto['unidade'],
+        $linhas,
+        $autor
     );
 
     return [
@@ -380,8 +433,12 @@ function gfx_livro_notas(array $contexto, int $autor): array {
 function gfx_garantir_docente(array $contexto, int $autor): int {
     global $DB;
 
-    $existente = $DB->get_record_select(estrutura::TABELA_OCUPACAO,
-        $DB->sql_like('title', ':titulo'), ['titulo' => docencias::OCUPACAO_DOCENTE], 'id');
+    $existente = $DB->get_record_select(
+        estrutura::TABELA_OCUPACAO,
+        $DB->sql_like('title', ':titulo'),
+        ['titulo' => docencias::OCUPACAO_DOCENTE],
+        'id'
+    );
     $ocupacaoid = $existente
         ? (int) $existente->id
         : estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
@@ -389,8 +446,12 @@ function gfx_garantir_docente(array $contexto, int $autor): int {
             'description' => GFX_PREFIXO . 'Ocupação de docente',
         ], $autor);
 
-    $registro = $DB->get_record(docencias::TABELA,
-        ['title' => '[TESTE-LD] Designação do administrador'], '*', MUST_EXIST);
+    $registro = $DB->get_record(
+        docencias::TABELA,
+        ['title' => '[TESTE-LD] Designação do administrador'],
+        '*',
+        MUST_EXIST
+    );
     $ocupacoes = comum::ids_array(json_decode((string) $registro->ocupacaoids, true));
     if (!in_array($ocupacaoid, $ocupacoes, true)) {
         $ocupacoes[] = $ocupacaoid;
@@ -420,12 +481,21 @@ function gfx_garantir_docente(array $contexto, int $autor): int {
 function gfx_lista_com_docente(array $contexto, int $autor): int {
     global $DB;
 
-    $tipo = $DB->get_record(enquetes::TABELA_TIPO,
-        ['title' => '[TESTE-LD] Fluxo da lista e do diário'], '*', MUST_EXIST);
-    $legenda = $DB->get_record(legendas::TABELA_LEGENDA,
-        ['title' => '[TESTE-LD] Legenda de motivo de ausência'], '*', MUST_EXIST);
+    $tipo = $DB->get_record(
+        enquetes::TABELA_TIPO,
+        ['title' => '[TESTE-LD] Fluxo da lista e do diário'],
+        '*',
+        MUST_EXIST
+    );
+    $legenda = $DB->get_record(
+        legendas::TABELA_LEGENDA,
+        ['title' => '[TESTE-LD] Legenda de motivo de ausência'],
+        '*',
+        MUST_EXIST
+    );
     $estudantes = listas_presenca::estudantes_das_subturmas(
-        $contexto['courseid'], [$contexto['subturma']]
+        $contexto['courseid'],
+        [$contexto['subturma']]
     );
     if (!$estudantes) {
         cli_error('Nenhum estudante na subturma `[TESTE-LD]`.');
@@ -457,10 +527,16 @@ function gfx_lista_com_docente(array $contexto, int $autor): int {
     ], $autor);
 
     // Etapa do docente (parecer opcional) e, na sequência, análise e arquivo.
-    listas_presenca::concluir_docente($enqueteid, $autor,
-        'Parecer do docente designado na fixture completa.');
-    caixas::concluir_etapa($enqueteid, $autor,
-        'Parecer da análise da fixture completa.');
+    listas_presenca::concluir_docente(
+        $enqueteid,
+        $autor,
+        'Parecer do docente designado na fixture completa.'
+    );
+    caixas::concluir_etapa(
+        $enqueteid,
+        $autor,
+        'Parecer da análise da fixture completa.'
+    );
     caixas::concluir_etapa($enqueteid, $autor);
 
     return $enqueteid;
@@ -475,8 +551,12 @@ function gfx_lista_com_docente(array $contexto, int $autor): int {
 function gfx_neuro_atividade(int $autor): array {
     global $DB;
 
-    $unidade = $DB->get_record('local_gestaoacademica_unidade_curricular',
-        ['title' => '[FIXTURE] Unidade do fixture'], '*', MUST_EXIST);
+    $unidade = $DB->get_record(
+        'local_gestaoacademica_unidade_curricular',
+        ['title' => '[FIXTURE] Unidade do fixture'],
+        '*',
+        MUST_EXIST
+    );
     $curso = $DB->get_record('course', ['shortname' => 'GFIXCOG'], '*', MUST_EXIST);
     $quiz = $DB->get_record('quiz', ['name' => '[FIXTURE] Questionário do fixture'], '*', MUST_EXIST);
     $lessonid = gfx_inserir('lesson', [
@@ -529,7 +609,8 @@ function gfx_livro_digital(array $contexto, int $avaliacaoid, int $autor): array
     ], gfx_odt());
 
     $livro = livro_digital::importar_rascunho(
-        $draftitemid, $autor,
+        $draftitemid,
+        $autor,
         GFX_PREFIXO . 'Livro digital de teste',
         'Livro importado pelo fixture completo para conferir capítulos, relações e seleções.',
         GFX_PREFIXO . 'Livro digital de teste'
@@ -591,9 +672,13 @@ function gfx_criar(): void {
     $neuro = gfx_neuro_atividade($autor);
 
     $livros = avaliacao_aprendizagem::listar_livros();
-    $listas = $DB->get_records_select(enquetes::TABELA_ENQUETE,
-        $DB->sql_like('title', ':prefixo'), ['prefixo' => GFX_PREFIXO . '%'], 'id ASC',
-        'id, title, arquivadaem');
+    $listas = $DB->get_records_select(
+        enquetes::TABELA_ENQUETE,
+        $DB->sql_like('title', ':prefixo'),
+        ['prefixo' => GFX_PREFIXO . '%'],
+        'id ASC',
+        'id, title, arquivadaem'
+    );
     $atividades = neuro_atividades::listar();
     $livrosdigitais = livro_digital::listar();
 

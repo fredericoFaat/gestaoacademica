@@ -26,6 +26,8 @@ defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
     'local/gestaoacademica:view' => [
+        // A leitura alcança dados de estudantes (presenças, notas e relatórios).
+        'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes' => [
@@ -35,6 +37,9 @@ $capabilities = [
         ],
     ],
     'local/gestaoacademica:manage' => [
+        // Grava e exclui em cascata, publica avisos para todos os usuários e
+        // guarda HTML de autoria (o passo a passo da metodologia).
+        'riskbitmask' => RISK_PERSONAL | RISK_DATALOSS | RISK_SPAM | RISK_XSS,
         'captype' => 'write',
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes' => [

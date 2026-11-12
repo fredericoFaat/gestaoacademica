@@ -73,11 +73,6 @@
         perfil: 'Editar perfil por competências',
         funcao_cognitiva: 'Editar função cognitiva',
     };
-    const AJUDA: Record<EntidadeCompetencia, string> = {
-        competencia: 'Cadastre a competência e relacione as modalidades de competência dela.',
-        perfil: 'Cadastre o perfil de egresso e escolha as competências que ele reúne.',
-        funcao_cognitiva: 'Cadastre a função cognitiva e a sigla que a identifica.',
-    };
     const BLOCO_DADOS: Record<EntidadeCompetencia, string> = {
         competencia: 'Dados da competência',
         perfil: 'Dados do perfil',
@@ -290,9 +285,9 @@
             <h3 id="gs-ped-titulo">
                 {editando ? TITULO_EDICAO[entidade] : TITULO[entidade]}
             </h3>
-            <p class="sys-muted">
-                {editando ? `Ajuste os dados de “${rotuloRegistro}”.` : AJUDA[entidade]}
-            </p>
+            {#if editando}
+                <p class="sys-muted">Ajuste os dados de “{rotuloRegistro}”.</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -324,7 +319,6 @@
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[entidade]}
                 </legend>
                 {#if temDescricao}
-                    <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
                     <label class="sys-label" for="ped-descricao">Descrição</label>
                     <textarea id="ped-descricao" class="sys-area-texto" rows="4"
                         bind:value={descricao}></textarea>
@@ -338,7 +332,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
                     </legend>
-                    <p class="sys-muted">Opcional, com até {MAX_SIGLA} caracteres.</p>
                     <label class="sys-label" for="ped-sigla">Sigla</label>
                     <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                         bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -350,7 +343,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">3</span> Competências
                     </legend>
-                    <p class="sys-muted">Selecione ao menos uma competência para o perfil.</p>
                     <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                         bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
                 </fieldset>
@@ -359,7 +351,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Modalidades de competência
                     </legend>
-                    <p class="sys-muted">As modalidades são opcionais.</p>
                     <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
                     <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
                         bind:selecionados={modalidadeids}
@@ -410,7 +401,7 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="ped-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+ />
     {/snippet}
 </DialogoConfirmacao>
 

@@ -181,8 +181,11 @@ class projetos {
             $saida[] = ['tipoid' => $tipoid, 'peso' => round((float) $peso, 2)];
         }
         if ($validar && $saida) {
-            comum::validar_ids(array_keys($vistos), curriculos::TABELA_AVALIACAO_TIPO,
-                'erro_regranota_tipo');
+            comum::validar_ids(
+                array_keys($vistos),
+                curriculos::TABELA_AVALIACAO_TIPO,
+                'erro_regranota_tipo'
+            );
         }
         return $saida;
     }
@@ -311,8 +314,12 @@ class projetos {
      * @param array $perfis id => opção
      * @return array
      */
-    private static function formatar(\stdClass $registro, array $curriculos = [], array $perfis = [],
-            array $tipos = []): array {
+    private static function formatar(
+        \stdClass $registro,
+        array $curriculos = [],
+        array $perfis = [],
+        array $tipos = []
+    ): array {
         $curriculoid = (int) ($registro->curriculoid ?? 0);
         $perfilid = (int) ($registro->perfilid ?? 0);
         $regranota = self::normalizar_regranota($registro->regranota ?? '', false);

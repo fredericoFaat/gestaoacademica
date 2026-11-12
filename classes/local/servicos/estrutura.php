@@ -324,11 +324,15 @@ class estrutura {
                 'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'certificacaoids' => $certificacaoids,
-                'certificacoes' => comum::nomes($certificacaoids,
-                    $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title')),
+                'certificacoes' => comum::nomes(
+                    $certificacaoids,
+                    $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title')
+                ),
                 'perfilids' => $perfilids,
-                'perfis' => comum::nomes($perfilids,
-                    $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title')),
+                'perfis' => comum::nomes(
+                    $perfilids,
+                    $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title')
+                ),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
                 'arquivado' => !empty($registro->arquivado),
@@ -374,10 +378,14 @@ class estrutura {
         if ($entidade === self::CONTEXTO) {
             $registro = $DB->get_record(self::TABELA_CONTEXTO, ['id' => $id], '*', MUST_EXIST);
             $saida = self::formatar($registro, self::CONTEXTO);
-            $saida['ocupacoes'] = comum::nomes($saida['ocupacaoids'],
-                $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title'));
-            $saida['competencias'] = comum::nomes($saida['competenciaids'],
-                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title'));
+            $saida['ocupacoes'] = comum::nomes(
+                $saida['ocupacaoids'],
+                $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title')
+            );
+            $saida['competencias'] = comum::nomes(
+                $saida['competenciaids'],
+                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title')
+            );
             return $saida;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');

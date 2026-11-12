@@ -68,7 +68,7 @@
     // Contador de geração do código: descarta a resposta atrasada (AGENTS.md §6).
     let geracao = 0;
 
-    let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
+    let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
 
     /** Carrega as modalidades de fluxo e, na criação, o próximo código da modalidade. */
     onMount(async () => {
@@ -203,9 +203,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><RectangleListOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-pm-titulo">{registro ? 'Editar modalidade de aviso' : 'Nova modalidade de aviso'}</h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste a modalidade de fluxo, o template e os slots.' : 'Defina o fluxo, o template e os slots do aviso.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -231,10 +228,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
                 </legend>
-                <p class="sys-muted">
-                    A modalidade de fluxo define a fila de tarefas do aviso e é cadastrada em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
-                </p>
                 <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
                 <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -251,8 +244,7 @@
                 {/if}
                 {#if tipoSelecionado}
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`}
-                        nota="O aviso entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
             </fieldset>
 
@@ -265,15 +257,6 @@
                     placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
                     value={template}
                     oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
-                <p class="sys-muted">
-                    Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{ocupacoes}}'}</code>,
-                    <code>{'{{unidades}}'}</code>, <code>{'{{ações}}'}</code> e
-                    <code>{'{{data}}'}</code>. O token de ações usa a lista fixa
-                    designado, atuar, exercer, compor, presidir, receber, concluiu e obteve.
-                    As listas são pareadas pelo índice.
-                    Avisos com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
-                    alimentam a lista de presença: a data é o término da vigência.
-                </p>
 
                 {#if slots.length > 0}
                     <div class="gs-slots">
@@ -294,11 +277,6 @@
                                 </li>
                             {/each}
                         </ol>
-                        <p class="sys-muted">
-                            Cada token vira um campo no preenchimento. Listas de usuários, de ocupações,
-                            de ações e de unidades didáticas precisam ter o mesmo número de itens
-                            para o pareamento; a data se repete em todas as frases.
-                        </p>
                     </div>
                 {/if}
             </fieldset>
@@ -330,8 +308,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modalidade_de_aviso_ + 4 números." />
+        <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

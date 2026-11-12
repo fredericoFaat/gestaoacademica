@@ -1481,7 +1481,7 @@
     <TABLE NAME="local_gestaoacademica_autorizacao" COMMENT="Matriz dos botões do plugin liberados por perfil">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="perfil" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="gestor, docente, tecnico ou comum"/>
+        <FIELD NAME="perfil" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="gestor, docente, tecnico, pedagogo ou comum"/>
         <FIELD NAME="botoes" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: chaves dos botões liberados"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

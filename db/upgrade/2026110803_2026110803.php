@@ -29,11 +29,19 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026110803) {
-    $tabelaNota = new xmldb_table('local_gestaoacademica_avaliacao_nota');
-    $campoQuiz = new xmldb_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
-        'nota');
-    if (!$dbman->field_exists($tabelaNota, $campoQuiz)) {
-        $dbman->add_field($tabelaNota, $campoQuiz);
+    $tabelanota = new xmldb_table('local_gestaoacademica_avaliacao_nota');
+    $campoquiz = new xmldb_field(
+        'quizid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'nota'
+    );
+    if (!$dbman->field_exists($tabelanota, $campoquiz)) {
+        $dbman->add_field($tabelanota, $campoquiz);
     }
 
     upgrade_plugin_savepoint(true, 2026110803, 'local', 'gestaoacademica');

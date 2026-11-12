@@ -1631,7 +1631,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `informe_modalidade_listar`, `informe_modalidade_salvar`, `informe_modalidade_excluir`,
   `informe_proximo_codigo` (campos `tipo`, `modalidade` e `informe`),
   `informe_listar`, `informe_detalhar`, `informe_salvar` e `informe_excluir` (as
-  leituras com `view`, as gravações com `manage`). `checklist_atualizar`
+  leituras com `view` — exceto `informe_listar`, da gestão, com `manage` —, as
+  gravações com `manage`). `checklist_atualizar`
   fica **sem capability** no mapa: a autorização é a etapa atual do fluxo (§15) e
   a gravação entra na trilha de auditoria com a contagem de itens cumpridos.
 
@@ -2045,20 +2046,26 @@ A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **
   `AvaliacaoAprendizagem.svelte`, com a lista de livros cadastrados embutida) e
   **Upload em massa** (`livro_notas`); o drawer é o padrão do canto esquerdo
   (`sys-painel`) e a tela recebe `aoErro`/`aoSucesso`.
-- **Seção Acesso (enquete, aviso, programação, lista de presença e diário de
-  instrução)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
+- **Seção Acesso (aviso)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
   abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
   lista de itens recebidos. É a única parte da Gestão aberta a
   **qualquer usuário logado**: sem `view`, a página, o menu e o cartão da
   principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
   a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
-  steps. O **Informe** não expõe o item Acesso na sidebar: o envio usa a etapa
-  Informe. O formulário alternativo do informe permanece apenas como fallback
-  de quem não tem `view`, com a mesma modalidade de informe e check-list da
-  etapa. O Acesso usa a mesma leitura da etapa
-  (`informe_modalidade_texto_listar`, que já devolve `tiponome` e `tarefas` da
-  modalidade de fluxo), valida o Título, mostra a fila herdada antes do envio e
-  recusa encaminhar quando a modalidade escolhida não tem modalidade de fluxo.
+  steps. O **Informe** e a **Enquete não têm Acesso** (`AcessoInforme.svelte`
+  e `AcessoEnquete.svelte` saíram): quem só envia abre o próprio **Novo**
+  (`InformeForm.svelte`/`EnquetesForm.svelte`), e o **Upload em massa** e o
+  card dos cadastrados só aparecem com `manage` (`config.podeGerir`;
+  `informe_listar` e `enquete_listar` exigem `manage` — sem ele o
+  `EnquetesForm` lê o `enquete_catalogo`). Na **enquete**, no **informe** e no
+  **aviso** o card dos cadastrados e o Upload em massa também abrem para o
+  **técnico acadêmico** com o botão liberado nas Autorizações
+  (`autorizacoes::gere_servico('enquete'|'informe'|'publicacao')` →
+  `config.podeGerirEnquete`/`podeGerirInforme`/`podeGerirPublicacao`): o
+  roteador (`liberada_ao_tecnico()`) libera `enquete_listar`, `informe_listar`,
+  `publicacao_listar` e o CSV dessas entidades, e `publicacoes::pode_ver()` e
+  `informes::pode_ver()` (anexo incluso) mostram todos os registros a ele.
+  Editar, Detalhes e excluir nas listas continuam só com `manage`.
   As leituras que os formulários usam
   (`enquete_catalogo`, `listar`,
   `usuarios_buscar`, `fluxo_tipo_listar`, `informe_modalidade_listar`,
@@ -2072,27 +2079,32 @@ A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **
   `entidade=publicacao`, `programacao_salvar` com `entidade=programacao` e
   `lista_presenca_salvar` com `entidade=lista` e `diario_salvar`) — cadastrar ou editar etapas
   continua exigindo `manage` e é recusado com 403. Nele os steps e a barra Voltar/Próximo ficam
-  escondidos. Cada tela (`AcessoEnquete.svelte`, `AcessoInforme.svelte`,
-  `AcessoPublicacao.svelte`) usa o desenho `.gs-acesso*` de
+  escondidos. A tela (`AcessoPublicacao.svelte`) usa o desenho `.gs-acesso*` de
   `gestao/app.css` (hero com ícone, selos, blocos numerados, código
   gerado no envio e ações Limpar/Encaminhar) e grava pelo mesmo contrato do
   formulário da etapa (`enquete_salvar`, `informe_salvar` e
   `publicacao_salvar`), com `DialogoConfirmacao`. As regras de preenchimento da
   aviso (tokens, linhas pareadas, prévia e payload) ficam em
   `frontend/src/lib/publicacao.ts`, compartilhadas com
-  `PublicacaoForm.svelte` — não recopiar em tela nova. Na **programação** o
-  Acesso escolhe a agenda e entra na Edição de programação dela
-  (`AcessoProgramacao.svelte`; não cria outra programação). Na **lista de
-  presença** é `ListaPresencaForm.svelte` com `variante="acesso"`: o mesmo
-  estado e a mesma gravação (`lista_presenca_salvar`) da etapa Lista, só com a
-  apresentação do Acesso, sem steps, sem listar as listas já cadastradas e
-  **sem o campo Título** (a lista é identificada pelo código gerado no envio).
-  No **diário de instrução** também é o próprio `DiarioForm.svelte` com
-  `variante="acesso"`: mesma leitura (`diario_cursos`, `legenda_listar`,
-  `programacao_listar`, `lista_presenca_eventos`, `diario_estudantes`,
-  `diario_proximo_codigo`) e mesma gravação (`diario_salvar`, que sem `manage`
-  só aceita registro novo), sem steps, sem o botão de exportar CSV e sem
-  listar diários cadastrados.
+  `PublicacaoForm.svelte` — não recopiar em tela nova. A **programação não tem
+  Acesso** (`AcessoProgramacao.svelte` saiu): quem só preenche abre o **Novo**
+  (`ProgramacaoCalendario`), que oferece só as `agendaseditaveis`; o **Upload
+  em massa** e o card das programações cadastradas são do gestor **e do técnico
+  acadêmico** (`programacao::pode_gerir()` → `config.podeGerirProgramacao`), que
+  também edita qualquer agenda e usa o CSV da entidade `programacao` (o
+  roteador libera `exportar`/`modalidade`/`previa`/`importar` dessa entidade
+  por `pode_gerir()`); excluir continua com `manage`. A **lista de
+  presença e o diário de instrução não têm Acesso**: quem só envia (sem `view`
+  ou na gestão restrita) abre o próprio **Novo** (`ListaPresencaForm.svelte` e
+  `DiarioForm.svelte`, sem variante), e o **Upload em massa** e o card dos
+  cadastrados no fim do Novo só aparecem com `manage` (`config.podeGerir`;
+  `lista_presenca_listar` devolve `listas` só para `can_manage()` e
+  `diario_listar` exige `manage`). Não recriar o `variante="acesso"` desses
+  dois formulários.
+  O **Novo** do diário de quem não tem `manage` usa as mesmas leituras
+  (`diario_cursos`, `legenda_listar`, `programacao_listar`,
+  `lista_presenca_eventos`, `diario_estudantes`, `diario_proximo_codigo`) e a
+  mesma gravação (`diario_salvar`, que sem `manage` só aceita registro novo).
 - **Sidebar do drawer (fluxos curriculares da Gestão)**: as mesmas regras de ícones.
   O fluxo de **unidades** tem **Novo** (`+`), **Upload em
   massa** (`upload`), **Design** (`pen-tool`) e **Arquivo** (`archive`). O currículo
@@ -2469,11 +2481,12 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 - **Guarda do registro nas operações sem capability**: `null` no mapa não
   significa “usuário logado basta” — o serviço confere o **registro** citado
   pelo cliente. `programacao_salvar` só grava em agenda que o usuário pode
-  editar (`programacao::pode_editar()`: gestão em qualquer agenda; sem gestão,
+  editar (`programacao::pode_editar()`: gestão e técnico acadêmico em qualquer agenda; sem gestão,
   apenas a programação ainda **vazia** de uma agenda que ele criou ou com todos
   os eventos em unidades da sua designação em vigor), recusa versão
   desatualizada (409, `versao` enviada pela tela) e serializa a escrita por
-  agenda com `lock_config`; o Acesso lista apenas `agendaseditaveis`.
+  agenda com `lock_config`; o Novo de quem não gere a programação lista apenas
+  `agendaseditaveis`.
   `classificador_*` e `neuro_item` resolvem o **contexto do banco de questões**
   e exigem `moodle/question:viewall` (ou `viewmine` para a questão que o
   próprio usuário criou) — inclusive `classificador_relacoes`, cujo id de
@@ -2523,7 +2536,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   guarda e devolve só as enquetes vinculadas ao usuário. O detalhe por ID também
   confere vínculo, exceto para `manage`. A exportação CSV completa de enquetes é
   exclusiva da gestão. `lista_presenca_listar` só inclui os Cadastrados com
-  `view`, `programacao_listar` esconde as **programações gravadas** e
+  `manage`, `programacao_listar` esconde as **programações gravadas** e
   `programacao_por_agenda` exige `view` ou uma
   agenda de `agendas_editaveis()` — o id da agenda sozinho não abre o registro.
   As leituras de pessoas (`lista_presenca_estudantes` e `diario_estudantes`)
@@ -2589,12 +2602,13 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   Sem `manage` nada muda — cada um segue vendo apenas as próprias etapas.
 - **Autorizações** (atalho do grupo **Cadastros** da home da Gestão, fluxo
   `autorizacoes`, etapa única): matriz de visibilidade dos botões por perfil —
-  **Docente**, **Técnico acadêmico** (tem `view`, sem gestão nem designação) e
-  **Comum**; o **Gestor** fica fora da matriz e vê todo o plugin sempre (a
+  **Docente**, **Técnico acadêmico** (tem `view`, sem gestão nem designação),
+  **Pedagogo** (designação em vigor com a ocupação **Pedagogo**; sem linha
+  gravada vê **todos** os botões) e **Comum**; o **Gestor** fica fora da matriz e vê todo o plugin sempre (a
   gravação apaga qualquer linha dele que exista de configuração anterior). Sem
   linha gravada vale o **padrão do perfil** (`autorizacoes::PADRAO`), que
   reproduz o comportamento anterior: docente com os envios do Acesso e os seis
-  relatórios por estudante, comum com o Acesso do informe, a Caixa e os dois
+  relatórios por estudante, comum com o informe e a lista de presença, a Caixa e os dois
   relatórios que sempre viu, técnico acadêmico com tudo. A sidebar do Relatório
   é **uma só**, filtrada pela matriz — os blocos fixos de perfil
   (`somenteDocente`/`somenteComum`) saíram do menu, e o card do Dashboard segue
@@ -3990,7 +4004,7 @@ oculto — §21) e **Motivo da ausência** (o select das legendas, só para o
 ausente; o presente mostra `SEM_DATA`). O filtro por presença fica acima da
 tabela. Os cards **Discentes e presença** e **Observações** só aparecem com ao
 menos um evento selecionado, e os botões **Limpar** e **Encaminhar lista**
-(**Enviar lista** no Acesso) aparecem **junto do card Observações** — antes de
+aparecem **junto do card Observações** — antes de
 escolher evento o formulário não oferece encaminhar.
 
 **Legenda** (etapa Fato observado do diário de instrução):
@@ -4201,7 +4215,11 @@ ficam escondidos, como no Design, e o título do drawer é
   parser: ZIP até **10 MB**, no máximo **5.000 entradas**, uma única entrada
   `content.xml`, tamanho descompactado até **8 MB** verificado pelos metadados e
   pela contagem real do stream, e razão de descompressão máxima **200:1**.
-  FODT também não passa de 8 MB. O XML é lido em duas passagens com `XMLReader`
+  FODT também não passa de 8 MB. Cada limite tem o seu erro: tamanho acima de
+  8 MB é `arquivo_erro_grande`, razão acima de 200:1 é `arquivo_erro_compressao`
+  e ZIP sem um `content.xml` único (ou com entradas demais) é
+  `arquivo_erro_estrutura` — não juntar os três, porque a mensagem de estrutura
+  fala de tabelas e linhas e confundia quem enviou um documento grande demais. O XML é lido em duas passagens com `XMLReader`
   (`LIBXML_NONET`, sem DTD nem substituição de entidades): a primeira impõe
   limites de **10 s**, profundidade 64, nós, atributos, texto, tabelas, linhas e
   células; a segunda expande uma tabela de cada vez para reaproveitar a lógica

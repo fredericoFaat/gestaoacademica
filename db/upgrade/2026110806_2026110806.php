@@ -29,18 +29,34 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026110806) {
-    $tabelaProjeto = new xmldb_table('local_gestaoacademica_projeto_pedagogico');
+    $tabelaprojeto = new xmldb_table('local_gestaoacademica_projeto_pedagogico');
 
-    $campoCurriculo = new xmldb_field('curriculoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
-        'sigla');
-    if (!$dbman->field_exists($tabelaProjeto, $campoCurriculo)) {
-        $dbman->add_field($tabelaProjeto, $campoCurriculo);
+    $campocurriculo = new xmldb_field(
+        'curriculoid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'sigla'
+    );
+    if (!$dbman->field_exists($tabelaprojeto, $campocurriculo)) {
+        $dbman->add_field($tabelaprojeto, $campocurriculo);
     }
 
-    $campoPerfil = new xmldb_field('perfilid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
-        'curriculoid');
-    if (!$dbman->field_exists($tabelaProjeto, $campoPerfil)) {
-        $dbman->add_field($tabelaProjeto, $campoPerfil);
+    $campoperfil = new xmldb_field(
+        'perfilid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'curriculoid'
+    );
+    if (!$dbman->field_exists($tabelaprojeto, $campoperfil)) {
+        $dbman->add_field($tabelaprojeto, $campoperfil);
     }
 
     // Backfill sem apagar nada: cada projeto assume o currículo e o perfil do
@@ -48,14 +64,28 @@ if ($oldversion < 2026110806) {
     // e pede a escolha na próxima edição.
     $projetos = $DB->get_records('local_gestaoacademica_projeto_pedagogico', null, 'id ASC', 'id');
     foreach ($projetos as $projeto) {
-        $vinculos = $DB->get_records('local_gestaoacademica_curso_vinculo',
-            ['projetoid' => $projeto->id], 'id ASC', 'id, curriculoid, perfilid', 0, 1);
+        $vinculos = $DB->get_records(
+            'local_gestaoacademica_curso_vinculo',
+            ['projetoid' => $projeto->id],
+            'id ASC',
+            'id, curriculoid, perfilid',
+            0,
+            1
+        );
         $vinculo = reset($vinculos);
         if ($vinculo) {
-            $DB->set_field('local_gestaoacademica_projeto_pedagogico', 'curriculoid',
-                (int) $vinculo->curriculoid, ['id' => $projeto->id]);
-            $DB->set_field('local_gestaoacademica_projeto_pedagogico', 'perfilid',
-                (int) $vinculo->perfilid, ['id' => $projeto->id]);
+            $DB->set_field(
+                'local_gestaoacademica_projeto_pedagogico',
+                'curriculoid',
+                (int) $vinculo->curriculoid,
+                ['id' => $projeto->id]
+            );
+            $DB->set_field(
+                'local_gestaoacademica_projeto_pedagogico',
+                'perfilid',
+                (int) $vinculo->perfilid,
+                ['id' => $projeto->id]
+            );
         }
     }
 

@@ -120,9 +120,10 @@
         subturma: 'Editar subturma',
     };
     const AJUDA: Record<TipoCadastro, string> = {
-        grupo: 'Organize as pessoas e as coortes que fazem parte do grupo.',
-        turma: 'Cadastre a turma e vincule os grupos e as pessoas dela.',
-        subturma: 'Cadastre a subturma e vincule as turmas e as pessoas dela.',
+        // Grupo, turma e subturma não têm texto de apoio no topo do card.
+        grupo: '',
+        turma: '',
+        subturma: '',
     };
     const BLOCO_DADOS: Record<TipoCadastro, string> = {
         grupo: 'Dados do grupo',
@@ -136,8 +137,9 @@
     };
     const AJUDA_PESSOAS: Record<TipoCadastro, string> = {
         grupo: 'Escolha os usuários e as coortes do grupo.',
-        turma: 'Escolha os grupos; os usuários deles são carregados e podem ser ajustados.',
-        subturma: 'Escolha as turmas; os usuários delas são carregados e podem ser ajustados.',
+        // Turma e subturma não têm texto de apoio no bloco das pessoas.
+        turma: '',
+        subturma: '',
     };
 
     let nome = $state('');
@@ -326,13 +328,11 @@
             <h3 id="gs-cad-titulo">
                 {registro ? TITULO_EDICAO[tipoAtivo] : TITULO[tipoAtivo]}
             </h3>
-            <p class="sys-muted">
-                {#if registro}
-                    Ajuste os dados de “{registro.name || registro.title}”.
-                {:else}
-                    {AJUDA[tipoAtivo]}
-                {/if}
-            </p>
+            {#if registro}
+                <p class="sys-muted">Ajuste os dados de “{registro.name || registro.title}”.</p>
+            {:else if AJUDA[tipoAtivo]}
+                <p class="sys-muted">{AJUDA[tipoAtivo]}</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -356,7 +356,6 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[tipoAtivo]}
             </legend>
-            <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
             <label class="sys-label" for="gs-cad-descricao">Descrição</label>
             <textarea id="gs-cad-descricao" class="sys-area-texto" rows="4"
                 bind:value={descricao}></textarea>
@@ -368,7 +367,9 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">2</span> {BLOCO_PESSOAS[tipoAtivo]}
             </legend>
-            <p class="sys-muted">{AJUDA_PESSOAS[tipoAtivo]}</p>
+            {#if AJUDA_PESSOAS[tipoAtivo]}
+                <p class="sys-muted">{AJUDA_PESSOAS[tipoAtivo]}</p>
+            {/if}
 
             {#if tipoAtivo === 'grupo'}
                 <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}

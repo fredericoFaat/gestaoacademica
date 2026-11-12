@@ -9,7 +9,7 @@
     /**
      * Autorizações: matriz de visibilidade dos botões do plugin por perfil.
      *
-     * Quatro perfis em colunas (gestor, docente, técnico acadêmico e comum) e um
+     * Perfis em colunas (docente, técnico acadêmico, pedagogo e comum) e um
      * checkbox por botão do catálogo, agrupado como na home da Gestão. A gravação
      * envia a matriz inteira: desmarcar é o que esconde o botão do perfil.
      */
@@ -39,6 +39,9 @@
     // perfil → chaves marcadas; é o estado da tela até o Salvar.
     let marcados = $state<Record<string, string[]>>({});
     let carregando = $state(true);
+    // Ocupações Docente/Técnico acadêmico ausentes do cadastro (sem elas a
+    // designação não atribui o perfil).
+    let ocupacoesAusentes = $state<string[]>([]);
     let salvando = $state(false);
     let erro = $state('');
     let confirmacaoAberta = $state(false);
@@ -63,7 +66,7 @@
 
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ botoes: BotaoCatalogo[]; perfis: PerfilMatriz[] }>(
+        const r = await operationApi<{ botoes: BotaoCatalogo[]; perfis: PerfilMatriz[]; ocupacoesausentes?: string[] }>(
             config.apiUrl, config.sesskey, 'autorizacao_listar', {});
         carregando = false;
         if (!r.ok) {
@@ -71,6 +74,7 @@
             return;
         }
         botoes = r.botoes ?? [];
+        ocupacoesAusentes = r.ocupacoesausentes ?? [];
         perfis = r.perfis ?? [];
         marcados = Object.fromEntries((r.perfis ?? []).map((p) => [p.valor, [...(p.botoes ?? [])]]));
     }
@@ -133,10 +137,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><ApiKeyOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-aut-titulo">Autorizações</h3>
-            <p class="sys-muted">
-                Marque, para cada perfil, os botões do plugin que ele vê. A matriz vale para a home da
-                Gestão, para os itens da sidebar do Relatório e para os botões da Caixa.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -147,14 +147,20 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">1</span> Matriz de botões por perfil
             </legend>
-            <p class="sys-muted">
-                O item desmarcado não aparece para o perfil, que continua com o restante do acesso definido
-                pelas permissões. O perfil <strong>Gestor</strong> não entra na matriz — administrador
-                e gerente sempre veem todo o plugin.
-            </p>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+
+    {#if !carregando && ocupacoesAusentes.length > 0}
+        <Alerta tom="aviso" papel="status">
+            {ocupacoesAusentes.length === 1 ? 'A ocupação' : 'As ocupações'}
+            <strong>{ocupacoesAusentes.join(' e ')}</strong>
+            {ocupacoesAusentes.length === 1 ? 'não está cadastrada' : 'não estão cadastradas'}.
+            Sem {ocupacoesAusentes.length === 1 ? 'ela' : 'elas'}, nenhuma designação atribui o perfil
+            correspondente e a coluna da matriz não vale para ninguém. Cadastre no atalho
+            <strong>Ocupação</strong>, com esse título.
+        </Alerta>
     {/if}
 
     {#if carregando}

@@ -29,15 +29,23 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026110805) {
-    $tabelaAvaliacao = new xmldb_table('local_gestaoacademica_curriculo_avaliacao');
-    $campoVinculo = new xmldb_field('vinculoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
-        'quizids');
-    if (!$dbman->field_exists($tabelaAvaliacao, $campoVinculo)) {
-        $dbman->add_field($tabelaAvaliacao, $campoVinculo);
+    $tabelaavaliacao = new xmldb_table('local_gestaoacademica_curriculo_avaliacao');
+    $campovinculo = new xmldb_field(
+        'vinculoid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'quizids'
+    );
+    if (!$dbman->field_exists($tabelaavaliacao, $campovinculo)) {
+        $dbman->add_field($tabelaavaliacao, $campovinculo);
     }
-    $indiceVinculo = new xmldb_index('vinculoid', XMLDB_INDEX_NOTUNIQUE, ['vinculoid']);
-    if (!$dbman->index_exists($tabelaAvaliacao, $indiceVinculo)) {
-        $dbman->add_index($tabelaAvaliacao, $indiceVinculo);
+    $indicevinculo = new xmldb_index('vinculoid', XMLDB_INDEX_NOTUNIQUE, ['vinculoid']);
+    if (!$dbman->index_exists($tabelaavaliacao, $indicevinculo)) {
+        $dbman->add_index($tabelaavaliacao, $indicevinculo);
     }
 
     upgrade_plugin_savepoint(true, 2026110805, 'local', 'gestaoacademica');

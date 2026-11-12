@@ -50,9 +50,8 @@ require_login();
 // Acesso ao informe é de qualquer usuário logado (§15), então o envio também é.
 // A gravação continua exigindo manage (ou o envio novo, pelo Acesso).
 
-$sesskey = (string) optional_param('sesskey', '', PARAM_RAW);
-if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {
-    gestaoacademica_upload_responder(['ok' => false, 'error' => 'Sessão expirada.'], 403);
+if (!confirm_sesskey()) {
+    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('sessao_expirada', 'local_gestaoacademica')], 403);
 }
 
 if (empty($_FILES['arquivo']) || !is_array($_FILES['arquivo'])) {
@@ -74,7 +73,9 @@ if (!empty($arquivo['error'])) {
 if ((int) $arquivo['size'] > $maxbytes) {
     gestaoacademica_upload_responder(['ok' => false, 'error' => get_string(
         $imagem ? 'erro_metodologia_imagem_tamanho' : 'erro_arquivo_tamanho',
-        'local_gestaoacademica', $maxbytes / 1048576)], 400);
+        'local_gestaoacademica',
+        $maxbytes / 1048576
+    )], 400);
 }
 
 $nome = clean_param((string) $arquivo['name'], PARAM_FILE);
@@ -82,7 +83,9 @@ $extensao = \core_text::strtolower(pathinfo($nome, PATHINFO_EXTENSION));
 if ($nome === '' || !in_array($extensao, $extensoes, true)) {
     gestaoacademica_upload_responder(['ok' => false, 'error' => get_string(
         $imagem ? 'erro_metodologia_imagem_tipo' : 'erro_arquivo_tipo',
-        'local_gestaoacademica', implode(', ', array_map('strtoupper', $extensoes)))], 400);
+        'local_gestaoacademica',
+        implode(', ', array_map('strtoupper', $extensoes))
+    )], 400);
 }
 
 if ($imagem) {

@@ -64,23 +64,23 @@ class gestor {
         // e as relações do cadastro (Usuários e Coortes/Grupos/Turmas). Os rótulos
         // são resolvidos aqui, uma consulta por tipo de vínculo, para a lista não
         // fazer uma consulta por linha.
-        $campoVinculo = $tipo === self::TIPO_GRUPO ? 'cohortids'
+        $campovinculo = $tipo === self::TIPO_GRUPO ? 'cohortids'
             : ($tipo === self::TIPO_TURMA ? 'groupids' : 'turmaids');
         $userids = [];
         $vinculoids = [];
         foreach ($registros as $registro) {
             $userids = array_merge($userids, comum::ids_array($registro->userids ?? ''));
-            $vinculoids = array_merge($vinculoids, comum::ids_array($registro->{$campoVinculo} ?? ''));
+            $vinculoids = array_merge($vinculoids, comum::ids_array($registro->{$campovinculo} ?? ''));
         }
-        $nomesUsuarios = [];
+        $nomesusuarios = [];
         // O Acesso lista subturmas para qualquer usuário logado; sem `view` a
         // resposta fica só com os ids, sem os nomes dos participantes (GA-03).
         if ($comusuarios) {
             foreach (usuarios::por_ids($userids) as $usuario) {
-                $nomesUsuarios[(int) $usuario['id']] = (string) $usuario['nome'];
+                $nomesusuarios[(int) $usuario['id']] = (string) $usuario['nome'];
             }
         }
-        $nomesVinculos = [];
+        $nomesvinculos = [];
         $vinculoids = array_values(array_unique($vinculoids));
         if ($vinculoids) {
             [$insql, $params] = $DB->get_in_or_equal($vinculoids, SQL_PARAMS_NAMED);
@@ -88,25 +88,32 @@ class gestor {
                 // Coorte é do Moodle: o rótulo da lista é o nome (o idnumber é o token do CSV).
                 $coortes = $DB->get_records_select('cohort', "id $insql", $params, 'name', 'id, name');
                 foreach ($coortes as $coorte) {
-                    $nomesVinculos[(int) $coorte->id] = (string) $coorte->name;
+                    $nomesvinculos[(int) $coorte->id] = (string) $coorte->name;
                 }
             } else {
                 // Grupo e turma são cadastros do plugin: o rótulo é o Título.
                 $tabela = $tipo === self::TIPO_TURMA ? self::TIPO_GRUPO : self::TIPO_TURMA;
-                $vinculos = $DB->get_records_select('local_gestaoacademica_' . $tabela, "id $insql", $params,
-                    'title', 'id, title');
+                $vinculos = $DB->get_records_select(
+                    'local_gestaoacademica_' . $tabela,
+                    "id $insql",
+                    $params,
+                    'title',
+                    'id, title'
+                );
                 foreach ($vinculos as $vinculo) {
-                    $nomesVinculos[(int) $vinculo->id] = (string) $vinculo->title;
+                    $nomesvinculos[(int) $vinculo->id] = (string) $vinculo->title;
                 }
             }
         }
         foreach ($registros as $registro) {
             $registro->usuarios = $comusuarios
-                ? self::rotulos_dos_ids(comum::ids_array($registro->userids ?? ''), $nomesUsuarios)
+                ? self::rotulos_dos_ids(comum::ids_array($registro->userids ?? ''), $nomesusuarios)
                 : [];
             $chave = $tipo === self::TIPO_GRUPO ? 'coortes' : ($tipo === self::TIPO_TURMA ? 'grupos' : 'turmas');
             $registro->{$chave} = self::rotulos_dos_ids(
-                comum::ids_array($registro->{$campoVinculo} ?? ''), $nomesVinculos);
+                comum::ids_array($registro->{$campovinculo} ?? ''),
+                $nomesvinculos
+            );
         }
         return comum::com_nomes($registros);
     }
@@ -148,8 +155,13 @@ class gestor {
         // rotina comum; a unicidade é testada depois dos campos JSON, como antes.
         // Grupo, turma e subturma não pedem nome na tela: o código é o rótulo (o
         // nome já gravado é preservado na edição).
-        [$registro, $id] = comum::registro_cadastro($tabela, $dados, $userid, '',
-            ['validar_codigo' => false, 'nome_do_codigo' => true]);
+        [$registro, $id] = comum::registro_cadastro(
+            $tabela,
+            $dados,
+            $userid,
+            '',
+            ['validar_codigo' => false, 'nome_do_codigo' => true]
+        );
         // Grupo, turma e subturma não têm mais Sigla na tela (§16): sem o campo no
         // payload, a sigla já gravada é preservada na edição e o registro novo nasce
         // vazio (a coluna existe para os registros antigos).
@@ -163,7 +175,7 @@ class gestor {
         $registro->userids = comum::ids_json($dados['userids'] ?? []);
         if ($tipo === self::TIPO_GRUPO) {
             $registro->cohortids = comum::ids_json($dados['cohortids'] ?? []);
-        } elseif ($tipo === self::TIPO_TURMA) {
+        } else if ($tipo === self::TIPO_TURMA) {
             $registro->groupids = comum::ids_json($dados['groupids'] ?? []);
         } else {
             $registro->turmaids = comum::ids_json($dados['turmaids'] ?? []);
@@ -179,13 +191,13 @@ class gestor {
                     return $id;
                 }
                 // Turma: o snapshot e o índice de participantes mudam juntos.
-                $transacaoParticipantes = $DB->start_delegated_transaction();
+                $transacaoparticipantes = $DB->start_delegated_transaction();
                 try {
                     $DB->update_record($tabela, $registro);
                     self::sincronizar_participantes($id, comum::ids_array($registro->userids));
-                    $transacaoParticipantes->allow_commit();
+                    $transacaoparticipantes->allow_commit();
                 } catch (\Throwable $e) {
-                    $transacaoParticipantes->rollback($e);
+                    $transacaoparticipantes->rollback($e);
                 }
                 return $id;
             }
@@ -218,16 +230,16 @@ class gestor {
             return (int) $DB->insert_record($tabela, $registro);
         }
         // Turma nova: o registro e o índice de participantes entram na mesma transação.
-        $novoId = 0;
-        $transacaoParticipantes = $DB->start_delegated_transaction();
+        $novoid = 0;
+        $transacaoparticipantes = $DB->start_delegated_transaction();
         try {
-            $novoId = (int) $DB->insert_record($tabela, $registro);
-            self::sincronizar_participantes($novoId, comum::ids_array($registro->userids));
-            $transacaoParticipantes->allow_commit();
+            $novoid = (int) $DB->insert_record($tabela, $registro);
+            self::sincronizar_participantes($novoid, comum::ids_array($registro->userids));
+            $transacaoparticipantes->allow_commit();
         } catch (\Throwable $e) {
-            $transacaoParticipantes->rollback($e);
+            $transacaoparticipantes->rollback($e);
         }
-        return $novoId;
+        return $novoid;
     }
 
     /**
@@ -239,14 +251,14 @@ class gestor {
      *
      * @var array<int, bool>
      */
-    private static array $emTurma = [];
+    private static array $emturma = [];
 
     /**
      * Turmas de cada usuário já lidas do índice nesta requisição (GA-11).
      *
      * @var array<int, int[]>
      */
-    private static array $turmasDoUsuario = [];
+    private static array $turmasdousuario = [];
 
     /**
      * Indica se o usuário está cadastrado em alguma turma.
@@ -266,11 +278,13 @@ class gestor {
         if ($userid <= 0) {
             return false;
         }
-        if (!array_key_exists($userid, self::$emTurma)) {
-            self::$emTurma[$userid] = $DB->record_exists('local_gestaoacademica_turma_usuario',
-                ['userid' => $userid]);
+        if (!array_key_exists($userid, self::$emturma)) {
+            self::$emturma[$userid] = $DB->record_exists(
+                'local_gestaoacademica_turma_usuario',
+                ['userid' => $userid]
+            );
         }
-        return self::$emTurma[$userid];
+        return self::$emturma[$userid];
     }
 
     /**
@@ -288,12 +302,16 @@ class gestor {
         if ($userid <= 0) {
             return [];
         }
-        if (!array_key_exists($userid, self::$turmasDoUsuario)) {
-            $turmas = $DB->get_fieldset_select('local_gestaoacademica_turma_usuario',
-                'turmaid', 'userid = ?', [$userid]);
-            self::$turmasDoUsuario[$userid] = array_map('intval', $turmas);
+        if (!array_key_exists($userid, self::$turmasdousuario)) {
+            $turmas = $DB->get_fieldset_select(
+                'local_gestaoacademica_turma_usuario',
+                'turmaid',
+                'userid = ?',
+                [$userid]
+            );
+            self::$turmasdousuario[$userid] = array_map('intval', $turmas);
         }
-        return self::$turmasDoUsuario[$userid];
+        return self::$turmasdousuario[$userid];
     }
 
     /**
@@ -309,8 +327,12 @@ class gestor {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($turmaids, SQL_PARAMS_NAMED, 'turma_par');
-        $userids = $DB->get_fieldset_select('local_gestaoacademica_turma_usuario',
-            'DISTINCT userid', "turmaid $insql", $params);
+        $userids = $DB->get_fieldset_select(
+            'local_gestaoacademica_turma_usuario',
+            'DISTINCT userid',
+            "turmaid $insql",
+            $params
+        );
         return array_map('intval', $userids);
     }
 
@@ -378,8 +400,10 @@ class gestor {
         $tabela = 'local_gestaoacademica_turma_usuario';
         $userids = comum::ids_array($userids);
 
-        $atuais = array_map('intval',
-            $DB->get_fieldset_select($tabela, 'userid', 'turmaid = ?', [$turmaid]));
+        $atuais = array_map(
+            'intval',
+            $DB->get_fieldset_select($tabela, 'userid', 'turmaid = ?', [$turmaid])
+        );
         $remover = array_values(array_diff($atuais, $userids));
         $novos = array_values(array_diff($userids, $atuais));
 
@@ -400,8 +424,8 @@ class gestor {
             ));
         }
         // A participação mudou: as leituras desta requisição releem.
-        self::$emTurma = [];
-        self::$turmasDoUsuario = [];
+        self::$emturma = [];
+        self::$turmasdousuario = [];
     }
 
     /**
@@ -443,11 +467,11 @@ class gestor {
         $DB->delete_records('local_gestaoacademica_' . $tipo, ['id' => $id]);
         if ($tipo === self::TIPO_GRUPO) {
             comum::remover_id_json('local_gestaoacademica_turma', 'groupids', $id);
-        } elseif ($tipo === self::TIPO_TURMA) {
+        } else if ($tipo === self::TIPO_TURMA) {
             // O índice de participantes é da turma: sai com ela (GA-11).
             $DB->delete_records('local_gestaoacademica_turma_usuario', ['turmaid' => $id]);
-            self::$emTurma = [];
-            self::$turmasDoUsuario = [];
+            self::$emturma = [];
+            self::$turmasdousuario = [];
             comum::remover_id_json('local_gestaoacademica_subturma', 'turmaids', $id);
             // O curso acadêmico guarda turmas em JSON: limpa a referência (§16).
             cursos::remover_turma($id);
@@ -467,8 +491,10 @@ class gestor {
             return [];
         }
         $coortes = $DB->get_records_list('cohort', 'id', $cohortids, 'name', 'id, name, idnumber');
-        $membros = usuarios::membros_por_coortes($cohortids,
-            \local_gestaoacademica\local\capabilities::can_manage());
+        $membros = usuarios::membros_por_coortes(
+            $cohortids,
+            \local_gestaoacademica\local\capabilities::can_manage()
+        );
         $saida = [];
         foreach ($coortes as $c) {
             $lista = $membros[(int) $c->id] ?? [];
@@ -511,8 +537,10 @@ class gestor {
         // O e-mail só acompanha o detalhe da gestão (GA-03): o seletor de pessoas
         // nunca o devolve.
         if (isset($detalhe['userids'])) {
-            $detalhe['usuarios'] = usuarios::por_ids($detalhe['userids'],
-                \local_gestaoacademica\local\capabilities::can_manage());
+            $detalhe['usuarios'] = usuarios::por_ids(
+                $detalhe['userids'],
+                \local_gestaoacademica\local\capabilities::can_manage()
+            );
         }
         // Coortes do grupo com nome e membros (§12): a seção só existe em grupo.
         if ($tipo === self::TIPO_GRUPO) {

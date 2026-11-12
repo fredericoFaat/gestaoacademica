@@ -158,10 +158,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><CodeMergeOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-it-titulo">{registro ? 'Editar modalidade de fluxo' : 'Nova modalidade de fluxo'}</h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste as modalidades atendidas e a fila de tarefas.' : 'Escolha onde a modalidade é usada e monte a fila de análise e arquivamento.'}
-                As modalidades já salvas ficam no card <strong>Modalidades de fluxo cadastradas</strong>, no fim da etapa.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -188,9 +184,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidades atendidas
                 </legend>
-                <p class="sys-muted">
-                    A modalidade de fluxo só é oferecida nos fluxos marcados. Sem nenhuma marcada, ela não aparece em dropdown nenhum.
-                </p>
                 <div class="gs-modalidades">
                     {#each MODALIDADES as modalidade (modalidade.valor)}
                         <label class="gs-modalidade">
@@ -205,7 +198,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Fila de tarefas
                 </legend>
-                <p class="sys-muted">As análises seguem a ordem; o arquivamento é único e fica por último.</p>
                 <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
             </fieldset>
 
@@ -254,8 +246,7 @@
     <!-- O código é gerado no servidor e só de leitura: a confirmação mostra o
          valor que será gravado, sem repeti-lo na mensagem. -->
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-it-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modalidade_de_fluxo_ + 4 números." />
+        <CodigoConfirmacao id="gs-it-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

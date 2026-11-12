@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api\acoes;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
@@ -82,92 +80,102 @@ final class acoes_enquetes {
     public static function executar(string $action, array $payload): bool {
         global $DB, $USER, $CFG;
         $tipo = (string) ($payload['tipo'] ?? '');
-        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+        $entidadecsv = (string) ($payload['entidade'] ?? '');
 
         switch ($action) {
-        case 'enquete_catalogo':
-            // Catálogo público do envio (§14, GA-08): modalidades de fluxo de
-            // enquete, modalidades e só o tipo de cada pergunta. Nenhum registro,
-            // destinatário, enunciado ou alternativa.
-            resposta::enviar(['ok' => true] + enquetes::catalogo());
-            return true;
+            case 'enquete_catalogo':
+                // Catálogo público do envio (§14, GA-08): modalidades de fluxo de
+                // enquete, modalidades e só o tipo de cada pergunta. Nenhum registro,
+                // destinatário, enunciado ou alternativa.
+                resposta::enviar(['ok' => true] + enquetes::catalogo());
+                return true;
 
-        case 'enquete_listar':
-            // Listagem administrativa. O catálogo de envio tem operação própria; esta
-            // resposta inclui cadastros completos e exige manage no mapa de operações.
-            resposta::enviar(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
+            case 'enquete_listar':
+                // Listagem administrativa. O catálogo de envio tem operação própria; esta
+                // resposta inclui cadastros completos e exige manage no mapa de operações.
+                resposta::enviar(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
                 'modalidades' => enquetes::listar_modalidades(),
                 'enquetes' => enquetes::listar_enquetes_gerenciais()]);
-            return true;
+                return true;
 
-        case 'enquete_participante_listar':
-            resposta::enviar(['ok' => true, 'enquetes' => enquetes::listar_enquetes_visiveis((int) $USER->id)]);
-            return true;
+            case 'enquete_participante_listar':
+                resposta::enviar(['ok' => true, 'enquetes' => enquetes::listar_enquetes_visiveis((int) $USER->id)]);
+                return true;
 
-        case 'enquete_detalhar':
-            $entidadeDetalhe = (string) ($payload['entidade'] ?? '');
-            $idDetalhe = (int) ($payload['id'] ?? 0);
-            if (!capabilities::can_manage()) {
-                if ($entidadeDetalhe !== 'enquete'
-                        || !enquetes::usuario_participa_enquete($idDetalhe, (int) $USER->id)) {
-                    resposta::enviar(['ok' => false, 'error' => 'Sem permissão para este registro.'], 403);
+            case 'enquete_detalhar':
+                $entidadedetalhe = (string) ($payload['entidade'] ?? '');
+                $iddetalhe = (int) ($payload['id'] ?? 0);
+                if (!capabilities::can_manage()) {
+                    if (
+                        $entidadedetalhe !== 'enquete'
+                        || !enquetes::usuario_participa_enquete($iddetalhe, (int) $USER->id)
+                    ) {
+                        resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao_registro', 'local_gestaoacademica')], 403);
+                    }
                 }
-            }
-            resposta::enviar(['ok' => true, 'registro' => enquetes::detalhar(
-                $entidadeDetalhe,
-                $idDetalhe
-            )]);
-            return true;
+                resposta::enviar(['ok' => true, 'registro' => enquetes::detalhar(
+                    $entidadedetalhe,
+                    $iddetalhe
+                )]);
+                return true;
 
-        case 'enquete_excluir':
-            $entidadeExcluida = (string) ($payload['entidade'] ?? '');
-            $idExcluido = (int) ($payload['id'] ?? 0);
-            enquetes::excluir($entidadeExcluida, $idExcluido);
-            resposta::auditar('enquete_excluir',
-                auditoria::entidade('enquete', $entidadeExcluida), $idExcluido,
-                'Exclusão de ' . $entidadeExcluida . ' de enquete #' . $idExcluido . '.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'enquete_excluir':
+                $entidadeexcluida = (string) ($payload['entidade'] ?? '');
+                $idexcluido = (int) ($payload['id'] ?? 0);
+                enquetes::excluir($entidadeexcluida, $idexcluido);
+                resposta::auditar(
+                    'enquete_excluir',
+                    auditoria::entidade('enquete', $entidadeexcluida),
+                    $idexcluido,
+                    'Exclusão de ' . $entidadeexcluida . ' de enquete #' . $idexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'enquete_proximo_codigo':
-            // A modalidade de enquete e a enquete mostram o próximo código na tela: os
-            // dois são somente leitura e gerados no servidor (§6). O da enquete monta
-            // `<data de abertura>_<título da subturma>_` + 4 números, então depende da
-            // data e das subturmas que a tela está escolhendo neste momento.
-            resposta::enviar(['ok' => true, 'codigo' => (string) ($payload['entidade'] ?? '') === 'enquete'
+            case 'enquete_proximo_codigo':
+                // A modalidade de enquete e a enquete mostram o próximo código na tela: os
+                // dois são somente leitura e gerados no servidor (§6). O da enquete monta
+                // `<data de abertura>_<título da subturma>_` + 4 números, então depende da
+                // data e das subturmas que a tela está escolhendo neste momento.
+                resposta::enviar(['ok' => true, 'codigo' => (string) ($payload['entidade'] ?? '') === 'enquete'
                 ? enquetes::proximo_titulo((string) ($payload['datainicio'] ?? ''), $payload['subturmaids'] ?? [])
                 : enquetes::proximo_codigo(enquetes::TABELA_MODALIDADE, enquetes::PREFIXO_MODALIDADE)]);
-            return true;
+                return true;
 
-        case 'enquete_salvar':
-            // Acesso: sem manage só a enquete nova; modalidade e edição são da gestão.
-            if (!capabilities::can_manage()
-                    && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'enquete')) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            $tabela = (string) ($payload['entidade'] ?? '');
-            // Editar e criar compartilham a ação; o histórico precisa distinguir os dois.
-            $editando = (int) ($payload['id'] ?? 0) > 0;
-            if ($tabela === 'modalidade') {
-                $id = enquetes::salvar_modalidade($payload, (int) $USER->id);
-                $descricaoAuditoria = $editando ? 'Modalidade de enquete editado: ' : 'Modalidade de enquete salva: ';
-            } else {
-                $id = enquetes::salvar_enquete($payload, (int) $USER->id);
-                // A edição mexe na lista de destinatários: a trilha registra quantos
-                // entraram e quantos saíram, não só o Título (§10).
-                $ajusteDestinatarios = enquetes::ultimo_ajuste();
-                $descricaoAuditoria = $editando
+            case 'enquete_salvar':
+                // Acesso: sem manage só a enquete nova; modalidade e edição são da gestão.
+                if (
+                    !capabilities::can_manage()
+                    && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'enquete')
+                ) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $tabela = (string) ($payload['entidade'] ?? '');
+                // Editar e criar compartilham a ação; o histórico precisa distinguir os dois.
+                $editando = (int) ($payload['id'] ?? 0) > 0;
+                if ($tabela === 'modalidade') {
+                    $id = enquetes::salvar_modalidade($payload, (int) $USER->id);
+                    $descricaoauditoria = $editando ? 'Modalidade de enquete editado: ' : 'Modalidade de enquete salva: ';
+                } else {
+                    $id = enquetes::salvar_enquete($payload, (int) $USER->id);
+                    // A edição mexe na lista de destinatários: a trilha registra quantos
+                    // entraram e quantos saíram, não só o Título (§10).
+                    $ajustedestinatarios = enquetes::ultimo_ajuste();
+                    $descricaoauditoria = $editando
                     ? 'Enquete editada: ' . (string) ($payload['title'] ?? '')
-                        . ' — destinatários acrescentados: ' . (int) $ajusteDestinatarios['adicionados']
-                        . ', retirados: ' . (int) $ajusteDestinatarios['retirados']
+                        . ' — destinatários acrescentados: ' . (int) $ajustedestinatarios['adicionados']
+                        . ', retirados: ' . (int) $ajustedestinatarios['retirados']
                     : 'Enquete encaminhada: ';
-            }
-            resposta::auditar('enquete_salvar',
-                auditoria::entidade('enquete', $tabela), $id,
-                $descricaoAuditoria . (string) ($payload['title'] ?? ''), $payload);
-            resposta::enviar(['ok' => true, 'id' => $id]);
-            return true;
-
+                }
+                resposta::auditar(
+                    'enquete_salvar',
+                    auditoria::entidade('enquete', $tabela),
+                    $id,
+                    $descricaoauditoria . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $id]);
+                return true;
         }
 
         return false;

@@ -71,12 +71,12 @@ class usuarios {
                 }
                 // Parâmetro próprio por coluna: o Moodle conta cada ocorrência
                 // de placeholder, e reaproveitar o nome quebra a contagem.
-                $chaveNome = 'nome' . $indice;
-                $chaveSobrenome = 'sobrenome' . $indice;
-                $params[$chaveNome] = '%' . $parte . '%';
-                $params[$chaveSobrenome] = '%' . $parte . '%';
-                $ou[] = $DB->sql_like('firstname', ':' . $chaveNome, false);
-                $ou[] = $DB->sql_like('lastname', ':' . $chaveSobrenome, false);
+                $chavenome = 'nome' . $indice;
+                $chavesobrenome = 'sobrenome' . $indice;
+                $params[$chavenome] = '%' . $parte . '%';
+                $params[$chavesobrenome] = '%' . $parte . '%';
+                $ou[] = $DB->sql_like('firstname', ':' . $chavenome, false);
+                $ou[] = $DB->sql_like('lastname', ':' . $chavesobrenome, false);
             }
             if ($ou) {
                 $condicoes[] = '(' . implode(' OR ', $ou) . ')';
@@ -87,9 +87,9 @@ class usuarios {
             if (!$escopo) {
                 return [];
             }
-            [$insql, $paramsEscopo] = $DB->get_in_or_equal($escopo, SQL_PARAMS_NAMED, 'escopo');
+            [$insql, $paramsescopo] = $DB->get_in_or_equal($escopo, SQL_PARAMS_NAMED, 'escopo');
             $condicoes[] = "id $insql";
-            $params += $paramsEscopo;
+            $params += $paramsescopo;
             $limite = $limite > 0 ? min($limite, self::LIMITE_ESCOPO) : self::LIMITE_ESCOPO;
         }
         $pagina = max(1, $pagina);
@@ -129,10 +129,10 @@ class usuarios {
         // Índice de participação (GA-11): as turmas do usuário e os colegas saem
         // do índice; a coluna `groupids` (pequena) só resolve as turmas ligadas
         // aos grupos dele.
-        $minhasTurmas = gestor::turmas_do_usuario($userid);
-        $turmas = $minhasTurmas;
+        $minhasturmas = gestor::turmas_do_usuario($userid);
+        $turmas = $minhasturmas;
         foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, groupids') as $turma) {
-            if (in_array((int) $turma->id, $minhasTurmas, true)) {
+            if (in_array((int) $turma->id, $minhasturmas, true)) {
                 continue;
             }
             if (array_intersect($grupos, comum::ids_array(json_decode((string) $turma->groupids, true)))) {
@@ -202,8 +202,8 @@ class usuarios {
             return $mapa;
         }
         [$insql, $params] = $DB->get_in_or_equal($cohortids, SQL_PARAMS_NAMED);
-        $colunaEmail = $comemail ? ', u.email' : '';
-        $sql = "SELECT cm.cohortid, u.id, u.firstname, u.lastname$colunaEmail
+        $colunaemail = $comemail ? ', u.email' : '';
+        $sql = "SELECT cm.cohortid, u.id, u.firstname, u.lastname$colunaemail
                   FROM {cohort_members} cm
                   JOIN {user} u ON u.id = cm.userid
                  WHERE cm.cohortid $insql AND u.deleted = 0

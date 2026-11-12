@@ -72,11 +72,6 @@
         especialidade: 'Editar especialidade',
         certificacao: 'Editar certificação',
     };
-    const AJUDA: Record<EntidadeEspecialidade, string> = {
-        quadro: 'Cadastre o quadro que agrupa as especialidades da instituição.',
-        especialidade: 'Cadastre a especialidade e escolha os quadros que a compõem.',
-        certificacao: 'Cadastre a certificação e a sigla que a identifica.',
-    };
     const BLOCO_DADOS: Record<EntidadeEspecialidade, string> = {
         quadro: 'Dados do quadro',
         especialidade: 'Dados da especialidade',
@@ -291,9 +286,9 @@
             <h3 id="gs-epc-titulo">
                 {editando ? TITULO_EDICAO[passo] : TITULO[passo]}
             </h3>
-            <p class="sys-muted">
-                {editando ? `Ajuste os dados de “${nome || codigo}”.` : AJUDA[passo]}
-            </p>
+            {#if editando}
+                <p class="sys-muted">Ajuste os dados de “{nome || codigo}”.</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -316,7 +311,6 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[passo]}
             </legend>
-            <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
             {#if temDescricao}
                 <label class="sys-label" for="epc-descricao">Descrição</label>
                 <textarea id="epc-descricao" class="sys-area-texto" rows="4"
@@ -330,7 +324,6 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
             </legend>
-            <p class="sys-muted">Opcional, com até 8 caracteres.</p>
             <label class="sys-label" for="epc-sigla">Sigla</label>
             <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -341,7 +334,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">3</span> Quadros
                 </legend>
-                <p class="sys-muted">Selecione ao menos um quadro para a especialidade.</p>
                 {#if carregandoQuadros}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando quadros…</p>
                 {:else}
@@ -391,7 +383,7 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="epc-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO[passo]} + 4 números.`} />
+ />
     {/snippet}
 </DialogoConfirmacao>
 

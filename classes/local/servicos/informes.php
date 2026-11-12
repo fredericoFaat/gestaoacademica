@@ -54,8 +54,10 @@ class informes {
     /** Tabela da modalidade de check-list. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_informe_modalidade';
     /** Prefixo do código da modalidade de informe (áreas de texto). */
-    // A modalidade de informe é identificado pelo próprio código (não há campo Nome):
-    // o prefixo é o rótulo legível mostrado nas listas e nos seletores.
+    /**
+     * A modalidade de informe é identificado pelo próprio código (não há campo Nome):
+     * o prefixo é o rótulo legível mostrado nas listas e nos seletores.
+     */
     public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_informe_';
     /** Tabela da modalidade de informe (áreas de texto). */
     public const TABELA_MODALIDADE_TEXTO = 'local_gestaoacademica_informe_modalidade_texto';
@@ -430,7 +432,7 @@ class informes {
             return [];
         }
         $lista = is_array($campos) ? array_values($campos) : [];
-        $porNome = [];
+        $pornome = [];
         foreach ($lista as $indice => $item) {
             if (is_array($item)) {
                 $nome = trim((string) ($item['nome'] ?? ''));
@@ -438,12 +440,12 @@ class informes {
                     $nome = $areas[$indice]['nome'];
                 }
                 if ($nome !== '') {
-                    $porNome[$nome] = (string) ($item['valor'] ?? '');
+                    $pornome[$nome] = (string) ($item['valor'] ?? '');
                 }
                 continue;
             }
             if (isset($areas[$indice])) {
-                $porNome[$areas[$indice]['nome']] = (string) $item;
+                $pornome[$areas[$indice]['nome']] = (string) $item;
             }
         }
         $saida = [];
@@ -454,7 +456,7 @@ class informes {
                 // O tipo vem da modalidade e fica no snapshot: o informe gravado continua
                 // mostrando input/textarea mesmo que a modalidade mude depois.
                 'tipo' => $area['tipo'] ?? 'texto',
-                'valor' => $porNome[$area['nome']] ?? '',
+                'valor' => $pornome[$area['nome']] ?? '',
             ];
         }
         return $saida;
@@ -599,8 +601,11 @@ class informes {
      */
     public static function listar(int $userid = 0): array {
         global $DB;
-        $informes = array_values($DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE],
-            'timecreated DESC, id DESC'));
+        $informes = array_values($DB->get_records(
+            enquetes::TABELA_ENQUETE,
+            ['modalidade' => self::MODALIDADE],
+            'timecreated DESC, id DESC'
+        ));
         if (!$informes) {
             return [];
         }
@@ -659,10 +664,10 @@ class informes {
         }
         $criador = usuarios::por_ids([(int) $informe->usermodified]);
         // Quem arquivou: o card "Arquivada por" do detalhe de fluxo compartilhado (§12).
-        $nomeArquivador = '';
+        $nomearquivador = '';
         if ((int) $informe->arquivadapor > 0) {
-            $nomesArquivadores = usuarios::nomes_por_ids([(int) $informe->arquivadapor]);
-            $nomeArquivador = $nomesArquivadores[(int) $informe->arquivadapor] ?? '';
+            $nomesarquivadores = usuarios::nomes_por_ids([(int) $informe->arquivadapor]);
+            $nomearquivador = $nomesarquivadores[(int) $informe->arquivadapor] ?? '';
         }
         return [
             'id' => (int) $informe->id,
@@ -684,7 +689,7 @@ class informes {
             'timecreated' => (int) $informe->timecreated,
             // Data do arquivamento: fecha o tempo total do fluxo no detalhe.
             'arquivadaem' => (int) $informe->arquivadaem,
-            'arquivadapor' => $nomeArquivador,
+            'arquivadapor' => $nomearquivador,
             'criadopor' => $criador[0]['nome'] ?? '',
             'etapas' => tarefas::listar_etapas($id),
             'etapaatual' => tarefas::etapa_atual_detalhada($id),
@@ -711,8 +716,12 @@ class informes {
         // junto das marcas de leitura delas.
         $DB->delete_records(self::TABELA_REENVIO, ['informeid' => $id]);
         $DB->delete_records(self::TABELA_REENVIO_VISTO, ['informeid' => $id]);
-        get_file_storage()->delete_area_files(\context_system::instance()->id, 'local_gestaoacademica',
-            self::FILEAREA, $id);
+        get_file_storage()->delete_area_files(
+            \context_system::instance()->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $id
+        );
         enquetes::excluir('enquete', $id);
     }
 
@@ -776,9 +785,9 @@ class informes {
             : [];
         // A importação manda o snapshot já pronto (com o `cumprido` de cada item);
         // ele tem precedência sobre a cópia da modalidade.
-        $checklistInformada = tarefas::normalizar_checklist($dados['checklist'] ?? []);
-        if ($checklistInformada) {
-            $checklist = $checklistInformada;
+        $checklistinformada = tarefas::normalizar_checklist($dados['checklist'] ?? []);
+        if ($checklistinformada) {
+            $checklist = $checklistinformada;
         }
 
         $registro = (object) [
@@ -807,9 +816,21 @@ class informes {
             // A cópia valida a fila: tipo sem análise/arquivamento não encaminha.
             tarefas::copiar_para_enquete($tipoid, $informeid, $userid);
             if ($draftitemid > 0) {
-                file_save_draft_area_files($draftitemid, $context->id, 'local_gestaoacademica', self::FILEAREA, $informeid,
+                file_save_draft_area_files(
+                    $draftitemid,
+                    $context->id,
+                    'local_gestaoacademica',
+                    self::FILEAREA,
+                    $informeid,
                     ['subdirs' => 0, 'maxbytes' => self::MAXBYTES, 'maxfiles' => 1,
-                     'accepted_types' => ['.pdf', '.doc', '.docx', '.odt', '.jpg', '.jpeg', '.png']]);
+                    'accepted_types' => ['.pdf',
+                    '.doc',
+                    '.docx',
+                    '.odt',
+                    '.jpg',
+                    '.jpeg',
+                    '.png']]
+                );
             }
             caixas::entregar_etapa_inicial($informeid, $userid);
             $transacao->allow_commit();
@@ -845,8 +866,12 @@ class informes {
         if (!$DB->record_exists(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $atual = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id],
-            'id, title, informemodalidadetextoid, informemodalidadeid', MUST_EXIST);
+        $atual = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
+            ['id' => $id],
+            'id, title, informemodalidadetextoid, informemodalidadeid',
+            MUST_EXIST
+        );
         $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         if ($draftitemid > 0) {
             self::validar_arquivo($draftitemid, $userid);
@@ -865,25 +890,34 @@ class informes {
         // informe escolhida é recopiada (áreas e tipo) e o fluxo já copiado não muda
         // (snapshot, §11).
         $modalidadetextoid = (int) ($dados['informemodalidadetextoid'] ?? $atual->informemodalidadetextoid ?? 0);
-        if ($modalidadetextoid > 0
-                && !$DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid])) {
+        if (
+            $modalidadetextoid > 0
+                && !$DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid])
+        ) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $areaes = $modalidadetextoid > 0 ? self::areas_da_modalidade_texto($modalidadetextoid) : [];
         if ($modalidadetextoid > 0) {
             $registro->informemodalidadetextoid = $modalidadetextoid;
-            $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'tipoid',
-                ['id' => $modalidadetextoid]);
+            $registro->tipoid = (int) $DB->get_field(
+                self::TABELA_MODALIDADE_TEXTO,
+                'tipoid',
+                ['id' => $modalidadetextoid]
+            );
         }
         if ($areaes || array_key_exists('campos', $dados)) {
-            $registro->campos = json_encode(self::normalizar_campos($dados['campos'] ?? [], $areaes),
-                JSON_UNESCAPED_UNICODE);
+            $registro->campos = json_encode(
+                self::normalizar_campos($dados['campos'] ?? [], $areaes),
+                JSON_UNESCAPED_UNICODE
+            );
         }
         // Modalidade de check-list: só recopia os itens quando ela muda; sem mudança o
         // snapshot mantém o que já foi marcado na análise.
         $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? $atual->informemodalidadeid ?? 0);
-        if ($informemodalidadeid > 0
-                && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $informemodalidadeid])) {
+        if (
+            $informemodalidadeid > 0
+                && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $informemodalidadeid])
+        ) {
             throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
         }
         if ($informemodalidadeid !== (int) ($atual->informemodalidadeid ?? 0)) {
@@ -897,9 +931,21 @@ class informes {
         if ($draftitemid > 0) {
             $context = \context_system::instance();
             get_file_storage()->delete_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $id);
-            file_save_draft_area_files($draftitemid, $context->id, 'local_gestaoacademica', self::FILEAREA, $id,
+            file_save_draft_area_files(
+                $draftitemid,
+                $context->id,
+                'local_gestaoacademica',
+                self::FILEAREA,
+                $id,
                 ['subdirs' => 0, 'maxbytes' => self::MAXBYTES, 'maxfiles' => 1,
-                 'accepted_types' => ['.pdf', '.doc', '.docx', '.odt', '.jpg', '.jpeg', '.png']]);
+                'accepted_types' => ['.pdf',
+                '.doc',
+                '.docx',
+                '.odt',
+                '.jpg',
+                '.jpeg',
+                '.png']]
+            );
         }
         return $id;
     }
@@ -912,8 +958,14 @@ class informes {
      */
     public static function arquivo_info(int $informeid): ?array {
         $context = \context_system::instance();
-        $files = get_file_storage()->get_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $informeid,
-            'filename', false);
+        $files = get_file_storage()->get_area_files(
+            $context->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $informeid,
+            'filename',
+            false
+        );
         foreach ($files as $file) {
             if ($file->is_directory()) {
                 continue;
@@ -921,8 +973,14 @@ class informes {
             return [
                 'nome' => $file->get_filename(),
                 'tamanho' => (int) $file->get_filesize(),
-                'url' => \moodle_url::make_pluginfile_url($context->id, 'local_gestaoacademica', self::FILEAREA,
-                    $informeid, $file->get_filepath(), $file->get_filename())->out(false),
+                'url' => \moodle_url::make_pluginfile_url(
+                    $context->id,
+                    'local_gestaoacademica',
+                    self::FILEAREA,
+                    $informeid,
+                    $file->get_filepath(),
+                    $file->get_filename()
+                )->out(false),
             ];
         }
         return null;
@@ -937,7 +995,9 @@ class informes {
      */
     public static function pode_ver(int $informeid, int $userid): bool {
         global $DB;
-        if (capabilities::can_view()) {
+        // O técnico acadêmico com o Informe liberado na matriz vê os cadastrados
+        // (e o anexo de cada um), como a gestão (§15).
+        if (capabilities::can_view() || autorizacoes::gere_servico('informe', $userid)) {
             return true;
         }
         if ((int) $DB->get_field(enquetes::TABELA_ENQUETE, 'usermodified', ['id' => $informeid]) === $userid) {
@@ -967,44 +1027,61 @@ class informes {
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ir');
         // Cada informe tem poucas informações: uma consulta traz as da lista inteira
         // e a contagem de novas sai da marca de leitura do usuário (§11).
-        $registros = $DB->get_records_select(self::TABELA_REENVIO, "informeid $insql", $params, 'id',
-            'id, informeid, userid, destinatarioid, title, timecreated');
+        $registros = $DB->get_records_select(
+            self::TABELA_REENVIO,
+            "informeid $insql",
+            $params,
+            'id',
+            'id, informeid, userid, destinatarioid, title, timecreated'
+        );
         if (!$registros) {
             return [];
         }
-        [$insqlVisto, $paramsVisto] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'vi');
-        $vistos = $DB->get_records_select(self::TABELA_REENVIO_VISTO,
-            "informeid $insqlVisto AND userid = :userid", $paramsVisto + ['userid' => $userid], '',
-            'id, informeid, ultimoreenvioid');
+        [$insqlvisto, $paramsvisto] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'vi');
+        $vistos = $DB->get_records_select(
+            self::TABELA_REENVIO_VISTO,
+            "informeid $insqlvisto AND userid = :userid",
+            $paramsvisto + ['userid' => $userid],
+            '',
+            'id, informeid, ultimoreenvioid'
+        );
         $lidos = [];
         foreach ($vistos as $visto) {
             $lidos[(int) $visto->informeid] = (int) $visto->ultimoreenvioid;
         }
-        $porInforme = [];
+        $porinforme = [];
         foreach ($registros as $registro) {
-            $porInforme[(int) $registro->informeid][] = $registro;
+            $porinforme[(int) $registro->informeid][] = $registro;
         }
-        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid,
-            array_values($registros)));
+        $nomes = usuarios::nomes_por_ids(array_map(
+            static fn($registro): int => (int) $registro->userid,
+            array_values($registros)
+        ));
         $saida = [];
-        foreach ($porInforme as $informeid => $lista) {
+        foreach ($porinforme as $informeid => $lista) {
             // A consulta vem ordenada por id: a última é a informação mais recente.
             $ultima = $lista[count($lista) - 1];
             $limite = $lidos[$informeid] ?? 0;
             // Recebidas: só o que foi endereçado a este usuário conta como
             // "recebido por reenvio" — as informações trocadas entre as outras
             // pontas do fluxo não são dele.
-            $recebidas = array_values(array_filter($lista,
-                static fn($registro): bool => (int) $registro->destinatarioid === $userid));
+            $recebidas = array_values(array_filter(
+                $lista,
+                static fn($registro): bool => (int) $registro->destinatarioid === $userid
+            ));
             $saida[$informeid] = [
                 'total' => count($lista),
                 // Só as ainda não lidas acendem o selo da Caixa: abrir o diálogo ou
                 // os detalhes marca a leitura (§11).
-                'novas' => count(array_filter($lista,
-                    static fn($registro): bool => (int) $registro->id > $limite)),
+                'novas' => count(array_filter(
+                    $lista,
+                    static fn($registro): bool => (int) $registro->id > $limite
+                )),
                 'recebidas' => count($recebidas),
-                'recebidasnovas' => count(array_filter($recebidas,
-                    static fn($registro): bool => (int) $registro->id > $limite)),
+                'recebidasnovas' => count(array_filter(
+                    $recebidas,
+                    static fn($registro): bool => (int) $registro->id > $limite
+                )),
                 'autor' => $nomes[(int) $ultima->userid] ?? '',
                 'title' => (string) $ultima->title,
                 'timecreated' => (int) $ultima->timecreated,
@@ -1031,12 +1108,16 @@ class informes {
         }
         $ultimo = (int) $DB->get_field_sql(
             "SELECT MAX(id) FROM {" . self::TABELA_REENVIO . "} WHERE informeid = :informeid",
-            ['informeid' => $informeid]);
+            ['informeid' => $informeid]
+        );
         if ($ultimo <= 0) {
             return;
         }
-        $existente = $DB->get_record(self::TABELA_REENVIO_VISTO,
-            ['informeid' => $informeid, 'userid' => $userid], 'id, ultimoreenvioid');
+        $existente = $DB->get_record(
+            self::TABELA_REENVIO_VISTO,
+            ['informeid' => $informeid, 'userid' => $userid],
+            'id, ultimoreenvioid'
+        );
         $agora = time();
         if ($existente) {
             if ((int) $existente->ultimoreenvioid >= $ultimo) {
@@ -1144,8 +1225,12 @@ class informes {
         if ($informeid <= 0) {
             return null;
         }
-        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
-            ['id' => $informeid, 'modalidade' => self::MODALIDADE], 'id, usermodified, arquivadaem', IGNORE_MISSING);
+        $registro = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
+            ['id' => $informeid, 'modalidade' => self::MODALIDADE],
+            'id, usermodified, arquivadaem',
+            IGNORE_MISSING
+        );
         return $registro ?: null;
     }
 
@@ -1212,6 +1297,13 @@ class informes {
         ]);
     }
 
+    /**
+     * Destinatário do reenvio de informação: o criador ou o analista da etapa atual.
+     *
+     * @param int $informeid id do informe
+     * @param int $userid quem reenvia
+     * @return int id do destinatário (0 quando não há)
+     */
     public static function destinatario_reenvio(int $informeid, int $userid): int {
         $informe = self::registro_reenvio($informeid);
         if (!$informe) {
@@ -1338,8 +1430,12 @@ class informes {
             throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '', self::MAXBYTES / 1048576);
         }
         if (!in_array(\core_text::strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION)), self::EXTENSOES, true)) {
-            throw new \moodle_exception('erro_arquivo_tipo', 'local_gestaoacademica',
-                '', implode(', ', self::EXTENSOES));
+            throw new \moodle_exception(
+                'erro_arquivo_tipo',
+                'local_gestaoacademica',
+                '',
+                implode(', ', self::EXTENSOES)
+            );
         }
     }
 }

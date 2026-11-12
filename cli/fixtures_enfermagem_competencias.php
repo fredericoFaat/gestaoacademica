@@ -180,8 +180,13 @@ function gfecom_conteudos(array $ementaids): array {
 function gfecom_competencia(string $titulo, string $descricao, int $userid): array {
     global $DB;
 
-    $existente = $DB->get_record_select(competencias::TABELA_COMPETENCIA, 'LOWER(title) = :titulo',
-        ['titulo' => \core_text::strtolower($titulo)], 'id', IGNORE_MULTIPLE);
+    $existente = $DB->get_record_select(
+        competencias::TABELA_COMPETENCIA,
+        'LOWER(title) = :titulo',
+        ['titulo' => \core_text::strtolower($titulo)],
+        'id',
+        IGNORE_MULTIPLE
+    );
     if ($existente) {
         return [(int) $existente->id, false];
     }
@@ -201,9 +206,11 @@ function gfecom_competencia(string $titulo, string $descricao, int $userid): arr
 function gfecom_em_uso(int $competenciaid): bool {
     global $DB;
 
-    foreach (['local_gestaoacademica_unidade_curricular_elemento' => 'competenciaids',
+    foreach (
+        ['local_gestaoacademica_unidade_curricular_elemento' => 'competenciaids',
             'local_gestaoacademica_perfil' => 'competenciaids',
-            'local_gestaoacademica_contexto_emprego' => 'competenciaids'] as $tabela => $campo) {
+            'local_gestaoacademica_contexto_emprego' => 'competenciaids'] as $tabela => $campo
+    ) {
         foreach ($DB->get_records($tabela, null, 'id ASC', "id, {$campo}") as $registro) {
             $ids = array_map('intval', json_decode((string) $registro->{$campo}, true) ?: []);
             if (in_array($competenciaid, $ids, true)) {
@@ -272,8 +279,13 @@ if (!empty($opcoes['limpar'])) {
     }
     $removidas = 0;
     foreach (array_keys(gfecom_competencias()) as $titulo) {
-        $competencia = $DB->get_record_select(competencias::TABELA_COMPETENCIA, 'LOWER(title) = :titulo',
-            ['titulo' => \core_text::strtolower($titulo)], 'id', IGNORE_MULTIPLE);
+        $competencia = $DB->get_record_select(
+            competencias::TABELA_COMPETENCIA,
+            'LOWER(title) = :titulo',
+            ['titulo' => \core_text::strtolower($titulo)],
+            'id',
+            IGNORE_MULTIPLE
+        );
         if (!$competencia) {
             continue;
         }
@@ -290,8 +302,8 @@ if (!empty($opcoes['limpar'])) {
 $ids = [];
 $criadas = 0;
 $titulos = gfecom_competencias();
-foreach ($relacoes as $competenciasdoConteudo) {
-    foreach ($competenciasdoConteudo as $titulo) {
+foreach ($relacoes as $competenciasdoconteudo) {
+    foreach ($competenciasdoconteudo as $titulo) {
         if (isset($ids[$titulo])) {
             continue;
         }
@@ -307,16 +319,16 @@ foreach ($relacoes as $competenciasdoConteudo) {
 }
 
 $total = 0;
-foreach ($relacoes as $titulo => $competenciasdoConteudo) {
-    $idsConteudo = array_map(static fn(string $nome): int => $ids[$nome], $competenciasdoConteudo);
-    gfecom_relacionar($conteudos[$titulo], $idsConteudo, (int) $USER->id);
+foreach ($relacoes as $titulo => $competenciasdoconteudo) {
+    $idsconteudo = array_map(static fn(string $nome): int => $ids[$nome], $competenciasdoconteudo);
+    gfecom_relacionar($conteudos[$titulo], $idsconteudo, (int) $USER->id);
     $total++;
 }
 
 cli_writeln('Competências criadas: ' . $criadas . '; reaproveitadas: ' . (count($ids) - $criadas));
 cli_writeln('Conteúdos relacionados: ' . $total);
-foreach ($relacoes as $titulo => $competenciasdoConteudo) {
-    cli_writeln('  ' . $titulo . ' -> ' . implode('; ', $competenciasdoConteudo));
+foreach ($relacoes as $titulo => $competenciasdoconteudo) {
+    cli_writeln('  ' . $titulo . ' -> ' . implode('; ', $competenciasdoconteudo));
 }
 
 // Conferência: todo conteúdo de enfermagem precisa de ao menos uma competência.

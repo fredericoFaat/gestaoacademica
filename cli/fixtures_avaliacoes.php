@@ -104,25 +104,25 @@ if ($opcoes['limpar']) {
 
 // Unidades que já têm ementa: a avaliação pode recortar a nota por unidade e
 // por ementa, e o serviço recusa ementa que não cita a unidade escolhida.
-$ementasPorUnidade = [];
+$ementasporunidade = [];
 foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'id ASC', 'id, unidadecurricularids') as $ementa) {
     foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
-        $ementasPorUnidade[$unidadeid][] = (int) $ementa->id;
+        $ementasporunidade[$unidadeid][] = (int) $ementa->id;
     }
 }
-$unidadesDisponiveis = [];
+$unidadesdisponiveis = [];
 foreach ($DB->get_records(unidades::TABELA_UNIDADE, null, 'id ASC', 'id, title') as $unidade) {
-    if (!empty($ementasPorUnidade[(int) $unidade->id])) {
-        $unidadesDisponiveis[] = $unidade;
+    if (!empty($ementasporunidade[(int) $unidade->id])) {
+        $unidadesdisponiveis[] = $unidade;
     }
-    if (count($unidadesDisponiveis) === 3) {
+    if (count($unidadesdisponiveis) === 3) {
         break;
     }
 }
 
 $tipos = array_values($DB->get_records(curriculos::TABELA_AVALIACAO_TIPO, null, 'id ASC', 'id, title', 0, 3));
 
-if (!$unidadesDisponiveis) {
+if (!$unidadesdisponiveis) {
     cli_error('Nenhuma unidade didática com ementa cadastrada: cadastre uma unidade e uma ementa antes do fixture.');
 }
 if (!$tipos) {
@@ -131,10 +131,10 @@ if (!$tipos) {
 
 $criadas = [];
 for ($i = 1; $i <= GFA_QUANTIDADE; $i++) {
-    $unidade = $unidadesDisponiveis[($i - 1) % count($unidadesDisponiveis)];
+    $unidade = $unidadesdisponiveis[($i - 1) % count($unidadesdisponiveis)];
     $unidadeid = (int) $unidade->id;
     // As duas últimas nascem sem ementa: a nota fica só na unidade didática.
-    $ementaids = $i <= 8 ? array_slice($ementasPorUnidade[$unidadeid], 0, 2) : [];
+    $ementaids = $i <= 8 ? array_slice($ementasporunidade[$unidadeid], 0, 2) : [];
     // Alterna uma e duas modalidades para a lista e o detalhe mostrarem a relação.
     $tipoids = $i % 4 === 0 && count($tipos) > 1
         ? [(int) $tipos[0]->id, (int) $tipos[1]->id]
@@ -158,22 +158,22 @@ foreach ($criadas as $avaliacao) {
     $unidadeids = comum::ids_array($avaliacao->unidadecurricularids);
     $unidade = $DB->get_field(unidades::TABELA_UNIDADE, 'title', ['id' => reset($unidadeids)], IGNORE_MISSING);
     $ementaids = comum::ids_array($avaliacao->ementaids);
-    $nomesEmentas = [];
+    $nomesementas = [];
     foreach ($ementaids as $ementaid) {
-        $nomesEmentas[] = (string) $DB->get_field(unidades::TABELA_EMENTA, 'title', ['id' => $ementaid], IGNORE_MISSING);
+        $nomesementas[] = (string) $DB->get_field(unidades::TABELA_EMENTA, 'title', ['id' => $ementaid], IGNORE_MISSING);
     }
     $tipoids = comum::ids_array($avaliacao->avaliacaotipoids);
-    $nomesTipos = [];
+    $nomestipos = [];
     foreach ($tipoids as $tipoid) {
-        $nomesTipos[] = (string) $DB->get_field(curriculos::TABELA_AVALIACAO_TIPO, 'title', ['id' => $tipoid], IGNORE_MISSING);
+        $nomestipos[] = (string) $DB->get_field(curriculos::TABELA_AVALIACAO_TIPO, 'title', ['id' => $tipoid], IGNORE_MISSING);
     }
     cli_writeln(sprintf(
         '%-22s %-6s %-28s %-18s %s',
         $avaliacao->title,
         $avaliacao->sigla,
         \core_text::substr((string) $unidade, 0, 27),
-        $nomesEmentas ? implode(', ', array_map(fn($n) => \core_text::substr($n, 0, 14), $nomesEmentas)) : '—',
-        implode(', ', $nomesTipos)
+        $nomesementas ? implode(', ', array_map(fn($n) => \core_text::substr($n, 0, 14), $nomesementas)) : '—',
+        implode(', ', $nomestipos)
     ));
 }
 

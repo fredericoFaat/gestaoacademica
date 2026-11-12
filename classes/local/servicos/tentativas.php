@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Leitura das tentativas de questionário do Moodle.
  *
@@ -102,8 +100,12 @@ class tentativas {
      * @param int $limite máximo de tentativas; 0 = sem teto
      * @return array indexado pelo id da tentativa
      */
-    public static function lote(array $quizids = [], array $courseids = [], array $userids = [],
-                                int $limite = 0): array {
+    public static function lote(
+        array $quizids = [],
+        array $courseids = [],
+        array $userids = [],
+        int $limite = 0
+    ): array {
         global $DB;
 
         $condicoes = [];

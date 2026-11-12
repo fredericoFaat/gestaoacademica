@@ -212,11 +212,9 @@
         <span class="gs-acesso-icone" aria-hidden="true"><IconeInforme /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-if-titulo">{registro ? 'Editar informe' : 'Novo informe'}</h3>
-            <p class="sys-muted">
-                {registro
-                    ? 'Ajuste a modalidade, os campos e o anexo do informe.'
-                    : 'Escolha a modalidade, preencha os campos e encaminhe o informe para análise.'}
-            </p>
+            {#if registro}
+                <p class="sys-muted">Ajuste a modalidade, os campos e o anexo do informe.</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -248,10 +246,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de informe
                 </legend>
-                <p class="sys-muted">
-                    A modalidade define a <strong>modalidade de fluxo</strong> do informe — quem analisa e arquiva — e os
-                    campos do formulário.
-                </p>
                 {#if registro}
                     <p class="sys-muted">
                         O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
@@ -278,18 +272,20 @@
                      as tarefas na ordem e o responsável de cada uma. -->
                 {#if fluxoHerdado.length > 0}
                     <FluxoTipo tarefas={fluxoHerdado}
-                        rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
-                        nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
+                        rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`} />
                 {/if}
             </fieldset>
 
+            <!-- Check-list, informações e arquivos dependem da modalidade: os cards
+                 só aparecem depois de escolhida a modalidade de informe. -->
+            {#if informemodalidadetextoid > 0}
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list (opcional)
                 </legend>
                 <!-- Modalidade de check-list: componente único, compartilhado com a
                      aviso (§11). -->
-                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if"
+                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if" ajuda={false}
                     aoErro={(mensagem) => (erro = mensagem)} />
             </fieldset>
 
@@ -334,6 +330,8 @@
                     aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
             </fieldset>
 
+            <!-- As ações também dependem da modalidade: sem ela não há o que
+                 limpar nem encaminhar. -->
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
@@ -345,6 +343,7 @@
                     {registro ? 'Salvar alterações' : 'Encaminhar informe'}
                 </button>
             </div>
+            {/if}
         </form>
     {/if}
     </div>
@@ -353,6 +352,9 @@
     <!-- A lista da etapa fica no fim do próprio formulário, como no Novo grupo
          (§13), em card com accordion; a seção Cadastrados da etapa Informe deixa
          de existir. -->
+    <!-- Os informes cadastrados são do gestor e do técnico acadêmico com o
+         Informe liberado nas Autorizações; os demais veem só o formulário. -->
+    {#if config.podeGerirInforme === true}
     <details class="sys-cartao gs-novo-card">
         <summary class="gs-novo-resumo gs-lista-resumo">
             <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
@@ -363,6 +365,7 @@
                 aoEditar={aoEditar} aoErro={aoErro} aoSucesso={excluiu} />
         </div>
     </details>
+    {/if}
 </div>
 
 <DialogoConfirmacao

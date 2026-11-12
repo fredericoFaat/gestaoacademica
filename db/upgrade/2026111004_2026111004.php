@@ -29,14 +29,22 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111004) {
-    $tabelaAgenda = new xmldb_table('local_gestaoacademica_agenda');
+    $tabelaagenda = new xmldb_table('local_gestaoacademica_agenda');
 
     // Subturmas escolhidas na agenda, em JSON na ordem da tela (o curso define
     // quais são as herdadas; a agenda guarda só o que foi marcado).
-    $campoSubturmas = new xmldb_field('subturmaids', XMLDB_TYPE_TEXT, null, null,
-        null, null, null, 'modalidadeid');
-    if (!$dbman->field_exists($tabelaAgenda, $campoSubturmas)) {
-        $dbman->add_field($tabelaAgenda, $campoSubturmas);
+    $camposubturmas = new xmldb_field(
+        'subturmaids',
+        XMLDB_TYPE_TEXT,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'modalidadeid'
+    );
+    if (!$dbman->field_exists($tabelaagenda, $camposubturmas)) {
+        $dbman->add_field($tabelaagenda, $camposubturmas);
     }
 
     upgrade_plugin_savepoint(true, 2026111004, 'local', 'gestaoacademica');

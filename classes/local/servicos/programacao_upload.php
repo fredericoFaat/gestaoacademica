@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Upload em massa da programação: relação de cada agenda e de cada unidade
  * didática citadas no arquivo com os cadastros.
@@ -110,22 +108,22 @@ class programacao_upload {
      */
     public static function preparar(array $linha): array {
         $erros = [];
-        $tokenAgenda = trim((string) ($linha['agendacodigo'] ?? ''));
-        [$agendaid, $origemAgenda] = self::resolver_agenda($tokenAgenda);
-        $registro = self::$agendas[$tokenAgenda] ?? [
-            'token' => $tokenAgenda,
+        $tokenagenda = trim((string) ($linha['agendacodigo'] ?? ''));
+        [$agendaid, $origemagenda] = self::resolver_agenda($tokenagenda);
+        $registro = self::$agendas[$tokenagenda] ?? [
+            'token' => $tokenagenda,
             'agendaid' => $agendaid,
-            'origem' => $origemAgenda,
+            'origem' => $origemagenda,
             'linhas' => 0,
         ];
         $registro['linhas']++;
-        self::$agendas[$tokenAgenda] = $registro;
+        self::$agendas[$tokenagenda] = $registro;
         if ($agendaid <= 0) {
-            $erros[] = $origemAgenda === self::INVALIDA
-                ? 'A agenda escolhida para "' . $tokenAgenda . '" não existe. Selecione outra agenda na prévia.'
-                : ($origemAgenda === self::AMBIGUA
-                    ? 'Mais de uma agenda corresponde a "' . $tokenAgenda . '". Selecione a agenda na prévia.'
-                    : 'Agenda não identificada: "' . ($tokenAgenda ?: '(vazio)') . '". Selecione a agenda na prévia.');
+            $erros[] = $origemagenda === self::INVALIDA
+                ? 'A agenda escolhida para "' . $tokenagenda . '" não existe. Selecione outra agenda na prévia.'
+                : ($origemagenda === self::AMBIGUA
+                    ? 'Mais de uma agenda corresponde a "' . $tokenagenda . '". Selecione a agenda na prévia.'
+                    : 'Agenda não identificada: "' . ($tokenagenda ?: '(vazio)') . '". Selecione a agenda na prévia.');
         }
 
         $dias = json_decode((string) ($linha['dias'] ?? ''), true);
@@ -161,17 +159,17 @@ class programacao_upload {
                     // só referência): é o que a pessoa lê e edita.
                     $ids = [];
                     foreach ($nomes as $nome) {
-                        [$unidadeid, $origem] = self::resolver_unidade($tokenAgenda, $nome, $herdadas, $agendaid);
-                        $chave = $tokenAgenda . "\x1f" . $nome;
-                        $registroUnidade = self::$unidades[$chave] ?? [
-                            'agenda' => $tokenAgenda,
+                        [$unidadeid, $origem] = self::resolver_unidade($tokenagenda, $nome, $herdadas, $agendaid);
+                        $chave = $tokenagenda . "\x1f" . $nome;
+                        $registrounidade = self::$unidades[$chave] ?? [
+                            'agenda' => $tokenagenda,
                             'token' => $nome,
                             'unidadeid' => $unidadeid,
                             'origem' => $origem,
                             'eventos' => 0,
                         ];
-                        $registroUnidade['eventos']++;
-                        self::$unidades[$chave] = $registroUnidade;
+                        $registrounidade['eventos']++;
+                        self::$unidades[$chave] = $registrounidade;
                         if ($unidadeid > 0) {
                             $ids[$unidadeid] = $unidadeid;
                         } else if ($agendaid > 0) {
@@ -190,7 +188,7 @@ class programacao_upload {
                 if ($agendaid > 0) {
                     $dias[$d]['eventos'][$e] = self::com_padroes($dias[$d]['eventos'][$e], $agendaid);
                     $encaixe = self::encaixe($evento, $agendaid);
-                    self::$eventos[] = ['agenda' => $tokenAgenda, 'data' => (string) ($dia['data'] ?? '')] + $encaixe;
+                    self::$eventos[] = ['agenda' => $tokenagenda, 'data' => (string) ($dia['data'] ?? '')] + $encaixe;
                     if (!$encaixe['namodalidade'] && self::$mapeamentos['exigirmodalidade']) {
                         $erros[] = 'Evento avulso em ' . (string) ($dia['data'] ?? '') . ': "' . $encaixe['name'] . '" '
                             . $encaixe['starttime'] . '–' . $encaixe['endtime']
@@ -206,8 +204,8 @@ class programacao_upload {
                 self::AMBIGUA => 'Mais de uma unidade didática da agenda corresponde a "' . $nome
                     . '". Selecione a unidade na prévia.',
                 self::INVALIDA => 'A unidade didática "' . $nome . '" não é herdada pela agenda "'
-                    . $tokenAgenda . '". Selecione uma das unidades da agenda na prévia.',
-                default => 'Unidade didática não identificada: "' . $nome . '" (agenda "' . $tokenAgenda
+                    . $tokenagenda . '". Selecione uma das unidades da agenda na prévia.',
+                default => 'Unidade didática não identificada: "' . $nome . '" (agenda "' . $tokenagenda
                     . '"). Selecione a unidade na prévia.',
             };
         }
@@ -232,15 +230,20 @@ class programacao_upload {
         global $DB;
         static $agendas = [];
         static $docentes = [];
-        $agendas[$agendaid] ??= $DB->get_record(programacao::TABELA_AGENDA, ['id' => $agendaid],
-            'id, cursoid, subturmaids') ?: null;
+        $agendas[$agendaid] ??= $DB->get_record(
+            programacao::TABELA_AGENDA,
+            ['id' => $agendaid],
+            'id, cursoid, subturmaids'
+        ) ?: null;
         $agenda = $agendas[$agendaid];
         if (!$agenda) {
             return $evento;
         }
         // Curso: só quando o evento não tem nenhum (nem o curso do Moodle dos eventos antigos).
-        if ((int) ($evento['cursoid'] ?? 0) <= 0 && (int) ($evento['courseid'] ?? 0) <= 0
-                && (int) $agenda->cursoid > 0) {
+        if (
+            (int) ($evento['cursoid'] ?? 0) <= 0 && (int) ($evento['courseid'] ?? 0) <= 0
+                && (int) $agenda->cursoid > 0
+        ) {
             $evento['cursoid'] = (int) $agenda->cursoid;
         }
         if (!comum::ids_array($evento['subturmaids'] ?? [])) {
@@ -250,8 +253,10 @@ class programacao_upload {
         if ($unidadeids && !comum::ids_array($evento['docenteids'] ?? [])) {
             sort($unidadeids);
             $chave = implode(',', $unidadeids);
-            $docentes[$chave] ??= array_values(array_unique(array_map('intval',
-                array_column(listas_presenca::docentes_das_unidades($unidadeids), 'id'))));
+            $docentes[$chave] ??= array_values(array_unique(array_map(
+                'intval',
+                array_column(listas_presenca::docentes_das_unidades($unidadeids), 'id')
+            )));
             $evento['docenteids'] = $docentes[$chave];
         }
         return $evento;
@@ -273,8 +278,12 @@ class programacao_upload {
         if (!isset(self::$tempos[$agendaid])) {
             $modalidadeid = (int) $DB->get_field(programacao::TABELA_AGENDA, 'modalidadeid', ['id' => $agendaid]);
             self::$tempos[$agendaid] = $modalidadeid > 0
-                ? array_values($DB->get_records(programacao::TABELA_MODALIDADE_EVENTO, ['modalidadeid' => $modalidadeid],
-                    'sortorder ASC, starttime ASC', 'id, name, starttime, endtime'))
+                ? array_values($DB->get_records(
+                    programacao::TABELA_MODALIDADE_EVENTO,
+                    ['modalidadeid' => $modalidadeid],
+                    'sortorder ASC, starttime ASC',
+                    'id, name, starttime, endtime'
+                ))
                 : [];
         }
         $nome = trim((string) ($evento['name'] ?? ''));
@@ -283,13 +292,13 @@ class programacao_upload {
         $sugestao = null;
         $distancia = PHP_INT_MAX;
         foreach (self::$tempos[$agendaid] as $tempo) {
-            $mesmoNome = self::normalizar_texto((string) $tempo->name) === self::normalizar_texto($nome);
-            if ($mesmoNome && $tempo->starttime === $inicio && $tempo->endtime === $fim) {
+            $mesmonome = self::normalizar_texto((string) $tempo->name) === self::normalizar_texto($nome);
+            if ($mesmonome && $tempo->starttime === $inicio && $tempo->endtime === $fim) {
                 return ['name' => $nome, 'starttime' => $inicio, 'endtime' => $fim, 'namodalidade' => true, 'sugestao' => null];
             }
             // Mesmo nome vale mais que horário perto; entre iguais, o início mais próximo.
             $minutos = abs(self::minutos((string) $tempo->starttime) - self::minutos($inicio));
-            $peso = ($mesmoNome ? 0 : 100000) + $minutos;
+            $peso = ($mesmonome ? 0 : 100000) + $minutos;
             if ($peso < $distancia) {
                 $distancia = $peso;
                 $sugestao = ['name' => (string) $tempo->name, 'starttime' => (string) $tempo->starttime,
@@ -353,8 +362,10 @@ class programacao_upload {
         $alvo = self::normalizar_texto($token);
         $encontradas = [];
         foreach ($DB->get_records(programacao::TABELA_AGENDA, null, 'id ASC', 'id, title') as $agenda) {
-            if (self::normalizar_texto((string) $agenda->title) === $alvo
-                    || self::normalizar_texto($agenda->title . '#' . $agenda->id) === $alvo) {
+            if (
+                self::normalizar_texto((string) $agenda->title) === $alvo
+                    || self::normalizar_texto($agenda->title . '#' . $agenda->id) === $alvo
+            ) {
                 $encontradas[] = (int) $agenda->id;
             }
         }
@@ -369,17 +380,17 @@ class programacao_upload {
      * Unidade do evento: a escolha da prévia ou a correspondência única entre as
      * unidades herdadas pela agenda (Título, sigla, "Título (sigla)" ou `Título#id`).
      *
-     * @param string $tokenAgenda agenda como está no arquivo
+     * @param string $tokenagenda agenda como está no arquivo
      * @param string $nome unidade como está no arquivo
      * @param array $herdadas unidades herdadas pela agenda
      * @param int $agendaid
      * @return array [unidadeid, origem]
      */
-    private static function resolver_unidade(string $tokenAgenda, string $nome, array $herdadas, int $agendaid): array {
+    private static function resolver_unidade(string $tokenagenda, string $nome, array $herdadas, int $agendaid): array {
         if ($agendaid <= 0) {
             return [0, self::PENDENTE];
         }
-        $escolhida = self::$mapeamentos['unidades'][$tokenAgenda][$nome] ?? 0;
+        $escolhida = self::$mapeamentos['unidades'][$tokenagenda][$nome] ?? 0;
         if ($escolhida > 0) {
             return isset($herdadas[$escolhida]) ? [$escolhida, self::SELECIONADA] : [0, self::INVALIDA];
         }
@@ -419,15 +430,30 @@ class programacao_upload {
         $cursoid = (int) $DB->get_field(programacao::TABELA_AGENDA, 'cursoid', ['id' => $agendaid]);
         $unidades = [];
         if ($cursoid > 0) {
-            $curriculoids = array_filter(array_map('intval', $DB->get_fieldset_select(cursos::TABELA_VINCULO,
-                'curriculoid', 'cursoid = ?', [$cursoid])));
+            $curriculoids = array_filter(array_map('intval', $DB->get_fieldset_select(
+                cursos::TABELA_VINCULO,
+                'curriculoid',
+                'cursoid = ?',
+                [$cursoid]
+            )));
             if ($curriculoids) {
                 [$insql, $params] = $DB->get_in_or_equal(array_values(array_unique($curriculoids)));
                 $ids = array_filter(array_map('intval', $DB->get_fieldset_select(
-                    'local_gestaoacademica_curriculo_vinculo', 'unidadecurricularid', "curriculoid $insql", $params)));
+                    'local_gestaoacademica_curriculo_vinculo',
+                    'unidadecurricularid',
+                    "curriculoid $insql",
+                    $params
+                )));
                 if ($ids) {
-                    foreach ($DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_values(array_unique($ids)),
-                            'title ASC', 'id, title, sigla') as $unidade) {
+                    foreach (
+                        $DB->get_records_list(
+                            unidades::TABELA_UNIDADE,
+                            'id',
+                            array_values(array_unique($ids)),
+                            'title ASC',
+                            'id, title, sigla'
+                        ) as $unidade
+                    ) {
                         $unidades[(int) $unidade->id] = [
                             'id' => (int) $unidade->id,
                             'title' => (string) $unidade->title,

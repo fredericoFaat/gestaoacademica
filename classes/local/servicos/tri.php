@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Teoria de Resposta ao Item: montagem da matriz pessoa × item.
  *
@@ -126,8 +124,12 @@ class tri {
      *   n_respostas: int
      * }
      */
-    public static function matriz(array $quizids = [], array $courseids = [], array $questionids = [],
-            int $limite = 0): array {
+    public static function matriz(
+        array $quizids = [],
+        array $courseids = [],
+        array $questionids = [],
+        int $limite = 0
+    ): array {
         $tentativas = self::mais_recentes($quizids, $courseids);
         if ($limite > 0) {
             $tentativas = array_slice($tentativas, 0, $limite);
@@ -270,8 +272,10 @@ class tri {
             $pessoaok[$indice] = $respostas >= self::MIN_ITENS && $soma > 0 && $soma < $respostas;
         }
 
-        if (count(array_filter($itemok)) < self::MIN_ITENS
-                || count(array_filter($pessoaok)) < self::MIN_PESSOAS) {
+        if (
+            count(array_filter($itemok)) < self::MIN_ITENS
+                || count(array_filter($pessoaok)) < self::MIN_PESSOAS
+        ) {
             throw new \moodle_exception('erro_tri_amostra', 'local_gestaoacademica');
         }
 

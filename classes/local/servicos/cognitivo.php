@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Painel cognitivo integrado do Relatório (AGENTS.md §16).
  *
@@ -452,11 +450,15 @@ class cognitivo {
                 'respostas' => $globalrespostas,
                 'percentual' => $global,
                 'funcoes' => count($catalogo),
-                'funcoesmedidas' => count(array_filter($funcoes,
-                    static fn(array $funcao): bool => $funcao['respostas'] > 0)),
+                'funcoesmedidas' => count(array_filter(
+                    $funcoes,
+                    static fn(array $funcao): bool => $funcao['respostas'] > 0
+                )),
                 'itens' => count($itens),
-                'itenscalibrados' => count(array_filter($itens,
-                    static fn(array $item): bool => $item['b'] !== null)),
+                'itenscalibrados' => count(array_filter(
+                    $itens,
+                    static fn(array $item): bool => $item['b'] !== null
+                )),
                 'indicios' => count($indicios),
                 'janela' => self::JANELA_DIAS,
                 'minrespostas' => self::MIN_RESPOSTAS_LADO,
@@ -493,9 +495,15 @@ class cognitivo {
      * @param array $medidas medida gravada por tentativa (`_tri_medida`), por attemptid
      * @return array
      */
-    private static function registro_da_tentativa(array $tentativa, array $questoes,
-            array $funcoesporquestao, array $diasdocontexto, array $porquiz, array $bglobal,
-            array $medidas = []): array {
+    private static function registro_da_tentativa(
+        array $tentativa,
+        array $questoes,
+        array $funcoesporquestao,
+        array $diasdocontexto,
+        array $porquiz,
+        array $bglobal,
+        array $medidas = []
+    ): array {
         $dia = (int) strtotime(date('Y-m-d', (int) $tentativa['timeconcluida']));
         $diasalvo = [$dia];
         for ($passo = 1; $passo <= self::JANELA_DIAS; $passo++) {
@@ -574,7 +582,7 @@ class cognitivo {
         if ($persistida !== null) {
             $theta = (float) $persistida['theta'];
             $erropadrao = $persistida['erropadrao'] === null ? null : (float) $persistida['erropadrao'];
-        } elseif (count($dicot) >= self::MIN_ITENS_THETA) {
+        } else if (count($dicot) >= self::MIN_ITENS_THETA) {
             $estimado = tri::estimar_theta($dicot, $parametros);
             $theta = $estimado['theta'];
             $erropadrao = $estimado['erropadrao'];
@@ -884,20 +892,24 @@ class cognitivo {
 
         $situacional = false;
         foreach ($funcao['marcadores'] as $comparacao) {
-            if ($comparacao['valido'] && $comparacao['delta'] !== null
+            if (
+                $comparacao['valido'] && $comparacao['delta'] !== null
                     && $comparacao['delta'] >= self::LIMIAR
-                    && $comparacao['significativo']) {
+                    && $comparacao['significativo']
+            ) {
                 $situacional = true;
                 break;
             }
         }
 
-        if (!$situacional
+        if (
+            !$situacional
                 && $funcao['respostas'] >= self::MIN_RESPOSTAS_LADO
                 && $funcao['ocasioes'] >= self::MIN_OCASIOES
                 && $funcao['percentual'] !== null
                 && $global !== null
-                && $funcao['percentual'] <= $global - self::LIMIAR) {
+                && $funcao['percentual'] <= $global - self::LIMIAR
+        ) {
             return 'persistente';
         }
 
@@ -949,9 +961,11 @@ class cognitivo {
                 // amostra dos dois lados, delta acima do LIMIAR e fora da banda
                 // de 95%. Sem a banda, um delta pequeno entraria como indício
                 // nos dois lugares com aparência de achado.
-                if (!$comparacao['valido'] || $comparacao['delta'] === null
+                if (
+                    !$comparacao['valido'] || $comparacao['delta'] === null
                         || $comparacao['delta'] < self::LIMIAR
-                        || !$comparacao['significativo']) {
+                        || !$comparacao['significativo']
+                ) {
                     continue;
                 }
                 $saida[] = [
@@ -1155,8 +1169,10 @@ class cognitivo {
                         && $sem['n'] >= self::MIN_RESPOSTAS_LADO,
                 ];
             }
-            usort($porfuncao[(int) $fid],
-                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0));
+            usort(
+                $porfuncao[(int) $fid],
+                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0)
+            );
         }
 
         return [

@@ -73,17 +73,30 @@ class auditoria {
     /** Hash usado como elo inicial da cadeia (antes do primeiro registro). */
     private const HASH_INICIAL = '0000000000000000000000000000000000000000000000000000000000000000';
 
-    /** Recurso e espera (segundos) do lock que serializa a escrita na cadeia. */
+    /** Recurso do lock que serializa a escrita na cadeia. */
     private const LOCK_RECURSO = 'auditoria';
+    /** Espera (segundos) pelo lock que serializa a escrita na cadeia. */
     private const LOCK_ESPERA = 10;
 
-    /** Locks mantidos até o fim da requisição quando a trilha entra numa transação. */
+    /**
+     * Locks mantidos até o fim da requisição quando a trilha entra numa transação.
+     *
+     * @var array
+     */
     private static array $locks = [];
 
-    /** Chave já resolvida na requisição (o validador recalcula muitos hashes). */
+    /**
+     * Chave já resolvida na requisição (o validador recalcula muitos hashes).
+     *
+     * @var string|null
+     */
     private static ?string $segredo = null;
 
-    /** Indica se o release dos locks pendentes já foi registrado no shutdown. */
+    /**
+     * Indica se o release dos locks pendentes já foi registrado no shutdown.
+     *
+     * @var bool
+     */
     private static bool $shutdownregistrado = false;
 
     /**
@@ -211,8 +224,15 @@ class auditoria {
         $truncado = false;
 
         while (true) {
-            $registros = $DB->get_records_select(self::TABELA, 'id > :ultimo', ['ultimo' => $ultimo],
-                'id ASC', '*', 0, self::LOTE_VALIDACAO);
+            $registros = $DB->get_records_select(
+                self::TABELA,
+                'id > :ultimo',
+                ['ultimo' => $ultimo],
+                'id ASC',
+                '*',
+                0,
+                self::LOTE_VALIDACAO
+            );
             if (!$registros) {
                 break;
             }
@@ -291,9 +311,11 @@ class auditoria {
      */
     public static function validar_registro(object $registro, string $hashanterior): bool {
         $versao = (int) ($registro->versao ?? 1);
-        if ($versao < 1 || $versao > self::VERSAO_HMAC_ATUAL
+        if (
+            $versao < 1 || $versao > self::VERSAO_HMAC_ATUAL
                 || ((int) $registro->id > self::legado_ate_id() && $versao !== self::VERSAO_HMAC_ATUAL)
-                || !hash_equals($hashanterior, (string) ($registro->hashanterior ?? ''))) {
+                || !hash_equals($hashanterior, (string) ($registro->hashanterior ?? ''))
+        ) {
             return false;
         }
         $segredo = self::segredo();
@@ -582,13 +604,17 @@ class auditoria {
         return strlen($segredo) >= 64;
     }
 
-    /** ID máximo legado, definido no config.php antes da ativação em bases antigas. */
+    /**
+     * ID máximo legado, definido no config.php antes da ativação em bases antigas.
+     */
     private static function legado_ate_id(): int {
         global $CFG;
         return max(0, (int) ($CFG->local_gestaoacademica_auditoria_legado_ate_id ?? 0));
     }
 
-    /** Devolve a chave HMAC para a assinatura dos checkpoints remotos. */
+    /**
+     * Devolve a chave HMAC para a assinatura dos checkpoints remotos.
+     */
     public static function chave_checkpoint(): string {
         $segredo = self::segredo();
         if (!self::segredo_valido($segredo)) {

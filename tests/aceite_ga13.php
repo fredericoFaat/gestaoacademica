@@ -1,11 +1,32 @@
 <?php
-// Testes obrigatórios de aceite (GA-13) — execução CLI, com fixtures isoladas.
+// This file is part of Moodle - https://moodle.org/
 //
-// Uso: php local/gestaoacademica/tests/aceite_ga13.php
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
 //
-// O harness abre uma transação delegada e faz rollback no fim: nenhuma fixture
-// fica no banco. Ele exercita os serviços e confere o código de erro que o
-// roteador traduz em 403. A conferência HTTP real continua sendo manual.
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Testes obrigatórios de aceite (GA-13) — execução CLI, com fixtures isoladas.
+ *
+ * Uso: php local/gestaoacademica/tests/aceite_ga13.php
+ *
+ * O harness abre uma transação delegada e faz rollback no fim: nenhuma fixture
+ * fica no banco. Ele exercita os serviços e confere o código de erro que o
+ * roteador traduz em 403. A conferência HTTP real continua sendo manual.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 define('CLI_SCRIPT', true);
 
@@ -21,6 +42,7 @@ $passos = 0;
  *
  * @param string $nome
  * @param callable $teste
+ * @package local_gestaoacademica
  */
 function aceite(string $nome, callable $teste): void {
     global $falhas, $passos;
@@ -40,6 +62,7 @@ function aceite(string $nome, callable $teste): void {
  *
  * @param bool $condicao
  * @param string $mensagem
+ * @package local_gestaoacademica
  */
 function exigir(bool $condicao, string $mensagem): void {
     if (!$condicao) {
@@ -52,16 +75,171 @@ function exigir(bool $condicao, string $mensagem): void {
  *
  * @param callable $acao
  * @param string $codigo
+ * @package local_gestaoacademica
  */
 function exigir_erro(callable $acao, string $codigo): void {
     try {
         $acao();
     } catch (\moodle_exception $e) {
-        exigir($e->errorcode === $codigo,
-            "erro esperado '{$codigo}', recebido '{$e->errorcode}'");
+        exigir(
+            $e->errorcode === $codigo,
+            "erro esperado '{$codigo}', recebido '{$e->errorcode}'"
+        );
         return;
     }
     throw new \RuntimeException("nenhuma exceção; esperado '{$codigo}'");
+}
+
+/**
+ * Cria um usuário comum (sem papel, designação nem turma) para o caso.
+ *
+ * O registro entra na transação do harness e sai no rollback do fim: o caso não
+ * depende de ids fixos que só existem em alguns sites.
+ *
+ * @param string $sufixo
+ * @return \stdClass usuário completo, pronto para virar o `$USER`
+ * @package local_gestaoacademica
+ */
+function usuario_comum(string $sufixo): \stdClass {
+    global $CFG, $DB;
+
+    $agora = time();
+    $id = (int) $DB->insert_record('user', (object) [
+        'auth' => 'manual',
+        'confirmed' => 1,
+        'mnethostid' => $CFG->mnet_localhost_id,
+        'username' => 'aceite_ga13_' . strtolower($sufixo) . '_' . random_string(6),
+        'password' => '!',
+        'firstname' => 'Aceite',
+        'lastname' => 'GA13 ' . $sufixo,
+        'email' => 'aceite_ga13_' . strtolower($sufixo) . '@example.invalid',
+        'timecreated' => $agora,
+        'timemodified' => $agora,
+    ]);
+    return get_complete_user_data('id', $id);
+}
+
+/**
+ * Gerador de dados de teste do Moodle (o mesmo do PHPUnit e do Behat).
+ *
+ * @return \testing_data_generator
+ * @package local_gestaoacademica
+ */
+function gerador_dados(): \testing_data_generator {
+    global $CFG;
+
+    require_once($CFG->libdir . '/testing/generator/lib.php');
+    static $gerador = null;
+    return $gerador ??= new \testing_data_generator();
+}
+
+/**
+ * Contexto do banco de questões de um curso, nas duas gerações do Moodle.
+ *
+ * Até o 4.5 a categoria fica no contexto do curso; do 5.0 em diante os bancos
+ * de curso viram módulos `mod_qbank` e a categoria precisa do contexto dele.
+ *
+ * @param \testing_data_generator $gerador
+ * @param \stdClass $curso
+ * @return \context
+ * @package local_gestaoacademica
+ */
+function contexto_banco_questoes(\testing_data_generator $gerador, \stdClass $curso): \context {
+    if (\core_component::get_component_directory('mod_qbank') !== null) {
+        $banco = $gerador->create_module('qbank', ['course' => (int) $curso->id]);
+        return \context_module::instance((int) $banco->cmid);
+    }
+    return \context_course::instance((int) $curso->id);
+}
+
+/**
+ * Cria uma questão de múltipla escolha (quatro alternativas) no banco do contexto.
+ *
+ * Grava direto nas tabelas do banco de questões: o gerador `core_question` usa o
+ * `test_question_maker`, que depende do PHPUnit e não carrega neste harness CLI.
+ * São as linhas que `classificador::questao()` lê: categoria, entrada do banco,
+ * versão `ready`, alternativas e opções do multichoice.
+ *
+ * @param \context $contexto contexto do banco de questões
+ * @param int $autor criador da questão (0 = administrador)
+ * @param int $categoriaid categoria existente (0 = cria uma no contexto)
+ * @return \stdClass registro da questão, com `categoryid`
+ * @package local_gestaoacademica
+ */
+function questao_no_banco(\context $contexto, int $autor = 0, int $categoriaid = 0): \stdClass {
+    global $CFG, $DB;
+
+    require_once($CFG->libdir . '/questionlib.php');
+    $agora = time();
+    $autor = $autor ?: (int) get_admin()->id;
+    if ($categoriaid <= 0) {
+        $topo = question_get_top_category($contexto->id, true);
+        $categoriaid = (int) $DB->insert_record('question_categories', (object) [
+        'name' => 'ACEITE_GA13_CATEGORIA',
+        'contextid' => $contexto->id,
+        'info' => '',
+        'infoformat' => FORMAT_HTML,
+        'stamp' => make_unique_id_code(),
+            'parent' => (int) $topo->id,
+            'sortorder' => 999,
+        ]);
+    }
+    $questaoid = (int) $DB->insert_record('question', (object) [
+        'parent' => 0,
+        'name' => 'ACEITE_GA13_QUESTAO',
+        'questiontext' => 'Quanto é 2 + 2?',
+        'questiontextformat' => FORMAT_HTML,
+        'generalfeedback' => '',
+        'generalfeedbackformat' => FORMAT_HTML,
+        'defaultmark' => 1,
+        'penalty' => 0.3333333,
+        'qtype' => 'multichoice',
+        'length' => 1,
+        'stamp' => make_unique_id_code(),
+        'timecreated' => $agora,
+        'timemodified' => $agora,
+        'createdby' => $autor,
+        'modifiedby' => $autor,
+    ]);
+    $entradaid = (int) $DB->insert_record('question_bank_entries', (object) [
+        'questioncategoryid' => $categoriaid,
+        'idnumber' => null,
+        'ownerid' => $autor,
+    ]);
+    $DB->insert_record('question_versions', (object) [
+        'questionbankentryid' => $entradaid,
+        'version' => 1,
+        'questionid' => $questaoid,
+        'status' => 'ready',
+    ]);
+    foreach (['3' => 0.0, '4' => 1.0, '5' => 0.0, '22' => 0.0] as $texto => $fracao) {
+        $DB->insert_record('question_answers', (object) [
+            'question' => $questaoid,
+            'answer' => (string) $texto,
+            'answerformat' => FORMAT_HTML,
+            'fraction' => $fracao,
+            'feedback' => '',
+            'feedbackformat' => FORMAT_HTML,
+        ]);
+    }
+    $DB->insert_record('qtype_multichoice_options', (object) [
+        'questionid' => $questaoid,
+        'layout' => 0,
+        'single' => 1,
+        'shuffleanswers' => 1,
+        'correctfeedback' => '',
+        'correctfeedbackformat' => FORMAT_HTML,
+        'partiallycorrectfeedback' => '',
+        'partiallycorrectfeedbackformat' => FORMAT_HTML,
+        'incorrectfeedback' => '',
+        'incorrectfeedbackformat' => FORMAT_HTML,
+        'answernumbering' => 'abc',
+        'shownumcorrect' => 0,
+        'showstandardinstruction' => 0,
+    ]);
+    $questao = $DB->get_record('question', ['id' => $questaoid], '*', MUST_EXIST);
+    $questao->categoryid = $categoriaid;
+    return $questao;
 }
 
 /**
@@ -69,6 +247,7 @@ function exigir_erro(callable $acao, string $codigo): void {
  *
  * @param string $sufixo
  * @return array{agendaid:int, modalidadeid:int, programacaoid:int, diaid:int}
+ * @package local_gestaoacademica
  */
 function fixture_programacao(string $sufixo): array {
     global $DB;
@@ -122,12 +301,19 @@ function fixture_programacao(string $sufixo): array {
  * Remove a fixture da programação criada fora da transação do harness.
  *
  * @param array $fixture
+ * @package local_gestaoacademica
  */
 function limpar_programacao(array $fixture): void {
     global $DB;
 
-    foreach ($DB->get_records('local_gestaoacademica_programacao_dia',
-            ['programacaoid' => $fixture['programacaoid']], '', 'id') as $dia) {
+    foreach (
+        $DB->get_records(
+            'local_gestaoacademica_programacao_dia',
+            ['programacaoid' => $fixture['programacaoid']],
+            '',
+            'id'
+        ) as $dia
+    ) {
         $DB->delete_records('local_gestaoacademica_programacao_evento', ['diaid' => $dia->id]);
         $DB->delete_records('local_gestaoacademica_programacao_dia', ['id' => $dia->id]);
     }
@@ -146,7 +332,22 @@ try {
         global $DB, $USER;
 
         $fixture = fixture_programacao('CASO1');
-        $USER = get_complete_user_data('id', 4);
+        $estudante = usuario_comum('CASO1');
+        // O bloqueio só prova o GA-01 se o usuário não tiver outra porta de
+        // entrada: nem gestão, nem a autoria da agenda.
+        exigir(
+            !\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE,
+                (int) $estudante->id
+            ),
+            'o estudante do caso tem manage'
+        );
+        exigir(
+            (int) $DB->get_field('local_gestaoacademica_agenda', 'usermodified', ['id' => $fixture['agendaid']])
+                !== (int) $estudante->id,
+            'o estudante do caso é o autor da agenda'
+        );
+        $USER = $estudante;
         try {
             exigir_erro(static fn() => \local_gestaoacademica\local\servicos\programacao::salvar_programacao([
                 'agendaid' => $fixture['agendaid'],
@@ -160,13 +361,16 @@ try {
                         'unidadeids' => [],
                     ]],
                 ]],
-            ], 4), 'erro_programacao_sem_permissao');
+            ], (int) $estudante->id), 'erro_programacao_sem_permissao');
         } finally {
-            $USER = get_complete_user_data('id', 2);
+            $USER = get_complete_user_data('id', (int) get_admin()->id);
         }
 
-        $dias = $DB->get_records('local_gestaoacademica_programacao_dia',
-            ['programacaoid' => $fixture['programacaoid']], 'id ASC');
+        $dias = $DB->get_records(
+            'local_gestaoacademica_programacao_dia',
+            ['programacaoid' => $fixture['programacaoid']],
+            'id ASC'
+        );
         exigir(count($dias) === 1, 'a quantidade de dias foi alterada');
         $dia = reset($dias);
         exigir((int) $dia->data === strtotime('2026-12-01 00:00:00'), 'a data do dia foi alterada');
@@ -180,27 +384,116 @@ try {
     aceite('Docente de outro curso não obtém questão/gabarito', function (): void {
         global $DB;
 
-        exigir($DB->record_exists('question', ['id' => 616]), 'questão 616 não existe no banco');
-        $curso = $DB->get_record('course', ['id' => 12]);
-        exigir((bool) $curso, 'curso 12 não existe no banco');
+        // Dois cursos, cada um com o seu docente; a questão mora no banco do
+        // curso A. Tudo sai no rollback do harness.
+        $gerador = gerador_dados();
+        $cursoa = $gerador->create_course(['shortname' => 'ACEITE_GA13_A_' . random_string(6)]);
+        $cursob = $gerador->create_course(['shortname' => 'ACEITE_GA13_B_' . random_string(6)]);
+        $docentea = usuario_comum('CASO2A');
+        $docenteb = usuario_comum('CASO2B');
         $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
         exigir($roleid > 0, 'papel editingteacher não encontrado');
-        role_assign($roleid, 8, \context_course::instance(12)->id);
+        role_assign($roleid, (int) $docentea->id, \context_course::instance((int) $cursoa->id)->id);
+        role_assign($roleid, (int) $docenteb->id, \context_course::instance((int) $cursob->id)->id);
 
-        exigir_erro(static fn() => \local_gestaoacademica\local\servicos\classificador::questao(616, 8),
-            'erro_questao_sem_permissao');
+        $questao = questao_no_banco(contexto_banco_questoes($gerador, $cursoa));
+
+        // Controle: o docente do curso A lê a questão e o gabarito. Sem isso, a
+        // recusa abaixo poderia vir de uma fixture quebrada, não da guarda.
+        $lida = \local_gestaoacademica\local\servicos\classificador::questao((int) $questao->id, (int) $docentea->id);
+        exigir((int) $lida['id'] === (int) $questao->id, 'o docente do curso A não leu a questão');
+        exigir(
+            $lida['answers'] && $lida['answers'][0]['percent'] !== null,
+            'o docente do curso A não recebeu o gabarito'
+        );
+
+        exigir_erro(
+            static fn() => \local_gestaoacademica\local\servicos\classificador::questao(
+                (int) $questao->id,
+                (int) $docenteb->id
+            ),
+            'erro_questao_sem_permissao'
+        );
+
+        // As rotas por categoria também recusam o banco do outro curso: a lista
+        // de questões, o CSV (enunciado e alternativas) e as relações.
+        $classificador = '\\local_gestaoacademica\\local\\servicos\\classificador';
+        exigir_erro(
+            static fn() => $classificador::questoes((int) $questao->categoryid, true, (int) $docenteb->id),
+            'erro_questao_sem_permissao'
+        );
+        exigir_erro(
+            static fn() => $classificador::csv((int) $questao->categoryid, (int) $docenteb->id),
+            'erro_questao_sem_permissao'
+        );
+        exigir_erro(
+            static fn() => $classificador::relacoes((int) $questao->id, (int) $docenteb->id),
+            'erro_questao_sem_permissao'
+        );
+        $bancos = array_column($classificador::categorias((int) $docenteb->id), 'id');
+        exigir(
+            !in_array((int) $questao->categoryid, array_map('intval', $bancos), true),
+            'a lista de categorias revela o banco do outro curso'
+        );
+
+        // Papel com `viewmine` e sem `viewall`: o usuário lê só a própria questão, sem
+        // gabarito, e a lista/CSV da categoria não mostra as dos outros.
+        $papelproprias = create_role('Aceite GA13 viewmine', 'aceite_ga13_viewmine_' . random_string(6), '');
+        $contextocursoa = \context_course::instance((int) $cursoa->id);
+        assign_capability('moodle/question:viewmine', CAP_ALLOW, $papelproprias, $contextocursoa->id, true);
+        $autorproprio = usuario_comum('CASO2C');
+        role_assign($papelproprias, (int) $autorproprio->id, $contextocursoa->id);
+        $propria = questao_no_banco(
+            contexto_banco_questoes($gerador, $cursoa),
+            (int) $autorproprio->id,
+            (int) $questao->categoryid
+        );
+        $listadas = array_column($classificador::questoes((int) $questao->categoryid, true, (int) $autorproprio->id), 'id');
+        exigir(
+            array_map('intval', $listadas) === [(int) $propria->id],
+            'viewmine listou questões de outro autor: ' . json_encode($listadas)
+        );
+        $csv = $classificador::csv((int) $questao->categoryid, (int) $autorproprio->id);
+        exigir(strpos($csv, (string) $questao->id . ';') === false, 'o CSV de viewmine leva questão de outro autor');
+        $lidapropria = $classificador::questao((int) $propria->id, (int) $autorproprio->id);
+        exigir(
+            $lidapropria['answers'] && $lidapropria['answers'][0]['percent'] === null
+                && $lidapropria['answers'][0]['correct'] === null,
+            'viewmine recebeu o gabarito da própria questão'
+        );
+        exigir_erro(
+            static fn() => $classificador::questao((int) $questao->id, (int) $autorproprio->id),
+            'erro_questao_sem_permissao'
+        );
     });
 
     // ---------------------------------------------------------------------
     // 3. Estudante não recebe a lista global de usuários.
     // ---------------------------------------------------------------------
     aceite('Estudante recebe apenas o próprio escopo, sem e-mail', function (): void {
-        $lista = \local_gestaoacademica\local\servicos\usuarios::buscar('', 0, 1, 4);
+        $estudante = usuario_comum('CASO3');
+        // Outro usuário do site, fora de qualquer turma em comum: não pode
+        // aparecer na busca do estudante.
+        $outro = usuario_comum('CASO3OUTRO');
+
+        $lista = \local_gestaoacademica\local\servicos\usuarios::buscar('', 0, 1, (int) $estudante->id);
         exigir(count($lista) === 1, 'a busca devolveu ' . count($lista) . ' usuários');
-        exigir((int) $lista[0]['id'] === 4, 'a busca devolveu outro usuário');
+        exigir((int) $lista[0]['id'] === (int) $estudante->id, 'a busca devolveu outro usuário');
         foreach ($lista as $item) {
             exigir(array_keys($item) === ['id', 'nome'], 'a resposta expõe campos além de id/nome');
         }
+
+        // Nem pelo nome o estudante alcança quem está fora do escopo dele.
+        $pornome = \local_gestaoacademica\local\servicos\usuarios::buscar(
+            $outro->lastname,
+            0,
+            1,
+            (int) $estudante->id
+        );
+        exigir(
+            !in_array((int) $outro->id, array_map(static fn(array $u): int => (int) $u['id'], $pornome), true),
+            'a busca por nome devolveu usuário fora do escopo'
+        );
     });
 
     // ---------------------------------------------------------------------
@@ -273,8 +566,10 @@ try {
         }
 
         // Controle positivo: a gestão vê o mesmo registro.
-        $gestao = array_filter(\local_gestaoacademica\local\servicos\publicacoes::listar(2),
-            static fn(array $item): bool => (int) $item['id'] === $enqueteid);
+        $gestao = array_filter(
+            \local_gestaoacademica\local\servicos\publicacoes::listar(2),
+            static fn(array $item): bool => (int) $item['id'] === $enqueteid
+        );
         exigir(count($gestao) === 1, 'o aviso não apareceu nem para a gestão (fixture inválida)');
     });
 
@@ -285,7 +580,7 @@ try {
         global $DB;
 
         $agora = time();
-        $turmaA = (int) $DB->insert_record('local_gestaoacademica_turma', (object) [
+        $turmaa = (int) $DB->insert_record('local_gestaoacademica_turma', (object) [
             'title' => 'ACEITE_GA13_TURMA_A',
             'sigla' => '',
             'groupids' => '[]',
@@ -294,7 +589,7 @@ try {
             'timemodified' => $agora,
             'usermodified' => 2,
         ]);
-        $turmaB = (int) $DB->insert_record('local_gestaoacademica_turma', (object) [
+        $turmab = (int) $DB->insert_record('local_gestaoacademica_turma', (object) [
             'title' => 'ACEITE_GA13_TURMA_B',
             'sigla' => '',
             'groupids' => '[]',
@@ -303,10 +598,14 @@ try {
             'timemodified' => $agora,
             'usermodified' => 2,
         ]);
-        $DB->insert_record('local_gestaoacademica_turma_usuario',
-            (object) ['turmaid' => $turmaA, 'userid' => 8, 'timecreated' => $agora]);
-        $DB->insert_record('local_gestaoacademica_turma_usuario',
-            (object) ['turmaid' => $turmaB, 'userid' => 7, 'timecreated' => $agora]);
+        $DB->insert_record(
+            'local_gestaoacademica_turma_usuario',
+            (object) ['turmaid' => $turmaa, 'userid' => 8, 'timecreated' => $agora]
+        );
+        $DB->insert_record(
+            'local_gestaoacademica_turma_usuario',
+            (object) ['turmaid' => $turmab, 'userid' => 7, 'timecreated' => $agora]
+        );
 
         $unidadeid = (int) $DB->insert_record('local_gestaoacademica_unidade_curricular', (object) [
             'title' => 'ACEITE_GA13_UNIDADE',
@@ -342,7 +641,7 @@ try {
             'projetoid' => 0,
             'curriculoid' => $curriculoid,
             'perfilid' => 0,
-            'turmaids' => json_encode([$turmaA]),
+            'turmaids' => json_encode([$turmaa]),
             'especialidadeids' => '[]',
             'timecreated' => $agora,
             'timemodified' => $agora,
@@ -361,8 +660,10 @@ try {
             'usermodified' => 2,
         ]);
 
-        exigir(!\local_gestaoacademica\local\servicos\historico_discente::pode_ver(7, 8),
-            'pode_ver liberou o aluno da turma B para o docente da turma A');
+        exigir(
+            !\local_gestaoacademica\local\servicos\historico_discente::pode_ver(7, 8),
+            'pode_ver liberou o aluno da turma B para o docente da turma A'
+        );
     });
 
     // ---------------------------------------------------------------------
@@ -416,7 +717,7 @@ try {
     aceite('Falha no arquivo histórico interrompe o descarte e preserva a origem', function (): void {
         global $DB, $CFG;
 
-        $idRelacao = (int) $DB->insert_record('local_gestaoacademica_classificador_relacao', (object) [
+        $idrelacao = (int) $DB->insert_record('local_gestaoacademica_classificador_relacao', (object) [
             'questionid' => 3000000000 + time() % 1000000000,
             'tiporelacao' => 'conteudo',
             'relacaoid' => 7654321,
@@ -424,7 +725,7 @@ try {
             'timecreated' => time(),
             'timemodified' => time(),
         ]);
-        $datarootOriginal = $CFG->dataroot;
+        $datarootoriginal = $CFG->dataroot;
         // O helper tentará criar a pasta sob este arquivo e falhará em mkdir,
         // simulando moodledata indisponível mesmo quando o processo roda como root.
         $bloqueio = tempnam(sys_get_temp_dir(), 'ga07_dataroot_');
@@ -437,10 +738,10 @@ try {
                     'passo' => 'aceite_ga07',
                     'tabela' => 'classificador_relacao_conteudo',
                     'registros' => $DB->get_records('local_gestaoacademica_classificador_relacao', [
-                        'id' => $idRelacao,
+                        'id' => $idrelacao,
                     ]),
-                ]], static function () use ($DB, $idRelacao, &$descartou): void {
-                    $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]);
+                ]], static function () use ($DB, $idrelacao, &$descartou): void {
+                    $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idrelacao]);
                     $descartou = true;
                 });
             } catch (\moodle_exception $e) {
@@ -448,12 +749,14 @@ try {
             }
             exigir($falhou, 'a falha de escrita não interrompeu o arquivamento');
             exigir(!$descartou, 'a operação destrutiva rodou apesar da falha do arquivo');
-            exigir($DB->record_exists('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]),
-                'a relação original foi removida');
+            exigir(
+                $DB->record_exists('local_gestaoacademica_classificador_relacao', ['id' => $idrelacao]),
+                'a relação original foi removida'
+            );
         } finally {
-            $CFG->dataroot = $datarootOriginal;
+            $CFG->dataroot = $datarootoriginal;
             @unlink($bloqueio);
-            $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]);
+            $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idrelacao]);
         }
     });
 
@@ -464,20 +767,52 @@ try {
         exigir(class_exists('ZipArchive'), 'extensão ZipArchive indisponível');
         $arquivo = tempnam(sys_get_temp_dir(), 'aceite_ga13_') . '.odt';
         $zip = new \ZipArchive();
-        exigir($zip->open($arquivo, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true,
-            'não foi possível criar o ODT de teste');
+        exigir(
+            $zip->open($arquivo, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true,
+            'não foi possível criar o ODT de teste'
+        );
         // 8 MiB + 1 byte: acima de MAXXMLBYTES e abaixo de MAXBYTES do ZIP.
         $zip->addFromString('content.xml', str_repeat('x', 8388609));
         $zip->close();
         try {
             $antes = memory_get_usage(true);
-            exigir_erro(static fn() => \local_gestaoacademica\local\servicos\unidade_arquivo::ler($arquivo),
-                'arquivo_erro_grande');
+            exigir_erro(
+                static fn() => \local_gestaoacademica\local\servicos\unidade_arquivo::ler($arquivo),
+                'arquivo_erro_grande'
+            );
             $depois = memory_get_usage(true);
             // O limite é de 8 MiB; um crescimento modesto confirma que o XML não
             // foi materializado inteiro. O valor é só uma trava de regressão.
-            exigir(($depois - $antes) < 16 * 1024 * 1024,
-                'a memória cresceu ' . (($depois - $antes) / 1048576) . ' MiB');
+            exigir(
+                ($depois - $antes) < 16 * 1024 * 1024,
+                'a memória cresceu ' . (($depois - $antes) / 1048576) . ' MiB'
+            );
+        } finally {
+            @unlink($arquivo);
+        }
+    });
+
+    // ---------------------------------------------------------------------
+    // 10b. Razão de compressão anômala (bomba de ZIP) dentro do limite de
+    // tamanho: o erro é o de compressão, não o de tamanho nem o de estrutura.
+    // ---------------------------------------------------------------------
+    aceite('ODT com compressão anômala é rejeitado pela razão do ZIP', function (): void {
+        exigir(class_exists('ZipArchive'), 'extensão ZipArchive indisponível');
+        $arquivo = tempnam(sys_get_temp_dir(), 'aceite_ga13_') . '.odt';
+        $zip = new \ZipArchive();
+        exigir(
+            $zip->open($arquivo, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true,
+            'não foi possível criar o ODT de teste'
+        );
+        // 1 MiB de um só caractere: bem abaixo de MAXXMLBYTES e comprimido
+        // muito acima de MAXRAZAOZIP (200:1).
+        $zip->addFromString('content.xml', str_repeat('x', 1048576));
+        $zip->close();
+        try {
+            exigir_erro(
+                static fn() => \local_gestaoacademica\local\servicos\unidade_arquivo::ler($arquivo),
+                'arquivo_erro_compressao'
+            );
         } finally {
             @unlink($arquivo);
         }
@@ -525,12 +860,17 @@ aceite('Falha na auditoria desfaz a programação por inteiro', function (): voi
             });
             throw new \RuntimeException('a gravação não falhou');
         } catch (\RuntimeException $e) {
-            exigir($e->getMessage() === 'falha simulada na auditoria',
-                'erro inesperado: ' . $e->getMessage());
+            exigir(
+                $e->getMessage() === 'falha simulada na auditoria',
+                'erro inesperado: ' . $e->getMessage()
+            );
         }
 
-        $dias = $DB->get_records('local_gestaoacademica_programacao_dia',
-            ['programacaoid' => $fixture['programacaoid']], 'id ASC');
+        $dias = $DB->get_records(
+            'local_gestaoacademica_programacao_dia',
+            ['programacaoid' => $fixture['programacaoid']],
+            'id ASC'
+        );
         exigir(count($dias) === 1, 'a falha de auditoria deixou dias novos');
         $dia = reset($dias);
         exigir((int) $dia->data === strtotime('2026-12-01 00:00:00'), 'o dia original não foi restaurado');

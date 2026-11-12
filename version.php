@@ -1686,10 +1686,14 @@ $plugin->component = 'local_gestaoacademica';
 // as fichas do modelo diarioInstrucaoPDF.odt.
 // Programação: gravação reconciliada (upload e Salvar da tela) — eventos casados
 // pelo id ou por nome/horário são editados no lugar; o upload não remove nada.
-$plugin->version   = 2026111053;
+// Padrões do Moodle: código no padrão moodle-cs (phpcbf, variáveis em minúsculas,
+// docblocks), riskbitmask nas capabilities, confirm_sesskey() nos uploads e as
+// mensagens de erro da API em strings de idioma.
+$plugin->version   = 2026111054;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
 $plugin->requires  = 2024100700;
+$plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.1';

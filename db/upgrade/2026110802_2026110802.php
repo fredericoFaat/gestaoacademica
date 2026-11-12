@@ -29,32 +29,54 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026110802) {
-    $tabelaAvaliacao = new xmldb_table('local_gestaoacademica_curriculo_avaliacao');
-    $campoEmentaids = new xmldb_field('ementaids', XMLDB_TYPE_TEXT, null, null, null, null, null,
-        'unidadecurricularids');
-    if (!$dbman->field_exists($tabelaAvaliacao, $campoEmentaids)) {
-        $dbman->add_field($tabelaAvaliacao, $campoEmentaids);
+    $tabelaavaliacao = new xmldb_table('local_gestaoacademica_curriculo_avaliacao');
+    $campoementaids = new xmldb_field(
+        'ementaids',
+        XMLDB_TYPE_TEXT,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'unidadecurricularids'
+    );
+    if (!$dbman->field_exists($tabelaavaliacao, $campoementaids)) {
+        $dbman->add_field($tabelaavaliacao, $campoementaids);
     }
 
-    $tabelaNota = new xmldb_table('local_gestaoacademica_avaliacao_nota');
-    $campoEmentaid = new xmldb_field('ementaid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
-        'unidadecurricularid');
-    if (!$dbman->field_exists($tabelaNota, $campoEmentaid)) {
-        $dbman->add_field($tabelaNota, $campoEmentaid);
+    $tabelanota = new xmldb_table('local_gestaoacademica_avaliacao_nota');
+    $campoementaid = new xmldb_field(
+        'ementaid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'unidadecurricularid'
+    );
+    if (!$dbman->field_exists($tabelanota, $campoementaid)) {
+        $dbman->add_field($tabelanota, $campoementaid);
     }
 
     // O índice antigo não conhecia a ementa: duas notas da mesma unidade e
     // avaliação em ementas diferentes colidiriam. Dropar antes de recriar evita
     // o ddldependencyerror (§21).
-    $indiceAntigo = new xmldb_index('unidade_avaliacao_usuario', XMLDB_INDEX_UNIQUE,
-        ['unidadecurricularid', 'avaliacaoid', 'userid']);
-    if ($dbman->index_exists($tabelaNota, $indiceAntigo)) {
-        $dbman->drop_index($tabelaNota, $indiceAntigo);
+    $indiceantigo = new xmldb_index(
+        'unidade_avaliacao_usuario',
+        XMLDB_INDEX_UNIQUE,
+        ['unidadecurricularid', 'avaliacaoid', 'userid']
+    );
+    if ($dbman->index_exists($tabelanota, $indiceantigo)) {
+        $dbman->drop_index($tabelanota, $indiceantigo);
     }
-    $indiceNovo = new xmldb_index('unidade_ementa_avaliacao_usuario', XMLDB_INDEX_UNIQUE,
-        ['unidadecurricularid', 'ementaid', 'avaliacaoid', 'userid']);
-    if (!$dbman->index_exists($tabelaNota, $indiceNovo)) {
-        $dbman->add_index($tabelaNota, $indiceNovo);
+    $indicenovo = new xmldb_index(
+        'unidade_ementa_avaliacao_usuario',
+        XMLDB_INDEX_UNIQUE,
+        ['unidadecurricularid', 'ementaid', 'avaliacaoid', 'userid']
+    );
+    if (!$dbman->index_exists($tabelanota, $indicenovo)) {
+        $dbman->add_index($tabelanota, $indicenovo);
     }
 
     upgrade_plugin_savepoint(true, 2026110802, 'local', 'gestaoacademica');

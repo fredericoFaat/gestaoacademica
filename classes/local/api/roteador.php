@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\api\acoes\acoes_cadastros;
 use local_gestaoacademica\local\api\acoes\acoes_classificador;
 use local_gestaoacademica\local\api\acoes\acoes_curriculo;
@@ -69,33 +67,35 @@ final class roteador {
     public static function executar(): void {
         header('Content-Type: application/json; charset=utf-8');
         if (!isloggedin() || isguestuser()) {
-            resposta::enviar(['ok' => false, 'error' => 'Faça login para continuar.'], 403);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_login', 'local_gestaoacademica')], 403);
         }
         require_login();
 
         $corpo = json_decode((string) file_get_contents('php://input'), true);
         if (!is_array($corpo)) {
-            resposta::enviar(['ok' => false, 'error' => 'Requisição inválida.'], 400);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_requisicao_invalida', 'local_gestaoacademica')], 400);
         }
 
         // A sesskey é validada antes de qualquer operação (§14, item 3).
         $sesskey = (string) ($corpo['sesskey'] ?? '');
         if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {
-            resposta::enviar(['ok' => false, 'error' => 'Sessão expirada.'], 403);
+            resposta::enviar(['ok' => false, 'error' => get_string('sessao_expirada', 'local_gestaoacademica')], 403);
         }
 
         $action = (string) ($corpo['action'] ?? '');
         $payload = $corpo['payload'] ?? [];
         if (!is_array($payload)) {
-            resposta::enviar(['ok' => false, 'error' => 'Dados inválidos.'], 400);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_dados_invalidos', 'local_gestaoacademica')], 400);
         }
 
         $operacoes = operacoes::mapa();
         if (!array_key_exists($action, $operacoes)) {
-            resposta::enviar(['ok' => false, 'error' => 'Operação desconhecida.'], 400);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_operacao_desconhecida', 'local_gestaoacademica')], 400);
         }
 
-        self::autorizar($action, $operacoes[$action]);
+        if (!self::liberada_ao_tecnico($action, $payload)) {
+            self::autorizar($action, $operacoes[$action]);
+        }
 
         try {
             // Transação de envelope: inclui gravações do serviço e chamadas de
@@ -110,7 +110,7 @@ final class roteador {
             }
             // O mapa e os handlers não devem divergir; se divergirem, a ação
             // existe mas não tem implementação carregada.
-            resposta::enviar(['ok' => false, 'error' => 'Operação desconhecida.'], 400);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_operacao_desconhecida', 'local_gestaoacademica')], 400);
         } catch (\dml_missing_record_exception $e) {
             // Id que já não existe: a mensagem do dml é de depuração e não vai
             // para a tela (§14).
@@ -121,12 +121,14 @@ final class roteador {
             ], 400);
         } catch (\dml_exception $e) {
             debugging($e->getMessage(), DEBUG_DEVELOPER);
-            resposta::enviar(['ok' => false, 'error' => 'Erro interno. Tente novamente.'], 500);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_interno', 'local_gestaoacademica')], 500);
         } catch (\moodle_exception $e) {
             // Exceção de domínio: a mensagem é neutra e já vem traduzida.
             $status = 400;
-            if (in_array($e->errorcode, ['erro_programacao_sem_permissao', 'erro_questao_sem_permissao',
-                    'erro_questao_fora_do_relatorio'], true)) {
+            if (
+                in_array($e->errorcode, ['erro_programacao_sem_permissao', 'erro_questao_sem_permissao',
+                    'erro_questao_fora_do_relatorio'], true)
+            ) {
                 $status = 403;
             } else if ($e->errorcode === 'erro_programacao_desatualizada') {
                 $status = 409;
@@ -134,8 +136,46 @@ final class roteador {
             resposta::enviar(['ok' => false, 'error' => $e->getMessage()], $status);
         } catch (\Throwable $e) {
             debugging($e->getMessage(), DEBUG_DEVELOPER);
-            resposta::enviar(['ok' => false, 'error' => 'Erro interno. Tente novamente.'], 500);
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_interno', 'local_gestaoacademica')], 500);
         }
+    }
+
+    /**
+     * Operações que o técnico acadêmico usa como a gestão (§15).
+     *
+     * A programação é gerida por ele (`programacao::pode_gerir()`): CSV completo
+     * da entidade. Na enquete, no informe e no aviso, com o botão liberado na matriz
+     * (`autorizacoes::gere_servico()`), ele vê a lista de cadastrados e usa o CSV
+     * — editar e excluir continuam com `manage`. As demais seguem o mapa.
+     *
+     * @param string $action
+     * @param array $payload
+     * @return bool
+     */
+    private static function liberada_ao_tecnico(string $action, array $payload): bool {
+        $csv = in_array($action, ['exportar', 'modalidade', 'previa', 'importar'], true);
+        $entidade = (string) ($payload['entidade'] ?? '');
+        if ($csv && $entidade === 'programacao') {
+            return \local_gestaoacademica\local\servicos\programacao::pode_gerir();
+        }
+        $servico = [
+            'enquete' => 'enquete',
+            'informe' => 'informe',
+            'publicacao' => 'publicacao',
+        ];
+        if ($csv && isset($servico[$entidade])) {
+            return autorizacoes::gere_servico($servico[$entidade]);
+        }
+        if ($action === 'enquete_listar') {
+            return autorizacoes::gere_servico('enquete');
+        }
+        if ($action === 'publicacao_listar') {
+            return autorizacoes::gere_servico('publicacao');
+        }
+        if ($action === 'informe_listar') {
+            return autorizacoes::gere_servico('informe');
+        }
+        return false;
     }
 
     /**
@@ -155,21 +195,25 @@ final class roteador {
         }
 
         if ($capacidade === capabilities::RELATORIOS_DISCENTE) {
-            if (!capabilities::can_view_relatorios_discente()
-                    && !autorizacoes::permite_operacao($action, (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            if (
+                !capabilities::can_view_relatorios_discente()
+                    && !autorizacoes::permite_operacao($action, (int) $USER->id)
+            ) {
+                resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
             }
             return;
         }
         if ($capacidade === capabilities::RELATORIOS_COMUM) {
             if (!isloggedin() || isguestuser()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+                resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
             }
             return;
         }
-        if ($capacidade !== null && !capabilities::can($capacidade)
-                && !autorizacoes::permite_operacao($action, (int) $USER->id)) {
-            resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+        if (
+            $capacidade !== null && !capabilities::can($capacidade)
+                && !autorizacoes::permite_operacao($action, (int) $USER->id)
+        ) {
+            resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
         }
     }
 

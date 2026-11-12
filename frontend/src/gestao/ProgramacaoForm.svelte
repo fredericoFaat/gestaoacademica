@@ -52,8 +52,9 @@
         programacao: 'Edição de programação',
     };
     const AJUDA: Record<EntidadeProgramacao, string> = {
-        agenda: 'Cadastre a agenda que agrupa os dias e os eventos da programação.',
-        modalidade: 'Cadastre a modalidade de horário que a agenda herda para criar os eventos do dia.',
+        // Agenda e modalidade de horário não têm texto de apoio no topo do card.
+        agenda: '',
+        modalidade: '',
         programacao: 'Monte os dias e os eventos da programação da agenda.',
     };
 
@@ -305,9 +306,11 @@
             </span>
             <div class="gs-acesso-chamada">
                 <h3 id="gs-prog-titulo">{editando ? TITULO_EDICAO[entidade] : TITULO[entidade]}</h3>
-                <p class="sys-muted">
-                    {editando ? `Ajuste os dados de “${codigo}”.` : AJUDA[entidade]}
-                </p>
+                {#if editando}
+                    <p class="sys-muted">Ajuste os dados de “{codigo}”.</p>
+                {:else if AJUDA[entidade]}
+                    <p class="sys-muted">{AJUDA[entidade]}</p>
+                {/if}
             </div>
             <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
         </summary>
@@ -334,7 +337,6 @@
                         <legend class="gs-acesso-legenda">
                             <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da agenda
                         </legend>
-                        <p class="sys-muted">A descrição é opcional e ajuda a identificar a agenda.</p>
                         <label class="sys-label" for="gs-agenda-descricao">Descrição</label>
                         <textarea id="gs-agenda-descricao" class="sys-area-texto" rows="4"
                             bind:value={descricao}></textarea>
@@ -347,7 +349,6 @@
                                 <option value={curso.id}>{curso.title}{curso.sigla ? ` (${curso.sigla})` : ''}</option>
                             {/each}
                         </select>
-                        <p class="sys-muted">Relaciona a agenda ao curso acadêmico cadastrado no plugin (opcional).</p>
 
                         {#if cursoid > 0}
                             {#if turmasDoCurso.length > 0}
@@ -358,10 +359,6 @@
                             {#if subturmasDoCurso.length > 0}
                                 <MultiSelect rotulo="Subturmas da agenda" opcoes={subturmasDoCurso}
                                     bind:selecionados={subturmaids} nomes={nomesSubturmas} />
-                                <p class="sys-muted">
-                                    As subturmas escolhidas ficam relacionadas à agenda; a lista vem das turmas
-                                    herdadas pelo curso selecionado.
-                                </p>
                             {:else}
                                 <p class="sys-vazio">
                                     O curso escolhido não tem subturmas nas turmas herdadas por ele.
@@ -377,19 +374,12 @@
                                 <option value={modalidade.id}>{modalidade.title}</option>
                             {/each}
                         </select>
-                        <p class="sys-muted">
-                            A programação herda desta modalidade os tempos usados para criar os eventos do dia.
-                        </p>
 
                         <label class="sys-label" for="gs-agenda-tempo-limite">
                             Tempo limite da lista de presença (minutos)
                         </label>
                         <input id="gs-agenda-tempo-limite" class="sys-campo gs-agenda-tempo" type="number"
                             min="1" max="1440" step="1" required bind:value={tempolimite} />
-                        <p class="sys-muted">
-                            A lista de presença só seleciona um evento desta agenda até esse número de minutos depois
-                            do início dele (com “Acesso irregular” a janela não é conferida).
-                        </p>
                         {#if modalidadeSelecionada}
                             <div class="gs-agenda-horarios">
                                 <span class="sys-label">Horários da modalidade</span>
@@ -415,7 +405,6 @@
                         <legend class="gs-acesso-legenda">
                             <span class="gs-acesso-numero" aria-hidden="true">1</span> Eventos da modalidade
                         </legend>
-                        <p class="sys-muted">Informe o nome, o início e o término de cada evento.</p>
                         <div class="gs-eventos-cabecalho">
                             <span class="sys-label">Eventos</span>
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
@@ -473,7 +462,7 @@
         textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)}>
         {#snippet detalhe()}
             <CodigoConfirmacao id={`gs-${entidade}-codigo-confirmacao`} bind:valor={codigo}
-                ajuda={`Gerado automaticamente como ${PREFIXO[entidade].trim()} + 4 números.`} />
+ />
         {/snippet}
     </DialogoConfirmacao>
 {/if}

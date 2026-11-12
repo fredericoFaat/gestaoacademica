@@ -76,8 +76,12 @@ function gs_agenda(string $alvo): \stdClass {
     if ($agenda) {
         return $agenda;
     }
-    $agendas = $DB->get_records_select('local_gestaoacademica_agenda',
-        $DB->sql_like('title', ':termo', false), ['termo' => '%' . $alvo . '%'], 'title ASC');
+    $agendas = $DB->get_records_select(
+        'local_gestaoacademica_agenda',
+        $DB->sql_like('title', ':termo', false),
+        ['termo' => '%' . $alvo . '%'],
+        'title ASC'
+    );
     if (!$agendas) {
         cli_error('Agenda não encontrada: ' . $alvo);
     }
@@ -90,18 +94,30 @@ function gs_agenda(string $alvo): \stdClass {
 }
 
 $agenda = gs_agenda($alvo);
-$programacao = $DB->get_record('local_gestaoacademica_programacao', ['agendaid' => $agenda->id],
-    'id');
+$programacao = $DB->get_record(
+    'local_gestaoacademica_programacao',
+    ['agendaid' => $agenda->id],
+    'id'
+);
 if (!$programacao) {
     cli_error('A agenda "' . $agenda->title . '" não tem programação gravada.');
 }
 
-$dias = $DB->get_records('local_gestaoacademica_programacao_dia',
-    ['programacaoid' => $programacao->id], 'data ASC', 'id, data');
+$dias = $DB->get_records(
+    'local_gestaoacademica_programacao_dia',
+    ['programacaoid' => $programacao->id],
+    'data ASC',
+    'id, data'
+);
 $diaids = array_map('intval', array_keys($dias));
 $eventos = $diaids
-    ? $DB->get_records_list('local_gestaoacademica_programacao_evento', 'diaid', $diaids, 'id ASC',
-        'id, diaid, name')
+    ? $DB->get_records_list(
+        'local_gestaoacademica_programacao_evento',
+        'diaid',
+        $diaids,
+        'id ASC',
+        'id, diaid, name'
+    )
     : [];
 $eventids = array_map('intval', array_keys($eventos));
 
@@ -118,10 +134,12 @@ if (!$eventos) {
 // não apaga o registro, mas é bom saber antes de mexer.
 $referencias = [];
 [$insql, $params] = $DB->get_in_or_equal($eventids, SQL_PARAMS_NAMED, 'ev');
-foreach ([
+foreach (
+    [
     'listas de presença' => 'local_gestaoacademica_lista_presenca_evento',
     'diários de instrução' => 'local_gestaoacademica_diario_evento',
-] as $rotulo => $tabela) {
+    ] as $rotulo => $tabela
+) {
     try {
         $referencias[$rotulo] = $DB->count_records_select($tabela, "eventoid {$insql}", $params);
     } catch (\Throwable $e) {
@@ -152,8 +170,10 @@ try {
     // formulário aberto antes desta exclusão (409 ao salvar).
     $colunas = $DB->get_columns('local_gestaoacademica_programacao');
     if (array_key_exists('versao', $colunas)) {
-        $DB->execute('UPDATE {local_gestaoacademica_programacao} SET versao = versao + 1 WHERE id = ?',
-            [$programacao->id]);
+        $DB->execute(
+            'UPDATE {local_gestaoacademica_programacao} SET versao = versao + 1 WHERE id = ?',
+            [$programacao->id]
+        );
     }
     $transacao->allow_commit();
 } catch (\Throwable $e) {
@@ -165,8 +185,11 @@ try {
 $restantes = 0;
 if ($diaids) {
     [$sqldias, $paramsdias] = $DB->get_in_or_equal($diaids, SQL_PARAMS_NAMED, 'dia');
-    $restantes = $DB->count_records_select('local_gestaoacademica_programacao_evento',
-        "diaid {$sqldias}", $paramsdias);
+    $restantes = $DB->count_records_select(
+        'local_gestaoacademica_programacao_evento',
+        "diaid {$sqldias}",
+        $paramsdias
+    );
 }
 echo 'Eventos apagados: ' . (count($eventos) - $restantes) . ' de ' . count($eventos) . '.' . "\n";
 echo 'Dias preservados: ' . count($dias) . ' · eventos restantes na agenda: ' . $restantes . '.' . "\n";

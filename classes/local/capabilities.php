@@ -194,5 +194,4 @@ class capabilities {
     public static function require_view(): void {
         require_capability(self::VIEW, \context_system::instance());
     }
-
 }

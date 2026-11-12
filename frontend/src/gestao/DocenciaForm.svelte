@@ -200,9 +200,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><UserGraduateOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-doc-titulo">{registro ? 'Editar designação' : 'Nova designação'}</h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste a vigência e os vínculos do docente.' : 'Vincule um docente às unidades didáticas e ao período de vigência.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -228,7 +225,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da designação
                 </legend>
-                <p class="sys-muted">A descrição é opcional e ajuda a identificar a designação.</p>
                 <label class="sys-label" for="gs-doc-descricao">Descrição</label>
                 <textarea id="gs-doc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -242,10 +238,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidades didáticas
                 </legend>
-                <p class="sys-muted">
-                    As unidades didáticas são opcionais: elas habilitam os eventos da lista de presença e do
-                    diário de instrução.
-                </p>
                 <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
                     textoVazio="Nenhuma unidade didática cadastrada." />
             </fieldset>
@@ -254,7 +246,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">3</span> Ocupações, setores e certificações
                 </legend>
-                <p class="sys-muted">Opcionais: ficam gravados no cadastro do docente.</p>
                 <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
                     textoVazio="Nenhuma ocupação cadastrada." />
                 <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
@@ -267,7 +258,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">4</span> Vigência
                 </legend>
-                <p class="sys-muted">A designação vale da data de início ao fim do dia do término.</p>
                 <label class="sys-label" for="gs-doc-inicio">Data de início</label>
                 <input id="gs-doc-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
                 <label class="sys-label" for="gs-doc-fim">Data de término</label>
@@ -299,8 +289,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-doc-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Sugerido automaticamente como Designação_ + 4 números — o título pode ser editado." />
+        <CodigoConfirmacao id="gs-doc-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

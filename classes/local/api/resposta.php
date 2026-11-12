@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\servicos\competencias;
 
@@ -29,7 +27,11 @@ use local_gestaoacademica\local\servicos\competencias;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class resposta {
-    /** Transação externa que une a operação da API e a respectiva auditoria. */
+    /**
+     * Transação externa que une a operação da API e a respectiva auditoria.
+     *
+     * @var mixed
+     */
     private static $transacaoapi = null;
 
     /**
@@ -60,7 +62,7 @@ final class resposta {
         self::finalizar_transacao_api($sucesso && $json !== false);
         if ($json === false) {
             $status = 500;
-            $json = json_encode(['ok' => false, 'error' => 'Erro interno. Tente novamente.']);
+            $json = json_encode(['ok' => false, 'error' => get_string('api_erro_interno', 'local_gestaoacademica')]);
         }
         http_response_code($status);
         echo $json;

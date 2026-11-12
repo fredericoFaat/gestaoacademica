@@ -116,8 +116,11 @@ final class auditoria_segredo_test extends \advanced_testcase {
 
         try {
             $this->assertSame($externa, $this->resolver_chave());
-            $this->assertSame($persistida, get_config('local_gestaoacademica', 'auditoria_secret'),
-                'A chave persistida não deve ser trocada por causa da chave externa');
+            $this->assertSame(
+                $persistida,
+                get_config('local_gestaoacademica', 'auditoria_secret'),
+                'A chave persistida não deve ser trocada por causa da chave externa'
+            );
         } finally {
             unset($CFG->local_gestaoacademica_auditoria_secret);
         }

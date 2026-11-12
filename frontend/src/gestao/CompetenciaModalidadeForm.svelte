@@ -136,9 +136,6 @@
             <h3 id="gs-cm-titulo">
                 {registro ? 'Editar modalidade de competência' : 'Nova modalidade de competência'}
             </h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste a sigla e a descrição da modalidade.' : 'Cadastre uma modalidade para agrupar competências.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -164,7 +161,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
                 </legend>
-                <p class="sys-muted">A sigla e a descrição são opcionais.</p>
                 <label class="sys-label" for="gs-cm-sigla">Sigla</label>
                 <input id="gs-cm-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} />
@@ -200,7 +196,6 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-cm-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Sugerido automaticamente como Modalidade_de_competência_ + 4 números — o título pode ser editado." />
+        <CodigoConfirmacao id="gs-cm-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>

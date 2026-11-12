@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Diagnóstico discente: o estudante cruzado com toda a cadeia acadêmica.
  *
@@ -67,8 +65,12 @@ class diagnostico {
      * @param int $unidadeid filtro por unidade didática (0 = todas)
      * @return array
      */
-    public static function relatorio(int $userid, int $cursoid = 0, int $projetoid = 0,
-                                     int $unidadeid = 0): array {
+    public static function relatorio(
+        int $userid,
+        int $cursoid = 0,
+        int $projetoid = 0,
+        int $unidadeid = 0
+    ): array {
         global $DB;
 
         $campos = 'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username';
@@ -92,8 +94,12 @@ class diagnostico {
         $projetos = [];
         $unidades = [];
         foreach (self::historico_dos_cursos($userid) as $curso) {
-            $vinculos = $DB->get_records('local_gestaoacademica_curso_vinculo',
-                ['cursoid' => (int) $curso['id']], 'id', 'id, projetoid, curriculoid');
+            $vinculos = $DB->get_records(
+                'local_gestaoacademica_curso_vinculo',
+                ['cursoid' => (int) $curso['id']],
+                'id',
+                'id, projetoid, curriculoid'
+            );
             $projetoid = 0;
             $curriculos = [];
             foreach ($vinculos as $vinculo) {
@@ -119,8 +125,12 @@ class diagnostico {
             $projetonome = '';
             $projetocodigo = '';
             if ($projetoid > 0) {
-                $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico',
-                    ['id' => $projetoid], 'id, title', IGNORE_MISSING);
+                $projeto = $DB->get_record(
+                    'local_gestaoacademica_projeto_pedagogico',
+                    ['id' => $projetoid],
+                    'id, title',
+                    IGNORE_MISSING
+                );
                 if ($projeto) {
                     $projetonome = (string) $projeto->title;
                     $projetocodigo = (string) $projeto->title;
@@ -177,16 +187,22 @@ class diagnostico {
         ];
 
         if ($filtrocurso > 0) {
-            $unidades = array_filter($unidades,
-                static fn(array $unidade): bool => $unidade['cursoid'] === $filtrocurso);
+            $unidades = array_filter(
+                $unidades,
+                static fn(array $unidade): bool => $unidade['cursoid'] === $filtrocurso
+            );
         }
         if ($filtroprojeto > 0) {
-            $unidades = array_filter($unidades,
-                static fn(array $unidade): bool => $unidade['projetoid'] === $filtroprojeto);
+            $unidades = array_filter(
+                $unidades,
+                static fn(array $unidade): bool => $unidade['projetoid'] === $filtroprojeto
+            );
         }
         if ($filtrounidade > 0) {
-            $unidades = array_filter($unidades,
-                static fn(array $unidade): bool => $unidade['id'] === $filtrounidade);
+            $unidades = array_filter(
+                $unidades,
+                static fn(array $unidade): bool => $unidade['id'] === $filtrounidade
+            );
         }
         $idsunidades = array_keys($unidades);
 
@@ -213,8 +229,14 @@ class diagnostico {
         $saida = [];
         foreach ($unidades as $unidadeid => $unidade) {
             $unidadeid = (int) $unidadeid;
-            $lista = self::unidade($unidade, $eventos[$unidadeid] ?? [], $presencas[$unidadeid] ?? null,
-                $diarios[$unidadeid] ?? null, $avaliacoes[$unidadeid] ?? [], $desempenho['unidades'][$unidadeid] ?? []);
+            $lista = self::unidade(
+                $unidade,
+                $eventos[$unidadeid] ?? [],
+                $presencas[$unidadeid] ?? null,
+                $diarios[$unidadeid] ?? null,
+                $avaliacoes[$unidadeid] ?? [],
+                $desempenho['unidades'][$unidadeid] ?? []
+            );
             $saida[] = $lista;
         }
 
@@ -545,7 +567,7 @@ class diagnostico {
         }
         $legendas = self::legendas();
 
-        $saidaFinal = [];
+        $saidafinal = [];
         foreach ($saida as $unidadeid => $dados) {
             $total = count($dados['diarios']);
             $listametodologias = [];
@@ -571,13 +593,13 @@ class diagnostico {
             }
             usort($listafatos, static fn(array $a, array $b): int => $b['ocorrencias'] <=> $a['ocorrencias']);
 
-            $saidaFinal[$unidadeid] = [
+            $saidafinal[$unidadeid] = [
                 'diarios' => $total,
                 'metodologias' => $listametodologias,
                 'fatos' => $listafatos,
             ];
         }
-        return $saidaFinal;
+        return $saidafinal;
     }
 
     /**
@@ -594,8 +616,14 @@ class diagnostico {
         }
         $saida = [];
         $quiznomes = [];
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'title ASC, id ASC',
-                'id, title, unidadecurricularids, avaliacaotipoids, quizids') as $avaliacao) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_avaliacao',
+                null,
+                'title ASC, id ASC',
+                'id, title, unidadecurricularids, avaliacaotipoids, quizids'
+            ) as $avaliacao
+        ) {
             $comuns = array_intersect(comum::ids_array($avaliacao->unidadecurricularids), $unidadeids);
             if (!$comuns) {
                 continue;
@@ -661,8 +689,14 @@ class diagnostico {
         // Quiz → unidades: é a avaliação da unidade que diz em quais unidades o
         // quiz entra (o mesmo quiz pode servir a mais de uma unidade).
         $quizunidades = [];
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'id',
-                'id, unidadecurricularids, quizids') as $avaliacao) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_avaliacao',
+                null,
+                'id',
+                'id, unidadecurricularids, quizids'
+            ) as $avaliacao
+        ) {
             foreach (comum::ids_array($avaliacao->quizids) as $quizid) {
                 foreach (comum::ids_array($avaliacao->unidadecurricularids) as $unidadeid) {
                     $quizunidades[$quizid][$unidadeid] = $unidadeid;
@@ -821,8 +855,14 @@ class diagnostico {
      * @param array $desempenho acerto por função cognitiva
      * @return array
      */
-    private static function unidade(array $unidade, array $eventos, ?array $presenca, ?array $diario,
-                                    array $avaliacoes, array $desempenho): array {
+    private static function unidade(
+        array $unidade,
+        array $eventos,
+        ?array $presenca,
+        ?array $diario,
+        array $avaliacoes,
+        array $desempenho
+    ): array {
         return [
             'id' => (int) $unidade['id'],
             'nome' => (string) $unidade['nome'],

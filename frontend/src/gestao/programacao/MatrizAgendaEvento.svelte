@@ -55,7 +55,8 @@
         aoAbrirDia?: () => void;
         /** Modalidades de horário herdadas pelas agendas (só leitura). */
         modalidades: string[];
-        descricao: string;
+        /** Texto de apoio sob o título; vazio, a matriz não o mostra. */
+        descricao?: string;
         slots: SlotMatriz[];
         linhas: LinhaMatriz[];
         carregando?: boolean;
@@ -113,7 +114,9 @@
             <span class="sys-muted">· {resumo}</span>
         {/if}
     </legend>
-    <p class="sys-muted">{descricao}</p>
+    {#if descricao}
+        <p class="sys-muted">{descricao}</p>
+    {/if}
 
     <div class="gs-matriz-filtros">
         <div>

@@ -151,16 +151,26 @@ class metodologias {
 
         if ($draftitemid > 0) {
             require_once($CFG->libdir . '/filelib.php');
-            file_save_draft_area_files($draftitemid, \context_system::instance()->id,
-                'local_gestaoacademica', self::FILEAREA, $id, [
+            file_save_draft_area_files(
+                $draftitemid,
+                \context_system::instance()->id,
+                'local_gestaoacademica',
+                self::FILEAREA,
+                $id,
+                [
                     'subdirs' => false,
                     'maxbytes' => self::MAXBYTES,
                     'maxfiles' => 1,
-                ], '/');
+                ],
+                '/'
+            );
             // O rascunho não é reaproveitado depois da gravação: limpar aqui
             // garante que ele não fique ocupando a área do usuário.
             get_file_storage()->delete_area_files(
-                \context_user::instance($userid)->id, 'user', 'draft', $draftitemid
+                \context_user::instance($userid)->id,
+                'user',
+                'draft',
+                $draftitemid
             );
         }
 
@@ -180,28 +190,46 @@ class metodologias {
     public static function validar_imagem(string $caminho, string $nome = ''): array {
         $extensao = \core_text::strtolower(pathinfo($nome, PATHINFO_EXTENSION));
         if ($nome !== '' && !in_array($extensao, self::EXTENSOES, true)) {
-            throw new \moodle_exception('erro_metodologia_imagem_tipo', 'local_gestaoacademica',
-                '', implode(', ', array_map('strtoupper', self::EXTENSOES)));
+            throw new \moodle_exception(
+                'erro_metodologia_imagem_tipo',
+                'local_gestaoacademica',
+                '',
+                implode(', ', array_map('strtoupper', self::EXTENSOES))
+            );
         }
         if (!is_readable($caminho) || filesize($caminho) > self::MAXBYTES) {
-            throw new \moodle_exception('erro_metodologia_imagem_tamanho', 'local_gestaoacademica',
-                '', self::MAXBYTES / 1048576);
+            throw new \moodle_exception(
+                'erro_metodologia_imagem_tamanho',
+                'local_gestaoacademica',
+                '',
+                self::MAXBYTES / 1048576
+            );
         }
         $medidas = @getimagesize($caminho);
         if (!$medidas || empty($medidas[0]) || empty($medidas[1])) {
-            throw new \moodle_exception('erro_metodologia_imagem_tipo', 'local_gestaoacademica',
-                '', implode(', ', array_map('strtoupper', self::EXTENSOES)));
+            throw new \moodle_exception(
+                'erro_metodologia_imagem_tipo',
+                'local_gestaoacademica',
+                '',
+                implode(', ', array_map('strtoupper', self::EXTENSOES))
+            );
         }
         [$largura, $altura] = [(int) $medidas[0], (int) $medidas[1]];
-        if ($largura < self::MIN_LARGURA || $altura < self::MIN_ALTURA
-                || $largura > self::MAX_LARGURA || $altura > self::MAX_ALTURA) {
-            throw new \moodle_exception('erro_metodologia_imagem_dimensao', 'local_gestaoacademica',
-                '', (object) [
+        if (
+            $largura < self::MIN_LARGURA || $altura < self::MIN_ALTURA
+                || $largura > self::MAX_LARGURA || $altura > self::MAX_ALTURA
+        ) {
+            throw new \moodle_exception(
+                'erro_metodologia_imagem_dimensao',
+                'local_gestaoacademica',
+                '',
+                (object) [
                     'minl' => self::MIN_LARGURA,
                     'mina' => self::MIN_ALTURA,
                     'maxl' => self::MAX_LARGURA,
                     'maxa' => self::MAX_ALTURA,
-                ]);
+                ]
+            );
         }
         return [$largura, $altura];
     }
@@ -217,7 +245,12 @@ class metodologias {
             return false;
         }
         $arquivos = get_file_storage()->get_area_files(
-            \context_system::instance()->id, 'local_gestaoacademica', self::FILEAREA, $id, 'id', false
+            \context_system::instance()->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $id,
+            'id',
+            false
         );
         return count($arquivos) > 0;
     }
@@ -233,7 +266,12 @@ class metodologias {
             return '';
         }
         $arquivos = get_file_storage()->get_area_files(
-            \context_system::instance()->id, 'local_gestaoacademica', self::FILEAREA, $id, 'id DESC', false
+            \context_system::instance()->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $id,
+            'id DESC',
+            false
         );
         $arquivo = reset($arquivos);
         if (!$arquivo) {
@@ -258,7 +296,12 @@ class metodologias {
     private static function validar_rascunho(int $draftitemid, int $userid): void {
         $contexto = \context_user::instance($userid);
         $arquivos = get_file_storage()->get_area_files(
-            $contexto->id, 'user', 'draft', $draftitemid, 'id DESC', false
+            $contexto->id,
+            'user',
+            'draft',
+            $draftitemid,
+            'id DESC',
+            false
         );
         $arquivo = reset($arquivos);
         if (!$arquivo) {
@@ -285,8 +328,12 @@ class metodologias {
         if ($id <= 0 || !$DB->record_exists(self::TABELA, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        get_file_storage()->delete_area_files(\context_system::instance()->id,
-            'local_gestaoacademica', self::FILEAREA, $id);
+        get_file_storage()->delete_area_files(
+            \context_system::instance()->id,
+            'local_gestaoacademica',
+            self::FILEAREA,
+            $id
+        );
         $DB->delete_records(self::TABELA, ['id' => $id]);
     }
 

@@ -76,8 +76,9 @@ const GFAP_USUARIO = 'gfixpub_';
 /** Senha dos usuários de teste. */
 const GFAP_SENHA = 'Fixture#2026a';
 
-/** Quantidade padrão de avisos e de informes. */
+/** Quantidade padrão de avisos. */
 const GFAP_AVISOS = 10;
+/** Quantidade padrão de informes. */
 const GFAP_INFORMES = 10;
 
 /**
@@ -90,45 +91,89 @@ const GFAP_INFORMES = 10;
 function gfap_limpar(): void {
     global $DB;
 
-    $avisos = $DB->get_records_select(enquetes::TABELA_ENQUETE,
+    $avisos = $DB->get_records_select(
+        enquetes::TABELA_ENQUETE,
         "modalidade = :modalidade AND " . $DB->sql_like('title', ':prefixo'),
-        ['modalidade' => publicacoes::MODALIDADE, 'prefixo' => GFAP_PREFIXO . '%'], '', 'id');
+        ['modalidade' => publicacoes::MODALIDADE, 'prefixo' => GFAP_PREFIXO . '%'],
+        '',
+        'id'
+    );
     foreach ($avisos as $aviso) {
         publicacoes::excluir((int) $aviso->id);
     }
 
-    $registros = $DB->get_records_select(enquetes::TABELA_ENQUETE,
+    $registros = $DB->get_records_select(
+        enquetes::TABELA_ENQUETE,
         "modalidade = :modalidade AND " . $DB->sql_like('title', ':prefixo'),
-        ['modalidade' => informes::MODALIDADE, 'prefixo' => GFAP_PREFIXO . '%'], '', 'id');
+        ['modalidade' => informes::MODALIDADE, 'prefixo' => GFAP_PREFIXO . '%'],
+        '',
+        'id'
+    );
     foreach ($registros as $informe) {
         informes::excluir((int) $informe->id);
     }
 
-    foreach ($DB->get_records_select(informes::TABELA_MODALIDADE_TEXTO,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFAP_PREFIXO . '%'], '', 'id') as $modalidade) {
+    foreach (
+        $DB->get_records_select(
+            informes::TABELA_MODALIDADE_TEXTO,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFAP_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $modalidade
+    ) {
         informes::excluir_modalidade_texto((int) $modalidade->id);
     }
 
-    foreach ($DB->get_records_select(informes::TABELA_MODALIDADE,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFAP_PREFIXO . '%'], '', 'id') as $modalidade) {
+    foreach (
+        $DB->get_records_select(
+            informes::TABELA_MODALIDADE,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFAP_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $modalidade
+    ) {
         informes::excluir_modalidade((int) $modalidade->id);
     }
 
-    foreach ($DB->get_records_select(publicacoes::TABELA_MODALIDADE,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFAP_PREFIXO . '%'], '', 'id') as $modalidade) {
+    foreach (
+        $DB->get_records_select(
+            publicacoes::TABELA_MODALIDADE,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFAP_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $modalidade
+    ) {
         publicacoes::excluir_modalidade((int) $modalidade->id);
     }
 
-    foreach ($DB->get_records_select(enquetes::TABELA_TIPO,
-            $DB->sql_like('title', ':prefixo'), ['prefixo' => GFAP_PREFIXO . '%'], '', 'id') as $tipo) {
+    foreach (
+        $DB->get_records_select(
+            enquetes::TABELA_TIPO,
+            $DB->sql_like('title', ':prefixo'),
+            ['prefixo' => GFAP_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $tipo
+    ) {
         enquetes::excluir('tipo', (int) $tipo->id);
     }
 
-    $DB->delete_records_select(estrutura::TABELA_OCUPACAO,
-        $DB->sql_like('title', ':prefixo'), ['prefixo' => GFAP_PREFIXO . '%']);
+    $DB->delete_records_select(
+        estrutura::TABELA_OCUPACAO,
+        $DB->sql_like('title', ':prefixo'),
+        ['prefixo' => GFAP_PREFIXO . '%']
+    );
 
-    $usuarios = $DB->get_records_select('user',
-        $DB->sql_like('username', ':prefixo'), ['prefixo' => GFAP_USUARIO . '%'], '', 'id');
+    $usuarios = $DB->get_records_select(
+        'user',
+        $DB->sql_like('username', ':prefixo'),
+        ['prefixo' => GFAP_USUARIO . '%'],
+        '',
+        'id'
+    );
     foreach ($usuarios as $usuario) {
         delete_user($DB->get_record('user', ['id' => $usuario->id], '*', MUST_EXIST));
     }
@@ -181,8 +226,8 @@ TEXTO;
     exit(0);
 }
 
-$quantosAvisos = max(1, (int) $opcoes['avisos']);
-$quantosInformes = max(1, (int) $opcoes['informes']);
+$quantosavisos = max(1, (int) $opcoes['avisos']);
+$quantosinformes = max(1, (int) $opcoes['informes']);
 
 cli_writeln('Limpando os registros anteriores do fixture...');
 gfap_limpar();
@@ -207,16 +252,16 @@ for ($i = 1; $i <= 2; $i++) {
 
 cli_writeln('Criando as ocupações e as modalidades de fluxo...');
 
-$ocupacaoA = estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
+$ocupacaoa = estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
     'title' => GFAP_PREFIXO . 'Ocupação de teste A',
     'description' => 'Ocupação criada pela fixture de avisos e informes.',
 ], (int) $admin->id);
-$ocupacaoB = estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
+$ocupacaob = estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
     'title' => GFAP_PREFIXO . 'Ocupação de teste B',
     'description' => 'Segunda ocupação criada pela fixture de avisos e informes.',
 ], (int) $admin->id);
 
-$tipoAviso = enquetes::salvar_tipo([
+$tipoaviso = enquetes::salvar_tipo([
     'title' => GFAP_PREFIXO . 'Fluxo do aviso de teste',
     'description' => 'Uma análise (administrador) e o arquivamento por último.',
     'modalidades' => [publicacoes::MODALIDADE],
@@ -226,7 +271,7 @@ $tipoAviso = enquetes::salvar_tipo([
     ],
 ], (int) $admin->id);
 
-$tipoInforme = enquetes::salvar_tipo([
+$tipoinforme = enquetes::salvar_tipo([
     'title' => GFAP_PREFIXO . 'Fluxo do informe de teste',
     'description' => 'Uma análise (administrador) e o arquivamento por último.',
     'modalidades' => [informes::MODALIDADE],
@@ -238,9 +283,9 @@ $tipoInforme = enquetes::salvar_tipo([
 
 cli_writeln('Criando as modalidades de aviso...');
 
-$modalidadeUsuariosData = publicacoes::salvar_modalidade([
+$modalidadeusuariosdata = publicacoes::salvar_modalidade([
     'title' => GFAP_PREFIXO . 'Modalidade de comunicado com data',
-    'tipoid' => $tipoAviso,
+    'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} recebeu o comunicado em {{data}}.',
     'slots' => [
         ['token' => 'usuarios', 'tipo' => 'usuarios'],
@@ -248,9 +293,9 @@ $modalidadeUsuariosData = publicacoes::salvar_modalidade([
     ],
 ], (int) $admin->id);
 
-$modalidadeDesignacao = publicacoes::salvar_modalidade([
+$modalidadedesignacao = publicacoes::salvar_modalidade([
     'title' => GFAP_PREFIXO . 'Modalidade de designação',
-    'tipoid' => $tipoAviso,
+    'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} foi designado para {{ocupacoes}} em {{data}}.',
     'slots' => [
         ['token' => 'usuarios', 'tipo' => 'usuarios'],
@@ -259,9 +304,9 @@ $modalidadeDesignacao = publicacoes::salvar_modalidade([
     ],
 ], (int) $admin->id);
 
-$modalidadeAcao = publicacoes::salvar_modalidade([
+$modalidadeacao = publicacoes::salvar_modalidade([
     'title' => GFAP_PREFIXO . 'Modalidade de ação',
-    'tipoid' => $tipoAviso,
+    'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} — {{acoes}} em {{data}}.',
     'slots' => [
         ['token' => 'usuarios', 'tipo' => 'usuarios'],
@@ -270,7 +315,7 @@ $modalidadeAcao = publicacoes::salvar_modalidade([
     ],
 ], (int) $admin->id);
 
-$checklistAviso = informes::salvar_modalidade([
+$checklistaviso = informes::salvar_modalidade([
     'title' => GFAP_PREFIXO . 'Check-list do aviso',
     'description' => 'Itens conferidos na análise do aviso.',
     'itens' => [
@@ -282,27 +327,27 @@ $checklistAviso = informes::salvar_modalidade([
 
 cli_writeln('Criando as modalidades de informe...');
 
-$modalidadeRelato = informes::salvar_modalidade_texto([
+$modalidaderelato = informes::salvar_modalidade_texto([
     'title' => GFAP_PREFIXO . 'Modalidade de relato',
-    'tipoid' => $tipoInforme,
+    'tipoid' => $tipoinforme,
     'areas' => [
         ['nome' => 'Relato', 'tipo' => 'texto'],
         ['nome' => 'Responsável', 'tipo' => 'input'],
     ],
 ], (int) $admin->id);
 
-$modalidadeObservacoes = informes::salvar_modalidade_texto([
+$modalidadeobservacoes = informes::salvar_modalidade_texto([
     'title' => GFAP_PREFIXO . 'Modalidade de observações',
-    'tipoid' => $tipoInforme,
+    'tipoid' => $tipoinforme,
     'areas' => [
         ['nome' => 'Descrição', 'tipo' => 'texto'],
         ['nome' => 'Observações', 'tipo' => 'texto'],
     ],
 ], (int) $admin->id);
 
-$modalidadeParecer = informes::salvar_modalidade_texto([
+$modalidadeparecer = informes::salvar_modalidade_texto([
     'title' => GFAP_PREFIXO . 'Modalidade de parecer técnico',
-    'tipoid' => $tipoInforme,
+    'tipoid' => $tipoinforme,
     'areas' => [
         ['nome' => 'Resumo', 'tipo' => 'input'],
         ['nome' => 'Detalhamento', 'tipo' => 'texto'],
@@ -310,7 +355,7 @@ $modalidadeParecer = informes::salvar_modalidade_texto([
     ],
 ], (int) $admin->id);
 
-$checklistInforme = informes::salvar_modalidade([
+$checklistinforme = informes::salvar_modalidade([
     'title' => GFAP_PREFIXO . 'Check-list do informe',
     'description' => 'Itens conferidos na análise do informe.',
     'itens' => [
@@ -321,21 +366,21 @@ $checklistInforme = informes::salvar_modalidade([
 
 cli_writeln('Criando os avisos...');
 
-$modalidadesAviso = [
-    ['id' => $modalidadeUsuariosData, 'tipo' => 'usuarios-data'],
-    ['id' => $modalidadeDesignacao, 'tipo' => 'designacao'],
-    ['id' => $modalidadeAcao, 'tipo' => 'acao'],
+$modalidadesaviso = [
+    ['id' => $modalidadeusuariosdata, 'tipo' => 'usuarios-data'],
+    ['id' => $modalidadedesignacao, 'tipo' => 'designacao'],
+    ['id' => $modalidadeacao, 'tipo' => 'acao'],
 ];
 
-$avisosCriados = [];
-for ($i = 1; $i <= $quantosAvisos; $i++) {
-    $modalidade = $modalidadesAviso[($i - 1) % count($modalidadesAviso)];
+$avisoscriados = [];
+for ($i = 1; $i <= $quantosavisos; $i++) {
+    $modalidade = $modalidadesaviso[($i - 1) % count($modalidadesaviso)];
     $data = date('d/m/Y', strtotime('+' . (7 * $i) . ' days'));
 
     $valores = ['usuarios' => [(int) $admin->id, $userids[1]]];
     if ($modalidade['tipo'] === 'designacao') {
         $valores['usuarios'] = [(int) $admin->id, $userids[2]];
-        $valores['ocupacoes'] = [$ocupacaoA, $ocupacaoB];
+        $valores['ocupacoes'] = [$ocupacaoa, $ocupacaob];
     } else if ($modalidade['tipo'] === 'acao') {
         $valores['acoes'] = ['receber', 'presidir'];
     }
@@ -352,7 +397,7 @@ for ($i = 1; $i <= $quantosAvisos; $i++) {
         'title' => GFAP_PREFIXO . 'Aviso de teste ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'modalidadeid' => $modalidade['id'],
         // Um aviso de cada cinco leva a check-list da modalidade.
-        'informemodalidadeid' => $i % 5 === 0 ? $checklistAviso : 0,
+        'informemodalidadeid' => $i % 5 === 0 ? $checklistaviso : 0,
         'valores' => $valores,
         'perfis' => $perfis,
     ], (int) $admin->id);
@@ -364,20 +409,20 @@ for ($i = 1; $i <= $quantosAvisos; $i++) {
         caixas::concluir_etapa($avisoid, (int) $admin->id);
     }
 
-    $avisosCriados[] = $avisoid;
+    $avisoscriados[] = $avisoid;
 }
 
 cli_writeln('Criando os informes...');
 
-$modalidadesInforme = [
-    ['id' => $modalidadeRelato, 'campos' => ['Relato', 'Responsável']],
-    ['id' => $modalidadeObservacoes, 'campos' => ['Descrição', 'Observações']],
-    ['id' => $modalidadeParecer, 'campos' => ['Resumo', 'Detalhamento', 'Referência']],
+$modalidadesinforme = [
+    ['id' => $modalidaderelato, 'campos' => ['Relato', 'Responsável']],
+    ['id' => $modalidadeobservacoes, 'campos' => ['Descrição', 'Observações']],
+    ['id' => $modalidadeparecer, 'campos' => ['Resumo', 'Detalhamento', 'Referência']],
 ];
 
-$informesCriados = [];
-for ($i = 1; $i <= $quantosInformes; $i++) {
-    $modalidade = $modalidadesInforme[($i - 1) % count($modalidadesInforme)];
+$informescriados = [];
+for ($i = 1; $i <= $quantosinformes; $i++) {
+    $modalidade = $modalidadesinforme[($i - 1) % count($modalidadesinforme)];
 
     $campos = [];
     foreach ($modalidade['campos'] as $posicao => $nome) {
@@ -392,7 +437,7 @@ for ($i = 1; $i <= $quantosInformes; $i++) {
         'title' => GFAP_PREFIXO . 'Informe de teste ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'informemodalidadetextoid' => $modalidade['id'],
         // Um informe de cada cinco leva a check-list da modalidade.
-        'informemodalidadeid' => $i % 5 === 0 ? $checklistInforme : 0,
+        'informemodalidadeid' => $i % 5 === 0 ? $checklistinforme : 0,
         'campos' => $campos,
     ], (int) $admin->id);
 
@@ -405,31 +450,51 @@ for ($i = 1; $i <= $quantosInformes; $i++) {
         caixas::concluir_etapa($informeid, (int) $admin->id);
     }
 
-    $informesCriados[] = $informeid;
+    $informescriados[] = $informeid;
 }
 
 cli_writeln('');
 cli_writeln('Avisos de teste criados (relatorio.php?modo=publicacao):');
-foreach ($avisosCriados as $avisoid) {
-    $registro = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $avisoid],
-        'id, title, modalidadeid, arquivadaem', MUST_EXIST);
+foreach ($avisoscriados as $avisoid) {
+    $registro = $DB->get_record(
+        enquetes::TABELA_ENQUETE,
+        ['id' => $avisoid],
+        'id, title, modalidadeid, arquivadaem',
+        MUST_EXIST
+    );
     $modalidade = $DB->get_field(publicacoes::TABELA_MODALIDADE, 'title', ['id' => $registro->modalidadeid]);
-    cli_writeln(sprintf('  #%d  %-44s  %-42s  %s',
-        $registro->id, $registro->title, $modalidade,
-        $registro->arquivadaem > 0 ? 'arquivado' : 'em fluxo'));
+    cli_writeln(sprintf(
+        '  #%d  %-44s  %-42s  %s',
+        $registro->id,
+        $registro->title,
+        $modalidade,
+        $registro->arquivadaem > 0 ? 'arquivado' : 'em fluxo'
+    ));
 }
 
 cli_writeln('');
 cli_writeln('Informes de teste criados (relatorio.php?modo=informe):');
-foreach ($informesCriados as $informeid) {
-    $registro = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $informeid],
-        'id, title, informemodalidadetextoid, arquivadaem', MUST_EXIST);
-    $modalidade = $DB->get_field(informes::TABELA_MODALIDADE_TEXTO, 'title',
-        ['id' => $registro->informemodalidadetextoid]);
+foreach ($informescriados as $informeid) {
+    $registro = $DB->get_record(
+        enquetes::TABELA_ENQUETE,
+        ['id' => $informeid],
+        'id, title, informemodalidadetextoid, arquivadaem',
+        MUST_EXIST
+    );
+    $modalidade = $DB->get_field(
+        informes::TABELA_MODALIDADE_TEXTO,
+        'title',
+        ['id' => $registro->informemodalidadetextoid]
+    );
     $situacao = $registro->arquivadaem > 0 ? 'arquivado'
         : (informes::analise_concluida((int) $registro->id) ? 'analisado' : 'em análise');
-    cli_writeln(sprintf('  #%d  %-44s  %-40s  %s',
-        $registro->id, $registro->title, $modalidade, $situacao));
+    cli_writeln(sprintf(
+        '  #%d  %-44s  %-40s  %s',
+        $registro->id,
+        $registro->title,
+        $modalidade,
+        $situacao
+    ));
 }
 
 cli_writeln('');

@@ -84,11 +84,11 @@ class cursos {
         foreach ($DB->get_records(self::TABELA_TIPO, null, 'title ASC, id ASC') as $registro) {
             $tipos[] = self::formatar($registro, self::TIPO);
         }
-        $nomesTipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
+        $nomestipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $cursos = [];
         foreach ($DB->get_records(self::TABELA_CURSO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CURSO);
-            $item['tiponome'] = (string) ($nomesTipos[$item['tipoid']] ?? '');
+            $item['tiponome'] = (string) ($nomestipos[$item['tipoid']] ?? '');
             $cursos[] = $item;
         }
         return [
@@ -179,19 +179,23 @@ class cursos {
             'projetoid' => [projetos::TABELA, 'erro_curso_vinculo_projeto_obrigatorio', 'erro_curso_vinculo_projeto_invalido'],
         ];
         $registro = [];
-        foreach ($referencias as $campo => [$tabela, $erroObrigatorio, $erroInvalido]) {
+        foreach ($referencias as $campo => [$tabela, $erroobrigatorio, $erroinvalido]) {
             $valor = (int) ($dados[$campo] ?? 0);
             if ($valor <= 0) {
-                throw new \moodle_exception($erroObrigatorio, 'local_gestaoacademica');
+                throw new \moodle_exception($erroobrigatorio, 'local_gestaoacademica');
             }
-            comum::validar_ids([$valor], $tabela, $erroInvalido);
+            comum::validar_ids([$valor], $tabela, $erroinvalido);
             $registro[$campo] = $valor;
         }
 
         // Currículo e perfil por competências vêm do projeto pedagógico: a tela
         // do curso não os escolhe mais e o payload do cliente é ignorado.
-        $projeto = $DB->get_record(projetos::TABELA, ['id' => $registro['projetoid']],
-            'id, curriculoid, perfilid', IGNORE_MISSING);
+        $projeto = $DB->get_record(
+            projetos::TABELA,
+            ['id' => $registro['projetoid']],
+            'id, curriculoid, perfilid',
+            IGNORE_MISSING
+        );
         if (!$projeto) {
             throw new \moodle_exception('erro_curso_vinculo_projeto_invalido', 'local_gestaoacademica');
         }
@@ -203,10 +207,16 @@ class cursos {
         if ($registro['perfilid'] <= 0) {
             throw new \moodle_exception('erro_curso_vinculo_projeto_sem_perfil', 'local_gestaoacademica');
         }
-        comum::validar_ids([$registro['curriculoid']], curriculos::TABELA_CURRICULO,
-            'erro_curso_vinculo_curriculo_invalido');
-        comum::validar_ids([$registro['perfilid']], competencias::TABELA_PERFIL,
-            'erro_curso_vinculo_perfil_invalido');
+        comum::validar_ids(
+            [$registro['curriculoid']],
+            curriculos::TABELA_CURRICULO,
+            'erro_curso_vinculo_curriculo_invalido'
+        );
+        comum::validar_ids(
+            [$registro['perfilid']],
+            competencias::TABELA_PERFIL,
+            'erro_curso_vinculo_perfil_invalido'
+        );
 
         $turmaids = comum::ids_array($dados['turmaids'] ?? []);
         if (!$turmaids) {
@@ -410,8 +420,14 @@ class cursos {
     private static function opcoes_projetos(array $curriculos, array $perfis): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(projetos::TABELA, null, 'title ASC, id ASC',
-                'id, title, curriculoid, perfilid') as $registro) {
+        foreach (
+            $DB->get_records(
+                projetos::TABELA,
+                null,
+                'title ASC, id ASC',
+                'id, title, curriculoid, perfilid'
+            ) as $registro
+        ) {
             $curriculoid = (int) ($registro->curriculoid ?? 0);
             $perfilid = (int) ($registro->perfilid ?? 0);
             $saida[(int) $registro->id] = [
@@ -566,8 +582,12 @@ class cursos {
         }
         $resposta['curso'] = self::opcao_grade($curso, true);
 
-        $vinculos = $DB->get_records(self::TABELA_VINCULO, ['cursoid' => $cursoid], 'id ASC',
-            'id, projetoid, curriculoid');
+        $vinculos = $DB->get_records(
+            self::TABELA_VINCULO,
+            ['cursoid' => $cursoid],
+            'id ASC',
+            'id, projetoid, curriculoid'
+        );
         if (!$vinculos) {
             return $resposta;
         }
@@ -578,63 +598,76 @@ class cursos {
         $projetoids = [];
         $curriculoids = [];
         foreach ($vinculos as $vinculo) {
-            $projetoidVinculo = (int) $vinculo->projetoid;
-            $curriculoidVinculo = (int) $vinculo->curriculoid;
-            if ($projetoidVinculo <= 0 || $curriculoidVinculo <= 0) {
+            $projetoidvinculo = (int) $vinculo->projetoid;
+            $curriculoidvinculo = (int) $vinculo->curriculoid;
+            if ($projetoidvinculo <= 0 || $curriculoidvinculo <= 0) {
                 continue;
             }
-            $pares[$projetoidVinculo][$curriculoidVinculo] = true;
-            $projetoids[$projetoidVinculo] = true;
-            $curriculoids[$curriculoidVinculo] = true;
+            $pares[$projetoidvinculo][$curriculoidvinculo] = true;
+            $projetoids[$projetoidvinculo] = true;
+            $curriculoids[$curriculoidvinculo] = true;
         }
         if (!$pares) {
             return $resposta;
         }
 
-        $registrosProjetos = $DB->get_records_list(projetos::TABELA, 'id', array_keys($projetoids),
-            '', 'id, title');
-        $registrosCurriculos = $DB->get_records_list(curriculos::TABELA_CURRICULO, 'id',
-            array_keys($curriculoids), '', 'id, title');
+        $registrosprojetos = $DB->get_records_list(
+            projetos::TABELA,
+            'id',
+            array_keys($projetoids),
+            '',
+            'id, title'
+        );
+        $registroscurriculos = $DB->get_records_list(
+            curriculos::TABELA_CURRICULO,
+            'id',
+            array_keys($curriculoids),
+            '',
+            'id, title'
+        );
 
-        $paresValidos = [];
-        foreach ($pares as $projetoidPar => $curriculoidsPar) {
-            if (!isset($registrosProjetos[$projetoidPar])) {
+        $paresvalidos = [];
+        foreach ($pares as $projetoidpar => $curriculoidspar) {
+            if (!isset($registrosprojetos[$projetoidpar])) {
                 continue;
             }
             $validos = [];
-            foreach (array_keys($curriculoidsPar) as $curriculoidPar) {
-                if (isset($registrosCurriculos[$curriculoidPar])) {
-                    $validos[] = (int) $curriculoidPar;
+            foreach (array_keys($curriculoidspar) as $curriculoidpar) {
+                if (isset($registroscurriculos[$curriculoidpar])) {
+                    $validos[] = (int) $curriculoidpar;
                 }
             }
             if ($validos) {
-                $paresValidos[$projetoidPar] = $validos;
-                $resposta['projetos'][] = self::opcao_grade($registrosProjetos[$projetoidPar]);
+                $paresvalidos[$projetoidpar] = $validos;
+                $resposta['projetos'][] = self::opcao_grade($registrosprojetos[$projetoidpar]);
             }
         }
-        if (!$paresValidos) {
+        if (!$paresvalidos) {
             return $resposta;
         }
         usort($resposta['projetos'], static fn(array $a, array $b): int =>
             strnatcasecmp((string) $a['title'], (string) $b['title']));
 
-        if (!isset($paresValidos[$projetoid])) {
-            $projetoid = (int) array_key_first($paresValidos);
+        if (!isset($paresvalidos[$projetoid])) {
+            $projetoid = (int) array_key_first($paresvalidos);
         }
-        $resposta['projeto'] = self::opcao_grade($registrosProjetos[$projetoid]);
+        $resposta['projeto'] = self::opcao_grade($registrosprojetos[$projetoid]);
 
-        foreach ($paresValidos[$projetoid] as $curriculoidPar) {
-            $resposta['curriculos'][] = self::opcao_grade($registrosCurriculos[$curriculoidPar]);
+        foreach ($paresvalidos[$projetoid] as $curriculoidpar) {
+            $resposta['curriculos'][] = self::opcao_grade($registroscurriculos[$curriculoidpar]);
         }
         usort($resposta['curriculos'], static fn(array $a, array $b): int =>
             strnatcasecmp((string) $a['title'], (string) $b['title']));
-        if (!in_array($curriculoid, $paresValidos[$projetoid], true)) {
+        if (!in_array($curriculoid, $paresvalidos[$projetoid], true)) {
             $curriculoid = (int) $resposta['curriculos'][0]['id'];
         }
-        $resposta['curriculo'] = self::opcao_grade($registrosCurriculos[$curriculoid]);
+        $resposta['curriculo'] = self::opcao_grade($registroscurriculos[$curriculoid]);
 
-        $registros = $DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid],
-            'id ASC');
+        $registros = $DB->get_records(
+            curriculos::TABELA_VINCULO,
+            ['curriculoid' => $curriculoid],
+            'id ASC'
+        );
         if (!$registros) {
             return $resposta;
         }
@@ -653,14 +686,19 @@ class cursos {
         if (!$todosids) {
             return $resposta;
         }
-        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', $todosids, '',
-            'id, title, sigla');
+        $unidades = $DB->get_records_list(
+            unidades::TABELA_UNIDADE,
+            'id',
+            $todosids,
+            '',
+            'id, title, sigla'
+        );
         $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, title');
         $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, title');
 
-        $periodosUsados = [];
-        $modulosUsados = [];
-        $camposUsados = [];
+        $periodosusados = [];
+        $modulosusados = [];
+        $camposusados = [];
         foreach ($registros as $registro) {
             $unidade = $unidades[(int) $registro->unidadecurricularid] ?? null;
             if (!$unidade) {
@@ -674,9 +712,9 @@ class cursos {
             $periodoid = (int) $registro->periodotipoid;
             $modulonome = (string) ($modulos[$moduloid] ?? 'Sem módulo');
             $periodonome = (string) ($periodos[$periodoid] ?? 'Sem período');
-            $periodosUsados[$periodoid] = $periodonome;
-            $modulosUsados[$moduloid] = $modulonome;
-            $camposUsados[$campo] = curriculos::CAMPOS[$campo];
+            $periodosusados[$periodoid] = $periodonome;
+            $modulosusados[$moduloid] = $modulonome;
+            $camposusados[$campo] = curriculos::CAMPOS[$campo];
 
             $prerequisitos = [];
             foreach (comum::ids_array($registro->prerequisitoids ?? null) as $prerequisitoid) {
@@ -710,20 +748,20 @@ class cursos {
             return $resposta;
         }
 
-        uasort($periodosUsados, 'strnatcasecmp');
-        $resposta['periodos'] = self::opcoes_grade($periodosUsados);
-        uasort($modulosUsados, 'strnatcasecmp');
-        $resposta['modulos'] = self::opcoes_grade($modulosUsados);
+        uasort($periodosusados, 'strnatcasecmp');
+        $resposta['periodos'] = self::opcoes_grade($periodosusados);
+        uasort($modulosusados, 'strnatcasecmp');
+        $resposta['modulos'] = self::opcoes_grade($modulosusados);
 
-        $ordemCampos = array_flip(array_keys(curriculos::CAMPOS));
-        uksort($camposUsados, static fn(string $a, string $b): int =>
-            ($ordemCampos[$a] ?? 99) <=> ($ordemCampos[$b] ?? 99));
+        $ordemcampos = array_flip(array_keys(curriculos::CAMPOS));
+        uksort($camposusados, static fn(string $a, string $b): int =>
+            ($ordemcampos[$a] ?? 99) <=> ($ordemcampos[$b] ?? 99));
         $resposta['campos'] = [];
-        foreach ($camposUsados as $valor => $rotulo) {
+        foreach ($camposusados as $valor => $rotulo) {
             $resposta['campos'][] = ['valor' => (string) $valor, 'rotulo' => (string) $rotulo];
         }
 
-        usort($resposta['unidades'], static function(array $a, array $b): int {
+        usort($resposta['unidades'], static function (array $a, array $b): int {
             foreach (['periodonome', 'modulonome', 'camponome', 'nome'] as $campo) {
                 $comparacao = strnatcasecmp((string) $a[$campo], (string) $b[$campo]);
                 if ($comparacao !== 0) {

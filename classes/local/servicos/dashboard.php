@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Painel executivo da gestão acadêmica.
  *
@@ -75,11 +73,14 @@ class dashboard {
      * @param int $dias período em dias (0 = todo o histórico)
      * @return array
      */
-    public static function resumo(int $dias = self::DIAS_PADRAO, ?int $inicioPersonalizado = null,
-            ?int $fimPersonalizado = null): array {
+    public static function resumo(
+        int $dias = self::DIAS_PADRAO,
+        ?int $iniciopersonalizado = null,
+        ?int $fimpersonalizado = null
+    ): array {
         $dias = in_array($dias, self::PERIODOS, true) ? $dias : self::DIAS_PADRAO;
-        $fim = $fimPersonalizado ?? time();
-        $inicio = $inicioPersonalizado ?? ($dias > 0 ? $fim - $dias * DAYSECS : 0);
+        $fim = $fimpersonalizado ?? time();
+        $inicio = $iniciopersonalizado ?? ($dias > 0 ? $fim - $dias * DAYSECS : 0);
         if ($fim < 1 || ($inicio > 0 && $inicio > $fim)) {
             throw new \invalid_parameter_exception('Invalid dashboard period.');
         }
@@ -119,8 +120,19 @@ class dashboard {
         // ordenada pelo tempo parado na etapa atual.
         $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios);
 
-        $kpis = self::kpis($enquetes, $informes, $listas, $publicacoes, $programacoes, $cursos,
-            $presenca, $pendentes, $inicio, $fim, $diarios);
+        $kpis = self::kpis(
+            $enquetes,
+            $informes,
+            $listas,
+            $publicacoes,
+            $programacoes,
+            $cursos,
+            $presenca,
+            $pendentes,
+            $inicio,
+            $fim,
+            $diarios
+        );
 
         return [
             'areasDisponiveis' => $permissoes,
@@ -135,10 +147,14 @@ class dashboard {
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
             'gargalos' => self::gargalos($pendentes),
-            'pendenciasCriticas' => count(array_filter($pendentes,
-                static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO)),
-            'pendenciasAtencao' => count(array_filter($pendentes,
-                static fn(array $item): bool => $item['tempo'] >= 7 && $item['tempo'] < self::DIAS_PARADO)),
+            'pendenciasCriticas' => count(array_filter(
+                $pendentes,
+                static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO
+            )),
+            'pendenciasAtencao' => count(array_filter(
+                $pendentes,
+                static fn(array $item): bool => $item['tempo'] >= 7 && $item['tempo'] < self::DIAS_PARADO
+            )),
             'fluxosPendentes' => array_slice($pendentes, 0, self::LIMITE_FLUXOS),
             'cargaCursos' => self::carga_cursos($cursos),
             'eventosDiaSemana' => self::eventos_dia_semana($programacoes, $inicio, $fim),
@@ -148,8 +164,16 @@ class dashboard {
                 'comMotivo' => $presenca['comMotivo'],
                 'total' => $presenca['total'],
             ],
-            'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
-                $pendentes, $inicio, $fim),
+            'alertas' => self::alertas(
+                $enquetes,
+                $listas,
+                $cursos,
+                $programacoes,
+                $presenca,
+                $pendentes,
+                $inicio,
+                $fim
+            ),
             // Exibe somente a quantidade no painel executivo; os dados pessoais
             // permanecem no fluxo específico de alertas de frequência.
             'alertasFrequenciaTotal' => autorizacoes::pode('rel_lista_presenca', $userid)
@@ -177,9 +201,19 @@ class dashboard {
      * @param int $fim
      * @return array
      */
-    private static function kpis(array $enquetes, array $informes, array $listas, array $publicacoes,
-            array $programacoes, array $cursos, array $presenca, array $pendentes,
-            int $inicio, int $fim, array $diarios = []): array {
+    private static function kpis(
+        array $enquetes,
+        array $informes,
+        array $listas,
+        array $publicacoes,
+        array $programacoes,
+        array $cursos,
+        array $presenca,
+        array $pendentes,
+        int $inicio,
+        int $fim,
+        array $diarios = []
+    ): array {
         global $DB;
 
         $ativas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
@@ -280,8 +314,13 @@ class dashboard {
      * @param int $agora
      * @return array
      */
-    private static function fluxos_pendentes(array $informes, array $publicacoes, array $listas, int $agora,
-            array $diarios = []): array {
+    private static function fluxos_pendentes(
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        int $agora,
+        array $diarios = []
+    ): array {
         $saida = [];
         $origens = [
             informes::MODALIDADE => $informes,
@@ -338,7 +377,8 @@ class dashboard {
             $grupos[$chave]['quantidade']++;
             $grupos[$chave]['somaDias'] += (int) $item['tempo'];
             $grupos[$chave]['maisAntigoDias'] = max(
-                $grupos[$chave]['maisAntigoDias'], (int) $item['tempo']
+                $grupos[$chave]['maisAntigoDias'],
+                (int) $item['tempo']
             );
         }
         $saida = [];
@@ -472,10 +512,18 @@ class dashboard {
      * @param int $fim
      * @return array<string, int>
      */
-    private static function volume_periodo(array $enquetes, array $informes, array $publicacoes,
-            array $listas, array $diarios, array $programacoes, int $inicio, int $fim): array {
-        $contar = static function(array $itens) use ($inicio, $fim): int {
-            return count(array_filter($itens, static function(array $item) use ($inicio, $fim): bool {
+    private static function volume_periodo(
+        array $enquetes,
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        array $diarios,
+        array $programacoes,
+        int $inicio,
+        int $fim
+    ): array {
+        $contar = static function (array $itens) use ($inicio, $fim): int {
+            return count(array_filter($itens, static function (array $item) use ($inicio, $fim): bool {
                 $criado = (int) ($item['timecreated'] ?? 0);
                 return $criado >= $inicio && $criado <= $fim;
             }));
@@ -501,8 +549,14 @@ class dashboard {
      * @param int $agora
      * @return array
      */
-    private static function volume_modalidade(array $enquetes, array $informes, array $publicacoes,
-            array $listas, int $agora, array $diarios = []): array {
+    private static function volume_modalidade(
+        array $enquetes,
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        int $agora,
+        array $diarios = []
+    ): array {
         $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
         $conjuntos = [
             'enquete' => $enquetes,
@@ -516,9 +570,11 @@ class dashboard {
         foreach (self::meses($agora) as $mes) {
             $totais = [];
             foreach ($modalidades as $modalidade) {
-                $totais[$modalidade] = count(array_filter($conjuntos[$modalidade],
+                $totais[$modalidade] = count(array_filter(
+                    $conjuntos[$modalidade],
                     static fn(array $item): bool => (int) $item['timecreated'] >= $mes['inicio']
-                        && (int) $item['timecreated'] < $mes['fim']));
+                    && (int) $item['timecreated'] < $mes['fim']
+                ));
             }
             $saida[] = ['mes' => $mes['inicio'], 'totais' => $totais];
         }
@@ -615,8 +671,16 @@ class dashboard {
      * @param int $fim
      * @return array
      */
-    private static function alertas(array $enquetes, array $listas, array $cursos, array $programacoes,
-            array $presenca, array $pendentes, int $inicio, int $fim): array {
+    private static function alertas(
+        array $enquetes,
+        array $listas,
+        array $cursos,
+        array $programacoes,
+        array $presenca,
+        array $pendentes,
+        int $inicio,
+        int $fim
+    ): array {
         $alertas = [];
 
         // Enquetes abertas com taxa de resposta baixa.
@@ -638,8 +702,10 @@ class dashboard {
         }
 
         // Fluxos parados na mesma etapa.
-        $parados = array_values(array_filter($pendentes,
-            static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO));
+        $parados = array_values(array_filter(
+            $pendentes,
+            static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO
+        ));
         if ($parados) {
             $alertas[] = [
                 'nivel' => 'medio',
@@ -654,8 +720,10 @@ class dashboard {
         $ausentes = [];
         foreach ($listas as $lista) {
             $id = (int) $lista['id'];
-            if (($inicio > 0 && (int) $lista['timecreated'] < $inicio)
-                    || ($fim > 0 && (int) $lista['timecreated'] > $fim)) {
+            if (
+                ($inicio > 0 && (int) $lista['timecreated'] < $inicio)
+                    || ($fim > 0 && (int) $lista['timecreated'] > $fim)
+            ) {
                 continue;
             }
             $contagem = $presenca['porLista'][$id] ?? null;
@@ -682,8 +750,10 @@ class dashboard {
         }
 
         // Cursos sem vínculo completo (PPC, currículo, perfil e turmas).
-        $semvinculo = count(array_filter($cursos,
-            static fn(array $curso): bool => $curso['situacaovinculo'] !== 'completo'));
+        $semvinculo = count(array_filter(
+            $cursos,
+            static fn(array $curso): bool => $curso['situacaovinculo'] !== 'completo'
+        ));
         if ($semvinculo > 0) {
             $alertas[] = [
                 'nivel' => 'medio',
@@ -693,8 +763,10 @@ class dashboard {
         }
 
         // Programações sem nenhum dia no mês corrente.
-        $iniciomes = (int) (new \DateTime('first day of this month 00:00:00',
-            \core_date::get_user_timezone_object()))->getTimestamp();
+        $iniciomes = (int) (new \DateTime(
+            'first day of this month 00:00:00',
+            \core_date::get_user_timezone_object()
+        ))->getTimestamp();
         $vaziames = 0;
         foreach ($programacoes as $programacao) {
             $temmes = false;
@@ -796,8 +868,13 @@ class dashboard {
         }
 
         $nomes = usuarios::nomes_por_ids(array_column($alertas, 'userid'));
-        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id',
-            array_values(array_unique(array_column($alertas, 'unidadeid'))), '', 'id, title');
+        $unidades = $DB->get_records_list(
+            unidades::TABELA_UNIDADE,
+            'id',
+            array_values(array_unique(array_column($alertas, 'unidadeid'))),
+            '',
+            'id, title'
+        );
 
         $saida = [];
         foreach ($alertas as $linha) {
@@ -852,8 +929,11 @@ class dashboard {
                     self::contagem('competencias', 'Competências', competencias::TABELA_COMPETENCIA),
                     self::contagem('perfis', 'Perfis por competências', competencias::TABELA_PERFIL),
                     self::contagem('funcoes', 'Funções cognitivas', competencias::TABELA_FUNCAO_COGNITIVA),
-                    self::contagem('competenciamodalidades', 'Modalidades de competência',
-                        competencia_modalidades::TABELA),
+                    self::contagem(
+                        'competenciamodalidades',
+                        'Modalidades de competência',
+                        competencia_modalidades::TABELA
+                    ),
                     self::contagem('quadros', 'Quadros', especialidades::TABELA_QUADRO),
                     self::contagem('especialidades', 'Especialidades', especialidades::TABELA_ESPECIALIDADE),
                     self::contagem('certificacoes', 'Certificações', especialidades::TABELA_CERTIFICACAO),
@@ -880,11 +960,17 @@ class dashboard {
                 'itens' => [
                     self::contagem('fluxotipos', 'Modalidades de fluxo', enquetes::TABELA_TIPO),
                     self::contagem('enquetemodalidades', 'Modalidades de enquete', enquetes::TABELA_MODALIDADE),
-                    self::contagem('informemodalidades', 'Modalidades de informe',
-                        informes::TABELA_MODALIDADE_TEXTO),
+                    self::contagem(
+                        'informemodalidades',
+                        'Modalidades de informe',
+                        informes::TABELA_MODALIDADE_TEXTO
+                    ),
                     self::contagem('checklists', 'Modalidades de check-list', informes::TABELA_MODALIDADE),
-                    self::contagem('avisomodalidades', 'Modalidades de aviso',
-                        publicacoes::TABELA_MODALIDADE),
+                    self::contagem(
+                        'avisomodalidades',
+                        'Modalidades de aviso',
+                        publicacoes::TABELA_MODALIDADE
+                    ),
                     self::contagem('agendas', 'Agendas', programacao::TABELA_AGENDA),
                     self::contagem('horarios', 'Modalidades de horário', programacao::TABELA_MODALIDADE),
                     self::contagem('legendas', 'Legendas', legendas::TABELA_LEGENDA),

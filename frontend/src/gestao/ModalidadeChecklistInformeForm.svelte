@@ -154,9 +154,6 @@
             <h3 id="gs-mc-titulo">
                 {registro ? 'Editar modalidade de check-list' : 'Nova modalidade de check-list'}
             </h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste os itens da modalidade de check-list.' : 'Cadastre os itens que serão copiados para cada informe.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -182,7 +179,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
                 </legend>
-                <p class="sys-muted">A descrição é opcional e ajuda a identificar a modalidade.</p>
                 <label class="sys-label" for="gs-mc-descricao">Descrição</label>
                 <textarea id="gs-mc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -194,7 +190,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Itens da check-list
                 </legend>
-                <p class="sys-muted">A ordem abaixo é a ordem em que os itens aparecem no informe.</p>
                 {#each itens as texto, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
@@ -254,8 +249,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modalidade_de_check-list_ + 4 números." />
+        <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

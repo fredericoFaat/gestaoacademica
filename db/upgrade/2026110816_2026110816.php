@@ -32,8 +32,16 @@ defined('MOODLE_INTERNAL') || die();
 if ($oldversion < 2026110816) {
     $tabela = new xmldb_table('local_gestaoacademica_docencia');
 
-    $campo = new xmldb_field('certificacaoids', XMLDB_TYPE_TEXT, null, null, null, null, null,
-        'setorids');
+    $campo = new xmldb_field(
+        'certificacaoids',
+        XMLDB_TYPE_TEXT,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'setorids'
+    );
     if (!$dbman->field_exists($tabela, $campo)) {
         $dbman->add_field($tabela, $campo);
     }

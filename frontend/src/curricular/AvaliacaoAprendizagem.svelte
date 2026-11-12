@@ -525,12 +525,6 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">Novo livro de notas</h3>
-    <p class="sys-muted">
-        Escolha o curso, o projeto pedagógico, o currículo e a unidade didática. A matriz
-        traz os discentes da turma do vínculo nas linhas e as avaliações da unidade nas
-        colunas; os campos já vêm com a nota obtida nos quizzes relacionados e o botão
-        grava o livro da unidade no banco.
-    </p>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>

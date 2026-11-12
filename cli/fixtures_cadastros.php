@@ -113,13 +113,15 @@ function gfcad_limpar(): void {
         $DB->delete_records('local_gestaoacademica_curriculo_vinculo', ['curriculoid' => $curriculoid]);
     }
     $DB->delete_records_select('local_gestaoacademica_curriculo', $like('title'), $params);
-    foreach ([
+    foreach (
+        [
         'local_gestaoacademica_curriculo_modulo_tipo',
         'local_gestaoacademica_curriculo_periodo_tipo',
         'local_gestaoacademica_curriculo_avaliacao_tipo',
         'local_gestaoacademica_projeto_pedagogico',
         'local_gestaoacademica_curso_tipo',
-    ] as $tabela) {
+        ] as $tabela
+    ) {
         $DB->delete_records_select($tabela, $like('title'), $params);
     }
 
@@ -144,7 +146,8 @@ function gfcad_limpar(): void {
         $DB->delete_records('local_gestaoacademica_enquete_tarefa', ['tipoid' => $tipoid]);
     }
     $DB->delete_records_select('local_gestaoacademica_fluxo_tipo', $like('title'), $params);
-    foreach ([
+    foreach (
+        [
         'local_gestaoacademica_enquete_modalidade',
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
@@ -153,7 +156,8 @@ function gfcad_limpar(): void {
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_funcao_cognitiva',
         'local_gestaoacademica_competencia_modalidade',
-    ] as $tabela) {
+        ] as $tabela
+    ) {
         $DB->delete_records_select($tabela, $like('title'), $params);
     }
 
@@ -175,8 +179,15 @@ function gfcad_limpar(): void {
     $DB->delete_records_select('local_gestaoacademica_perfil', $like('title'), $params);
     $DB->delete_records_select('local_gestaoacademica_competencia', $like('title'), $params);
 
-    foreach ($DB->get_records_select('user', $DB->sql_like('username', ':gfcadu'),
-            ['gfcadu' => GFCAD_USUARIO . '%'], '', 'id') as $usuario) {
+    foreach (
+        $DB->get_records_select(
+            'user',
+            $DB->sql_like('username', ':gfcadu'),
+            ['gfcadu' => GFCAD_USUARIO . '%'],
+            '',
+            'id'
+        ) as $usuario
+    ) {
         delete_user($DB->get_record('user', ['id' => $usuario->id], '*', MUST_EXIST));
     }
 }
@@ -256,22 +267,22 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
 }
 
 cli_writeln('Competências: modalidades, competências, perfis e funções cognitivas...');
-$modalidadesCompetencia = [];
-$competenciasCriadas = [];
+$modalidadescompetencia = [];
+$competenciascriadas = [];
 $perfis = [];
 $funcoes = [];
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesCompetencia[$i] = competencia_modalidades::salvar([
+    $modalidadescompetencia[$i] = competencia_modalidades::salvar([
         'title' => gfcad_titulo('Modalidade de competência', $i),
         'sigla' => 'MC' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'description' => 'Modalidade criada pela fixture dos cadastros.',
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $competenciasCriadas[$i] = competencias::salvar_competencia([
+    $competenciascriadas[$i] = competencias::salvar_competencia([
         'title' => gfcad_titulo('Competência', $i),
         'description' => 'Competência ' . $i . ' criada pela fixture dos cadastros.',
-        'modalidadeids' => [$modalidadesCompetencia[$i]],
+        'modalidadeids' => [$modalidadescompetencia[$i]],
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
@@ -279,7 +290,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
         'title' => gfcad_titulo('Perfil por competências', $i),
         'sigla' => 'PC' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'description' => 'Perfil ' . $i . ' criado pela fixture dos cadastros.',
-        'competenciaids' => [$competenciasCriadas[$i]],
+        'competenciaids' => [$competenciascriadas[$i]],
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
@@ -336,7 +347,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
         'title' => gfcad_titulo('Contexto ocupacional', $i),
         'sigla' => 'CX' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'ocupacaoids' => [$ocupacoes[$i]],
-        'competenciaids' => [$competenciasCriadas[$i]],
+        'competenciaids' => [$competenciascriadas[$i]],
     ], $autor);
 }
 
@@ -395,11 +406,11 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
 }
 
 cli_writeln('Modalidades de informe, de aviso e de enquete...');
-$modalidadesInforme = [];
-$modalidadesAviso = [];
-$modalidadesEnquete = [];
+$modalidadesinforme = [];
+$modalidadesaviso = [];
+$modalidadesenquete = [];
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesInforme[$i] = informes::salvar_modalidade_texto([
+    $modalidadesinforme[$i] = informes::salvar_modalidade_texto([
         'title' => gfcad_titulo('Modalidade de informe', $i),
         'tipoid' => $fluxos[$i],
         'areas' => [
@@ -409,7 +420,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesAviso[$i] = publicacoes::salvar_modalidade([
+    $modalidadesaviso[$i] = publicacoes::salvar_modalidade([
         'title' => gfcad_titulo('Modalidade de aviso', $i),
         'tipoid' => $fluxos[$i],
         'template' => '{{usuarios}} — comunicado publicado em {{data}}.',
@@ -420,7 +431,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesEnquete[$i] = enquetes::salvar_modalidade([
+    $modalidadesenquete[$i] = enquetes::salvar_modalidade([
         'title' => gfcad_titulo('Modalidade de enquete', $i),
         'tipoid' => $fluxos[$i],
         'perguntas' => [
@@ -469,14 +480,14 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     // Inserção direta: o cadastro novo exige a imagem do passo a passo, que o
     // fixture não tem como montar sem GD. As listas e diários usam só o id da
     // metodologia, então a linha basta (o campo `passos` é legado e fica vazio).
-    $agoraMetodologia = time();
+    $agorametodologia = time();
     $metodologias[$i] = $DB->insert_record('local_gestaoacademica_metodologia_didatica', (object) [
         'title' => gfcad_titulo('Metodologia didática', $i),
         'description' => 'Metodologia de teste do fixture.',
         'sigla' => 'MD' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'passos' => '',
-        'timecreated' => $agoraMetodologia,
-        'timemodified' => $agoraMetodologia,
+        'timecreated' => $agorametodologia,
+        'timemodified' => $agorametodologia,
         'usermodified' => $autor,
     ]);
 }
@@ -503,7 +514,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
         unidades::salvar_elemento([
             'title' => gfcad_titulo('Conteúdo da unidade ' . $i . ' -', $c),
             'ementaids' => [$ementas[$i][(($c - 1) % 2) + 1]],
-            'competenciaids' => [$competenciasCriadas[(($c - 1) % GFCAD_QUANTOS) + 1]],
+            'competenciaids' => [$competenciascriadas[(($c - 1) % GFCAD_QUANTOS) + 1]],
             'tipoconteudonome' => unidades::TIPOS_CONTEUDO[($c - 1) % count(unidades::TIPOS_CONTEUDO)],
             'teoria' => 1,
             'pratica' => $c % 2 === 0 ? 1 : 0,
@@ -527,7 +538,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
 cli_writeln('Módulos, períodos, modalidades de avaliação e currículos...');
 $modulos = [];
 $periodos = [];
-$modalidadesAvaliacao = [];
+$modalidadesavaliacao = [];
 $curriculos = [];
 $avaliacoes = [];
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
@@ -541,7 +552,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesAvaliacao[$i] = curriculos::salvar_avaliacao_tipo([
+    $modalidadesavaliacao[$i] = curriculos::salvar_avaliacao_tipo([
         'title' => gfcad_titulo('Modalidade de avaliação', $i),
     ], $autor);
 }
@@ -570,18 +581,25 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     curriculos::salvar_vinculos($curriculos[$i], $linhas, $autor);
 
     // Pré-requisito: a segunda unidade exige a primeira.
-    $vinculos = array_values($DB->get_records('local_gestaoacademica_curriculo_vinculo',
-        ['curriculoid' => $curriculos[$i]], 'id ASC', 'id, unidadecurricularid'));
+    $vinculos = array_values($DB->get_records(
+        'local_gestaoacademica_curriculo_vinculo',
+        ['curriculoid' => $curriculos[$i]],
+        'id ASC',
+        'id, unidadecurricularid'
+    ));
     if (count($vinculos) === 2) {
-        curriculos::salvar_prerequisitos((int) $vinculos[1]->id,
-            [(int) $vinculos[0]->unidadecurricularid], $autor);
+        curriculos::salvar_prerequisitos(
+            (int) $vinculos[1]->id,
+            [(int) $vinculos[0]->unidadecurricularid],
+            $autor
+        );
     }
 
     $avaliacoes[$i] = curriculos::salvar_avaliacao([
         'title' => gfcad_titulo('Avaliação', $i),
         'sigla' => 'AV' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
         'unidadecurricularids' => [$unidades[$i]],
-        'avaliacaotipoids' => [$modalidadesAvaliacao[$i]],
+        'avaliacaotipoids' => [$modalidadesavaliacao[$i]],
     ], $autor);
 }
 

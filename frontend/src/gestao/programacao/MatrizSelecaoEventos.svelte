@@ -66,7 +66,7 @@
         podeSelecionar: (evento: ListaPresencaEventoMoodle) => boolean;
         aoAlternar: (evento: ListaPresencaEventoMoodle) => void | Promise<void>;
         aoErro?: (mensagem: string) => void;
-        descricao: string;
+        descricao?: string;
         /** Selos do card (quantas listas, sem designação...). */
         selos?: Snippet<[ListaPresencaEventoMoodle, boolean]>;
         /** Conteúdo ao fim do bloco da matriz (opções do formulário). */

@@ -670,9 +670,10 @@
     }
 
     /** Texto do vazio da caixa, distinguindo lista sem itens de filtro sem resultado. */
-    function textoVazioCaixa(cx: Caixa, total: number): string {
+    function textoVazioCaixa(_cx: Caixa, total: number): string {
         if (total > 0) return 'Nenhum registro com os filtros selecionados.';
-        return cx === 'entrada' ? 'Nenhuma enquete para responder.' : 'Nenhuma enquete respondida ou concluída.';
+        // Entrada e saída usam o mesmo texto: a caixa reúne todas as modalidades.
+        return 'Caixa vazia';
     }
 
 
