@@ -41,7 +41,7 @@ namespace local_gestaoacademica\local\servicos;
 class explorador {
     /** Rótulo de cada tipo de nó (o mesmo no grafo, na lista e no painel). */
     public const ROTULOS = [
-        'curso' => 'Curso acadêmico',
+        'curso' => 'Curso',
         'curriculo' => 'Currículo',
         'unidade' => 'Unidade didática',
         'ementa' => 'Ementa',
@@ -55,6 +55,9 @@ class explorador {
 
     /** Quantos nós a busca devolve, no total. */
     private const LIMITE_BUSCA = 12;
+
+    /** Teto de nós da expansão completa (o resto fica para o Expandir manual). */
+    private const LIMITE_TUDO = 800;
 
     /**
      * Pontos de partida do grafo: os cursos cadastrados.
@@ -324,6 +327,67 @@ class explorador {
     }
 
     /**
+     * Grafo inteiro já expandido: os cursos e tudo o que se alcança a partir
+     * deles, como se cada nó tivesse recebido o Expandir.
+     *
+     * A expansão é a mesma de `expandir()`, em largura, num pedido só (o
+     * Explorador abre expandido por padrão; centenas de chamadas pelo cliente
+     * travariam a tela). As arestas saem na ordem da expansão — a origem de cada
+     * uma é o nó que a expandiu —, para o frontend posicionar os filhos à
+     * direita do pai. Acima de `LIMITE_TUDO` nós a expansão para e os nós ainda
+     * não expandidos voltam com `expansivel` para o Expandir manual.
+     *
+     * @return array ['nos' => array, 'arestas' => array, 'raizes' => string[],
+     *               'expandidos' => string[], 'truncado' => bool]
+     */
+    public static function expandir_tudo(): array {
+        $nos = [];
+        $raizes = [];
+        foreach (self::iniciar()['nos'] as $no) {
+            $nos[$no['chave']] = $no;
+            $raizes[] = $no['chave'];
+        }
+        $fila = $raizes;
+        $expandidos = [];
+        $arestas = [];
+        $vistas = [];
+        $truncado = false;
+        while ($fila) {
+            $chave = array_shift($fila);
+            $no = $nos[$chave];
+            if (empty($no['expansivel']) || isset($expandidos[$chave])) {
+                continue;
+            }
+            if (count($nos) >= self::LIMITE_TUDO) {
+                $truncado = true;
+                break;
+            }
+            $expandidos[$chave] = true;
+            $vizinhos = self::expandir($no['tipo'], (int) $no['id']);
+            foreach ($vizinhos['nos'] as $vizinho) {
+                if (!isset($nos[$vizinho['chave']])) {
+                    $nos[$vizinho['chave']] = $vizinho;
+                    $fila[] = $vizinho['chave'];
+                }
+            }
+            foreach ($vizinhos['arestas'] as $aresta) {
+                $id = $aresta['de'] . '>' . $aresta['para'];
+                if (!isset($vistas[$id])) {
+                    $vistas[$id] = true;
+                    $arestas[] = $aresta;
+                }
+            }
+        }
+        return [
+            'nos' => array_values($nos),
+            'arestas' => $arestas,
+            'raizes' => $raizes,
+            'expandidos' => array_keys($expandidos),
+            'truncado' => $truncado,
+        ];
+    }
+
+    /**
      * Busca por nome nos cadastros que podem iniciar o grafo.
      *
      * @param string $termo
@@ -429,9 +493,9 @@ class explorador {
         global $DB;
         $tipoid = (int) ($curso->tipoid ?? 0);
         if ($tipoid <= 0) {
-            return 'Curso acadêmico';
+            return 'Curso';
         }
         $tipo = $DB->get_field(cursos::TABELA_TIPO, 'title', ['id' => $tipoid]);
-        return $tipo ? (string) $tipo : 'Curso acadêmico';
+        return $tipo ? (string) $tipo : 'Curso';
     }
 }

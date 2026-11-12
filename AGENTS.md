@@ -4967,18 +4967,39 @@ unidade).
   currículo → unidade didática → ementa → conteúdo curricular →
   competência; a competência mostra os **perfis por competências**, os **contextos de
   emprego**, além dos conteúdos que a
-  desenvolvem. Cursos, unidades e conteúdos também podem iniciar pela busca.
+  desenvolvem. A tela **não tem busca** (o "Buscar no currículo" saiu): o
+  recorte é pelos filtros; `explorador_buscar` segue na API sem uso na tela.
 - **Service** (`servicos/explorador.php`): `iniciar()`, `expandir($tipo, $id)` e
   `buscar($termo)`, com o mapa `ROTULOS` dos tipos de nó. Cada nó devolve
   `chave` (`tipo:id`), nome, código, descrição, `meta` (tipo do curso, carga
   horária/módulo/período, ...), `selos` (Te/Pr, carga horária) e `expansivel`.
-- **API**: `explorador_iniciar`, `explorador_expandir` e `explorador_buscar`
-  (leitura, `view`, §14).
+- **Abre expandido**: o primeiro carregamento (e o Recomeçar) usa
+  `explorador_tudo` (`explorador::expandir_tudo()`), a expansão em largura de
+  `expandir()` a partir dos cursos num pedido só, com as arestas na ordem da
+  expansão; acima de
+  `LIMITE_TUDO` (800) nós ela para (`truncado`) e os nós restantes mantêm o
+  Expandir manual. O arraste dos nós é liberado por padrão e o canvas tem
+  **Tela cheia** (`explorador/telaCheia.svelte.ts`). A seção **não tem bottom
+  navigation nem Atividades integradoras** (removidas): não recriar.
+- **Colunas por tipo**: o mapa é organizado (`organizar()`) em colunas fixas,
+  da esquerda para a direita — ocupação, contexto ocupacional, perfil por
+  competências, competência, curso, currículo, unidade didática, ementa e
+  conteúdo curricular —, cada coluna centrada e ordenada pelo baricentro dos
+  vizinhos; refeito ao carregar, expandir e incluir um resultado da busca. O
+  card tem alças dos dois lados e a aresta escolhe o lado pela posição.
+- **Filtros e destaque**: ocupação, contexto ocupacional, perfil por
+  competências, competência, curso, currículo, unidade, ementa e conteúdo
+  (na ordem das colunas); cada filtro (e o destaque do nó clicado) mostra o caminho do
+  cadastro só por ligações no sentido da cadeia (`NIVEL`), e os filtros se
+  restringem entre si.
+- **API**: `explorador_iniciar`, `explorador_expandir`, `explorador_buscar`
+  e `explorador_tudo` (leitura, `RELATORIOS_COMUM` + chave
+  `rel_explorador`, §14).
 - **Telas** (`relatorios/explorador/`): o canvas é o `CanvasExplorador.svelte`
   com o card `NoExplorador.svelte`; o app guarda posições, o painel do nó
   selecionado e o modo **Lista** (mesmo grafo em texto, para teclado/mobile).
   Expandir coloca os filhos à direita do pai, sem sobrepor a coluna, e ajusta a
-  vista; a busca adiciona o resultado como nova raiz.
+  vista.
 
 ### Teoria de Resposta ao Item (TRI)
 
@@ -5212,7 +5233,11 @@ Verificação de código (agente), com os comandos de §19:
   modelos e o drill-down): `php local/gestaoacademica/cli/fixtures_cognitivo.php`
   (`--alunos=N`, `--aulas=N`, `--limpar`). As avaliações da aprendizagem têm
   `cli/fixtures_avaliacoes.php` (dez registros com sigla, ementas e modalidades,
-  `--limpar`), para conferir a lista, o detalhe e o Livro de notas. Ele também semeia **listas de
+  `--limpar`), para conferir a lista, o detalhe e o Livro de notas. Novas
+  tentativas finalizadas nos quizzes dos discentes de teste (`discente.teste*`)
+  saem de `cli/fixtures_tentativas.php` (`--tentativas=N`, `--quizzes=ids`,
+  `--limpar` apaga as tentativas 2+), pela API do quiz — nota, nota do quiz e
+  livro de notas do Moodle ficam corretos. Ele também semeia **listas de
   presença** (uma por aula, P/A com motivo de ausência) e **pareceres do
   perfil**, para o bloco Diagnóstico discente e o bloco de parecer saírem com
   dados. O script limpa o que criou antes de recriar e marca tudo com

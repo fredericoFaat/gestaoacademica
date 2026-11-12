@@ -1794,7 +1794,14 @@ $plugin->component = 'local_gestaoacademica';
 // (relatorio_lista_docentes / relatorio_lista_docente) no card Relatório em PDF.
 // Relatório por docente designado: painel da presença da turma por unidade
 // didática pela carga horária e a execução da carga.
-$plugin->version   = 2026111115;
+// Explorador de formação: bottom navigation com "Atividades integradoras", o
+// mapa mental das competências (contextos/ocupações à esquerda, conteúdos/
+// unidades didáticas à direita), pela ação explorador_integradoras.
+// Explorador de formação: abre com o grafo inteiro expandido
+// (explorador_tudo), arraste liberado e tela cheia.
+// Explorador de formação: saem as Atividades integradoras (tela, bottom
+// navigation e a ação explorador_integradoras) e a busca da tela.
+$plugin->version   = 2026111118;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

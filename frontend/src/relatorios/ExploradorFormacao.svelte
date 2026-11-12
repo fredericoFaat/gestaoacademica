@@ -16,6 +16,8 @@
     import CanvasExplorador from './explorador/CanvasExplorador.svelte';
     import type { ArestaExplorador, NoExplorador, NoGrafo } from './explorador/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { TelaCheia } from './explorador/telaCheia.svelte';
+    import { CompressOutline, ExpandOutline } from 'flowbite-svelte-icons';
 
     let { config, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
@@ -41,14 +43,155 @@
     let modo = $state<'mapa' | 'lista'>('mapa');
     let carregando = $state(true);
     let erro = $state('');
-    let busca = $state('');
-    let buscando = $state(false);
-    let resultados = $state<NoGrafo[]>([]);
-
+    /** Aviso da expansão completa interrompida pelo teto do servidor. */
+    let aviso = $state('');
     let noSelecionado = $derived(nos.find((no) => no.chave === selecionado) ?? null);
+
+    /**
+     * Filtros da formação, na ordem da cadeia. Cada filtro mostra o **caminho**
+     * do cadastro escolhido: subindo até o curso e descendo até as competências
+     * (e daí aos perfis, contextos e ocupações) — só por ligações que andam na
+     * direção da cadeia (`NIVEL`). Sem essa regra o grafo expandido, que tem
+     * ligações de volta (competência → perfil → curso), alcançaria tudo.
+     */
+    type TipoFiltroExplorador = 'ocupacao' | 'contexto' | 'perfil' | 'competencia'
+        | 'curso' | 'curriculo' | 'unidade' | 'ementa' | 'conteudo';
+    // Na ordem das colunas do mapa (esquerda → direita).
+    const FILTROS: { tipo: TipoFiltroExplorador; rotulo: string; todos: string }[] = [
+        { tipo: 'ocupacao', rotulo: 'Ocupação', todos: 'Todas as ocupações' },
+        { tipo: 'contexto', rotulo: 'Contexto ocupacional', todos: 'Todos os contextos ocupacionais' },
+        { tipo: 'perfil', rotulo: 'Perfil por competências', todos: 'Todos os perfis por competências' },
+        { tipo: 'competencia', rotulo: 'Competência', todos: 'Todas as competências' },
+        { tipo: 'curso', rotulo: 'Curso', todos: 'Todos os cursos' },
+        { tipo: 'curriculo', rotulo: 'Currículo', todos: 'Todos os currículos' },
+        { tipo: 'unidade', rotulo: 'Unidade didática', todos: 'Todas as unidades didáticas' },
+        { tipo: 'ementa', rotulo: 'Ementa', todos: 'Todas as ementas' },
+        { tipo: 'conteudo', rotulo: 'Conteúdo curricular', todos: 'Todos os conteúdos curriculares' },
+    ];
+    /** Posição de cada tipo na cadeia da formação (perfil e contexto no mesmo nível). */
+    const NIVEL: Record<string, number> = {
+        curso: 0, curriculo: 1, unidade: 2, ementa: 3, conteudo: 4, competencia: 5,
+        perfil: 6, contexto: 6, ocupacao: 7, certificacao: 7,
+    };
+    let filtros = $state<Record<TipoFiltroExplorador, string>>({
+        ocupacao: '', contexto: '', perfil: '', competencia: '',
+        curso: '', curriculo: '', unidade: '', ementa: '', conteudo: '',
+    });
+    let algumFiltro = $derived(FILTROS.some(({ tipo }) => filtros[tipo] !== ''));
+
+    /** Vizinhos de cada nó, nos dois sentidos da aresta. */
+    let vizinhos = $derived.by(() => {
+        const mapa = new Map<string, Set<string>>();
+        const ligar = (de: string, para: string): void => {
+            const lista = mapa.get(de) ?? new Set<string>();
+            lista.add(para);
+            mapa.set(de, lista);
+        };
+        for (const aresta of arestas) {
+            ligar(aresta.de, aresta.para);
+            ligar(aresta.para, aresta.de);
+        }
+        return mapa;
+    });
+    let tipoPorChave = $derived(new Map(nos.map((no) => [no.chave, no.tipo])));
+
+    /** Caminho do cadastro: sobe pelos níveis menores e desce pelos maiores. */
+    function caminho(origem: string): Set<string> {
+        const conjunto = new Set<string>([origem]);
+        const nivel = (chave: string): number => NIVEL[tipoPorChave.get(chave) ?? ''] ?? 99;
+        for (const sentido of [-1, 1]) {
+            const fila = [origem];
+            const vistos = new Set<string>(fila);
+            while (fila.length > 0) {
+                const atual = fila.shift()!;
+                for (const chave of vizinhos.get(atual) ?? []) {
+                    if (vistos.has(chave)) continue;
+                    if (Math.sign(nivel(chave) - nivel(atual)) !== sentido) continue;
+                    vistos.add(chave);
+                    conjunto.add(chave);
+                    fila.push(chave);
+                }
+            }
+        }
+        return conjunto;
+    }
+
+    let recortes = $derived.by(() => {
+        const saida = {} as Record<TipoFiltroExplorador, Set<string> | null>;
+        for (const { tipo } of FILTROS) {
+            saida[tipo] = filtros[tipo] ? caminho(filtros[tipo]) : null;
+        }
+        return saida;
+    });
+
+    /** Chaves que passam por todos os recortes, menos o do tipo `exceto`. */
+    function interseccao(exceto: TipoFiltroExplorador | null): Set<string> {
+        let chaves = nos.map((no) => no.chave);
+        for (const { tipo } of FILTROS) {
+            const recorte = recortes[tipo];
+            if (tipo !== exceto && recorte) chaves = chaves.filter((chave) => recorte.has(chave));
+        }
+        return new Set(chaves);
+    }
+
+    let visiveis = $derived(interseccao(null));
+    let nosVisiveis = $derived(algumFiltro ? nos.filter((no) => visiveis.has(no.chave)) : nos);
+    let arestasVisiveis = $derived(algumFiltro
+        ? arestas.filter((aresta) => visiveis.has(aresta.de) && visiveis.has(aresta.para))
+        : arestas);
+
+    /**
+     * Destaque do nó clicado: o caminho dele na cadeia da formação (a mesma
+     * regra dos filtros), dentro do que está visível; o resto do mapa esmaece,
+     * com as linhas e os rótulos. Sem seleção, nada é esmaecido.
+     */
+    let destacados = $derived.by<Set<string> | null>(() => {
+        if (!selecionado || !visiveis.has(selecionado)) return null;
+        const conjunto = caminho(selecionado);
+        for (const chave of conjunto) {
+            if (!visiveis.has(chave)) conjunto.delete(chave);
+        }
+        return conjunto;
+    });
+
+    /** Opções de cada filtro: os cadastros do tipo que cabem nos outros filtros. */
+    let opcoes = $derived.by(() => {
+        const saida = {} as Record<TipoFiltroExplorador, NoExplorador[]>;
+        for (const { tipo } of FILTROS) {
+            const cabem = interseccao(tipo);
+            saida[tipo] = nos
+                .filter((no) => no.tipo === tipo && cabem.has(no.chave))
+                .sort((a, b) => a.nome.localeCompare(b.nome));
+        }
+        return saida;
+    });
+
+    function aoFiltrar(mudou: TipoFiltroExplorador): void {
+        // Filtros que ficaram fora do caminho do trocado deixam de valer.
+        const recorte = recortes[mudou];
+        if (recorte) {
+            for (const { tipo } of FILTROS) {
+                if (tipo !== mudou && filtros[tipo] && !recorte.has(filtros[tipo])) {
+                    filtros[tipo] = '';
+                }
+            }
+        }
+        selecionado = filtros[mudou]
+            || [...FILTROS].reverse().map(({ tipo }) => filtros[tipo]).find((chave) => chave !== '')
+            || null;
+        void tick().then(() => canvas?.ajustar());
+    }
+
+    function limparFiltros(): void {
+        for (const { tipo } of FILTROS) filtros[tipo] = '';
+        selecionado = null;
+        void tick().then(() => canvas?.ajustar());
+    }
 
     /** Lista em profundidade do grafo carregado, para o modo Lista. */
     let arvoreLista = $derived.by(() => {
+        const nos = nosVisiveis;
+        const arestas = arestasVisiveis;
         const porChave = new Map(nos.map((no) => [no.chave, no]));
         const filhos = new Map<string, string[]>();
         const comEntrada = new Set<string>();
@@ -82,19 +225,32 @@
         for (const raiz of raizes) {
             visitar(raiz, 0);
         }
-        // Nó carregado pela busca que ainda não tem aresta também aparece.
+        // Nó solto (sem aresta) também aparece.
         for (const no of nos) {
             visitar(no.chave, 0);
         }
         return saida;
     });
 
-    /** Primeiro carregamento: os cursos acadêmicos são os pontos de partida. */
+    /**
+     * Primeiro carregamento: o grafo inteiro já expandido (`explorador_tudo`),
+     * a partir dos cursos acadêmicos. As arestas chegam na ordem da expansão e
+     * a origem de cada uma é o nó que a expandiu: os filhos entram à direita do
+     * pai pela mesma `adicionar()` do Expandir manual. Acima do teto do
+     * servidor (`truncado`), os nós ainda não expandidos mantêm o Expandir.
+     */
     async function iniciar(): Promise<void> {
         carregando = true;
         erro = '';
-        const resposta = await operationApi<{ nos: NoGrafo[] }>(
-            config.apiUrl, config.sesskey, 'explorador_iniciar');
+        aviso = '';
+        for (const { tipo } of FILTROS) filtros[tipo] = '';
+        const resposta = await operationApi<{
+            nos: NoGrafo[];
+            arestas: ArestaExplorador[];
+            raizes: string[];
+            expandidos: string[];
+            truncado: boolean;
+        }>(config.apiUrl, config.sesskey, 'explorador_tudo');
         carregando = false;
         if (!resposta.ok) {
             erro = resposta.error;
@@ -103,17 +259,108 @@
         nos = [];
         arestas = [];
         selecionado = null;
-        adicionar(resposta.nos ?? [], null);
+        const porChave = new Map((resposta.nos ?? []).map((no) => [no.chave, no]));
+        const raizes = new Set(resposta.raizes ?? []);
+        adicionar((resposta.nos ?? []).filter((no) => raizes.has(no.chave)), null);
+
+        // Filhos de cada nó expandido, na ordem em que o servidor expandiu.
+        const filhos = new Map<string, NoGrafo[]>();
+        for (const aresta of resposta.arestas ?? []) {
+            const filho = porChave.get(aresta.para);
+            if (!filho) continue;
+            filhos.set(aresta.de, [...(filhos.get(aresta.de) ?? []), filho]);
+        }
+        for (const [chavePai, lista] of filhos) {
+            const pai = nos.find((no) => no.chave === chavePai);
+            if (pai) adicionar(lista, pai);
+        }
+        // Rótulo de cada vínculo, como no Expandir manual.
+        for (const aresta of resposta.arestas ?? []) {
+            const existente = arestas.find((item) => item.de === aresta.de && item.para === aresta.para);
+            if (existente) existente.rotulo = aresta.rotulo;
+        }
+        const expandidos = new Set(resposta.expandidos ?? []);
+        for (const no of nos) {
+            no.expandido = expandidos.has(no.chave);
+        }
+        organizar();
+        if (resposta.truncado) {
+            aviso = 'O currículo é grande: parte dos nós ficou recolhida. Use Expandir neles para continuar.';
+        }
         await tick();
         canvas?.ajustar();
     }
+
+    /**
+     * Tela cheia do explorador (filtros, modos, canvas e painel do nó), pelo
+     * controle de `explorador/telaCheia.svelte.ts`.
+     */
+    let areaTela = $state<HTMLElement>();
+    const tela = new TelaCheia(() => void tick().then(() => canvas?.ajustar()));
 
     onMount(() => {
         void iniciar();
         if (!naPagina) {
             void tick().then(() => painel?.focus());
         }
+        return () => tela.destruir();
     });
+
+    /**
+     * Coluna de cada tipo, da esquerda para a direita: ocupação, contexto
+     * ocupacional, perfil por competências, competência, curso, (currículo),
+     * unidade didática, ementa e conteúdo curricular. A certificação, quando
+     * aparece, fica com a ocupação.
+     */
+    const COLUNA_DO_TIPO: Record<string, number> = {
+        ocupacao: 0, certificacao: 0, contexto: 1, perfil: 2, competencia: 3,
+        curso: 4, curriculo: 5, unidade: 6, ementa: 7, conteudo: 8,
+    };
+    /**
+     * Ordem de montagem das colunas: do curso para a direita (currículo →
+     * conteúdo) e depois para a esquerda (competência → ocupação), para cada
+     * coluna se ordenar pelos vizinhos já posicionados.
+     */
+    const ORDEM_COLUNAS = [4, 5, 6, 7, 8, 3, 2, 1, 0];
+
+    /**
+     * Organiza o mapa nas colunas por tipo: cada coluna centrada no eixo e
+     * ordenada pela altura média dos vizinhos já posicionados (baricentro), para
+     * as linhas cruzarem o mínimo. Refeito ao carregar (e no Recomeçar) e ao
+     * expandir; o arraste depois disso fica onde o usuário soltou.
+     */
+    function organizar(): void {
+        const ligados = new Map<string, string[]>();
+        for (const aresta of arestas) {
+            ligados.set(aresta.de, [...(ligados.get(aresta.de) ?? []), aresta.para]);
+            ligados.set(aresta.para, [...(ligados.get(aresta.para) ?? []), aresta.de]);
+        }
+        const posicao = new Map<string, number>();
+        for (const coluna of ORDEM_COLUNAS) {
+            const daColuna = nos.filter((no) => (COLUNA_DO_TIPO[no.tipo] ?? 8) === coluna);
+            const media = (no: NoExplorador): number | null => {
+                const ys = (ligados.get(no.chave) ?? [])
+                    .map((chave) => posicao.get(chave))
+                    .filter((y): y is number => y !== undefined);
+                return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : null;
+            };
+            const ordenados = [...daColuna].sort((a, b) => {
+                const ma = media(a);
+                const mb = media(b);
+                if (ma !== null && mb !== null && ma !== mb) return ma - mb;
+                if (ma === null && mb !== null) return 1;
+                if (mb === null && ma !== null) return -1;
+                return a.nome.localeCompare(b.nome);
+            });
+            const inicio = -((ordenados.length - 1) * LINHA) / 2;
+            ordenados.forEach((no, indice) => {
+                const y = inicio + indice * LINHA;
+                posicao.set(no.chave, y);
+                no.x = coluna * COLUNA;
+                no.y = y;
+            });
+        }
+    }
 
     /**
      * Acrescenta nós e arestas ao grafo, sem duplicar.
@@ -181,6 +428,7 @@
             return;
         }
         adicionar(resposta.nos ?? [], no);
+        organizar();
         // O rótulo do vínculo vem do backend: as arestas novas entram com ele.
         for (const aresta of resposta.arestas ?? []) {
             const existente = arestas.find((item) => item.de === aresta.de && item.para === aresta.para);
@@ -194,38 +442,17 @@
         canvas?.ajustar();
     }
 
-    /** Busca por nome nos cadastros que iniciam o grafo. */
-    async function pesquisar(evento: SubmitEvent): Promise<void> {
-        evento.preventDefault();
-        const termo = busca.trim();
-        resultados = [];
-        if (termo.length < 2) {
-            erro = 'Digite ao menos duas letras para buscar.';
-            return;
+    /**
+     * Arraste liberado por padrão: a posição solta fica no nó, para o próximo
+     * redesenho (selecionar, expandir) não devolvê-lo ao lugar do layout. Os
+     * filhos de um nó expandido depois entram à direita da posição nova.
+     */
+    function mover(chave: string, x: number, y: number): void {
+        const no = nos.find((item) => item.chave === chave);
+        if (no) {
+            no.x = x;
+            no.y = y;
         }
-        erro = '';
-        buscando = true;
-        const resposta = await operationApi<{ nos: NoGrafo[] }>(
-            config.apiUrl, config.sesskey, 'explorador_buscar', { termo });
-        buscando = false;
-        if (!resposta.ok) {
-            erro = resposta.error;
-            return;
-        }
-        resultados = resposta.nos ?? [];
-        if (resultados.length === 0) {
-            erro = 'Nenhum cadastro encontrado com esse nome.';
-        }
-    }
-
-    /** Coloca um resultado da busca como raiz do grafo. */
-    function usarResultado(no: NoGrafo): void {
-        resultados = [];
-        busca = '';
-        erro = '';
-        adicionar([no], null);
-        selecionado = no.chave;
-        void tick().then(() => canvas?.ajustar());
     }
 
     function selecionar(chave: string): void {
@@ -237,6 +464,10 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
+        // O Esc sai primeiro da tela cheia (camada de reserva), sem fechar o drawer.
+        if (tela.aoTeclar(evento)) {
+            return;
+        }
         // Na página não há camada a fechar nem foco a prender.
         if (naPagina) {
             return;
@@ -254,19 +485,15 @@
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
+<svelte:document onfullscreenchange={() => tela.aoMudarDocumento()} />
 
 {#snippet corpo()}
+    <div class="gs-explorador-area" class:gs-explorador-tela-cheia={tela.ativa}
+        class:gs-explorador-tela-cheia-reserva={tela.ativa && !tela.nativa} bind:this={areaTela}>
+        {#if tela.ativa}
+            <p class="gs-explorador-tela-cheia-titulo">Explorador de formação</p>
+        {/if}
         <div class="gs-explorador-barra">
-            <form class="gs-explorador-busca" onsubmit={pesquisar} role="search">
-                <label class="sys-label" for="gs-explorador-busca">Buscar no currículo</label>
-                <div class="gs-explorador-busca-linha">
-                    <input id="gs-explorador-busca" class="sys-campo" type="search" bind:value={busca}
-                        placeholder="Curso, unidade, conteúdo, competência…" />
-                    <button type="submit" class="sys-botao sys-botao-contorno sys-botao-sm"
-                        disabled={buscando} aria-busy={buscando}>Buscar</button>
-                </div>
-            </form>
-
             <div class="gs-explorador-acoes">
                 <div class="gs-explorador-modo" role="group" aria-label="Modo de visualização">
                     <button type="button" class="sys-botao sys-botao-sm"
@@ -279,42 +506,39 @@
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={() => void iniciar()}>
                     Recomeçar
                 </button>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm gs-explorador-botao-tela"
+                    aria-pressed={tela.ativa} onclick={() => void tela.alternar(areaTela)}>
+                    {#if tela.ativa}
+                        <CompressOutline /> Sair da tela cheia
+                    {:else}
+                        <ExpandOutline /> Tela cheia
+                    {/if}
+                </button>
             </div>
         </div>
 
-        {#if resultados.length > 0}
-            <ul class="gs-explorador-resultados" aria-label="Resultados da busca">
-                {#each resultados as resultado (resultado.chave)}
-                    <li>
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            onclick={() => usarResultado(resultado)}>
-                            <span class="gs-explorador-resultado-tipo">{resultado.rotulo}</span>
-                            {resultado.nome}
-                            {#if resultado.codigo}<span class="sys-muted">· {resultado.codigo}</span>{/if}
-                        </button>
-                    </li>
-                {/each}
-            </ul>
-        {/if}
-
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
+        {#if aviso}
+            <Alerta tom="aviso" papel="status">{aviso}</Alerta>
         {/if}
 
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o currículo…</p>
         {:else if nos.length === 0}
             <p class="sys-vazio">
-                Nenhum curso acadêmico cadastrado. Cadastre um curso e o vínculo dele com currículo
-                e perfil por competências para navegar a formação, ou use a busca acima.
+                Nenhum curso cadastrado. Cadastre um curso e o vínculo dele com currículo
+                e perfil por competências para navegar a formação.
             </p>
         {:else}
             <div class="gs-explorador-grade">
                 <div class="gs-explorador-visao">
                     {#if modo === 'mapa'}
-                        <CanvasExplorador bind:this={canvas} {nos} {arestas} {selecionado}
-                            {expandindo} rotulo="Explorador de formação"
-                            vazio="Use a busca para começar por outro cadastro."
+                        <CanvasExplorador bind:this={canvas} nos={nosVisiveis} arestas={arestasVisiveis}
+                            {selecionado} {destacados}
+                            {expandindo} arrastavel aoMover={mover} rotulo="Explorador de formação"
+                            vazio="Nenhum cadastro com os filtros escolhidos."
                             aoSelecionar={selecionar} aoExpandir={(no) => void expandir(no)} />
                     {:else}
                         <ul class="gs-explorador-lista" aria-label="Grafo do explorador em lista">
@@ -346,6 +570,9 @@
                     {/if}
                 </div>
 
+                <!-- Coluna da direita: o card do nó (compacto) e, embaixo dele, os
+                     filtros empilhados. -->
+                <div class="gs-explorador-lateral">
                 <aside class="sys-cartao gs-explorador-painel" aria-label="Detalhes do nó selecionado">
                     <div class="sys-cartao-corpo">
                         {#if noSelecionado}
@@ -382,15 +609,35 @@
                                 <h3>Como usar</h3>
                             </div>
                             <p class="sys-muted gs-explorador-painel-nota">
-                                Clique em um nó para ver os detalhes e em <strong>Expandir</strong> para
-                                carregar o próximo nível da formação. O mapa abre nos cursos acadêmicos;
-                                a busca começa por qualquer cadastro do currículo.
+                                Clique em um nó para ver os detalhes e o caminho dele. Use os filtros
+                                abaixo para recortar a formação.
                             </p>
                         {/if}
                     </div>
                 </aside>
+                    <div class="gs-explorador-filtros">
+                        {#each FILTROS as item (item.tipo)}
+                            <div class="gs-explorador-filtro">
+                                <label class="sys-label" for={`gs-explorador-${item.tipo}`}>{item.rotulo}</label>
+                                <select id={`gs-explorador-${item.tipo}`} class="sys-selecao"
+                                    bind:value={filtros[item.tipo]} onchange={() => aoFiltrar(item.tipo)}
+                                    disabled={carregando}>
+                                    <option value="">{item.todos}</option>
+                                    {#each opcoes[item.tipo] as no (no.chave)}
+                                        <option value={no.chave}>{no.nome || 'Sem nome'}</option>
+                                    {/each}
+                                </select>
+                            </div>
+                        {/each}
+                        {#if algumFiltro}
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm gs-explorador-limpar"
+                                onclick={limparFiltros}>Limpar filtros</button>
+                        {/if}
+                    </div>
+                </div>
             </div>
         {/if}
+    </div>
 {/snippet}
 
 {#if naPagina}
@@ -410,7 +657,7 @@
             <div class="sys-faixa-escura">
                 <h2 id="gs-explorador-titulo">Explorador de formação</h2>
                 <p class="sys-muted">
-                    Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
+                    Do curso ao conteúdo curricular e às competências — expanda os nós
                     para percorrer currículo, ementas, conteúdos, perfis e contextos.
                 </p>
             </div>
@@ -427,21 +674,91 @@
         display: grid;
         gap: 0.9rem;
     }
+    /* Coluna da direita: card compacto do nó e os filtros empilhados embaixo. */
+    .gs-explorador-lateral {
+        position: sticky;
+        top: 0;
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+    .gs-explorador-filtros {
+        display: grid;
+        gap: 0.5rem;
+    }
+    .gs-explorador-filtro {
+        display: grid;
+        gap: 0.2rem;
+        min-width: 0;
+    }
+    .gs-explorador-filtro .sys-label {
+        font-size: 0.78rem;
+    }
+    .gs-explorador-filtro .sys-selecao {
+        width: 100%;
+        font-size: 0.82rem;
+    }
+    .gs-explorador-limpar {
+        justify-self: start;
+    }
+    .gs-explorador-area {
+        display: grid;
+        gap: 0.9rem;
+    }
+    .gs-explorador-botao-tela :global(svg) {
+        width: 1rem;
+        height: 1rem;
+    }
+    .gs-explorador-tela-cheia-titulo {
+        margin: 0;
+        color: var(--sys-dark);
+        font-weight: 650;
+    }
+    /* Tela cheia: a área ocupa a tela e o canvas (ou a lista) cresce até o rodapé. */
+    .gs-explorador-tela-cheia {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        padding: 1rem;
+        overflow: auto;
+        background: var(--sys-superficie);
+    }
+    /* Reserva sem Fullscreen API: camada fixa acima da bottom navigation. */
+    .gs-explorador-tela-cheia-reserva {
+        position: fixed;
+        inset: 0;
+        z-index: 1060;
+        height: 100vh;
+        height: 100dvh;
+    }
+    .gs-explorador-tela-cheia .gs-explorador-grade {
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: stretch;
+    }
+    .gs-explorador-tela-cheia .gs-explorador-visao {
+        min-height: 0;
+    }
+    .gs-explorador-tela-cheia .gs-explorador-visao :global(.gs-explorador-canvas) {
+        height: 100%;
+        min-height: 20rem;
+    }
+    .gs-explorador-tela-cheia .gs-explorador-lista {
+        height: 100%;
+        max-height: none;
+    }
+    .gs-explorador-tela-cheia .gs-explorador-lateral {
+        max-height: 100%;
+        overflow: auto;
+    }
     .gs-explorador-barra {
         display: flex;
         flex-wrap: wrap;
         align-items: end;
-        justify-content: space-between;
+        justify-content: flex-end;
         gap: 0.75rem;
-    }
-    .gs-explorador-busca {
-        flex: 1 1 22rem;
-        display: grid;
-        gap: 0.3rem;
-    }
-    .gs-explorador-busca-linha {
-        display: flex;
-        gap: 0.5rem;
     }
     .gs-explorador-acoes {
         display: flex;
@@ -453,36 +770,26 @@
         display: inline-flex;
         gap: 0.35rem;
     }
-    .gs-explorador-resultados {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-explorador-resultados .sys-botao {
-        justify-content: flex-start;
-        gap: 0.35rem;
-    }
-    .gs-explorador-resultado-tipo {
-        font-size: 0.7rem;
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        color: var(--sys-muted);
-    }
     .gs-explorador-grade {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 20rem;
+        grid-template-columns: minmax(0, 1fr) 16rem;
         gap: 1rem;
         align-items: start;
     }
     .gs-explorador-visao {
         min-width: 0;
     }
-    .gs-explorador-painel {
-        position: sticky;
-        top: 0;
+    /* Card do nó compacto: faixa, corpo e textos menores que o cartão padrão. */
+    .gs-explorador-painel .sys-cartao-corpo {
+        padding: 0.6rem 0.7rem;
+    }
+    .gs-explorador-painel .sys-faixa-escura {
+        padding: 0.4rem 0.75rem;
+        margin-bottom: 0.4rem;
+    }
+    .gs-explorador-painel .sys-faixa-escura h3 {
+        margin: 0;
+        font-size: 0.9rem;
     }
     .gs-explorador-painel-tipo {
         margin: 0 0 0.6rem;
@@ -560,7 +867,7 @@
         .gs-explorador-grade {
             grid-template-columns: minmax(0, 1fr);
         }
-        .gs-explorador-painel {
+        .gs-explorador-lateral {
             position: static;
         }
     }

@@ -153,6 +153,7 @@ final class operacoes {
         'explorador_iniciar' => capabilities::RELATORIOS_COMUM,
         'explorador_expandir' => capabilities::RELATORIOS_COMUM,
         'explorador_buscar' => capabilities::RELATORIOS_COMUM,
+        'explorador_tudo' => capabilities::RELATORIOS_COMUM,
         // Respostas das enquetes selecionadas, para a exportação em CSV.
         'relatorio_respostas' => capabilities::VIEW,
         // Autorizações: matriz de visibilidade dos botões por perfil (§15).

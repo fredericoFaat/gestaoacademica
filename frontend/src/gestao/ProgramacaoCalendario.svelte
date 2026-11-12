@@ -391,6 +391,12 @@
 
     // Dia aberto no modal de detalhes e evento em edição no modal central.
     let diaAberto = $state<number | null>(null);
+    /**
+     * O dia foi aberto só como contexto do evento clicado na matriz: o modal do
+     * evento lê o dia de `diaAberto`, mas o modal de detalhe do dia não aparece
+     * (clicar no evento abre só o evento) e fecha junto com ele.
+     */
+    let diaPelaMatriz = $state(false);
     let eventoEmEdicao = $state<number | null | undefined>(undefined);
     let formEvento = $state<EventoRascunho>({
         name: '',
@@ -798,12 +804,14 @@
     }
 
     async function abrirDia(data: number): Promise<void> {
+        diaPelaMatriz = false;
         diaAberto = data;
         await tick();
     }
 
     function fecharDia(): void {
         diaAberto = null;
+        diaPelaMatriz = false;
     }
 
     async function abrirEvento(indice: number | null): Promise<void> {
@@ -992,6 +1000,10 @@
         subturmasPadraoPendente = false;
         eventoDaMatriz = null;
         eventoEmEdicao = undefined;
+        // Evento aberto pelo card da matriz: o dia era só contexto e sai junto.
+        if (diaPelaMatriz) {
+            fecharDia();
+        }
     }
 
     /**
@@ -1050,7 +1062,10 @@
         // usa a agenda da linha para herdar as subturmas por padrão.
         eventoDaMatriz = { agendaid: linha.agendaid, data, id: evento.id };
         agendaDoEvento = linha.agendaid;
-        await abrirDia(data);
+        // Só o modal do evento: o dia fica como contexto, sem o modal de detalhe.
+        diaPelaMatriz = true;
+        diaAberto = data;
+        await tick();
         await abrirEvento(indice);
     }
 
@@ -1743,7 +1758,7 @@
     </details>
 </div>
 
-<ModalDia aberto={diaAberto !== null} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
+<ModalDia aberto={diaAberto !== null && !diaPelaMatriz} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
     {unidades} {nomesProjetos} {nomesSubturmas} {nomeAgenda} conflitos={sobreposicoesDoEvento}
     podeCriarEventos={!!modalidadeEscolhido && modalidadeEscolhido.eventos.length > 0}
     aoFechar={fecharDia} aoEditar={(indice) => void abrirEvento(indice)}

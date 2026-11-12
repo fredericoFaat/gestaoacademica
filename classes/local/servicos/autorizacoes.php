@@ -424,6 +424,7 @@ class autorizacoes {
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],
+        'explorador_tudo' => ['rel_explorador'],
         // A Análise de itens (TRI) vive dentro do Perfil cognitivo:
         // a leitura segue a chave do próprio relatório.
         'tri_questionarios' => ['rel_neuro'],

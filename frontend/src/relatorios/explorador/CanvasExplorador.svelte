@@ -30,6 +30,9 @@
         vazio,
         aoSelecionar,
         aoExpandir,
+        destacados = null,
+        arrastavel = false,
+        aoMover,
     }: {
         nos: NoExploradorModalidade[];
         arestas: ArestaExplorador[];
@@ -40,6 +43,19 @@
         vazio: string;
         aoSelecionar: (chave: string) => void;
         aoExpandir: (no: NoExploradorModalidade) => void;
+        /**
+         * Chaves em destaque: com o conjunto, os demais nós e as arestas que não
+         * ligam dois nós dele ficam esmaecidos (o caminho do nó clicado). `null`
+         * mostra tudo normal.
+         */
+        destacados?: Set<string> | null;
+        /**
+         * Arraste dos nós liberado ao abrir (o cadeado dos controles começa
+         * aberto). Quem libera guarda a posição em `aoMover`, senão o próximo
+         * redesenho devolve o nó ao lugar do layout.
+         */
+        arrastavel?: boolean;
+        aoMover?: (chave: string, x: number, y: number) => void;
     } = $props();
 
     /** Tipos de nó aceitos pelo Svelte Flow (um card só para todos). */
@@ -67,6 +83,7 @@
         id: no.chave,
         type: 'explorador',
         position: { x: no.x, y: no.y },
+        class: destacados && !destacados.has(no.chave) ? 'gs-explorador-esmaecido' : undefined,
         data: {
             no,
             selecionado: selecionado === no.chave,
@@ -76,16 +93,34 @@
         },
     })));
 
-    let arestasFlow = $derived<Edge[]>(arestas.map((aresta) => ({
-        id: `${aresta.de}>${aresta.para}`,
-        source: aresta.de,
-        target: aresta.para,
-        type: 'smoothstep',
-        label: aresta.rotulo,
-        labelStyle: 'font-size: 0.62rem; fill: var(--sys-muted);',
-        markerEnd: MARCADOR,
-        interactionWidth: 12,
-    })));
+    /**
+     * As ligações não levam texto no canvas (o rótulo do vínculo ficava por
+     * cima das linhas e poluía o mapa; o tipo de cada nó já está no card). Com
+     * destaque, a aresta fora do caminho esmaece. A aresta do caminho sobe de camada
+     * (`zIndex`) para não passar por baixo das esmaecidas.
+     */
+    let xPorChave = $derived(new Map(nos.map((no) => [no.chave, no.x])));
+
+    let arestasFlow = $derived<Edge[]>(arestas.map((aresta) => {
+        // Destino à esquerda da origem: sai pela esquerda e entra pela direita,
+        // senão a linha dá a volta pelos cards.
+        const paraEsquerda = (xPorChave.get(aresta.para) ?? 0) < (xPorChave.get(aresta.de) ?? 0);
+        const noCaminho = !destacados || (destacados.has(aresta.de) && destacados.has(aresta.para));
+        return {
+            id: `${aresta.de}>${aresta.para}`,
+            source: aresta.de,
+            target: aresta.para,
+            sourceHandle: paraEsquerda ? 'se' : 'sd',
+            targetHandle: paraEsquerda ? 'td' : 'te',
+            type: 'smoothstep',
+            markerEnd: MARCADOR,
+            interactionWidth: 12,
+            zIndex: destacados && noCaminho ? 1 : 0,
+            class: destacados
+                ? (noCaminho ? 'gs-explorador-aresta-destaque' : 'gs-explorador-esmaecido')
+                : undefined,
+        };
+    }));
 
     /** Ajusta o grafo à área visível (depois de expandir um nó). */
     export function ajustar(): void {
@@ -101,13 +136,18 @@
         ariaLabelConfig={ROTULOS}
         minZoom={0.2}
         maxZoom={1.6}
-        nodesDraggable={false}
+        nodesDraggable={arrastavel}
         nodesConnectable={false}
         edgesFocusable={false}
         nodesFocusable={false}
         deleteKey={null}
         onnodeclick={({ node }) => aoSelecionar(node.id)}
         onpaneclick={() => aoSelecionar('')}
+        onnodedragstop={({ nodes: movidos }) => {
+            for (const no of movidos) {
+                aoMover?.(no.id, no.position.x, no.position.y);
+            }
+        }}
         aria-label={rotulo}>
         <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
         <Controls position="bottom-left" showZoom showFitView showLock />
@@ -180,6 +220,22 @@
     .gs-explorador-canvas :global(.svelte-flow__controls-button:focus-visible) {
         outline: 2px solid var(--color-primary);
         outline-offset: -2px;
+    }
+    /* Destaque do caminho do nó clicado: o resto fica esmaecido. */
+    .gs-explorador-canvas :global(.svelte-flow__node.gs-explorador-esmaecido),
+    .gs-explorador-canvas :global(.svelte-flow__edge.gs-explorador-esmaecido) {
+        opacity: 0.15;
+        transition: opacity 0.18s ease;
+    }
+    .gs-explorador-canvas :global(.svelte-flow__edge.gs-explorador-aresta-destaque .svelte-flow__edge-path) {
+        stroke: var(--sys-dark);
+        stroke-width: 2.5;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .gs-explorador-canvas :global(.svelte-flow__node.gs-explorador-esmaecido),
+        .gs-explorador-canvas :global(.svelte-flow__edge.gs-explorador-esmaecido) {
+            transition: none;
+        }
     }
     .gs-explorador-vazio {
         position: absolute;

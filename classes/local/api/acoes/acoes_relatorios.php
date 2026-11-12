@@ -261,6 +261,11 @@ final class acoes_relatorios {
                 ));
                 return true;
 
+            case 'explorador_tudo':
+                // Explorador de formação: o grafo inteiro já expandido.
+                resposta::enviar(['ok' => true] + explorador::expandir_tudo());
+                return true;
+
             case 'neuro_usuarios':
                 // Seletor do perfil cognitivo: somente leitura, no escopo de quem
                 // consulta (GA-05).
