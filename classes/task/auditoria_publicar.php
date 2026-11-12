@@ -26,12 +26,16 @@ use local_gestaoacademica\local\auditoria_destino;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class auditoria_publicar extends \core\task\scheduled_task {
-    /** Nome exibido no agendador. */
+    /**
+     * Nome exibido no agendador.
+     */
     public function get_name(): string {
         return get_string('task_auditoria_publicar', 'local_gestaoacademica');
     }
 
-    /** Confere o cursor remoto e publica até 100 eventos pendentes. */
+    /**
+     * Confere o cursor remoto e publica até 100 eventos pendentes.
+     */
     public function execute(): void {
         $resultado = auditoria_destino::publicar_pendentes(100);
         mtrace('Checkpoints de auditoria publicados: ' . $resultado['publicados']

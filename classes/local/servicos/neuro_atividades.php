@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Porta de leitura e escrita das atividades especializadas.
  *
@@ -90,8 +88,14 @@ class neuro_atividades {
             return [];
         }
         $courseids = [];
-        foreach ($DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo', 'courseids',
-                'unidadecurricularid = ?', [$unidadeid]) as $json) {
+        foreach (
+            $DB->get_fieldset_select(
+                'local_gestaoacademica_curriculo_vinculo',
+                'courseids',
+                'unidadecurricularid = ?',
+                [$unidadeid]
+            ) as $json
+        ) {
             $courseids = array_merge($courseids, comum::ids_array($json));
         }
         $courseids = array_values(array_unique($courseids));

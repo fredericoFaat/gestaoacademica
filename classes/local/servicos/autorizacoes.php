@@ -18,8 +18,6 @@ namespace local_gestaoacademica\local\servicos;
 
 use local_gestaoacademica\local\capabilities;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Autorizações: quais botões do plugin cada perfil vê (AGENTS.md §15).
  *
@@ -47,6 +45,8 @@ class autorizacoes {
     public const PERFIL_DOCENTE = 'docente';
     /** Perfil de quem tem a leitura do plugin, sem gestão nem designação. */
     public const PERFIL_TECNICO = 'tecnico';
+    /** Perfil de quem tem designação em vigor com a ocupação Pedagogo. */
+    public const PERFIL_PEDAGOGO = 'pedagogo';
     /** Perfil de qualquer outro usuário logado. */
     public const PERFIL_COMUM = 'comum';
 
@@ -55,9 +55,9 @@ class autorizacoes {
      *
      * O **gestor** fica de fora: administrador do site e quem tem a escrita do
      * plugin sempre veem todo o plugin, e esconder botão dele seria uma forma de
-     * se trancar fora do próprio cadastro. A matriz governa os outros três.
+     * se trancar fora do próprio cadastro. A matriz governa os outros quatro.
      */
-    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_COMUM];
+    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_PEDAGOGO, self::PERFIL_COMUM];
 
     /**
      * Botões que cada perfil vê **sem nenhuma configuração gravada**.
@@ -66,7 +66,8 @@ class autorizacoes {
      * designação em vigor vê os envios do Acesso e os relatórios por estudante, o
      * usuário comum vê o Histórico acadêmico discente e o Explorador de formação,
      * e quem tem a leitura do plugin (técnico acadêmico) vê tudo — junto do
-     * gestor, que nunca entra na matriz.
+     * gestor, que nunca entra na matriz. O pedagogo também não tem entrada aqui:
+     * sem linha gravada ele vê **todos** os botões (tudo marcado por padrão).
      *
      * @var array<string, string[]>
      */
@@ -83,8 +84,9 @@ class autorizacoes {
             'rel_historico', 'rel_docente', 'rel_explorador', 'rel_neuro',
         ],
         self::PERFIL_COMUM => [
-            // Sem view: só o envio pelo Acesso do informe e a própria Caixa.
-            'informe',
+            // Sem view: o envio do informe e da lista de presença (pelo Novo) e a
+            // própria Caixa.
+            'informe', 'listapresenca',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Os dois relatórios que o usuário comum sempre viu.
             'rel_historico', 'rel_explorador',
@@ -96,6 +98,7 @@ class autorizacoes {
         self::PERFIL_GESTOR => 'Gestor',
         self::PERFIL_DOCENTE => 'Docente',
         self::PERFIL_TECNICO => 'Técnico acadêmico',
+        self::PERFIL_PEDAGOGO => 'Pedagogo',
         self::PERFIL_COMUM => 'Comum',
     ];
 
@@ -205,7 +208,9 @@ class autorizacoes {
             // Sem linha gravada vale o padrão do perfil (o técnico acadêmico e o
             // gestor veem tudo; docente e comum, o que o plugin já mostrava).
             $selecao[$perfil] = array_values(array_intersect(
-                self::PADRAO[$perfil] ?? $todas, $todas));
+                self::PADRAO[$perfil] ?? $todas,
+                $todas
+            ));
         }
         $registros = $DB->get_records(self::TABELA, null, 'perfil ASC', 'id, perfil, botoes');
         foreach ($registros as $registro) {
@@ -236,11 +241,14 @@ class autorizacoes {
                 'botoes' => $selecao[$perfil],
             ];
         }
-        return ['perfis' => $perfis, 'botoes' => self::catalogo()];
+        return ['perfis' => $perfis, 'botoes' => self::catalogo(),
+            // Ocupações que atribuem os perfis Docente e Técnico acadêmico e ainda
+            // não foram cadastradas: a tela avisa, porque sem elas o perfil não existe.
+            'ocupacoesausentes' => docencias::ocupacoes_de_perfil_ausentes()];
     }
 
     /**
-     * Grava a matriz dos quatro perfis.
+     * Grava a matriz dos perfis (docente, técnico acadêmico, pedagogo e comum).
      *
      * A tela envia a lista completa; o que não vier (ou vier desconhecido) fica
      * desmarcado — é assim que se desliga um botão.
@@ -309,6 +317,9 @@ class autorizacoes {
         if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_TECNICO)) {
             $perfis[] = self::PERFIL_TECNICO;
         }
+        if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_PEDAGOGO)) {
+            $perfis[] = self::PERFIL_PEDAGOGO;
+        }
         if (gestor::em_turma($userid)) {
             $perfis[] = self::PERFIL_COMUM;
         }
@@ -373,6 +384,7 @@ class autorizacoes {
      */
     public const OPERACOES = [
         'dashboard_resumo' => ['rel_dashboard'],
+        'alertas_frequencia_listar' => ['rel_dashboard', 'rel_lista_presenca'],
         'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_programacao', 'rel_curso'],
         // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
@@ -382,6 +394,11 @@ class autorizacoes {
         'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario'],
         'relatorio_respostas' => ['rel_enquete'],
+        'relatorio_lista_discentes' => ['rel_lista_presenca'],
+        'relatorio_lista_discente' => ['rel_lista_presenca'],
+        'relatorio_lista_unidade' => ['rel_lista_presenca'],
+        'relatorio_lista_docentes' => ['rel_lista_presenca'],
+        'relatorio_lista_docente' => ['rel_lista_presenca'],
         'relatorio_programacao' => ['rel_programacao'],
         'relatorio_curso' => ['rel_curso'],
         'neuro_usuarios' => ['rel_neuro'],
@@ -407,6 +424,7 @@ class autorizacoes {
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],
+        'explorador_tudo' => ['rel_explorador'],
         // A Análise de itens (TRI) vive dentro do Perfil cognitivo:
         // a leitura segue a chave do próprio relatório.
         'tri_questionarios' => ['rel_neuro'],
@@ -448,12 +466,46 @@ class autorizacoes {
         return self::CHAVES_MODALIDADE[$modalidade] ?? 'rel_enquete';
     }
 
+    /**
+     * Indica se a matriz de autorizações libera a leitura da operação ao usuário.
+     *
+     * @param string $operacao ação da API
+     * @param int $userid usuário (0 = usuário da sessão)
+     * @return bool
+     */
     public static function permite_operacao(string $operacao, int $userid = 0): bool {
         $chaves = self::OPERACOES[$operacao] ?? [];
         if (!$chaves) {
             return false;
         }
         return (bool) array_intersect($chaves, self::do_usuario($userid));
+    }
+
+    /**
+     * Gestão de leitura de um serviço: gestor (`manage`) ou técnico acadêmico
+     * com designação em vigor e o botão do serviço liberado na matriz.
+     *
+     * Abre a lista de cadastrados e o CSV (exportação e upload em massa) do
+     * serviço — hoje enquete (`enquete`), informe (`informe`) e aviso
+     * (`publicacao`) —, sem conceder
+     * editar nem excluir registros já gravados, que continuam com `manage`.
+     *
+     * @param string $chave chave do catálogo
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function gere_servico(string $chave, int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        if (capabilities::can_for(capabilities::MANAGE, $userid)) {
+            return true;
+        }
+        return docencias::tem_ocupacao($userid, docencias::OCUPACAO_TECNICO)
+            && self::pode($chave, $userid);
     }
 
     /**

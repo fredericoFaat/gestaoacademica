@@ -38,9 +38,11 @@ class page {
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
         // designação, a página mostra só o Histórico acadêmico discente e o
         // Explorador de formação (§15). As demais seções exigem view.
-        if ($section !== menu::SECTION_CAIXAS
+        if (
+            $section !== menu::SECTION_CAIXAS
                 && $section !== menu::SECTION_GESTAO
-                && $section !== menu::SECTION_RELATORIOS) {
+                && $section !== menu::SECTION_RELATORIOS
+        ) {
             capabilities::require_view();
         }
         $PAGE->set_context(\context_system::instance());
@@ -101,5 +103,4 @@ class page {
         }
         return menu::label($section);
     }
-
 }

@@ -31,8 +31,16 @@ defined('MOODLE_INTERNAL') || die();
 if ($oldversion < 2026110907) {
     $tabela = new xmldb_table('local_gestaoacademica_programacao_evento');
 
-    $campo = new xmldb_field('docenteids', XMLDB_TYPE_TEXT, null, null, null, null, null,
-        'subturmaids');
+    $campo = new xmldb_field(
+        'docenteids',
+        XMLDB_TYPE_TEXT,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'subturmaids'
+    );
     if (!$dbman->field_exists($tabela, $campo)) {
         $dbman->add_field($tabela, $campo);
     }

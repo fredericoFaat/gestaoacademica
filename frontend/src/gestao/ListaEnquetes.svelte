@@ -82,7 +82,11 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="enquete" {aoErro} />
-    <SelecaoLote {config} entidade="enquete" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    <!-- Editar e excluir são da gestão (`manage`): o técnico acadêmico vê a lista
+         e exporta. -->
+    {#if config.podeGerir === true}
+        <SelecaoLote {config} entidade="enquete" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if enquetes.length === 0}
@@ -128,20 +132,20 @@
                             <td>{data(e.datafim)}</td>
                             <td>{e.anonima ? 'Sim' : 'Não'}</td>
                             <td class="gs-acoes">
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(e.id)}>
                                     Editar<span class="sr-only"> {e.name}</span>
                                 </button>
-                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(evento) => aoDetalhar({ enquete: 'enquete', registro: e }, evento.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {e.name}</span>
                                 </button>
-                                {/if}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = e)}>
                                     Excluir<span class="sr-only"> {e.name}</span>
                                 </button>
+                                {/if}
                             </td>
                         </TableBodyRow>
                     {/each}

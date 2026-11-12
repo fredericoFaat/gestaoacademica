@@ -77,7 +77,7 @@ final class api_roteador_test extends \basic_testcase {
             }
         }
 
-        foreach ($nosmapa as $action => $_) {
+        foreach (array_keys($nosmapa) as $action) {
             $this->assertArrayHasKey($action, $noshandlers, 'Ação do mapa sem case no handler: ' . $action);
         }
     }

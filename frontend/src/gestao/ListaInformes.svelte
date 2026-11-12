@@ -107,7 +107,11 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="informe" {aoErro} />
-    <SelecaoLote {config} entidade="informe" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    <!-- Editar e excluir são da gestão (`manage`): o técnico acadêmico vê a lista,
+         abre o anexo e exporta. -->
+    {#if config.podeGerir === true}
+        <SelecaoLote {config} entidade="informe" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if informes.length === 0}
@@ -194,6 +198,7 @@
                                 {:else}
                                     <span class="sys-muted">Sem anexo</span>
                                 {/if}
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(informe)}>
                                     Editar<span class="sr-only"> {informe.title}</span>
@@ -202,6 +207,7 @@
                                     onclick={() => (paraExcluir = informe)}>
                                     Excluir<span class="sr-only"> {informe.title}</span>
                                 </button>
+                                {/if}
                             </td>
                         </TableBodyRow>
                     {/each}

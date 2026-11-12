@@ -118,7 +118,11 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="publicacao" {aoErro} />
-    <SelecaoLote {config} entidade="publicacao" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    <!-- Editar e excluir são da gestão (`manage`): o técnico acadêmico vê a lista
+         e exporta. -->
+    {#if config.podeGerir === true}
+        <SelecaoLote {config} entidade="publicacao" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if publicacoes.length === 0}
@@ -199,16 +203,18 @@
                                     Detalhes<span class="sr-only"> {item.title}</span>
                                 </button>
                                 {/if}
-                                {#if aoEditar}
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                        onclick={() => aoEditar(item)}>
-                                        Editar<span class="sr-only"> {item.title}</span>
+                                {#if config.podeGerir === true}
+                                    {#if aoEditar}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                            onclick={() => aoEditar(item)}>
+                                            Editar<span class="sr-only"> {item.title}</span>
+                                        </button>
+                                    {/if}
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                        onclick={() => (paraExcluir = item)}>
+                                        Excluir<span class="sr-only"> {item.title}</span>
                                     </button>
                                 {/if}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                    onclick={() => (paraExcluir = item)}>
-                                    Excluir<span class="sr-only"> {item.title}</span>
-                                </button>
                             </td>
                         </TableBodyRow>
                     {/each}

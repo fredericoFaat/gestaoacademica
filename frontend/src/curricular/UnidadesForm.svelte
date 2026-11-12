@@ -41,11 +41,6 @@
         aoErro: (mensagem: string) => void;
     } = $props();
 
-    const PREFIXO: Record<EntidadeUnidade, string> = {
-        unidade: 'Unidade_didática_',
-        ementa: 'Ementa_',
-        elemento: 'Conteúdo_curricular_',
-    };
     // Tipos fixos da unidade didática (espelhados em unidades::TIPOS_UNIDADE): a
     // etapa oferece estas quatro categorias, sem dropdown de tipos cadastrados.
     const TIPOS_UNIDADE = [
@@ -364,16 +359,6 @@
                     ? `Editar ${ROTULO[entidade].toLowerCase()}`
                     : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
             </h3>
-            <p class="sys-muted">
-                {#if ehUnidade}
-                    Defina o tipo, a sigla e a cor da unidade didática. O Título é editado na
-                    confirmação.
-                {:else if ehEmenta}
-                    Vincule a ementa às unidades didáticas. O Título é editado na confirmação.
-                {:else}
-                    Relacione o conteúdo curricular à ementa, às competências e à abordagem Te/Pr.
-                {/if}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -409,7 +394,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da unidade didática
                     </legend>
-                    <p class="sys-muted">Escolha a categoria e, se quiser, informe a sigla.</p>
                     <fieldset class="gs-tipos-unidade">
                         <legend class="sys-label">Tipo de unidade didática</legend>
                         {#each opcoesTipoUnidade as tipo (tipo)}
@@ -434,9 +418,6 @@
                                 <option value={opcao.chave}>{opcao.rotulo}</option>
                             {/each}
                         </select>
-                        <p class="sys-muted">
-                            A cor identifica a unidade didática nos cards da matriz agenda × evento.
-                        </p>
                     </div>
                 </fieldset>
             {/if}
@@ -446,7 +427,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidades didáticas
                     </legend>
-                    <p class="sys-muted">A ementa pode ser compartilhada por mais de uma unidade didática.</p>
                     <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
                         bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
                 </fieldset>
@@ -457,7 +437,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">1</span> Ementa e competências
                     </legend>
-                    <p class="sys-muted">O conteúdo curricular pertence a uma ou mais ementas.</p>
                     <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
                         bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
                     <div class="gs-campo">
@@ -480,7 +459,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Classificação
                     </legend>
-                    <p class="sys-muted">O tipo de conteúdo e a abordagem Te/Pr são opcionais.</p>
                     <fieldset class="gs-tipos-unidade">
                         <legend class="sys-label">Tipo de conteúdo curricular (opcional)</legend>
                         {#each opcoesTipoConteudo as tipo (tipo)}
@@ -513,7 +491,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">{ehElemento ? '3' : '2'}</span> Descrição
                 </legend>
-                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
                 <label class="sys-label" for="ucr-descricao">Descrição</label>
                 <textarea id="ucr-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -584,8 +561,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="ucr-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+        <CodigoConfirmacao id="ucr-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

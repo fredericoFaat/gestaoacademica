@@ -155,9 +155,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><TagOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-lg-titulo">{registro ? 'Editar legenda' : 'Nova legenda'}</h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste os usos e a sigla da legenda.' : 'Cadastre uma legenda para motivos de ausência e fatos observados.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -183,7 +180,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da legenda
                 </legend>
-                <p class="sys-muted">A descrição é opcional e ajuda a identificar a legenda.</p>
                 <label class="sys-label" for="gs-lg-descricao">Descrição</label>
                 <textarea id="gs-lg-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -195,7 +191,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
                 </legend>
-                <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
                 <label class="sys-label" for="gs-lg-sigla">Sigla</label>
                 <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} />
@@ -205,7 +200,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">3</span> Usos da legenda
                 </legend>
-                <p class="sys-muted">Marque ao menos um uso.</p>
                 <div class="gs-usos">
                     <label class="gs-uso">
                         <input type="checkbox" bind:checked={motivoausencia} />
@@ -259,8 +253,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-lg-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Legenda_ + 4 números" />
+        <CodigoConfirmacao id="gs-lg-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api\acoes;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
@@ -82,176 +80,228 @@ final class acoes_informes {
     public static function executar(string $action, array $payload): bool {
         global $DB, $USER, $CFG;
         $tipo = (string) ($payload['tipo'] ?? '');
-        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+        $entidadecsv = (string) ($payload['entidade'] ?? '');
 
         switch ($action) {
-        case 'fluxo_tipo_listar':
-            // Sem `modalidade` a resposta é a lista de Cadastrados (todos os tipos);
-            // com ela, só os tipos que aquele fluxo pode escolher.
-            resposta::enviar(['ok' => true,
+            case 'fluxo_tipo_listar':
+                // Sem `modalidade` a resposta é a lista de Cadastrados (todos os tipos);
+                // com ela, só os tipos que aquele fluxo pode escolher.
+                resposta::enviar(['ok' => true,
                 'tipos' => enquetes::listar_tipos((string) ($payload['modalidade'] ?? ''))]);
-            return true;
+                return true;
 
-        case 'fluxo_tipo_salvar':
-            $idTipoInforme = informes::salvar_tipo($payload, (int) $USER->id);
-            resposta::auditar('fluxo_tipo_salvar', 'fluxo_tipo', $idTipoInforme,
-                'Modalidade de fluxo salva: ' . (string) ($payload['title'] ?? ''), $payload);
-            resposta::enviar(['ok' => true, 'id' => $idTipoInforme]);
-            return true;
+            case 'fluxo_tipo_salvar':
+                $idtipoinforme = informes::salvar_tipo($payload, (int) $USER->id);
+                resposta::auditar(
+                    'fluxo_tipo_salvar',
+                    'fluxo_tipo',
+                    $idtipoinforme,
+                    'Modalidade de fluxo salva: ' . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idtipoinforme]);
+                return true;
 
-        case 'fluxo_tipo_excluir':
-            informes::excluir_tipo((int) ($payload['id'] ?? 0));
-            resposta::auditar('fluxo_tipo_excluir', 'fluxo_tipo', (int) ($payload['id'] ?? 0),
-                'Modalidade de fluxo excluída.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'fluxo_tipo_excluir':
+                informes::excluir_tipo((int) ($payload['id'] ?? 0));
+                resposta::auditar(
+                    'fluxo_tipo_excluir',
+                    'fluxo_tipo',
+                    (int) ($payload['id'] ?? 0),
+                    'Modalidade de fluxo excluída.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'informe_modalidade_listar':
-            resposta::enviar(['ok' => true, 'modalidades' => informes::listar_modalidades()]);
-            return true;
+            case 'informe_modalidade_listar':
+                resposta::enviar(['ok' => true, 'modalidades' => informes::listar_modalidades()]);
+                return true;
 
-        case 'informe_modalidade_salvar':
-            $idModalidadeInforme = informes::salvar_modalidade($payload, (int) $USER->id);
-            resposta::auditar('informe_modalidade_salvar',
-                auditoria::entidade('informe', 'modalidade'), $idModalidadeInforme,
-                'Modalidade de check-list salva: ' . (string) ($payload['title'] ?? ''), [
+            case 'informe_modalidade_salvar':
+                $idmodalidadeinforme = informes::salvar_modalidade($payload, (int) $USER->id);
+                resposta::auditar(
+                    'informe_modalidade_salvar',
+                    auditoria::entidade('informe', 'modalidade'),
+                    $idmodalidadeinforme,
+                    'Modalidade de check-list salva: ' . (string) ($payload['title'] ?? ''),
+                    [
                     'title' => (string) ($payload['title'] ?? ''),
                     'itens' => count(is_array($payload['itens'] ?? null) ? $payload['itens'] : []),
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idModalidadeInforme]);
-            return true;
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idmodalidadeinforme]);
+                return true;
 
-        case 'informe_modalidade_excluir':
-            $idModalidadeInformeExcluido = (int) ($payload['id'] ?? 0);
-            informes::excluir_modalidade($idModalidadeInformeExcluido);
-            resposta::auditar('informe_modalidade_excluir',
-                auditoria::entidade('informe', 'modalidade'), $idModalidadeInformeExcluido,
-                'Modalidade de check-list excluída: #' . $idModalidadeInformeExcluido . '.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'informe_modalidade_excluir':
+                $idmodalidadeinformeexcluido = (int) ($payload['id'] ?? 0);
+                informes::excluir_modalidade($idmodalidadeinformeexcluido);
+                resposta::auditar(
+                    'informe_modalidade_excluir',
+                    auditoria::entidade('informe', 'modalidade'),
+                    $idmodalidadeinformeexcluido,
+                    'Modalidade de check-list excluída: #' . $idmodalidadeinformeexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'informe_modalidade_texto_listar':
-            resposta::enviar(['ok' => true, 'modalidades' => informes::listar_modalidades_texto()]);
-            return true;
+            case 'informe_modalidade_texto_listar':
+                resposta::enviar(['ok' => true, 'modalidades' => informes::listar_modalidades_texto()]);
+                return true;
 
-        case 'informe_modalidade_texto_salvar':
-            $idModalidadeTexto = informes::salvar_modalidade_texto($payload, (int) $USER->id);
-            resposta::auditar('informe_modalidade_texto_salvar', 'informe_modalidade_texto', $idModalidadeTexto,
-                'Modalidade de informe salva: ' . (string) ($payload['title'] ?? ''), [
+            case 'informe_modalidade_texto_salvar':
+                $idmodalidadetexto = informes::salvar_modalidade_texto($payload, (int) $USER->id);
+                resposta::auditar(
+                    'informe_modalidade_texto_salvar',
+                    'informe_modalidade_texto',
+                    $idmodalidadetexto,
+                    'Modalidade de informe salva: ' . (string) ($payload['title'] ?? ''),
+                    [
                     'name' => (string) ($payload['title'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idModalidadeTexto]);
-            return true;
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idmodalidadetexto]);
+                return true;
 
-        case 'informe_modalidade_texto_excluir':
-            $idModalidadeTextoExcluido = (int) ($payload['id'] ?? 0);
-            informes::excluir_modalidade_texto($idModalidadeTextoExcluido);
-            resposta::auditar('informe_modalidade_texto_excluir', 'informe_modalidade_texto',
-                $idModalidadeTextoExcluido, 'Modalidade de informe excluída: #' . $idModalidadeTextoExcluido . '.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'informe_modalidade_texto_excluir':
+                $idmodalidadetextoexcluido = (int) ($payload['id'] ?? 0);
+                informes::excluir_modalidade_texto($idmodalidadetextoexcluido);
+                resposta::auditar(
+                    'informe_modalidade_texto_excluir',
+                    'informe_modalidade_texto',
+                    $idmodalidadetextoexcluido,
+                    'Modalidade de informe excluída: #' . $idmodalidadetextoexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'informe_proximo_codigo':
-            resposta::enviar(['ok' => true,
+            case 'informe_proximo_codigo':
+                resposta::enviar(['ok' => true,
                 'codigo' => informes::proximo_codigo((string) ($payload['campo'] ?? 'tipo'))]);
-            return true;
+                return true;
 
-        case 'informe_listar':
-            // O usuário entra na leitura: a lista mostra o que foi recebido por reenvio.
-            resposta::enviar(['ok' => true, 'informes' => informes::listar((int) $USER->id)]);
-            return true;
+            case 'informe_listar':
+                // O usuário entra na leitura: a lista mostra o que foi recebido por reenvio.
+                resposta::enviar(['ok' => true, 'informes' => informes::listar((int) $USER->id)]);
+                return true;
 
-        case 'informe_detalhar':
-            $idDetalheInforme = (int) ($payload['id'] ?? 0);
-            // O detalhe mostra as informações acrescentadas: abri-lo conta como leitura.
-            informes::marcar_reenvios_vistos($idDetalheInforme, (int) $USER->id);
-            resposta::enviar(['ok' => true, 'informe' => informes::detalhar($idDetalheInforme, (int) $USER->id)]);
-            return true;
+            case 'informe_detalhar':
+                $iddetalheinforme = (int) ($payload['id'] ?? 0);
+                // O detalhe mostra as informações acrescentadas: abri-lo conta como leitura.
+                informes::marcar_reenvios_vistos($iddetalheinforme, (int) $USER->id);
+                resposta::enviar(['ok' => true, 'informe' => informes::detalhar($iddetalheinforme, (int) $USER->id)]);
+                return true;
 
-        case 'informe_salvar':
-            // Acesso: sem manage só o informe novo; editar um existente é da gestão.
-            if (!capabilities::can_manage() && (int) ($payload['id'] ?? 0) > 0) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            $idInforme = informes::salvar($payload, (int) $USER->id);
-            // Com id o registro já existia: a trilha diz que foi atualização.
-            $editandoInforme = (int) ($payload['id'] ?? 0) > 0;
-            resposta::auditar('informe_salvar', 'informe', $idInforme,
-                ($editandoInforme ? 'Informe atualizado: ' : 'Informe encaminhado: ')
-                    . (string) ($payload['title'] ?? ''), [
+            case 'informe_salvar':
+                // Acesso: sem manage só o informe novo; editar um existente é da gestão.
+                if (!capabilities::can_manage() && (int) ($payload['id'] ?? 0) > 0) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $idinforme = informes::salvar($payload, (int) $USER->id);
+                // Com id o registro já existia: a trilha diz que foi atualização.
+                $editandoinforme = (int) ($payload['id'] ?? 0) > 0;
+                resposta::auditar(
+                    'informe_salvar',
+                    'informe',
+                    $idinforme,
+                    ($editandoinforme ? 'Informe atualizado: ' : 'Informe encaminhado: ')
+                    . (string) ($payload['title'] ?? ''),
+                    [
                     'title' => (string) ($payload['title'] ?? ''),
                     'tipoid' => (int) ($payload['tipoid'] ?? 0),
                     'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
                     'informemodalidadetextoid' => (int) ($payload['informemodalidadetextoid'] ?? 0),
                     'areas' => count(is_array($payload['campos'] ?? null) ? $payload['campos'] : []),
                     'comanexo' => (int) ($payload['draftitemid'] ?? 0) > 0,
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idInforme]);
-            return true;
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idinforme]);
+                return true;
 
-        case 'informe_reenvio_listar':
-            // Leitura das informações acrescentadas: a mesma autorização do anexo
-            // (gestão, criador ou participante do fluxo).
-            $idReenvioLista = (int) ($payload['id'] ?? 0);
-            if (!informes::pode_ver($idReenvioLista, (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            $destinatarioReenvio = informes::destinatario_reenvio($idReenvioLista, (int) $USER->id);
-            $nomesDestinatario = $destinatarioReenvio > 0 ? usuarios::nomes_por_ids([$destinatarioReenvio]) : [];
-            // Abrir o diálogo de nova informação marca as informações como lidas: o
-            // selo "Nova informação" da Caixa some depois da leitura (§11).
-            informes::marcar_reenvios_vistos($idReenvioLista, (int) $USER->id);
-            resposta::enviar(['ok' => true,
-                'reenvios' => informes::reenvios($idReenvioLista),
-                'podereenviar' => informes::pode_reenviar($idReenvioLista, (int) $USER->id),
+            case 'informe_reenvio_listar':
+                // Leitura das informações acrescentadas: a mesma autorização do anexo
+                // (gestão, criador ou participante do fluxo).
+                $idreenviolista = (int) ($payload['id'] ?? 0);
+                if (!informes::pode_ver($idreenviolista, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $destinatarioreenvio = informes::destinatario_reenvio($idreenviolista, (int) $USER->id);
+                $nomesdestinatario = $destinatarioreenvio > 0 ? usuarios::nomes_por_ids([$destinatarioreenvio]) : [];
+                // Abrir o diálogo de nova informação marca as informações como lidas: o
+                // selo "Nova informação" da Caixa some depois da leitura (§11).
+                informes::marcar_reenvios_vistos($idreenviolista, (int) $USER->id);
+                resposta::enviar(['ok' => true,
+                'reenvios' => informes::reenvios($idreenviolista),
+                'podereenviar' => informes::pode_reenviar($idreenviolista, (int) $USER->id),
                 // Análise concluída: a tela explica por que não aceita nova informação.
-                'analisada' => informes::analise_concluida($idReenvioLista),
-                'destinatario' => $nomesDestinatario[$destinatarioReenvio] ?? '',
-            ]);
-            return true;
-
-        case 'informe_reenviar':
-            $idInformeReenvio = (int) ($payload['id'] ?? 0);
-            $reenvioFeito = informes::reenviar($idInformeReenvio, (int) $USER->id,
-                (string) ($payload['title'] ?? ''), (string) ($payload['texto'] ?? ''));
-            // A trilha guarda o destinatário e a contagem, nunca o texto da informação.
-            resposta::auditar('informe_reenviar', 'informe', $idInformeReenvio,
-                'Informe reenviado com uma nova informação.', [
-                    'informeid' => $idInformeReenvio,
-                    'destinatarioid' => (int) $reenvioFeito['destinatarioid'],
-                    'total' => count($reenvioFeito['reenvios']),
+                'analisada' => informes::analise_concluida($idreenviolista),
+                'destinatario' => $nomesdestinatario[$destinatarioreenvio] ?? '',
                 ]);
-            resposta::enviar(['ok' => true] + $reenvioFeito);
-            return true;
+                return true;
 
-        case 'informe_excluir':
-            $idInformeExcluido = (int) ($payload['id'] ?? 0);
-            informes::excluir($idInformeExcluido);
-            resposta::auditar('informe_excluir', 'informe', $idInformeExcluido,
-                'Informe excluído: #' . $idInformeExcluido . '.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'informe_reenviar':
+                $idinformereenvio = (int) ($payload['id'] ?? 0);
+                $reenviofeito = informes::reenviar(
+                    $idinformereenvio,
+                    (int) $USER->id,
+                    (string) ($payload['title'] ?? ''),
+                    (string) ($payload['texto'] ?? '')
+                );
+                // A trilha guarda o destinatário e a contagem, nunca o texto da informação.
+                resposta::auditar(
+                    'informe_reenviar',
+                    'informe',
+                    $idinformereenvio,
+                    'Informe reenviado com uma nova informação.',
+                    [
+                    'informeid' => $idinformereenvio,
+                    'destinatarioid' => (int) $reenviofeito['destinatarioid'],
+                    'total' => count($reenviofeito['reenvios']),
+                    ]
+                );
+                resposta::enviar(['ok' => true] + $reenviofeito);
+                return true;
 
-        case 'checklist_atualizar':
-            $idChecklist = (int) ($payload['id'] ?? 0);
-            // A entidade da trilha é a tabela lógica do registro (§10): a mesma
-            // ação serve ao informe e ao aviso.
-            $entidadeChecklist = tarefas::modalidade($idChecklist);
-            $checklistAtualizada = tarefas::checklist_atualizar($idChecklist,
-                is_array($payload['itens'] ?? null) ? $payload['itens'] : [], (int) $USER->id);
-            // A trilha guarda a contagem, não o texto dos itens (§10).
-            $cumpridosChecklist = count(array_filter($checklistAtualizada,
-                static fn(array $item): bool => $item['cumprido']));
-            resposta::auditar('checklist_atualizar', $entidadeChecklist, $idChecklist,
-                'Check-list #' . $idChecklist . ': ' . $cumpridosChecklist
-                    . ' de ' . count($checklistAtualizada) . ' item(ns) cumprido(s).', [
-                    'cumpridos' => $cumpridosChecklist,
-                    'total' => count($checklistAtualizada),
-                ]);
-            resposta::enviar(['ok' => true, 'checklist' => $checklistAtualizada]);
-            return true;
+            case 'informe_excluir':
+                $idinformeexcluido = (int) ($payload['id'] ?? 0);
+                informes::excluir($idinformeexcluido);
+                resposta::auditar(
+                    'informe_excluir',
+                    'informe',
+                    $idinformeexcluido,
+                    'Informe excluído: #' . $idinformeexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
+            case 'checklist_atualizar':
+                $idchecklist = (int) ($payload['id'] ?? 0);
+                // A entidade da trilha é a tabela lógica do registro (§10): a mesma
+                // ação serve ao informe e ao aviso.
+                $entidadechecklist = tarefas::modalidade($idchecklist);
+                $checklistatualizada = tarefas::checklist_atualizar(
+                    $idchecklist,
+                    is_array($payload['itens'] ?? null) ? $payload['itens'] : [],
+                    (int) $USER->id
+                );
+                // A trilha guarda a contagem, não o texto dos itens (§10).
+                $cumpridoschecklist = count(array_filter(
+                    $checklistatualizada,
+                    static fn(array $item): bool => $item['cumprido']
+                ));
+                resposta::auditar(
+                    'checklist_atualizar',
+                    $entidadechecklist,
+                    $idchecklist,
+                    'Check-list #' . $idchecklist . ': ' . $cumpridoschecklist
+                    . ' de ' . count($checklistatualizada) . ' item(ns) cumprido(s).',
+                    [
+                    'cumpridos' => $cumpridoschecklist,
+                    'total' => count($checklistatualizada),
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'checklist' => $checklistatualizada]);
+                return true;
         }
 
         return false;

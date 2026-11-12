@@ -36,11 +36,9 @@
     // Recarrega a lista embutida depois de salvar ou excluir um contexto.
     let versaoListas = $state(0);
 
-    const PREFIXO = 'Contexto_ocupacional_';
     const ROTULO = 'Contexto ocupacional';
     const TITULO = 'Novo contexto ocupacional';
     const TITULO_EDICAO = 'Editar contexto ocupacional';
-    const AJUDA = 'Defina as ocupações e as competências que compõem o contexto ocupacional.';
 
     let nome = $state('');
     let codigo = $state('');
@@ -213,9 +211,9 @@
             <h3 id="gs-ctx-titulo">
                 {editando ? TITULO_EDICAO : TITULO}
             </h3>
-            <p class="sys-muted">
-                {editando ? `Ajuste os dados de “${nome || codigo}”.` : AJUDA}
-            </p>
+            {#if editando}
+                <p class="sys-muted">Ajuste os dados de “{nome || codigo}”.</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -246,7 +244,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do contexto
                 </legend>
-                <p class="sys-muted">A descrição é opcional e ajuda a identificar o contexto.</p>
                 <label class="sys-label" for="ctx-descricao">Descrição</label>
                 <textarea id="ctx-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -258,7 +255,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Ocupações e competências
                 </legend>
-                <p class="sys-muted">A ocupação é obrigatória; as competências são opcionais.</p>
                 <MultiSelect rotulo="Ocupações" opcoes={opcoesOcupacoes}
                     bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
                 <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
@@ -307,7 +303,6 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="ctx-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO} + 4 números.`} />
+        <CodigoConfirmacao id="ctx-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>

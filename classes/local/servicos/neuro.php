@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Perfil cognitivo por estudante.
  *
@@ -82,8 +80,10 @@ class neuro {
         // Escopo antes do teto e na consulta (GA-05), como no de questionários.
         $turmaids = gestor::usuarios_em_turmas();
         if ($solicitante > 0) {
-            $turmaids = array_values(array_filter($turmaids,
-                static fn(int $userid): bool => historico_discente::pode_ver($userid, $solicitante)));
+            $turmaids = array_values(array_filter(
+                $turmaids,
+                static fn(int $userid): bool => historico_discente::pode_ver($userid, $solicitante)
+            ));
             if (!$turmaids) {
                 return [];
             }
@@ -103,8 +103,11 @@ class neuro {
     public static function relatorio(int $userid, int $cursoid = 0, int $quizid = 0): array {
         global $DB;
 
-        $usuario = $DB->get_record('user', ['id' => $userid, 'deleted' => 0],
-            'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username');
+        $usuario = $DB->get_record(
+            'user',
+            ['id' => $userid, 'deleted' => 0],
+            'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username'
+        );
         if (!$usuario) {
             throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
         }
@@ -416,13 +419,16 @@ class neuro {
             // A tendência é lida sobre a série **ajustada** quando há pelo menos
             // dois pontos com θ: é isso que evita ler como evolução o que só foi
             // uma sequência de provas mais fáceis.
-            $ajustados = array_values(array_filter($seriediafuncao,
-                static fn(array $ponto): bool => $ponto['ajustado'] !== null));
+            $ajustados = array_values(array_filter(
+                $seriediafuncao,
+                static fn(array $ponto): bool => $ponto['ajustado'] !== null
+            ));
             $base = count($ajustados) >= 2 ? 'ajustado' : 'bruto';
             if ($base === 'ajustado') {
                 $tendencia = cognitivo::tendencia(array_map(
                     static fn(array $ponto): array => ['percentual' => $ponto['ajustado']],
-                    $ajustados));
+                    $ajustados
+                ));
             }
             $tendencia['rotulo'] = self::rotulo_tendencia($tendencia);
             $tendencia['base'] = $base;
@@ -503,8 +509,10 @@ class neuro {
             }
         }
         foreach ($marcadoresresiduos as $chave => $marcador) {
-            usort($marcadoresresiduos[$chave]['funcoes'],
-                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0));
+            usort(
+                $marcadoresresiduos[$chave]['funcoes'],
+                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0)
+            );
             $marcadoresresiduos[$chave]['funcoes'] = array_values($marcadoresresiduos[$chave]['funcoes']);
         }
         $marcadoresresiduos = array_values($marcadoresresiduos);
@@ -524,8 +532,10 @@ class neuro {
             'resumo' => [
                 'tentativas' => count($detalhes),
                 'funcoes' => count($estatisticas),
-                'funcoesmedidas' => count(array_filter($estatisticas,
-                    static fn(array $funcao): bool => $funcao['medida'])),
+                'funcoesmedidas' => count(array_filter(
+                    $estatisticas,
+                    static fn(array $funcao): bool => $funcao['medida']
+                )),
                 'questoesclassificadas' => array_sum(array_column($estatisticas, 'questoes')),
                 'questoesnaoclassificadas' => $naoclassificadas,
                 'dias' => count($diasordenados),
@@ -551,8 +561,10 @@ class neuro {
                 'modelo' => 'estado-traco-linear',
                 'minocasioes' => cognitivo::ESTADO_TRACO_MIN_OCASIOES,
                 'mincrescimento' => cognitivo::ESTADO_TRACO_MIN_CRESCIMENTO,
-                'funcoes' => count(array_filter($estatisticas,
-                    static fn(array $funcao): bool => !empty($funcao['traco']['valido']))),
+                'funcoes' => count(array_filter(
+                    $estatisticas,
+                    static fn(array $funcao): bool => !empty($funcao['traco']['valido'])
+                )),
             ],
             // Camada 2: desempenho nas avaliações.
             'tentativas' => $detalhes,
@@ -719,8 +731,10 @@ class neuro {
                         && $sem['n'] >= cognitivo::MIN_RESPOSTAS_LADO,
                 ];
             }
-            usort($porfuncao[(int) $fid],
-                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0));
+            usort(
+                $porfuncao[(int) $fid],
+                static fn(array $a, array $b): int => abs($b['delta'] ?? 0) <=> abs($a['delta'] ?? 0)
+            );
         }
 
         return [
@@ -955,7 +969,14 @@ class neuro {
         if ($userid <= 0) {
             return false;
         }
-        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+        // A gestão é conferida para o usuário pedido, não para a sessão: o helper
+        // recebe `$userid` e a decisão precisa acompanhar (GA-02).
+        if (
+            \local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE,
+                $userid
+            )
+        ) {
             return true;
         }
         foreach ($courseids as $courseid) {
@@ -971,6 +992,13 @@ class neuro {
         return (bool) array_intersect($courseids, listas_presenca::cursos_das_unidades($unidades));
     }
 
+    /**
+     * Drill-down das respostas que mobilizam uma função cognitiva do estudante.
+     *
+     * @param int $userid estudante
+     * @param int $funcaoid função cognitiva
+     * @return array
+     */
     public static function evidencias(int $userid, int $funcaoid): array {
         global $DB;
 

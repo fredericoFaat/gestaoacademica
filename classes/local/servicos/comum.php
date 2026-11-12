@@ -166,8 +166,10 @@ class comum {
      */
     public static function data_timestamp_ou_nulo(string $data, bool $fimdodia = false): ?int {
         $texto = trim($data);
-        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m)
-                && !preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
+        if (
+            !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m)
+                && !preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)
+        ) {
             return null;
         }
         [$ano, $mes, $dia] = strlen($m[1]) === 4
@@ -211,8 +213,13 @@ class comum {
      * @param array|null $condicoes filtro das linhas alcançadas (null = todas)
      * @return int total de registros alterados
      */
-    public static function remover_ids_json(string $tabela, string $campo, array $ids, int $userid = 0,
-            ?array $condicoes = null): int {
+    public static function remover_ids_json(
+        string $tabela,
+        string $campo,
+        array $ids,
+        int $userid = 0,
+        ?array $condicoes = null
+    ): int {
         global $DB;
         $ids = self::ids_array($ids);
         if (!$ids) {
@@ -310,8 +317,13 @@ class comum {
      *                      (false deixa o teste de código duplicado para o chamador)
      * @return array{0: \stdClass, 1: int} registro sem id e o id da edição (0 no cadastro novo)
      */
-    public static function registro_cadastro(string $tabela, array $dados, int $userid, string $prefixo = '',
-            array $opcoes = []): array {
+    public static function registro_cadastro(
+        string $tabela,
+        array $dados,
+        int $userid,
+        string $prefixo = '',
+        array $opcoes = []
+    ): array {
         global $DB;
 
         $id = (int) ($dados['id'] ?? 0);
@@ -322,9 +334,9 @@ class comum {
         // O campo Título é editável em todos os cadastros (§6): o código digitado
         // vale na criação e na edição. Sem ele, vale a regra antiga — gera no
         // cadastro novo e preserva o gravado na edição.
-        $codigoDoCliente = trim((string) ($dados['title'] ?? ''));
-        if ($codigoDoCliente !== '') {
-            $codigo = $codigoDoCliente;
+        $codigodocliente = trim((string) ($dados['title'] ?? ''));
+        if ($codigodocliente !== '') {
+            $codigo = $codigodocliente;
         } else if ($id > 0 && empty($opcoes['codigo_do_cliente_na_edicao'])) {
             $codigo = (string) $DB->get_field($tabela, 'title', ['id' => $id], MUST_EXIST);
         } else if ($id <= 0 && $prefixo !== '') {
@@ -403,8 +415,13 @@ class comum {
      *                      além das opções de `registro_cadastro()`
      * @return int
      */
-    public static function salvar_cadastro(string $tabela, array $dados, int $userid, string $prefixo = '',
-            array $opcoes = []): int {
+    public static function salvar_cadastro(
+        string $tabela,
+        array $dados,
+        int $userid,
+        string $prefixo = '',
+        array $opcoes = []
+    ): int {
         global $DB;
         [$registro, $id] = self::registro_cadastro($tabela, $dados, $userid, $prefixo, $opcoes);
 

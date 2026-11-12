@@ -18,8 +18,6 @@ namespace local_gestaoacademica\local\servicos;
 
 use local_gestaoacademica\local\capabilities;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Histórico acadêmico discente (relatório por estudante do Relatório).
  *
@@ -67,9 +65,11 @@ class historico_discente {
     /** Ementa: os conteúdos curriculares são agrupados por ela na unidade. */
     public const TIPO_EMENTA = 'ementa';
 
-    /** Situações aceitas na gravação. */
+    /** Situação aceita na gravação: concluído. */
     public const STATUS_CONCLUIDO = 'concluido';
+    /** Situação aceita na gravação: não concluído. */
     public const STATUS_NAO_CONCLUIDO = 'nao_concluido';
+    /** Situação aceita na gravação: em andamento. */
     public const STATUS_EM_ANDAMENTO = 'em_andamento';
 
     /** Tipos de referência aceitos (coluna `tiporef`). */
@@ -139,11 +139,19 @@ class historico_discente {
         return $lista;
     }
 
-    /** Turmas do escopo de um solicitante, por requisição. */
-    private static array $turmasNoEscopo = [];
+    /**
+     * Turmas do escopo de um solicitante, por requisição.
+     *
+     * @var array
+     */
+    private static array $turmasnoescopo = [];
 
-    /** Turmas de cada estudante consultado, por requisição. */
-    private static array $turmasDoAluno = [];
+    /**
+     * Turmas de cada estudante consultado, por requisição.
+     *
+     * @var array
+     */
+    private static array $turmasdoaluno = [];
 
     /**
      * Autorização por aluno (GA-05).
@@ -175,11 +183,11 @@ class historico_discente {
         if (!$unidades) {
             return false;
         }
-        $turmasAluno = self::turmas_do_aluno($alvo);
-        if (!$turmasAluno) {
+        $turmasaluno = self::turmas_do_aluno($alvo);
+        if (!$turmasaluno) {
             return false;
         }
-        return (bool) array_intersect($turmasAluno, self::turmas_no_escopo($solicitante, $unidades));
+        return (bool) array_intersect($turmasaluno, self::turmas_no_escopo($solicitante, $unidades));
     }
 
     /**
@@ -191,8 +199,8 @@ class historico_discente {
     private static function turmas_do_aluno(int $alvo): array {
         global $DB;
 
-        if (isset(self::$turmasDoAluno[$alvo])) {
-            return self::$turmasDoAluno[$alvo];
+        if (isset(self::$turmasdoaluno[$alvo])) {
+            return self::$turmasdoaluno[$alvo];
         }
         // Índice de participação (GA-11): as turmas do estudante saem de uma
         // consulta por `userid`, sem decodificar o `userids` de todas as turmas.
@@ -209,7 +217,7 @@ class historico_discente {
                 $turmas[$turmaid] = $turmaid;
             }
         }
-        return self::$turmasDoAluno[$alvo] = array_values($turmas);
+        return self::$turmasdoaluno[$alvo] = array_values($turmas);
     }
 
     /**
@@ -225,14 +233,18 @@ class historico_discente {
     private static function turmas_no_escopo(int $solicitante, array $unidades): array {
         global $DB;
 
-        if (isset(self::$turmasNoEscopo[$solicitante])) {
-            return self::$turmasNoEscopo[$solicitante];
+        if (isset(self::$turmasnoescopo[$solicitante])) {
+            return self::$turmasnoescopo[$solicitante];
         }
         $curriculoids = [];
         if ($unidades) {
             [$insql, $params] = $DB->get_in_or_equal(array_values($unidades), SQL_PARAMS_NAMED, 'uni');
-            $curriculos = $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo',
-                'DISTINCT curriculoid', "unidadecurricularid $insql", $params);
+            $curriculos = $DB->get_fieldset_select(
+                'local_gestaoacademica_curriculo_vinculo',
+                'DISTINCT curriculoid',
+                "unidadecurricularid $insql",
+                $params
+            );
             foreach ($curriculos as $curriculoid) {
                 $curriculoids[(int) $curriculoid] = (int) $curriculoid;
             }
@@ -240,8 +252,13 @@ class historico_discente {
         $turmas = [];
         if ($curriculoids) {
             [$insql, $params] = $DB->get_in_or_equal(array_values($curriculoids), SQL_PARAMS_NAMED, 'cur');
-            $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
-                "curriculoid $insql", $params, '', 'id, turmaids');
+            $vinculos = $DB->get_records_select(
+                'local_gestaoacademica_curso_vinculo',
+                "curriculoid $insql",
+                $params,
+                '',
+                'id, turmaids'
+            );
             foreach ($vinculos as $vinculo) {
                 foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
                     $turmas[$turmaid] = $turmaid;
@@ -254,8 +271,12 @@ class historico_discente {
         // da unidade não tem vínculo de curso cadastrado.
         $projetoids = [];
         $subturmaids = [];
-        $eventos = $DB->get_records('local_gestaoacademica_programacao_evento', null, 'id',
-            'id, projetoid, subturmaids, unidadeids');
+        $eventos = $DB->get_records(
+            'local_gestaoacademica_programacao_evento',
+            null,
+            'id',
+            'id, projetoid, subturmaids, unidadeids'
+        );
         foreach ($eventos as $evento) {
             if (!array_intersect(comum::ids_array($evento->unidadeids), array_values($unidades))) {
                 continue;
@@ -269,8 +290,13 @@ class historico_discente {
         }
         if ($projetoids) {
             [$insql, $params] = $DB->get_in_or_equal(array_values($projetoids), SQL_PARAMS_NAMED, 'prj');
-            $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
-                "projetoid $insql", $params, '', 'id, turmaids');
+            $vinculos = $DB->get_records_select(
+                'local_gestaoacademica_curso_vinculo',
+                "projetoid $insql",
+                $params,
+                '',
+                'id, turmaids'
+            );
             foreach ($vinculos as $vinculo) {
                 foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
                     $turmas[$turmaid] = $turmaid;
@@ -279,15 +305,20 @@ class historico_discente {
         }
         if ($subturmaids) {
             [$insql, $params] = $DB->get_in_or_equal(array_values($subturmaids), SQL_PARAMS_NAMED, 'sub');
-            $subt = $DB->get_records_select('local_gestaoacademica_subturma',
-                "id $insql", $params, '', 'id, turmaids');
+            $subt = $DB->get_records_select(
+                'local_gestaoacademica_subturma',
+                "id $insql",
+                $params,
+                '',
+                'id, turmaids'
+            );
             foreach ($subt as $subturma) {
                 foreach (comum::ids_array($subturma->turmaids) as $turmaid) {
                     $turmas[$turmaid] = $turmaid;
                 }
             }
         }
-        return self::$turmasNoEscopo[$solicitante] = array_values($turmas);
+        return self::$turmasnoescopo[$solicitante] = array_values($turmas);
     }
 
     /**
@@ -323,8 +354,52 @@ class historico_discente {
             'avaliacoes' => $avaliacoes,
             'resumo' => self::resumo($cursos, $avaliacoes),
             'listas_presenca' => $listas,
+            // Frequência por curso acadêmico: a mesma leitura do "Relatório por
+            // discente" das listas (presença em relação à carga horária, regra do
+            // projeto pedagógico e ausências por motivo), uma por curso do discente.
+            'frequencia' => self::frequencia($userid, $cursos),
             'diarios' => $diarios,
         ];
+    }
+
+    /**
+     * Frequência do discente em cada curso acadêmico do histórico.
+     *
+     * Reaproveita `relatorios::presencas_do_discente()` — a regra única de
+     * frequência do plugin —, então o histórico e o relatório não divergem. O
+     * curso em que o discente não está pelas turmas do vínculo fica de fora.
+     *
+     * @param int $userid
+     * @param array $cursos linhas de `cursos_academicos()`
+     * @return array [{cursoid, curso, unidades, projetos, resumo, listas}]
+     */
+    private static function frequencia(int $userid, array $cursos): array {
+        $saida = [];
+        foreach ($cursos as $curso) {
+            $cursoid = (int) ($curso['id'] ?? 0);
+            if ($cursoid <= 0) {
+                continue;
+            }
+            try {
+                $dados = relatorios::presencas_do_discente($cursoid, $userid);
+            } catch (\moodle_exception $e) {
+                continue;
+            }
+            $saida[] = [
+                'cursoid' => $cursoid,
+                'curso' => (string) ($curso['nome'] ?? $curso['title'] ?? ''),
+                'unidades' => $dados['unidades'],
+                'projetos' => $dados['projetos'],
+                'resumo' => $dados['resumo'],
+                'listas' => array_map(static fn(array $linha): array => [
+                    'presenca' => $linha['presenca'],
+                    'motivo' => $linha['motivo'],
+                    'motivosigla' => $linha['motivosigla'],
+                    'horas' => $linha['horas'],
+                ], $dados['listas']),
+            ];
+        }
+        return $saida;
     }
 
     /**
@@ -342,7 +417,9 @@ class historico_discente {
         global $DB;
 
         $sql = "SELECT a.id, a.listaid, a.presenca, a.motivolegendaid, a.timecreated,
-                       l.enqueteid, l.projetoid, l.cursoid, l.observacoes,
+                       a.observacao, a.retificada, a.presencaoriginal,
+                       l.enqueteid, l.projetoid, l.cursoid, l.observacoes, l.docenteid, l.docenteausente,
+                       l.reprogramacao, l.unidadereprogramadaid, l.acessoirregular, l.presencadeturma,
                        e.title AS titulo, e.arquivadaem
                   FROM {local_gestaoacademica_lista_presenca_aluno} a
                   JOIN {local_gestaoacademica_lista_presenca} l ON l.id = a.listaid
@@ -359,11 +436,18 @@ class historico_discente {
         }
 
         // Títulos envolvidos, em consultas por lote.
-        $projetos = self::titulos('local_gestaoacademica_projeto_pedagogico',
-            array_column($registros, 'projetoid'));
+        $projetos = self::titulos(
+            'local_gestaoacademica_projeto_pedagogico',
+            array_column($registros, 'projetoid')
+        );
         $cursos = self::cursos_moodle(array_column($registros, 'cursoid'));
         $legendas = self::legendas(array_column($registros, 'motivolegendaid'));
         $eventos = self::eventos_por_lista(array_column($registros, 'listaid'));
+        $docentes = usuarios::nomes_por_ids(array_map('intval', array_column($registros, 'docenteid')));
+        $reprogramadas = self::titulos(
+            unidades::TABELA_UNIDADE,
+            array_column($registros, 'unidadereprogramadaid')
+        );
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -382,6 +466,19 @@ class historico_discente {
                 'motivo' => $legenda ? (string) $legenda['nome'] : '',
                 'motivosigla' => $legenda ? (string) $legenda['sigla'] : '',
                 'observacoes' => (string) ($registro->observacoes ?? ''),
+                // Observação do discente e retificação da presença (Relatório por
+                // discente): `presenca` já é a marcação efetiva.
+                'observacao' => (string) ($registro->observacao ?? ''),
+                'retificada' => (int) ($registro->retificada ?? 0) === 1,
+                'presencaoriginal' => (string) ($registro->presencaoriginal ?? ''),
+                'docente' => (int) $registro->docenteausente === 1
+                    ? 'Docente ausente'
+                    : (string) ($docentes[(int) $registro->docenteid] ?? ''),
+                'reprogramacao' => (int) $registro->reprogramacao === 1
+                    ? (string) ($reprogramadas[(int) $registro->unidadereprogramadaid] ?? '')
+                    : '',
+                'acessoirregular' => (int) $registro->acessoirregular === 1,
+                'presencadeturma' => (int) $registro->presencadeturma === 1,
                 'eventos' => $eventos[(int) $registro->listaid] ?? [],
             ];
         }
@@ -416,10 +513,18 @@ class historico_discente {
 
         // Fatos: o snapshot do diário (`_diario_fato`) é a fonte do texto e da sigla.
         $fatosporlegenda = [];
-        [$insql, $params] = $DB->get_in_or_equal(array_map('intval', array_column($registros, 'diarioid')),
-            SQL_PARAMS_NAMED, 'dia');
-        $fatos = $DB->get_records_select('local_gestaoacademica_diario_fato',
-            "diarioid $insql", $params, 'id ASC', 'id, diarioid, legendaid, name, sigla');
+        [$insql, $params] = $DB->get_in_or_equal(
+            array_map('intval', array_column($registros, 'diarioid')),
+            SQL_PARAMS_NAMED,
+            'dia'
+        );
+        $fatos = $DB->get_records_select(
+            'local_gestaoacademica_diario_fato',
+            "diarioid $insql",
+            $params,
+            'id ASC',
+            'id, diarioid, legendaid, name, sigla'
+        );
         foreach ($fatos as $fato) {
             $fatosporlegenda[(int) $fato->diarioid][(int) $fato->legendaid] = [
                 'nome' => (string) $fato->name,
@@ -428,12 +533,18 @@ class historico_discente {
         }
 
         // Ementas, conteúdos curriculares e metodologias: uma consulta por tabela.
-        $ementas = self::titulos('local_gestaoacademica_unidade_curricular_ementa',
-            self::ids_das_colunas(array_column($registros, 'ementaids')));
-        $conteudos = self::titulos('local_gestaoacademica_unidade_curricular_elemento',
-            self::ids_das_colunas(array_column($registros, 'conteudoids')));
-        $metodologias = self::titulos('local_gestaoacademica_metodologia_didatica',
-            self::ids_das_colunas(array_column($registros, 'metodologiaids')));
+        $ementas = self::titulos(
+            'local_gestaoacademica_unidade_curricular_ementa',
+            self::ids_das_colunas(array_column($registros, 'ementaids'))
+        );
+        $conteudos = self::titulos(
+            'local_gestaoacademica_unidade_curricular_elemento',
+            self::ids_das_colunas(array_column($registros, 'conteudoids'))
+        );
+        $metodologias = self::titulos(
+            'local_gestaoacademica_metodologia_didatica',
+            self::ids_das_colunas(array_column($registros, 'metodologiaids'))
+        );
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -484,9 +595,15 @@ class historico_discente {
         }
         [$insql, $params] = $DB->get_in_or_equal($listaids, SQL_PARAMS_NAMED, 'lis');
         $saida = [];
-        foreach ($DB->get_records_select('local_gestaoacademica_lista_presenca_evento',
-                "listaid $insql", $params, 'data ASC, starttime ASC, id ASC',
-                'id, listaid, data, name, starttime, endtime, unidadeids') as $evento) {
+        foreach (
+            $DB->get_records_select(
+                'local_gestaoacademica_lista_presenca_evento',
+                "listaid $insql",
+                $params,
+                'data ASC, starttime ASC, id ASC',
+                'id, listaid, data, name, starttime, endtime, unidadeids'
+            ) as $evento
+        ) {
             $saida[(int) $evento->listaid][] = self::evento($evento);
         }
         return $saida;
@@ -507,9 +624,15 @@ class historico_discente {
         }
         [$insql, $params] = $DB->get_in_or_equal($diarioids, SQL_PARAMS_NAMED, 'dia');
         $saida = [];
-        foreach ($DB->get_records_select('local_gestaoacademica_diario_evento',
-                "diarioid $insql", $params, 'data ASC, starttime ASC, id ASC',
-                'id, diarioid, data, name, starttime, endtime') as $evento) {
+        foreach (
+            $DB->get_records_select(
+                'local_gestaoacademica_diario_evento',
+                "diarioid $insql",
+                $params,
+                'data ASC, starttime ASC, id ASC',
+                'id, diarioid, data, name, starttime, endtime'
+            ) as $evento
+        ) {
             $saida[(int) $evento->diarioid][] = self::evento($evento);
         }
         return $saida;
@@ -606,8 +729,15 @@ class historico_discente {
         }
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'leg');
         $saida = [];
-        foreach ($DB->get_records_select('local_gestaoacademica_legenda', "id $insql", $params,
-                '', 'id, title, sigla') as $legenda) {
+        foreach (
+            $DB->get_records_select(
+                'local_gestaoacademica_legenda',
+                "id $insql",
+                $params,
+                '',
+                'id, title, sigla'
+            ) as $legenda
+        ) {
             $saida[(int) $legenda->id] = [
                 'nome' => (string) $legenda->title,
                 'sigla' => (string) $legenda->sigla,
@@ -631,7 +761,10 @@ class historico_discente {
         }
         [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'cou');
         return array_map('strval', array_column(
-            $DB->get_records_select('course', "id $insql", $params, '', 'id, fullname'), 'fullname', 'id'));
+            $DB->get_records_select('course', "id $insql", $params, '', 'id, fullname'),
+            'fullname',
+            'id'
+        ));
     }
 
     /**
@@ -693,9 +826,13 @@ class historico_discente {
 
         // Currículos por curso acadêmico: um curso pode ter mais de um vínculo.
         $curriculos = [];
-        $vinculosCurso = [];
-        $registros = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id',
-            'id, title, cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids');
+        $vinculoscurso = [];
+        $registros = $DB->get_recordset(
+            'local_gestaoacademica_curso_vinculo',
+            null,
+            'id',
+            'id, title, cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids'
+        );
         foreach ($registros as $vinculo) {
             if (!array_intersect(comum::ids_array($vinculo->turmaids), $turmas)) {
                 continue;
@@ -705,7 +842,7 @@ class historico_discente {
                 continue;
             }
             $curriculos[$cursoid][(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
-            $vinculosCurso[$cursoid][] = $vinculo;
+            $vinculoscurso[$cursoid][] = $vinculo;
         }
         $registros->close();
 
@@ -791,7 +928,7 @@ class historico_discente {
                 'codigo' => (string) $curso->title,
                 'courseids' => array_values($moodlecursos),
                 'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
-                'vinculos' => self::detalhes_vinculos_pedagogicos($vinculosCurso[$cursoid] ?? []),
+                'vinculos' => self::detalhes_vinculos_pedagogicos($vinculoscurso[$cursoid] ?? []),
                 'unidades' => $listaunidades,
             ];
         }
@@ -812,45 +949,59 @@ class historico_discente {
 
         // As definições de avaliação são compartilhadas pelo catálogo. Lê-las
         // uma vez e associa-as às unidades do currículo de cada vínculo.
-        $definicoes = $DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'title ASC, id ASC',
-            'id, title, description, sigla, unidadecurricularids, ementaids, avaliacaotipoids, quizids');
-        $todosTipos = [];
-        $todasEmentas = [];
+        $definicoes = $DB->get_records(
+            'local_gestaoacademica_curriculo_avaliacao',
+            null,
+            'title ASC, id ASC',
+            'id, title, description, sigla, unidadecurricularids, ementaids, avaliacaotipoids, quizids'
+        );
+        $todostipos = [];
+        $todasementas = [];
         foreach ($definicoes as $definicao) {
-            $todosTipos = array_merge($todosTipos, comum::ids_array($definicao->avaliacaotipoids));
-            $todasEmentas = array_merge($todasEmentas, comum::ids_array($definicao->ementaids ?? ''));
+            $todostipos = array_merge($todostipos, comum::ids_array($definicao->avaliacaotipoids));
+            $todasementas = array_merge($todasementas, comum::ids_array($definicao->ementaids ?? ''));
         }
-        $nomesTipos = self::titulos('local_gestaoacademica_curriculo_avaliacao_tipo', array_values(array_unique($todosTipos)));
-        $nomesEmentas = self::titulos('local_gestaoacademica_unidade_curricular_ementa',
-            array_values(array_unique($todasEmentas)));
+        $nomestipos = self::titulos('local_gestaoacademica_curriculo_avaliacao_tipo', array_values(array_unique($todostipos)));
+        $nomesementas = self::titulos(
+            'local_gestaoacademica_unidade_curricular_ementa',
+            array_values(array_unique($todasementas))
+        );
 
         $saida = [];
         foreach ($vinculos as $vinculo) {
-            $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico',
-                ['id' => (int) $vinculo->projetoid], 'id, title, sigla, description, frequencia', IGNORE_MISSING);
-            $curriculo = $DB->get_record('local_gestaoacademica_curriculo',
-                ['id' => (int) $vinculo->curriculoid], 'id, title, description, datainicio', IGNORE_MISSING);
-            $unidadesCurriculo = $curriculo ? self::unidades_do_curriculo((int) $curriculo->id) : [];
-            $idsUnidades = array_column($unidadesCurriculo, 'id');
-            $nomesUnidades = array_column($unidadesCurriculo, 'nome', 'id');
+            $projeto = $DB->get_record(
+                'local_gestaoacademica_projeto_pedagogico',
+                ['id' => (int) $vinculo->projetoid],
+                'id, title, sigla, description, frequencia',
+                IGNORE_MISSING
+            );
+            $curriculo = $DB->get_record(
+                'local_gestaoacademica_curriculo',
+                ['id' => (int) $vinculo->curriculoid],
+                'id, title, description, datainicio',
+                IGNORE_MISSING
+            );
+            $unidadescurriculo = $curriculo ? self::unidades_do_curriculo((int) $curriculo->id) : [];
+            $idsunidades = array_column($unidadescurriculo, 'id');
+            $nomesunidades = array_column($unidadescurriculo, 'nome', 'id');
             $avaliacoes = [];
             foreach ($definicoes as $avaliacao) {
-                $idsAvaliacao = comum::ids_array($avaliacao->unidadecurricularids);
-                if ($idsAvaliacao && !array_intersect($idsAvaliacao, $idsUnidades)) {
+                $idsavaliacao = comum::ids_array($avaliacao->unidadecurricularids);
+                if ($idsavaliacao && !array_intersect($idsavaliacao, $idsunidades)) {
                     continue;
                 }
-                $idsTipos = comum::ids_array($avaliacao->avaliacaotipoids);
-                $idsEmentas = comum::ids_array($avaliacao->ementaids ?? '');
+                $idstipos = comum::ids_array($avaliacao->avaliacaotipoids);
+                $idsementas = comum::ids_array($avaliacao->ementaids ?? '');
                 $avaliacoes[] = [
                     'id' => (int) $avaliacao->id,
                     'nome' => (string) $avaliacao->title,
                     'descricao' => (string) ($avaliacao->description ?? ''),
                     'sigla' => (string) ($avaliacao->sigla ?? ''),
-                    'unidadeids' => $idsAvaliacao,
-                    'unidades' => self::nomes_dos_ids($nomesUnidades, array_values(array_intersect($idsAvaliacao, $idsUnidades))),
-                    'ementaids' => $idsEmentas,
-                    'ementas' => self::nomes_dos_ids($nomesEmentas, $idsEmentas),
-                    'tipos' => self::nomes_dos_ids($nomesTipos, $idsTipos),
+                    'unidadeids' => $idsavaliacao,
+                    'unidades' => self::nomes_dos_ids($nomesunidades, array_values(array_intersect($idsavaliacao, $idsunidades))),
+                    'ementaids' => $idsementas,
+                    'ementas' => self::nomes_dos_ids($nomesementas, $idsementas),
+                    'tipos' => self::nomes_dos_ids($nomestipos, $idstipos),
                     'quizids' => comum::ids_array($avaliacao->quizids),
                 ];
             }
@@ -865,7 +1016,7 @@ class historico_discente {
                 'curriculo' => $curriculo ? [
                     'id' => (int) $curriculo->id, 'nome' => (string) $curriculo->title,
                     'descricao' => (string) ($curriculo->description ?? ''), 'datainicio' => (int) $curriculo->datainicio,
-                    'unidades' => $unidadesCurriculo,
+                    'unidades' => $unidadescurriculo,
                 ] : null,
                 'avaliacoes_curriculares' => $avaliacoes,
                 'perfilid' => (int) $vinculo->perfilid,
@@ -933,8 +1084,12 @@ class historico_discente {
             return [];
         }
         $saida = [];
-        $valores = $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo',
-            'courseids', 'curriculoid = :curriculoid', ['curriculoid' => $curriculoid]);
+        $valores = $DB->get_fieldset_select(
+            'local_gestaoacademica_curriculo_vinculo',
+            'courseids',
+            'curriculoid = :curriculoid',
+            ['curriculoid' => $curriculoid]
+        );
         foreach ($valores as $valor) {
             foreach (comum::ids_array($valor) as $courseid) {
                 $saida[$courseid] = $courseid;
@@ -1039,8 +1194,14 @@ class historico_discente {
      * @param int $autor usuário que alterou
      * @return int id da linha de situação
      */
-    public static function salvar_status(int $userid, string $tiporef, int $refid, string $status,
-            string $observacao, int $autor): int {
+    public static function salvar_status(
+        int $userid,
+        string $tiporef,
+        int $refid,
+        string $status,
+        string $observacao,
+        int $autor
+    ): int {
         global $DB;
 
         if (!in_array($tiporef, self::TIPOS_VALIDOS, true)) {
@@ -1049,8 +1210,10 @@ class historico_discente {
         if (!in_array($status, self::STATUS_VALIDOS, true)) {
             throw new \moodle_exception('erro_historico_status', 'local_gestaoacademica');
         }
-        if (!$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])
-                || !$DB->record_exists(self::tabela_do_tipo($tiporef), ['id' => $refid])) {
+        if (
+            !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])
+                || !$DB->record_exists(self::tabela_do_tipo($tiporef), ['id' => $refid])
+        ) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
 
@@ -1099,8 +1262,14 @@ class historico_discente {
      * @param int $autor usuário que alterou
      * @return int quantas referências foram gravadas
      */
-    public static function salvar_status_lote(int $userid, string $tiporef, array $refids, string $status,
-            string $observacao, int $autor): int {
+    public static function salvar_status_lote(
+        int $userid,
+        string $tiporef,
+        array $refids,
+        string $status,
+        string $observacao,
+        int $autor
+    ): int {
         global $DB;
 
         $ids = comum::ids_array($refids);
@@ -1189,14 +1358,24 @@ class historico_discente {
         }
 
         $ementas = [];
-        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null, 'id',
-                'id, unidadecurricularids') as $ementa) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_unidade_curricular_ementa',
+                null,
+                'id',
+                'id, unidadecurricularids'
+            ) as $ementa
+        ) {
             $ementas[(int) $ementa->id] = comum::ids_array($ementa->unidadecurricularids);
         }
 
         $mapa = [];
-        $elementos = $DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
-            'id, title, description, ementaids, teoria, pratica');
+        $elementos = $DB->get_records(
+            'local_gestaoacademica_unidade_curricular_elemento',
+            null,
+            'title ASC, id ASC',
+            'id, title, description, ementaids, teoria, pratica'
+        );
         foreach ($elementos as $elemento) {
             $unidades = [];
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
@@ -1236,8 +1415,14 @@ class historico_discente {
         }
 
         $mapa = [];
-        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null, 'title ASC, id ASC',
-                'id, title, description, unidadecurricularids') as $ementa) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_unidade_curricular_ementa',
+                null,
+                'title ASC, id ASC',
+                'id, title, description, unidadecurricularids'
+            ) as $ementa
+        ) {
             $registro = [
                 'id' => (int) $ementa->id,
                 'nome' => (string) $ementa->title,
@@ -1269,8 +1454,14 @@ class historico_discente {
         }
 
         $mapa = [];
-        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
-                'id, title, description, teoria, pratica, ementaids') as $elemento) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_unidade_curricular_elemento',
+                null,
+                'title ASC, id ASC',
+                'id, title, description, teoria, pratica, ementaids'
+            ) as $elemento
+        ) {
             $registro = [
                 'id' => (int) $elemento->id,
                 'nome' => (string) $elemento->title,

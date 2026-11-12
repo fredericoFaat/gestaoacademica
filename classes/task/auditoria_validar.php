@@ -75,7 +75,11 @@ class auditoria_validar extends \core\task\scheduled_task {
         }
 
         // A exceção é o que faz a falha aparecer no painel de tarefas agendadas.
-        throw new \moodle_exception('erro_auditoria_quebrada', 'local_gestaoacademica', '',
-            count($resultado['quebras']));
+        throw new \moodle_exception(
+            'erro_auditoria_quebrada',
+            'local_gestaoacademica',
+            '',
+            count($resultado['quebras'])
+        );
     }
 }

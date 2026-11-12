@@ -75,8 +75,9 @@
         acao: 'Editar ação',
     };
     const AJUDA: Record<Item, string> = {
-        setor: 'Cadastre o setor e a sigla que identificam a área da instituição.',
-        ocupacao: 'Cadastre a ocupação e relacione as certificações e os perfis por competências dela.',
+        // Setor e ocupação não têm texto de apoio no topo do card.
+        setor: '',
+        ocupacao: '',
         acao: 'Cadastre a ação usada na composição dos avisos.',
     };
     const BLOCO_DADOS: Record<Item, string> = {
@@ -280,13 +281,11 @@
             <h3 id="gs-est-titulo">
                 {registro?.entidade === item ? TITULO_EDICAO[item] : TITULO[item]}
             </h3>
-            <p class="sys-muted">
-                {#if registro?.entidade === item}
-                    Ajuste os dados de “{registro.item.title || registro.item.name}”.
-                {:else}
-                    {AJUDA[item]}
-                {/if}
-            </p>
+            {#if registro?.entidade === item}
+                <p class="sys-muted">Ajuste os dados de “{registro.item.title || registro.item.name}”.</p>
+            {:else if AJUDA[item]}
+                <p class="sys-muted">{AJUDA[item]}</p>
+            {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -317,7 +316,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[item]}
                 </legend>
-                <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
                 <label class="sys-label" for="est-descricao">Descrição</label>
                 <textarea id="est-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -331,7 +329,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
                 </legend>
-                <p class="sys-muted">Opcional, com até 8 caracteres.</p>
                 <label class="sys-label" for="est-sigla">Sigla</label>
                 <input id="est-sigla" class="sys-campo" type="text" maxlength="8"
                     bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -341,7 +338,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Certificações e perfis
                 </legend>
-                <p class="sys-muted">As duas relações são opcionais.</p>
                 <MultiSelect rotulo="Certificações (opcional)" opcoes={opcoesCertificacoes}
                     bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
                 <MultiSelect rotulo="Perfis por competências (opcional)" opcoes={opcoesPerfis}
@@ -398,7 +394,7 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="est-codigo-confirmacao" bind:valor={codigo}
-            ajuda={codigo.trim() === ''
+            ajuda={item === 'ocupacao' ? '' : codigo.trim() === ''
                 ? `Preencha o Título ou deixe em branco para gerar ${prefixo[item]} + 4 números.`
                 : `Gerado automaticamente como ${prefixo[item]} + 4 números; pode ser editado.`} />
     {/snippet}</DialogoConfirmacao>

@@ -28,40 +28,43 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110638) {
-        $table = new \xmldb_table('local_gestaoacademica_livro_selecao');
-        if (!$dbman->table_exists($table)) {
-            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
-            $table->add_field('livroid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('titulo', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
-            $table->add_field('texto', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
-            $table->add_field('inicio', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('fim', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $table->add_index('livroid', XMLDB_INDEX_NOTUNIQUE, ['livroid']);
-            $table->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
-            $dbman->create_table($table);
-        }
-
-        $table = new \xmldb_table('local_gestaoacademica_livro_selecao_relacao');
-        if (!$dbman->table_exists($table)) {
-            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
-            $table->add_field('selecaoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('tiporelacao', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'conteudo');
-            $table->add_field('relacaoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $table->add_index('selecao_relacao', XMLDB_INDEX_UNIQUE,
-                ['selecaoid', 'tiporelacao', 'relacaoid']);
-            $table->add_index('relacaoid', XMLDB_INDEX_NOTUNIQUE, ['relacaoid']);
-            $table->add_index('selecaoid', XMLDB_INDEX_NOTUNIQUE, ['selecaoid']);
-            $dbman->create_table($table);
-        }
-
-        upgrade_plugin_savepoint(true, 2026110638, 'local', 'gestaoacademica');
+if ($oldversion < 2026110638) {
+    $table = new \xmldb_table('local_gestaoacademica_livro_selecao');
+    if (!$dbman->table_exists($table)) {
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('livroid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('titulo', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
+        $table->add_field('texto', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
+        $table->add_field('inicio', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('fim', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('livroid', XMLDB_INDEX_NOTUNIQUE, ['livroid']);
+        $table->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        $dbman->create_table($table);
     }
+
+    $table = new \xmldb_table('local_gestaoacademica_livro_selecao_relacao');
+    if (!$dbman->table_exists($table)) {
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('selecaoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('tiporelacao', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'conteudo');
+        $table->add_field('relacaoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index(
+            'selecao_relacao',
+            XMLDB_INDEX_UNIQUE,
+            ['selecaoid', 'tiporelacao', 'relacaoid']
+        );
+        $table->add_index('relacaoid', XMLDB_INDEX_NOTUNIQUE, ['relacaoid']);
+        $table->add_index('selecaoid', XMLDB_INDEX_NOTUNIQUE, ['selecaoid']);
+        $dbman->create_table($table);
+    }
+
+    upgrade_plugin_savepoint(true, 2026110638, 'local', 'gestaoacademica');
+}

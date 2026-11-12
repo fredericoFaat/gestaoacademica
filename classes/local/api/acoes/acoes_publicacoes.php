@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api\acoes;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
@@ -82,127 +80,136 @@ final class acoes_publicacoes {
     public static function executar(string $action, array $payload): bool {
         global $DB, $USER, $CFG;
         $tipo = (string) ($payload['tipo'] ?? '');
-        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+        $entidadecsv = (string) ($payload['entidade'] ?? '');
 
         switch ($action) {
-        case 'publicacao_catalogo':
-            // Só o que os formulários precisam: nenhum aviso, texto ou perfil.
-            resposta::enviar(['ok' => true,
+            case 'publicacao_catalogo':
+                // Só o que os formulários precisam: nenhum aviso, texto ou perfil.
+                resposta::enviar(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
                 'modalidades' => publicacoes::listar_modalidades()]);
-            return true;
+                return true;
 
-        case 'publicacao_listar':
-            // Lista de Cadastrados: exige view e o serviço filtra registro a
-            // registro o que o usuário pode ver (GA-04).
-            resposta::enviar(['ok' => true,
+            case 'publicacao_listar':
+                // Lista de Cadastrados: exige view e o serviço filtra registro a
+                // registro o que o usuário pode ver (GA-04).
+                resposta::enviar(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
                 'modalidades' => publicacoes::listar_modalidades(),
                 'publicacoes' => publicacoes::listar((int) $USER->id)]);
-            return true;
+                return true;
 
-        case 'publicacao_detalhar':
-            $campoDetalhePublicacao = (string) ($payload['entidade'] ?? '');
-            if (!in_array($campoDetalhePublicacao, ['modalidade', 'publicacao'], true)) {
-                $campoDetalhePublicacao = 'modalidade';
-            }
-            $idDetalhePublicacao = (int) ($payload['id'] ?? 0);
-            // A capability de leitura não abre o aviso de outro perfil: o detalhe
-            // passa pela mesma autorização da lista (GA-04).
-            if ($campoDetalhePublicacao === 'publicacao'
-                    && !publicacoes::pode_ver($idDetalhePublicacao, (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para este registro.'], 403);
-            }
-            resposta::enviar(['ok' => true,
+            case 'publicacao_detalhar':
+                $campodetalhepublicacao = (string) ($payload['entidade'] ?? '');
+                if (!in_array($campodetalhepublicacao, ['modalidade', 'publicacao'], true)) {
+                    $campodetalhepublicacao = 'modalidade';
+                }
+                $iddetalhepublicacao = (int) ($payload['id'] ?? 0);
+                // A capability de leitura não abre o aviso de outro perfil: o detalhe
+                // passa pela mesma autorização da lista (GA-04).
+                if (
+                    $campodetalhepublicacao === 'publicacao'
+                    && !publicacoes::pode_ver($iddetalhepublicacao, (int) $USER->id)
+                ) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao_registro', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true,
                 'registro' => publicacoes::detalhar_entidade(
-                    $campoDetalhePublicacao,
-                    $idDetalhePublicacao
+                    $campodetalhepublicacao,
+                    $iddetalhepublicacao
                 )]);
-            return true;
+                return true;
 
-        case 'publicacao_proximo_codigo':
-            // O campo Título do aviso (Aviso_) é sugerido no envio e editável no
-            // modal de confirmação; sem `campo` vale o código da modalidade.
-            $campoProximoCodigoPublicacao = (string) ($payload['campo'] ?? 'modalidade');
-            if (!in_array($campoProximoCodigoPublicacao, ['modalidade', 'publicacao'], true)) {
-                $campoProximoCodigoPublicacao = 'modalidade';
-            }
-            resposta::enviar(['ok' => true,
-                'codigo' => publicacoes::proximo_codigo($campoProximoCodigoPublicacao)]);
-            return true;
+            case 'publicacao_proximo_codigo':
+                // O campo Título do aviso (Aviso_) é sugerido no envio e editável no
+                // modal de confirmação; sem `campo` vale o código da modalidade.
+                $campoproximocodigopublicacao = (string) ($payload['campo'] ?? 'modalidade');
+                if (!in_array($campoproximocodigopublicacao, ['modalidade', 'publicacao'], true)) {
+                    $campoproximocodigopublicacao = 'modalidade';
+                }
+                resposta::enviar(['ok' => true,
+                'codigo' => publicacoes::proximo_codigo($campoproximocodigopublicacao)]);
+                return true;
 
-        case 'publicacao_salvar':
-            // Acesso: sem manage só o aviso novo; modalidade e edição são da gestão.
-            if (!capabilities::can_manage()
-                    && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'publicacao')) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            // Editar e criar compartilham a ação; o histórico distingue os dois.
-            $entidadePublicacao = (string) ($payload['entidade'] ?? '');
-            if (!in_array($entidadePublicacao, ['modalidade', 'publicacao'], true)) {
-                $entidadePublicacao = 'modalidade';
-            }
-            $editandoPublicacao = (int) ($payload['id'] ?? 0) > 0;
-            if ($entidadePublicacao === 'modalidade') {
-                $idPublicacao = publicacoes::salvar_modalidade($payload, (int) $USER->id);
-            } else {
-                $idPublicacao = publicacoes::salvar($payload, (int) $USER->id);
-            }
-            // A tela da modalidade não pede nome: a trilha identifica pelo rótulo
-            // gravado (o código no cadastro novo, o nome antigo na edição).
-            global $DB;
-            $rotuloModalidadePublicacao = $entidadePublicacao === 'modalidade'
-                ? (string) $DB->get_field(publicacoes::TABELA_MODALIDADE, 'title', ['id' => $idPublicacao])
+            case 'publicacao_salvar':
+                // Acesso: sem manage só o aviso novo; modalidade e edição são da gestão.
+                if (
+                    !capabilities::can_manage()
+                    && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'publicacao')
+                ) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                // Editar e criar compartilham a ação; o histórico distingue os dois.
+                $entidadepublicacao = (string) ($payload['entidade'] ?? '');
+                if (!in_array($entidadepublicacao, ['modalidade', 'publicacao'], true)) {
+                    $entidadepublicacao = 'modalidade';
+                }
+                $editandopublicacao = (int) ($payload['id'] ?? 0) > 0;
+                if ($entidadepublicacao === 'modalidade') {
+                    $idpublicacao = publicacoes::salvar_modalidade($payload, (int) $USER->id);
+                } else {
+                    $idpublicacao = publicacoes::salvar($payload, (int) $USER->id);
+                }
+                // A tela da modalidade não pede nome: a trilha identifica pelo rótulo
+                // gravado (o código no cadastro novo, o nome antigo na edição).
+                global $DB;
+                $rotulomodalidadepublicacao = $entidadepublicacao === 'modalidade'
+                ? (string) $DB->get_field(publicacoes::TABELA_MODALIDADE, 'title', ['id' => $idpublicacao])
                 : '';
-            $descricaoPublicacao = match ($entidadePublicacao) {
-                'modalidade' => ($editandoPublicacao ? 'Modalidade de aviso editado: ' : 'Modalidade de aviso salva: ')
-                    . $rotuloModalidadePublicacao,
-                default => ($editandoPublicacao ? 'Aviso editado: ' : 'Aviso encaminhado com a modalidade #'
+                $descricaopublicacao = match ($entidadepublicacao) {
+                    'modalidade' => ($editandopublicacao ? 'Modalidade de aviso editado: ' : 'Modalidade de aviso salva: ')
+                    . $rotulomodalidadepublicacao,
+                    default => ($editandopublicacao ? 'Aviso editado: ' : 'Aviso encaminhado com a modalidade #'
                     . (int) ($payload['modalidadeid'] ?? 0) . '. ') . (string) ($payload['title'] ?? ''),
-            };
-            resposta::auditar('publicacao_salvar',
-                auditoria::entidade('publicacao', $entidadePublicacao), $idPublicacao,
-                $descricaoPublicacao, $payload);
-            resposta::enviar(['ok' => true, 'id' => $idPublicacao]);
-            return true;
+                };
+                resposta::auditar(
+                    'publicacao_salvar',
+                    auditoria::entidade('publicacao', $entidadepublicacao),
+                    $idpublicacao,
+                    $descricaopublicacao,
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idpublicacao]);
+                return true;
 
-        case 'publicacao_excluir':
-            $entidadePublicacaoExcluida = (string) ($payload['entidade'] ?? '');
-            if (!in_array($entidadePublicacaoExcluida, ['modalidade', 'publicacao'], true)) {
-                $entidadePublicacaoExcluida = 'modalidade';
-            }
-            $idPublicacaoExcluido = (int) ($payload['id'] ?? 0);
-            if ($entidadePublicacaoExcluida === 'modalidade') {
-                publicacoes::excluir_modalidade($idPublicacaoExcluido);
-            } else {
-                publicacoes::excluir($idPublicacaoExcluido);
-            }
-            resposta::auditar('publicacao_excluir',
-                auditoria::entidade('publicacao', $entidadePublicacaoExcluida),
-                $idPublicacaoExcluido,
-                'Exclusão de ' . $entidadePublicacaoExcluida . ' de aviso #' . $idPublicacaoExcluido . '.');
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'publicacao_excluir':
+                $entidadepublicacaoexcluida = (string) ($payload['entidade'] ?? '');
+                if (!in_array($entidadepublicacaoexcluida, ['modalidade', 'publicacao'], true)) {
+                    $entidadepublicacaoexcluida = 'modalidade';
+                }
+                $idpublicacaoexcluido = (int) ($payload['id'] ?? 0);
+                if ($entidadepublicacaoexcluida === 'modalidade') {
+                    publicacoes::excluir_modalidade($idpublicacaoexcluido);
+                } else {
+                    publicacoes::excluir($idpublicacaoexcluido);
+                }
+                resposta::auditar(
+                    'publicacao_excluir',
+                    auditoria::entidade('publicacao', $entidadepublicacaoexcluida),
+                    $idpublicacaoexcluido,
+                    'Exclusão de ' . $entidadepublicacaoexcluida . ' de aviso #' . $idpublicacaoexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'boletim_listar':
-            // Avisos de Caixas: posts entregues na caixa do usuário depois do arquivamento.
-            resposta::enviar(['ok' => true,
+            case 'boletim_listar':
+                // Avisos de Caixas: posts entregues na caixa do usuário depois do arquivamento.
+                resposta::enviar(['ok' => true,
                 'publicacoes' => publicacoes::boletim((int) $USER->id, (int) ($payload['limite'] ?? 20))]);
-            return true;
+                return true;
 
-        case 'boletim_marcar_vistos':
-            // O Avisos já foi exibido: os avisos do usuário contam como vistos.
-            resposta::enviar(['ok' => true,
+            case 'boletim_marcar_vistos':
+                // O Avisos já foi exibido: os avisos do usuário contam como vistos.
+                resposta::enviar(['ok' => true,
                 'marcados' => publicacoes::marcar_avisos_vistos((int) $USER->id)]);
-            return true;
+                return true;
 
-        case 'boletim_exportar':
-            // Exportação do Avisos: todas os avisos arquivados do próprio usuário,
-            // pela mesma autorização da lista (a linha da caixa dele). Não grava nada.
-            resposta::enviar(['ok' => true,
+            case 'boletim_exportar':
+                // Exportação do Avisos: todas os avisos arquivados do próprio usuário,
+                // pela mesma autorização da lista (a linha da caixa dele). Não grava nada.
+                resposta::enviar(['ok' => true,
                 'csv' => publicacoes::boletim_csv((int) $USER->id)]);
-            return true;
-
+                return true;
         }
 
         return false;

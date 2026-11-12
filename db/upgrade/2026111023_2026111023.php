@@ -30,21 +30,28 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111023) {
-    $tabelasArquivado = ['grupo', 'turma', 'subturma', 'setor', 'ocupacao', 'contexto_emprego', 'quadro',
+    $tabelasarquivado = ['grupo', 'turma', 'subturma', 'setor', 'ocupacao', 'contexto_emprego', 'quadro',
         'especialidade', 'certificacao', 'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade',
         'informe_modalidade', 'legenda', 'agenda', 'docencia', 'metodologia_didatica', 'neuro_atividade',
         'fluxo_tipo', 'enquete_modalidade', 'publicacao_modalidade', 'informe_modalidade_texto',
         'horario_modalidade', 'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo',
         'unidade_curricular', 'unidade_curricular_ementa', 'unidade_curricular_elemento',
         'curriculo_avaliacao_tipo', 'curriculo', 'projeto_pedagogico', 'curso_tipo'];
-    foreach ($tabelasArquivado as $sufixoTabela) {
-        $tabelaArquivado = new xmldb_table('local_gestaoacademica_' . $sufixoTabela);
+    foreach ($tabelasarquivado as $sufixotabela) {
+        $tabelaarquivado = new xmldb_table('local_gestaoacademica_' . $sufixotabela);
         // Ordem dos argumentos (§16): nome, tipo, precisão, unsigned, notnull,
         // sequence, default, previous.
-        $campoArquivado = new xmldb_field('arquivado', XMLDB_TYPE_INTEGER, '1', null,
-            XMLDB_NOTNULL, null, '0');
-        if (!$dbman->field_exists($tabelaArquivado, $campoArquivado)) {
-            $dbman->add_field($tabelaArquivado, $campoArquivado);
+        $campoarquivado = new xmldb_field(
+            'arquivado',
+            XMLDB_TYPE_INTEGER,
+            '1',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            '0'
+        );
+        if (!$dbman->field_exists($tabelaarquivado, $campoarquivado)) {
+            $dbman->add_field($tabelaarquivado, $campoarquivado);
         }
     }
 

@@ -29,20 +29,10 @@
     let {
         config,
         aoSalvo,
-        variante = 'novo',
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /**
-         * 'novo' é a etapa Lista do assistente; 'acesso' é o formulário
-         * alternativo de envio, numa tela só e no desenho do Acesso (§12).
-         */
-        variante?: 'novo' | 'acesso';
     } = $props();
-
-    // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
-    // O estado e a gravação são únicos para as duas telas não divergirem.
-    let ehAcesso = $derived(variante === 'acesso');
 
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
@@ -116,6 +106,8 @@
     // Motivo de ausência de cada ausente, escolhido já na criação da lista: o
     // docente que a recebe não altera a marcação nem o motivo.
     let motivos = $state<Record<number, number>>({});
+    // Observação opcional de cada discente (texto livre de uma linha).
+    let observacoesAlunos = $state<Record<number, string>>({});
     // Docentes com designação de **docente** em vigor nas unidades dos eventos.
     let docentes = $state<{ id: number; nome: string; username: string }[]>([]);
     let docenteid = $state(0);
@@ -281,6 +273,14 @@
             }
         }
         motivos = motivosAtuais;
+        // A observação de quem continua na lista é preservada; a de quem saiu cai.
+        const observacoesAtuais: Record<number, string> = {};
+        for (const discente of discentes) {
+            if (observacoesAlunos[discente.id]) {
+                observacoesAtuais[discente.id] = observacoesAlunos[discente.id];
+            }
+        }
+        observacoesAlunos = observacoesAtuais;
     }
 
     /** Docentes com designação de docente em vigor na unidade da lista. */
@@ -488,6 +488,7 @@
                 userid: discente.id,
                 presenca: alunos[discente.id],
                 motivolegendaid: motivos[discente.id] ?? 0,
+                observacao: (observacoesAlunos[discente.id] ?? '').trim(),
             })),
         });
         salvando = false;
@@ -508,6 +509,7 @@
         discentes = [];
         alunos = {};
         motivos = {};
+        observacoesAlunos = {};
         docenteid = 0;
         docenteausente = false;
         acessoirregular = false;
@@ -596,12 +598,7 @@
             <ClipboardCheckOutline />
         </span>
         <div class="gs-acesso-chamada">
-            <h3 id="gs-acesso-titulo">{ehAcesso ? 'Enviar lista de presença' : 'Lista de presença'}</h3>
-            <p class="sys-muted">
-                {ehAcesso
-                    ? 'Monte a lista dos seus eventos, marque presenças e motivos e escolha o docente designado que assina a lista.'
-                    : 'Monte a lista dos eventos, registre presenças e motivos e escolha o docente designado.'}
-            </p>
+            <h3 id="gs-acesso-titulo">Lista de presença</h3>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -695,6 +692,7 @@
                                             <th scope="col">Discente</th>
                                             <th scope="col">Presença</th>
                                             <th scope="col">Motivo da ausência</th>
+                                            <th scope="col">Observação (opcional)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -739,6 +737,13 @@
                                                     {:else}
                                                         <span class="sys-muted">{SEM_DATA}</span>
                                                     {/if}
+                                                </td>
+                                                <td>
+                                                    <label class="gs-lp-observacao">
+                                                        <span class="sr-only">Observação sobre {discente.nome}</span>
+                                                        <input type="text" class="sys-campo sys-campo-sm" maxlength="500"
+                                                            bind:value={observacoesAlunos[discente.id]} />
+                                                    </label>
                                                 </td>
                                             </TableBodyRow>
                                         {/each}
@@ -797,17 +802,12 @@
 
                     <!-- Matriz agenda × evento (componente compartilhado com a Programação):
                          aqui só seleciona os eventos já criados para a nova lista. -->
-                    {#if cursoFiltro === 0 || agendaids.length === 0}
-                        <p class="sys-muted" role="status">
-                            Selecione o curso e ao menos uma agenda para ver a matriz agenda × evento.
-                        </p>
-                    {:else}
+                    {#if cursoFiltro !== 0 && agendaids.length > 0}
                     <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
                          outro), com o card de seleção da lista. -->
                     <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
                         versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
-                        aoErro={(mensagem) => (erro = mensagem)}
-                        descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda selecionada e cada coluna, um tempo da modalidade de horário herdada dela (os horários fora dos tempos ficam em “Fora da modalidade”). Marque os eventos da nova lista no card de qualquer dia — a matriz não cria, edita nem exclui eventos e só libera os da sua subturma, dentro do tempo limite da agenda de cada evento (“Acesso irregular” para fora do prazo e “Presença de turma” para quem não é da subturma).">
+                        aoErro={(mensagem) => (erro = mensagem)}>
                         {#snippet selos(evento, marcado)}
                             <!-- Quantas listas de presença já registram este evento. -->
                             <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
@@ -873,27 +873,13 @@
                                 {/if}
                             </div>
                         {/if}
-                        <p class="sys-muted">
-                            Cada evento é selecionado por um discente da subturma dele, do início do evento até o tempo
-                            limite cadastrado na agenda (antes de o evento começar, ele também está fora do prazo). Vários eventos (de agendas diferentes) entram na mesma lista
-                            quando são do mesmo dia, com o mesmo início e término e a mesma unidade didática; a lista
-                            recebe os discentes das subturmas de todos eles. <strong>Acesso irregular</strong>: o discente da subturma
-                            monta a lista fora do prazo (fica registrado como fora do prazo). <strong>Presença de
-                            turma</strong>: quem cria a lista não é da subturma do evento (fica registrado como sem
-                            subturma). Sem subturma e fora do prazo, marque as duas. Com
-                            <strong>Reprogramação</strong>, a presença, os docentes designados e o docente escolhido
-                            passam a ser da unidade didática escolhida no currículo do projeto herdado, e a lista
-                            registra que houve reprogramação.
-                            {#if !dentroDoPrazo}
+                        {#if !dentroDoPrazo}
+                            <p class="sys-muted">
                                 <strong>O prazo de um dos eventos escolhidos terminou; marque “Acesso irregular” ou remova-o.</strong>
-                            {/if}
-                        </p>
+                            </p>
+                        {/if}
                     </MatrizSelecaoEventos>
                     {/if}
-                {:else}
-                    <p class="sys-muted" role="status">
-                        Selecione a modalidade de fluxo para escolher os eventos da programação.
-                    </p>
                 {/if}
 
                 <!-- Discentes, presença e observações só depois de escolher um
@@ -920,7 +906,7 @@
                             Limpar
                         </button>
                         <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                            {ehAcesso ? 'Enviar lista' : 'Encaminhar lista'}
+                            Encaminhar lista
                         </button>
                     </div>
                 {/if}
@@ -974,7 +960,8 @@
         font-weight: 600;
         text-align: left;
     }
-    .gs-lp-presencas .gs-motivo {
+    .gs-lp-presencas .gs-motivo,
+    .gs-lp-presencas .gs-lp-observacao {
         display: block;
         min-width: 12rem;
     }

@@ -31,7 +31,6 @@
         aoErro: (mensagem: string) => void;
     } = $props();
 
-    const PREFIXO = 'Projeto_';
     const ROTULO = 'Projeto pedagógico de curso';
 
     let codigo = $state('');
@@ -250,10 +249,6 @@
             <h3 id="ppr-titulo">
                 {editando ? `Editar ${ROTULO.toLowerCase()}` : `Novo ${ROTULO.toLowerCase()}`}
             </h3>
-            <p class="sys-muted">
-                Identifique o projeto pedagógico, escolha o currículo e o perfil por competências
-                que o curso herda e, se quiser, defina a regra de frequência usada nos alertas da Caixa.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -279,16 +274,13 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Identificação
                 </legend>
-                <p class="sys-muted">O Título é gerado automaticamente e pode ser ajustado na confirmação.</p>
 
                 <label class="sys-label" for="ppr-sigla">Sigla</label>
                 <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
-                <p class="sys-muted">Opcional, até 8 caracteres.</p>
 
                 <label class="sys-label" for="ppr-descricao">Descrição</label>
                 <textarea id="ppr-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
-                <p class="sys-muted">Opcional: informações complementares do projeto pedagógico.</p>
 
                 <CampoArquivado id="ppr-arquivado" bind:arquivado />
             </fieldset>
@@ -297,10 +289,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Currículo e perfil por competências
                 </legend>
-                <p class="sys-muted">
-                    O vínculo do curso herda estas escolhas: o currículo e o perfil por competências
-                    não são escolhidos de novo no curso.
-                </p>
 
                 <label class="sys-label" for="ppr-curriculo">Currículo</label>
                 <select id="ppr-curriculo" class="sys-selecao" required bind:value={curriculoid}>
@@ -326,22 +314,12 @@
                 <label class="sys-label" for="ppr-frequencia">Regra de frequência</label>
                 <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"
                     step="1" inputmode="numeric" bind:value={frequencia} />
-                <p class="sys-muted">
-                    Percentual de presença de referência das unidades didáticas deste projeto.
-                    O card Alertas da Caixa avisa os discentes que ficarem até 5 pontos acima
-                    desse percentual. Vazio ou 0 desliga o alerta.
-                </p>
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">4</span> Regra para nota da unidade didática
                 </legend>
-                <p class="sys-muted">
-                    Escolha as modalidades de avaliação e os seus pesos: a nota da unidade didática
-                    passa a ser a média ponderada das avaliações de cada modalidade. Sem linhas, a
-                    nota da unidade continua sendo lançada à mão no livro de notas.
-                </p>
                 {#if regraNota.length}
                     <div class="gs-regranota-linhas">
                         {#each regraNota as item, indice (indice)}
@@ -366,8 +344,6 @@
                             </div>
                         {/each}
                     </div>
-                {:else}
-                    <p class="sys-muted">Nenhuma modalidade na regra: a nota da unidade é lançada à mão.</p>
                 {/if}
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                     onclick={adicionarRegra}>Adicionar modalidade</button>
@@ -400,8 +376,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="ppr-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO} + 4 números.`} />
+        <CodigoConfirmacao id="ppr-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

@@ -546,8 +546,13 @@ function gfe_plano(): array {
 function gfe_limpar(): void {
     global $DB;
 
-    $cursos = $DB->get_records_select('course', $DB->sql_like('idnumber', ':p'),
-        ['p' => GFEC_MARCADOR . '%'], 'id ASC', 'id, fullname');
+    $cursos = $DB->get_records_select(
+        'course',
+        $DB->sql_like('idnumber', ':p'),
+        ['p' => GFEC_MARCADOR . '%'],
+        'id ASC',
+        'id, fullname'
+    );
     foreach ($cursos as $curso) {
         delete_course((int) $curso->id, false);
         cli_writeln('  removido: ' . $curso->fullname);
@@ -733,33 +738,40 @@ if (!empty($opcoes['limpar'])) {
 }
 
 $categoria = gfe_categoria();
-$totalCursos = 0;
-$totalQuizzes = 0;
-$totalQuestoes = 0;
+$totalcursos = 0;
+$totalquizzes = 0;
+$totalquestoes = 0;
 
 foreach (gfe_plano() as $sigla => $plano) {
     cli_writeln('Criando o curso ' . $plano['unidade'] . '...');
     $curso = gfe_curso($sigla, $plano, $categoria);
     $context = context_course::instance($curso->id);
-    $categoriaQuestoes = question_make_default_categories([$context]);
-    $totalCursos++;
+    $categoriaquestoes = question_make_default_categories([$context]);
+    $totalcursos++;
 
-    foreach ($plano['quizzes'] as $indiceQuiz => $quizPlano) {
-        $quiz = gfe_quiz($curso, $quizPlano['nome'],
-            'Avaliação da unidade ' . $plano['unidade'] . '.');
-        $totalQuizzes++;
+    foreach ($plano['quizzes'] as $indicequiz => $quizplano) {
+        $quiz = gfe_quiz(
+            $curso,
+            $quizplano['nome'],
+            'Avaliação da unidade ' . $plano['unidade'] . '.'
+        );
+        $totalquizzes++;
 
-        foreach ($quizPlano['questoes'] as $indiceQuestao => $questaoPlano) {
-            $numero = ($indiceQuiz + 1) . '.' . ($indiceQuestao + 1);
-            $questao = gfe_questao($curso, $categoriaQuestoes, $questaoPlano,
-                'Questão ' . $numero . ' — ' . $sigla);
+        foreach ($quizplano['questoes'] as $indicequestao => $questaoplano) {
+            $numero = ($indicequiz + 1) . '.' . ($indicequestao + 1);
+            $questao = gfe_questao(
+                $curso,
+                $categoriaquestoes,
+                $questaoplano,
+                'Questão ' . $numero . ' — ' . $sigla
+            );
             if (empty($questao->id)) {
                 cli_error('A questão ' . $numero . ' de ' . $sigla . ' não foi gravada.');
             }
             // No Moodle 4.5 a função não devolve valor: ela cria o slot e a
             // referência no banco de questões e dispara o evento.
             quiz_add_quiz_question((int) $questao->id, $quiz);
-            $totalQuestoes++;
+            $totalquestoes++;
         }
 
         // No Moodle 4.5 a soma das notas é recalculada pelo grade_calculator
@@ -767,14 +779,14 @@ foreach (gfe_plano() as $sigla => $plano) {
         $quizobj = \mod_quiz\quiz_settings::create((int) $quiz->id);
         $quizobj->get_grade_calculator()->recompute_quiz_sumgrades();
         quiz_update_grades($quiz);
-        cli_writeln('  ' . $quizPlano['nome'] . ': ' . count($quizPlano['questoes']) . ' questões');
+        cli_writeln('  ' . $quizplano['nome'] . ': ' . count($quizplano['questoes']) . ' questões');
     }
 }
 
 cli_writeln('');
 cli_writeln('Cursos de enfermagem criados:');
-cli_writeln('  cursos: ' . $totalCursos);
-cli_writeln('  quizzes: ' . $totalQuizzes . ' (2 por curso)');
-cli_writeln('  questões: ' . $totalQuestoes . ' (10 por quiz, múltipla escolha com 4 alternativas)');
+cli_writeln('  cursos: ' . $totalcursos);
+cli_writeln('  quizzes: ' . $totalquizzes . ' (2 por curso)');
+cli_writeln('  questões: ' . $totalquestoes . ' (10 por quiz, múltipla escolha com 4 alternativas)');
 cli_writeln('');
 cli_writeln('Para apagar depois: php local/gestaoacademica/cli/fixtures_enfermagem_cursos.php --limpar');

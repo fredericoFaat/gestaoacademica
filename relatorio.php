@@ -85,7 +85,7 @@ if (shell::is_built('relatorios')) {
 
 global $OUTPUT;
 echo $OUTPUT->header();
-echo page::heading($section);
+// Sem a faixa do título "Relatório": a página abre direto no menu de seções.
 echo page::section_menu($section);
 echo shell::open_panel('svelte-app', ['data-section' => $section]);
 echo $OUTPUT->footer();

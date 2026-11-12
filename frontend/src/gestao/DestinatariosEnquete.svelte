@@ -114,8 +114,6 @@
                 </button>
             </div>
         </section>
-    {:else}
-        <p class="gs-dest-vazio">Escolha uma subturma para ver os usuários que vão receber a enquete.</p>
     {/if}
 </div>
 

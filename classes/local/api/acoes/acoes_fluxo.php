@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api\acoes;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
@@ -82,95 +80,100 @@ final class acoes_fluxo {
     public static function executar(string $action, array $payload): bool {
         global $DB, $USER, $CFG;
         $tipo = (string) ($payload['tipo'] ?? '');
-        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+        $entidadecsv = (string) ($payload['entidade'] ?? '');
 
         switch ($action) {
-        case 'caixa_listar':
-            // Cada usuário só vê a própria caixa: o id vem da sessão, nunca do payload.
-            $caixa = (string) ($payload['caixa'] ?? caixas::ENTRADA);
-            if ($caixa !== caixas::ENTRADA && $caixa !== caixas::SAIDA) {
-                resposta::enviar(['ok' => false, 'error' => 'Caixa inválida.'], 400);
-            }
-            resposta::enviar(['ok' => true, 'enquetes' => caixas::listar((int) $USER->id, $caixa)]);
-            return true;
+            case 'caixa_listar':
+                // Cada usuário só vê a própria caixa: o id vem da sessão, nunca do payload.
+                $caixa = (string) ($payload['caixa'] ?? caixas::ENTRADA);
+                if ($caixa !== caixas::ENTRADA && $caixa !== caixas::SAIDA) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_caixa_invalida', 'local_gestaoacademica')], 400);
+                }
+                resposta::enviar(['ok' => true, 'enquetes' => caixas::listar((int) $USER->id, $caixa)]);
+                return true;
 
-        case 'caixa_obter':
-            // A caixa do usuário é a autorização: o id da enquete sozinho não dá acesso.
-            resposta::enviar(['ok' => true] + caixas::obter((int) ($payload['enqueteid'] ?? 0), (int) $USER->id));
-            return true;
+            case 'caixa_obter':
+                // A caixa do usuário é a autorização: o id da enquete sozinho não dá acesso.
+                resposta::enviar(['ok' => true] + caixas::obter((int) ($payload['enqueteid'] ?? 0), (int) $USER->id));
+                return true;
 
-        case 'caixa_historico':
-            // Com manage (gestão) o histórico de qualquer registro abre para
-            // leitura (§15): o detalhe da Análise e do Arquivo não depende de o
-            // registro ter passado pela caixa do usuário.
-            resposta::enviar(['ok' => true] + caixas::historico(
-                (int) ($payload['enqueteid'] ?? 0),
-                (int) $USER->id,
-                capabilities::can_manage()
-            ));
-            return true;
+            case 'caixa_historico':
+                // Com manage (gestão) o histórico de qualquer registro abre para
+                // leitura (§15): o detalhe da Análise e do Arquivo não depende de o
+                // registro ter passado pela caixa do usuário.
+                resposta::enviar(['ok' => true] + caixas::historico(
+                    (int) ($payload['enqueteid'] ?? 0),
+                    (int) $USER->id,
+                    capabilities::can_manage()
+                ));
+                return true;
 
-        case 'arquivo_listar':
-            // Com manage (gestão) a lista traz o arquivo de todas as enquetes, não
-            // só o das etapas do usuário (§15): a autorização fina da gravação
-            // continua sendo a etapa atual dele.
-            resposta::enviar(['ok' => true,
-                'enquetes' => caixas::arquivadas((int) $USER->id, capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null)]);
-            return true;
+            case 'arquivo_listar':
+                // Com manage (gestão) a lista traz o arquivo de todas as enquetes, não
+                // só o das etapas do usuário (§15): a autorização fina da gravação
+                // continua sendo a etapa atual dele.
+                resposta::enviar(['ok' => true,
+                'enquetes' => caixas::arquivadas(
+                    (int) $USER->id,
+                    capabilities::can_manage(),
+                    isset($payload['diario']) ? (bool) $payload['diario'] : null
+                )]);
+                return true;
 
-        case 'analise_listar':
-            resposta::enviar(['ok' => true,
-                'enquetes' => caixas::analise_listar((int) $USER->id, capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null)]);
-            return true;
+            case 'analise_listar':
+                resposta::enviar(['ok' => true,
+                'enquetes' => caixas::analise_listar(
+                    (int) $USER->id,
+                    capabilities::can_manage(),
+                    isset($payload['diario']) ? (bool) $payload['diario'] : null
+                )]);
+                return true;
 
-        case 'analise_resultado':
-            resposta::enviar(['ok' => true] + caixas::analise_resultado(
-                (int) ($payload['enqueteid'] ?? 0),
-                (int) $USER->id,
-                capabilities::can_manage()
-            ));
-            return true;
+            case 'analise_resultado':
+                resposta::enviar(['ok' => true] + caixas::analise_resultado(
+                    (int) ($payload['enqueteid'] ?? 0),
+                    (int) $USER->id,
+                    capabilities::can_manage()
+                ));
+                return true;
 
-        case 'arquivo_resultado':
-            resposta::enviar(['ok' => true] + caixas::arquivo_resultado(
-                (int) ($payload['enqueteid'] ?? 0),
-                (int) $USER->id,
-                capabilities::can_manage()
-            ));
-            return true;
+            case 'arquivo_resultado':
+                resposta::enviar(['ok' => true] + caixas::arquivo_resultado(
+                    (int) ($payload['enqueteid'] ?? 0),
+                    (int) $USER->id,
+                    capabilities::can_manage()
+                ));
+                return true;
 
-        case 'etapa_concluir':
-            $enqueteEtapa = (int) ($payload['enqueteid'] ?? 0);
-            $resultadoEtapa = caixas::concluir_etapa(
-                $enqueteEtapa,
-                (int) $USER->id,
-                isset($payload['parecer']) ? (string) $payload['parecer'] : null
-            );
-            $descricaoEtapa = $resultadoEtapa['arquivada']
-                ? 'Fluxo concluído e enquete arquivada.'
-                : 'Etapa de ' . $resultadoEtapa['etapa'] . ' concluída.';
-            resposta::auditar('etapa_concluir', 'enquete', $enqueteEtapa, $descricaoEtapa, [
-                'enqueteid' => $enqueteEtapa,
-                'etapa' => $resultadoEtapa['etapa'],
-                'ordem' => $resultadoEtapa['ordem'],
-                'proxima' => $resultadoEtapa['proxima'],
-            ]);
-            resposta::enviar(['ok' => true] + $resultadoEtapa);
-            return true;
+            case 'etapa_concluir':
+                $enqueteetapa = (int) ($payload['enqueteid'] ?? 0);
+                $resultadoetapa = caixas::concluir_etapa(
+                    $enqueteetapa,
+                    (int) $USER->id,
+                    isset($payload['parecer']) ? (string) $payload['parecer'] : null
+                );
+                $descricaoetapa = $resultadoetapa['arquivada']
+                    ? 'Fluxo concluído e enquete arquivada.'
+                    : 'Etapa de ' . $resultadoetapa['etapa'] . ' concluída.';
+                resposta::auditar('etapa_concluir', 'enquete', $enqueteetapa, $descricaoetapa, [
+                    'enqueteid' => $enqueteetapa,
+                    'etapa' => $resultadoetapa['etapa'],
+                    'ordem' => $resultadoetapa['ordem'],
+                    'proxima' => $resultadoetapa['proxima'],
+                ]);
+                resposta::enviar(['ok' => true] + $resultadoetapa);
+                return true;
 
-        case 'caixa_responder':
-            $enqueteRespondida = (int) ($payload['enqueteid'] ?? 0);
-            caixas::responder($enqueteRespondida, (int) $USER->id, is_array($payload['respostas'] ?? null) ? $payload['respostas'] : []);
-            // Só a quantidade de respostas: o conteúdo é dado pessoal e fica apenas na tabela de respostas.
-            resposta::auditar('caixa_responder', 'enquete', $enqueteRespondida, 'Enquete respondida.', [
-                'enqueteid' => $enqueteRespondida,
+            case 'caixa_responder':
+                $enqueterespondida = (int) ($payload['enqueteid'] ?? 0);
+                caixas::responder($enqueterespondida, (int) $USER->id, is_array($payload['respostas'] ?? null) ? $payload['respostas'] : []);
+                // Só a quantidade de respostas: o conteúdo é dado pessoal e fica apenas na tabela de respostas.
+                resposta::auditar('caixa_responder', 'enquete', $enqueterespondida, 'Enquete respondida.', [
+                'enqueteid' => $enqueterespondida,
                 'respostas' => is_array($payload['respostas'] ?? null) ? count($payload['respostas']) : 0,
-            ]);
-            resposta::enviar(['ok' => true]);
-            return true;
-
+                ]);
+                resposta::enviar(['ok' => true]);
+                return true;
         }
 
         return false;

@@ -27,8 +27,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Executa as atualizações do plugin.
  *
@@ -80,6 +78,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         '2026111021_2026111021.php',
         '2026111022_2026111022.php',
         '2026111023_2026111023.php',
+        '2026111093_2026111093.php',
     ];
 
     foreach ($arquivos as $arquivo) {

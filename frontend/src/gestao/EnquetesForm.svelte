@@ -21,7 +21,7 @@
     type Entidade = 'modalidade' | 'enquete';
     /** Tarefa da fila da modalidade de fluxo: análise (em ordem) ou arquivamento (a última). */
     type TipoTarefa = 'analise' | 'arquivamento';
-    type Tarefa = { tipo: TipoTarefa; userid: number };
+    type Tarefa = { tipo: TipoTarefa; userid: number; usuario?: string };
     let {
         config,
         aoSalvo,
@@ -138,12 +138,15 @@
      * modalidade ou a subturma podem ter acabado de ser criados no drawer.
      */
     async function carregarDropdownsEnquete(reaplicar = true): Promise<void> {
+        // A listagem administrativa (`enquete_listar`) é da gestão; quem só envia a
+        // enquete (sem `manage`) lê o catálogo público do envio, sem os responsáveis.
         const [en, sub] = await Promise.all([
             operationApi<{
-                tipos: { id: number; name: string; title: string; tarefas?: { tipo: string; userid: number }[] }[];
+                tipos: { id: number; name: string; title: string; tarefas?: { tipo: string; userid: number; usuario?: string }[] }[];
                 modalidades: { id: number; name: string; title: string; tipoid: number }[];
             }>(
-                config.apiUrl, config.sesskey, 'enquete_listar',
+                config.apiUrl, config.sesskey,
+                config.podeGerirEnquete === true ? 'enquete_listar' : 'enquete_catalogo',
             ),
             operationApi<{
                 registros: { id: number; name: string; userids: string }[];
@@ -159,6 +162,7 @@
                 tarefas: (t.tarefas ?? []).map((tarefa) => ({
                     tipo: tarefa.tipo === 'arquivamento' ? 'arquivamento' : 'analise',
                     userid: Number(tarefa.userid),
+                    usuario: tarefa.usuario,
                 })),
             }));
             modalidadesLista = en.modalidades.map((m) => ({
@@ -581,18 +585,11 @@
             <h3 id="gs-enq-modalidade-titulo">
                 {registro ? 'Editar modalidade de enquete' : 'Nova modalidade de enquete'}
             </h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste o fluxo e as perguntas da modalidade.' : 'Escolha o fluxo, crie as páginas e insira as perguntas da enquete.'}
-            </p>
         </div>
     {:else}
         <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-enq-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h3>
-            <p class="sys-muted">
-                Escolha a modalidade, os destinatários e o período de resposta. O fluxo vem da
-                modalidade escolhida.
-            </p>
         </div>
     {/if}
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
@@ -624,10 +621,6 @@
                         <option value={m.id}>{m.title || m.name}</option>
                     {/each}
                 </select>
-                <p class="sys-muted">
-                    A <strong>modalidade de fluxo</strong> da enquete vem da modalidade de enquete escolhida — é ela que
-                    define quem analisa e quem arquiva.
-                </p>
 
                 {#if fluxoSelecionado.length}
                     <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo da modalidade de fluxo"
@@ -641,6 +634,9 @@
                 {/if}
             </fieldset>
 
+            <!-- Unidade didática, destinatários e período só depois de escolhida a
+                 modalidade de enquete (é dela que vêm as perguntas e o fluxo). -->
+            {#if modalidadeId > 0}
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática
@@ -652,9 +648,6 @@
                         <option value={unidade.id}>{unidade.nome}</option>
                     {/each}
                 </select>
-                <p class="sys-muted">
-                    A unidade didática é opcional e acompanha a enquete na lista, no detalhe e no CSV.
-                </p>
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">
@@ -678,6 +671,8 @@
                 <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
             </fieldset>
 
+            <!-- As ações também dependem da modalidade: sem ela não há o que limpar
+                 nem encaminhar. -->
             <div class="gs-acesso-acoes">
                 {#if registro}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
@@ -688,6 +683,7 @@
                     {registro ? 'Salvar' : 'Encaminhar'}
                 </button>
             </div>
+            {/if}
         </form>
     {/if}
 
@@ -698,11 +694,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
                 </legend>
-                <p class="sys-muted">
-                    A modalidade de fluxo define as tarefas da enquete e é cadastrada em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcadas para
-                    <strong>Enquete</strong>.
-                </p>
                 <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
                 <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
                     <option value={0} disabled>Escolha a modalidade de fluxo</option>
@@ -728,9 +719,8 @@
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Perguntas da modalidade
                 </legend>
                 <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
-                    {#if totalPaginas === 0}
-                        <p class="sys-muted">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
-                    {:else}
+                    <!-- Sem páginas o resumo não aparece: o botão ao lado já traz a ação. -->
+                    {#if totalPaginas > 0}
                         <p class="sys-muted">
                             {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
                             {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
@@ -769,9 +759,6 @@
     <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-perguntas-titulo">Perguntas da modalidade</h2>
-            <p class="sys-muted gs-modal-subtitulo">
-                Crie as páginas primeiro e insira as perguntas em cada uma.
-            </p>
         </div>
         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharPerguntas}>Fechar</button>
     </div>
@@ -783,7 +770,7 @@
         {/if}
 
         {#if totalPaginas === 0}
-            <p class="sys-vazio">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
+            <!-- Sem páginas o texto de estado vazio não aparece: o botão cria a primeira. -->
             <div class="sys-dialogo-rodape">
                 <button type="button" class="sys-botao sys-botao-primario" onclick={novaPagina}>Nova página</button>
             </div>
@@ -814,7 +801,6 @@
                         {#if p.tipo === 'rotulo'}
                             <textarea id={`enq-p-${paginaAtual}-${i}`} class="sys-area-texto" rows="3" required
                                 bind:value={p.enunciado}></textarea>
-                            <p class="sys-muted">Rótulo: o texto aparece na enquete sem pedir resposta.</p>
                         {:else}
                             <input id={`enq-p-${paginaAtual}-${i}`} class="sys-campo" type="text" required
                                 bind:value={p.enunciado} />
@@ -887,8 +873,7 @@
     aoCancelar={() => (confirmacaoModalidade = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="enq-modalidade-codigo-confirmacao" bind:valor={codigoModalidade}
-            ajuda="Gerado automaticamente como Modalidade_de_enquete_ + 4 números." />
+        <CodigoConfirmacao id="enq-modalidade-codigo-confirmacao" bind:valor={codigoModalidade} />
     {/snippet}
 </DialogoConfirmacao>
 
@@ -905,9 +890,6 @@
         width: min(720px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
-    }
-    .gs-modal-subtitulo {
-        margin: 0.15rem 0 0;
     }
     /* Voltar/Próximo das páginas do questionário, com as ações de página. */
     .gs-paginas-nav {

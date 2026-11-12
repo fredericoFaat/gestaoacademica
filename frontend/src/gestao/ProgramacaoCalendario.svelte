@@ -391,6 +391,12 @@
 
     // Dia aberto no modal de detalhes e evento em edição no modal central.
     let diaAberto = $state<number | null>(null);
+    /**
+     * O dia foi aberto só como contexto do evento clicado na matriz: o modal do
+     * evento lê o dia de `diaAberto`, mas o modal de detalhe do dia não aparece
+     * (clicar no evento abre só o evento) e fecha junto com ele.
+     */
+    let diaPelaMatriz = $state(false);
     let eventoEmEdicao = $state<number | null | undefined>(undefined);
     let formEvento = $state<EventoRascunho>({
         name: '',
@@ -798,12 +804,14 @@
     }
 
     async function abrirDia(data: number): Promise<void> {
+        diaPelaMatriz = false;
         diaAberto = data;
         await tick();
     }
 
     function fecharDia(): void {
         diaAberto = null;
+        diaPelaMatriz = false;
     }
 
     async function abrirEvento(indice: number | null): Promise<void> {
@@ -992,6 +1000,10 @@
         subturmasPadraoPendente = false;
         eventoDaMatriz = null;
         eventoEmEdicao = undefined;
+        // Evento aberto pelo card da matriz: o dia era só contexto e sai junto.
+        if (diaPelaMatriz) {
+            fecharDia();
+        }
     }
 
     /**
@@ -1050,7 +1062,10 @@
         // usa a agenda da linha para herdar as subturmas por padrão.
         eventoDaMatriz = { agendaid: linha.agendaid, data, id: evento.id };
         agendaDoEvento = linha.agendaid;
-        await abrirDia(data);
+        // Só o modal do evento: o dia fica como contexto, sem o modal de detalhe.
+        diaPelaMatriz = true;
+        diaAberto = data;
+        await tick();
         await abrirEvento(indice);
     }
 
@@ -1569,7 +1584,7 @@
     async function carregar(): Promise<void> {
         const [lista, listaUnidades, listaProjetos] = await Promise.all([
             operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[];
-                cursos: { id: number; title: string; sigla: string }[] }>(
+                cursos: { id: number; title: string; sigla: string }[]; agendaseditaveis?: number[] }>(
                 config.apiUrl, config.sesskey, 'programacao_listar',
             ),
             operationApi<{ unidades: { id: number; name: string }[] }>(
@@ -1594,7 +1609,12 @@
             carregando = false;
             return;
         }
-        agendas = lista.agendas;
+        // Quem não gere a programação (gestor/técnico acadêmico) só escolhe a
+        // agenda que pode preencher: substituir programação gravada é ato de gestão.
+        const editaveis = new Set((lista.agendaseditaveis ?? []).map(Number));
+        agendas = config.podeGerirProgramacao === true
+            ? lista.agendas
+            : lista.agendas.filter((agenda) => editaveis.has(Number(agenda.id)));
         modalidades = lista.modalidades;
         cursos = lista.cursos ?? [];
         if (listaUnidades.ok) {
@@ -1627,9 +1647,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><CalendarWeekOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-prog-cal-titulo">Edição de programação</h3>
-            <p class="sys-muted">
-                Escolha as agendas, os dias e a modalidade de horários; os eventos entram no calendário.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -1674,17 +1691,14 @@
                     <option value={curso.id}>{curso.nome}</option>
                 {/each}
             </select>
-            <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
             {#if cursoFiltro !== 0}
                 <MultiSelect rotulo="Agendas" opcoes={opcoesAgendas}
                     bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este filtro." />
             {/if}
             </fieldset>
 
-            {#if cursoFiltro === 0}
-                <p class="sys-vazio">Selecione o curso para ver as agendas da programação.</p>
-            {:else if agendaids.length === 0}
-                <p class="sys-vazio">Selecione ao menos uma agenda para carregar a programação dela.</p>
+            {#if cursoFiltro === 0 || agendaids.length === 0}
+                <!-- Sem curso ou sem agenda escolhida não há matriz nem aviso. -->
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
@@ -1694,7 +1708,6 @@
             <MatrizAgendaEvento id="gs-matriz" numero={2} bind:dia={matrizData} rotuloDia={rotuloDiaMatriz}
                 aoAbrirDia={matriz ? () => void abrirDetalheDoDiaDaMatriz() : undefined}
                 modalidades={modalidadeEscolhido ? [modalidadeEscolhido.title] : []}
-                descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda selecionada que usa a modalidade de horário herdada e cada coluna, um tempo dela (os horários fora dos tempos ficam em “Fora da modalidade”). Clique no nome de um dia para usá-lo em Detalhes, Novo evento e Replicar; o card de qualquer dia abre o evento para edição."
                 slots={matriz?.slots ?? []} linhas={linhasMatriz}
                 carregando={carregandoMatriz} erro={erroMatriz}
                 aviso={matriz && matriz.slots.length === 0 ? 'A modalidade escolhida não tem tempos cadastrados.' : ''}
@@ -1745,7 +1758,7 @@
     </details>
 </div>
 
-<ModalDia aberto={diaAberto !== null} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
+<ModalDia aberto={diaAberto !== null && !diaPelaMatriz} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
     {unidades} {nomesProjetos} {nomesSubturmas} {nomeAgenda} conflitos={sobreposicoesDoEvento}
     podeCriarEventos={!!modalidadeEscolhido && modalidadeEscolhido.eventos.length > 0}
     aoFechar={fecharDia} aoEditar={(indice) => void abrirEvento(indice)}

@@ -30,14 +30,22 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111020) {
-    $tabelaAgenda = new xmldb_table('local_gestaoacademica_agenda');
+    $tabelaagenda = new xmldb_table('local_gestaoacademica_agenda');
 
     // Ordem dos argumentos (§16): nome, tipo, precisão, unsigned, notnull,
     // sequence, default, previous. O default preenche as agendas existentes.
-    $campoTempo = new xmldb_field('tempolimite', XMLDB_TYPE_INTEGER, '10', null,
-        XMLDB_NOTNULL, null, '20', 'subturmaids');
-    if (!$dbman->field_exists($tabelaAgenda, $campoTempo)) {
-        $dbman->add_field($tabelaAgenda, $campoTempo);
+    $campotempo = new xmldb_field(
+        'tempolimite',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '20',
+        'subturmaids'
+    );
+    if (!$dbman->field_exists($tabelaagenda, $campotempo)) {
+        $dbman->add_field($tabelaagenda, $campotempo);
     }
 
     upgrade_plugin_savepoint(true, 2026111020, 'local', 'gestaoacademica');

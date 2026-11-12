@@ -1002,6 +1002,8 @@ export interface ListaPresencaAluno {
     motivo: string;
     /** Sigla da legenda escolhida como motivo (relatórios e CSV). */
     motivosigla?: string;
+    /** Observação opcional do discente, registrada na criação da lista. */
+    observacao?: string;
 }
 
 /** Lista de presença encaminhada, como sai em Cadastrados. */

@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Porta de leitura e escrita da tela Avaliação da aprendizagem (gestão curricular).
  *
@@ -161,8 +159,14 @@ class avaliacao_aprendizagem {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null,
-                'title ASC, id ASC', 'id, title, unidadecurricularids') as $registro) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_unidade_curricular_ementa',
+                null,
+                'title ASC, id ASC',
+                'id, title, unidadecurricularids'
+            ) as $registro
+        ) {
             if (!in_array($unidadeid, comum::ids_array($registro->unidadecurricularids), true)) {
                 continue;
             }
@@ -190,11 +194,15 @@ class avaliacao_aprendizagem {
         if ($curriculoid <= 0 || $unidadeid <= 0) {
             return [];
         }
-        $json = $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo', 'courseids',
-            'unidadecurricularid = :unidadeid AND curriculoid = :curriculoid', [
+        $json = $DB->get_fieldset_select(
+            'local_gestaoacademica_curriculo_vinculo',
+            'courseids',
+            'unidadecurricularid = :unidadeid AND curriculoid = :curriculoid',
+            [
                 'unidadeid' => $unidadeid,
                 'curriculoid' => $curriculoid,
-            ]);
+            ]
+        );
         $courseids = [];
         foreach ($json as $lista) {
             $courseids = array_merge($courseids, comum::ids_array($lista));
@@ -232,8 +240,14 @@ class avaliacao_aprendizagem {
             return [];
         }
         $courseids = [];
-        foreach ($DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo', 'courseids',
-                'unidadecurricularid = :unidadeid', ['unidadeid' => $unidadeid]) as $lista) {
+        foreach (
+            $DB->get_fieldset_select(
+                'local_gestaoacademica_curriculo_vinculo',
+                'courseids',
+                'unidadecurricularid = :unidadeid',
+                ['unidadeid' => $unidadeid]
+            ) as $lista
+        ) {
             $courseids = array_merge($courseids, comum::ids_array($lista));
         }
         return array_values(array_unique($courseids));
@@ -254,14 +268,22 @@ class avaliacao_aprendizagem {
         if ($cursoid <= 0) {
             return [];
         }
-        $curriculoids = array_map('intval', $DB->get_fieldset_select('local_gestaoacademica_curso_vinculo',
-            'curriculoid', 'cursoid = :cursoid AND curriculoid > 0', ['cursoid' => $cursoid]));
+        $curriculoids = array_map('intval', $DB->get_fieldset_select(
+            'local_gestaoacademica_curso_vinculo',
+            'curriculoid',
+            'cursoid = :cursoid AND curriculoid > 0',
+            ['cursoid' => $cursoid]
+        ));
         if (!$curriculoids) {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
-        $unidadeids = array_map('intval', $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo',
-            'unidadecurricularid', "curriculoid $insql", $params));
+        $unidadeids = array_map('intval', $DB->get_fieldset_select(
+            'local_gestaoacademica_curriculo_vinculo',
+            'unidadecurricularid',
+            "curriculoid $insql",
+            $params
+        ));
         if (!$unidadeids) {
             return [];
         }
@@ -338,9 +360,13 @@ class avaliacao_aprendizagem {
         $params['unidadeid'] = $unidadeid;
         $params['avaliacaoid'] = $avaliacaoid;
         $saida = [];
-        $registros = $DB->get_recordset_select(self::TABELA,
+        $registros = $DB->get_recordset_select(
+            self::TABELA,
             "unidadecurricularid = :unidadeid AND avaliacaoid = :avaliacaoid AND ementaid $insql",
-            $params, '', 'ementaid, quizid');
+            $params,
+            '',
+            'ementaid, quizid'
+        );
         foreach ($registros as $registro) {
             $ementaid = (int) $registro->ementaid;
             if (!isset($saida[$ementaid]) || (int) $registro->quizid > 0) {
@@ -365,8 +391,13 @@ class avaliacao_aprendizagem {
      * @param int $courseid curso do Moodle escolhido
      * @return array id, nome, email e username
      */
-    public static function estudantes(int $cursoid, int $projetoid, int $curriculoid, int $unidadeid,
-            int $courseid): array {
+    public static function estudantes(
+        int $cursoid,
+        int $projetoid,
+        int $curriculoid,
+        int $unidadeid,
+        int $courseid
+    ): array {
         global $DB;
         $vinculados = array_column(self::cursos_moodle($curriculoid, $unidadeid), 'id');
         if (!in_array($courseid, $vinculados, true)) {
@@ -377,12 +408,18 @@ class avaliacao_aprendizagem {
         // não do curso inteiro: o mesmo curso acadêmico pode ter vínculos com
         // projetos e turmas diferentes.
         $turmaids = [];
-        foreach ($DB->get_fieldset_select('local_gestaoacademica_curso_vinculo', 'turmaids',
-                'cursoid = :cursoid AND projetoid = :projetoid AND curriculoid = :curriculoid', [
+        foreach (
+            $DB->get_fieldset_select(
+                'local_gestaoacademica_curso_vinculo',
+                'turmaids',
+                'cursoid = :cursoid AND projetoid = :projetoid AND curriculoid = :curriculoid',
+                [
                     'cursoid' => $cursoid,
                     'projetoid' => $projetoid,
                     'curriculoid' => $curriculoid,
-                ]) as $lista) {
+                ]
+            ) as $lista
+        ) {
             $turmaids = array_merge($turmaids, comum::ids_array($lista));
         }
         $turmaids = array_values(array_unique($turmaids));
@@ -392,15 +429,21 @@ class avaliacao_aprendizagem {
         // Índice de participação (GA-11): os estudantes das turmas do vínculo
         // saem de uma consulta indexada, sem decodificar o JSON de cada turma.
         $permitidos = array_fill_keys(
-            \local_gestaoacademica\local\servicos\gestor::participantes_das_turmas($turmaids), true
+            \local_gestaoacademica\local\servicos\gestor::participantes_das_turmas($turmaids),
+            true
         );
         if (!$permitidos) {
             return [];
         }
 
         $contexto = \context_course::instance($courseid);
-        $inscritos = \get_enrolled_users($contexto, '', 0,
-            'u.id, u.firstname, u.lastname, u.email, u.username', 'u.lastname ASC, u.firstname ASC');
+        $inscritos = \get_enrolled_users(
+            $contexto,
+            '',
+            0,
+            'u.id, u.firstname, u.lastname, u.email, u.username',
+            'u.lastname ASC, u.firstname ASC'
+        );
         $saida = [];
         foreach ($inscritos as $usuario) {
             $userid = (int) $usuario->id;
@@ -460,9 +503,13 @@ class avaliacao_aprendizagem {
         [$insql, $params] = $DB->get_in_or_equal($ementaids, SQL_PARAMS_NAMED, 'emt');
         $params['unidadeid'] = $unidadeid;
         $params['avaliacaoid'] = $avaliacaoid;
-        $registros = $DB->get_records_select(self::TABELA,
+        $registros = $DB->get_records_select(
+            self::TABELA,
             "unidadecurricularid = :unidadeid AND avaliacaoid = :avaliacaoid AND ementaid $insql",
-            $params, '', 'id, ementaid, userid, nota');
+            $params,
+            '',
+            'id, ementaid, userid, nota'
+        );
         $saida = [];
         foreach ($registros as $registro) {
             $saida[(int) $registro->ementaid][(int) $registro->userid] = self::nota_do_registro($registro->nota);
@@ -484,8 +531,14 @@ class avaliacao_aprendizagem {
      * @param int $autor
      * @return array criados e notas (ementaid => [userid => nota])
      */
-    public static function criar_campos(int $unidadeid, int $avaliacaoid, array $ementaids, array $userids,
-            int $autor, int $quizid = 0): array {
+    public static function criar_campos(
+        int $unidadeid,
+        int $avaliacaoid,
+        array $ementaids,
+        array $userids,
+        int $autor,
+        int $quizid = 0
+    ): array {
         global $DB;
         self::validar_coluna($unidadeid, $avaliacaoid);
         if ($quizid > 0) {
@@ -550,8 +603,15 @@ class avaliacao_aprendizagem {
      * @param int $autor
      * @return array{id: int, nota: float|null} linha da nota e o valor gravado
      */
-    public static function salvar_nota(int $unidadeid, int $avaliacaoid, int $ementaid, int $userid, $valor,
-            int $autor, int $quizid = 0): array {
+    public static function salvar_nota(
+        int $unidadeid,
+        int $avaliacaoid,
+        int $ementaid,
+        int $userid,
+        $valor,
+        int $autor,
+        int $quizid = 0
+    ): array {
         global $DB;
         self::validar_coluna($unidadeid, $avaliacaoid, $ementaid);
         if ($quizid > 0) {
@@ -604,8 +664,14 @@ class avaliacao_aprendizagem {
      * @param int $autor
      * @return array atualizados e semnota
      */
-    public static function replicar(int $unidadeid, int $avaliacaoid, array $ementaids, int $courseid,
-            int $quizid, int $autor): array {
+    public static function replicar(
+        int $unidadeid,
+        int $avaliacaoid,
+        array $ementaids,
+        int $courseid,
+        int $quizid,
+        int $autor
+    ): array {
         global $DB;
         self::validar_coluna($unidadeid, $avaliacaoid);
         if ($avaliacaoid <= 0) {
@@ -617,10 +683,12 @@ class avaliacao_aprendizagem {
         }
         $item = self::quiz_do_curso($quizid, $courseid, $unidadeid);
         $linhas = [];
-        foreach ($DB->get_records(self::TABELA, [
+        foreach (
+            $DB->get_records(self::TABELA, [
                 'unidadecurricularid' => $unidadeid,
                 'avaliacaoid' => $avaliacaoid,
-            ], '', 'id, ementaid, userid') as $linha) {
+            ], '', 'id, ementaid, userid') as $linha
+        ) {
             if (in_array((int) $linha->ementaid, $ementaids, true)) {
                 $linhas[] = $linha;
             }
@@ -687,18 +755,29 @@ class avaliacao_aprendizagem {
         $vinculo = self::vinculo_do_livro($cursoid, $projetoid, $curriculoid, $unidadeid);
 
         $tipos = [];
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao_tipo', null,
-                'title ASC, id ASC', 'id, title') as $tipo) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_avaliacao_tipo',
+                null,
+                'title ASC, id ASC',
+                'id, title'
+            ) as $tipo
+        ) {
             $tipos[(int) $tipo->id] = (string) $tipo->title;
         }
 
         $avaliacoes = [];
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null,
-                'title ASC, id ASC') as $registro) {
-            $doVinculo = (int) $registro->vinculoid === (int) $vinculo->id;
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_avaliacao',
+                null,
+                'title ASC, id ASC'
+            ) as $registro
+        ) {
+            $dovinculo = (int) $registro->vinculoid === (int) $vinculo->id;
             $legada = (int) $registro->vinculoid === 0
                 && in_array($unidadeid, comum::ids_array($registro->unidadecurricularids), true);
-            if (!$doVinculo && !$legada) {
+            if (!$dovinculo && !$legada) {
                 continue;
             }
             $tipoids = comum::ids_array($registro->avaliacaotipoids);
@@ -722,8 +801,12 @@ class avaliacao_aprendizagem {
         $notas = self::notas_do_livro($unidadeid, $avaliacaoids);
         $notaunidade = self::notas_da_unidade($unidadeid, $alunos);
         if ($regra) {
-            $notaunidade = self::calcular_nota_unidade($regra, $avaliacoes, $notas,
-                array_column($alunos, 'id'));
+            $notaunidade = self::calcular_nota_unidade(
+                $regra,
+                $avaliacoes,
+                $notas,
+                array_column($alunos, 'id')
+            );
         }
 
         return [
@@ -757,21 +840,29 @@ class avaliacao_aprendizagem {
      * @param int $autor
      * @return array gravadas, alunos e avaliacoes
      */
-    public static function salvar_livro(int $cursoid, int $projetoid, int $curriculoid, int $unidadeid,
-            array $linhas, int $autor): array {
+    public static function salvar_livro(
+        int $cursoid,
+        int $projetoid,
+        int $curriculoid,
+        int $unidadeid,
+        array $linhas,
+        int $autor
+    ): array {
         global $DB;
         $vinculo = self::vinculo_do_livro($cursoid, $projetoid, $curriculoid, $unidadeid);
         $alunos = array_fill_keys(array_column(
-            self::alunos_do_vinculo($cursoid, $projetoid, $curriculoid), 'id'), true);
+            self::alunos_do_vinculo($cursoid, $projetoid, $curriculoid),
+            'id'
+        ), true);
 
         // `avaliacaoid = 0` é a nota da própria unidade: a coluna existe sempre,
         // mesmo quando a unidade ainda não tem avaliações cadastradas.
         $permitidas = [0 => []];
         foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, '', 'id, vinculoid, quizids, unidadecurricularids') as $registro) {
-            $doVinculo = (int) $registro->vinculoid === (int) $vinculo->id;
+            $dovinculo = (int) $registro->vinculoid === (int) $vinculo->id;
             $legada = (int) $registro->vinculoid === 0
                 && in_array($unidadeid, comum::ids_array($registro->unidadecurricularids), true);
-            if ($doVinculo || $legada) {
+            if ($dovinculo || $legada) {
                 $permitidas[(int) $registro->id] = comum::ids_array($registro->quizids);
             }
         }
@@ -828,8 +919,14 @@ class avaliacao_aprendizagem {
 
         return [
             'gravadas' => $gravadas,
-            'notasgeradas' => self::gerar_nota_unidade($cursoid, $projetoid, $curriculoid,
-                $unidadeid, array_keys($alunos), $autor),
+            'notasgeradas' => self::gerar_nota_unidade(
+                $cursoid,
+                $projetoid,
+                $curriculoid,
+                $unidadeid,
+                array_keys($alunos),
+                $autor
+            ),
             'alunos' => count($alunos),
             // A chave 0 é a nota da unidade, não uma avaliação da lista.
             'avaliacoes' => max(0, count($permitidas) - 1),
@@ -860,8 +957,12 @@ class avaliacao_aprendizagem {
         $saida = [];
         foreach ($DB->get_records_sql($sql) as $registro) {
             $unidadeid = (int) $registro->unidadeid;
-            $unidade = $DB->get_record('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid],
-                'id, title, sigla', IGNORE_MISSING);
+            $unidade = $DB->get_record(
+                'local_gestaoacademica_unidade_curricular',
+                ['id' => $unidadeid],
+                'id, title, sigla',
+                IGNORE_MISSING
+            );
             if (!$unidade) {
                 continue;
             }
@@ -931,12 +1032,15 @@ class avaliacao_aprendizagem {
         global $DB;
         $saida = [];
         $contextos = [];
-        $tokensUnidade = [];
+        $tokensunidade = [];
         $usuarios = [];
         $avaliacoes = [];
-        $registros = $DB->get_records(self::TABELA, null,
+        $registros = $DB->get_records(
+            self::TABELA,
+            null,
             'unidadecurricularid ASC, avaliacaoid ASC, userid ASC, id ASC',
-            'id, unidadecurricularid, avaliacaoid, userid, nota');
+            'id, unidadecurricularid, avaliacaoid, userid, nota'
+        );
         foreach ($registros as $registro) {
             $unidadeid = (int) $registro->unidadecurricularid;
             if (!array_key_exists($unidadeid, $contextos)) {
@@ -948,8 +1052,8 @@ class avaliacao_aprendizagem {
             }
             // O contexto é o mesmo para todas as notas da unidade: resolve os
             // tokens uma vez, não uma vez por linha da matriz.
-            if (!isset($tokensUnidade[$unidadeid])) {
-                $tokensUnidade[$unidadeid] = [
+            if (!isset($tokensunidade[$unidadeid])) {
+                $tokensunidade[$unidadeid] = [
                     self::token_registro('local_gestaoacademica_curso', (int) $contexto->cursoid),
                     self::token_registro('local_gestaoacademica_projeto_pedagogico', (int) $contexto->projetoid),
                     self::token_registro('local_gestaoacademica_curriculo', (int) $contexto->curriculoid),
@@ -968,14 +1072,16 @@ class avaliacao_aprendizagem {
             if ($avaliacaoid > 0) {
                 if (!isset($avaliacoes[$avaliacaoid])) {
                     $avaliacoes[$avaliacaoid] = self::token_registro(
-                        'local_gestaoacademica_curriculo_avaliacao', $avaliacaoid);
+                        'local_gestaoacademica_curriculo_avaliacao',
+                        $avaliacaoid
+                    );
                 }
                 $avaliacao = $avaliacoes[$avaliacaoid];
                 if ($avaliacao === '') {
                     continue;
                 }
             }
-            $tokens = $tokensUnidade[$unidadeid];
+            $tokens = $tokensunidade[$unidadeid];
             $saida[] = [
                 'livro_notas',
                 (int) $registro->id,
@@ -1003,22 +1109,32 @@ class avaliacao_aprendizagem {
      * @return array
      */
     public static function salvar_linha_csv(array $linha, int $autor): array {
-        $cursoid = self::id_por_token((string) ($linha['curso'] ?? ''),
-            'local_gestaoacademica_curso');
-        $projetoid = self::id_por_token((string) ($linha['projeto'] ?? ''),
-            'local_gestaoacademica_projeto_pedagogico');
-        $curriculoid = self::id_por_token((string) ($linha['curriculo'] ?? ''),
-            'local_gestaoacademica_curriculo');
-        $unidadeid = self::id_por_token((string) ($linha['unidade'] ?? ''),
-            'local_gestaoacademica_unidade_curricular');
+        $cursoid = self::id_por_token(
+            (string) ($linha['curso'] ?? ''),
+            'local_gestaoacademica_curso'
+        );
+        $projetoid = self::id_por_token(
+            (string) ($linha['projeto'] ?? ''),
+            'local_gestaoacademica_projeto_pedagogico'
+        );
+        $curriculoid = self::id_por_token(
+            (string) ($linha['curriculo'] ?? ''),
+            'local_gestaoacademica_curriculo'
+        );
+        $unidadeid = self::id_por_token(
+            (string) ($linha['unidade'] ?? ''),
+            'local_gestaoacademica_unidade_curricular'
+        );
         if ($cursoid <= 0 || $projetoid <= 0 || $curriculoid <= 0 || $unidadeid <= 0) {
             throw new \moodle_exception('erro_avaliacao_csv_contexto', 'local_gestaoacademica');
         }
         $avaliacaotoken = trim((string) ($linha['avaliacao'] ?? ''));
         $avaliacaoid = 0;
         if ($avaliacaotoken !== '') {
-            $avaliacaoid = self::id_por_token($avaliacaotoken,
-                'local_gestaoacademica_curriculo_avaliacao');
+            $avaliacaoid = self::id_por_token(
+                $avaliacaotoken,
+                'local_gestaoacademica_curriculo_avaliacao'
+            );
             if ($avaliacaoid <= 0) {
                 throw new \moodle_exception('erro_avaliacao_avaliacao', 'local_gestaoacademica');
             }
@@ -1027,12 +1143,18 @@ class avaliacao_aprendizagem {
         if ($userid <= 0) {
             throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
         }
-        return self::salvar_livro($cursoid, $projetoid, $curriculoid, $unidadeid,
+        return self::salvar_livro(
+            $cursoid,
+            $projetoid,
+            $curriculoid,
+            $unidadeid,
             [[
                 'avaliacaoid' => $avaliacaoid,
                 'userid' => $userid,
                 'nota' => $linha['nota'] ?? '',
-            ]], $autor);
+            ]],
+            $autor
+        );
     }
 
     /**
@@ -1050,8 +1172,11 @@ class avaliacao_aprendizagem {
         if (!$registro) {
             return ['', '', '', '', '', '', ''];
         }
-        $alunos = self::alunos_do_vinculo((int) $registro->cursoid, (int) $registro->projetoid,
-            (int) $registro->curriculoid);
+        $alunos = self::alunos_do_vinculo(
+            (int) $registro->cursoid,
+            (int) $registro->projetoid,
+            (int) $registro->curriculoid
+        );
         $aluno = $alunos ? reset($alunos) : null;
         $username = $aluno
             ? (string) $DB->get_field('user', 'username', ['id' => (int) $aluno['id']])
@@ -1060,8 +1185,10 @@ class avaliacao_aprendizagem {
             self::token_registro('local_gestaoacademica_curso', (int) $registro->cursoid),
             self::token_registro('local_gestaoacademica_projeto_pedagogico', (int) $registro->projetoid),
             self::token_registro('local_gestaoacademica_curriculo', (int) $registro->curriculoid),
-            self::token_registro('local_gestaoacademica_unidade_curricular',
-                (int) $registro->unidadecurricularid),
+            self::token_registro(
+                'local_gestaoacademica_unidade_curricular',
+                (int) $registro->unidadecurricularid
+            ),
             $username,
             '',
             '',
@@ -1146,12 +1273,18 @@ class avaliacao_aprendizagem {
     private static function alunos_do_vinculo(int $cursoid, int $projetoid, int $curriculoid): array {
         global $DB;
         $turmaids = [];
-        foreach ($DB->get_fieldset_select('local_gestaoacademica_curso_vinculo', 'turmaids',
-                'cursoid = :cursoid AND projetoid = :projetoid AND curriculoid = :curriculoid', [
+        foreach (
+            $DB->get_fieldset_select(
+                'local_gestaoacademica_curso_vinculo',
+                'turmaids',
+                'cursoid = :cursoid AND projetoid = :projetoid AND curriculoid = :curriculoid',
+                [
                     'cursoid' => $cursoid,
                     'projetoid' => $projetoid,
                     'curriculoid' => $curriculoid,
-                ]) as $lista) {
+                ]
+            ) as $lista
+        ) {
             $turmaids = array_merge($turmaids, comum::ids_array($lista));
         }
         $turmaids = array_values(array_unique($turmaids));
@@ -1163,8 +1296,15 @@ class avaliacao_aprendizagem {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records_list('user', 'id', $userids, 'lastname ASC, firstname ASC',
-                'id, firstname, lastname, email, deleted, username') as $usuario) {
+        foreach (
+            $DB->get_records_list(
+                'user',
+                'id',
+                $userids,
+                'lastname ASC, firstname ASC',
+                'id, firstname, lastname, email, deleted, username'
+            ) as $usuario
+        ) {
             if ((int) $usuario->deleted !== 0 || $usuario->username === 'guest') {
                 continue;
             }
@@ -1195,9 +1335,15 @@ class avaliacao_aprendizagem {
         [$insql, $params] = $DB->get_in_or_equal($avaliacaoids, SQL_PARAMS_NAMED, 'avl');
         $params['unidadeid'] = $unidadeid;
         $saida = [];
-        foreach ($DB->get_records_select(self::TABELA,
-                "unidadecurricularid = :unidadeid AND avaliacaoid $insql", $params,
-                'avaliacaoid ASC, ementaid ASC, id ASC', 'avaliacaoid, ementaid, userid, nota') as $registro) {
+        foreach (
+            $DB->get_records_select(
+                self::TABELA,
+                "unidadecurricularid = :unidadeid AND avaliacaoid $insql",
+                $params,
+                'avaliacaoid ASC, ementaid ASC, id ASC',
+                'avaliacaoid, ementaid, userid, nota'
+            ) as $registro
+        ) {
             $avaliacaoid = (int) $registro->avaliacaoid;
             $userid = (int) $registro->userid;
             if (!isset($saida[$avaliacaoid][$userid])) {
@@ -1226,9 +1372,15 @@ class avaliacao_aprendizagem {
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'und');
         $params['unidadeid'] = $unidadeid;
         $saida = [];
-        foreach ($DB->get_records_select(self::TABELA,
-                "unidadecurricularid = :unidadeid AND avaliacaoid = 0 AND userid $insql", $params,
-                'ementaid ASC, id ASC', 'userid, ementaid, nota') as $registro) {
+        foreach (
+            $DB->get_records_select(
+                self::TABELA,
+                "unidadecurricularid = :unidadeid AND avaliacaoid = 0 AND userid $insql",
+                $params,
+                'ementaid ASC, id ASC',
+                'userid, ementaid, nota'
+            ) as $registro
+        ) {
             $userid = (int) $registro->userid;
             if (!isset($saida[$userid])) {
                 $saida[$userid] = self::nota_do_registro($registro->nota);
@@ -1251,18 +1403,22 @@ class avaliacao_aprendizagem {
      * @param int[] $alunos discentes do vínculo (entram mesmo sem nota, com null)
      * @return array userid => nota gerada (null quando não há nota)
      */
-    public static function calcular_nota_unidade(array $regra, array $avaliacoes, array $notas,
-            array $alunos = []): array {
-        $porTipo = [];
+    public static function calcular_nota_unidade(
+        array $regra,
+        array $avaliacoes,
+        array $notas,
+        array $alunos = []
+    ): array {
+        $portipo = [];
         foreach ($avaliacoes as $avaliacao) {
             $tipoid = (int) ($avaliacao['avaliacaotipoid'] ?? 0);
             if ($tipoid > 0) {
-                $porTipo[$tipoid][] = (int) $avaliacao['id'];
+                $portipo[$tipoid][] = (int) $avaliacao['id'];
             }
         }
         $userids = array_fill_keys(comum::ids_array($alunos), true);
-        foreach ($notas as $porUsuario) {
-            foreach (array_keys($porUsuario) as $userid) {
+        foreach ($notas as $porusuario) {
+            foreach (array_keys($porusuario) as $userid) {
                 $userids[(int) $userid] = true;
             }
         }
@@ -1272,7 +1428,7 @@ class avaliacao_aprendizagem {
             $pesos = 0.0;
             foreach ($regra as $item) {
                 $medias = [];
-                foreach ($porTipo[(int) $item['tipoid']] ?? [] as $avaliacaoid) {
+                foreach ($portipo[(int) $item['tipoid']] ?? [] as $avaliacaoid) {
                     $nota = $notas[$avaliacaoid][$userid] ?? null;
                     if ($nota !== null) {
                         $medias[] = (float) $nota;
@@ -1306,8 +1462,14 @@ class avaliacao_aprendizagem {
      * @param int $autor
      * @return int quantas notas foram geradas
      */
-    public static function gerar_nota_unidade(int $cursoid, int $projetoid, int $curriculoid,
-            int $unidadeid, array $userids, int $autor): int {
+    public static function gerar_nota_unidade(
+        int $cursoid,
+        int $projetoid,
+        int $curriculoid,
+        int $unidadeid,
+        array $userids,
+        int $autor
+    ): int {
         global $DB;
         $livro = self::livro($cursoid, $projetoid, $curriculoid, $unidadeid);
         if (empty($livro['notagerada'])) {
@@ -1393,10 +1555,10 @@ class avaliacao_aprendizagem {
         // `gg.userid` na frente, as notas do mesmo estudante em quizzes
         // diferentes colapsavam em uma só e só a última avaliação recebia
         // sugestão. O recordset preserva uma linha por estudante e quiz.
-        $porQuiz = [];
+        $porquiz = [];
         $registros = $DB->get_recordset_sql($sql, $params);
         foreach ($registros as $nota) {
-            $porQuiz[(int) $nota->quizid][(int) $nota->userid] = (float) $nota->finalgrade;
+            $porquiz[(int) $nota->quizid][(int) $nota->userid] = (float) $nota->finalgrade;
         }
         $registros->close();
         $permitidos = array_fill_keys(array_column($alunos, 'id'), true);
@@ -1406,8 +1568,8 @@ class avaliacao_aprendizagem {
                 $soma = 0.0;
                 $achou = false;
                 foreach ($avaliacao['quizids'] as $quizid) {
-                    if (isset($porQuiz[(int) $quizid][$userid])) {
-                        $soma += $porQuiz[(int) $quizid][$userid];
+                    if (isset($porquiz[(int) $quizid][$userid])) {
+                        $soma += $porquiz[(int) $quizid][$userid];
                         $achou = true;
                     }
                 }
@@ -1446,17 +1608,23 @@ class avaliacao_aprendizagem {
      * @param int $unidadeid
      * @return \stdClass linha de `_curriculo_vinculo`
      */
-    private static function vinculo_do_livro(int $cursoid, int $projetoid, int $curriculoid,
-            int $unidadeid): \stdClass {
+    private static function vinculo_do_livro(
+        int $cursoid,
+        int $projetoid,
+        int $curriculoid,
+        int $unidadeid
+    ): \stdClass {
         global $DB;
         if ($unidadeid <= 0 || !$DB->record_exists('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid])) {
             throw new \moodle_exception('erro_avaliacao_unidade', 'local_gestaoacademica');
         }
-        if (!$DB->record_exists('local_gestaoacademica_curso_vinculo', [
+        if (
+            !$DB->record_exists('local_gestaoacademica_curso_vinculo', [
                 'cursoid' => $cursoid,
                 'projetoid' => $projetoid,
                 'curriculoid' => $curriculoid,
-            ])) {
+            ])
+        ) {
             throw new \moodle_exception('erro_avaliacao_curso_moodle', 'local_gestaoacademica');
         }
         $vinculo = $DB->get_record('local_gestaoacademica_curriculo_vinculo', [
@@ -1528,9 +1696,14 @@ class avaliacao_aprendizagem {
         }
         [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'crs');
         $params['quizid'] = $quizid;
-        if (!$DB->record_exists_select('grade_items',
+        if (
+            !$DB->record_exists_select(
+                'grade_items',
                 "itemmodule = 'quiz' AND itemtype = 'mod' AND itemnumber = 0" .
-                " AND iteminstance = :quizid AND courseid $insql", $params)) {
+                " AND iteminstance = :quizid AND courseid $insql",
+                $params
+            )
+        ) {
             throw new \moodle_exception('erro_avaliacao_quiz', 'local_gestaoacademica');
         }
     }
@@ -1558,6 +1731,14 @@ class avaliacao_aprendizagem {
         return $item;
     }
 
+    /**
+     * Confere se a unidade, a avaliação e a ementa de uma coluna do livro existem.
+     *
+     * @param int $unidadeid unidade didática
+     * @param int $avaliacaoid avaliação (0 = nota da unidade)
+     * @param int $ementaid ementa (0 = nenhuma)
+     * @return void
+     */
     private static function validar_coluna(int $unidadeid, int $avaliacaoid, int $ementaid = 0): void {
         global $DB;
         if ($unidadeid <= 0 || !$DB->record_exists('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid])) {
@@ -1572,8 +1753,11 @@ class avaliacao_aprendizagem {
         if ($avaliacaoid <= 0) {
             return;
         }
-        $avaliacao = $DB->get_record('local_gestaoacademica_curriculo_avaliacao', ['id' => $avaliacaoid],
-            'id, unidadecurricularids');
+        $avaliacao = $DB->get_record(
+            'local_gestaoacademica_curriculo_avaliacao',
+            ['id' => $avaliacaoid],
+            'id, unidadecurricularids'
+        );
         if (!$avaliacao || !in_array($unidadeid, comum::ids_array($avaliacao->unidadecurricularids), true)) {
             throw new \moodle_exception('erro_avaliacao_avaliacao', 'local_gestaoacademica');
         }

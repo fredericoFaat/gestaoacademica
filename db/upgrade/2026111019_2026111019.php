@@ -30,19 +30,35 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111019) {
-    $tabelaLista = new xmldb_table('local_gestaoacademica_lista_presenca');
+    $tabelalista = new xmldb_table('local_gestaoacademica_lista_presenca');
 
     // Ordem dos argumentos (§16): nome, tipo, precisão, unsigned, notnull,
     // sequence, default, previous.
-    $campoReprogramacao = new xmldb_field('reprogramacao', XMLDB_TYPE_INTEGER, '1', null,
-        XMLDB_NOTNULL, null, '0', 'acessoirregular');
-    if (!$dbman->field_exists($tabelaLista, $campoReprogramacao)) {
-        $dbman->add_field($tabelaLista, $campoReprogramacao);
+    $camporeprogramacao = new xmldb_field(
+        'reprogramacao',
+        XMLDB_TYPE_INTEGER,
+        '1',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'acessoirregular'
+    );
+    if (!$dbman->field_exists($tabelalista, $camporeprogramacao)) {
+        $dbman->add_field($tabelalista, $camporeprogramacao);
     }
-    $campoUnidade = new xmldb_field('unidadereprogramadaid', XMLDB_TYPE_INTEGER, '10', null,
-        XMLDB_NOTNULL, null, '0', 'reprogramacao');
-    if (!$dbman->field_exists($tabelaLista, $campoUnidade)) {
-        $dbman->add_field($tabelaLista, $campoUnidade);
+    $campounidade = new xmldb_field(
+        'unidadereprogramadaid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'reprogramacao'
+    );
+    if (!$dbman->field_exists($tabelalista, $campounidade)) {
+        $dbman->add_field($tabelalista, $campounidade);
     }
 
     upgrade_plugin_savepoint(true, 2026111019, 'local', 'gestaoacademica');

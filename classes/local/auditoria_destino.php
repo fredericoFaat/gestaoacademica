@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Publica checkpoints assinados em um destino externo append-only (GA-09).
  *
@@ -56,8 +54,10 @@ final class auditoria_destino {
             }
         } else {
             $localancora = $DB->get_record(auditoria::TABELA, ['id' => $auditid], 'id, hash, timecreated');
-            if (!$localancora || !hash_equals((string) $localancora->hash, $hash)
-                    || (int) $localancora->timecreated !== (int) $cabeca['timecreated']) {
+            if (
+                !$localancora || !hash_equals((string) $localancora->hash, $hash)
+                    || (int) $localancora->timecreated !== (int) $cabeca['timecreated']
+            ) {
                 throw new \moodle_exception('erro_auditoria_destino_divergente', 'local_gestaoacademica');
             }
         }
@@ -70,8 +70,15 @@ final class auditoria_destino {
             throw new \moodle_exception('erro_auditoria_destino_divergente', 'local_gestaoacademica');
         }
 
-        $registros = $DB->get_records_select(auditoria::TABELA, 'id > :auditid', ['auditid' => $auditid],
-            'id ASC', '*', 0, max(1, min(1000, $limite)));
+        $registros = $DB->get_records_select(
+            auditoria::TABELA,
+            'id > :auditid',
+            ['auditid' => $auditid],
+            'id ASC',
+            '*',
+            0,
+            max(1, min(1000, $limite))
+        );
         $publicados = 0;
         foreach ($registros as $registro) {
             if (!auditoria::validar_registro($registro, $hash)) {
@@ -88,9 +95,11 @@ final class auditoria_destino {
             $evento['signature'] = hash_hmac('sha256', self::json_canonico($evento), $segredo);
             $resposta = self::solicitar($endpoint . '/v1/events', $token, $evento);
             self::validar_cabeca($resposta, $segredo);
-            if ((int) $resposta['auditid'] !== (int) $registro->id
+            if (
+                (int) $resposta['auditid'] !== (int) $registro->id
                     || !hash_equals((string) $registro->hash, (string) $resposta['hash'])
-                    || (int) $resposta['timecreated'] !== (int) $registro->timecreated) {
+                    || (int) $resposta['timecreated'] !== (int) $registro->timecreated
+            ) {
                 throw new \moodle_exception('erro_auditoria_destino_resposta', 'local_gestaoacademica');
             }
             $auditid = (int) $registro->id;
@@ -116,8 +125,10 @@ final class auditoria_destino {
 
         $endpoint = rtrim((string) ($CFG->local_gestaoacademica_auditoria_endpoint ?? ''), '/');
         $token = (string) ($CFG->local_gestaoacademica_auditoria_token ?? '');
-        if ($endpoint === '' || $token === '' || preg_match('/[\r\n]/', $token)
-                || !preg_match('/\Ahttps:\/\//i', $endpoint)) {
+        if (
+            $endpoint === '' || $token === '' || preg_match('/[\r\n]/', $token)
+                || !preg_match('/\Ahttps:\/\//i', $endpoint)
+        ) {
             throw new \moodle_exception('erro_auditoria_destino_config', 'local_gestaoacademica');
         }
         return [$endpoint, $token];
@@ -167,7 +178,9 @@ final class auditoria_destino {
         return $resultado;
     }
 
-    /** Valida a assinatura HMAC do cursor devolvido pelo destino. */
+    /**
+     * Valida a assinatura HMAC do cursor devolvido pelo destino.
+     */
     private static function validar_cabeca(array $cabeca, string $segredo): void {
         foreach (['auditid', 'hash', 'timecreated', 'signature'] as $campo) {
             if (!array_key_exists($campo, $cabeca)) {
@@ -185,13 +198,20 @@ final class auditoria_destino {
         }
     }
 
-    /** JSON canônico: chaves de objetos ordenadas recursivamente, listas preservadas. */
+    /**
+     * JSON canônico: chaves de objetos ordenadas recursivamente, listas preservadas.
+     */
     private static function json_canonico(array $dados): string {
         $dados = self::ordenar_chaves($dados);
         return (string) json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    /** @param mixed $valor @return mixed */
+    /**
+     * Ordena recursivamente as chaves dos objetos (listas mantêm a ordem).
+     *
+     * @param mixed $valor valor a canonizar
+     * @return mixed
+     */
     private static function ordenar_chaves($valor) {
         if (!is_array($valor)) {
             return $valor;

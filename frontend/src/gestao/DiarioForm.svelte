@@ -50,7 +50,6 @@
     let {
         config,
         aoSalvo,
-        variante = 'novo',
         aoErro = () => {},
         versao = 0,
         aoDetalhar,
@@ -60,11 +59,6 @@
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /**
-         * 'novo' é a etapa do assistente; 'acesso' é o formulário alternativo de
-         * envio, numa tela só e no desenho do Acesso (§12).
-         */
-        variante?: 'novo' | 'acesso';
         /** Erro da exportação CSV da etapa (§16). */
         aoErro?: (mensagem: string) => void;
         /** Versão das listas do App: a lista embutida recarrega quando ela muda. */
@@ -77,14 +71,11 @@
         aoCancelar?: () => void;
         /**
          * Abre o detalhe de uma metodologia escolhida (drawer da direita do App).
-         * Sem ele (Acesso, sem `view`) o botão Detalhes não aparece.
+         * Sem ele (sem `view`) o botão Detalhes não aparece.
          */
         aoDetalharMetodologia?: (registro: { id: number; title: string }, gatilho: HTMLElement) => void;
     } = $props();
 
-    // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
-    // O estado e a gravação são únicos para as duas telas não divergirem.
-    let ehAcesso = $derived(variante === 'acesso');
     // Edição aberta pela lista: o fluxo já copiado é preservado e a gravação
     // atualiza o snapshot do registro (não cria outro diário).
     let editandoId = $derived(registro?.id ?? 0);
@@ -575,12 +566,7 @@
         <div class="gs-acesso-chamada">
             <h3 id="gs-acesso-titulo">{editandoId
                 ? 'Editar: Diário de instrução'
-                : (ehAcesso ? 'Enviar diário de instrução' : 'Diário de instrução')}</h3>
-            <p class="sys-muted">
-                {ehAcesso
-                    ? 'Registre as observações e os fatos observados dos seus eventos da programação; o diário segue a fila de tarefas da modalidade de fluxo escolhida.'
-                    : 'Registre as observações e os fatos observados dos eventos da programação; o diário segue a fila de tarefas da modalidade de fluxo.'}
-            </p>
+                : 'Diário de instrução'}</h3>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -644,7 +630,6 @@
                     <option value={curso.id}>{curso.nome}</option>
                 {/each}
             </select>
-            <p class="sys-muted">Escolha o curso para ver as agendas da programação.</p>
 
             {#if cursoFiltro !== 0}
                 <!-- Uma ou mais agendas do curso, como na lista de presença. -->
@@ -658,18 +643,13 @@
             <!-- Matriz agenda × evento (componente compartilhado com a Programação e a
                  lista de presença): aqui só seleciona os eventos já criados para o
                  diário. O curso do diário vem dos eventos escolhidos. -->
-            {#if cursoFiltro === 0 || agendaids.length === 0}
-                <p class="sys-muted" role="status">
-                    Selecione o curso e ao menos uma agenda para ver a matriz agenda × evento.
-                </p>
-            {:else}
+            {#if cursoFiltro !== 0 && agendaids.length > 0}
                 <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
                      outro), com o card de seleção do diário. -->
                 <MatrizSelecaoEventos {config} id="gs-di-matriz" {agendaids} {agendas} {modalidades}
                     diario bind:dia={diaMatriz} {selecionados}
                     podeSelecionar={podeSelecionarEvento}
-                    aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}
-                    descricao="A matriz mostra a semana do dia escolhido, de segunda a domingo, um dia embaixo do outro: cada linha é uma agenda escolhida e cada coluna, um tempo da modalidade de horário herdada dela (os horários fora dos tempos ficam em “Fora da modalidade”). Marque os eventos do diário no card de qualquer dia — a matriz não cria, edita nem exclui eventos e só libera os que têm unidade didática com designação sua em vigor e papel de docente no curso do Moodle vinculado a ela. Vários eventos (inclusive de agendas diferentes) entram no mesmo diário quando são do mesmo dia, com o mesmo início e término e a mesma unidade didática.">
+                    aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>
                     {#snippet selos(evento, marcado)}
                         <!-- Quantos outros diários de instrução já registram este evento
                              (como o "N lista(s)" da lista de presença). -->
@@ -794,9 +774,6 @@
                         <legend class="gs-acesso-legenda">
                             <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
                         </legend>
-                        <p class="sys-muted">
-                            Selecione os eventos das suas unidades como docente; o diário usa o mesmo curso do Moodle.
-                        </p>
                         {@render blocoEventos()}
                     </fieldset>
 
@@ -827,7 +804,7 @@
                             </button>
                         {/if}
                         <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                            {editandoId ? 'Salvar diário' : (ehAcesso ? 'Enviar diário' : 'Encaminhar diário')}
+                            {editandoId ? 'Salvar diário' : 'Encaminhar diário'}
                         </button>
                     </div>
                 {/if}

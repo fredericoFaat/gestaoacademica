@@ -54,11 +54,10 @@ function gestaoacademica_arquivo_responder(array $dados, int $status = 200): voi
 
 require_login();
 if (!capabilities::can_view()) {
-    gestaoacademica_arquivo_responder(['ok' => false, 'error' => 'Sem permissão para analisar o arquivo.'], 403);
+    gestaoacademica_arquivo_responder(['ok' => false, 'error' => get_string('api_erro_sem_permissao_analisar_arquivo', 'local_gestaoacademica')], 403);
 }
 
-$sesskey = (string) optional_param('sesskey', '', PARAM_RAW);
-if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {
+if (!confirm_sesskey()) {
     gestaoacademica_arquivo_responder(['ok' => false, 'error' => get_string('sessao_expirada', 'local_gestaoacademica')], 403);
 }
 
@@ -70,8 +69,15 @@ if (optional_param('exemplo', 0, PARAM_BOOL)) {
         gestaoacademica_arquivo_responder(['ok' => false,
             'error' => get_string('arquivo_erro_leitura', 'local_gestaoacademica')], 404);
     }
-    send_file($caminho, 'unidade_didatica_exemplo.odt', 0, 0, false, true,
-        'application/vnd.oasis.opendocument.text');
+    send_file(
+        $caminho,
+        'unidade_didatica_exemplo.odt',
+        0,
+        0,
+        false,
+        true,
+        'application/vnd.oasis.opendocument.text'
+    );
     exit;
 }
 

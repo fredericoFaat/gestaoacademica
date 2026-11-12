@@ -14,7 +14,11 @@
 
 <div class="gs-explorador-no {`gs-explorador-no-${no.tipo}`}"
     class:gs-explorador-no-ativo={data.selecionado}>
-    <Handle type="target" position={Position.Left} class="gs-explorador-alca" />
+    <!-- Alças dos dois lados: a aresta usa a da direita na origem e a da
+         esquerda no destino quando o destino está à direita, e o inverso quando
+         está à esquerda (o Explorador tem ligações nos dois sentidos). -->
+    <Handle type="target" id="te" position={Position.Left} class="gs-explorador-alca" />
+    <Handle type="source" id="se" position={Position.Left} class="gs-explorador-alca" />
 
     <button type="button" class="gs-explorador-titulo" onclick={() => data.aoSelecionar(no.chave)}>
         <span class="gs-explorador-tipo">{no.rotulo}</span>
@@ -39,7 +43,8 @@
         </button>
     {/if}
 
-    <Handle type="source" position={Position.Right} class="gs-explorador-alca" />
+    <Handle type="source" id="sd" position={Position.Right} class="gs-explorador-alca" />
+    <Handle type="target" id="td" position={Position.Right} class="gs-explorador-alca" />
 </div>
 
 <style>

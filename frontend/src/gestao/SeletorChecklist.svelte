@@ -18,6 +18,8 @@
         modalidadeId = $bindable(0),
         sufixoId = 'checklist',
         aoErro,
+        ajuda = true,
+        ajudaCopia = true,
     }: {
         config: ConfigApp;
         /** Id da modalidade escolhida; 0 encaminha o registro sem check-list. */
@@ -25,6 +27,10 @@
         /** Sufixo do id do campo: cada tela tem o seu, sem repetir id no DOM. */
         sufixoId?: string;
         aoErro?: (mensagem: string) => void;
+        /** Textos de apoio sob o seletor e a prévia; o informe os esconde. */
+        ajuda?: boolean;
+        /** Só o texto da cópia dos itens no encaminhamento; o aviso o esconde. */
+        ajudaCopia?: boolean;
     } = $props();
 
     let modalidades = $state<ModalidadeChecklistInforme[]>([]);
@@ -54,10 +60,12 @@
             <option value={modalidade.id}>{modalidade.title || modalidade.name}</option>
         {/each}
     </select>
-    <p class="sys-muted">
-        Os itens da modalidade são copiados para o registro no encaminhamento: editar a modalidade depois não
-        muda este registro. As modalidades são os mesmos cadastrados em Informes.
-    </p>
+    {#if ajuda && ajudaCopia}
+        <p class="sys-muted">
+            Os itens da modalidade são copiados para o registro no encaminhamento: editar a modalidade depois não
+            muda este registro. As modalidades são os mesmos cadastrados em Informes.
+        </p>
+    {/if}
 
     {#if modalidadeSelecionado}
         <fieldset class="gs-fluxo">
@@ -67,9 +75,11 @@
                     <li>{item.ordem}. {item.texto}</li>
                 {/each}
             </ul>
-            <p class="sys-muted">
-                O responsável pela etapa atual marca os itens durante a análise, no próprio registro.
-            </p>
+            {#if ajuda}
+                <p class="sys-muted">
+                    O responsável pela etapa atual marca os itens durante a análise, no próprio registro.
+                </p>
+            {/if}
         </fieldset>
     {/if}
 {/if}

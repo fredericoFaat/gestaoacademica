@@ -192,9 +192,6 @@
         <span class="gs-acesso-icone" aria-hidden="true"><FilePenOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-im-titulo">{registro ? 'Editar modalidade de informe' : 'Nova modalidade de informe'}</h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste a modalidade de fluxo e os campos do informe.' : 'Defina o fluxo e os campos que o formulário do informe vai reproduzir.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -220,10 +217,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
                 </legend>
-                <p class="sys-muted">
-                    A modalidade de fluxo define quem analisa e arquiva: o informe que usar esta modalidade entra na fila dele.
-                    No informe encaminhado o fluxo não muda — editar a modalidade depois vale só para os próximos.
-                </p>
                 <label class="sys-label" for="gs-im-tipo">
                     Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
                 </label>
@@ -238,8 +231,6 @@
                         Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
                         <strong>Modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
                     </p>
-                {:else if !tipoid}
-                    <p class="sys-muted">Escolha a modalidade de fluxo para habilitar o salvamento.</p>
                 {/if}
                 {#if tipoSelecionado && tipoSelecionado.tarefas.length}
                     <FluxoTipo tarefas={tipoSelecionado.tarefas}
@@ -251,11 +242,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Campos do informe
                 </legend>
-                <p class="sys-muted">
-                    Cada campo vira uma pergunta do formulário do informe, na ordem abaixo. O tipo escolhe como ele
-                    aparece: <strong>Texto</strong> abre uma caixa de várias linhas (textarea) e <strong>Linha</strong>
-                    abre um campo de uma linha (input).
-                </p>
                 {#each campos as campo, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
@@ -309,8 +295,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-im-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modalidade_de_informe_ + 4 números." />
+        <CodigoConfirmacao id="gs-im-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

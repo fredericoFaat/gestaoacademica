@@ -191,15 +191,29 @@ function gfld_limpar(): void {
     }
 
     // Curso do Moodle de teste.
-    foreach ($DB->get_records_select('course', $DB->sql_like('fullname', ':gfldp'),
-            ['gfldp' => GFLD_PREFIXO . '%'], '', 'id') as $curso) {
+    foreach (
+        $DB->get_records_select(
+            'course',
+            $DB->sql_like('fullname', ':gfldp'),
+            ['gfldp' => GFLD_PREFIXO . '%'],
+            '',
+            'id'
+        ) as $curso
+    ) {
         if ((int) $curso->id > 1) {
             delete_course($DB->get_record('course', ['id' => $curso->id], '*', MUST_EXIST), false);
         }
     }
 
-    foreach ($DB->get_records_select('user', $DB->sql_like('username', ':gfldu'),
-            ['gfldu' => GFLD_USUARIO . '%'], '', 'id') as $usuario) {
+    foreach (
+        $DB->get_records_select(
+            'user',
+            $DB->sql_like('username', ':gfldu'),
+            ['gfldu' => GFLD_USUARIO . '%'],
+            '',
+            'id'
+        ) as $usuario
+    ) {
         delete_user($DB->get_record('user', ['id' => $usuario->id], '*', MUST_EXIST));
     }
 }
@@ -292,8 +306,11 @@ $instancia = $DB->get_record('enrol', ['courseid' => $courseid, 'enrol' => 'manu
 
 $estudantes = [];
 for ($i = 1; $i <= GFLD_ALUNOS; $i++) {
-    $estudantes[$i] = gfld_usuario(GFLD_USUARIO . 'aluno_' . $i,
-        'Estudante', 'de teste ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT));
+    $estudantes[$i] = gfld_usuario(
+        GFLD_USUARIO . 'aluno_' . $i,
+        'Estudante',
+        'de teste ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT)
+    );
     $plugin->enrol_user($instancia, $estudantes[$i], $roleid);
 }
 
@@ -428,8 +445,15 @@ programacao::salvar_programacao([
 
 // Encontros do fixture, na ordem da programação.
 $eventos = [];
-foreach ($DB->get_records_select(programacao::TABELA_EVENTO,
-        $DB->sql_like('name', ':gfldp'), ['gfldp' => GFLD_PREFIXO . 'Aula %'], 'name ASC', 'id, name') as $evento) {
+foreach (
+    $DB->get_records_select(
+        programacao::TABELA_EVENTO,
+        $DB->sql_like('name', ':gfldp'),
+        ['gfldp' => GFLD_PREFIXO . 'Aula %'],
+        'name ASC',
+        'id, name'
+    ) as $evento
+) {
     $eventos[] = (int) $evento->id;
 }
 if (count($eventos) !== GFLD_QUANTOS) {
@@ -445,13 +469,13 @@ $tipo = enquetes::salvar_tipo([
         ['tipo' => 'arquivamento', 'userid' => $autor],
     ],
 ], $autor);
-$legendaMotivo = legendas::salvar([
+$legendamotivo = legendas::salvar([
     'title' => GFLD_PREFIXO . 'Legenda de motivo de ausência',
     'sigla' => 'AUS',
     'motivoausencia' => 1,
     'fatoobservado' => 0,
 ], $autor);
-$legendaFato = legendas::salvar([
+$legendafato = legendas::salvar([
     'title' => GFLD_PREFIXO . 'Legenda de fato observado',
     'sigla' => 'FAT',
     'motivoausencia' => 0,
@@ -459,14 +483,14 @@ $legendaFato = legendas::salvar([
 ], $autor);
 // Inserção direta: o cadastro novo exige a imagem do passo a passo, que o
 // fixture não monta. As listas e os diários usam só o id da metodologia.
-$agoraMetodologia = time();
+$agorametodologia = time();
 $metodologia = $DB->insert_record('local_gestaoacademica_metodologia_didatica', (object) [
     'title' => GFLD_PREFIXO . 'Metodologia da aula',
     'description' => 'Metodologia de teste do fixture.',
     'sigla' => 'MET',
     'passos' => '',
-    'timecreated' => $agoraMetodologia,
-    'timemodified' => $agoraMetodologia,
+    'timecreated' => $agorametodologia,
+    'timemodified' => $agorametodologia,
     'usermodified' => $autor,
 ]);
 docencias::salvar([
@@ -478,14 +502,14 @@ docencias::salvar([
 ], $autor);
 
 cli_writeln('Criando as listas de presença...');
-$estudantesDasSubturmas = listas_presenca::estudantes_das_subturmas($courseid, [$subturma]);
-if (!$estudantesDasSubturmas) {
+$estudantesdassubturmas = listas_presenca::estudantes_das_subturmas($courseid, [$subturma]);
+if (!$estudantesdassubturmas) {
     cli_error('Nenhum estudante inscrito na subturma: confira a matrícula do curso de teste.');
 }
 for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     $alunos = [];
-    $total = count($estudantesDasSubturmas);
-    foreach ($estudantesDasSubturmas as $posicao => $estudante) {
+    $total = count($estudantesdassubturmas);
+    foreach ($estudantesdassubturmas as $posicao => $estudante) {
         // O último estudante de cada lista fica ausente, com o motivo da legenda.
         $ausente = $posicao === $total - 1;
         $aluno = [
@@ -493,7 +517,7 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
             'presenca' => $ausente ? 'A' : 'P',
         ];
         if ($ausente) {
-            $aluno['motivolegendaid'] = $legendaMotivo;
+            $aluno['motivolegendaid'] = $legendamotivo;
         }
         $alunos[] = $aluno;
     }
@@ -511,13 +535,13 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
 
 cli_writeln('Criando os diários de instrução...');
 for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
-    $unidadeDoEncontro = (($i - 1) % 2) + 1;
+    $unidadedoencontro = (($i - 1) % 2) + 1;
     $alunos = [];
-    foreach ($estudantesDasSubturmas as $posicao => $estudante) {
+    foreach ($estudantesdassubturmas as $posicao => $estudante) {
         $alunos[] = [
             'userid' => (int) $estudante['id'],
             'observacao' => 'Observação ' . $i . ' do estudante ' . ($posicao + 1) . '.',
-            'fatolegendaids' => $posicao === 0 ? [$legendaFato] : [],
+            'fatolegendaids' => $posicao === 0 ? [$legendafato] : [],
         ];
     }
     diarios::salvar([
@@ -525,10 +549,10 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
         'tipoid' => $tipo,
         'cursoid' => $courseid,
         'eventos' => [$eventos[$i - 1]],
-        'ementaids' => [$ementa[$unidadeDoEncontro]],
-        'conteudoids' => $conteudos[$unidadeDoEncontro],
+        'ementaids' => [$ementa[$unidadedoencontro]],
+        'conteudoids' => $conteudos[$unidadedoencontro],
         'metodologiaids' => [$metodologia],
-        'legendaids' => [$legendaFato],
+        'legendaids' => [$legendafato],
         'alunos' => $alunos,
     ], $autor);
 }

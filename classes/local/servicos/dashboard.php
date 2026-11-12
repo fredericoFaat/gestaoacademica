@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Painel executivo da gestão acadêmica.
  *
@@ -75,11 +73,14 @@ class dashboard {
      * @param int $dias período em dias (0 = todo o histórico)
      * @return array
      */
-    public static function resumo(int $dias = self::DIAS_PADRAO, ?int $inicioPersonalizado = null,
-            ?int $fimPersonalizado = null): array {
+    public static function resumo(
+        int $dias = self::DIAS_PADRAO,
+        ?int $iniciopersonalizado = null,
+        ?int $fimpersonalizado = null
+    ): array {
         $dias = in_array($dias, self::PERIODOS, true) ? $dias : self::DIAS_PADRAO;
-        $fim = $fimPersonalizado ?? time();
-        $inicio = $inicioPersonalizado ?? ($dias > 0 ? $fim - $dias * DAYSECS : 0);
+        $fim = $fimpersonalizado ?? time();
+        $inicio = $iniciopersonalizado ?? ($dias > 0 ? $fim - $dias * DAYSECS : 0);
         if ($fim < 1 || ($inicio > 0 && $inicio > $fim)) {
             throw new \invalid_parameter_exception('Invalid dashboard period.');
         }
@@ -119,8 +120,22 @@ class dashboard {
         // ordenada pelo tempo parado na etapa atual.
         $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios);
 
-        $kpis = self::kpis($enquetes, $informes, $listas, $publicacoes, $programacoes, $cursos,
-            $presenca, $pendentes, $inicio, $fim, $diarios);
+        $kpis = self::kpis(
+            $enquetes,
+            $informes,
+            $listas,
+            $publicacoes,
+            $programacoes,
+            $cursos,
+            $presenca,
+            $pendentes,
+            $inicio,
+            $fim,
+            $diarios
+        );
+
+        $frequenciasituacao = autorizacoes::pode('rel_lista_presenca', $userid)
+            ? self::alertas_frequencia(false) : null;
 
         return [
             'areasDisponiveis' => $permissoes,
@@ -135,10 +150,14 @@ class dashboard {
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
             'gargalos' => self::gargalos($pendentes),
-            'pendenciasCriticas' => count(array_filter($pendentes,
-                static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO)),
-            'pendenciasAtencao' => count(array_filter($pendentes,
-                static fn(array $item): bool => $item['tempo'] >= 7 && $item['tempo'] < self::DIAS_PARADO)),
+            'pendenciasCriticas' => count(array_filter(
+                $pendentes,
+                static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO
+            )),
+            'pendenciasAtencao' => count(array_filter(
+                $pendentes,
+                static fn(array $item): bool => $item['tempo'] >= 7 && $item['tempo'] < self::DIAS_PARADO
+            )),
             'fluxosPendentes' => array_slice($pendentes, 0, self::LIMITE_FLUXOS),
             'cargaCursos' => self::carga_cursos($cursos),
             'eventosDiaSemana' => self::eventos_dia_semana($programacoes, $inicio, $fim),
@@ -147,13 +166,27 @@ class dashboard {
                 'ausentes' => $presenca['ausentes'],
                 'comMotivo' => $presenca['comMotivo'],
                 'total' => $presenca['total'],
+                'porMotivo' => $presenca['porMotivo'],
+                'retificadas' => $presenca['retificadas'],
+                'comObservacao' => $presenca['comObservacao'],
             ],
-            'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
-                $pendentes, $inicio, $fim),
+            'alertas' => self::alertas(
+                $enquetes,
+                $listas,
+                $cursos,
+                $programacoes,
+                $presenca,
+                $pendentes,
+                $inicio,
+                $fim
+            ),
             // Exibe somente a quantidade no painel executivo; os dados pessoais
             // permanecem no fluxo específico de alertas de frequência.
-            'alertasFrequenciaTotal' => autorizacoes::pode('rel_lista_presenca', $userid)
-                ? count(self::alertas_frequencia(false)) : null,
+            'alertasFrequenciaTotal' => $frequenciasituacao === null ? null : count($frequenciasituacao),
+            // Divisão dos alertas pela regra (frequência pela carga horária): só
+            // contagens, sem dado pessoal.
+            'alertasFrequenciaAbaixo' => $frequenciasituacao === null ? null
+                : count(array_filter($frequenciasituacao, static fn(array $l): bool => $l['situacao'] === 'abaixo')),
             'integracaoProgramacaoDiario' => $integracao,
             'cadastros' => self::cadastros(),
         ];
@@ -177,9 +210,19 @@ class dashboard {
      * @param int $fim
      * @return array
      */
-    private static function kpis(array $enquetes, array $informes, array $listas, array $publicacoes,
-            array $programacoes, array $cursos, array $presenca, array $pendentes,
-            int $inicio, int $fim, array $diarios = []): array {
+    private static function kpis(
+        array $enquetes,
+        array $informes,
+        array $listas,
+        array $publicacoes,
+        array $programacoes,
+        array $cursos,
+        array $presenca,
+        array $pendentes,
+        int $inicio,
+        int $fim,
+        array $diarios = []
+    ): array {
         global $DB;
 
         $ativas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
@@ -246,7 +289,8 @@ class dashboard {
                  WHERE e.modalidade = :modalidade" . $filtro . "
               GROUP BY l.enqueteid, a.presenca, a.motivolegendaid";
 
-        $saida = ['presentes' => 0, 'ausentes' => 0, 'comMotivo' => 0, 'total' => 0, 'porLista' => []];
+        $saida = ['presentes' => 0, 'ausentes' => 0, 'comMotivo' => 0, 'total' => 0, 'porLista' => [],
+            'porMotivo' => [], 'retificadas' => 0, 'comObservacao' => 0];
         // Recordset e não get_records_sql: a primeira coluna é o id da enquete, e
         // get_records_sql devolveria uma linha só por enquete, perdendo as
         // demais presenças do GROUP BY (presentes e ausentes do mesmo id).
@@ -263,11 +307,46 @@ class dashboard {
                 $saida['porLista'][$enqueteid]['ausentes'] += $total;
                 if ((int) $registro->motivolegendaid > 0) {
                     $saida['comMotivo'] += $total;
+                    $saida['porMotivo'][(int) $registro->motivolegendaid] =
+                        ($saida['porMotivo'][(int) $registro->motivolegendaid] ?? 0) + $total;
                 }
             }
             $saida['total'] += $total;
         }
         $registros->close();
+
+        // Retificações (Relatório por discente) e observações por discente no
+        // período: o estado atual das marcações, sem ler aluno por aluno.
+        $extras = $DB->get_record_sql(
+            "SELECT SUM(CASE WHEN a.retificada = 1 THEN 1 ELSE 0 END) AS retificadas,
+                    SUM(CASE WHEN a.observacao IS NOT NULL AND a.observacao <> '' THEN 1 ELSE 0 END) AS observacoes
+               FROM {" . listas_presenca::TABELA_ALUNO . "} a
+               JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = a.listaid
+               JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = l.enqueteid
+              WHERE e.modalidade = :modalidade" . $filtro,
+            $params
+        );
+        $saida['retificadas'] = (int) ($extras->retificadas ?? 0);
+        $saida['comObservacao'] = (int) ($extras->observacoes ?? 0);
+
+        // Ausências por motivo: rótulo da legenda (sigla · nome), da maior para a menor.
+        $motivos = [];
+        if ($saida['porMotivo']) {
+            $legendas = $DB->get_records_list('local_gestaoacademica_legenda', 'id',
+                array_keys($saida['porMotivo']), '', 'id, title, sigla');
+            foreach ($saida['porMotivo'] as $legendaid => $quantidade) {
+                $legenda = $legendas[$legendaid] ?? null;
+                $motivos[] = [
+                    'id' => $legendaid,
+                    'rotulo' => $legenda
+                        ? ($legenda->sigla ? $legenda->sigla . ' · ' . $legenda->title : (string) $legenda->title)
+                        : 'Motivo removido',
+                    'quantidade' => $quantidade,
+                ];
+            }
+            usort($motivos, static fn(array $a, array $b): int => $b['quantidade'] <=> $a['quantidade']);
+        }
+        $saida['porMotivo'] = $motivos;
         return $saida;
     }
 
@@ -280,8 +359,13 @@ class dashboard {
      * @param int $agora
      * @return array
      */
-    private static function fluxos_pendentes(array $informes, array $publicacoes, array $listas, int $agora,
-            array $diarios = []): array {
+    private static function fluxos_pendentes(
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        int $agora,
+        array $diarios = []
+    ): array {
         $saida = [];
         $origens = [
             informes::MODALIDADE => $informes,
@@ -338,7 +422,8 @@ class dashboard {
             $grupos[$chave]['quantidade']++;
             $grupos[$chave]['somaDias'] += (int) $item['tempo'];
             $grupos[$chave]['maisAntigoDias'] = max(
-                $grupos[$chave]['maisAntigoDias'], (int) $item['tempo']
+                $grupos[$chave]['maisAntigoDias'],
+                (int) $item['tempo']
             );
         }
         $saida = [];
@@ -472,10 +557,18 @@ class dashboard {
      * @param int $fim
      * @return array<string, int>
      */
-    private static function volume_periodo(array $enquetes, array $informes, array $publicacoes,
-            array $listas, array $diarios, array $programacoes, int $inicio, int $fim): array {
-        $contar = static function(array $itens) use ($inicio, $fim): int {
-            return count(array_filter($itens, static function(array $item) use ($inicio, $fim): bool {
+    private static function volume_periodo(
+        array $enquetes,
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        array $diarios,
+        array $programacoes,
+        int $inicio,
+        int $fim
+    ): array {
+        $contar = static function (array $itens) use ($inicio, $fim): int {
+            return count(array_filter($itens, static function (array $item) use ($inicio, $fim): bool {
                 $criado = (int) ($item['timecreated'] ?? 0);
                 return $criado >= $inicio && $criado <= $fim;
             }));
@@ -501,8 +594,14 @@ class dashboard {
      * @param int $agora
      * @return array
      */
-    private static function volume_modalidade(array $enquetes, array $informes, array $publicacoes,
-            array $listas, int $agora, array $diarios = []): array {
+    private static function volume_modalidade(
+        array $enquetes,
+        array $informes,
+        array $publicacoes,
+        array $listas,
+        int $agora,
+        array $diarios = []
+    ): array {
         $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
         $conjuntos = [
             'enquete' => $enquetes,
@@ -516,9 +615,11 @@ class dashboard {
         foreach (self::meses($agora) as $mes) {
             $totais = [];
             foreach ($modalidades as $modalidade) {
-                $totais[$modalidade] = count(array_filter($conjuntos[$modalidade],
+                $totais[$modalidade] = count(array_filter(
+                    $conjuntos[$modalidade],
                     static fn(array $item): bool => (int) $item['timecreated'] >= $mes['inicio']
-                        && (int) $item['timecreated'] < $mes['fim']));
+                    && (int) $item['timecreated'] < $mes['fim']
+                ));
             }
             $saida[] = ['mes' => $mes['inicio'], 'totais' => $totais];
         }
@@ -615,8 +716,16 @@ class dashboard {
      * @param int $fim
      * @return array
      */
-    private static function alertas(array $enquetes, array $listas, array $cursos, array $programacoes,
-            array $presenca, array $pendentes, int $inicio, int $fim): array {
+    private static function alertas(
+        array $enquetes,
+        array $listas,
+        array $cursos,
+        array $programacoes,
+        array $presenca,
+        array $pendentes,
+        int $inicio,
+        int $fim
+    ): array {
         $alertas = [];
 
         // Enquetes abertas com taxa de resposta baixa.
@@ -638,8 +747,10 @@ class dashboard {
         }
 
         // Fluxos parados na mesma etapa.
-        $parados = array_values(array_filter($pendentes,
-            static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO));
+        $parados = array_values(array_filter(
+            $pendentes,
+            static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO
+        ));
         if ($parados) {
             $alertas[] = [
                 'nivel' => 'medio',
@@ -654,8 +765,10 @@ class dashboard {
         $ausentes = [];
         foreach ($listas as $lista) {
             $id = (int) $lista['id'];
-            if (($inicio > 0 && (int) $lista['timecreated'] < $inicio)
-                    || ($fim > 0 && (int) $lista['timecreated'] > $fim)) {
+            if (
+                ($inicio > 0 && (int) $lista['timecreated'] < $inicio)
+                    || ($fim > 0 && (int) $lista['timecreated'] > $fim)
+            ) {
                 continue;
             }
             $contagem = $presenca['porLista'][$id] ?? null;
@@ -682,8 +795,10 @@ class dashboard {
         }
 
         // Cursos sem vínculo completo (PPC, currículo, perfil e turmas).
-        $semvinculo = count(array_filter($cursos,
-            static fn(array $curso): bool => $curso['situacaovinculo'] !== 'completo'));
+        $semvinculo = count(array_filter(
+            $cursos,
+            static fn(array $curso): bool => $curso['situacaovinculo'] !== 'completo'
+        ));
         if ($semvinculo > 0) {
             $alertas[] = [
                 'nivel' => 'medio',
@@ -693,8 +808,10 @@ class dashboard {
         }
 
         // Programações sem nenhum dia no mês corrente.
-        $iniciomes = (int) (new \DateTime('first day of this month 00:00:00',
-            \core_date::get_user_timezone_object()))->getTimestamp();
+        $iniciomes = (int) (new \DateTime(
+            'first day of this month 00:00:00',
+            \core_date::get_user_timezone_object()
+        ))->getTimestamp();
         $vaziames = 0;
         foreach ($programacoes as $programacao) {
             $temmes = false;
@@ -724,17 +841,24 @@ class dashboard {
      *
      * A presença sai das listas de presença: cada evento da lista carrega as
      * unidades didáticas em `unidadeids`, e o projeto pedagógico da lista traz a
-     * referência (`frequencia`). O alerta é por discente e unidade e é recalculado
-     * a cada carga — por isso ele se mantém atualizado e só sai quando a presença
-     * passa de referência + `MARGEM_FREQUENCIA` (com 75, some em 81%).
+     * referência (`frequencia`). A conta é **por lista** (uma lista com eventos
+     * de duas agendas no mesmo encontro conta uma vez) e usa a marcação efetiva
+     * de `presenca` (inclusive a retificada no Relatório por discente). O alerta é
+     * por discente e unidade e é recalculado a cada carga — por isso ele se
+     * mantém atualizado e só sai quando a presença passa de referência +
+     * `MARGEM_FREQUENCIA` (com 75, some em 81%).
+     *
+     * Com nomes, cada alerta traz o curso acadêmico (vínculo do projeto da lista),
+     * as turmas do discente nesse vínculo e as subturmas dele nessas turmas.
      *
      * @return array lista de {userid, usuario, unidadeid, unidade, percentual,
-     *               presencas, total, referencia}
+     *               presencas, total, referencia, situacao, cursos, turmas, subturmas}
      */
-    private static function alertas_frequencia(bool $incluirnomes = true): array {
+    public static function alertas_frequencia(bool $incluirnomes = true): array {
         global $DB;
 
-        $sql = "SELECT a.userid, a.presenca, ev.unidadeids, p.frequencia
+        $sql = "SELECT ev.id, a.userid, a.presenca, l.id AS listaid, l.projetoid, ev.unidadeids,
+                       ev.starttime, ev.endtime, p.frequencia
                   FROM {" . listas_presenca::TABELA_ALUNO . "} a
                   JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = a.listaid
                   JOIN {" . listas_presenca::TABELA_EVENTO . "} ev ON ev.listaid = l.id
@@ -744,7 +868,8 @@ class dashboard {
                    AND ev.unidadeids <> ''";
 
         $contagem = [];
-        $registros = $DB->get_recordset_sql($sql);
+        $vistas = [];
+        $registros = $DB->get_recordset_sql($sql, []);
         foreach ($registros as $registro) {
             $ids = json_decode((string) $registro->unidadeids, true);
             if (!is_array($ids)) {
@@ -754,8 +879,18 @@ class dashboard {
             $referencia = (int) $registro->frequencia;
             foreach (comum::ids_array($ids) as $unidadeid) {
                 $chave = $userid . ':' . $unidadeid;
-                // O mesmo discente pode estar em projetos diferentes na mesma
-                // unidade: vale a referência mais alta, a mais frouxa das duas.
+                // Uma vez por lista: os eventos da mesma lista são o mesmo encontro
+                // (vale a maior duração entre eles, a hora-aula do encontro).
+                $duracao = listas_presenca::duracao_horas((string) $registro->starttime, (string) $registro->endtime);
+                if (isset($vistas[$chave][(int) $registro->listaid])) {
+                    $anterior = $vistas[$chave][(int) $registro->listaid];
+                    if ($duracao > $anterior && (string) $registro->presenca !== 'P') {
+                        $contagem[$chave]['horasausentes'] += $duracao - $anterior;
+                    }
+                    $vistas[$chave][(int) $registro->listaid] = max($anterior, $duracao);
+                    continue;
+                }
+                $vistas[$chave][(int) $registro->listaid] = $duracao;
                 if (!isset($contagem[$chave])) {
                     $contagem[$chave] = [
                         'userid' => $userid,
@@ -763,23 +898,36 @@ class dashboard {
                         'presencas' => 0,
                         'total' => 0,
                         'referencia' => $referencia,
+                        'projetoids' => [],
+                        'horasausentes' => 0.0,
                     ];
                 }
+                // O mesmo discente pode estar em projetos diferentes na mesma
+                // unidade: vale a referência mais alta, a mais exigente das duas.
                 $contagem[$chave]['referencia'] = max($contagem[$chave]['referencia'], $referencia);
+                $contagem[$chave]['projetoids'][(int) $registro->projetoid] = (int) $registro->projetoid;
                 $contagem[$chave]['total']++;
                 if ((string) $registro->presenca === 'P') {
                     $contagem[$chave]['presencas']++;
+                } else {
+                    $contagem[$chave]['horasausentes'] += $duracao;
                 }
             }
         }
         $registros->close();
 
+        // Presença em relação à carga horária da unidade (regra única do plugin).
+        $cargas = listas_presenca::cargas_das_unidades(array_column($contagem, 'unidadeid'));
         $alertas = [];
         foreach ($contagem as $chave => $linha) {
             if ($linha['total'] <= 0) {
                 continue;
             }
-            $percentual = (int) round(($linha['presencas'] / $linha['total']) * 100);
+            $calculo = listas_presenca::percentual_presenca((float) $linha['horasausentes'],
+                (int) ($cargas[$linha['unidadeid']] ?? 0), (int) $linha['presencas'], (int) $linha['total']);
+            $percentual = (int) round((float) $calculo['percentual']);
+            $linha['base'] = $calculo['base'];
+            $linha['cargahoraria'] = (int) ($cargas[$linha['unidadeid']] ?? 0);
             if ($percentual > $linha['referencia'] + self::MARGEM_FREQUENCIA) {
                 continue;
             }
@@ -792,24 +940,99 @@ class dashboard {
         // O dashboard precisa apenas do total agregado: não carrega nomes nem
         // devolve identificadores pessoais nesse caminho.
         if (!$incluirnomes) {
-            return array_fill(0, count($alertas), []);
+            return array_values(array_map(static fn(array $l): array => [
+                'situacao' => (int) $l['percentual'] < (int) $l['referencia'] ? 'abaixo' : 'proxima',
+            ], $alertas));
         }
 
-        $nomes = usuarios::nomes_por_ids(array_column($alertas, 'userid'));
-        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id',
-            array_values(array_unique(array_column($alertas, 'unidadeid'))), '', 'id, title');
+        $userids = array_values(array_unique(array_column($alertas, 'userid')));
+        $nomes = usuarios::nomes_por_ids($userids);
+        $unidades = $DB->get_records_list(
+            unidades::TABELA_UNIDADE,
+            'id',
+            array_values(array_unique(array_column($alertas, 'unidadeid'))),
+            '',
+            'id, title, sigla'
+        );
+        // Contexto acadêmico: vínculos dos projetos (curso + turmas), turmas do
+        // discente (`_turma_usuario`) e subturmas dele nessas turmas (JSON).
+        $projetoids = [];
+        foreach ($alertas as $linha) {
+            $projetoids += $linha['projetoids'];
+        }
+        [$inprj, $parprj] = $DB->get_in_or_equal(array_values($projetoids), SQL_PARAMS_NAMED, 'prj');
+        $vinculos = $DB->get_records_select(cursos::TABELA_VINCULO, "projetoid $inprj", $parprj, '',
+            'id, cursoid, projetoid, turmaids');
+        $nomescursos = [];
+        $cursoids = array_values(array_unique(array_map(static fn($v): int => (int) $v->cursoid, $vinculos)));
+        if ($cursoids) {
+            foreach ($DB->get_records_list(cursos::TABELA_CURSO, 'id', $cursoids, '', 'id, title, sigla') as $curso) {
+                $nomescursos[(int) $curso->id] = (string) $curso->title . ($curso->sigla ? ' (' . $curso->sigla . ')' : '');
+            }
+        }
+        [$inusr, $parusr] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'usr');
+        $turmasdousuario = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_turma_usuario', "userid $inusr", $parusr, '',
+                'id, turmaid, userid') as $tu) {
+            $turmasdousuario[(int) $tu->userid][(int) $tu->turmaid] = (int) $tu->turmaid;
+        }
+        $nomesturmas = [];
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, title') as $turma) {
+            $nomesturmas[(int) $turma->id] = (string) $turma->title;
+        }
+        $subturmas = $DB->get_records('local_gestaoacademica_subturma', null, 'title ASC', 'id, title, turmaids, userids');
+        $subturmasdousuario = [];
+        foreach ($subturmas as $subturma) {
+            $turmasdasub = comum::ids_array($subturma->turmaids ?? '[]');
+            foreach (comum::ids_array($subturma->userids ?? '[]') as $uid) {
+                $subturmasdousuario[$uid][] = ['nome' => (string) $subturma->title, 'turmaids' => $turmasdasub];
+            }
+        }
 
         $saida = [];
         foreach ($alertas as $linha) {
+            $uid = (int) $linha['userid'];
+            $minhas = $turmasdousuario[$uid] ?? [];
+            $cursosdalinha = [];
+            $turmasdalinha = [];
+            foreach ($vinculos as $vinculo) {
+                if (!isset($linha['projetoids'][(int) $vinculo->projetoid])) {
+                    continue;
+                }
+                $turmasvinculo = array_values(array_intersect(comum::ids_array($vinculo->turmaids ?? '[]'), $minhas));
+                if (!$turmasvinculo) {
+                    continue;
+                }
+                $cursosdalinha[(int) $vinculo->cursoid] = $nomescursos[(int) $vinculo->cursoid] ?? '';
+                foreach ($turmasvinculo as $tid) {
+                    $turmasdalinha[$tid] = $nomesturmas[$tid] ?? '';
+                }
+            }
+            $subturmasdalinha = [];
+            foreach ($subturmasdousuario[$uid] ?? [] as $sub) {
+                if (!$turmasdalinha || array_intersect($sub['turmaids'], array_keys($turmasdalinha))) {
+                    $subturmasdalinha[] = $sub['nome'];
+                }
+            }
+            $unidade = $unidades[$linha['unidadeid']] ?? null;
             $saida[] = [
-                'userid' => (int) $linha['userid'],
-                'usuario' => (string) ($nomes[$linha['userid']] ?? 'Usuário removido'),
+                'userid' => $uid,
+                'usuario' => (string) ($nomes[$uid] ?? 'Usuário removido'),
                 'unidadeid' => (int) $linha['unidadeid'],
-                'unidade' => (string) ($unidades[$linha['unidadeid']]->title ?? 'Unidade didática'),
+                'unidade' => $unidade
+                    ? (string) $unidade->title . ($unidade->sigla ? ' (' . $unidade->sigla . ')' : '')
+                    : 'Unidade didática',
                 'percentual' => (int) $linha['percentual'],
                 'presencas' => (int) $linha['presencas'],
                 'total' => (int) $linha['total'],
                 'referencia' => (int) $linha['referencia'],
+                'base' => (string) $linha['base'],
+                'cargahoraria' => (int) $linha['cargahoraria'],
+                'horasausentes' => round((float) $linha['horasausentes'], 2),
+                'situacao' => (int) $linha['percentual'] < (int) $linha['referencia'] ? 'abaixo' : 'proxima',
+                'cursos' => array_values(array_filter($cursosdalinha)),
+                'turmas' => array_values(array_filter($turmasdalinha)),
+                'subturmas' => array_values(array_unique($subturmasdalinha)),
             ];
         }
 
@@ -852,8 +1075,11 @@ class dashboard {
                     self::contagem('competencias', 'Competências', competencias::TABELA_COMPETENCIA),
                     self::contagem('perfis', 'Perfis por competências', competencias::TABELA_PERFIL),
                     self::contagem('funcoes', 'Funções cognitivas', competencias::TABELA_FUNCAO_COGNITIVA),
-                    self::contagem('competenciamodalidades', 'Modalidades de competência',
-                        competencia_modalidades::TABELA),
+                    self::contagem(
+                        'competenciamodalidades',
+                        'Modalidades de competência',
+                        competencia_modalidades::TABELA
+                    ),
                     self::contagem('quadros', 'Quadros', especialidades::TABELA_QUADRO),
                     self::contagem('especialidades', 'Especialidades', especialidades::TABELA_ESPECIALIDADE),
                     self::contagem('certificacoes', 'Certificações', especialidades::TABELA_CERTIFICACAO),
@@ -880,11 +1106,17 @@ class dashboard {
                 'itens' => [
                     self::contagem('fluxotipos', 'Modalidades de fluxo', enquetes::TABELA_TIPO),
                     self::contagem('enquetemodalidades', 'Modalidades de enquete', enquetes::TABELA_MODALIDADE),
-                    self::contagem('informemodalidades', 'Modalidades de informe',
-                        informes::TABELA_MODALIDADE_TEXTO),
+                    self::contagem(
+                        'informemodalidades',
+                        'Modalidades de informe',
+                        informes::TABELA_MODALIDADE_TEXTO
+                    ),
                     self::contagem('checklists', 'Modalidades de check-list', informes::TABELA_MODALIDADE),
-                    self::contagem('avisomodalidades', 'Modalidades de aviso',
-                        publicacoes::TABELA_MODALIDADE),
+                    self::contagem(
+                        'avisomodalidades',
+                        'Modalidades de aviso',
+                        publicacoes::TABELA_MODALIDADE
+                    ),
                     self::contagem('agendas', 'Agendas', programacao::TABELA_AGENDA),
                     self::contagem('horarios', 'Modalidades de horário', programacao::TABELA_MODALIDADE),
                     self::contagem('legendas', 'Legendas', legendas::TABELA_LEGENDA),

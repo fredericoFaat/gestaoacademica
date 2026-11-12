@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Relatório de questionários por estudante.
  *
@@ -40,8 +38,11 @@ class questionarios {
     public static function resultados(int $userid): array {
         global $DB;
 
-        $usuario = $DB->get_record('user', ['id' => $userid, 'deleted' => 0],
-            'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username');
+        $usuario = $DB->get_record(
+            'user',
+            ['id' => $userid, 'deleted' => 0],
+            'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username'
+        );
         if (!$usuario) {
             throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
         }

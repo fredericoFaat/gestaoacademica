@@ -18,8 +18,6 @@ namespace local_gestaoacademica\local\servicos;
 
 use local_gestaoacademica\local\capabilities;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Histórico acadêmico docente (relatório por docente do Relatório).
  *
@@ -65,8 +63,10 @@ class historico_docente {
         // O seletor mostra o **escopo** de quem consulta (GA-05): a gestão vê todos
         // e o docente vê a si mesmo e quem compartilha unidade didática com ele.
         if ($solicitante > 0 && !capabilities::can_for(capabilities::MANAGE, $solicitante)) {
-            $userids = array_values(array_filter($userids,
-                static fn(int $userid): bool => self::pode_ver($userid, $solicitante)));
+            $userids = array_values(array_filter(
+                $userids,
+                static fn(int $userid): bool => self::pode_ver($userid, $solicitante)
+            ));
         }
         if (!$userids) {
             return [];
@@ -232,8 +232,13 @@ class historico_docente {
             return [];
         }
 
-        $nomes = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
-            array_keys($mapa), '', 'id, title');
+        $nomes = $DB->get_records_list(
+            'local_gestaoacademica_unidade_curricular',
+            'id',
+            array_keys($mapa),
+            '',
+            'id, title'
+        );
         $saida = [];
         foreach ($mapa as $unidadeid => $dados) {
             if (!isset($nomes[$unidadeid])) {
@@ -401,8 +406,12 @@ class historico_docente {
         global $DB;
 
         $mapa = [];
-        $etapas = $DB->get_records(tarefas::TABELA_ETAPA, ['userid' => $userid], 'id ASC',
-            'id, enqueteid, tipo, timeconcluida');
+        $etapas = $DB->get_records(
+            tarefas::TABELA_ETAPA,
+            ['userid' => $userid],
+            'id ASC',
+            'id, enqueteid, tipo, timeconcluida'
+        );
         foreach ($etapas as $etapa) {
             $enqueteid = (int) $etapa->enqueteid;
             $mapa[$enqueteid] ??= ['analisou' => false, 'arquivou' => false, 'respondeu' => false];

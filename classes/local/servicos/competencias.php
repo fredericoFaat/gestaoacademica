@@ -168,8 +168,11 @@ class competencias {
         // ids, opcional. Sem a chave no envio (CSV), o gravado é preservado.
         if (array_key_exists('modalidadeids', $dados)) {
             $modalidadeids = comum::ids_array($dados['modalidadeids']);
-            comum::validar_ids($modalidadeids, competencia_modalidades::TABELA,
-                'erro_referencia_invalida');
+            comum::validar_ids(
+                $modalidadeids,
+                competencia_modalidades::TABELA,
+                'erro_referencia_invalida'
+            );
             $extras['modalidadeids'] = json_encode($modalidadeids);
         }
         return comum::salvar_cadastro(self::TABELA_COMPETENCIA, $dados, $userid, self::PREFIXO_COMPETENCIA, [
@@ -222,8 +225,13 @@ class competencias {
         if (\core_text::strlen($sigla) > 8) {
             throw new \moodle_exception('erro_funcao_cognitiva_sigla', 'local_gestaoacademica');
         }
-        return comum::salvar_cadastro(self::TABELA_FUNCAO_COGNITIVA, $dados, $userid,
-            self::PREFIXO_FUNCAO_COGNITIVA, ['nome_do_codigo' => true, 'extras' => ['sigla' => $sigla]]);
+        return comum::salvar_cadastro(
+            self::TABELA_FUNCAO_COGNITIVA,
+            $dados,
+            $userid,
+            self::PREFIXO_FUNCAO_COGNITIVA,
+            ['nome_do_codigo' => true, 'extras' => ['sigla' => $sigla]]
+        );
     }
 
     /**

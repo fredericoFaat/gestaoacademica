@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Gestão de conteúdo: importação de ODT (texto + imagens), visualização HTML e
  * relacionamento dos capítulos com conteúdos curriculares, unidades didáticas,
@@ -32,26 +30,41 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class livro_digital {
+    /** Tabela local_gestaoacademica_livro_digital. */
     public const TABELA = 'local_gestaoacademica_livro_digital';
+    /** Tabela local_gestaoacademica_livro_capitulo. */
     public const TABELA_CAPITULO = 'local_gestaoacademica_livro_capitulo';
+    /** Tabela local_gestaoacademica_livro_capitulo_conteudo. */
     public const TABELA_RELACAO = 'local_gestaoacademica_livro_capitulo_conteudo';
+    /** Tabela local_gestaoacademica_livro_selecao. */
     public const TABELA_SELECAO = 'local_gestaoacademica_livro_selecao';
+    /** Tabela local_gestaoacademica_livro_selecao_relacao. */
     public const TABELA_SELECAO_RELACAO = 'local_gestaoacademica_livro_selecao_relacao';
+    /** Tabela local_gestaoacademica_unidade_curricular_elemento. */
     public const TABELA_CONTEUDO = 'local_gestaoacademica_unidade_curricular_elemento';
 
-    /** Tipos de relação aceitos pelo capítulo. */
+    /** Relação do capítulo com conteúdo curricular. */
     public const RELACAO_CONTEUDO = 'conteudo';
+    /** Relação do capítulo com unidade didática. */
     public const RELACAO_UNIDADE = 'unidade';
+    /** Relação do capítulo com ementa. */
     public const RELACAO_EMENTA = 'ementa';
+    /** Relação do capítulo com avaliação. */
     public const RELACAO_AVALIACAO = 'avaliacao';
+    /** Prefixo do código automático do livro digital. */
     public const PREFIXO = 'Livro_digital_';
+    /** Filearea do ODT original do livro. */
     public const FILEAREA = 'livro';
+    /** Extensões aceitas na importação. */
     public const EXTENSOES = ['odt'];
+    /** Tamanho máximo do ODT enviado. */
     public const MAXBYTES = 52_428_800; // 50 MiB
     /** Limite de caracteres de um trecho selecionado (a coluna é text). */
     public const MAX_TEXTO = 20_000;
-    // O content.xml do ODT é lido com limite explícito, como no Arquivo da
-    // unidade didática: um ZIP pequeno pode se descompactar em centenas de MB.
+    /**
+     * O content.xml do ODT é lido com limite explícito, como no Arquivo da
+     * unidade didática: um ZIP pequeno pode se descompactar em centenas de MB.
+     */
     public const MAXXMLBYTES = 8_388_608; // 8 MiB
 
     /**
@@ -111,10 +124,10 @@ class livro_digital {
             return [];
         }
         $ids = array_map(static fn($r) => (int) $r->id, array_values($regs));
-        list($insql, $params) = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'cap');
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'cap');
         $rels = $DB->get_records_select(self::TABELA_RELACAO, "capituloid $insql", $params, 'id ASC');
         $porcap = [];
-        $porTipo = [];
+        $portipo = [];
         foreach ($rels as $rel) {
             $cid = (int) $rel->capituloid;
             $tipo = self::normalizar_tipo_relacao((string) ($rel->tiporelacao ?? ''));
@@ -123,11 +136,11 @@ class livro_digital {
                 continue;
             }
             $porcap[$cid][$tipo][] = $oid;
-            $porTipo[$tipo][$oid] = $oid;
+            $portipo[$tipo][$oid] = $oid;
         }
         $mapas = [];
-        foreach ($porTipo as $tipo => $idsTipo) {
-            $mapas[$tipo] = self::titulos_das_relacoes($tipo, array_values($idsTipo));
+        foreach ($portipo as $tipo => $idstipo) {
+            $mapas[$tipo] = self::titulos_das_relacoes($tipo, array_values($idstipo));
         }
         foreach ($regs as $reg) {
             $cid = (int) $reg->id;
@@ -164,11 +177,11 @@ class livro_digital {
             return [];
         }
         $ids = array_map(static fn($r) => (int) $r->id, array_values($regs));
-        list($insql, $params) = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'sel');
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'sel');
         $rels = $DB->get_records_select(self::TABELA_SELECAO_RELACAO, "selecaoid $insql", $params, 'id ASC');
 
         $porselecao = [];
-        $porTipo = [];
+        $portipo = [];
         foreach ($rels as $rel) {
             $sid = (int) $rel->selecaoid;
             $tipo = self::normalizar_tipo_relacao((string) ($rel->tiporelacao ?? ''));
@@ -177,11 +190,11 @@ class livro_digital {
                 continue;
             }
             $porselecao[$sid][$tipo][] = $oid;
-            $porTipo[$tipo][$oid] = $oid;
+            $portipo[$tipo][$oid] = $oid;
         }
         $mapas = [];
-        foreach ($porTipo as $tipo => $idsTipo) {
-            $mapas[$tipo] = self::titulos_das_relacoes($tipo, array_values($idsTipo));
+        foreach ($portipo as $tipo => $idstipo) {
+            $mapas[$tipo] = self::titulos_das_relacoes($tipo, array_values($idstipo));
         }
 
         $selecoes = [];
@@ -236,8 +249,12 @@ class livro_digital {
             throw new \moodle_exception('erro_selecao_texto_obrigatorio', 'local_gestaoacademica');
         }
         if (\core_text::strlen($texto) > self::MAX_TEXTO) {
-            throw new \moodle_exception('erro_selecao_texto_grande', 'local_gestaoacademica', '',
-                self::MAX_TEXTO);
+            throw new \moodle_exception(
+                'erro_selecao_texto_grande',
+                'local_gestaoacademica',
+                '',
+                self::MAX_TEXTO
+            );
         }
 
         $inicio = max(0, (int) ($dados['inicio'] ?? 0));
@@ -365,8 +382,8 @@ class livro_digital {
             $saida['cursos'][] = $item;
         }
 
-        $projetoCursos = [];
-        $projetoCurriculos = [];
+        $projetocursos = [];
+        $projetocurriculos = [];
         // O `id` entra nos campos para o `get_records()` não usar `cursoid`
         // como chave e descartar os demais vínculos do mesmo curso.
         foreach ($DB->get_records(cursos::TABELA_VINCULO, null, '', 'id, cursoid, projetoid, curriculoid') as $vinculo) {
@@ -377,23 +394,23 @@ class livro_digital {
                 continue;
             }
             if ($cursoid > 0) {
-                $projetoCursos[$projetoid][$cursoid] = $cursoid;
+                $projetocursos[$projetoid][$cursoid] = $cursoid;
             }
             if ($curriculoid > 0) {
-                $projetoCurriculos[$projetoid][$curriculoid] = $curriculoid;
+                $projetocurriculos[$projetoid][$curriculoid] = $curriculoid;
             }
         }
 
-        $curriculoUnidades = [];
+        $curriculounidades = [];
         foreach ($DB->get_records(curriculos::TABELA_VINCULO, null, '', 'id, curriculoid, unidadecurricularid') as $vinculo) {
             $curriculoid = (int) $vinculo->curriculoid;
             $unidadeid = (int) $vinculo->unidadecurricularid;
             if ($curriculoid > 0 && $unidadeid > 0) {
-                $curriculoUnidades[$curriculoid][$unidadeid] = $unidadeid;
+                $curriculounidades[$curriculoid][$unidadeid] = $unidadeid;
             }
         }
 
-        $unidadesPorProjeto = [];
+        $unidadesporprojeto = [];
         foreach ($DB->get_records(projetos::TABELA, null, 'title ASC, id ASC', 'id, title, sigla') as $reg) {
             $projetoid = (int) $reg->id;
             $item = [
@@ -405,12 +422,12 @@ class livro_digital {
             if ((string) ($reg->sigla ?? '') !== '') {
                 $item['sigla'] = (string) $reg->sigla;
             }
-            foreach (array_keys($projetoCursos[$projetoid] ?? []) as $cursoid) {
+            foreach (array_keys($projetocursos[$projetoid] ?? []) as $cursoid) {
                 $item['cursoids'][] = (int) $cursoid;
             }
-            foreach (array_keys($projetoCurriculos[$projetoid] ?? []) as $curriculoid) {
-                foreach (array_keys($curriculoUnidades[(int) $curriculoid] ?? []) as $unidadeid) {
-                    $unidadesPorProjeto[(int) $unidadeid][$projetoid] = $projetoid;
+            foreach (array_keys($projetocurriculos[$projetoid] ?? []) as $curriculoid) {
+                foreach (array_keys($curriculounidades[(int) $curriculoid] ?? []) as $unidadeid) {
+                    $unidadesporprojeto[(int) $unidadeid][$projetoid] = $projetoid;
                 }
             }
             $saida['projetos'][] = $item;
@@ -421,7 +438,7 @@ class livro_digital {
             $item = [
                 'id' => $unidadeid,
                 'title' => (string) $reg->title,
-                'projetoids' => array_values($unidadesPorProjeto[$unidadeid] ?? []),
+                'projetoids' => array_values($unidadesporprojeto[$unidadeid] ?? []),
             ];
             if ((string) ($reg->sigla ?? '') !== '') {
                 $item['sigla'] = (string) $reg->sigla;
@@ -429,8 +446,14 @@ class livro_digital {
             $saida['unidades'][] = $item;
         }
 
-        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'title ASC, id ASC',
-                'id, title, unidadecurricularids') as $reg) {
+        foreach (
+            $DB->get_records(
+                unidades::TABELA_EMENTA,
+                null,
+                'title ASC, id ASC',
+                'id, title, unidadecurricularids'
+            ) as $reg
+        ) {
             $saida['ementas'][] = [
                 'id' => (int) $reg->id,
                 'title' => (string) $reg->title,
@@ -438,8 +461,14 @@ class livro_digital {
             ];
         }
 
-        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC',
-                'id, title, ementaids') as $reg) {
+        foreach (
+            $DB->get_records(
+                unidades::TABELA_ELEMENTO,
+                null,
+                'title ASC, id ASC',
+                'id, title, ementaids'
+            ) as $reg
+        ) {
             $saida['conteudos'][] = [
                 'id' => (int) $reg->id,
                 'title' => (string) $reg->title,
@@ -447,8 +476,14 @@ class livro_digital {
             ];
         }
 
-        foreach ($DB->get_records(curriculos::TABELA_AVALIACAO, null, 'title ASC, id ASC',
-                'id, title, sigla, unidadecurricularids') as $reg) {
+        foreach (
+            $DB->get_records(
+                curriculos::TABELA_AVALIACAO,
+                null,
+                'title ASC, id ASC',
+                'id, title, sigla, unidadecurricularids'
+            ) as $reg
+        ) {
             $item = [
                 'id' => (int) $reg->id,
                 'title' => (string) $reg->title,
@@ -503,8 +538,12 @@ class livro_digital {
             throw new \moodle_exception('arquivo_erro_arquivo', 'local_gestaoacademica');
         }
         if ($arquivo->get_filesize() > self::MAXBYTES) {
-            throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '',
-                (int) (self::MAXBYTES / 1048576));
+            throw new \moodle_exception(
+                'erro_arquivo_tamanho',
+                'local_gestaoacademica',
+                '',
+                (int) (self::MAXBYTES / 1048576)
+            );
         }
 
         $tmpdir = make_request_directory();
@@ -728,13 +767,13 @@ class livro_digital {
         $trans = $DB->start_delegated_transaction();
         $selecoes = $DB->get_records(self::TABELA_SELECAO, ['livroid' => $id], '', 'id');
         if ($selecoes) {
-            list($sinsql, $sparams) = $DB->get_in_or_equal(array_keys($selecoes), SQL_PARAMS_NAMED, 'sel');
+            [$sinsql, $sparams] = $DB->get_in_or_equal(array_keys($selecoes), SQL_PARAMS_NAMED, 'sel');
             $DB->delete_records_select(self::TABELA_SELECAO_RELACAO, "selecaoid $sinsql", $sparams);
             $DB->delete_records_select(self::TABELA_SELECAO, "id $sinsql", $sparams);
         }
         $caps = $DB->get_records(self::TABELA_CAPITULO, ['livroid' => $id], '', 'id');
         if ($caps) {
-            list($insql, $params) = $DB->get_in_or_equal(array_keys($caps), SQL_PARAMS_NAMED, 'x');
+            [$insql, $params] = $DB->get_in_or_equal(array_keys($caps), SQL_PARAMS_NAMED, 'x');
             $DB->delete_records_select(self::TABELA_RELACAO, "capituloid $insql", $params);
         }
         $DB->delete_records(self::TABELA_CAPITULO, ['livroid' => $id]);
@@ -1001,13 +1040,13 @@ class livro_digital {
 
         $texto = $xpath->query('.//style:text-properties', $no)->item(0);
         if ($texto instanceof \DOMElement) {
-            $fontName = self::odt_atributo($texto, 'style', 'font-name');
-            if ($fontName !== '') {
-                $props['font-family'] = $fontes[$fontName] ?? $fontName;
+            $fontname = self::odt_atributo($texto, 'style', 'font-name');
+            if ($fontname !== '') {
+                $props['font-family'] = $fontes[$fontname] ?? $fontname;
             }
-            $fontFamily = self::odt_atributo($texto, 'fo', 'font-family');
-            if ($fontFamily !== '') {
-                $props['font-family'] = $fontFamily;
+            $fontfamily = self::odt_atributo($texto, 'fo', 'font-family');
+            if ($fontfamily !== '') {
+                $props['font-family'] = $fontfamily;
             }
             $props['font-size'] = self::odt_atributo($texto, 'fo', 'font-size');
             $props['font-weight'] = self::odt_atributo($texto, 'fo', 'font-weight');
@@ -1090,13 +1129,13 @@ class livro_digital {
      *
      * @param \DOMNode $no
      * @param array<string,mixed> $ctx
-     * @param int $nivelLista
+     * @param int $nivellista
      * @return string
      */
-    private static function odt_renderizar_filhos(\DOMNode $no, array &$ctx, int $nivelLista = 0): string {
+    private static function odt_renderizar_filhos(\DOMNode $no, array &$ctx, int $nivellista = 0): string {
         $html = '';
         foreach ($no->childNodes as $filho) {
-            $html .= self::odt_renderizar_no($filho, $ctx, $nivelLista);
+            $html .= self::odt_renderizar_no($filho, $ctx, $nivellista);
         }
         return $html;
     }
@@ -1106,10 +1145,10 @@ class livro_digital {
      *
      * @param \DOMNode $no
      * @param array<string,mixed> $ctx
-     * @param int $nivelLista
+     * @param int $nivellista
      * @return string
      */
-    private static function odt_renderizar_no(\DOMNode $no, array &$ctx, int $nivelLista = 0): string {
+    private static function odt_renderizar_no(\DOMNode $no, array &$ctx, int $nivellista = 0): string {
         if ($no instanceof \DOMText) {
             $texto = preg_replace('/\s+/u', ' ', (string) $no->nodeValue) ?? (string) $no->nodeValue;
             return s($texto);
@@ -1125,11 +1164,11 @@ class livro_digital {
             case 'span':
                 $props = self::odt_propriedades_do_no($no, $ctx);
                 $css = self::odt_css($props, true);
-                $conteudo = self::odt_renderizar_filhos($no, $ctx, $nivelLista);
+                $conteudo = self::odt_renderizar_filhos($no, $ctx, $nivellista);
                 return $css === '' ? $conteudo : '<span' . $css . '>' . $conteudo . '</span>';
             case 'a':
                 $href = self::odt_url(self::odt_atributo($no, 'xlink', 'href'));
-                $conteudo = self::odt_renderizar_filhos($no, $ctx, $nivelLista);
+                $conteudo = self::odt_renderizar_filhos($no, $ctx, $nivellista);
                 if ($href === '') {
                     return $conteudo;
                 }
@@ -1151,7 +1190,7 @@ class livro_digital {
             case 'image':
                 return self::odt_imagem($no, $ctx);
             case 'list':
-                return self::odt_renderizar_lista($no, $ctx, $nivelLista + 1);
+                return self::odt_renderizar_lista($no, $ctx, $nivellista + 1);
             case 'bookmark':
             case 'bookmark-start':
                 $nome = preg_replace('/[^A-Za-z0-9_-]/', '', self::odt_atributo($no, 'text', 'name')) ?? '';
@@ -1162,7 +1201,7 @@ class livro_digital {
             case 'table-of-content':
                 return '';
             default:
-                return self::odt_renderizar_filhos($no, $ctx, $nivelLista);
+                return self::odt_renderizar_filhos($no, $ctx, $nivellista);
         }
     }
 
@@ -1188,8 +1227,10 @@ class livro_digital {
         $props = $estilo === '' ? [] : self::odt_propriedades_resolvidas($estilo, $ctx);
         $css = self::odt_css($props);
         $conteudo = self::odt_renderizar_filhos($no, $ctx);
-        if (trim(strip_tags($conteudo)) === '' && !str_contains($conteudo, '<img')
-                && !str_contains($conteudo, '<br')) {
+        if (
+            trim(strip_tags($conteudo)) === '' && !str_contains($conteudo, '<img')
+                && !str_contains($conteudo, '<br')
+        ) {
             return '';
         }
         return '<' . $tag . $css . '>' . $conteudo . '</' . $tag . '>';
@@ -1200,13 +1241,13 @@ class livro_digital {
      *
      * @param \DOMElement $lista
      * @param array<string,mixed> $ctx
-     * @param int $nivelPedido
+     * @param int $nivelpedido
      * @return string
      */
-    private static function odt_renderizar_lista(\DOMElement $lista, array &$ctx, int $nivelPedido): string {
+    private static function odt_renderizar_lista(\DOMElement $lista, array &$ctx, int $nivelpedido): string {
         $estilo = self::odt_atributo($lista, 'text', 'style-name');
-        $nivelAttr = (int) self::odt_atributo($lista, 'text', 'level');
-        $nivel = $nivelAttr > 0 ? $nivelAttr : max(1, $nivelPedido);
+        $nivelattr = (int) self::odt_atributo($lista, 'text', 'level');
+        $nivel = $nivelattr > 0 ? $nivelattr : max(1, $nivelpedido);
         $def = $ctx['listas'][$estilo][$nivel] ?? null;
         if ($def === null) {
             // Estilo com só o primeiro nível declarado continua legível no nível 1.
@@ -1228,8 +1269,10 @@ class livro_digital {
 
         $html = '<' . $tag . $attrs . '>';
         foreach ($lista->childNodes as $item) {
-            if (!($item instanceof \DOMElement)
-                    || !in_array($item->localName, ['list-item', 'list-header'], true)) {
+            if (
+                !($item instanceof \DOMElement)
+                    || !in_array($item->localName, ['list-item', 'list-header'], true)
+            ) {
                 continue;
             }
             $valor = (int) self::odt_atributo($item, 'text', 'start-value');
@@ -1318,11 +1361,11 @@ class livro_digital {
      * Converte propriedades em um atributo style seguro.
      *
      * @param array<string,string> $props
-     * @param bool $somenteTexto
+     * @param bool $somentetexto
      * @return string
      */
-    private static function odt_css(array $props, bool $somenteTexto = false): string {
-        $ordem = $somenteTexto
+    private static function odt_css(array $props, bool $somentetexto = false): string {
+        $ordem = $somentetexto
             ? ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'background-color', 'text-transform', 'font-variant']
             : ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'background-color', 'text-align',
                 'text-transform', 'font-variant', 'margin-left', 'text-indent', 'line-height', 'margin-top', 'margin-bottom'];
@@ -1368,9 +1411,11 @@ class livro_digital {
                 return $valor === '' ? '' : 'font-family:' . $valor;
             case 'color':
             case 'background-color':
-                if (preg_match('/^#[0-9a-f]{3,8}$/i', $valor)
+                if (
+                    preg_match('/^#[0-9a-f]{3,8}$/i', $valor)
                         || preg_match('/^rgba?\([0-9.,%\s]+\)$/i', $valor)
-                        || preg_match('/^[a-z]+$/i', $valor)) {
+                        || preg_match('/^[a-z]+$/i', $valor)
+                ) {
                     return $propriedade . ':' . $valor;
                 }
                 return '';
@@ -1587,7 +1632,7 @@ class livro_digital {
         if ($tipo === self::RELACAO_UNIDADE || $tipo === self::RELACAO_AVALIACAO) {
             $campos .= ', sigla';
         }
-        list($insql, $params) = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'rel');
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'rel');
         $saida = [];
         foreach ($DB->get_records_select(self::tabela_relacao($tipo), "id $insql", $params, 'title ASC, id ASC', $campos) as $reg) {
             $item = [

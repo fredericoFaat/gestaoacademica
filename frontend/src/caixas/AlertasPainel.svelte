@@ -3,6 +3,7 @@
     import Selo from '../lib/ui/Selo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
+    import { SEM_DATA } from '../lib/datas';
     /**
      * Alertas do painel, agora na Caixa.
      *
@@ -31,6 +32,15 @@
         presencas: number;
         total: number;
         referencia: number;
+        /** `abaixo` (< referência) ou `proxima` (até 5 pontos acima). */
+        situacao?: 'abaixo' | 'proxima';
+        /** `carga`: % da carga horária; `listas`: sem carga, por listas. */
+        base?: 'carga' | 'listas';
+        cargahoraria?: number;
+        horasausentes?: number;
+        cursos?: string[];
+        turmas?: string[];
+        subturmas?: string[];
     }
 
     let { alertas, frequencias = [] }: { alertas: Alerta[]; frequencias?: FrequenciaAlerta[] } = $props();
@@ -98,9 +108,7 @@
             <ChevronDownOutline />
         </summary>
         <div class="sys-cartao-corpo gs-alertas-corpo">
-            <p class="sys-cartao-texto">
-                Indicadores fora do esperado nos fluxos, nas listas e nos cursos.
-            </p>
+            <!-- O texto de apoio do card saiu: o resumo já traz a contagem. -->
         {#if alertas.length}
             <ul class="gs-alertas">
                 {#each alertasVisiveis as alerta (alerta.chave)}
@@ -138,9 +146,22 @@
                                 {linha.percentual}%
                             </Selo>
                             <div>
-                                <p class="gs-alertas-titulo">{linha.usuario}</p>
+                                <p class="gs-alertas-titulo">
+                                    {linha.usuario}
+                                    <span class="sys-muted">
+                                        · {linha.percentual < linha.referencia ? 'Abaixo da regra' : 'Próxima da regra'}
+                                    </span>
+                                </p>
                                 <p class="sys-muted gs-alertas-descricao">
-                                    {linha.unidade} · {linha.presencas} de {linha.total} presenças
+                                    Curso: {(linha.cursos ?? []).join(', ') || SEM_DATA}
+                                    · Turma: {(linha.turmas ?? []).join(', ') || SEM_DATA}
+                                    · Subturma: {(linha.subturmas ?? []).join(', ') || SEM_DATA}
+                                </p>
+                                <p class="sys-muted gs-alertas-descricao">
+                                    Unidade didática: {linha.unidade} · presença {linha.percentual}%
+                                    {linha.base === 'carga'
+                                        ? `(${linha.horasausentes ?? 0} h de ausência em ${linha.cargahoraria ?? 0} h de carga horária)`
+                                        : `(${linha.presencas} de ${linha.total} listas; unidade sem carga horária)`}
                                     · referência {linha.referencia}%
                                 </p>
                             </div>

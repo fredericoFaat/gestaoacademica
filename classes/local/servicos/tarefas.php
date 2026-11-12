@@ -214,14 +214,14 @@ class tarefas {
             throw new \moodle_exception('erro_tipo_sem_tarefas', 'local_gestaoacademica');
         }
         // Fila sem arquivamento não pode iniciar nova enquete.
-        $temArquivamento = false;
+        $temarquivamento = false;
         foreach ($tarefas as $tarefa) {
             if ($tarefa->tipo === self::ARQUIVAMENTO) {
-                $temArquivamento = true;
+                $temarquivamento = true;
                 break;
             }
         }
-        if (!$temArquivamento) {
+        if (!$temarquivamento) {
             throw new \moodle_exception('erro_tarefa_arquivamento_obrigatorio', 'local_gestaoacademica');
         }
         $agora = time();
@@ -276,8 +276,12 @@ class tarefas {
             return $saida;
         }
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'enq');
-        $registros = $DB->get_records_select(self::TABELA_ETAPA, "enqueteid $insql", $params,
-            'enqueteid ASC, ordem ASC, id ASC');
+        $registros = $DB->get_records_select(
+            self::TABELA_ETAPA,
+            "enqueteid $insql",
+            $params,
+            'enqueteid ASC, ordem ASC, id ASC'
+        );
         $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid, $registros));
         foreach ($registros as $registro) {
             $enqueteid = (int) $registro->enqueteid;
@@ -425,12 +429,14 @@ class tarefas {
                                     FROM {" . self::TABELA_ETAPA . "} t2
                                    WHERE t2.enqueteid = t.enqueteid AND t2.situacao = :situacao2)";
         $saida = [];
-        foreach ($DB->get_records_sql($sql, [
+        foreach (
+            $DB->get_records_sql($sql, [
             'userid' => $userid,
             'tipo' => $tipo,
             'situacao' => self::PENDENTE,
             'situacao2' => self::PENDENTE,
-        ]) as $registro) {
+            ]) as $registro
+        ) {
             $saida[(int) $registro->enqueteid] = $registro;
         }
         return $saida;
@@ -569,8 +575,12 @@ class tarefas {
             }
             $novos[] = $item;
         }
-        $DB->set_field(enquetes::TABELA_ENQUETE, 'checklist',
-            json_encode($novos, JSON_UNESCAPED_UNICODE), ['id' => $enqueteid]);
+        $DB->set_field(
+            enquetes::TABELA_ENQUETE,
+            'checklist',
+            json_encode($novos, JSON_UNESCAPED_UNICODE),
+            ['id' => $enqueteid]
+        );
         return $novos;
     }
 }

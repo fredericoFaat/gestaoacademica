@@ -69,8 +69,13 @@ const GFEPROG_TITULO = 'Agenda Subturma A 2027';
 function gfeprog_agenda(): stdClass {
     global $DB;
 
-    $agenda = $DB->get_record_select('local_gestaoacademica_agenda', 'LOWER(title) = :titulo',
-        ['titulo' => \core_text::strtolower(GFEPROG_TITULO)], '*', IGNORE_MULTIPLE);
+    $agenda = $DB->get_record_select(
+        'local_gestaoacademica_agenda',
+        'LOWER(title) = :titulo',
+        ['titulo' => \core_text::strtolower(GFEPROG_TITULO)],
+        '*',
+        IGNORE_MULTIPLE
+    );
     if (!$agenda) {
         cli_error('Agenda não encontrada: ' . GFEPROG_TITULO . '.');
     }
@@ -117,8 +122,14 @@ function gfeprog_unidades(int $courseid): array {
     }
 
     $unidades = [];
-    foreach ($DB->get_records('local_gestaoacademica_curriculo_vinculo', null, 'id ASC',
-            'id, curriculoid, unidadecurricularid, courseids') as $vinculo) {
+    foreach (
+        $DB->get_records(
+            'local_gestaoacademica_curriculo_vinculo',
+            null,
+            'id ASC',
+            'id, curriculoid, unidadecurricularid, courseids'
+        ) as $vinculo
+    ) {
         if (in_array($courseid, gfeprog_ids($vinculo->courseids ?? ''), true)) {
             $unidades[(int) $vinculo->unidadecurricularid] = true;
         }
@@ -126,12 +137,24 @@ function gfeprog_unidades(int $courseid): array {
     if (!$unidades) {
         // Reserva: todas as unidades do currículo do vínculo de curso do Moodle.
         $curriculoids = [];
-        foreach ($DB->get_records('local_gestaoacademica_curso_vinculo', ['cursoid' => $courseid], 'id ASC',
-                'id, curriculoid') as $vinculo) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curso_vinculo',
+                ['cursoid' => $courseid],
+                'id ASC',
+                'id, curriculoid'
+            ) as $vinculo
+        ) {
             $curriculoids[(int) $vinculo->curriculoid] = true;
         }
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_vinculo', null, 'id ASC',
-                'id, curriculoid, unidadecurricularid') as $vinculo) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_vinculo',
+                null,
+                'id ASC',
+                'id, curriculoid, unidadecurricularid'
+            ) as $vinculo
+        ) {
             if (isset($curriculoids[(int) $vinculo->curriculoid])) {
                 $unidades[(int) $vinculo->unidadecurricularid] = true;
             }
@@ -175,8 +198,14 @@ function gfeprog_projeto(stdClass $evento, stdClass $agenda): int {
     $curriculoids = [];
     $courseid = (int) $agenda->courseid;
     if ($courseid > 0) {
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_vinculo', null, 'id ASC',
-                'id, curriculoid, courseids') as $vinculo) {
+        foreach (
+            $DB->get_records(
+                'local_gestaoacademica_curriculo_vinculo',
+                null,
+                'id ASC',
+                'id, curriculoid, courseids'
+            ) as $vinculo
+        ) {
             if (in_array($courseid, gfeprog_ids($vinculo->courseids ?? ''), true)) {
                 $curriculoids[(int) $vinculo->curriculoid] = true;
             }
@@ -185,8 +214,14 @@ function gfeprog_projeto(stdClass $evento, stdClass $agenda): int {
     if (!$curriculoids) {
         // Reserva: o currículo das unidades didáticas do evento.
         foreach (gfeprog_ids($evento->unidadeids ?? '') as $unidadeid) {
-            foreach ($DB->get_records('local_gestaoacademica_curriculo_vinculo',
-                    ['unidadecurricularid' => $unidadeid], 'id ASC', 'id, curriculoid') as $vinculo) {
+            foreach (
+                $DB->get_records(
+                    'local_gestaoacademica_curriculo_vinculo',
+                    ['unidadecurricularid' => $unidadeid],
+                    'id ASC',
+                    'id, curriculoid'
+                ) as $vinculo
+            ) {
                 $curriculoids[(int) $vinculo->curriculoid] = true;
             }
         }
@@ -196,8 +231,15 @@ function gfeprog_projeto(stdClass $evento, stdClass $agenda): int {
     }
 
     [$insql, $params] = $DB->get_in_or_equal(array_keys($curriculoids), SQL_PARAMS_NAMED, 'cur');
-    $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
-        "curriculoid $insql AND projetoid > 0", $params, 'id ASC', 'id, projetoid', 0, 1);
+    $vinculos = $DB->get_records_select(
+        'local_gestaoacademica_curso_vinculo',
+        "curriculoid $insql AND projetoid > 0",
+        $params,
+        'id ASC',
+        'id, projetoid',
+        0,
+        1
+    );
     $vinculo = reset($vinculos);
     return $vinculo ? (int) $vinculo->projetoid : 0;
 }
@@ -214,18 +256,24 @@ function gfeprog_projeto(stdClass $evento, stdClass $agenda): int {
  * a Subturma B da mesma turma. Sem citação, entram todas as herdadas.
  *
  * @param int $projetoid
- * @param string $tituloAgenda
+ * @param string $tituloagenda
  * @return int[]
  */
-function gfeprog_subturmas(int $projetoid, string $tituloAgenda = ''): array {
+function gfeprog_subturmas(int $projetoid, string $tituloagenda = ''): array {
     global $DB;
 
     if ($projetoid <= 0) {
         return [];
     }
     $turmaids = [];
-    foreach ($DB->get_records('local_gestaoacademica_curso_vinculo', ['projetoid' => $projetoid],
-            'id ASC', 'id, turmaids') as $vinculo) {
+    foreach (
+        $DB->get_records(
+            'local_gestaoacademica_curso_vinculo',
+            ['projetoid' => $projetoid],
+            'id ASC',
+            'id, turmaids'
+        ) as $vinculo
+    ) {
         foreach (gfeprog_ids($vinculo->turmaids ?? '') as $turmaid) {
             $turmaids[$turmaid] = $turmaid;
         }
@@ -235,7 +283,7 @@ function gfeprog_subturmas(int $projetoid, string $tituloAgenda = ''): array {
     }
     $subturmas = [];
     $citadas = [];
-    $titulo = \core_text::strtolower($tituloAgenda);
+    $titulo = \core_text::strtolower($tituloagenda);
     foreach ($DB->get_records('local_gestaoacademica_subturma', null, 'title ASC', 'id, title, turmaids') as $subturma) {
         if (!array_intersect(gfeprog_ids($subturma->turmaids ?? ''), $turmaids)) {
             continue;
@@ -335,28 +383,31 @@ if (!$docentes) {
         . $courseid . ': cadastre a designação antes de rodar o fixture.');
 }
 
-$nomesUnidades = [];
+$nomesunidades = [];
 foreach ($unidades as $unidadeid) {
-    $nomesUnidades[] = $unidadeid . ' — ' . $DB->get_field('local_gestaoacademica_unidade_curricular', 'title',
-        ['id' => $unidadeid]);
+    $nomesunidades[] = $unidadeid . ' — ' . $DB->get_field(
+        'local_gestaoacademica_unidade_curricular',
+        'title',
+        ['id' => $unidadeid]
+    );
 }
 
 cli_writeln('Agenda: ' . $agenda->title . ' (id ' . $agenda->id . ')');
 cli_writeln('Curso do Moodle: ' . $DB->get_field('course', 'fullname', ['id' => $courseid])
     . ' (' . $courseid . ')');
-cli_writeln('Unidades didáticas: ' . implode('; ', $nomesUnidades));
+cli_writeln('Unidades didáticas: ' . implode('; ', $nomesunidades));
 cli_writeln('Docentes: ' . implode('; ', array_map(static function (int $docenteid): string {
     global $DB;
     return $docenteid . ' — ' . $DB->get_field('user', 'username', ['id' => $docenteid]);
 }, $docentes)));
 
-$subturmasPorProjeto = [];
+$subturmasporprojeto = [];
 foreach ($eventos as $evento) {
     $projetoid = gfeprog_projeto($evento, $agenda);
-    if (!array_key_exists($projetoid, $subturmasPorProjeto)) {
-        $subturmasPorProjeto[$projetoid] = gfeprog_subturmas($projetoid, (string) $agenda->title);
+    if (!array_key_exists($projetoid, $subturmasporprojeto)) {
+        $subturmasporprojeto[$projetoid] = gfeprog_subturmas($projetoid, (string) $agenda->title);
     }
-    $subturmas = $subturmasPorProjeto[$projetoid];
+    $subturmas = $subturmasporprojeto[$projetoid];
     if (!$subturmas) {
         cli_writeln('  aviso: evento ' . $evento->id . ' sem subturmas herdadas (projeto ' . $projetoid . ')');
     }
@@ -365,16 +416,19 @@ foreach ($eventos as $evento) {
 cli_writeln('Eventos atualizados: ' . count($eventos));
 
 // Conferência: unidades, subturmas e docentes gravados em todos os eventos.
-$esperadoUnidades = json_encode(array_values($unidades));
-$esperadoDocentes = json_encode(array_values($docentes));
+$esperadounidades = json_encode(array_values($unidades));
+$esperadodocentes = json_encode(array_values($docentes));
 $erros = 0;
 foreach (gfeprog_eventos((int) $agenda->id) as $evento) {
     $projetoid = gfeprog_projeto($evento, $agenda);
-    $esperadoSubturmas = json_encode(array_values(
-        $subturmasPorProjeto[$projetoid] ?? gfeprog_subturmas($projetoid, (string) $agenda->title)));
-    if ((string) $evento->unidadeids !== $esperadoUnidades
-            || (string) $evento->subturmaids !== $esperadoSubturmas
-            || (string) $evento->docenteids !== $esperadoDocentes) {
+    $esperadosubturmas = json_encode(array_values(
+        $subturmasporprojeto[$projetoid] ?? gfeprog_subturmas($projetoid, (string) $agenda->title)
+    ));
+    if (
+        (string) $evento->unidadeids !== $esperadounidades
+            || (string) $evento->subturmaids !== $esperadosubturmas
+            || (string) $evento->docenteids !== $esperadodocentes
+    ) {
         $erros++;
         cli_writeln('  divergente: evento ' . $evento->id . ' (' . $evento->name . ')');
     }

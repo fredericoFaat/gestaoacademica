@@ -1217,6 +1217,8 @@
         <FIELD NAME="motivolegendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Legenda marcada como motivo de ausência escolhida para o estudante"/>
         <FIELD NAME="observacao" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Texto do diário de instrução para o estudante"/>
         <FIELD NAME="fatolegendaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das legendas marcadas como fato observado, em JSON"/>
+        <FIELD NAME="retificada" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 quando a presença foi invertida no Relatório por discente"/>
+        <FIELD NAME="presencaoriginal" TYPE="char" LENGTH="1" NOTNULL="false" SEQUENCE="false" COMMENT="Marcação de origem (P/A) quando retificada; presenca guarda a efetiva"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1481,7 +1483,7 @@
     <TABLE NAME="local_gestaoacademica_autorizacao" COMMENT="Matriz dos botões do plugin liberados por perfil">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="perfil" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="gestor, docente, tecnico ou comum"/>
+        <FIELD NAME="perfil" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="gestor, docente, tecnico, pedagogo ou comum"/>
         <FIELD NAME="botoes" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: chaves dos botões liberados"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

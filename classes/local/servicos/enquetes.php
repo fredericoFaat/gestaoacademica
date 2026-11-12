@@ -33,6 +33,8 @@ class enquetes {
      * `salvar_enquete()` devolve o id (contrato das duas telas de envio), então os
      * totais ficam aqui para a API registrar na trilha de auditoria (§10) sem
      * duplicar a regra de comparação das listas.
+     *
+     * @var array
      */
     private static array $ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
 
@@ -63,8 +65,10 @@ class enquetes {
     public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
 
     /** Prefixo do código automático da modalidade. */
-    // A modalidade de enquete é identificado pelo próprio código (não há campo Nome),
-    // então o prefixo é o rótulo legível que as listas e os seletores mostram.
+    /**
+     * A modalidade de enquete é identificado pelo próprio código (não há campo Nome),
+     * então o prefixo é o rótulo legível que as listas e os seletores mostram.
+     */
     public const PREFIXO_MODALIDADE = 'Modalidade_de_enquete_';
 
     /**
@@ -197,8 +201,12 @@ class enquetes {
     private static function proximo_sufixo(string $base): string {
         global $DB;
 
-        $titulos = $DB->get_fieldset_select(self::TABELA_ENQUETE, 'title',
-            'modalidade = :modalidade', ['modalidade' => 'enquete']);
+        $titulos = $DB->get_fieldset_select(
+            self::TABELA_ENQUETE,
+            'title',
+            'modalidade = :modalidade',
+            ['modalidade' => 'enquete']
+        );
         $maior = -1;
         foreach ($titulos as $titulo) {
             $titulo = (string) $titulo;
@@ -350,8 +358,12 @@ class enquetes {
      */
     public static function listar_enquetes_gerenciais(): array {
         global $DB;
-        $registros = $DB->get_records(self::TABELA_ENQUETE, ['modalidade' => 'enquete'], 'title',
-            'id, title, datainicio, datafim, anonima');
+        $registros = $DB->get_records(
+            self::TABELA_ENQUETE,
+            ['modalidade' => 'enquete'],
+            'title',
+            'id, title, datainicio, datafim, anonima'
+        );
         foreach ($registros as $registro) {
             $registro->name = (string) $registro->title;
         }
@@ -422,8 +434,12 @@ class enquetes {
     public static function listar_enquetes_visiveis(int $userid): array {
         global $DB;
 
-        $registros = $DB->get_records(self::TABELA_ENQUETE, ['modalidade' => 'enquete'], 'title',
-            'id, title, datainicio, datafim, anonima, userids, usermodified');
+        $registros = $DB->get_records(
+            self::TABELA_ENQUETE,
+            ['modalidade' => 'enquete'],
+            'title',
+            'id, title, datainicio, datafim, anonima, userids, usermodified'
+        );
         if (!$registros) {
             return [];
         }
@@ -458,8 +474,11 @@ class enquetes {
         if ($enqueteid <= 0 || $userid <= 0) {
             return false;
         }
-        $registro = $DB->get_record(self::TABELA_ENQUETE, ['id' => $enqueteid, 'modalidade' => 'enquete'],
-            'id, userids, usermodified');
+        $registro = $DB->get_record(
+            self::TABELA_ENQUETE,
+            ['id' => $enqueteid, 'modalidade' => 'enquete'],
+            'id, userids, usermodified'
+        );
         return $registro && self::usuario_participa_registro($registro, $userid);
     }
 
@@ -475,8 +494,10 @@ class enquetes {
         if ($userid <= 0) {
             return false;
         }
-        if ((int) ($registro->usermodified ?? 0) === $userid
-                || in_array($userid, comum::ids_array($registro->userids ?? ''), true)) {
+        if (
+            (int) ($registro->usermodified ?? 0) === $userid
+                || in_array($userid, comum::ids_array($registro->userids ?? ''), true)
+        ) {
             return true;
         }
         $enqueteid = (int) ($registro->id ?? 0);
@@ -519,8 +540,11 @@ class enquetes {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
             // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
-            $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'title',
-                ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');
+            $saida['tiponome'] = (string) ($DB->get_field(
+                self::TABELA_TIPO,
+                'title',
+                ['id' => (int) ($registro->tipoid ?? 0)]
+            ) ?: '');
         } else {
             $saida['subturmaids'] = json_decode((string) $registro->subturmaids, true) ?: [];
             $saida['subturmas'] = self::nomes_subturmas($saida['subturmaids']);
@@ -569,8 +593,13 @@ class enquetes {
         // (o aviso guarda ali o id da modalidade de aviso). Só a enquete cita a
         // modalidade de enquete; sem o filtro, um aviso com o mesmo id numérico
         // bloqueava a exclusão da modalidade.
-        if ($entidade === 'modalidade' && $DB->record_exists_select(self::TABELA_ENQUETE,
-                'modalidadeid = ? AND modalidade = ?', [$id, 'enquete'])) {
+        if (
+            $entidade === 'modalidade' && $DB->record_exists_select(
+                self::TABELA_ENQUETE,
+                'modalidadeid = ? AND modalidade = ?',
+                [$id, 'enquete']
+            )
+        ) {
             throw new \moodle_exception('erro_modalidade_em_uso', 'local_gestaoacademica');
         }
 
@@ -690,8 +719,13 @@ class enquetes {
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
         // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
         // modalidade de informe) e o nome já gravado é preservado na edição.
-        [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid, '',
-            ['nome_do_codigo' => true]);
+        [$registro, $id] = comum::registro_cadastro(
+            self::TABELA_TIPO,
+            $dados,
+            $userid,
+            '',
+            ['nome_do_codigo' => true]
+        );
         // Um tipo sem modalidade não apareceria em dropdown nenhum.
         $modalidades = self::normalizar_modalidades($dados['modalidades'] ?? []);
         if (!$modalidades) {
@@ -732,8 +766,13 @@ class enquetes {
         }
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
         // a modalidade não tem campo Nome na tela, então o código é o rótulo.
-        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODALIDADE, $dados, $userid, '',
-            ['nome_do_codigo' => true]);
+        [$registro, $id] = comum::registro_cadastro(
+            self::TABELA_MODALIDADE,
+            $dados,
+            $userid,
+            '',
+            ['nome_do_codigo' => true]
+        );
         $registro->tipoid = $tipoid;
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
@@ -879,10 +918,14 @@ class enquetes {
                     array_values(array_diff($base, $removidos)),
                     $adicionados
                 )));
-                $existentes = array_map(static fn(array $usuario): int => (int) $usuario['id'],
-                    usuarios::por_ids($destinatarios));
-                $destinatarios = array_values(array_filter($destinatarios,
-                    static fn(int $uid): bool => in_array($uid, $existentes, true)));
+                $existentes = array_map(
+                    static fn(array $usuario): int => (int) $usuario['id'],
+                    usuarios::por_ids($destinatarios)
+                );
+                $destinatarios = array_values(array_filter(
+                    $destinatarios,
+                    static fn(int $uid): bool => in_array($uid, $existentes, true)
+                ));
                 if (!$destinatarios) {
                     throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
                 }
@@ -953,10 +996,14 @@ class enquetes {
             $adicionados
         )));
         // Só usuários ativos do Moodle: o cliente não define destinatário sozinho.
-        $existentes = array_map(static fn(array $usuario): int => (int) $usuario['id'],
-            usuarios::por_ids($destinatarios));
-        $destinatarios = array_values(array_filter($destinatarios,
-            static fn(int $uid): bool => in_array($uid, $existentes, true)));
+        $existentes = array_map(
+            static fn(array $usuario): int => (int) $usuario['id'],
+            usuarios::por_ids($destinatarios)
+        );
+        $destinatarios = array_values(array_filter(
+            $destinatarios,
+            static fn(int $uid): bool => in_array($uid, $existentes, true)
+        ));
         if (!$destinatarios) {
             throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
         }

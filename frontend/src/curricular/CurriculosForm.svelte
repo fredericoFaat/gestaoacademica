@@ -831,19 +831,6 @@
                                     ? 'Pré-requisitos do currículo'
                                     : `Novo ${ROTULO[entidade].toLowerCase()}`}
             </h3>
-            <p class="sys-muted">
-                {#if ehCurriculo}
-                    Informe a data de início e as unidades didáticas que entram no currículo.
-                {:else if ehPrerequisito}
-                    Escolha o currículo e a unidade que vai receber os pré-requisitos.
-                {:else if ehVinculo}
-                    Monte as unidades didáticas vinculadas ao currículo.
-                {:else if ehAvaliacao}
-                    Defina a sigla, as unidades e as modalidades da avaliação.
-                {:else}
-                    Cadastre o Título e, se quiser, uma descrição.
-                {/if}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -896,7 +883,6 @@
                 <label class="sys-label" for="ccr-descricao">Descrição</label>
                 <textarea id="ccr-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
-                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
             {/if}
 
             {#if ehCurriculo}
@@ -936,10 +922,6 @@
                     bind:selecionados={ementaids}
                     textoVazio="Nenhuma ementa cadastrada para as unidades escolhidas."
                     desabilitado={unidadecurricularids.length === 0} />
-                <p class="sys-muted">
-                    As ementas escolhidas viram colunas de nota no Livro de notas: a
-                    nota é por unidade didática e por ementa.
-                </p>
                 <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
                     bind:selecionados={quizids}
                     textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
@@ -961,17 +943,10 @@
                     <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
                         bind:selecionados={prerequisitoids}
                         textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
-                {:else}
-                    <p class="sys-muted">Selecione a unidade didática que vai receber os pré-requisitos.</p>
                 {/if}
             {/if}
 
             {#if ehVinculo || ehCurriculo}
-                {#if ehCurriculo}
-                    <p class="sys-muted">
-                        As unidades didáticas abaixo entram no currículo que está sendo criado.
-                    </p>
-                {/if}
                 <div class="gs-vinculos-cabecalho">
                     <span class="sys-label">Unidades didáticas vinculadas</span>
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
@@ -1040,11 +1015,6 @@
                                     Adicionar avaliação
                                 </button>
                             </div>
-                            <p class="sys-muted">
-                                Cada avaliação tem uma modalidade, uma sigla opcional e pode ser
-                                relacionada com as ementas desta unidade e com os quizzes dos cursos
-                                do Moodle escolhidos no vínculo.
-                            </p>
                             {#if linha.avaliacoes.length === 0}
                                 <p class="sys-muted">Nenhuma avaliação nesta unidade didática.</p>
                             {/if}
@@ -1064,7 +1034,6 @@
                                     <label class="sys-label" for={`ccr-avaliacao-sigla-${avaliacao.chave}`}>Sigla</label>
                                     <input id={`ccr-avaliacao-sigla-${avaliacao.chave}`} class="sys-campo" type="text"
                                         maxlength="8" bind:value={avaliacao.sigla} />
-                                    <p class="sys-muted">Opcional, até 8 caracteres.</p>
 
                                     <MultiSelect rotulo="Ementas da unidade" opcoes={opcoesEmentasDaLinha(linha)}
                                         bind:selecionados={avaliacao.ementaids}
@@ -1139,8 +1108,7 @@
 >
     {#snippet detalhe()}
         {#if PREFIXO[entidade]}
-            <CodigoConfirmacao id="ccr-codigo-confirmacao" bind:valor={codigo}
-                ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+            <CodigoConfirmacao id="ccr-codigo-confirmacao" bind:valor={codigo} />
         {/if}
     {/snippet}
 </DialogoConfirmacao>

@@ -2594,11 +2594,8 @@
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o relatório abre no painel da página, sem
          drawer e sem camada (§1). -->
-    <section class="gs-painel-relatorio" aria-labelledby="gs-neuro-titulo">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-neuro-titulo">Perfil cognitivo</h2>
-            <p class="sys-muted">Desenvolvimento cognitivo, desempenho nas avaliações e condições contextuais.</p>
-        </div>
+    <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
+    <section class="gs-painel-relatorio" aria-label="Perfil cognitivo">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
         </div>

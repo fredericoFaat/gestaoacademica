@@ -90,8 +90,13 @@ function gfecur_plano(): array {
 function gfecur_reaproveitar(string $tabela, string $titulo, callable $criar): int {
     global $DB;
 
-    $registro = $DB->get_record_select($tabela, 'LOWER(title) = :titulo',
-        ['titulo' => \core_text::strtolower($titulo)], 'id', IGNORE_MULTIPLE);
+    $registro = $DB->get_record_select(
+        $tabela,
+        'LOWER(title) = :titulo',
+        ['titulo' => \core_text::strtolower($titulo)],
+        'id',
+        IGNORE_MULTIPLE
+    );
     if ($registro) {
         return (int) $registro->id;
     }
@@ -105,8 +110,11 @@ function gfecur_reaproveitar(string $tabela, string $titulo, callable $criar): i
  * @return int
  */
 function gfecur_modulo(int $userid): int {
-    return gfecur_reaproveitar(curriculos::TABELA_MODULO, 'Módulo de Enfermagem',
-        static fn(): int => curriculos::salvar_modulo(['title' => 'Módulo de Enfermagem'], $userid));
+    return gfecur_reaproveitar(
+        curriculos::TABELA_MODULO,
+        'Módulo de Enfermagem',
+        static fn(): int => curriculos::salvar_modulo(['title' => 'Módulo de Enfermagem'], $userid)
+    );
 }
 
 /**
@@ -159,8 +167,13 @@ function gfecur_unidade(string $sigla): stdClass {
 
     $unidade = $DB->get_record(unidades::TABELA_UNIDADE, ['sigla' => $sigla], '*', IGNORE_MULTIPLE);
     if (!$unidade) {
-        $unidade = $DB->get_record_select(unidades::TABELA_UNIDADE,
-            $DB->sql_like('title', ':titulo', false), ['titulo' => '%' . $sigla . '%'], '*', IGNORE_MULTIPLE);
+        $unidade = $DB->get_record_select(
+            unidades::TABELA_UNIDADE,
+            $DB->sql_like('title', ':titulo', false),
+            ['titulo' => '%' . $sigla . '%'],
+            '*',
+            IGNORE_MULTIPLE
+        );
     }
     if (!$unidade) {
         cli_error('Unidade didática não encontrada para a sigla ' . $sigla
@@ -219,8 +232,13 @@ function gfecur_ementas(int $unidadeid): array {
 
     $ids = [];
     foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'id ASC', 'id, unidadecurricularids') as $ementa) {
-        if (in_array($unidadeid,
-                array_map('intval', json_decode((string) $ementa->unidadecurricularids, true) ?: []), true)) {
+        if (
+            in_array(
+                $unidadeid,
+                array_map('intval', json_decode((string) $ementa->unidadecurricularids, true) ?: []),
+                true
+            )
+        ) {
             $ids[] = (int) $ementa->id;
         }
     }
@@ -340,7 +358,7 @@ foreach ($resumo as $item) {
 // unidades estiverem vinculadas ao curso e as quatro avaliações aos dois quizzes.
 $vinculos = $DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid], 'id ASC');
 $avaliacoes = $DB->get_records(curriculos::TABELA_AVALIACAO, null, 'id ASC');
-$avaliacoes = array_filter($avaliacoes, static function(stdClass $avaliacao) use ($vinculos): bool {
+$avaliacoes = array_filter($avaliacoes, static function (stdClass $avaliacao) use ($vinculos): bool {
     return isset($vinculos[(int) $avaliacao->vinculoid]);
 });
 

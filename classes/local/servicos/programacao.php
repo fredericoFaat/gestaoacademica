@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Serviço da programação de agendas (AGENTS.md §16).
  *
@@ -33,25 +31,35 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class programacao {
-    /** Etapas do fluxo. */
+    /** Etapa Agenda do fluxo. */
     public const AGENDA = 'agenda';
+    /** Etapa Modalidade de horário do fluxo. */
     public const MODALIDADE = 'modalidade';
+    /** Etapa Edição de programação do fluxo. */
     public const PROGRAMACAO = 'programacao';
 
     /** Tabelas do fluxo. */
     public const TABELA_AGENDA = 'local_gestaoacademica_agenda';
     /** Teto do tempo limite da lista de presença cadastrado na agenda (minutos de um dia). */
     public const TEMPO_LIMITE_MAXIMO = 1440;
+    /** Tabela local_gestaoacademica_horario_modalidade. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_horario_modalidade';
+    /** Tabela local_gestaoacademica_horario_modalidade_evento. */
     public const TABELA_MODALIDADE_EVENTO = 'local_gestaoacademica_horario_modalidade_evento';
+    /** Tabela local_gestaoacademica_programacao. */
     public const TABELA_PROGRAMACAO = 'local_gestaoacademica_programacao';
+    /** Tabela local_gestaoacademica_programacao_dia. */
     public const TABELA_DIA = 'local_gestaoacademica_programacao_dia';
+    /** Tabela local_gestaoacademica_programacao_evento. */
     public const TABELA_EVENTO = 'local_gestaoacademica_programacao_evento';
 
     /** Prefixos dos códigos automáticos. */
-    // A agenda é identificada pelo próprio texto do código, sem sigla (como o
-    // modalidade de fluxo): o rótulo na tela é "Agenda_0001".
+    /**
+     * A agenda é identificada pelo próprio texto do código, sem sigla (como o
+     * modalidade de fluxo): o rótulo na tela é "Agenda_0001".
+     */
     public const PREFIXO_AGENDA = 'Agenda_';
+    /** Prefixo do código automático da modalidade de horário. */
     public const PREFIXO_MODALIDADE = 'Modalidade_de_horário_';
 
     /** Tabela e prefixo de cada etapa; a programação não tem código (AGENTS.md §16). */
@@ -88,54 +96,63 @@ class programacao {
             \local_gestaoacademica\local\capabilities::MANAGE,
             $userid
         );
-        $unidadesAutorizadas = $gerencia ? [] : docencias::unidades_em_vigor($userid);
-        if (!$gerencia && !$unidadesAutorizadas) {
+        $unidadesautorizadas = $gerencia ? [] : docencias::unidades_em_vigor($userid);
+        if (!$gerencia && !$unidadesautorizadas) {
             return [];
         }
 
-        $curriculosPorProjeto = [];
-        $turmasPorProjetoCurriculo = [];
-        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
-            'id, projetoid, curriculoid, turmaids');
+        $curriculosporprojeto = [];
+        $turmasporprojetocurriculo = [];
+        $vinculos = $DB->get_recordset(
+            'local_gestaoacademica_curso_vinculo',
+            null,
+            'id ASC',
+            'id, projetoid, curriculoid, turmaids'
+        );
         foreach ($vinculos as $vinculo) {
             $projetoid = (int) $vinculo->projetoid;
             $curriculoid = (int) $vinculo->curriculoid;
             if ($projetoid > 0 && $curriculoid > 0) {
-                $curriculosPorProjeto[$projetoid][$curriculoid] = $curriculoid;
+                $curriculosporprojeto[$projetoid][$curriculoid] = $curriculoid;
                 foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
-                    $turmasPorProjetoCurriculo[$projetoid][$curriculoid][$turmaid] = $turmaid;
+                    $turmasporprojetocurriculo[$projetoid][$curriculoid][$turmaid] = $turmaid;
                 }
             }
         }
         $vinculos->close();
-        if (!$curriculosPorProjeto) {
+        if (!$curriculosporprojeto) {
             return [];
         }
 
-        $curriculoids = array_values(array_unique(array_merge(...array_values($curriculosPorProjeto))));
+        $curriculoids = array_values(array_unique(array_merge(...array_values($curriculosporprojeto))));
         [$insql, $params] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
-        $unidadesPorCurriculo = [];
-        $cursosPorCurriculo = [];
-        $unidadesVinculadas = $DB->get_recordset_select('local_gestaoacademica_curriculo_vinculo',
-            "curriculoid $insql", $params, 'id ASC', 'id, curriculoid, unidadecurricularid, courseids');
-        foreach ($unidadesVinculadas as $vinculo) {
+        $unidadesporcurriculo = [];
+        $cursosporcurriculo = [];
+        $unidadesvinculadas = $DB->get_recordset_select(
+            'local_gestaoacademica_curriculo_vinculo',
+            "curriculoid $insql",
+            $params,
+            'id ASC',
+            'id, curriculoid, unidadecurricularid, courseids'
+        );
+        foreach ($unidadesvinculadas as $vinculo) {
             $curriculoid = (int) $vinculo->curriculoid;
             $unidadeid = (int) $vinculo->unidadecurricularid;
             if ($unidadeid > 0) {
-                $unidadesPorCurriculo[$curriculoid][$unidadeid] = $unidadeid;
+                $unidadesporcurriculo[$curriculoid][$unidadeid] = $unidadeid;
             }
             // Os cursos do Moodle vivem no vínculo do currículo: são eles que
             // levam ao projeto pedagógico no dropdown do evento.
             foreach (comum::ids_array($vinculo->courseids ?? '') as $courseid) {
-                $cursosPorCurriculo[$curriculoid][$courseid] = $courseid;
+                $cursosporcurriculo[$curriculoid][$courseid] = $courseid;
             }
         }
-        $unidadesVinculadas->close();
+        $unidadesvinculadas->close();
 
         $unidadeids = [];
-        foreach ($curriculosPorProjeto as $curriculos) {
+        foreach ($curriculosporprojeto as $curriculos) {
             foreach ($curriculos as $curriculoid) {
-                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
+                foreach ($unidadesporcurriculo[$curriculoid] ?? [] as $unidadeid) {
                     $unidadeids[$unidadeid] = $unidadeid;
                 }
             }
@@ -143,48 +160,67 @@ class programacao {
         if (!$unidadeids) {
             return [];
         }
-        $titulos = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
-            array_values($unidadeids), '', 'id, title');
+        $titulos = $DB->get_records_list(
+            'local_gestaoacademica_unidade_curricular',
+            'id',
+            array_values($unidadeids),
+            '',
+            'id, title'
+        );
 
         // Cursos por projeto, para o evento escolher o curso e herdar o projeto.
         $courseids = [];
-        foreach ($curriculosPorProjeto as $curriculos) {
+        foreach ($curriculosporprojeto as $curriculos) {
             foreach ($curriculos as $curriculoid) {
-                foreach ($cursosPorCurriculo[$curriculoid] ?? [] as $courseid) {
+                foreach ($cursosporcurriculo[$curriculoid] ?? [] as $courseid) {
                     $courseids[$courseid] = $courseid;
                 }
             }
         }
-        $nomesCursos = $courseids
+        $nomescursos = $courseids
             ? $DB->get_records_list('course', 'id', array_values($courseids), '', 'id, fullname')
             : [];
 
-        $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
-            array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
+        $projetos = $DB->get_records_list(
+            'local_gestaoacademica_projeto_pedagogico',
+            'id',
+            array_keys($curriculosporprojeto),
+            'title ASC',
+            'id, title'
+        );
 
         // Cursos acadêmicos do plugin por projeto: o dropdown do evento escolhe
         // o curso da Gestão e herda o projeto pelo vínculo do curso.
-        $cursosPluginPorProjeto = [];
-        $vinculosPlugin = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
-            'id, cursoid, projetoid');
-        foreach ($vinculosPlugin as $vinculo) {
+        $cursospluginporprojeto = [];
+        $vinculosplugin = $DB->get_recordset(
+            'local_gestaoacademica_curso_vinculo',
+            null,
+            'id ASC',
+            'id, cursoid, projetoid'
+        );
+        foreach ($vinculosplugin as $vinculo) {
             $projetoid = (int) $vinculo->projetoid;
             $cursoid = (int) $vinculo->cursoid;
             if ($projetoid > 0 && $cursoid > 0) {
-                $cursosPluginPorProjeto[$projetoid][$cursoid] = $cursoid;
+                $cursospluginporprojeto[$projetoid][$cursoid] = $cursoid;
             }
         }
-        $vinculosPlugin->close();
+        $vinculosplugin->close();
 
-        $cursoidsPlugin = [];
-        foreach ($cursosPluginPorProjeto as $ids) {
+        $cursoidsplugin = [];
+        foreach ($cursospluginporprojeto as $ids) {
             foreach ($ids as $cursoid) {
-                $cursoidsPlugin[$cursoid] = $cursoid;
+                $cursoidsplugin[$cursoid] = $cursoid;
             }
         }
-        $cursosPlugin = $cursoidsPlugin
-            ? $DB->get_records_list(cursos::TABELA_CURSO, 'id', array_values($cursoidsPlugin),
-                'title ASC', 'id, title, sigla')
+        $cursosplugin = $cursoidsplugin
+            ? $DB->get_records_list(
+                cursos::TABELA_CURSO,
+                'id',
+                array_values($cursoidsplugin),
+                'title ASC',
+                'id, title, sigla'
+            )
             : [];
 
         // Turmas e subturmas herdadas: o evento escolhe o projeto, mostra a turma
@@ -193,7 +229,7 @@ class programacao {
         $heranca = self::heranca_por_projeto();
         $turmaids = [];
         $subturmaids = [];
-        foreach (array_keys($curriculosPorProjeto) as $projetoid) {
+        foreach (array_keys($curriculosporprojeto) as $projetoid) {
             foreach ($heranca[$projetoid]['turmaids'] ?? [] as $turmaid) {
                 $turmaids[$turmaid] = $turmaid;
             }
@@ -211,27 +247,29 @@ class programacao {
         $saida = [];
         foreach ($projetos as $projeto) {
             $projetoid = (int) $projeto->id;
-            $curriculosVisiveis = [];
-            foreach ($curriculosPorProjeto[$projetoid] ?? [] as $curriculoid) {
-                if ($gerencia || array_intersect($unidadesPorCurriculo[$curriculoid] ?? [], $unidadesAutorizadas)) {
-                    $curriculosVisiveis[] = $curriculoid;
+            $curriculosvisiveis = [];
+            foreach ($curriculosporprojeto[$projetoid] ?? [] as $curriculoid) {
+                if ($gerencia || array_intersect($unidadesporcurriculo[$curriculoid] ?? [], $unidadesautorizadas)) {
+                    $curriculosvisiveis[] = $curriculoid;
                 }
             }
             $ids = [];
-            $turmasDoProjeto = [];
-            $cursosDoProjeto = [];
-            foreach ($curriculosVisiveis as $curriculoid) {
-                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
-                    if (isset($titulos[$unidadeid])
-                            && ($gerencia || in_array($unidadeid, $unidadesAutorizadas, true))) {
+            $turmasdoprojeto = [];
+            $cursosdoprojeto = [];
+            foreach ($curriculosvisiveis as $curriculoid) {
+                foreach ($unidadesporcurriculo[$curriculoid] ?? [] as $unidadeid) {
+                    if (
+                        isset($titulos[$unidadeid])
+                            && ($gerencia || in_array($unidadeid, $unidadesautorizadas, true))
+                    ) {
                         $ids[$unidadeid] = $unidadeid;
                     }
                 }
-                foreach ($turmasPorProjetoCurriculo[$projetoid][$curriculoid] ?? [] as $turmaid) {
-                    $turmasDoProjeto[$turmaid] = $turmaid;
+                foreach ($turmasporprojetocurriculo[$projetoid][$curriculoid] ?? [] as $turmaid) {
+                    $turmasdoprojeto[$turmaid] = $turmaid;
                 }
-                foreach ($cursosPorCurriculo[$curriculoid] ?? [] as $courseid) {
-                    $cursosDoProjeto[$courseid] = $courseid;
+                foreach ($cursosporcurriculo[$curriculoid] ?? [] as $courseid) {
+                    $cursosdoprojeto[$courseid] = $courseid;
                 }
             }
             $ids = array_values($ids);
@@ -239,31 +277,33 @@ class programacao {
                 (string) $titulos[$a]->title,
                 (string) $titulos[$b]->title
             ));
-            $turmasDoProjeto = $gerencia
+            $turmasdoprojeto = $gerencia
                 ? ($heranca[$projetoid]['turmaids'] ?? [])
-                : array_values($turmasDoProjeto);
+                : array_values($turmasdoprojeto);
             if (!$ids) {
                 continue;
             }
-            $cursosDoProjeto = array_values($cursosDoProjeto);
-            usort($cursosDoProjeto, static fn(int $a, int $b): int => strnatcasecmp(
-                (string) ($nomesCursos[$a]->fullname ?? ''),
-                (string) ($nomesCursos[$b]->fullname ?? '')
+            $cursosdoprojeto = array_values($cursosdoprojeto);
+            usort($cursosdoprojeto, static fn(int $a, int $b): int => strnatcasecmp(
+                (string) ($nomescursos[$a]->fullname ?? ''),
+                (string) ($nomescursos[$b]->fullname ?? '')
             ));
-            $subturmasDoProjeto = [];
+            $subturmasdoprojeto = [];
             foreach ($heranca[$projetoid]['subturmaids'] ?? [] as $subturmaid) {
                 $subturma = $subturmas[$subturmaid] ?? null;
-                if ($gerencia || ($subturma && array_intersect(
-                    comum::ids_array($subturma->turmaids ?? '[]'),
-                    $turmasDoProjeto
-                ))) {
-                    $subturmasDoProjeto[] = (int) $subturmaid;
+                if (
+                    $gerencia || ($subturma && array_intersect(
+                        comum::ids_array($subturma->turmaids ?? '[]'),
+                        $turmasdoprojeto
+                    ))
+                ) {
+                    $subturmasdoprojeto[] = (int) $subturmaid;
                 }
             }
-            $cursosPluginDoProjeto = array_values($cursosPluginPorProjeto[$projetoid] ?? []);
-            usort($cursosPluginDoProjeto, static fn(int $a, int $b): int => strnatcasecmp(
-                (string) ($cursosPlugin[$a]->title ?? ''),
-                (string) ($cursosPlugin[$b]->title ?? '')
+            $cursosplugindoprojeto = array_values($cursospluginporprojeto[$projetoid] ?? []);
+            usort($cursosplugindoprojeto, static fn(int $a, int $b): int => strnatcasecmp(
+                (string) ($cursosplugin[$a]->title ?? ''),
+                (string) ($cursosplugin[$b]->title ?? '')
             ));
             $saida[] = [
                 'id' => $projetoid,
@@ -272,38 +312,38 @@ class programacao {
                 'unidadeids' => $ids,
                 // Cursos do Moodle do projeto: o evento escolhe o curso e herda
                 // o projeto, a turma e as subturmas dele.
-                'courseids' => $cursosDoProjeto,
+                'courseids' => $cursosdoprojeto,
                 'cursos' => array_map(
                     static fn(int $courseid): array => [
                         'id' => $courseid,
-                        'nome' => (string) ($nomesCursos[$courseid]->fullname ?? ('#' . $courseid)),
+                        'nome' => (string) ($nomescursos[$courseid]->fullname ?? ('#' . $courseid)),
                     ],
-                    $cursosDoProjeto
+                    $cursosdoprojeto
                 ),
                 // Cursos acadêmicos do plugin: o evento escolhe um deles e herda
                 // o projeto, a turma e as subturmas pelo vínculo do curso.
-                'cursoidsplugin' => $cursosPluginDoProjeto,
+                'cursoidsplugin' => $cursosplugindoprojeto,
                 'cursosplugin' => array_map(
                     fn(int $cursoid): array => [
                         'id' => $cursoid,
-                        'nome' => isset($cursosPlugin[$cursoid])
-                            ? self::rotulo_curso($cursosPlugin[$cursoid])
+                        'nome' => isset($cursosplugin[$cursoid])
+                            ? self::rotulo_curso($cursosplugin[$cursoid])
                             : ('#' . $cursoid),
                     ],
-                    $cursosPluginDoProjeto
+                    $cursosplugindoprojeto
                 ),
-                'turmaids' => $turmasDoProjeto,
+                'turmaids' => $turmasdoprojeto,
                 'turmas' => array_map(
                     static fn(int $turmaid): string => (string) ($turmas[$turmaid]->title ?? ('#' . $turmaid)),
-                    $turmasDoProjeto
+                    $turmasdoprojeto
                 ),
-                'subturmaids' => $subturmasDoProjeto,
+                'subturmaids' => $subturmasdoprojeto,
                 'subturmas' => array_map(
                     static fn(int $subturmaid): array => [
                         'id' => $subturmaid,
                         'title' => (string) ($subturmas[$subturmaid]->title ?? ('#' . $subturmaid)),
                     ],
-                    $subturmasDoProjeto
+                    $subturmasdoprojeto
                 ),
             ];
         }
@@ -351,33 +391,37 @@ class programacao {
     private static function heranca_por_projeto(): array {
         global $DB;
 
-        $turmasPorProjeto = [];
-        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
-            'id, projetoid, turmaids');
+        $turmasporprojeto = [];
+        $vinculos = $DB->get_recordset(
+            'local_gestaoacademica_curso_vinculo',
+            null,
+            'id ASC',
+            'id, projetoid, turmaids'
+        );
         foreach ($vinculos as $vinculo) {
             $projetoid = (int) $vinculo->projetoid;
             if ($projetoid <= 0) {
                 continue;
             }
             foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
-                $turmasPorProjeto[$projetoid][$turmaid] = $turmaid;
+                $turmasporprojeto[$projetoid][$turmaid] = $turmaid;
             }
         }
         $vinculos->close();
 
-        if (!$turmasPorProjeto) {
+        if (!$turmasporprojeto) {
             return [];
         }
 
         $saida = [];
-        foreach ($turmasPorProjeto as $projetoid => $turmaids) {
+        foreach ($turmasporprojeto as $projetoid => $turmaids) {
             $saida[$projetoid] = ['turmaids' => array_values($turmaids), 'subturmaids' => []];
         }
 
         $subturmas = $DB->get_recordset('local_gestaoacademica_subturma', null, 'title ASC', 'id, title, turmaids');
         foreach ($subturmas as $subturma) {
             $turmaids = comum::ids_array($subturma->turmaids);
-            foreach ($turmasPorProjeto as $projetoid => $turmas) {
+            foreach ($turmasporprojeto as $projetoid => $turmas) {
                 foreach ($turmaids as $turmaid) {
                     if (isset($turmas[$turmaid])) {
                         $saida[$projetoid]['subturmaids'][] = (int) $subturma->id;
@@ -411,9 +455,13 @@ class programacao {
             return 0;
         }
         $curriculoids = [];
-        $vinculosCurriculo = $DB->get_records('local_gestaoacademica_curriculo_vinculo', null,
-            'id ASC', 'id, curriculoid, unidadecurricularid, courseids');
-        foreach ($vinculosCurriculo as $vinculo) {
+        $vinculoscurriculo = $DB->get_records(
+            'local_gestaoacademica_curriculo_vinculo',
+            null,
+            'id ASC',
+            'id, curriculoid, unidadecurricularid, courseids'
+        );
+        foreach ($vinculoscurriculo as $vinculo) {
             if (!in_array($courseid, comum::ids_array($vinculo->courseids ?? ''), true)) {
                 continue;
             }
@@ -426,8 +474,15 @@ class programacao {
             return 0;
         }
         [$insql, $params] = $DB->get_in_or_equal(array_values($curriculoids), SQL_PARAMS_NAMED, 'cur');
-        $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
-            "curriculoid $insql AND projetoid > 0", $params, 'id ASC', 'id, projetoid', 0, 1);
+        $vinculos = $DB->get_records_select(
+            'local_gestaoacademica_curso_vinculo',
+            "curriculoid $insql AND projetoid > 0",
+            $params,
+            'id ASC',
+            'id, projetoid',
+            0,
+            1
+        );
         $vinculo = reset($vinculos);
         return $vinculo ? (int) $vinculo->projetoid : 0;
     }
@@ -448,17 +503,23 @@ class programacao {
         if ($cursoid <= 0) {
             return 0;
         }
-        $vinculos = $DB->get_records('local_gestaoacademica_curso_vinculo',
-            ['cursoid' => $cursoid], 'id ASC', 'id, projetoid, curriculoid');
+        $vinculos = $DB->get_records(
+            'local_gestaoacademica_curso_vinculo',
+            ['cursoid' => $cursoid],
+            'id ASC',
+            'id, projetoid, curriculoid'
+        );
         foreach ($vinculos as $vinculo) {
             $projetoid = (int) $vinculo->projetoid;
             if ($projetoid <= 0) {
                 continue;
             }
-            if ($unidadeid > 0 && !$DB->record_exists('local_gestaoacademica_curriculo_vinculo', [
+            if (
+                $unidadeid > 0 && !$DB->record_exists('local_gestaoacademica_curriculo_vinculo', [
                     'curriculoid' => (int) $vinculo->curriculoid,
                     'unidadecurricularid' => $unidadeid,
-                ])) {
+                ])
+            ) {
                 continue;
             }
             return $projetoid;
@@ -480,6 +541,12 @@ class programacao {
         return $heranca[$projetoid]['subturmaids'] ?? [];
     }
 
+    /**
+     * Próximo código automático do cadastro da etapa.
+     *
+     * @param string $campo etapa (agenda ou modalidade)
+     * @return string
+     */
     public static function proximo_codigo(string $campo): string {
         return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
@@ -497,20 +564,20 @@ class programacao {
             $agendas[] = self::formatar($registro, self::AGENDA);
         }
 
-        $eventosPorModalidade = self::eventos_por_modalidade();
+        $eventospormodalidade = self::eventos_por_modalidade();
         $modalidades = [];
         foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'title ASC, id ASC') as $registro) {
-            $modalidades[] = self::formatar($registro, self::MODALIDADE, $eventosPorModalidade[(int) $registro->id] ?? []);
+            $modalidades[] = self::formatar($registro, self::MODALIDADE, $eventospormodalidade[(int) $registro->id] ?? []);
         }
 
         // O curso entra na lista para a agenda ser identificada pelo curso dela,
         // como nas opções do seletor de agendas.
-        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid, modalidadeid');
-        $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
+        $agendasporid = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid, modalidadeid');
+        $modalidadesporid = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
         $totais = self::totais_por_programacao();
         $programacoes = [];
         foreach ($DB->get_records(self::TABELA_PROGRAMACAO, null, 'id DESC') as $registro) {
-            $programacoes[] = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, $totais);
+            $programacoes[] = self::formatar_programacao($registro, $agendasporid, $modalidadesporid, $totais);
         }
 
         return [
@@ -536,9 +603,9 @@ class programacao {
 
         if ($campo === self::PROGRAMACAO) {
             $registro = $DB->get_record(self::TABELA_PROGRAMACAO, ['id' => $id], '*', MUST_EXIST);
-            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid, modalidadeid');
-            $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
-            $detalhe = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, []);
+            $agendasporid = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title, courseid, cursoid, modalidadeid');
+            $modalidadesporid = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
+            $detalhe = self::formatar_programacao($registro, $agendasporid, $modalidadesporid, []);
             $detalhe['dias'] = self::dias_da_programacao($id);
             return $detalhe;
         }
@@ -852,10 +919,14 @@ class programacao {
             $chave = date('Y-m-d', $data);
             $diaid = 0;
             $diasgravados = $DB->get_records(
-                self::TABELA_DIA, ['programacaoid' => $programacaoid], 'id ASC', 'id, data');
-            foreach ($diasgravados as $registroDia) {
-                if (date('Y-m-d', (int) $registroDia->data) === $chave) {
-                    $diaid = (int) $registroDia->id;
+                self::TABELA_DIA,
+                ['programacaoid' => $programacaoid],
+                'id ASC',
+                'id, data'
+            );
+            foreach ($diasgravados as $registrodia) {
+                if (date('Y-m-d', (int) $registrodia->data) === $chave) {
+                    $diaid = (int) $registrodia->id;
                     break;
                 }
             }
@@ -1037,10 +1108,31 @@ class programacao {
     private const LOCK_ESPERA = 10;
 
     /**
+     * Gestão da programação: gestor (`manage`) ou técnico acadêmico com
+     * designação em vigor. Edita qualquer agenda, vê as programações cadastradas
+     * e usa o CSV (exportação e upload em massa) da programação (§15).
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function pode_gerir(int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        return \local_gestaoacademica\local\capabilities::can_for(
+            \local_gestaoacademica\local\capabilities::MANAGE,
+            $userid
+        ) || docencias::tem_ocupacao($userid, docencias::OCUPACAO_TECNICO);
+    }
+
+    /**
      * Indica se o usuário pode gravar a programação da agenda.
      *
      * A escrita não pode depender de um `agendaid` do cliente (§14): a gestão
-     * (`manage`) edita qualquer agenda; quem não é gestão só preenche a
+     * (`manage`) e o técnico acadêmico (`pode_gerir()`) editam qualquer agenda; quem não é gestão só preenche a
      * programação **ainda vazia** de uma agenda que criou, ou cujos eventos
      * caem todos em unidades didáticas da sua designação em vigor. Sobrescrever
      * uma programação existente é ato de gestão.
@@ -1059,9 +1151,9 @@ class programacao {
         }
         // A permissão é conferida para o usuário da gravação, não para a sessão:
         // o helper é usado também com outro usuário (matriz de autorizações) e
-        // não pode responder pela capability de quem chamou.
-        if (\local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
+        // não pode responder pela capability de quem chamou. Gestor e técnico
+        // acadêmico editam qualquer agenda.
+        if (self::pode_gerir($userid)) {
             return true;
         }
         // Programação já preenchida só a gestão substitui: o Acesso cria, a
@@ -1096,8 +1188,7 @@ class programacao {
             return [];
         }
         $todas = $DB->get_records(self::TABELA_AGENDA, null, 'id ASC', 'id, usermodified');
-        if (\local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
+        if (self::pode_gerir($userid)) {
             return array_map('intval', array_keys($todas));
         }
         $temdocencia = (bool) docencias::unidades_em_vigor($userid);
@@ -1134,8 +1225,12 @@ class programacao {
             return [];
         }
         $agendas = $DB->get_records(self::TABELA_AGENDA, null, 'id ASC', 'id, usermodified');
-        if (\local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::VIEW, $userid)) {
+        if (
+            \local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::VIEW,
+                $userid
+            )
+        ) {
             return array_map('intval', array_keys($agendas));
         }
         $unidades = docencias::unidades_em_vigor($userid);
@@ -1297,13 +1392,19 @@ class programacao {
      *     montar a programação inteira das demais
      * @return array
      */
-    public static function matriz(int $modalidadeid, string $data = '', int $userid = 0,
-            array $agendaids = []): array {
+    public static function matriz(
+        int $modalidadeid,
+        string $data = '',
+        int $userid = 0,
+        array $agendaids = []
+    ): array {
         global $DB, $USER;
 
         $userid = $userid ?: (int) $USER->id;
-        if ($modalidadeid <= 0
-                || !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $modalidadeid])) {
+        if (
+            $modalidadeid <= 0
+                || !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $modalidadeid])
+        ) {
             throw new \moodle_exception('erro_programacao_modalidade_invalido', 'local_gestaoacademica');
         }
 
@@ -1323,17 +1424,23 @@ class programacao {
 
         $linhas = [];
         // A modalidade é da agenda: as linhas são as agendas que a escolheram.
-        $agendasmodalidade = $DB->get_records(self::TABELA_AGENDA,
-            ['modalidadeid' => $modalidadeid], 'id ASC', 'id, title, cursoid');
+        $agendasmodalidade = $DB->get_records(
+            self::TABELA_AGENDA,
+            ['modalidadeid' => $modalidadeid],
+            'id ASC',
+            'id, title, cursoid'
+        );
         $recorte = comum::ids_array($agendaids);
-        $agendasmodalidade = array_filter($agendasmodalidade, static function($agenda) use ($visiveis, $recorte): bool {
+        $agendasmodalidade = array_filter($agendasmodalidade, static function ($agenda) use ($visiveis, $recorte): bool {
             $agendaid = (int) $agenda->id;
             return ($visiveis === null || in_array($agendaid, $visiveis, true))
                 && ($recorte === [] || in_array($agendaid, $recorte, true));
         });
         // Cursos das agendas numa consulta só (antes, uma por linha da matriz).
         $cursoids = array_values(array_unique(array_filter(array_map(
-            static fn($agenda): int => (int) ($agenda->cursoid ?? 0), $agendasmodalidade))));
+            static fn($agenda): int => (int) ($agenda->cursoid ?? 0),
+            $agendasmodalidade
+        ))));
         $cursosporid = $cursoids
             ? $DB->get_records_list(cursos::TABELA_CURSO, 'id', $cursoids, '', 'id, title, sigla')
             : [];
@@ -1361,13 +1468,13 @@ class programacao {
             // inteira. O card mostra a posição do primeiro encontro da unidade.
             $sequencia = [];
             $numeracao = [];
-            foreach ($diasdaagenda as $diaSequencia) {
-                foreach ($diaSequencia['eventos'] as $eventoSequencia) {
-                    foreach (array_unique($eventoSequencia['unidadeids']) as $unidadeSequencia) {
-                        $unidadeSequencia = (int) $unidadeSequencia;
-                        $sequencia[$unidadeSequencia] = ($sequencia[$unidadeSequencia] ?? 0) + 1;
-                        $numeracao[(int) $eventoSequencia['id']][$unidadeSequencia]
-                            = $sequencia[$unidadeSequencia];
+            foreach ($diasdaagenda as $diasequencia) {
+                foreach ($diasequencia['eventos'] as $eventosequencia) {
+                    foreach (array_unique($eventosequencia['unidadeids']) as $unidadesequencia) {
+                        $unidadesequencia = (int) $unidadesequencia;
+                        $sequencia[$unidadesequencia] = ($sequencia[$unidadesequencia] ?? 0) + 1;
+                        $numeracao[(int) $eventosequencia['id']][$unidadesequencia]
+                            = $sequencia[$unidadesequencia];
                     }
                 }
             }
@@ -1385,11 +1492,11 @@ class programacao {
                     // Cada unidade do evento leva a sua cor da paleta; o card
                     // desenha uma faixa por unidade com a fonte ajustada ao fundo.
                     $unidadesinfo = [];
-                    foreach ($evento['unidadeids'] as $indiceUnidade => $unidadeid) {
+                    foreach ($evento['unidadeids'] as $indiceunidade => $unidadeid) {
                         $unidadeid = (int) $unidadeid;
                         $unidadesinfo[] = [
                             'id' => $unidadeid,
-                            'nome' => (string) ($evento['unidades'][$indiceUnidade] ?? ''),
+                            'nome' => (string) ($evento['unidades'][$indiceunidade] ?? ''),
                             'cor' => self::cor_da_unidade($unidadeid, $cores),
                         ];
                     }
@@ -1465,8 +1572,12 @@ class programacao {
      * @param int $total total de encontros da unidade didática na agenda
      * @return array
      */
-    private static function evento_da_matriz(array $evento, array $unidadesinfo = [], int $ordem = 0,
-            int $total = 0): array {
+    private static function evento_da_matriz(
+        array $evento,
+        array $unidadesinfo = [],
+        int $ordem = 0,
+        int $total = 0
+    ): array {
         return [
             'id' => (int) $evento['id'],
             'name' => (string) $evento['name'],
@@ -1502,8 +1613,10 @@ class programacao {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
 
-        if ($campo === self::MODALIDADE
-            && $DB->record_exists(self::TABELA_AGENDA, ['modalidadeid' => $id])) {
+        if (
+            $campo === self::MODALIDADE
+            && $DB->record_exists(self::TABELA_AGENDA, ['modalidadeid' => $id])
+        ) {
             throw new \moodle_exception('erro_modalidade_horario_em_uso', 'local_gestaoacademica');
         }
 
@@ -1582,8 +1695,12 @@ class programacao {
         global $DB;
 
         $saida = [];
-        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null,
-            'id ASC', 'id, cursoid, turmaids');
+        $vinculos = $DB->get_recordset(
+            'local_gestaoacademica_curso_vinculo',
+            null,
+            'id ASC',
+            'id, cursoid, turmaids'
+        );
         foreach ($vinculos as $vinculo) {
             $cursoid = (int) $vinculo->cursoid;
             if ($cursoid <= 0) {
@@ -1598,8 +1715,12 @@ class programacao {
             return [];
         }
 
-        $subturmas = $DB->get_recordset('local_gestaoacademica_subturma', null,
-            'title ASC, id ASC', 'id, turmaids');
+        $subturmas = $DB->get_recordset(
+            'local_gestaoacademica_subturma',
+            null,
+            'title ASC, id ASC',
+            'id, turmaids'
+        );
         foreach ($subturmas as $subturma) {
             $turmaids = comum::ids_array($subturma->turmaids);
             if (!$turmaids) {
@@ -1633,14 +1754,28 @@ class programacao {
         $turmaids = array_values($heranca['turmaids'] ?? []);
         $subturmaids = array_values($heranca['subturmaids'] ?? []);
         if ($turmaids) {
-            foreach ($DB->get_records_list('local_gestaoacademica_turma', 'id', $turmaids,
-                    'title ASC, id ASC', 'id, title') as $turma) {
+            foreach (
+                $DB->get_records_list(
+                    'local_gestaoacademica_turma',
+                    'id',
+                    $turmaids,
+                    'title ASC, id ASC',
+                    'id, title'
+                ) as $turma
+            ) {
                 $saida['turmas'][] = ['id' => (int) $turma->id, 'title' => (string) $turma->title];
             }
         }
         if ($subturmaids) {
-            foreach ($DB->get_records_list('local_gestaoacademica_subturma', 'id', $subturmaids,
-                    'title ASC, id ASC', 'id, title') as $subturma) {
+            foreach (
+                $DB->get_records_list(
+                    'local_gestaoacademica_subturma',
+                    'id',
+                    $subturmaids,
+                    'title ASC, id ASC',
+                    'id, title'
+                ) as $subturma
+            ) {
                 $saida['subturmas'][] = ['id' => (int) $subturma->id, 'title' => (string) $subturma->title];
             }
         }
@@ -1699,9 +1834,9 @@ class programacao {
         if ($campo === self::AGENDA) {
             // O curso acadêmico do plugin é a relação da agenda; o `courseid` do
             // Moodle sobrevive nos registros antigos e só é regravado quando vier.
-            foreach (['courseid', 'cursoid'] as $campoCurso) {
-                if (array_key_exists($campoCurso, $dados)) {
-                    $extras[$campoCurso] = (int) $dados[$campoCurso];
+            foreach (['courseid', 'cursoid'] as $campocurso) {
+                if (array_key_exists($campocurso, $dados)) {
+                    $extras[$campocurso] = (int) $dados[$campocurso];
                 }
             }
             // A modalidade de horário também é relação da agenda: sem entrar nos
@@ -1896,8 +2031,10 @@ class programacao {
             // do projeto escolhido. Sem isso, o evento carregaria uma subturma de
             // outra turma e a leitura de quem participa do encontro deixaria de
             // corresponder ao vínculo do curso.
-            if ($projetoid > 0
-                    && !$DB->record_exists('local_gestaoacademica_projeto_pedagogico', ['id' => $projetoid])) {
+            if (
+                $projetoid > 0
+                    && !$DB->record_exists('local_gestaoacademica_projeto_pedagogico', ['id' => $projetoid])
+            ) {
                 throw new \moodle_exception('erro_programacao_projeto_invalido', 'local_gestaoacademica');
             }
             $subturmaids = comum::ids_array($evento['subturmaids'] ?? []);
@@ -1950,8 +2087,10 @@ class programacao {
                 'docenteids' => comum::ids_json($docenteids),
                 // Ids do evento gravado (o da agenda e, no rascunho que junta
                 // agendas, os de todas): a gravação reconcilia por eles.
-                'ids' => comum::ids_array(array_merge([(int) ($evento['id'] ?? 0)],
-                    is_array($evento['ids'] ?? null) ? $evento['ids'] : [])),
+                'ids' => comum::ids_array(array_merge(
+                    [(int) ($evento['id'] ?? 0)],
+                    is_array($evento['ids'] ?? null) ? $evento['ids'] : []
+                )),
             ];
         }
         return $saida;
@@ -2037,21 +2176,26 @@ class programacao {
     private static function reconciliar_dias(int $programacaoid, array $dias, int $agora, bool $removerausentes): void {
         global $DB;
 
-        $diasGravados = $DB->get_records_menu(self::TABELA_DIA, ['programacaoid' => $programacaoid], '', 'data, id');
-        $existentes = $diasGravados
-            ? $DB->get_records_list(self::TABELA_EVENTO, 'diaid', array_values($diasGravados), 'sortorder ASC, id ASC',
-                'id, diaid, name, starttime, endtime')
+        $diasgravadospordata = $DB->get_records_menu(self::TABELA_DIA, ['programacaoid' => $programacaoid], '', 'data, id');
+        $existentes = $diasgravadospordata
+            ? $DB->get_records_list(
+                self::TABELA_EVENTO,
+                'diaid',
+                array_values($diasgravadospordata),
+                'sortorder ASC, id ASC',
+                'id, diaid, name, starttime, endtime'
+            )
             : [];
-        $porChave = [];
+        $porchave = [];
         foreach ($existentes as $existente) {
-            $porChave[(int) $existente->diaid][$existente->name . '|' . $existente->starttime . '|' . $existente->endtime][]
+            $porchave[(int) $existente->diaid][$existente->name . '|' . $existente->starttime . '|' . $existente->endtime][]
                 = (int) $existente->id;
         }
         $usados = [];
-        $diasDoPayload = [];
+        $diasdopayload = [];
 
         foreach ($dias as $data => $eventos) {
-            $diaid = (int) ($diasGravados[(int) $data] ?? 0);
+            $diaid = (int) ($diasgravadospordata[(int) $data] ?? 0);
             if ($diaid > 0) {
                 $DB->set_field(self::TABELA_DIA, 'timemodified', $agora, ['id' => $diaid]);
             } else {
@@ -2061,9 +2205,9 @@ class programacao {
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                 ]);
-                $diasGravados[(int) $data] = $diaid;
+                $diasgravadospordata[(int) $data] = $diaid;
             }
-            $diasDoPayload[$diaid] = true;
+            $diasdopayload[$diaid] = true;
             $ordem = 0;
             foreach ($eventos as $evento) {
                 $campos = [
@@ -2091,7 +2235,7 @@ class programacao {
                 // 2) Pelo nome e horário, no mesmo dia.
                 if ($alvo === 0) {
                     $chave = $evento->name . '|' . $evento->starttime . '|' . $evento->endtime;
-                    foreach ($porChave[$diaid][$chave] ?? [] as $eventoid) {
+                    foreach ($porchave[$diaid][$chave] ?? [] as $eventoid) {
                         if (!isset($usados[$eventoid])) {
                             $alvo = $eventoid;
                             break;
@@ -2117,10 +2261,10 @@ class programacao {
         if ($sobras) {
             $DB->delete_records_list(self::TABELA_EVENTO, 'id', $sobras);
         }
-        $diasFora = array_values(array_diff(array_map('intval', array_values($diasGravados)), array_keys($diasDoPayload)));
-        if ($diasFora) {
-            $DB->delete_records_list(self::TABELA_EVENTO, 'diaid', $diasFora);
-            $DB->delete_records_list(self::TABELA_DIA, 'id', $diasFora);
+        $diasfora = array_values(array_diff(array_map('intval', array_values($diasgravadospordata)), array_keys($diasdopayload)));
+        if ($diasfora) {
+            $DB->delete_records_list(self::TABELA_EVENTO, 'diaid', $diasfora);
+            $DB->delete_records_list(self::TABELA_DIA, 'id', $diasfora);
         }
     }
     /**
@@ -2232,7 +2376,7 @@ class programacao {
             return [];
         }
 
-        $eventosPorDia = [];
+        $eventospordia = [];
         $unidadeids = [];
         $subturmaids = [];
         $projetoids = [];
@@ -2242,7 +2386,7 @@ class programacao {
             $ids = comum::ids_array($evento->unidadeids);
             $subtids = comum::ids_array($evento->subturmaids ?? []);
             $docids = comum::ids_array($evento->docenteids ?? []);
-            $eventosPorDia[(int) $evento->diaid][] = [
+            $eventospordia[(int) $evento->diaid][] = [
                 'id' => (int) $evento->id,
                 'name' => (string) $evento->name,
                 'starttime' => (string) $evento->starttime,
@@ -2272,16 +2416,16 @@ class programacao {
             }
         }
 
-        $nomesSubturmas = $subturmaids
+        $nomessubturmas = $subturmaids
             ? $DB->get_records_list('local_gestaoacademica_subturma', 'id', array_values($subturmaids), '', 'id, title')
             : [];
-        $nomesProjetos = $projetoids
+        $nomesprojetos = $projetoids
             ? $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', array_values($projetoids), '', 'id, title')
             : [];
-        $docentesPorId = [];
+        $docentesporid = [];
         if ($todosdocentes) {
             foreach (usuarios::por_ids(array_values($todosdocentes)) as $docente) {
-                $docentesPorId[(int) $docente['id']] = (string) $docente['nome'];
+                $docentesporid[(int) $docente['id']] = (string) $docente['nome'];
             }
         }
 
@@ -2299,34 +2443,34 @@ class programacao {
         $eventoids = array_map(static fn($evento): int => (int) $evento->id, $eventos);
         // Listas e diários vinculados a eventos: o diário tem tabela própria e
         // sinaliza o vínculo do mesmo jeito na programação.
-        $listasPorEvento = listas_presenca::por_eventos($eventoids);
+        $listasporevento = listas_presenca::por_eventos($eventoids);
         // Reprogramação registrada por lista de presença: a unidade didática
         // para a qual a presença do evento foi lançada.
-        $reprogramacoesPorEvento = listas_presenca::reprogramacoes_por_eventos($eventoids);
+        $reprogramacoesporevento = listas_presenca::reprogramacoes_por_eventos($eventoids);
         foreach (diarios::por_eventos($eventoids) as $eventoid => $vinculos) {
             foreach ($vinculos as $vinculo) {
-                $listasPorEvento[$eventoid][] = $vinculo;
+                $listasporevento[$eventoid][] = $vinculo;
             }
         }
 
         $saida = [];
         foreach ($dias as $dia) {
-            $lista = $eventosPorDia[(int) $dia->id] ?? [];
+            $lista = $eventospordia[(int) $dia->id] ?? [];
             foreach ($lista as $indice => $evento) {
                 foreach ($evento['unidadeids'] as $unidadeid) {
                     $lista[$indice]['unidades'][] = (string) ($nomes[$unidadeid] ?? ('#' . $unidadeid));
                 }
                 foreach ($evento['subturmaids'] as $subturmaid) {
-                    $lista[$indice]['subturmas'][] = (string) ($nomesSubturmas[$subturmaid]->title ?? ('#' . $subturmaid));
+                    $lista[$indice]['subturmas'][] = (string) ($nomessubturmas[$subturmaid]->title ?? ('#' . $subturmaid));
                 }
                 foreach ($evento['docenteids'] as $docenteid) {
-                    $lista[$indice]['docentes'][] = $docentesPorId[$docenteid] ?? ('#' . $docenteid);
+                    $lista[$indice]['docentes'][] = $docentesporid[$docenteid] ?? ('#' . $docenteid);
                 }
                 $lista[$indice]['projetonome'] = $evento['projetoid'] > 0
-                    ? (string) ($nomesProjetos[$evento['projetoid']]->title ?? '')
+                    ? (string) ($nomesprojetos[$evento['projetoid']]->title ?? '')
                     : '';
-                $lista[$indice]['listas'] = $listasPorEvento[(int) $evento['id']] ?? [];
-                $lista[$indice]['reprogramacoes'] = $reprogramacoesPorEvento[(int) $evento['id']] ?? [];
+                $lista[$indice]['listas'] = $listasporevento[(int) $evento['id']] ?? [];
+                $lista[$indice]['reprogramacoes'] = $reprogramacoesporevento[(int) $evento['id']] ?? [];
             }
             $saida[] = [
                 'id' => (int) $dia->id,
@@ -2393,8 +2537,13 @@ class programacao {
             $saida['subturmaids'] = $subturmaids;
             $saida['subturmas'] = [];
             if ($subturmaids) {
-                $nomes = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $subturmaids,
-                    '', 'id, title');
+                $nomes = $DB->get_records_list(
+                    'local_gestaoacademica_subturma',
+                    'id',
+                    $subturmaids,
+                    '',
+                    'id, title'
+                );
                 foreach ($subturmaids as $subturmaid) {
                     $saida['subturmas'][] = (string) ($nomes[$subturmaid]->title ?? ('#' . $subturmaid));
                 }
@@ -2407,23 +2556,23 @@ class programacao {
      * Formata a programação, com os nomes da agenda e da modalidade resolvidos.
      *
      * @param \stdClass $registro
-     * @param array $agendasPorId
-     * @param array $modalidadesPorId
+     * @param array $agendasporid
+     * @param array $modalidadesporid
      * @param array $totais
      * @return array
      */
     private static function formatar_programacao(
         \stdClass $registro,
-        array $agendasPorId,
-        array $modalidadesPorId,
+        array $agendasporid,
+        array $modalidadesporid,
         array $totais
     ): array {
         global $DB;
 
-        $agenda = $agendasPorId[(int) $registro->agendaid] ?? null;
+        $agenda = $agendasporid[(int) $registro->agendaid] ?? null;
         // A modalidade vem da agenda: é ela que a programação herda.
         $modalidadeid = (int) ($agenda->modalidadeid ?? 0);
-        $modalidade = $modalidadesPorId[$modalidadeid] ?? null;
+        $modalidade = $modalidadesporid[$modalidadeid] ?? null;
         $agendanome = $agenda ? (string) $agenda->title : '';
         // Curso acadêmico da agenda (0 = sem curso), mostrado ao lado do Título
         // na lista de programações para desambiguar agendas homônimas. O
@@ -2453,7 +2602,9 @@ class programacao {
         ];
     }
 
-    /** Rótulo do curso acadêmico: Título e, quando houver, a sigla. */
+    /**
+     * Rótulo do curso acadêmico: Título e, quando houver, a sigla.
+     */
     private static function rotulo_curso(\stdClass $curso): string {
         $sigla = trim((string) ($curso->sigla ?? ''));
         return $sigla !== '' ? "{$curso->title} ({$sigla})" : (string) $curso->title;

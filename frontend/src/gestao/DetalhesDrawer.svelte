@@ -619,6 +619,7 @@
                                     {aluno.motivosigla || aluno.motivo
                                         ? ` · ${aluno.motivosigla || aluno.motivo}`
                                         : ''}
+                                    {aluno.observacao ? ` — ${aluno.observacao}` : ''}
                                 </span>
                             </li>
                         {/each}

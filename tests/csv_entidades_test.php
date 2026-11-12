@@ -63,8 +63,11 @@ final class csv_entidades_test extends \advanced_testcase {
 
         $this->assertNotEmpty($exportado['cabecalho'], "Sem cabeçalho em {$entidade}");
         $this->assertSame('tipo', $exportado['cabecalho'][0], "Primeira coluna de {$entidade}");
-        $this->assertSame($exportado['cabecalho'], $exemplo['cabecalho'],
-            "Exportação e exemplo divergem em {$entidade}");
+        $this->assertSame(
+            $exportado['cabecalho'],
+            $exemplo['cabecalho'],
+            "Exportação e exemplo divergem em {$entidade}"
+        );
 
         foreach ($exportado['linhas'] as $linha) {
             $this->assertSame($entidade, $linha[0] ?? '', "Linha de outra entidade em {$entidade}");

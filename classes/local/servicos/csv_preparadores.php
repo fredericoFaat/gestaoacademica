@@ -45,8 +45,10 @@ trait csv_preparadores {
         // deixar `usuarios` vazio (a coluna é o snapshot do multiselect), então a
         // importação aplica a mesma regra — sem isso a turma importada nasceria sem
         // usuários enquanto o mesmo cadastro feito na tela viria preenchido.
-        if (in_array($entidade, ['turma', 'subturma'], true)
-                && empty($resolucao['vinculos']['userids'])) {
+        if (
+            in_array($entidade, ['turma', 'subturma'], true)
+                && empty($resolucao['vinculos']['userids'])
+        ) {
             $resolucao['vinculos']['userids'] = $entidade === 'turma'
                 ? gestor::usuarios_de_grupos($resolucao['vinculos']['groupids'] ?? [])
                 : gestor::usuarios_de_turmas($resolucao['vinculos']['turmaids'] ?? []);
@@ -81,8 +83,11 @@ trait csv_preparadores {
      */
     private static function preparar_modalidade(array $linha): array {
         // A modalidade carrega a modalidade de fluxo: é ela que define a fila da enquete.
-        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'], informes::MODALIDADE);
+        $tipoid = self::id_por_token_modalidade(
+            enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'],
+            informes::MODALIDADE
+        );
         if (!$tipoid) {
             return ['dados' => [], 'erros' => [
                 'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)'),
@@ -119,8 +124,11 @@ trait csv_preparadores {
      */
     private static function preparar_modalidade_informe_texto(array $linha): array {
         $erros = [];
-        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'], informes::MODALIDADE);
+        $tipoid = self::id_por_token_modalidade(
+            enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'],
+            informes::MODALIDADE
+        );
         if (!$tipoid) {
             $erros[] = 'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
         }
@@ -177,8 +185,11 @@ trait csv_preparadores {
         if (!$modalidadeid) {
             $erros[] = 'Modalidade de enquete não encontrado: ' . ($linha['modalidadecodigo'] ?: '(vazio)');
         }
-        $subturmas = self::resolver_ids((string) ($linha['subturmas'] ?? ''),
-            'local_gestaoacademica_subturma', 'title');
+        $subturmas = self::resolver_ids(
+            (string) ($linha['subturmas'] ?? ''),
+            'local_gestaoacademica_subturma',
+            'title'
+        );
         foreach ($subturmas['nao_encontrados'] as $token) {
             $erros[] = 'Subturma não encontrada: ' . $token;
         }
@@ -277,6 +288,12 @@ trait csv_preparadores {
         ], 'erros' => $erros];
     }
 
+    /**
+     * Prepara a linha CSV de um conteúdo curricular.
+     *
+     * @param array $linha linha do CSV, por coluna
+     * @return array dados normalizados e erros
+     */
     private static function preparar_elemento(array $linha): array {
         $erros = [];
         $ementas = self::resolver_ids((string) $linha['ementas'], unidades::TABELA_EMENTA, 'title');
@@ -315,13 +332,13 @@ trait csv_preparadores {
      * @param array $linha
      * @return array
      */
-    private static function preparar_simples(array $linha, bool $semNome = false): array {
+    private static function preparar_simples(array $linha, bool $semnome = false): array {
         $dados = [
             'title' => $linha['codigo'],
         ];
         // Cadastro identificado pelo código: a coluna `nome` não existe no
         // arquivo e a gravação usa o próprio código como rótulo.
-        if (!$semNome) {
+        if (!$semnome) {
             $dados['name'] = $linha['nome'];
         }
         // Só as etapas com coluna `sigla` no cabeçalho levam o valor (§16).
@@ -352,8 +369,10 @@ trait csv_preparadores {
                     $erros[] = 'Regra da nota inválida: envie uma lista JSON de modalidade e peso.';
                 } else {
                     foreach ($lista as $item) {
-                        $tipoid = self::id_por_token(curriculos::TABELA_AVALIACAO_TIPO,
-                            (string) ($item['tipocodigo'] ?? ''));
+                        $tipoid = self::id_por_token(
+                            curriculos::TABELA_AVALIACAO_TIPO,
+                            (string) ($item['tipocodigo'] ?? '')
+                        );
                         if ($tipoid <= 0) {
                             $erros[] = 'Modalidade de avaliação não encontrada: '
                                 . ($item['tipocodigo'] ?? '(vazio)');
@@ -556,12 +575,12 @@ trait csv_preparadores {
         // separados por `|`. Perfil desconhecido é erro de prévia, como as demais
         // referências por nome (§16).
         $perfis = [];
-        $tokensPerfis = is_array($linha['perfis'] ?? null)
+        $tokensperfis = is_array($linha['perfis'] ?? null)
             ? $linha['perfis'] : explode('|', (string) ($linha['perfis'] ?? ''));
-        foreach (array_filter(array_map('trim', array_map('strval', $tokensPerfis)), 'strlen') as $tokenPerfil) {
-            $perfil = publicacoes::perfil_valido($tokenPerfil);
+        foreach (array_filter(array_map('trim', array_map('strval', $tokensperfis)), 'strlen') as $tokenperfil) {
+            $perfil = publicacoes::perfil_valido($tokenperfil);
             if ($perfil === '') {
-                $erros[] = 'Perfil de visibilidade desconhecido: ' . $tokenPerfil;
+                $erros[] = 'Perfil de visibilidade desconhecido: ' . $tokenperfil;
                 continue;
             }
             $perfis[] = $perfil;
@@ -922,8 +941,12 @@ trait csv_preparadores {
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
         }
-        $vinculo = $DB->get_record(curriculos::TABELA_VINCULO,
-            ['curriculoid' => $curriculoid, 'unidadecurricularid' => $unidadeid], 'id', IGNORE_MISSING);
+        $vinculo = $DB->get_record(
+            curriculos::TABELA_VINCULO,
+            ['curriculoid' => $curriculoid, 'unidadecurricularid' => $unidadeid],
+            'id',
+            IGNORE_MISSING
+        );
         if (!$vinculo) {
             return ['dados' => [], 'erros' => [
                 'A unidade didática não está vinculada a este currículo.',
@@ -960,12 +983,21 @@ trait csv_preparadores {
                 $erros[] = 'Ementa não encontrada: ' . $token;
             }
             if ($ementas['ids']) {
-                $ementasUnidades = $DB->get_records_list(unidades::TABELA_EMENTA, 'id', $ementas['ids'], '',
-                    'id, unidadecurricularids');
+                $ementasunidades = $DB->get_records_list(
+                    unidades::TABELA_EMENTA,
+                    'id',
+                    $ementas['ids'],
+                    '',
+                    'id, unidadecurricularids'
+                );
                 foreach ($ementas['ids'] as $ementaid) {
-                    $registro = $ementasUnidades[$ementaid] ?? null;
-                    if (!$registro || !array_intersect($unidades['ids'],
-                            comum::ids_array($registro->unidadecurricularids))) {
+                    $registro = $ementasunidades[$ementaid] ?? null;
+                    if (
+                        !$registro || !array_intersect(
+                            $unidades['ids'],
+                            comum::ids_array($registro->unidadecurricularids)
+                        )
+                    ) {
                         $erros[] = 'A ementa ' . $ementaid . ' não pertence às unidades didáticas da avaliação.';
                     }
                 }
@@ -1069,8 +1101,11 @@ trait csv_preparadores {
         if (!$turmas['ids']) {
             $erros[] = 'Informe ao menos uma turma.';
         }
-        $especialidades = self::resolver_ids((string) $linha['especialidades'],
-            especialidades::TABELA_ESPECIALIDADE, 'name');
+        $especialidades = self::resolver_ids(
+            (string) $linha['especialidades'],
+            especialidades::TABELA_ESPECIALIDADE,
+            'name'
+        );
         foreach ($especialidades['nao_encontrados'] as $token) {
             $erros[] = 'Especialidade não encontrada: ' . $token;
         }
@@ -1102,8 +1137,11 @@ trait csv_preparadores {
      */
     private static function preparar_lista_presenca(array $linha): array {
         $erros = [];
-        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'], informes::MODALIDADE);
+        $tipoid = self::id_por_token_modalidade(
+            enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'],
+            informes::MODALIDADE
+        );
         if (!$tipoid) {
             $erros[] = 'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
         }
@@ -1173,8 +1211,10 @@ trait csv_preparadores {
                     continue;
                 }
             }
+            // Observação do discente: chave opcional do JSON (vazia = sem observação).
             $alunos[] = ['userid' => $userid, 'presenca' => $marcacao,
-                'motivolegendaid' => $motivolegendaid];
+                'motivolegendaid' => $motivolegendaid,
+                'observacao' => trim((string) ($presenca['observacao'] ?? ''))];
         }
 
         if ($erros) {
@@ -1242,8 +1282,11 @@ trait csv_preparadores {
      */
     private static function preparar_diario(array $linha): array {
         $erros = [];
-        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'], 'diario');
+        $tipoid = self::id_por_token_modalidade(
+            enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'],
+            'diario'
+        );
         if (!$tipoid) {
             $erros[] = 'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
         }
@@ -1338,14 +1381,16 @@ trait csv_preparadores {
             $porementa[(string) $ementa['codigo']] = (int) $ementa['id'];
             $porementaid[(int) $ementa['id']] = (int) $ementa['id'];
         }
-        $tokensEmenta = array_filter(
+        $tokensementa = array_filter(
             array_map('trim', explode('|', (string) ($linha['ementas'] ?? ''))),
             'strlen'
         );
-        foreach ($tokensEmenta as $token) {
+        foreach ($tokensementa as $token) {
             $ementaid = 0;
-            if (preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($porementaid[(int) $coincidencia[1]])) {
+            if (
+                preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($porementaid[(int) $coincidencia[1]])
+            ) {
                 $ementaid = (int) $coincidencia[1];
             } else if (isset($porementa[$token])) {
                 $ementaid = $porementa[$token];
@@ -1366,14 +1411,16 @@ trait csv_preparadores {
             $porcodigoconteudo[(string) $conteudo['codigo']] = (int) $conteudo['id'];
             $poridconteudo[(int) $conteudo['id']] = (int) $conteudo['id'];
         }
-        $tokensConteudo = array_filter(
+        $tokensconteudo = array_filter(
             array_map('trim', explode('|', (string) ($linha['conteudos'] ?? ''))),
             'strlen'
         );
-        foreach ($tokensConteudo as $token) {
+        foreach ($tokensconteudo as $token) {
             $conteudoid = 0;
-            if (preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($poridconteudo[(int) $coincidencia[1]])) {
+            if (
+                preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($poridconteudo[(int) $coincidencia[1]])
+            ) {
                 $conteudoid = (int) $coincidencia[1];
             } else if (isset($porcodigoconteudo[$token])) {
                 $conteudoid = $porcodigoconteudo[$token];
@@ -1393,14 +1440,16 @@ trait csv_preparadores {
             $pormetodologia[(string) $metodologia['title']] = (int) $metodologia['id'];
             $pormetodologiaid[(int) $metodologia['id']] = (int) $metodologia['id'];
         }
-        $tokensMetodologia = array_filter(
+        $tokensmetodologia = array_filter(
             array_map('trim', explode('|', (string) ($linha['metodologias'] ?? ''))),
             'strlen'
         );
-        foreach ($tokensMetodologia as $token) {
+        foreach ($tokensmetodologia as $token) {
             $metodologiaid = 0;
-            if (preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($pormetodologiaid[(int) $coincidencia[1]])) {
+            if (
+                preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($pormetodologiaid[(int) $coincidencia[1]])
+            ) {
                 $metodologiaid = (int) $coincidencia[1];
             } else if (isset($pormetodologia[$token])) {
                 $metodologiaid = $pormetodologia[$token];
@@ -1477,8 +1526,11 @@ trait csv_preparadores {
         if (!$userid) {
             $erros[] = 'Docente não encontrado: ' . ($docente !== '' ? $docente : '(vazio)');
         }
-        $unidades = self::resolver_ids((string) ($linha['unidades'] ?? ''),
-            'local_gestaoacademica_unidade_curricular', 'title');
+        $unidades = self::resolver_ids(
+            (string) ($linha['unidades'] ?? ''),
+            'local_gestaoacademica_unidade_curricular',
+            'title'
+        );
         foreach ($unidades['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
         }
@@ -1496,8 +1548,11 @@ trait csv_preparadores {
             $erros[] = 'Setor não encontrado: ' . $token;
         }
         // Certificações do docente: opcionais, como as ocupações e os setores.
-        $certificacoes = self::resolver_ids((string) ($linha['certificacoes'] ?? ''),
-            especialidades::TABELA_CERTIFICACAO, 'title');
+        $certificacoes = self::resolver_ids(
+            (string) ($linha['certificacoes'] ?? ''),
+            especialidades::TABELA_CERTIFICACAO,
+            'title'
+        );
         foreach ($certificacoes['nao_encontrados'] as $token) {
             $erros[] = 'Certificação não encontrada: ' . $token;
         }
@@ -1557,10 +1612,19 @@ trait csv_preparadores {
         ], 'erros' => $erros];
     }
 
+    /**
+     * Prepara a linha CSV de uma atividade especializada.
+     *
+     * @param array $linha linha do CSV, por coluna
+     * @return array dados normalizados e erros
+     */
     private static function preparar_neuro_atividade(array $linha): array {
         $erros = [];
-        $unidade = self::resolver_ids((string) ($linha['unidade'] ?? ''),
-            'local_gestaoacademica_unidade_curricular', 'title');
+        $unidade = self::resolver_ids(
+            (string) ($linha['unidade'] ?? ''),
+            'local_gestaoacademica_unidade_curricular',
+            'title'
+        );
         foreach ($unidade['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
         }
@@ -1582,10 +1646,16 @@ trait csv_preparadores {
             $erros[] = 'Área inválida: use neuroaprendizagem, psicopedagogia ou coordenação pedagógica.';
         }
         // Quizzes e lessons só valem dentro do curso escolhido, como no serviço.
-        $quizzes = self::resolver_atividades_neuro($courseid, (string) ($linha['quizzes'] ?? ''),
-            $courseid > 0 ? neuro_atividades::quizzes($courseid) : []);
-        $lessons = self::resolver_atividades_neuro($courseid, (string) ($linha['lessons'] ?? ''),
-            $courseid > 0 ? neuro_atividades::lessons($courseid) : []);
+        $quizzes = self::resolver_atividades_neuro(
+            $courseid,
+            (string) ($linha['quizzes'] ?? ''),
+            $courseid > 0 ? neuro_atividades::quizzes($courseid) : []
+        );
+        $lessons = self::resolver_atividades_neuro(
+            $courseid,
+            (string) ($linha['lessons'] ?? ''),
+            $courseid > 0 ? neuro_atividades::lessons($courseid) : []
+        );
         $erros = array_merge($erros, $quizzes['erros'], $lessons['erros']);
         return ['dados' => [
             'unidadecurricularid' => $unidadeid,

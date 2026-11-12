@@ -27,6 +27,6 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110637) {
-        upgrade_plugin_savepoint(true, 2026110637, 'local', 'gestaoacademica');
-    }
+if ($oldversion < 2026110637) {
+    upgrade_plugin_savepoint(true, 2026110637, 'local', 'gestaoacademica');
+}

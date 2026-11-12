@@ -196,10 +196,6 @@
             <h3 id="neuro-titulo">
                 {registro ? 'Editar atividades especializadas' : 'Novas atividades especializadas'}
             </h3>
-            <p class="sys-muted">
-                Escolha a unidade e o curso do Moodle; depois marque os quizzes e as lessons que
-                alimentam o perfil cognitivo.
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -219,7 +215,6 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidade e curso
             </legend>
-            <p class="sys-muted">O curso precisa estar vinculado à unidade didática escolhida.</p>
             <div class="na-campo">
                 <label class="sys-label" for="neuro-area">Área</label>
                 <select id="neuro-area" class="sys-selecao" bind:value={area}>
@@ -242,7 +237,6 @@
             <legend class="gs-acesso-legenda">
                 <span class="gs-acesso-numero" aria-hidden="true">2</span> Atividades do curso
             </legend>
-            <p class="sys-muted">Marque as atividades que devem entrar no perfil cognitivo.</p>
             <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
                 textoVazio="Nenhum quiz neste curso do Moodle." />
             <MultiSelect rotulo="Lessons do curso" opcoes={lessons} bind:selecionados={lessonids}

@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\privacy;
 
-defined('MOODLE_INTERNAL') || die();
-
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\approved_userlist;
@@ -1106,20 +1104,26 @@ class provider implements
         }
 
         // Listas de presença em que o usuário assina como docente ou encaminhou primeiro.
-        $listasAssinadas = $DB->get_records_select('local_gestaoacademica_lista_presenca',
+        $listasassinadas = $DB->get_records_select(
+            'local_gestaoacademica_lista_presenca',
             'docenteid = :docenteid OR encaminhadorid = :encaminhadorid',
-            ['docenteid' => $userid, 'encaminhadorid' => $userid], 'id');
-        if ($listasAssinadas) {
+            ['docenteid' => $userid, 'encaminhadorid' => $userid],
+            'id'
+        );
+        if ($listasassinadas) {
             $dados = [];
-            foreach ($listasAssinadas as $listaAssinada) {
-                $enquete = $DB->get_record('local_gestaoacademica_enquete',
-                    ['id' => $listaAssinada->enqueteid], 'title');
+            foreach ($listasassinadas as $listaassinada) {
+                $enquete = $DB->get_record(
+                    'local_gestaoacademica_enquete',
+                    ['id' => $listaassinada->enqueteid],
+                    'title'
+                );
                 $dados[] = (object) [
                     'lista' => $enquete ? $enquete->title : '',
-                    'papel' => (int) $listaAssinada->docenteid === $userid ? 'docente' : 'encaminhador',
-                    'acesso_irregular' => !empty($listaAssinada->acessoirregular) ? 'Sim' : 'Não',
-                    'docente_ausente' => !empty($listaAssinada->docenteausente) ? 'Sim' : 'Não',
-                    'criado_em' => transform::datetime($listaAssinada->timecreated),
+                    'papel' => (int) $listaassinada->docenteid === $userid ? 'docente' : 'encaminhador',
+                    'acesso_irregular' => !empty($listaassinada->acessoirregular) ? 'Sim' : 'Não',
+                    'docente_ausente' => !empty($listaassinada->docenteausente) ? 'Sim' : 'Não',
+                    'criado_em' => transform::datetime($listaassinada->timecreated),
                 ];
             }
             $escritor->export_data(
@@ -1129,22 +1133,28 @@ class provider implements
         }
 
         // Notas da avaliação da aprendizagem lançadas sobre o próprio usuário.
-        $notasAvaliacao = $DB->get_records('local_gestaoacademica_avaliacao_nota', ['userid' => $userid], 'id');
-        if ($notasAvaliacao) {
+        $notasavaliacao = $DB->get_records('local_gestaoacademica_avaliacao_nota', ['userid' => $userid], 'id');
+        if ($notasavaliacao) {
             $dados = [];
-            foreach ($notasAvaliacao as $notaAvaliacao) {
-                $unidade = $DB->get_field('local_gestaoacademica_unidade_curricular', 'title',
-                    ['id' => $notaAvaliacao->unidadecurricularid]);
-                $avaliacao = (int) $notaAvaliacao->avaliacaoid > 0
-                    ? $DB->get_field('local_gestaoacademica_curriculo_avaliacao', 'title',
-                        ['id' => $notaAvaliacao->avaliacaoid])
+            foreach ($notasavaliacao as $notaavaliacao) {
+                $unidade = $DB->get_field(
+                    'local_gestaoacademica_unidade_curricular',
+                    'title',
+                    ['id' => $notaavaliacao->unidadecurricularid]
+                );
+                $avaliacao = (int) $notaavaliacao->avaliacaoid > 0
+                    ? $DB->get_field(
+                        'local_gestaoacademica_curriculo_avaliacao',
+                        'title',
+                        ['id' => $notaavaliacao->avaliacaoid]
+                    )
                     : null;
                 $dados[] = (object) [
                     'unidade' => $unidade ?: '',
                     'avaliacao' => $avaliacao ?: '',
-                    'nota' => $notaAvaliacao->nota === null ? '' : (string) $notaAvaliacao->nota,
-                    'criado_em' => transform::datetime($notaAvaliacao->timecreated),
-                    'modificado_em' => transform::datetime($notaAvaliacao->timemodified),
+                    'nota' => $notaavaliacao->nota === null ? '' : (string) $notaavaliacao->nota,
+                    'criado_em' => transform::datetime($notaavaliacao->timecreated),
+                    'modificado_em' => transform::datetime($notaavaliacao->timemodified),
                 ];
             }
             $escritor->export_data(
@@ -1179,27 +1189,30 @@ class provider implements
         }
 
         // Habilidades estimadas por tentativa (medidas repetidas da TRI).
-        $medidasTri = $DB->get_records('local_gestaoacademica_tri_medida', ['userid' => $userid],
-            'timeconcluida ASC, id ASC');
-        if ($medidasTri) {
+        $medidastri = $DB->get_records(
+            'local_gestaoacademica_tri_medida',
+            ['userid' => $userid],
+            'timeconcluida ASC, id ASC'
+        );
+        if ($medidastri) {
             $dados = [];
-            foreach ($medidasTri as $medidaTri) {
-                $questionario = (int) $medidaTri->quizid > 0
-                    ? $DB->get_field('quiz', 'name', ['id' => $medidaTri->quizid])
+            foreach ($medidastri as $medidatri) {
+                $questionario = (int) $medidatri->quizid > 0
+                    ? $DB->get_field('quiz', 'name', ['id' => $medidatri->quizid])
                     : null;
                 $dados[] = (object) [
                     'questionario' => $questionario ?: '',
-                    'tentativa' => (int) $medidaTri->attemptid,
-                    'modelo' => $medidaTri->modelo,
-                    'theta' => (string) $medidaTri->theta,
-                    'erro_padrao' => $medidaTri->erropadrao === null ? '' : (string) $medidaTri->erropadrao,
-                    'itens' => (int) $medidaTri->nitens,
-                    'acertos' => (int) $medidaTri->acertos,
-                    'concluida_em' => (int) $medidaTri->timeconcluida
-                        ? transform::datetime($medidaTri->timeconcluida)
+                    'tentativa' => (int) $medidatri->attemptid,
+                    'modelo' => $medidatri->modelo,
+                    'theta' => (string) $medidatri->theta,
+                    'erro_padrao' => $medidatri->erropadrao === null ? '' : (string) $medidatri->erropadrao,
+                    'itens' => (int) $medidatri->nitens,
+                    'acertos' => (int) $medidatri->acertos,
+                    'concluida_em' => (int) $medidatri->timeconcluida
+                        ? transform::datetime($medidatri->timeconcluida)
                         : null,
-                    'calibrado_em' => (int) $medidaTri->calibradoem
-                        ? transform::datetime($medidaTri->calibradoem)
+                    'calibrado_em' => (int) $medidatri->calibradoem
+                        ? transform::datetime($medidatri->calibradoem)
                         : null,
                 ];
             }
@@ -1210,14 +1223,14 @@ class provider implements
         }
 
         // Pareceres de neuroaprendizagem registrados sobre o próprio usuário.
-        $pareceresNeuro = $DB->get_records('local_gestaoacademica_neuro_parecer', ['userid' => $userid], 'id');
-        if ($pareceresNeuro) {
+        $pareceresneuro = $DB->get_records('local_gestaoacademica_neuro_parecer', ['userid' => $userid], 'id');
+        if ($pareceresneuro) {
             $dados = [];
-            foreach ($pareceresNeuro as $parecerNeuro) {
+            foreach ($pareceresneuro as $parecerneuro) {
                 $dados[] = (object) [
-                    'parecer' => $parecerNeuro->parecer,
-                    'data' => (int) $parecerNeuro->data > 0 ? transform::datetime($parecerNeuro->data) : '',
-                    'criado_em' => transform::datetime($parecerNeuro->timecreated),
+                    'parecer' => $parecerneuro->parecer,
+                    'data' => (int) $parecerneuro->data > 0 ? transform::datetime($parecerneuro->data) : '',
+                    'criado_em' => transform::datetime($parecerneuro->timecreated),
                 ];
             }
             $escritor->export_data(
@@ -1226,12 +1239,15 @@ class provider implements
             );
         }
         // Pareceres cognitivos orientados por evidência, com as revisões.
-        $pareceresCognitivos = $DB->get_records('local_gestaoacademica_cognitivo_parecer',
-            ['userid' => $userid], 'id');
-        if ($pareceresCognitivos) {
+        $parecerescognitivos = $DB->get_records(
+            'local_gestaoacademica_cognitivo_parecer',
+            ['userid' => $userid],
+            'id'
+        );
+        if ($parecerescognitivos) {
             $dados = [];
-            foreach ($pareceresCognitivos as $parecerCognitivo) {
-                $evidencias = json_decode((string) $parecerCognitivo->evidencias, true);
+            foreach ($parecerescognitivos as $parecercognitivo) {
+                $evidencias = json_decode((string) $parecercognitivo->evidencias, true);
                 $resumo = null;
                 if (is_array($evidencias)) {
                     $resumo = (object) [
@@ -1241,8 +1257,11 @@ class provider implements
                         'indicio' => $evidencias['indicio']['tipo'] ?? '',
                     ];
                 }
-                $revisoes = $DB->get_records('local_gestaoacademica_cognitivo_parecer_rev',
-                    ['parecerid' => $parecerCognitivo->id], 'id');
+                $revisoes = $DB->get_records(
+                    'local_gestaoacademica_cognitivo_parecer_rev',
+                    ['parecerid' => $parecercognitivo->id],
+                    'id'
+                );
                 $historico = [];
                 foreach ($revisoes as $revisao) {
                     $historico[] = (object) [
@@ -1252,15 +1271,15 @@ class provider implements
                     ];
                 }
                 $dados[] = (object) [
-                    'funcao' => (string) ($parecerCognitivo->funcaoid > 0 ? $parecerCognitivo->funcaoid : ''),
-                    'tipo_indicio' => (string) $parecerCognitivo->tipoindicio,
-                    'interpretacao' => (string) $parecerCognitivo->interpretacao,
-                    'encaminhamentos' => (string) $parecerCognitivo->encaminhamentos,
-                    'encaminhamento_outro' => (string) $parecerCognitivo->encaminhamentooutro,
-                    'status' => (string) $parecerCognitivo->status,
+                    'funcao' => (string) ($parecercognitivo->funcaoid > 0 ? $parecercognitivo->funcaoid : ''),
+                    'tipo_indicio' => (string) $parecercognitivo->tipoindicio,
+                    'interpretacao' => (string) $parecercognitivo->interpretacao,
+                    'encaminhamentos' => (string) $parecercognitivo->encaminhamentos,
+                    'encaminhamento_outro' => (string) $parecercognitivo->encaminhamentooutro,
+                    'status' => (string) $parecercognitivo->status,
                     'evidencias' => $resumo,
-                    'criado_em' => transform::datetime($parecerCognitivo->timecreated),
-                    'alterado_em' => transform::datetime($parecerCognitivo->timemodified),
+                    'criado_em' => transform::datetime($parecercognitivo->timecreated),
+                    'alterado_em' => transform::datetime($parecercognitivo->timemodified),
                     'revisoes' => $historico,
                 ];
             }
@@ -1271,16 +1290,16 @@ class provider implements
         }
 
         // Situação acadêmica atribuída pela gestão ao próprio usuário.
-        $situacoesHistorico = $DB->get_records('local_gestaoacademica_historico_status', ['userid' => $userid], 'id');
-        if ($situacoesHistorico) {
+        $situacoeshistorico = $DB->get_records('local_gestaoacademica_historico_status', ['userid' => $userid], 'id');
+        if ($situacoeshistorico) {
             $dados = [];
-            foreach ($situacoesHistorico as $situacaoHistorico) {
+            foreach ($situacoeshistorico as $situacaohistorico) {
                 $dados[] = (object) [
-                    'tipo' => $situacaoHistorico->tiporef,
-                    'referencia' => (int) $situacaoHistorico->refid,
-                    'situacao' => $situacaoHistorico->status,
-                    'observacao' => (string) $situacaoHistorico->observacao,
-                    'modificado_em' => transform::datetime($situacaoHistorico->timemodified),
+                    'tipo' => $situacaohistorico->tiporef,
+                    'referencia' => (int) $situacaohistorico->refid,
+                    'situacao' => $situacaohistorico->status,
+                    'observacao' => (string) $situacaohistorico->observacao,
+                    'modificado_em' => transform::datetime($situacaohistorico->timemodified),
                 ];
             }
             $escritor->export_data(
@@ -1425,7 +1444,7 @@ class provider implements
                     ['livroid' => $livro->id],
                     'ordem ASC, id ASC'
                 );
-                $capitulosDados = [];
+                $capitulosdados = [];
                 foreach ($capitulos as $capitulo) {
                     $relacoes = $DB->get_records(
                         'local_gestaoacademica_livro_capitulo_conteudo',
@@ -1459,7 +1478,7 @@ class provider implements
                             $relacionados[$chave][] = $titulo;
                         }
                     }
-                    $capitulosDados[] = (object) [
+                    $capitulosdados[] = (object) [
                         'titulo' => $capitulo->titulo,
                         'ordem' => (int) $capitulo->ordem,
                         'conteudos' => $relacionados['conteudos'],
@@ -1474,7 +1493,7 @@ class provider implements
                     'arquivo' => $livro->filename,
                     'criado_em' => transform::datetime($livro->timecreated),
                     'modificado_em' => transform::datetime($livro->timemodified),
-                    'capitulos' => $capitulosDados,
+                    'capitulos' => $capitulosdados,
                 ];
             }
             $escritor->export_data(
@@ -1485,58 +1504,64 @@ class provider implements
 
         // Seleções de texto criadas pelo usuário, com o livro de origem e os
         // itens curriculares relacionados.
-        $selecoesTexto = $DB->get_records(
+        $selecoestexto = $DB->get_records(
             'local_gestaoacademica_livro_selecao',
             ['userid' => $userid],
             'timemodified DESC, id DESC'
         );
-        if ($selecoesTexto) {
-            $mapaSelecao = [
+        if ($selecoestexto) {
+            $mapaselecao = [
                 'conteudo' => ['conteudos', 'local_gestaoacademica_unidade_curricular_elemento'],
                 'unidade' => ['unidades', 'local_gestaoacademica_unidade_curricular'],
                 'ementa' => ['ementas', 'local_gestaoacademica_unidade_curricular_ementa'],
                 'avaliacao' => ['avaliacoes', 'local_gestaoacademica_curriculo_avaliacao'],
             ];
             $dados = [];
-            foreach ($selecoesTexto as $selecaoTexto) {
+            foreach ($selecoestexto as $selecaotexto) {
                 $relacionados = [
                     'conteudos' => [],
                     'unidades' => [],
                     'ementas' => [],
                     'avaliacoes' => [],
                 ];
-                $relacoesSelecao = $DB->get_records(
+                $relacoesselecao = $DB->get_records(
                     'local_gestaoacademica_livro_selecao_relacao',
-                    ['selecaoid' => $selecaoTexto->id],
+                    ['selecaoid' => $selecaotexto->id],
                     'id ASC'
                 );
-                foreach ($relacoesSelecao as $relacaoSelecao) {
-                    $tipoSelecao = (string) ($relacaoSelecao->tiporelacao ?? 'conteudo');
-                    if (!isset($mapaSelecao[$tipoSelecao])) {
+                foreach ($relacoesselecao as $relacaoselecao) {
+                    $tiposelecao = (string) ($relacaoselecao->tiporelacao ?? 'conteudo');
+                    if (!isset($mapaselecao[$tiposelecao])) {
                         continue;
                     }
-                    [$chaveSelecao, $tabelaSelecao] = $mapaSelecao[$tipoSelecao];
-                    $tituloSelecao = $DB->get_field($tabelaSelecao, 'title',
-                        ['id' => (int) $relacaoSelecao->relacaoid]);
-                    if ($tituloSelecao !== false) {
-                        $relacionados[$chaveSelecao][] = $tituloSelecao;
+                    [$chaveselecao, $tabelaselecao] = $mapaselecao[$tiposelecao];
+                    $tituloselecao = $DB->get_field(
+                        $tabelaselecao,
+                        'title',
+                        ['id' => (int) $relacaoselecao->relacaoid]
+                    );
+                    if ($tituloselecao !== false) {
+                        $relacionados[$chaveselecao][] = $tituloselecao;
                     }
                 }
-                $livroSelecao = $DB->get_record('local_gestaoacademica_livro_digital',
-                    ['id' => $selecaoTexto->livroid], 'id, title, nome');
+                $livroselecao = $DB->get_record(
+                    'local_gestaoacademica_livro_digital',
+                    ['id' => $selecaotexto->livroid],
+                    'id, title, nome'
+                );
                 $dados[] = (object) [
-                    'livro' => $livroSelecao ? $livroSelecao->nome : '',
-                    'codigo_livro' => $livroSelecao ? $livroSelecao->title : '',
-                    'titulo' => $selecaoTexto->titulo,
-                    'texto' => $selecaoTexto->texto,
-                    'inicio' => (int) $selecaoTexto->inicio,
-                    'fim' => (int) $selecaoTexto->fim,
+                    'livro' => $livroselecao ? $livroselecao->nome : '',
+                    'codigo_livro' => $livroselecao ? $livroselecao->title : '',
+                    'titulo' => $selecaotexto->titulo,
+                    'texto' => $selecaotexto->texto,
+                    'inicio' => (int) $selecaotexto->inicio,
+                    'fim' => (int) $selecaotexto->fim,
                     'conteudos' => $relacionados['conteudos'],
                     'unidades' => $relacionados['unidades'],
                     'ementas' => $relacionados['ementas'],
                     'avaliacoes' => $relacionados['avaliacoes'],
-                    'criada_em' => transform::datetime($selecaoTexto->timecreated),
-                    'modificada_em' => transform::datetime($selecaoTexto->timemodified),
+                    'criada_em' => transform::datetime($selecaotexto->timecreated),
+                    'modificada_em' => transform::datetime($selecaotexto->timemodified),
                 ];
             }
             $escritor->export_data(
@@ -1610,8 +1635,8 @@ class provider implements
 
         // A lista de presença fica (é registro da unidade), a referência pessoal sai:
         // docente designado e primeiro encaminhador são colunas de usuário.
-        foreach (['docenteid', 'encaminhadorid'] as $campoLista) {
-            $DB->set_field('local_gestaoacademica_lista_presenca', $campoLista, 0);
+        foreach (['docenteid', 'encaminhadorid'] as $campolista) {
+            $DB->set_field('local_gestaoacademica_lista_presenca', $campolista, 0);
         }
 
         // As linhas dos avisos guardam pessoa, ocupação e unidade pareados.
@@ -1686,9 +1711,13 @@ class provider implements
 
         // Lista de presença: a lista permanece como registro da unidade; só a
         // referência ao docente designado e a quem primeiro encaminhou é anulada.
-        foreach (['docenteid', 'encaminhadorid'] as $campoLista) {
-            $DB->set_field('local_gestaoacademica_lista_presenca', $campoLista, 0,
-                [$campoLista => $userid]);
+        foreach (['docenteid', 'encaminhadorid'] as $campolista) {
+            $DB->set_field(
+                'local_gestaoacademica_lista_presenca',
+                $campolista,
+                0,
+                [$campolista => $userid]
+            );
         }
 
         // Avisos: tira as linhas do usuário e rerrenderiza o texto.
@@ -1718,21 +1747,32 @@ class provider implements
 
         // Seleções dos livros alcançados e também as criadas pelo próprio
         // usuário em livro de outra pessoa (o registro pessoal sai junto).
-        $condicaoSelecao = "livroid $insql";
-        $paramsSelecao = $params;
+        $condicaoselecao = "livroid $insql";
+        $paramsselecao = $params;
         if ($userid > 0) {
-            $condicaoSelecao .= ' OR userid = :selecaouser';
-            $paramsSelecao['selecaouser'] = $userid;
+            $condicaoselecao .= ' OR userid = :selecaouser';
+            $paramsselecao['selecaouser'] = $userid;
         }
-        $selecoes = $DB->get_records_select('local_gestaoacademica_livro_selecao',
-            $condicaoSelecao, $paramsSelecao, '', 'id');
+        $selecoes = $DB->get_records_select(
+            'local_gestaoacademica_livro_selecao',
+            $condicaoselecao,
+            $paramsselecao,
+            '',
+            'id'
+        );
         if ($selecoes) {
             $selecaoids = array_map('intval', array_keys($selecoes));
             [$sinsql, $sparams] = $DB->get_in_or_equal($selecaoids, SQL_PARAMS_NAMED, 'selecao');
-            $DB->delete_records_select('local_gestaoacademica_livro_selecao_relacao',
-                "selecaoid $sinsql", $sparams);
-            $DB->delete_records_select('local_gestaoacademica_livro_selecao',
-                "id $sinsql", $sparams);
+            $DB->delete_records_select(
+                'local_gestaoacademica_livro_selecao_relacao',
+                "selecaoid $sinsql",
+                $sparams
+            );
+            $DB->delete_records_select(
+                'local_gestaoacademica_livro_selecao',
+                "id $sinsql",
+                $sparams
+            );
         }
 
         $capitulos = $DB->get_records_select(

@@ -220,7 +220,11 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
-    <SelecaoLote {config} entidade={LOTE[entidade]} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
+    <!-- Exclusão (em lote ou da linha) é da gestão (`manage`): o técnico acadêmico
+         vê a lista, exporta e edita, mas não exclui. -->
+    {#if config.podeGerir === true}
+        <SelecaoLote {config} entidade={LOTE[entidade]} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'agenda'}
@@ -425,10 +429,12 @@
                                         Detalhes<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                     {/if}
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = programacao)}>
                                         Excluir<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
+                                    {/if}
                                 </td>
                             </TableBodyRow>
                         {/each}

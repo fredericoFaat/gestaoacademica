@@ -124,21 +124,34 @@ class classificador {
      * @return array
      */
     public static function questoes(int $categoriaid, bool $formatar = true, int $userid = 0): array {
-        global $DB;
+        global $DB, $USER;
 
         // A categoria também é um id do cliente: sem o direito de ler o banco dela
         // a lista não sai (§14).
-        self::verificar_categoria($categoriaid, $userid);
+        $contexto = self::verificar_categoria($categoriaid, $userid);
+
+        // A capability `viewmine` abre o banco, mas só as questões do próprio autor (GA-02): a
+        // lista e o CSV (enunciado e alternativas) não podem mostrar as questões
+        // de outra pessoa a quem não tem `viewall`, a mesma regra de
+        // `acesso_questao()` para a questão avulsa.
+        $leitor = $userid ?: (int) $USER->id;
+        $somenteproprias = !has_capability(self::CAP_VER_BANCO, $contexto, $leitor);
+        $params = ['categoryid' => $categoriaid];
+        $filtroautor = '';
+        if ($somenteproprias) {
+            $filtroautor = ' AND q.createdby = :autor';
+            $params['autor'] = $leitor;
+        }
 
         $sql = "SELECT q.id, q.name, q.qtype, qv.status
                   FROM {question_bank_entries} qbe
                   JOIN {question_versions} qv ON qv.questionbankentryid = qbe.id
                   JOIN {question} q ON q.id = qv.questionid
-                 WHERE qbe.questioncategoryid = :categoryid
+                 WHERE qbe.questioncategoryid = :categoryid{$filtroautor}
                    AND qv.version = (SELECT MAX(qv2.version) FROM {question_versions} qv2
                                       WHERE qv2.questionbankentryid = qbe.id)
               ORDER BY q.name ASC, q.id ASC";
-        $registros = $DB->get_records_sql($sql, ['categoryid' => $categoriaid]);
+        $registros = $DB->get_records_sql($sql, $params);
         if (!$registros) {
             return [];
         }
@@ -188,12 +201,22 @@ class classificador {
         // exportação é leitura e não passa pelo detalhe da questão, que confere
         // permissão item a item e recalcula o gabarito.
         $ids = array_map(static fn(array $questao): int => (int) $questao['id'], $questoes);
-        [$sqlQuestoes, $paramsQuestoes] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gexpq');
-        $textos = $DB->get_records_select('question', "id {$sqlQuestoes}", $paramsQuestoes, '',
-            'id, questiontext');
-        [$sqlRespostas, $paramsRespostas] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gresp');
-        $respostas = $DB->get_records_select('question_answers', "question {$sqlRespostas}",
-            $paramsRespostas, 'question ASC, id ASC', 'id, question, answer');
+        [$sqlquestoes, $paramsquestoes] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gexpq');
+        $textos = $DB->get_records_select(
+            'question',
+            "id {$sqlquestoes}",
+            $paramsquestoes,
+            '',
+            'id, questiontext'
+        );
+        [$sqlrespostas, $paramsrespostas] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'gresp');
+        $respostas = $DB->get_records_select(
+            'question_answers',
+            "question {$sqlrespostas}",
+            $paramsrespostas,
+            'question ASC, id ASC',
+            'id, question, answer'
+        );
 
         $alternativas = [];
         foreach ($respostas as $resposta) {
@@ -861,8 +884,10 @@ class classificador {
         if (has_capability(self::CAP_VER_BANCO, $contexto, $userid)) {
             return;
         }
-        if ((int) $registro->createdby === $userid
-                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)) {
+        if (
+            (int) $registro->createdby === $userid
+                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)
+        ) {
             return;
         }
         throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
@@ -909,8 +934,10 @@ class classificador {
         if (has_capability(self::CAP_VER_BANCO, $contexto, $userid)) {
             return [$registro, $categoria, $contexto, true];
         }
-        if ((int) $registro->createdby === $userid
-                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)) {
+        if (
+            (int) $registro->createdby === $userid
+                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)
+        ) {
             return [$registro, $categoria, $contexto, false];
         }
         throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');

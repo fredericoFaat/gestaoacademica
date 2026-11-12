@@ -82,6 +82,12 @@ export interface Presenca {
     ausentes: number;
     comMotivo: number;
     total: number;
+    /** Ausências por motivo (legenda), da maior para a menor. */
+    porMotivo?: { id: number; rotulo: string; quantidade: number }[];
+    /** Presenças retificadas no Relatório por discente (marcação efetiva já contada). */
+    retificadas?: number;
+    /** Registros com observação do discente. */
+    comObservacao?: number;
 }
 
 /** Etapa com maior concentração de fluxos abertos. */
@@ -153,5 +159,7 @@ export interface ResumoDashboard {
     presenca: Presenca;
     alertas: Alerta[];
     alertasFrequenciaTotal: number | null;
+    /** Dos alertas de frequência, quantos estão abaixo da regra (o resto está próximo). */
+    alertasFrequenciaAbaixo: number | null;
     integracaoProgramacaoDiario: IntegracaoProgramacaoDiario | null;
 }

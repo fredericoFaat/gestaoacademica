@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 /**
  * Passos de upgrade do plugin gestaoacademica — versões 2026110512 a 2026110601.
  *
@@ -29,26 +28,47 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110512) {
-        // Modalidade de competência (Modalidade_de_competência_): cadastro de apoio
-        // das competências, no grupo Cadastros da Gestão, com Título (o código,
-        // editável), sigla opcional e descrição opcional.
-        $tabelaModalidadeCompetencia = new \xmldb_table('local_gestaoacademica_competencia_modalidade');
-        if (!$dbman->table_exists($tabelaModalidadeCompetencia)) {
-            $tabelaModalidadeCompetencia->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
-            $tabelaModalidadeCompetencia->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL);
-            $tabelaModalidadeCompetencia->add_field('sigla', XMLDB_TYPE_CHAR, '8', null, null);
-            $tabelaModalidadeCompetencia->add_field('description', XMLDB_TYPE_TEXT, null, null, null);
-            $tabelaModalidadeCompetencia->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null,
-                XMLDB_NOTNULL, null, '0');
-            $tabelaModalidadeCompetencia->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null,
-                XMLDB_NOTNULL, null, '0');
-            $tabelaModalidadeCompetencia->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null,
-                XMLDB_NOTNULL, null, '0');
-            $tabelaModalidadeCompetencia->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $tabelaModalidadeCompetencia->add_index('title', XMLDB_INDEX_UNIQUE, ['title']);
-            $tabelaModalidadeCompetencia->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
-            $dbman->create_table($tabelaModalidadeCompetencia);
-        }
-        upgrade_plugin_savepoint(true, 2026110512, 'local', 'gestaoacademica');
+if ($oldversion < 2026110512) {
+    // Modalidade de competência (Modalidade_de_competência_): cadastro de apoio
+    // das competências, no grupo Cadastros da Gestão, com Título (o código,
+    // editável), sigla opcional e descrição opcional.
+    $tabelamodalidadecompetencia = new \xmldb_table('local_gestaoacademica_competencia_modalidade');
+    if (!$dbman->table_exists($tabelamodalidadecompetencia)) {
+        $tabelamodalidadecompetencia->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $tabelamodalidadecompetencia->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL);
+        $tabelamodalidadecompetencia->add_field('sigla', XMLDB_TYPE_CHAR, '8', null, null);
+        $tabelamodalidadecompetencia->add_field('description', XMLDB_TYPE_TEXT, null, null, null);
+        $tabelamodalidadecompetencia->add_field(
+            'timecreated',
+            XMLDB_TYPE_INTEGER,
+            '10',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            '0'
+        );
+        $tabelamodalidadecompetencia->add_field(
+            'timemodified',
+            XMLDB_TYPE_INTEGER,
+            '10',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            '0'
+        );
+        $tabelamodalidadecompetencia->add_field(
+            'usermodified',
+            XMLDB_TYPE_INTEGER,
+            '10',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            '0'
+        );
+        $tabelamodalidadecompetencia->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelamodalidadecompetencia->add_index('title', XMLDB_INDEX_UNIQUE, ['title']);
+        $tabelamodalidadecompetencia->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+        $dbman->create_table($tabelamodalidadecompetencia);
     }
+    upgrade_plugin_savepoint(true, 2026110512, 'local', 'gestaoacademica');
+}

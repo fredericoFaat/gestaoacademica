@@ -12,13 +12,11 @@
         gestor: 'Gestor',
         docente: 'Docente',
         tecnico: 'Técnico acadêmico',
+        pedagogo: 'Pedagogo',
         comum: 'Usuário comum',
     };
     const RESUMOS_PERFIL: Record<string, string> = {
-        gestor: 'Acesso a todo o plugin: Gestão completa e todos os relatórios.',
-        docente: 'Designação em vigor: Acesso ao informe, à lista de presença e ao diário de instrução; no Relatório, os relatórios por estudante.',
         tecnico: 'Leitura do plugin: Gestão e Relatório conforme a matriz de Autorizações.',
-        comum: 'Cadastrado em turma: Acesso ao informe e o que a matriz liberar para o comum.',
     };
 
     const lista = $derived(perfis.length > 0 ? perfis : ['comum']);
@@ -26,8 +24,9 @@
         lista.map((perfil) => ROTULOS_PERFIL[perfil] ?? ROTULOS_PERFIL.comum).join(' + '),
     );
     const resumo = $derived(
+        // O gestor não tem resumo no card: mostra só o perfil (§15).
         lista.includes('gestor')
-            ? RESUMOS_PERFIL.gestor
+            ? ''
             : lista.map((perfil) => RESUMOS_PERFIL[perfil] ?? '').filter(Boolean).join(' '),
     );
 </script>
@@ -35,7 +34,10 @@
 <section class="sys-cartao gs-perfil" aria-labelledby="gs-perfil-titulo">
     <div class="sys-cartao-corpo">
         <h2 class="sys-cartao-titulo" id="gs-perfil-titulo">Perfil de acesso: {rotulo}</h2>
-        <p class="sys-cartao-texto">{resumo}</p>
+        <!-- Gestor, docente e comum não têm resumo: o card mostra só o perfil. -->
+        {#if resumo}
+            <p class="sys-cartao-texto">{resumo}</p>
+        {/if}
     </div>
 </section>
 
@@ -43,5 +45,7 @@
     /* Resumo do perfil de acesso, acima dos atalhos e das listas. */
     .gs-perfil {
         margin-bottom: 1rem;
+        /* Fundo azul-acinzentado do kit (`--sys-fundo-subtil`, #f4f7fb). */
+        background: var(--sys-fundo-subtil);
     }
 </style>

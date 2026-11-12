@@ -71,16 +71,19 @@ class unidade_arquivo {
     /** Tamanho máximo do XML descompactado (`content.xml`), em bytes (GA-10). */
     public const MAXXMLBYTES = 8388608;
 
-    /** Limites de tabelas, linhas e células lidas do documento (GA-10). */
+    /** Máximo de tabelas lidas do documento (GA-10). */
     public const MAXTABELAS = 200;
+    /** Máximo de linhas lidas do documento (GA-10). */
     public const MAXLINHAS = 2000;
+    /** Máximo de células lidas do documento (GA-10). */
     public const MAXCELULAS = 20000;
 
     /** Profundidade máxima da árvore XML. */
     public const MAXPROFUNDIDADE = 64;
 
-    /** Máximo de nós XML e atributos por documento. */
+    /** Máximo de nós XML por documento. */
     public const MAXNOS = 250000;
+    /** Máximo de atributos XML por documento. */
     public const MAXATRIBUTOS = 100000;
 
     /** Máximo de caracteres de texto extraídos do XML. */
@@ -95,12 +98,18 @@ class unidade_arquivo {
     /** Tempo máximo, em segundos, de leitura de um documento (GA-10). */
     public const MAXSEGUNDOS = 10;
 
-    /** Namespaces OpenDocument usados ao percorrer o documento. */
+    /** Namespace OpenDocument das tabelas. */
     private const NS_TABLE = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
+    /** Namespace OpenDocument do texto. */
     private const NS_TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
+    /** Namespace OpenDocument do documento (office). */
     private const NS_OFFICE = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0';
 
-    /** Prazo (microtime) da leitura em curso, ou null quando não há leitura. */
+    /**
+     * Prazo (microtime) da leitura em curso, ou null quando não há leitura.
+     *
+     * @var float|null
+     */
     private static ?float $prazo = null;
 
     /**
@@ -287,8 +296,10 @@ class unidade_arquivo {
                         IGNORE_MULTIPLE
                     );
                     $unidadeidatual = $unidadeexistente ? (int) $unidadeexistente->id : 0;
-                    if ($selecionada && $unidadeidatual > 0
-                            && in_array($unidadeidatual, comum::ids_array($selecionada->unidadecurricularids), true)) {
+                    if (
+                        $selecionada && $unidadeidatual > 0
+                            && in_array($unidadeidatual, comum::ids_array($selecionada->unidadecurricularids), true)
+                    ) {
                         $existente = $selecionada;
                     } else {
                         $pendencias[] = self::pendencia('erro', 'arquivo_erro_selecao_invalida');
@@ -305,8 +316,8 @@ class unidade_arquivo {
                     // O bloco sem a coluna Te/Pr não tem como classificar os
                     // conteúdos: um erro no bloco já bloqueia (não repete a
                     // pendência em cada linha do documento).
-                    $temMarcacao = !empty($bloco['tem_marcacao']);
-                    if (!$temMarcacao) {
+                    $temmarcacao = !empty($bloco['tem_marcacao']);
+                    if (!$temmarcacao) {
                         $pendencias[] = self::pendencia('erro', 'arquivo_erro_tabela_sem_te_pr');
                         $estrutural = true;
                     }
@@ -389,7 +400,7 @@ class unidade_arquivo {
                         $vistos[$chave] = true;
                         $teoria = !empty($linha['teoria']);
                         $pratica = !empty($linha['pratica']);
-                        if ($temMarcacao && !$teoria && !$pratica) {
+                        if ($temmarcacao && !$teoria && !$pratica) {
                             $pendencias[] = self::pendencia(
                                 'erro',
                                 'arquivo_erro_conteudo_sem_te_pr',
@@ -495,8 +506,12 @@ class unidade_arquivo {
      * @return array ['arquivo' => string, 'unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o rascunho não existe mais
      */
-    public static function importar_rascunho(int $draftitemid, int $userid, ?callable $auditar = null,
-            array $mapeamentos = []): array {
+    public static function importar_rascunho(
+        int $draftitemid,
+        int $userid,
+        ?callable $auditar = null,
+        array $mapeamentos = []
+    ): array {
         $contexto = \context_user::instance($userid);
         $fs = get_file_storage();
         $arquivos = $draftitemid > 0
@@ -539,8 +554,12 @@ class unidade_arquivo {
      * @return array ['unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o documento tem pendências de erro
      */
-    public static function importar(string $caminho, int $userid, ?callable $auditar = null,
-            array $mapeamentos = []): array {
+    public static function importar(
+        string $caminho,
+        int $userid,
+        ?callable $auditar = null,
+        array $mapeamentos = []
+    ): array {
         global $DB;
 
         $resolvido = self::resolver(self::ler($caminho)['planos'], $mapeamentos);
@@ -625,7 +644,9 @@ class unidade_arquivo {
         return $criados;
     }
 
-    /** Materializa XML em arquivo temporário, extraindo content.xml por stream. */
+    /**
+     * Materializa XML em arquivo temporário, extraindo content.xml por stream.
+     */
     private static function materializar_xml(string $caminho): string {
         if (!is_readable($caminho)) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
@@ -681,7 +702,9 @@ class unidade_arquivo {
         }
     }
 
-    /** Copia em blocos, contando o conteúdo descompactado efetivamente lido. */
+    /**
+     * Copia em blocos, contando o conteúdo descompactado efetivamente lido.
+     */
     private static function copiar_limitado($origem, $destino): void {
         $total = 0;
         while (!feof($origem)) {
@@ -700,7 +723,9 @@ class unidade_arquivo {
         }
     }
 
-    /** Verifica diretório central e limites ZIP antes de extrair content.xml. */
+    /**
+     * Verifica diretório central e limites ZIP antes de extrair content.xml.
+     */
     private static function copiar_content_zip(\ZipArchive $zip, $destino): void {
         if ($zip->numFiles > self::MAXENTRADASZIP) {
             throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
@@ -715,9 +740,17 @@ class unidade_arquivo {
         $entrada = $zip->statName('content.xml');
         $tamanho = (int) ($entrada['size'] ?? 0);
         $compactado = (int) ($entrada['comp_size'] ?? 0);
-        if ($quantidade !== 1 || $entrada === false || $tamanho <= 0 || $tamanho > self::MAXXMLBYTES
-                || $compactado <= 0 || $tamanho / $compactado > self::MAXRAZAOZIP) {
+        // Cada limite tem o seu erro: a mensagem de estrutura fala de tabelas e
+        // linhas, e o usuário que mandou um documento grande demais precisa
+        // saber que o problema é o tamanho (GA-10).
+        if ($quantidade !== 1 || $entrada === false || $tamanho <= 0 || $compactado <= 0) {
             throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+        }
+        if ($tamanho > self::MAXXMLBYTES) {
+            throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+        }
+        if ($tamanho / $compactado > self::MAXRAZAOZIP) {
+            throw new \moodle_exception('arquivo_erro_compressao', 'local_gestaoacademica');
         }
         $origem = $zip->getStream('content.xml');
         if ($origem === false) {
@@ -733,7 +766,9 @@ class unidade_arquivo {
         }
     }
 
-    /** Varre o XMLReader sem DOM para aplicar limites antes de expandir tabelas. */
+    /**
+     * Varre o XMLReader sem DOM para aplicar limites antes de expandir tabelas.
+     */
     private static function validar_xml_em_fluxo(string $caminho): void {
         $anterior = libxml_use_internal_errors(true);
         libxml_clear_errors();
@@ -742,15 +777,19 @@ class unidade_arquivo {
         try {
             while ($reader->read()) {
                 self::checar_prazo();
-                if (++$nos > self::MAXNOS || $reader->depth > self::MAXPROFUNDIDADE
-                        || $reader->nodeType === \XMLReader::DOC_TYPE || $reader->nodeType === \XMLReader::ENTITY_REF) {
+                if (
+                    ++$nos > self::MAXNOS || $reader->depth > self::MAXPROFUNDIDADE
+                        || $reader->nodeType === \XMLReader::DOC_TYPE || $reader->nodeType === \XMLReader::ENTITY_REF
+                ) {
                     throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
                 }
                 if ($reader->hasAttributes && ($atributos += $reader->attributeCount) > self::MAXATRIBUTOS) {
                     throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
                 }
-                if (in_array($reader->nodeType, [\XMLReader::TEXT, \XMLReader::CDATA, \XMLReader::SIGNIFICANT_WHITESPACE], true)
-                        && ($texto += strlen($reader->value)) > self::MAXTEXTO) {
+                if (
+                    in_array($reader->nodeType, [\XMLReader::TEXT, \XMLReader::CDATA, \XMLReader::SIGNIFICANT_WHITESPACE], true)
+                        && ($texto += strlen($reader->value)) > self::MAXTEXTO
+                ) {
                     throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
                 }
                 if ($reader->namespaceURI === self::NS_TABLE && $reader->nodeType === \XMLReader::ELEMENT) {
@@ -774,7 +813,9 @@ class unidade_arquivo {
         }
     }
 
-    /** Segunda passagem: mantém apenas uma tabela limitada no DOM de cada vez. */
+    /**
+     * Segunda passagem: mantém apenas uma tabela limitada no DOM de cada vez.
+     */
     private static function extrair_planos_em_fluxo(string $caminho): array {
         $anterior = libxml_use_internal_errors(true);
         libxml_clear_errors();
@@ -789,12 +830,16 @@ class unidade_arquivo {
                 while ($ancestrais && end($ancestrais)['depth'] >= $profundidade) {
                     array_pop($ancestrais);
                 }
-                if ($reader->nodeType === \XMLReader::ELEMENT && $reader->namespaceURI === self::NS_TABLE
-                        && $reader->localName === 'table') {
+                if (
+                    $reader->nodeType === \XMLReader::ELEMENT && $reader->namespaceURI === self::NS_TABLE
+                        && $reader->localName === 'table'
+                ) {
                     $pai = end($ancestrais);
                     $avo = count($ancestrais) > 1 ? $ancestrais[count($ancestrais) - 2] : null;
-                    if ($pai && $avo && $pai['ns'] === self::NS_OFFICE && $pai['name'] === 'text'
-                            && $avo['ns'] === self::NS_OFFICE && $avo['name'] === 'body') {
+                    if (
+                        $pai && $avo && $pai['ns'] === self::NS_OFFICE && $pai['name'] === 'text'
+                            && $avo['ns'] === self::NS_OFFICE && $avo['name'] === 'body'
+                    ) {
                         $doc = new \DOMDocument();
                         $nodo = $reader->expand($doc);
                         if (!$nodo) {
@@ -833,7 +878,9 @@ class unidade_arquivo {
         return $planos;
     }
 
-    /** Recusa parser que terminou com qualquer erro de estrutura XML. */
+    /**
+     * Recusa parser que terminou com qualquer erro de estrutura XML.
+     */
     private static function checar_erros_xml(): void {
         foreach (libxml_get_errors() as $erro) {
             if ($erro->level >= LIBXML_ERR_ERROR) {
@@ -842,7 +889,9 @@ class unidade_arquivo {
         }
     }
 
-    /** Configura parser incremental sem rede, DTD ou substituição de entidades. */
+    /**
+     * Configura parser incremental sem rede, DTD ou substituição de entidades.
+     */
     private static function abrir_xmlreader(string $caminho): \XMLReader {
         if (!class_exists('\\XMLReader')) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
@@ -883,11 +932,11 @@ class unidade_arquivo {
      */
     private static function linhas_da_tabela(\DOMNode $tabela, \DOMXPath $xpath): array {
         $linhas = [];
-        $seletorLinha = './table:table-row'
+        $seletorlinha = './table:table-row'
             . ' | ./table:table-header-rows/table:table-row'
             . ' | ./table:table-rows/table:table-row'
             . ' | ./table:table-row-group/table:table-row';
-        foreach ($xpath->query($seletorLinha, $tabela) as $linha) {
+        foreach ($xpath->query($seletorlinha, $tabela) as $linha) {
             self::checar_prazo();
             $celulas = [];
             foreach ($xpath->query('./table:table-cell | ./table:covered-table-cell', $linha) as $celula) {
@@ -1009,8 +1058,8 @@ class unidade_arquivo {
             // TÍTULO DAS EMENTA(S): uma ementa por parágrafo, às vezes com a
             // numeração digitada à mão ("1.1 Ética...").
             if (str_contains($rotulo, 'ementa')) {
-                foreach ($valor as $linhaEmenta) {
-                    $texto = self::sem_numeracao($linhaEmenta);
+                foreach ($valor as $linhaementa) {
+                    $texto = self::sem_numeracao($linhaementa);
                     if ($texto !== '') {
                         $plano['ementas'][] = $texto;
                     }
@@ -1036,14 +1085,14 @@ class unidade_arquivo {
         $cabecalho = -1;
         $colunas = ['texto' => 0, 'tipo' => 1, 'competencia' => 2, 'marcacao' => -1];
         foreach ($linhas as $indice => $linha) {
-            $ehCabecalho = false;
+            $ehcabecalho = false;
             foreach ($linha as $celula) {
                 if (self::e_cabecalho_conteudos($celula)) {
-                    $ehCabecalho = true;
+                    $ehcabecalho = true;
                     break;
                 }
             }
-            if ($ehCabecalho) {
+            if ($ehcabecalho) {
                 $cabecalho = $indice;
                 $colunas = self::colunas_do_bloco($linha);
                 break;
@@ -1112,8 +1161,10 @@ class unidade_arquivo {
                 $colunas['competencia'] = $indice;
             } else if (str_contains($rotulo, 'tipodeconteudo') || $rotulo === 'tipo') {
                 $colunas['tipo'] = $indice;
-            } else if (str_contains($rotulo, 'abordagem') || str_contains($rotulo, 'tepr')
-                || str_contains($rotulo, 'teoria') || str_contains($rotulo, 'pratica')) {
+            } else if (
+                str_contains($rotulo, 'abordagem') || str_contains($rotulo, 'tepr')
+                || str_contains($rotulo, 'teoria') || str_contains($rotulo, 'pratica')
+            ) {
                 // O documento padrão chama a coluna Te/Pr de **Abordagem**.
                 $colunas['marcacao'] = $indice;
             } else if (str_contains($rotulo, 'conteudo')) {

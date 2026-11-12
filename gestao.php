@@ -42,14 +42,14 @@ page::set_up($section);
 // vigente com a ocupação Docente), técnico acadêmico (ocupação Técnico acadêmico)
 // e comum (cadastrado em turma). O mesmo cálculo define os atalhos liberados (§15).
 $gestor = capabilities::is_gestor();
-$podeVerCapability = capabilities::can_view();
+$podevercapability = capabilities::can_view();
 // A matriz de Autorizações é a decisão da gestão sobre o que cada perfil vê. Sem
 // view o usuário entra na Gestão restrita, mas com os serviços que a matriz
 // liberou — e, se ela liberar um cadastro/currículo, a home abre completa.
-$chavesAutorizadas = autorizacoes::do_usuario();
-$fluxosAcesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario'];
-$somenteAcesso = !array_filter($chavesAutorizadas, static fn(string $chave): bool =>
-    !in_array($chave, $fluxosAcesso, true)
+$chavesautorizadas = autorizacoes::do_usuario();
+$fluxosacesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario'];
+$somenteacesso = !array_filter($chavesautorizadas, static fn(string $chave): bool =>
+    !in_array($chave, $fluxosacesso, true)
     && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));
 
 $config = [
@@ -63,20 +63,28 @@ $config = [
     // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a
     // classificação atual, sem editar as relações.
     'podeGerir' => capabilities::can_manage(),
+    // Programação: gestor ou técnico acadêmico com designação em vigor veem as
+    // programações cadastradas e o upload em massa (§15).
+    'podeGerirProgramacao' => \local_gestaoacademica\local\servicos\programacao::pode_gerir(),
+    // Enquete e aviso: gestor ou técnico acadêmico com o botão liberado na matriz
+    // veem os cadastrados e o upload em massa (editar e excluir seguem com manage).
+    'podeGerirEnquete' => autorizacoes::gere_servico('enquete'),
+    'podeGerirPublicacao' => autorizacoes::gere_servico('publicacao'),
+    'podeGerirInforme' => autorizacoes::gere_servico('informe'),
     // GA-09: o aviso de cadeia quebrada sai do último resultado gravado pela tarefa
     // agendada (ou pelo CLI). Validar aqui varreria a trilha a cada carga da página.
     'auditoria' => capabilities::can_manage() ? auditoria::ultima_validacao() : null,
     // Sem view a tela mostra só a seção Acesso — nos fluxos que a matriz liberou.
     // Com um cadastro/currículo liberado na matriz, a home abre completa e cada
     // atalho continua filtrado por `podeFluxo()` (§15).
-    'podeVer' => $podeVerCapability || !$somenteAcesso,
+    'podeVer' => $podevercapability || !$somenteacesso,
     // Gestão restrita (§15): sem manage a home mostra só os serviços do Acesso —
     // os três de quem tem designação em vigor em alguma unidade didática (informe,
     // lista de presença e diário de instrução) ou só o informe. Lista vazia =
     // gestão completa, para o manager.
-    'acessosGestao' => ($gestor || $podeVerCapability || !$somenteAcesso)
+    'acessosGestao' => ($gestor || $podevercapability || !$somenteacesso)
         ? []
-        : array_values(array_intersect($fluxosAcesso, $chavesAutorizadas)),
+        : array_values(array_intersect($fluxosacesso, $chavesautorizadas)),
     // Resumo exibido no topo da home da Gestão (§6).
     // Perfis do usuário: um mesmo usuário pode acumular perfis (docente e
     // técnico acadêmico, por exemplo) e a home mostra todos (§15).
@@ -97,7 +105,7 @@ if (shell::is_built('gestao')) {
 
 global $OUTPUT;
 echo $OUTPUT->header();
-echo page::heading($section);
+// Sem a faixa do título "Gestão": a página abre direto no menu de seções.
 echo page::section_menu($section);
 echo shell::open_panel('svelte-app', ['data-section' => $section]);
 echo $OUTPUT->footer();

@@ -35,24 +35,36 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($oldversion < 2026111003) {
-    $tabelaAgenda = new xmldb_table('local_gestaoacademica_agenda');
+    $tabelaagenda = new xmldb_table('local_gestaoacademica_agenda');
 
     // 1. A agenda ganha a modalidade de horário que a programação herda.
-    $campoModalidade = new xmldb_field('modalidadeid', XMLDB_TYPE_INTEGER, '10', null,
-        XMLDB_NOTNULL, null, '0', 'cursoid');
-    if (!$dbman->field_exists($tabelaAgenda, $campoModalidade)) {
-        $dbman->add_field($tabelaAgenda, $campoModalidade);
+    $campomodalidade = new xmldb_field(
+        'modalidadeid',
+        XMLDB_TYPE_INTEGER,
+        '10',
+        null,
+        XMLDB_NOTNULL,
+        null,
+        '0',
+        'cursoid'
+    );
+    if (!$dbman->field_exists($tabelaagenda, $campomodalidade)) {
+        $dbman->add_field($tabelaagenda, $campomodalidade);
     }
-    $indiceModalidade = new xmldb_index('modalidadeid', XMLDB_INDEX_NOTUNIQUE, ['modalidadeid']);
-    if (!$dbman->index_exists($tabelaAgenda, $indiceModalidade)) {
-        $dbman->add_index($tabelaAgenda, $indiceModalidade);
+    $indicemodalidade = new xmldb_index('modalidadeid', XMLDB_INDEX_NOTUNIQUE, ['modalidadeid']);
+    if (!$dbman->index_exists($tabelaagenda, $indicemodalidade)) {
+        $dbman->add_index($tabelaagenda, $indicemodalidade);
     }
 
     // 2. Backfill: a modalidade que a programação já usava passa para a agenda
     // dela. A agenda que já tiver modalidade (gravada depois desta versão) é
     // preservada; o valor antigo da programação continua no arquivo histórico.
-    $programacoes = array_values($DB->get_records('local_gestaoacademica_programacao',
-        null, 'id ASC', 'id, agendaid, modalidadeid'));
+    $programacoes = array_values($DB->get_records(
+        'local_gestaoacademica_programacao',
+        null,
+        'id ASC',
+        'id, agendaid, modalidadeid'
+    ));
     $copiadas = 0;
     foreach ($programacoes as $programacao) {
         $modalidadeid = (int) $programacao->modalidadeid;
@@ -60,13 +72,20 @@ if ($oldversion < 2026111003) {
         if ($modalidadeid <= 0 || $agendaid <= 0) {
             continue;
         }
-        $atual = (int) $DB->get_field('local_gestaoacademica_agenda', 'modalidadeid',
-            ['id' => $agendaid]);
+        $atual = (int) $DB->get_field(
+            'local_gestaoacademica_agenda',
+            'modalidadeid',
+            ['id' => $agendaid]
+        );
         if ($atual > 0) {
             continue;
         }
-        $DB->set_field('local_gestaoacademica_agenda', 'modalidadeid', $modalidadeid,
-            ['id' => $agendaid]);
+        $DB->set_field(
+            'local_gestaoacademica_agenda',
+            'modalidadeid',
+            $modalidadeid,
+            ['id' => $agendaid]
+        );
         $copiadas++;
     }
     mtrace('    Modalidade de horário copiada para ' . $copiadas . ' agenda(s); '
@@ -84,18 +103,18 @@ if ($oldversion < 2026111003) {
         ],
     ]] : [];
 
-    $tabelaProgramacao = new xmldb_table('local_gestaoacademica_programacao');
+    $tabelaprogramacao = new xmldb_table('local_gestaoacademica_programacao');
     try {
         $caminhos = \local_gestaoacademica\local\arquivo_migracao::arquivar_antes_de_descartar(
             $arquivos,
-            static function () use ($DB, $dbman, $tabelaProgramacao): void {
-                $indiceAntigo = new xmldb_index('modalidadeid', XMLDB_INDEX_NOTUNIQUE, ['modalidadeid']);
-                if ($dbman->index_exists($tabelaProgramacao, $indiceAntigo)) {
-                    $dbman->drop_index($tabelaProgramacao, $indiceAntigo);
+            static function () use ($DB, $dbman, $tabelaprogramacao): void {
+                $indiceantigo = new xmldb_index('modalidadeid', XMLDB_INDEX_NOTUNIQUE, ['modalidadeid']);
+                if ($dbman->index_exists($tabelaprogramacao, $indiceantigo)) {
+                    $dbman->drop_index($tabelaprogramacao, $indiceantigo);
                 }
-                $campoAntigo = new xmldb_field('modalidadeid');
-                if ($dbman->field_exists($tabelaProgramacao, $campoAntigo)) {
-                    $dbman->drop_field($tabelaProgramacao, $campoAntigo);
+                $campoantigo = new xmldb_field('modalidadeid');
+                if ($dbman->field_exists($tabelaprogramacao, $campoantigo)) {
+                    $dbman->drop_field($tabelaprogramacao, $campoantigo);
                 }
             }
         );

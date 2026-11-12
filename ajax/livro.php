@@ -34,8 +34,10 @@ use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\livro_digital;
 
 /**
- * @param array $dados
- * @param int $status
+ * Responde em JSON e encerra a requisição.
+ *
+ * @param array $dados corpo da resposta
+ * @param int $status código HTTP
  */
 function gestaoacademica_livro_responder(array $dados, int $status = 200): void {
     http_response_code($status);
@@ -46,16 +48,17 @@ function gestaoacademica_livro_responder(array $dados, int $status = 200): void 
 
 require_login();
 if (!capabilities::can_manage()) {
-    gestaoacademica_livro_responder(['ok' => false, 'error' => 'Sem permissão para importar conteúdo.'], 403);
+    gestaoacademica_livro_responder(['ok' => false, 'error' => get_string('api_erro_sem_permissao_importar_conteudo', 'local_gestaoacademica')], 403);
 }
 
-$sesskey = (string) optional_param('sesskey', '', PARAM_RAW);
-if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {
+if (!confirm_sesskey()) {
     gestaoacademica_livro_responder(['ok' => false, 'error' => get_string('sessao_expirada', 'local_gestaoacademica')], 403);
 }
 
-if (empty($_FILES['arquivo']) || !is_array($_FILES['arquivo'])
-        || empty($_FILES['arquivo']['tmp_name']) || !is_uploaded_file($_FILES['arquivo']['tmp_name'])) {
+if (
+    empty($_FILES['arquivo']) || !is_array($_FILES['arquivo'])
+        || empty($_FILES['arquivo']['tmp_name']) || !is_uploaded_file($_FILES['arquivo']['tmp_name'])
+) {
     gestaoacademica_livro_responder(['ok' => false, 'error' => get_string('arquivo_erro_arquivo', 'local_gestaoacademica')], 400);
 }
 

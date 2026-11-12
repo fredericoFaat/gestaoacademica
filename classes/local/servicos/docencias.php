@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\servicos;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Porta de leitura e escrita do cadastro de designação (AGENTS.md §16).
  *
@@ -51,6 +49,9 @@ class docencias {
 
     /** Ocupação da designação que atribui o perfil **Técnico acadêmico** (§15). */
     public const OCUPACAO_TECNICO = 'Técnico acadêmico';
+
+    /** Ocupação da designação que atribui o perfil **Pedagogo** (§15). */
+    public const OCUPACAO_PEDAGOGO = 'Pedagogo';
 
     /**
      * Próximo Título: Designação_ + 4 dígitos crescentes.
@@ -100,8 +101,10 @@ class docencias {
         $setores = self::nomes_cadastro(estrutura::TABELA_SETOR, array_values($setorids));
         $certificacoes = self::nomes_cadastro(especialidades::TABELA_CERTIFICACAO, array_values($certificacaoids));
         return array_values(array_map(
-            static fn(\stdClass $registro): array => self::com_vigencia($registro,
-                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores, $certificacoes)),
+            static fn(\stdClass $registro): array => self::com_vigencia(
+                $registro,
+                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores, $certificacoes)
+            ),
             $registros
         ));
     }
@@ -119,13 +122,17 @@ class docencias {
             return null;
         }
         $unidadeids = self::ids_do_registro($registro, 'unidadeids');
-        return self::com_vigencia($registro, self::montar($registro,
+        return self::com_vigencia($registro, self::montar(
+            $registro,
             self::nomes_usuarios([(int) $registro->userid]),
             self::nomes_cadastro('local_gestaoacademica_unidade_curricular', $unidadeids),
             self::nomes_cadastro(estrutura::TABELA_OCUPACAO, self::ids_do_registro($registro, 'ocupacaoids')),
             self::nomes_cadastro(estrutura::TABELA_SETOR, self::ids_do_registro($registro, 'setorids')),
-            self::nomes_cadastro(especialidades::TABELA_CERTIFICACAO,
-                self::ids_do_registro($registro, 'certificacaoids'))));
+            self::nomes_cadastro(
+                especialidades::TABELA_CERTIFICACAO,
+                self::ids_do_registro($registro, 'certificacaoids')
+            )
+        ));
     }
 
     /**
@@ -157,8 +164,11 @@ class docencias {
         // a importação do CSV não traz as duas listas.
         $ocupacaoids = self::ids_do_payload($dados, 'ocupacaoids', $id);
         if ($ocupacaoids) {
-            comum::validar_ids($ocupacaoids, estrutura::TABELA_OCUPACAO,
-                'erro_docencia_ocupacao_invalida');
+            comum::validar_ids(
+                $ocupacaoids,
+                estrutura::TABELA_OCUPACAO,
+                'erro_docencia_ocupacao_invalida'
+            );
         }
         $setorids = self::ids_do_payload($dados, 'setorids', $id);
         if ($setorids) {
@@ -168,8 +178,11 @@ class docencias {
         // certificações (o mesmo da ocupação).
         $certificacaoids = self::ids_do_payload($dados, 'certificacaoids', $id);
         if ($certificacaoids) {
-            comum::validar_ids($certificacaoids, especialidades::TABELA_CERTIFICACAO,
-                'erro_docencia_certificacao_invalida');
+            comum::validar_ids(
+                $certificacaoids,
+                especialidades::TABELA_CERTIFICACAO,
+                'erro_docencia_certificacao_invalida'
+            );
         }
         $inicio = self::timestamp_data($dados['datainicio'] ?? '');
         $fim = self::timestamp_data($dados['datafim'] ?? '');
@@ -317,6 +330,13 @@ class docencias {
         return $linha;
     }
 
+    /**
+     * Indica se a designação vale no instante dado (término inclusivo no fim do dia).
+     *
+     * @param \stdClass $registro linha de _docencia
+     * @param int $agora instante de referência
+     * @return bool
+     */
     private static function dentro_da_vigencia(\stdClass $registro, int $agora): bool {
         $inicio = (int) $registro->datainicio;
         $fim = (int) $registro->datafim + DAYSECS;
@@ -391,6 +411,30 @@ class docencias {
             }
         }
         return false;
+    }
+
+    /**
+     * Ocupações de perfil (Docente, Técnico acadêmico e Pedagogo) que não existem no cadastro.
+     *
+     * Sem a ocupação, nenhuma designação consegue atribuir o perfil: a tela de
+     * Autorizações avisa a gestão (§15). A comparação é a mesma de `tem_ocupacao()`.
+     *
+     * @return string[] nomes das ocupações ausentes
+     */
+    public static function ocupacoes_de_perfil_ausentes(): array {
+        global $DB;
+
+        $existentes = [];
+        foreach ($DB->get_fieldset_select(estrutura::TABELA_OCUPACAO, 'title', '1 = 1') as $titulo) {
+            $existentes[self::normalizar_ocupacao((string) $titulo)] = true;
+        }
+        $ausentes = [];
+        foreach ([self::OCUPACAO_DOCENTE, self::OCUPACAO_TECNICO, self::OCUPACAO_PEDAGOGO] as $ocupacao) {
+            if (empty($existentes[self::normalizar_ocupacao($ocupacao)])) {
+                $ausentes[] = $ocupacao;
+            }
+        }
+        return $ausentes;
     }
 
     /**
@@ -508,8 +552,14 @@ class docencias {
      * @param array $unidades títulos já resolvidos
      * @return array
      */
-    private static function montar(\stdClass $registro, array $usuarios, array $unidades,
-            array $ocupacoes = [], array $setores = [], array $certificacoes = []): array {
+    private static function montar(
+        \stdClass $registro,
+        array $usuarios,
+        array $unidades,
+        array $ocupacoes = [],
+        array $setores = [],
+        array $certificacoes = []
+    ): array {
         $userid = (int) $registro->userid;
         $unidadeids = self::ids_do_registro($registro, 'unidadeids');
         $ocupacaoids = self::ids_do_registro($registro, 'ocupacaoids');

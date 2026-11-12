@@ -16,8 +16,6 @@
 
 namespace local_gestaoacademica\local\api\acoes;
 
-defined('MOODLE_INTERNAL') || die();
-
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
@@ -82,459 +80,611 @@ final class acoes_relatorios {
     public static function executar(string $action, array $payload): bool {
         global $DB, $USER, $CFG;
         $tipo = (string) ($payload['tipo'] ?? '');
-        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+        $entidadecsv = (string) ($payload['entidade'] ?? '');
 
         switch ($action) {
-        case 'dashboard_resumo':
-            // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
-            resposta::enviar(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
-            return true;
+            case 'dashboard_resumo':
+                // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
+                resposta::enviar(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
+                return true;
 
-        case 'relatorio_listar':
-            // Relatório: somente leitura, não entra na trilha de auditoria (§10).
-            // Cada bloco exige a chave da **sua** modalidade na matriz (GA-06);
-            // o serviço monta o JSON filtrado, uma consulta por bloco liberado.
-            resposta::enviar(['ok' => true] + relatorios::resumo_por_permissao(
-                (int) $USER->id
-            ));
-            return true;
+            case 'alertas_frequencia_listar':
+                // Alertas de frequência por discente e unidade didática, com os dados
+                // pessoais (nome, curso, turma, subturma): ação própria, separada do
+                // resumo do Dashboard, que só leva a contagem. Mesma chave da contagem
+                // (`rel_lista_presenca`) ou gestão. Leitura, sem auditoria (§10).
+                if (!autorizacoes::pode('rel_lista_presenca', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => true, 'alertas' => []]);
+                }
+                resposta::enviar(['ok' => true, 'alertas' => dashboard::alertas_frequencia(true)]);
+                return true;
 
-        case 'relatorio_detalhar':
-            // Resultado consolidado da enquete: a chave é a do relatório de
-            // enquetes, não a união de todas as modalidades (GA-06).
-            if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => relatorios::detalhar(
-                (int) ($payload['enqueteid'] ?? 0)
-            )]);
-            return true;
+            case 'relatorio_listar':
+                // Relatório: somente leitura, não entra na trilha de auditoria (§10).
+                // Cada bloco exige a chave da **sua** modalidade na matriz (GA-06);
+                // o serviço monta o JSON filtrado, uma consulta por bloco liberado.
+                resposta::enviar(['ok' => true] + relatorios::resumo_por_permissao(
+                    (int) $USER->id
+                ));
+                return true;
 
-        case 'relatorio_respostas':
-            // Exportação das enquetes escolhidas (mesma modalidade): matriz de
-            // perguntas e respostas, pela chave do relatório de enquetes (GA-06).
-            if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
-                (array) ($payload['enqueteids'] ?? [])
-            )]);
-            return true;
+            case 'relatorio_detalhar':
+                // Resultado consolidado da enquete: a chave é a do relatório de
+                // enquetes, não a união de todas as modalidades (GA-06).
+                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => relatorios::detalhar(
+                    (int) ($payload['enqueteid'] ?? 0)
+                )]);
+                return true;
 
-        case 'relatorio_registro':
-            // Relatório de lista de presença, aviso, informe e diário: o detalhe
-            // exige a chave da modalidade do **registro**, não de qualquer
-            // relatório (GA-06).
-            $idRegistroRelatorio = (int) ($payload['enqueteid'] ?? 0);
-            $modalidadeRegistro = (string) $DB->get_field('local_gestaoacademica_enquete', 'modalidade',
-                ['id' => $idRegistroRelatorio]);
-            if (!autorizacoes::pode(autorizacoes::chave_modalidade($modalidadeRegistro), (int) $USER->id)
-                    && !capabilities::can_manage()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'registro' => relatorios::detalhar_registro(
-                $idRegistroRelatorio
-            )]);
-            return true;
+            case 'relatorio_respostas':
+                // Exportação das enquetes escolhidas (mesma modalidade): matriz de
+                // perguntas e respostas, pela chave do relatório de enquetes (GA-06).
+                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
+                    (array) ($payload['enqueteids'] ?? [])
+                )]);
+                return true;
 
-        case 'relatorio_programacao':
-            // Programação: a chave é a do relatório de programação (GA-06).
-            if (!autorizacoes::pode('rel_programacao', (int) $USER->id) && !capabilities::can_manage()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'programacao' => relatorios::detalhar_programacao(
-                (int) ($payload['programacaoid'] ?? 0)
-            )]);
-            return true;
+            case 'relatorio_registro':
+                // Relatório de lista de presença, aviso, informe e diário: o detalhe
+                // exige a chave da modalidade do **registro**, não de qualquer
+                // relatório (GA-06).
+                $idregistrorelatorio = (int) ($payload['enqueteid'] ?? 0);
+                $modalidaderegistro = (string) $DB->get_field(
+                    'local_gestaoacademica_enquete',
+                    'modalidade',
+                    ['id' => $idregistrorelatorio]
+                );
+                if (
+                    !autorizacoes::pode(autorizacoes::chave_modalidade($modalidaderegistro), (int) $USER->id)
+                    && !capabilities::can_manage()
+                ) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'registro' => relatorios::detalhar_registro(
+                    $idregistrorelatorio
+                )]);
+                return true;
 
-        case 'relatorio_curso':
-            // Curso acadêmico: a chave é a do relatório de cursos (GA-06).
-            if (!autorizacoes::pode('rel_curso', (int) $USER->id) && !capabilities::can_manage()) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'curso' => relatorios::detalhar_curso(
-                (int) ($payload['cursoid'] ?? 0)
-            )]);
-            return true;
+            case 'relatorio_lista_discentes':
+            case 'relatorio_lista_discente':
+            case 'relatorio_lista_unidade':
+            case 'relatorio_lista_docentes':
+            case 'relatorio_lista_docente':
+                // Relatório por discente das listas de presença: a chave é a do
+                // relatório de listas (GA-06). Leitura, sem auditoria (§10).
+                if (!autorizacoes::pode('rel_lista_presenca', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $cursodiscente = (int) ($payload['cursoid'] ?? 0);
+                if ($action === 'relatorio_lista_docentes') {
+                    resposta::enviar(['ok' => true, 'docentes' => relatorios::docentes_designados_do_curso(
+                        $cursodiscente
+                    )]);
+                }
+                if ($action === 'relatorio_lista_docente') {
+                    resposta::enviar(['ok' => true, 'relatorio' => relatorios::listas_do_docente(
+                        $cursodiscente,
+                        (int) ($payload['docenteid'] ?? 0)
+                    )]);
+                }
+                if ($action === 'relatorio_lista_unidade') {
+                    resposta::enviar(['ok' => true, 'relatorio' => relatorios::listas_da_unidade(
+                        $cursodiscente,
+                        (int) ($payload['unidadeid'] ?? 0)
+                    )]);
+                }
+                if ($action === 'relatorio_lista_discentes') {
+                    resposta::enviar(['ok' => true] + relatorios::discentes_e_subturmas_do_curso($cursodiscente));
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => relatorios::presencas_do_discente(
+                    $cursodiscente,
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
 
-        case 'explorador_iniciar':
-            // Explorador de formação: os pontos de partida do grafo.
-            resposta::enviar(['ok' => true] + explorador::iniciar());
-            return true;
+            case 'lista_presenca_retificar':
+                // Inverte (ou desfaz) a presença do discente na lista: `manage`, uma
+                // linha de auditoria na entidade da lista (§10), sem dado pessoal.
+                $listaretificada = (int) ($payload['enqueteid'] ?? 0);
+                $discenteretificado = (int) ($payload['userid'] ?? 0);
+                $retificar = !empty($payload['retificar']);
+                $resultadoretificacao = listas_presenca::retificar_presenca(
+                    $listaretificada,
+                    $discenteretificado,
+                    $retificar,
+                    (int) $USER->id,
+                    (string) ($payload['justificativa'] ?? ''),
+                    (int) ($payload['motivolegendaid'] ?? 0)
+                );
+                resposta::auditar(
+                    'lista_presenca_retificar',
+                    'lista_presenca',
+                    $listaretificada,
+                    $retificar
+                        ? 'Presença retificada para ' . ($resultadoretificacao['presenca'] === 'P' ? 'presente' : 'ausente') . '.'
+                        : 'Retificação de presença desfeita.',
+                    [
+                        'userid' => $discenteretificado,
+                        'retificada' => $retificar ? 1 : 0,
+                        'presenca' => $resultadoretificacao['presenca'],
+                        'motivolegendaid' => $resultadoretificacao['motivolegendaid'],
+                        // Só a indicação: o texto da justificativa fica na observação.
+                        'justificada' => trim((string) ($payload['justificativa'] ?? '')) !== '' ? 1 : 0,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'retificacao' => $resultadoretificacao]);
+                return true;
 
-        case 'explorador_expandir':
-            // Vizinhos do nó escolhido, na direção da formação.
-            resposta::enviar(['ok' => true] + explorador::expandir(
-                (string) ($payload['tipo'] ?? ''),
-                (int) ($payload['id'] ?? 0)
-            ));
-            return true;
+            case 'relatorio_programacao':
+                // Programação: a chave é a do relatório de programação (GA-06).
+                if (!autorizacoes::pode('rel_programacao', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'programacao' => relatorios::detalhar_programacao(
+                    (int) ($payload['programacaoid'] ?? 0)
+                )]);
+                return true;
 
-        case 'explorador_buscar':
-            // Busca por nome nos cadastros que iniciam o grafo.
-            resposta::enviar(['ok' => true] + explorador::buscar(
-                (string) ($payload['termo'] ?? '')
-            ));
-            return true;
+            case 'relatorio_curso':
+                // Curso acadêmico: a chave é a do relatório de cursos (GA-06).
+                if (!autorizacoes::pode('rel_curso', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'curso' => relatorios::detalhar_curso(
+                    (int) ($payload['cursoid'] ?? 0)
+                )]);
+                return true;
 
-        case 'neuro_usuarios':
-            // Seletor do perfil cognitivo: somente leitura, no escopo de quem
-            // consulta (GA-05).
-            resposta::enviar(['ok' => true, 'usuarios' => neuro::usuarios(
-                tentativas::LIMITE_USUARIOS, (int) $USER->id)]);
-            return true;
+            case 'explorador_iniciar':
+                // Explorador de formação: os pontos de partida do grafo.
+                resposta::enviar(['ok' => true] + explorador::iniciar());
+                return true;
 
-        case 'neuro_relatorio':
-            // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
-            // Os filtros de curso e questionário recortam as tentativas do relatório.
-            // O estudante está no escopo de quem consulta (GA-05).
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => neuro::relatorio(
-                (int) ($payload['userid'] ?? 0),
-                (int) ($payload['cursoid'] ?? 0),
-                (int) ($payload['quizid'] ?? 0)
-            )]);
-            return true;
+            case 'explorador_expandir':
+                // Vizinhos do nó escolhido, na direção da formação.
+                resposta::enviar(['ok' => true] + explorador::expandir(
+                    (string) ($payload['tipo'] ?? ''),
+                    (int) ($payload['id'] ?? 0)
+                ));
+                return true;
 
-        case 'neuro_evidencias':
-            // Drill-down item a item de uma função cognitiva (somente leitura).
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'evidencias' => neuro::evidencias(
-                (int) ($payload['userid'] ?? 0),
-                (int) ($payload['funcaoid'] ?? 0)
-            )]);
-            return true;
+            case 'explorador_buscar':
+                // Busca por nome nos cadastros que iniciam o grafo.
+                resposta::enviar(['ok' => true] + explorador::buscar(
+                    (string) ($payload['termo'] ?? '')
+                ));
+                return true;
 
-        case 'neuro_item':
-            // Enunciado e alternativas do item, sob demanda no drill-down (leitura).
-            // A questão é conferida contra as tentativas do estudante do relatório:
-            // o id solto não abre item de outro curso (§14).
-            $questionidItem = (int) ($payload['questionid'] ?? 0);
-            if ($questionidItem <= 0) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'questao' => neuro::item(
-                (int) ($payload['userid'] ?? 0),
-                $questionidItem,
-                (int) $USER->id
-            )]);
-            return true;
+            case 'explorador_tudo':
+                // Explorador de formação: o grafo inteiro já expandido.
+                resposta::enviar(['ok' => true] + explorador::expandir_tudo());
+                return true;
 
-        case 'neuro_parecer_salvar':
-            $estudanteNeuro = (int) ($payload['userid'] ?? 0);
-            $idParecerNeuro = neuro::salvar_parecer($payload, (int) $USER->id);
-            resposta::auditar('neuro_parecer_salvar', neuro::ENTIDADE, $idParecerNeuro,
-                'Parecer do perfil cognitivo registrado.', [
-                    'userid' => $estudanteNeuro,
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idParecerNeuro]);
-            return true;
+            case 'neuro_usuarios':
+                // Seletor do perfil cognitivo: somente leitura, no escopo de quem
+                // consulta (GA-05).
+                resposta::enviar(['ok' => true, 'usuarios' => neuro::usuarios(
+                    tentativas::LIMITE_USUARIOS,
+                    (int) $USER->id
+                )]);
+                return true;
 
-        case 'cognitivo_parecer_evidencias':
-            // Snapshot das evidências (nível 0/1) que sustenta o parecer do professor.
-            resposta::enviar(['ok' => true, 'evidencias' =>
+            case 'neuro_relatorio':
+                // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
+                // Os filtros de curso e questionário recortam as tentativas do relatório.
+                // O estudante está no escopo de quem consulta (GA-05).
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => neuro::relatorio(
+                    (int) ($payload['userid'] ?? 0),
+                    (int) ($payload['cursoid'] ?? 0),
+                    (int) ($payload['quizid'] ?? 0)
+                )]);
+                return true;
+
+            case 'neuro_evidencias':
+                // Drill-down item a item de uma função cognitiva (somente leitura).
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'evidencias' => neuro::evidencias(
+                    (int) ($payload['userid'] ?? 0),
+                    (int) ($payload['funcaoid'] ?? 0)
+                )]);
+                return true;
+
+            case 'neuro_item':
+                // Enunciado e alternativas do item, sob demanda no drill-down (leitura).
+                // A questão é conferida contra as tentativas do estudante do relatório:
+                // o id solto não abre item de outro curso (§14).
+                $questioniditem = (int) ($payload['questionid'] ?? 0);
+                if ($questioniditem <= 0) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'questao' => neuro::item(
+                    (int) ($payload['userid'] ?? 0),
+                    $questioniditem,
+                    (int) $USER->id
+                )]);
+                return true;
+
+            case 'neuro_parecer_salvar':
+                $estudanteneuro = (int) ($payload['userid'] ?? 0);
+                $idparecerneuro = neuro::salvar_parecer($payload, (int) $USER->id);
+                resposta::auditar(
+                    'neuro_parecer_salvar',
+                    neuro::ENTIDADE,
+                    $idparecerneuro,
+                    'Parecer do perfil cognitivo registrado.',
+                    [
+                    'userid' => $estudanteneuro,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idparecerneuro]);
+                return true;
+
+            case 'cognitivo_parecer_evidencias':
+                // Snapshot das evidências (nível 0/1) que sustenta o parecer do professor.
+                resposta::enviar(['ok' => true, 'evidencias' =>
                 \local_gestaoacademica\local\servicos\cognitivo_parecer::evidencias(
                     (int) ($payload['userid'] ?? 0),
                     (int) ($payload['funcaoid'] ?? 0)
                 )]);
-            return true;
+                return true;
 
-        case 'cognitivo_parecer_listar':
-            resposta::enviar(['ok' => true, 'pareceres' =>
+            case 'cognitivo_parecer_listar':
+                resposta::enviar(['ok' => true, 'pareceres' =>
                 \local_gestaoacademica\local\servicos\cognitivo_parecer::listar(
                     (int) ($payload['userid'] ?? 0),
                     !empty($payload['incluirarquivados'])
                 )]);
-            return true;
+                return true;
 
-        case 'cognitivo_parecer_salvar':
-            $parecerCognitivo = (int) ($payload['userid'] ?? 0);
-            $idCognitivo = \local_gestaoacademica\local\servicos\cognitivo_parecer::salvar(
-                $payload, (int) $USER->id);
-            resposta::auditar('cognitivo_parecer_salvar',
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idCognitivo,
-                'Parecer cognitivo gravado pelo professor.', [
-                    'userid' => $parecerCognitivo,
+            case 'cognitivo_parecer_salvar':
+                $parecercognitivo = (int) ($payload['userid'] ?? 0);
+                $idcognitivo = \local_gestaoacademica\local\servicos\cognitivo_parecer::salvar(
+                    $payload,
+                    (int) $USER->id
+                );
+                resposta::auditar(
+                    'cognitivo_parecer_salvar',
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE,
+                    $idcognitivo,
+                    'Parecer cognitivo gravado pelo professor.',
+                    [
+                    'userid' => $parecercognitivo,
                     'funcaoid' => (int) ($payload['funcaoid'] ?? 0),
                     'status' => (string) ($payload['status'] ?? 'publicado'),
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idCognitivo, 'pareceres' =>
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar($parecerCognitivo)]);
-            return true;
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idcognitivo, 'pareceres' =>
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::listar($parecercognitivo)]);
+                return true;
 
-        case 'cognitivo_parecer_status':
-            $idStatus = (int) ($payload['id'] ?? 0);
-            $acaoStatus = (string) ($payload['acao'] ?? 'publicar');
-            if ($idStatus <= 0 || !in_array($acaoStatus, ['publicar', 'arquivar'], true)) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $parecerStatus = $DB->get_record('local_gestaoacademica_cognitivo_parecer',
-                ['id' => $idStatus], '*', MUST_EXIST);
-            if ($acaoStatus === 'publicar') {
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::publicar($idStatus, (int) $USER->id);
-            } else {
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::arquivar($idStatus, (int) $USER->id);
-            }
-            resposta::auditar('cognitivo_parecer_' . $acaoStatus,
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idStatus,
-                $acaoStatus === 'publicar' ? 'Parecer cognitivo publicado.' : 'Parecer cognitivo arquivado.', [
-                    'userid' => (int) $parecerStatus->userid,
-                    'funcaoid' => (int) $parecerStatus->funcaoid,
-                ]);
-            resposta::enviar(['ok' => true, 'pareceres' =>
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerStatus->userid)]);
-            return true;
+            case 'cognitivo_parecer_status':
+                $idstatus = (int) ($payload['id'] ?? 0);
+                $acaostatus = (string) ($payload['acao'] ?? 'publicar');
+                if ($idstatus <= 0 || !in_array($acaostatus, ['publicar', 'arquivar'], true)) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                $parecerstatus = $DB->get_record(
+                    'local_gestaoacademica_cognitivo_parecer',
+                    ['id' => $idstatus],
+                    '*',
+                    MUST_EXIST
+                );
+                if ($acaostatus === 'publicar') {
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::publicar($idstatus, (int) $USER->id);
+                } else {
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::arquivar($idstatus, (int) $USER->id);
+                }
+                resposta::auditar(
+                    'cognitivo_parecer_' . $acaostatus,
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE,
+                    $idstatus,
+                    $acaostatus === 'publicar' ? 'Parecer cognitivo publicado.' : 'Parecer cognitivo arquivado.',
+                    [
+                    'userid' => (int) $parecerstatus->userid,
+                    'funcaoid' => (int) $parecerstatus->funcaoid,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'pareceres' =>
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerstatus->userid)]);
+                return true;
 
-        case 'cognitivo_parecer_excluir':
-            $idExcluir = (int) ($payload['id'] ?? 0);
-            if ($idExcluir <= 0) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $parecerExcluir = $DB->get_record('local_gestaoacademica_cognitivo_parecer',
-                ['id' => $idExcluir], '*', MUST_EXIST);
-            \local_gestaoacademica\local\servicos\cognitivo_parecer::excluir($idExcluir);
-            resposta::auditar('cognitivo_parecer_excluir',
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idExcluir,
-                'Parecer cognitivo excluído.', [
-                    'userid' => (int) $parecerExcluir->userid,
-                    'funcaoid' => (int) $parecerExcluir->funcaoid,
-                ]);
-            resposta::enviar(['ok' => true, 'pareceres' =>
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerExcluir->userid)]);
-            return true;
+            case 'cognitivo_parecer_excluir':
+                $idexcluir = (int) ($payload['id'] ?? 0);
+                if ($idexcluir <= 0) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                $parecerexcluir = $DB->get_record(
+                    'local_gestaoacademica_cognitivo_parecer',
+                    ['id' => $idexcluir],
+                    '*',
+                    MUST_EXIST
+                );
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::excluir($idexcluir);
+                resposta::auditar(
+                    'cognitivo_parecer_excluir',
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE,
+                    $idexcluir,
+                    'Parecer cognitivo excluído.',
+                    [
+                    'userid' => (int) $parecerexcluir->userid,
+                    'funcaoid' => (int) $parecerexcluir->funcaoid,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'pareceres' =>
+                    \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerexcluir->userid)]);
+                return true;
 
-        case 'questionarios_relatorio':
-            // Cursos, questionários e tentativas do estudante (somente leitura),
-            // dentro do escopo de quem consulta (GA-05).
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => questionarios::resultados(
-                (int) ($payload['userid'] ?? 0)
-            )]);
-            return true;
+            case 'questionarios_relatorio':
+                // Cursos, questionários e tentativas do estudante (somente leitura),
+                // dentro do escopo de quem consulta (GA-05).
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => questionarios::resultados(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
 
-        case 'tri_questionarios':
-            // Seletor da tela: questionários com tentativa finalizada.
-            resposta::enviar(['ok' => true, 'questionarios' => tri::questionarios()]);
-            return true;
+            case 'tri_questionarios':
+                // Seletor da tela: questionários com tentativa finalizada.
+                resposta::enviar(['ok' => true, 'questionarios' => tri::questionarios()]);
+                return true;
 
-        case 'tri_matriz':
-            // Prévia do conjunto antes de calibrar: quantas pessoas, itens e
-            // respostas a matriz tem. O corpo (matriz) não vai para a tela.
-            $matrizTri = tri::matriz(
-                array_map('intval', (array) ($payload['quizids'] ?? [])),
-                array_map('intval', (array) ($payload['courseids'] ?? [])),
-                array_map('intval', (array) ($payload['questionids'] ?? []))
-            );
-            resposta::enviar(['ok' => true, 'matriz' => [
-                'n_pessoas' => $matrizTri['n_pessoas'],
-                'n_itens' => $matrizTri['n_itens'],
-                'n_respostas' => $matrizTri['n_respostas'],
-                'itens' => $matrizTri['itens'],
-                'pessoas' => $matrizTri['pessoas'],
-            ]]);
-            return true;
+            case 'tri_matriz':
+                // Prévia do conjunto antes de calibrar: quantas pessoas, itens e
+                // respostas a matriz tem. O corpo (matriz) não vai para a tela.
+                $matriztri = tri::matriz(
+                    array_map('intval', (array) ($payload['quizids'] ?? [])),
+                    array_map('intval', (array) ($payload['courseids'] ?? [])),
+                    array_map('intval', (array) ($payload['questionids'] ?? []))
+                );
+                resposta::enviar(['ok' => true, 'matriz' => [
+                    'n_pessoas' => $matriztri['n_pessoas'],
+                    'n_itens' => $matriztri['n_itens'],
+                    'n_respostas' => $matriztri['n_respostas'],
+                    'itens' => $matriztri['itens'],
+                    'pessoas' => $matriztri['pessoas'],
+                ]]);
+                return true;
 
-        case 'tri_parametros':
-            // Parâmetros e habilidades já gravados, pelo questionário escolhido.
-            $quizTri = (int) ($payload['quizid'] ?? 0);
-            resposta::enviar(['ok' => true,
-                'itens' => array_values(tri::parametros($quizTri)),
-                'pessoas' => tri::thetas($quizTri)]);
-            return true;
+            case 'tri_parametros':
+                // Parâmetros e habilidades já gravados, pelo questionário escolhido.
+                $quiztri = (int) ($payload['quizid'] ?? 0);
+                resposta::enviar(['ok' => true,
+                'itens' => array_values(tri::parametros($quiztri)),
+                'pessoas' => tri::thetas($quiztri)]);
+                return true;
 
-        case 'tri_medidas':
-            // Medidas por tentativa já gravadas (θ de cada ocasião), na ordem
-            // cronológica. Leitura do painel cognitivo: não estima nem grava.
-            resposta::enviar(['ok' => true, 'medidas' => tri::medidas(
-                (int) ($payload['userid'] ?? 0),
-                (int) ($payload['quizid'] ?? 0)
-            )]);
-            return true;
+            case 'tri_medidas':
+                // Medidas por tentativa já gravadas (θ de cada ocasião), na ordem
+                // cronológica. Leitura do painel cognitivo: não estima nem grava.
+                resposta::enviar(['ok' => true, 'medidas' => tri::medidas(
+                    (int) ($payload['userid'] ?? 0),
+                    (int) ($payload['quizid'] ?? 0)
+                )]);
+                return true;
 
-        case 'tri_calibrar':
-            // Calibra os itens e estima θ das tentativas mais recentes do
-            // questionário escolhido (0 = conjunto global), grava e audita uma
-            // única linha com o resumo (AGENTS.md §10).
-            $quizTri = (int) ($payload['quizid'] ?? 0);
-            $dadosTri = tri::matriz($quizTri > 0 ? [$quizTri] : [], [], [], 0);
-            $resultadoTri = tri::calibrar($dadosTri);
-            $gravadoTri = tri::salvar($resultadoTri, $quizTri, (int) $USER->id);
-            // Medida repetida: cada tentativa concluída do âmbito ganha o seu θ
-            // com o b recém-calibrado (AGENTS.md §16). É a série que o painel
-            // cognitivo lê; sem item calibrado a tentativa fica fora.
-            $medidasTri = tri::persistir_medidas($quizTri, 0, (int) $USER->id);
-            resposta::auditar('tri_calibrar', tri::ENTIDADE, $quizTri,
-                'Calibração de TRI do ' . ($quizTri > 0 ? 'questionário #' . $quizTri : 'conjunto global') . '.', [
-                    'quizid' => $quizTri,
+            case 'tri_calibrar':
+                // Calibra os itens e estima θ das tentativas mais recentes do
+                // questionário escolhido (0 = conjunto global), grava e audita uma
+                // única linha com o resumo (AGENTS.md §10).
+                $quiztri = (int) ($payload['quizid'] ?? 0);
+                $dadostri = tri::matriz($quiztri > 0 ? [$quiztri] : [], [], [], 0);
+                $resultadotri = tri::calibrar($dadostri);
+                $gravadotri = tri::salvar($resultadotri, $quiztri, (int) $USER->id);
+                // Medida repetida: cada tentativa concluída do âmbito ganha o seu θ
+                // com o b recém-calibrado (AGENTS.md §16). É a série que o painel
+                // cognitivo lê; sem item calibrado a tentativa fica fora.
+                $medidastri = tri::persistir_medidas($quiztri, 0, (int) $USER->id);
+                resposta::auditar(
+                    'tri_calibrar',
+                    tri::ENTIDADE,
+                    $quiztri,
+                    'Calibração de TRI do ' . ($quiztri > 0 ? 'questionário #' . $quiztri : 'conjunto global') . '.',
+                    [
+                    'quizid' => $quiztri,
                     'modelo' => tri::MODELO,
-                    'itens' => $gravadoTri['itens'],
-                    'pessoas' => $gravadoTri['pessoas'],
-                    'medidas' => $medidasTri['medidas'],
-                    'tentativas' => $medidasTri['tentativas'],
-                    'iteracoes' => $resultadoTri['iteracoes'],
-                    'convergiu' => $resultadoTri['convergiu'],
-                ]);
-            resposta::enviar(['ok' => true, 'gravado' => $gravadoTri,
-                'medidas' => $medidasTri] + $resultadoTri);
-            return true;
+                    'itens' => $gravadotri['itens'],
+                    'pessoas' => $gravadotri['pessoas'],
+                    'medidas' => $medidastri['medidas'],
+                    'tentativas' => $medidastri['tentativas'],
+                    'iteracoes' => $resultadotri['iteracoes'],
+                    'convergiu' => $resultadotri['convergiu'],
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'gravado' => $gravadotri,
+                    'medidas' => $medidastri] + $resultadotri);
+                return true;
 
-        case 'diagnostico_usuarios':
-            // Seletor do diagnóstico discente: os mesmos estudantes das subturmas,
-            // no escopo de quem consulta (GA-05).
-            resposta::enviar(['ok' => true, 'usuarios' => diagnostico::usuarios(
-                diagnostico::LIMITE_USUARIOS, (int) $USER->id)]);
-            return true;
+            case 'diagnostico_usuarios':
+                // Seletor do diagnóstico discente: os mesmos estudantes das subturmas,
+                // no escopo de quem consulta (GA-05).
+                resposta::enviar(['ok' => true, 'usuarios' => diagnostico::usuarios(
+                    diagnostico::LIMITE_USUARIOS,
+                    (int) $USER->id
+                )]);
+                return true;
 
-        case 'diagnostico_relatorio':
-            // Presença, metodologias, fatos e acerto por função/conteúdo do estudante.
-            // O estudante está no escopo de quem consulta (GA-05).
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => diagnostico::relatorio(
-                (int) ($payload['userid'] ?? 0),
-                (int) ($payload['cursoid'] ?? 0),
-                (int) ($payload['projetoid'] ?? 0),
-                (int) ($payload['unidadeid'] ?? 0)
-            )]);
-            return true;
+            case 'diagnostico_relatorio':
+                // Presença, metodologias, fatos e acerto por função/conteúdo do estudante.
+                // O estudante está no escopo de quem consulta (GA-05).
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => diagnostico::relatorio(
+                    (int) ($payload['userid'] ?? 0),
+                    (int) ($payload['cursoid'] ?? 0),
+                    (int) ($payload['projetoid'] ?? 0),
+                    (int) ($payload['unidadeid'] ?? 0)
+                )]);
+                return true;
 
-        case 'cognitivo_usuarios':
-            // Seletor do painel cognitivo: os mesmos estudantes das subturmas, no
-            // escopo de quem consulta (GA-05).
-            resposta::enviar(['ok' => true, 'usuarios' => cognitivo::usuarios(
-                tentativas::LIMITE_USUARIOS, (int) $USER->id)]);
-            return true;
+            case 'cognitivo_usuarios':
+                // Seletor do painel cognitivo: os mesmos estudantes das subturmas, no
+                // escopo de quem consulta (GA-05).
+                resposta::enviar(['ok' => true, 'usuarios' => cognitivo::usuarios(
+                    tentativas::LIMITE_USUARIOS,
+                    (int) $USER->id
+                )]);
+                return true;
 
-        case 'cognitivo_painel':
-            // Duas camadas (desenvolvimento e mobilização) em um payload de leitura,
-            // dentro do escopo de quem consulta (GA-05).
-            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
-            }
-            resposta::enviar(['ok' => true, 'painel' => cognitivo::painel(
-                (int) ($payload['userid'] ?? 0)
-            )]);
-            return true;
+            case 'cognitivo_painel':
+                // Duas camadas (desenvolvimento e mobilização) em um payload de leitura,
+                // dentro do escopo de quem consulta (GA-05).
+                if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'painel' => cognitivo::painel(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
 
-        case 'historico_usuarios':
-            // Seletor do histórico acadêmico discente: a lista é o **escopo** de
-            // quem consulta (GA-05) — gestão vê todos, o docente vê os alunos das
-            // suas unidades e o comum vê só o próprio.
-            resposta::enviar(['ok' => true,
-                'usuarios' => historico_discente::usuarios(historico_discente::LIMITE_USUARIOS,
-                    (int) $USER->id)]);
-            return true;
+            case 'historico_usuarios':
+                // Seletor do histórico acadêmico discente: a lista é o **escopo** de
+                // quem consulta (GA-05) — gestão vê todos, o docente vê os alunos das
+                // suas unidades e o comum vê só o próprio.
+                resposta::enviar(['ok' => true,
+                'usuarios' => historico_discente::usuarios(
+                    historico_discente::LIMITE_USUARIOS,
+                    (int) $USER->id
+                )]);
+                return true;
 
-        case 'historico_relatorio':
-            // Situação Moodle, cursos acadêmicos, unidades, conteúdos e notas do estudante.
-            $estudanteHistoricoAlvo = (int) ($payload['userid'] ?? 0);
-            // Autorização por aluno (GA-05): a designação em qualquer contexto não
-            // abre o histórico de terceiros — só a gestão, o próprio estudante e o
-            // docente das unidades didáticas em que ele estuda.
-            if (!historico_discente::pode_ver($estudanteHistoricoAlvo, (int) $USER->id)) {
-                resposta::enviar([
+            case 'historico_relatorio':
+                // Situação Moodle, cursos acadêmicos, unidades, conteúdos e notas do estudante.
+                $estudantehistoricoalvo = (int) ($payload['userid'] ?? 0);
+                // Autorização por aluno (GA-05): a designação em qualquer contexto não
+                // abre o histórico de terceiros — só a gestão, o próprio estudante e o
+                // docente das unidades didáticas em que ele estuda.
+                if (!historico_discente::pode_ver($estudantehistoricoalvo, (int) $USER->id)) {
+                    resposta::enviar([
                     'ok' => false,
-                    'error' => 'Você só pode ver o histórico de estudantes das suas turmas.',
-                ], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => historico_discente::relatorio(
-                $estudanteHistoricoAlvo
-            )]);
-            return true;
+                    'error' => get_string('api_erro_historico_discente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => historico_discente::relatorio(
+                    $estudantehistoricoalvo
+                )]);
+                return true;
 
-        case 'historico_status_salvar':
-            // Situação acadêmica (manage): uma linha de auditoria por alteração, sem
-            // linha do tempo própria (§10).
-            $estudanteHistorico = (int) ($payload['userid'] ?? 0);
-            $tipoHistorico = (string) ($payload['tiporef'] ?? '');
-            $refHistorico = (int) ($payload['refid'] ?? 0);
-            $statusHistorico = (string) ($payload['status'] ?? '');
-            $idHistorico = historico_discente::salvar_status($estudanteHistorico, $tipoHistorico,
-                $refHistorico, $statusHistorico, (string) ($payload['observacao'] ?? ''), (int) $USER->id);
-            resposta::auditar('historico_status_salvar', historico_discente::ENTIDADE,
-                $estudanteHistorico,
-                'Situação acadêmica alterada: ' . $tipoHistorico . ' #' . $refHistorico . '.', [
-                    'userid' => $estudanteHistorico,
-                    'tiporef' => $tipoHistorico,
-                    'refid' => $refHistorico,
-                    'status' => $statusHistorico,
-                ]);
-            resposta::enviar(['ok' => true, 'id' => $idHistorico]);
-            return true;
+            case 'historico_status_salvar':
+                // Situação acadêmica (manage): uma linha de auditoria por alteração, sem
+                // linha do tempo própria (§10).
+                $estudantehistorico = (int) ($payload['userid'] ?? 0);
+                $tipohistorico = (string) ($payload['tiporef'] ?? '');
+                $refhistorico = (int) ($payload['refid'] ?? 0);
+                $statushistorico = (string) ($payload['status'] ?? '');
+                $idhistorico = historico_discente::salvar_status(
+                    $estudantehistorico,
+                    $tipohistorico,
+                    $refhistorico,
+                    $statushistorico,
+                    (string) ($payload['observacao'] ?? ''),
+                    (int) $USER->id
+                );
+                resposta::auditar(
+                    'historico_status_salvar',
+                    historico_discente::ENTIDADE,
+                    $estudantehistorico,
+                    'Situação acadêmica alterada: ' . $tipohistorico . ' #' . $refhistorico . '.',
+                    [
+                    'userid' => $estudantehistorico,
+                    'tiporef' => $tipohistorico,
+                    'refid' => $refhistorico,
+                    'status' => $statushistorico,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idhistorico]);
+                return true;
 
-        case 'historico_status_lote':
-            // Troca em lote (§16): os selecionados de uma ementa mudam de uma vez,
-            // com **uma** linha de auditoria (a contagem), como a importação de CSV.
-            $estudanteLote = (int) ($payload['userid'] ?? 0);
-            $tipoLote = (string) ($payload['tiporef'] ?? '');
-            $statusLote = (string) ($payload['status'] ?? '');
-            $idsLote = array_values(array_filter(
-                array_map('intval', (array) ($payload['ids'] ?? [])),
-                static fn(int $id): bool => $id > 0
-            ));
-            $totalLote = historico_discente::salvar_status_lote($estudanteLote, $tipoLote, $idsLote,
-                $statusLote, (string) ($payload['observacao'] ?? ''), (int) $USER->id);
-            resposta::auditar('historico_status_lote', historico_discente::ENTIDADE,
-                $estudanteLote,
-                'Situação acadêmica alterada em lote: ' . $totalLote . ' ' . $tipoLote . '(s).', [
-                    'userid' => $estudanteLote,
-                    'tiporef' => $tipoLote,
-                    'status' => $statusLote,
-                    'total' => $totalLote,
-                ]);
-            resposta::enviar(['ok' => true, 'total' => $totalLote]);
-            return true;
+            case 'historico_status_lote':
+                // Troca em lote (§16): os selecionados de uma ementa mudam de uma vez,
+                // com **uma** linha de auditoria (a contagem), como a importação de CSV.
+                $estudantelote = (int) ($payload['userid'] ?? 0);
+                $tipolote = (string) ($payload['tiporef'] ?? '');
+                $statuslote = (string) ($payload['status'] ?? '');
+                $idslote = array_values(array_filter(
+                    array_map('intval', (array) ($payload['ids'] ?? [])),
+                    static fn(int $id): bool => $id > 0
+                ));
+                $totallote = historico_discente::salvar_status_lote(
+                    $estudantelote,
+                    $tipolote,
+                    $idslote,
+                    $statuslote,
+                    (string) ($payload['observacao'] ?? ''),
+                    (int) $USER->id
+                );
+                resposta::auditar(
+                    'historico_status_lote',
+                    historico_discente::ENTIDADE,
+                    $estudantelote,
+                    'Situação acadêmica alterada em lote: ' . $totallote . ' ' . $tipolote . '(s).',
+                    [
+                    'userid' => $estudantelote,
+                    'tiporef' => $tipolote,
+                    'status' => $statuslote,
+                    'total' => $totallote,
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'total' => $totallote]);
+                return true;
 
-        case 'historico_docente_usuarios':
-            // Seletor do histórico acadêmico docente: a lista é o escopo de quem
-            // consulta (GA-05) — gestão vê todos, o docente vê a si e a quem
-            // compartilha unidade didática em vigor.
-            resposta::enviar(['ok' => true,
-                'usuarios' => historico_docente::usuarios(historico_docente::LIMITE_USUARIOS,
-                    (int) $USER->id)]);
-            return true;
+            case 'historico_docente_usuarios':
+                // Seletor do histórico acadêmico docente: a lista é o escopo de quem
+                // consulta (GA-05) — gestão vê todos, o docente vê a si e a quem
+                // compartilha unidade didática em vigor.
+                resposta::enviar(['ok' => true,
+                'usuarios' => historico_docente::usuarios(
+                    historico_docente::LIMITE_USUARIOS,
+                    (int) $USER->id
+                )]);
+                return true;
 
-        case 'historico_docente_relatorio':
-            // Unidades, eventos e participação nos fluxos do docente escolhido.
-            // O id do cliente não autoriza docente sem vínculo acadêmico (GA-05).
-            if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
-                resposta::enviar([
+            case 'historico_docente_relatorio':
+                // Unidades, eventos e participação nos fluxos do docente escolhido.
+                // O id do cliente não autoriza docente sem vínculo acadêmico (GA-05).
+                if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar([
                     'ok' => false,
-                    'error' => 'Você só pode ver o histórico de docentes das suas unidades.',
-                ], 403);
-            }
-            resposta::enviar(['ok' => true, 'relatorio' => historico_docente::relatorio(
-                (int) ($payload['userid'] ?? 0)
-            )]);
-            return true;
+                    'error' => get_string('api_erro_historico_docente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'relatorio' => historico_docente::relatorio(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
 
-        case 'parecer_salvar':
-            $enqueteParecer = (int) ($payload['enqueteid'] ?? 0);
-            caixas::salvar_parecer($enqueteParecer, (int) $USER->id, (string) ($payload['parecer'] ?? ''));
-            resposta::auditar('parecer_salvar', 'enquete', $enqueteParecer, 'Parecer registrado.', [
-                'enqueteid' => $enqueteParecer,
-            ]);
-            resposta::enviar(['ok' => true]);
-            return true;
+            case 'parecer_salvar':
+                $enqueteparecer = (int) ($payload['enqueteid'] ?? 0);
+                caixas::salvar_parecer($enqueteparecer, (int) $USER->id, (string) ($payload['parecer'] ?? ''));
+                resposta::auditar('parecer_salvar', 'enquete', $enqueteparecer, 'Parecer registrado.', [
+                'enqueteid' => $enqueteparecer,
+                ]);
+                resposta::enviar(['ok' => true]);
+                return true;
 
-        case 'auditoria_listar':
-            // Histórico do registro para o drawer de detalhe (somente leitura).
-            resposta::enviar(['ok' => true, 'registros' => auditoria::listar(
-                (string) ($payload['entidade'] ?? ''),
-                (int) ($payload['itemid'] ?? 0)
-            )]);
-            return true;
-
+            case 'auditoria_listar':
+                // Histórico do registro para o drawer de detalhe (somente leitura).
+                resposta::enviar(['ok' => true, 'registros' => auditoria::listar(
+                    (string) ($payload['entidade'] ?? ''),
+                    (int) ($payload['itemid'] ?? 0)
+                )]);
+                return true;
         }
 
         return false;

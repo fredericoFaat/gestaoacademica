@@ -165,9 +165,6 @@
             <h3 id="gs-md-titulo">
                 {registro ? 'Editar metodologia didática' : 'Nova metodologia didática'}
             </h3>
-            <p class="sys-muted">
-                {registro ? 'Ajuste a sigla e a imagem do passo a passo.' : 'Cadastre a sigla e a imagem do passo a passo da metodologia.'}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -193,7 +190,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da metodologia
                 </legend>
-                <p class="sys-muted">A descrição e a sigla são opcionais.</p>
                 <label class="sys-label" for="gs-md-descricao">Descrição</label>
                 <textarea id="gs-md-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -208,11 +204,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Passo a passo
                 </legend>
-                <p class="sys-muted">
-                    Envie uma imagem com o passo a passo. Formatos PNG, JPG ou WEBP, até 2 MB e
-                    mínimo de 1200 × 675 px (máximo 3000 × 3000 px): abaixo disso o texto fica
-                    borrado no detalhe.
-                </p>
                 <SeletorAnexo bind:this={seletor} {config} finalidade="metodologia"
                     rotulo="Imagem do passo a passo"
                     dica="PNG, JPG ou WEBP · até 2 MB · mínimo 1200 × 675 px"
@@ -258,8 +249,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-md-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Sugerido automaticamente como Metodologia_ + 4 números — o título pode ser editado." />
+        <CodigoConfirmacao id="gs-md-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

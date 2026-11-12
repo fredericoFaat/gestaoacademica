@@ -481,7 +481,7 @@ trait csv_exportadores {
                 static fn(int $id): string => self::token_registro(estrutura::TABELA_OCUPACAO, $id),
                 $contexto['ocupacaoids']
             );
-            $listaCompetencias = array_map(
+            $listacompetencias = array_map(
                 static fn(int $id): string => self::token_registro(competencias::TABELA_COMPETENCIA, $id),
                 $contexto['competenciaids']
             );
@@ -492,7 +492,7 @@ trait csv_exportadores {
                 (string) ($contexto['description'] ?? ''),
                 (string) ($contexto['sigla'] ?? ''),
                 implode('|', array_filter($lista, 'strlen')),
-                implode('|', array_filter($listaCompetencias, 'strlen')),
+                implode('|', array_filter($listacompetencias, 'strlen')),
             ];
         }
         return $linhas;
@@ -663,7 +663,9 @@ trait csv_exportadores {
             $exportados = [];
             foreach ($modalidade['slots'] as $slot) {
                 $exportados[$slot['token']] = self::valor_publicacao_exportado(
-                    $slot['tipo'], $valores[$slot['token']] ?? '');
+                    $slot['tipo'],
+                    $valores[$slot['token']] ?? ''
+                );
             }
             $linhas[] = [
                 $entidade,
@@ -920,11 +922,13 @@ trait csv_exportadores {
             // A regra é exportada com o código da modalidade, no mesmo
             // formato JSON da importação (o id fica só no `id` da linha).
             $regranota = [];
-            foreach ($item['regranota'] as $linhaRegra) {
+            foreach ($item['regranota'] as $linharegra) {
                 $regranota[] = [
-                    'tipocodigo' => self::codigo_registro(curriculos::TABELA_AVALIACAO_TIPO,
-                        (int) $linhaRegra['tipoid']),
-                    'peso' => $linhaRegra['peso'],
+                    'tipocodigo' => self::codigo_registro(
+                        curriculos::TABELA_AVALIACAO_TIPO,
+                        (int) $linharegra['tipoid']
+                    ),
+                    'peso' => $linharegra['peso'],
                 ];
             }
             $linhas[] = [$entidade, $item['id'], $item['title'],
@@ -1001,6 +1005,7 @@ trait csv_exportadores {
                     // importação aceita. Ausente sem motivo sai com a célula vazia.
                     'motivo' => $motivolegendaid > 0
                         ? self::codigo_registro('local_gestaoacademica_legenda', $motivolegendaid) : '',
+                    'observacao' => (string) ($aluno['observacao'] ?? ''),
                 ];
             }
             // A coluna `responsavel` é o **docente designado** que assina a lista;
@@ -1073,8 +1078,11 @@ trait csv_exportadores {
                     }
                 }
                 $alunos[] = [
-                    'usuario' => (string) $DB->get_field('user', 'username',
-                        ['id' => (int) $aluno['userid']]),
+                    'usuario' => (string) $DB->get_field(
+                        'user',
+                        'username',
+                        ['id' => (int) $aluno['userid']]
+                    ),
                     'observacao' => (string) $aluno['observacao'],
                     'fatos' => $marcados,
                 ];

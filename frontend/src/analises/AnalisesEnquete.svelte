@@ -29,10 +29,12 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        diario = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
+        diario = false, semCabecalho = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
         aoAbrirRelatorio = null }: {
         config: ConfigApp;
         embutido?: boolean;
+        /** Sem a faixa escura do título (card do Relatório de enquetes). */
+        semCabecalho?: boolean;
         /**
          * Embutido na página do Relatório detalhado (§1): em vez do drawer, o app
          * sai dentro da página, com as seções em abas, sem fundo, Fechar nem foco
@@ -619,11 +621,14 @@
         </div>
         {:else}
         <!-- Seção do Relatório detalhado: a faixa escura abre o painel da página,
-             como no relatório de enquetes, em vez do cabeçalho do drawer (§1). -->
+             como no relatório de enquetes, em vez do cabeçalho do drawer (§1).
+             O card do Relatório de enquetes dispensa a faixa (`semCabecalho`). -->
+        {#if !semCabecalho}
         <div class="sys-faixa-escura">
             <h2 id="gs-analises-titulo">{tituloSecao}</h2>
             <p class="sys-muted">{descricaoSecao}</p>
         </div>
+        {/if}
         {/if}
         <div class={naPagina ? 'gs-na-pagina' : 'sys-painel-corpo gs-drawer-corpo'}>
             {#if naPagina}
@@ -1019,6 +1024,9 @@
                                             {aluno.motivosigla || aluno.motivo
                                                 ? ` · ${aluno.motivosigla || aluno.motivo}`
                                                 : ''}
+                                            {#if aluno.observacao}
+                                                <span class="sys-muted"> — {aluno.observacao}</span>
+                                            {/if}
                                         </li>
                                     {/each}
                                 </ul>

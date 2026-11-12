@@ -32,8 +32,16 @@ defined('MOODLE_INTERNAL') || die();
 if ($oldversion < 2026110906) {
     $tabela = new xmldb_table('local_gestaoacademica_projeto_pedagogico');
 
-    $campo = new xmldb_field('regranota', XMLDB_TYPE_TEXT, null, null, null, null, null,
-        'frequencia');
+    $campo = new xmldb_field(
+        'regranota',
+        XMLDB_TYPE_TEXT,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'frequencia'
+    );
     if (!$dbman->field_exists($tabela, $campo)) {
         $dbman->add_field($tabela, $campo);
     }

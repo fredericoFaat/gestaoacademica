@@ -45,11 +45,6 @@
         aoErro: (mensagem: string) => void;
     } = $props();
 
-    const PREFIXO: Record<string, string> = {
-        curso_tipo: 'Modalidade_de_curso_',
-        curso: 'Curso_',
-        curso_vinculo: 'Vínculo_de_curso_',
-    };
     const ROTULO: Record<EntidadeCursoAcademico, string> = {
         curso_tipo: 'Modalidade de curso',
         curso: 'Curso',
@@ -510,17 +505,6 @@
                                 ? 'Novo vínculo de curso'
                                 : 'Novo cadastro'}
             </h3>
-            <p class="sys-muted">
-                {#if entidade === 'curso_tipo'}
-                    Cadastre o Título e, se quiser, uma descrição. A modalidade é opcional no curso.
-                {:else if entidade === 'curso'}
-                    Informe a sigla, a modalidade, o período e o vínculo do curso.
-                {:else if ehVinculo}
-                    Escolha o curso, o projeto, o currículo, o perfil, a turma e as especialidades.
-                {:else}
-                    Preencha os dados do cadastro.
-                {/if}
-            </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -601,13 +585,11 @@
 
                     <label class="sys-label" for="crs-fim">Término em</label>
                     <input id="crs-fim" class="sys-campo" type="date" bind:value={datafim} />
-                    <p class="sys-muted">Opcional: período de oferecimento do curso.</p>
                 {/if}
 
                 <label class="sys-label" for="crs-descricao">Descrição</label>
                 <textarea id="crs-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
-                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
 
                 <CampoArquivado id="crs-arquivado" bind:arquivado />
             {/if}
@@ -621,10 +603,6 @@
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Vínculo do curso
                     </legend>
-                    <p class="sys-muted">
-                        Opcional: o vínculo abaixo é gravado junto com o curso. Currículo e perfil
-                        por competências vêm do projeto pedagógico escolhido.
-                    </p>
 
                 <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
                 <select id="crs-projeto" class="sys-selecao" bind:value={projetoid}>
@@ -691,8 +669,7 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="crs-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+        <CodigoConfirmacao id="crs-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
 

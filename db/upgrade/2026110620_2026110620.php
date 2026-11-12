@@ -27,57 +27,57 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-    if ($oldversion < 2026110620) {
-        // Gestão de conteúdo.
-        $table = new \xmldb_table('local_gestaoacademica_livro_digital');
-        if (!$dbman->table_exists($table)) {
-            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
-            $table->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL, null, null);
-            $table->add_field('nome', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
-            $table->add_field('descricao', XMLDB_TYPE_TEXT, null, null, null, null, null);
-            $table->add_field('htmlcontent', XMLDB_TYPE_TEXT, null, null, null, null, null);
-            $table->add_field('filename', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
-            $table->add_field('filesize', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $table->add_index('title', XMLDB_INDEX_UNIQUE, ['title']);
-            $table->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
-            $dbman->create_table($table);
-        }
-
-        // Capítulos do livro.
-        $table = new \xmldb_table('local_gestaoacademica_livro_capitulo');
-        if (!$dbman->table_exists($table)) {
-            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
-            $table->add_field('livroid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('titulo', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
-            $table->add_field('ordem', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('ancora', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null, '');
-            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $table->add_index('livroid_ordem', XMLDB_INDEX_NOTUNIQUE, ['livroid', 'ordem']);
-            $table->add_index('livroid', XMLDB_INDEX_NOTUNIQUE, ['livroid']);
-            $dbman->create_table($table);
-        }
-
-        // Relação capítulo × conteúdo curricular.
-        $table = new \xmldb_table('local_gestaoacademica_livro_capitulo_conteudo');
-        if (!$dbman->table_exists($table)) {
-            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
-            $table->add_field('capituloid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('conteudoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $table->add_index('capitulo_conteudo', XMLDB_INDEX_UNIQUE, ['capituloid', 'conteudoid']);
-            $table->add_index('conteudoid', XMLDB_INDEX_NOTUNIQUE, ['conteudoid']);
-            $table->add_index('capituloid', XMLDB_INDEX_NOTUNIQUE, ['capituloid']);
-            $dbman->create_table($table);
-        }
-
-        upgrade_plugin_savepoint(true, 2026110620, 'local', 'gestaoacademica');
+if ($oldversion < 2026110620) {
+    // Gestão de conteúdo.
+    $table = new \xmldb_table('local_gestaoacademica_livro_digital');
+    if (!$dbman->table_exists($table)) {
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('nome', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('descricao', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('htmlcontent', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('filename', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
+        $table->add_field('filesize', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('title', XMLDB_INDEX_UNIQUE, ['title']);
+        $table->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        $dbman->create_table($table);
     }
+
+    // Capítulos do livro.
+    $table = new \xmldb_table('local_gestaoacademica_livro_capitulo');
+    if (!$dbman->table_exists($table)) {
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('livroid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('titulo', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('ordem', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('ancora', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null, '');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('livroid_ordem', XMLDB_INDEX_NOTUNIQUE, ['livroid', 'ordem']);
+        $table->add_index('livroid', XMLDB_INDEX_NOTUNIQUE, ['livroid']);
+        $dbman->create_table($table);
+    }
+
+    // Relação capítulo × conteúdo curricular.
+    $table = new \xmldb_table('local_gestaoacademica_livro_capitulo_conteudo');
+    if (!$dbman->table_exists($table)) {
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('capituloid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('conteudoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('capitulo_conteudo', XMLDB_INDEX_UNIQUE, ['capituloid', 'conteudoid']);
+        $table->add_index('conteudoid', XMLDB_INDEX_NOTUNIQUE, ['conteudoid']);
+        $table->add_index('capituloid', XMLDB_INDEX_NOTUNIQUE, ['capituloid']);
+        $dbman->create_table($table);
+    }
+
+    upgrade_plugin_savepoint(true, 2026110620, 'local', 'gestaoacademica');
+}

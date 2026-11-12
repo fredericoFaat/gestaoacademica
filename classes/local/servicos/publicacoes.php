@@ -45,8 +45,10 @@ class publicacoes {
     public const MODALIDADE = 'publicacao';
 
     /** Prefixo do código da modalidade de aviso. */
-    // A modalidade de aviso é identificado pelo próprio código (não há campo
-    // Nome): o prefixo segue o padrão dos demais modalidades — Nome_ + 4 números.
+    /**
+     * A modalidade de aviso é identificado pelo próprio código (não há campo
+     * Nome): o prefixo segue o padrão dos demais modalidades — Nome_ + 4 números.
+     */
     public const PREFIXO_MODALIDADE = 'Modalidade_de_aviso_';
 
     /** Prefixo do código do aviso (a tabela exige código único). */
@@ -314,7 +316,7 @@ class publicacoes {
             throw new \moodle_exception('erro_modalidade_publicacao_template_invalido', 'local_gestaoacademica');
         }
 
-        $porToken = [];
+        $portoken = [];
         if (is_array($slots)) {
             foreach ($slots as $slot) {
                 $token = trim((string) (is_array($slot) ? ($slot['token'] ?? '') : ''));
@@ -325,16 +327,16 @@ class publicacoes {
                 if (!in_array($tipo, self::TIPOS_SLOT, true)) {
                     throw new \moodle_exception('erro_modalidade_publicacao_slot_tipo', 'local_gestaoacademica', '', $token);
                 }
-                $porToken[$token] = $tipo;
+                $portoken[$token] = $tipo;
             }
         }
 
         $saida = [];
         foreach ($tokens as $token) {
-            if (!isset($porToken[$token])) {
+            if (!isset($portoken[$token])) {
                 throw new \moodle_exception('erro_modalidade_publicacao_slot_obrigatorio', 'local_gestaoacademica', '', $token);
             }
-            $saida[] = ['token' => $token, 'tipo' => $porToken[$token]];
+            $saida[] = ['token' => $token, 'tipo' => $portoken[$token]];
         }
         return $saida;
     }
@@ -406,8 +408,12 @@ class publicacoes {
      */
     public static function campos(int $publicacaoid): array {
         global $DB;
-        $modalidadeid = (int) $DB->get_field(enquetes::TABELA_ENQUETE, 'modalidadeid',
-            ['id' => $publicacaoid, 'modalidade' => self::MODALIDADE], MUST_EXIST);
+        $modalidadeid = (int) $DB->get_field(
+            enquetes::TABELA_ENQUETE,
+            'modalidadeid',
+            ['id' => $publicacaoid, 'modalidade' => self::MODALIDADE],
+            MUST_EXIST
+        );
         $modalidade = self::detalhar_modalidade($modalidadeid);
         $valores = self::valores($publicacaoid);
         $saida = [];
@@ -422,7 +428,11 @@ class publicacoes {
         return $saida;
     }
 
-    /** Cache em memória dos nomes citados nos slots: usuários, ocupações, ações e unidades. */
+    /**
+     * Cache em memória dos nomes citados nos slots: usuários, ocupações, ações e unidades.
+     *
+     * @var array
+     */
     private static array $nomes = ['usuarios' => [], 'ocupacoes' => [], 'acoes' => [], 'unidades' => []];
 
     /**
@@ -482,8 +492,10 @@ class publicacoes {
         if ($tipo === self::ACOES) {
             return implode(', ', self::rotulos_acoes($valor));
         }
-        if ($tipo === self::USUARIOS || $tipo === self::OCUPACOES
-                || $tipo === self::UNIDADES) {
+        if (
+            $tipo === self::USUARIOS || $tipo === self::OCUPACOES
+                || $tipo === self::UNIDADES
+        ) {
             $ids = comum::ids_lista($valor);
             if (!$ids) {
                 return '';
@@ -636,8 +648,12 @@ class publicacoes {
             if ($slot['tipo'] === self::USUARIOS) {
                 $ids = comum::ids_lista($bruto);
                 if (!$ids) {
-                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 comum::validar_ids($ids, 'user', 'erro_publicacao_usuario_invalido');
                 $saida[$token] = $ids;
@@ -645,8 +661,12 @@ class publicacoes {
             } else if ($slot['tipo'] === self::OCUPACOES) {
                 $ids = comum::ids_lista($bruto);
                 if (!$ids) {
-                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 comum::validar_ids($ids, estrutura::TABELA_OCUPACAO, 'erro_publicacao_ocupacao_invalida');
                 $saida[$token] = $ids;
@@ -654,8 +674,12 @@ class publicacoes {
             } else if ($slot['tipo'] === self::UNIDADES) {
                 $ids = comum::ids_lista($bruto);
                 if (!$ids) {
-                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 comum::validar_ids($ids, unidades::TABELA_UNIDADE, 'erro_publicacao_unidade_invalida');
                 $saida[$token] = $ids;
@@ -663,23 +687,35 @@ class publicacoes {
             } else if ($slot['tipo'] === self::ACOES) {
                 $acoes = self::normalizar_acoes($bruto);
                 if (!$acoes) {
-                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 $saida[$token] = $acoes;
                 $tamanhos[$token] = count($acoes);
             } else if ($slot['tipo'] === self::DATA) {
                 $ts = self::timestamp_data((string) $bruto);
                 if ($ts === null || $ts <= 0) {
-                    throw new \moodle_exception('erro_publicacao_data_invalida',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_data_invalida',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 $saida[$token] = date('Y-m-d', $ts);
             } else {
                 $texto = trim((string) $bruto);
                 if ($texto === '') {
-                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
-                        'local_gestaoacademica', '', $token);
+                    throw new \moodle_exception(
+                        'erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica',
+                        '',
+                        $token
+                    );
                 }
                 $saida[$token] = $texto;
             }
@@ -710,8 +746,10 @@ class publicacoes {
             if ($slot['tipo'] === self::ACOES) {
                 $formatados[$token] = self::rotulos_acoes($valor);
                 $linhas = max(1, count($formatados[$token]));
-            } else if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::OCUPACOES
-                    || $slot['tipo'] === self::UNIDADES) {
+            } else if (
+                $slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::OCUPACOES
+                    || $slot['tipo'] === self::UNIDADES
+            ) {
                 $nomes = self::nomes_de($slot['tipo'], comum::ids_lista($valor));
                 $formatados[$token] = $nomes;
                 $linhas = max(1, count($nomes));
@@ -771,8 +809,12 @@ class publicacoes {
         if ($id > 0) {
             // Edição: os mesmos campos do formulário Novo (Título, modalidade, valores e
             // check-list) podem ser corrigidos. O fluxo já copiado não muda (snapshot, §11).
-            $atual = $DB->get_record(enquetes::TABELA_ENQUETE,
-                ['id' => $id, 'modalidade' => self::MODALIDADE], '*', MUST_EXIST);
+            $atual = $DB->get_record(
+                enquetes::TABELA_ENQUETE,
+                ['id' => $id, 'modalidade' => self::MODALIDADE],
+                '*',
+                MUST_EXIST
+            );
             $registro = (object) [
                 'id' => $id,
                 'modalidadeid' => $modalidadeid,
@@ -780,10 +822,10 @@ class publicacoes {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ];
-            $codigoDigitado = trim((string) ($dados['title'] ?? ''));
-            if ($codigoDigitado !== '' && $codigoDigitado !== (string) $atual->title) {
-                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigoDigitado, $id);
-                $registro->title = \core_text::substr($codigoDigitado, 0, 80);
+            $codigodigitado = trim((string) ($dados['title'] ?? ''));
+            if ($codigodigitado !== '' && $codigodigitado !== (string) $atual->title) {
+                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigodigitado, $id);
+                $registro->title = \core_text::substr($codigodigitado, 0, 80);
             }
             // Mesma modalidade de check-list: o snapshot (com o que já foi marcado) fica.
             if ($informemodalidadeid !== (int) $atual->informemodalidadeid) {
@@ -822,9 +864,9 @@ class publicacoes {
         }
         $publicacao = new \stdClass();
         $publicacao->title = $modalidade['name'];
-        $codigoDigitado = trim((string) ($dados['title'] ?? ''));
-        $publicacao->title = $codigoDigitado !== ''
-            ? $codigoDigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
+        $codigodigitado = trim((string) ($dados['title'] ?? ''));
+        $publicacao->title = $codigodigitado !== ''
+            ? $codigodigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->title);
         $publicacao->tipoid = (int) $modalidade['tipoid'];
         $publicacao->modalidadeid = $modalidadeid;
@@ -882,23 +924,35 @@ class publicacoes {
         if ($userid <= 0) {
             return [];
         }
-        $registros = $DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE],
-            'timecreated DESC, id DESC');
+        $registros = $DB->get_records(
+            enquetes::TABELA_ENQUETE,
+            ['modalidade' => self::MODALIDADE],
+            'timecreated DESC, id DESC'
+        );
         if (!$registros) {
             return [];
         }
         $modalidades = $DB->get_records_menu(self::TABELA_MODALIDADE, null, '', 'id, title');
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
-        $posts = $DB->get_records_list(self::TABELA_POST, 'publicacaoid', array_keys($registros), '',
-            'id, publicacaoid, texto, perfis');
+        $posts = $DB->get_records_list(
+            self::TABELA_POST,
+            'publicacaoid',
+            array_keys($registros),
+            '',
+            'id, publicacaoid, texto, perfis'
+        );
         $perfis = [];
         $textos = [];
         foreach ($posts as $post) {
             $textos[(int) $post->publicacaoid] = (string) $post->texto;
             $perfis[(int) $post->publicacaoid] = self::decode_perfis($post->perfis ?? null);
         }
-        if (!\local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
+        if (
+            !\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE,
+                $userid
+            )
+        ) {
             $registros = self::filtrar_visiveis($registros, $perfis, $userid);
             if (!$registros) {
                 return [];
@@ -936,11 +990,11 @@ class publicacoes {
      * Filtra os avisos que o usuário pode ver, sem consulta por linha.
      *
      * @param array $registros avisos de `_enquete`
-     * @param array $perfisVisiveis publicacaoid => perfis do post
+     * @param array $perfisvisiveis publicacaoid => perfis do post
      * @param int $userid
      * @return array
      */
-    private static function filtrar_visiveis(array $registros, array $perfisVisiveis, int $userid): array {
+    private static function filtrar_visiveis(array $registros, array $perfisvisiveis, int $userid): array {
         global $DB;
 
         $permitidos = [];
@@ -955,8 +1009,10 @@ class publicacoes {
                   FROM {" . caixas::TABELA_CAIXA . "} c
                   JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
                  WHERE c.userid = :userid AND c.origem = :origem AND c.caixa <> :boletim";
-        foreach ($DB->get_fieldset_sql($sql, ['userid' => $userid,
-                'origem' => caixas::ORIGEM_PUBLICACAO, 'boletim' => caixas::BOLETIM]) as $publicacaoid) {
+        foreach (
+            $DB->get_fieldset_sql($sql, ['userid' => $userid,
+                'origem' => caixas::ORIGEM_PUBLICACAO, 'boletim' => caixas::BOLETIM]) as $publicacaoid
+        ) {
             $permitidos[(int) $publicacaoid] = true;
         }
         $perfil = self::perfil_do_usuario($userid);
@@ -968,7 +1024,7 @@ class publicacoes {
                 continue;
             }
             // Aviso arquivado e visível ao perfil é acervo legítimo do usuário.
-            $perfis = $perfisVisiveis[$id] ?? [];
+            $perfis = $perfisvisiveis[$id] ?? [];
             if ((int) $registro->arquivadaem > 0 && (!$perfis || in_array($perfil, $perfis, true))) {
                 $saida[$id] = $registro;
             }
@@ -990,13 +1046,16 @@ class publicacoes {
         if ($publicacaoid <= 0 || $userid <= 0) {
             return false;
         }
-        if (\local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
+        // Gestor e técnico acadêmico com o Aviso liberado na matriz veem todos.
+        if (autorizacoes::gere_servico('publicacao', $userid)) {
             return true;
         }
-        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
+        $registro = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
             ['id' => $publicacaoid, 'modalidade' => self::MODALIDADE],
-            'id, usermodified, arquivadaem', IGNORE_MISSING);
+            'id, usermodified, arquivadaem',
+            IGNORE_MISSING
+        );
         if (!$registro) {
             return false;
         }
@@ -1010,9 +1069,13 @@ class publicacoes {
         // O post do Avisos é entregue a todos (`boletim`): essa linha não é
         // permissão de leitura do aviso — a visibilidade dele é por perfil
         // (GA-04). Só a caixa do fluxo autoriza.
-        if ($post && $DB->record_exists_select(caixas::TABELA_CAIXA,
+        if (
+            $post && $DB->record_exists_select(
+                caixas::TABELA_CAIXA,
                 'userid = ? AND origem = ? AND origemid = ? AND caixa <> ?',
-                [$userid, caixas::ORIGEM_PUBLICACAO, (int) $post->id, caixas::BOLETIM])) {
+                [$userid, caixas::ORIGEM_PUBLICACAO, (int) $post->id, caixas::BOLETIM]
+            )
+        ) {
             return true;
         }
         if ((int) $registro->arquivadaem > 0) {
@@ -1030,8 +1093,12 @@ class publicacoes {
      */
     public static function detalhar(int $id): array {
         global $DB;
-        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
-            ['id' => $id, 'modalidade' => self::MODALIDADE], '*', MUST_EXIST);
+        $registro = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
+            ['id' => $id, 'modalidade' => self::MODALIDADE],
+            '*',
+            MUST_EXIST
+        );
         $modalidade = self::detalhar_modalidade((int) $registro->modalidadeid);
         return [
             'id' => (int) $registro->id,
@@ -1086,11 +1153,13 @@ class publicacoes {
                    AND e.arquivadaem > 0
               ORDER BY e.arquivadaem DESC, p.id DESC";
         $registros = [];
-        foreach ($DB->get_records_sql($sql, [
+        foreach (
+            $DB->get_records_sql($sql, [
             'userid' => $userid,
             'caixa' => caixas::BOLETIM,
             'origem' => caixas::ORIGEM_PUBLICACAO,
-        ]) as $registro) {
+            ]) as $registro
+        ) {
             $perfis = self::decode_perfis($registro->perfis ?? null);
             if ($perfis && !in_array($perfil, $perfis, true)) {
                 continue;
@@ -1190,8 +1259,12 @@ class publicacoes {
      * @return string
      */
     public static function perfil_do_usuario(int $userid): string {
-        if (is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
+        if (
+            is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE,
+                $userid
+            )
+        ) {
             return self::PERFIL_GESTOR;
         }
         if (\local_gestaoacademica\local\capabilities::has_docencia($userid)) {
@@ -1292,23 +1365,33 @@ class publicacoes {
      */
     public static function entregar_boletim(int $publicacaoid, int $feitopor): int {
         global $DB, $CFG;
-        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
-            ['id' => $publicacaoid], 'id, modalidade, arquivadaem', MUST_EXIST);
+        $registro = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
+            ['id' => $publicacaoid],
+            'id, modalidade, arquivadaem',
+            MUST_EXIST
+        );
         if ((string) $registro->modalidade !== self::MODALIDADE || (int) $registro->arquivadaem <= 0) {
             return 0;
         }
         $post = $DB->get_record(self::TABELA_POST, ['publicacaoid' => $publicacaoid], 'id', MUST_EXIST);
         // Arquivar é uma vez só; a checagem evita duplicar a entrega se o fluxo
         // for reprocessado e mantém a operação idempotente.
-        if ($DB->record_exists(caixas::TABELA_CAIXA, [
+        if (
+            $DB->record_exists(caixas::TABELA_CAIXA, [
             'enqueteid' => $publicacaoid,
             'caixa' => caixas::BOLETIM,
-        ])) {
+            ])
+        ) {
             return 0;
         }
 
-        $userids = $DB->get_fieldset_select('user', 'id',
-            'deleted = 0 AND id <> :guest', ['guest' => (int) $CFG->siteguest]);
+        $userids = $DB->get_fieldset_select(
+            'user',
+            'id',
+            'deleted = 0 AND id <> :guest',
+            ['guest' => (int) $CFG->siteguest]
+        );
         $agora = time();
         $criadas = 0;
         // Em lotes: um INSERT por grupo de 500 evita estourar parâmetros em sites grandes.
@@ -1503,8 +1586,10 @@ class publicacoes {
         foreach (self::posts_com_valores() as $item) {
             $cita = false;
             foreach ($item['modalidade']['slots'] as $slot) {
-                if ($slot['tipo'] === self::USUARIOS
-                        && in_array($userid, comum::ids_lista($item['valores'][$slot['token']] ?? []), true)) {
+                if (
+                    $slot['tipo'] === self::USUARIOS
+                        && in_array($userid, comum::ids_lista($item['valores'][$slot['token']] ?? []), true)
+                ) {
                     $cita = true;
                     break;
                 }
@@ -1512,8 +1597,11 @@ class publicacoes {
             if (!$cita) {
                 continue;
             }
-            $code = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'title',
-                ['id' => (int) $item['post']->publicacaoid]);
+            $code = (string) $DB->get_field(
+                enquetes::TABELA_ENQUETE,
+                'title',
+                ['id' => (int) $item['post']->publicacaoid]
+            );
             $saida[] = [
                 'title' => $code,
                 'texto' => (string) $item['post']->texto,

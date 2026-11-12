@@ -180,7 +180,8 @@ export function previaDoTexto(
         return { texto: '', erro: 'Adicione ao menos uma linha para ver a prévia.' };
     }
     if (listas.some((slot) => linhas.some((linha) => !linha[slot.token]))) {
-        return { texto: '', erro: 'Escolha as opções de todas as linhas para ver a prévia.' };
+        // Linha incompleta: sem prévia e sem aviso (a tela só mostra a prévia pronta).
+        return { texto: '', erro: '' };
     }
     const nomes: Record<string, string[]> = {};
     for (const slot of listas) {
