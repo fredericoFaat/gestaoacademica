@@ -1805,7 +1805,11 @@ $plugin->component = 'local_gestaoacademica';
 // (perfil_cognitivo): dificuldade prolongada, momentânea, inconclusiva ou sem
 // dificuldade, sobre a régua da TRI, com episódio por teste exato e condições
 // da aula; sai o Painel cognitivo e a leitura antiga de neuro::relatorio().
-$plugin->version   = 2026111119;
+// Grade curricular do curso: sai a coluna Módulo; cada unidade didática leva o
+// selo e a cor de fundo do seu módulo (paleta --gs-cor-* pela ordem do id).
+// Explorador de formação: os nove filtros (ocupação → conteúdo curricular)
+// viram multisseleção — itens do mesmo filtro somam caminhos, filtros se cruzam.
+$plugin->version   = 2026111121;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

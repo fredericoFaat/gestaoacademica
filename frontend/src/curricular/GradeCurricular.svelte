@@ -5,14 +5,17 @@
      *
      * O curso escolhe os projetos pedagógicos do seu vínculo; o projeto escolhe
      * os currículos herdados dele. A grade é somente leitura e usa os períodos
-     * como colunas, com uma linha por módulo + campo. Cada unidade mostra sigla,
-     * carga horária e pré-requisitos (§16).
+     * como colunas, com uma linha por campo. O módulo não é coluna: cada unidade
+     * leva o selo e a cor de fundo do seu módulo (paleta `--gs-cor-*` do tema, na
+     * ordem do id do módulo). Cada unidade mostra sigla, módulo, carga horária e
+     * pré-requisitos (§16).
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
+    import { corDaFonte } from '../gestao/programacao/cores';
     import type {
         GradeCampo,
         GradeCurricularResposta,
@@ -102,10 +105,55 @@
         return Number.isInteger(valor) ? String(valor) : valor.toFixed(1).replace('.', ',');
     }
 
+    // Paleta do tema (`--gs-cor-*` de styles/theme.css), na ordem em que os
+    // módulos recebem cor. O cinza fica reservado à unidade sem módulo.
+    const PALETA_MODULO = ['azul', 'verde', 'ambar', 'vermelho', 'roxo', 'turquesa', 'rosa'];
+    const COR_SEM_MODULO = 'cinza';
+
+    interface ModuloLegenda {
+        id: number;
+        nome: string;
+        cor: string;
+    }
+
+    /**
+     * Módulos presentes na grade, ordenados pelo id: o menor id recebe a 1ª cor
+     * da paleta, o seguinte a 2ª, e assim por diante (recomeça depois da 7ª).
+     */
+    let legendaModulos = $derived.by((): ModuloLegenda[] => {
+        const nomes = new Map<number, string>();
+        for (const modulo of modulos) {
+            nomes.set(modulo.id, modulo.title);
+        }
+        for (const unidade of unidades) {
+            if (!nomes.has(unidade.moduloid)) {
+                nomes.set(unidade.moduloid, unidade.modulonome);
+            }
+        }
+        const presentes = new Set(unidades.map((unidade) => unidade.moduloid));
+        const ids = [...presentes].filter((id) => id > 0).sort((a, b) => a - b);
+        const legenda = ids.map((id, indice) => ({
+            id,
+            nome: nomes.get(id) || 'Módulo',
+            cor: PALETA_MODULO[indice % PALETA_MODULO.length],
+        }));
+        if (presentes.has(0)) {
+            legenda.push({ id: 0, nome: nomes.get(0) || 'Sem módulo', cor: COR_SEM_MODULO });
+        }
+        return legenda;
+    });
+
+    let corPorModulo = $derived(new Map(legendaModulos.map((m) => [m.id, m.cor] as const)));
+    let ordemModulo = $derived(new Map(legendaModulos.map((m, indice) => [m.id, indice] as const)));
+
+    /** Variáveis do tema com a cor do módulo (borda, fundo claro e selo). */
+    function estiloModulo(moduloid: number): string {
+        const chave = corPorModulo.get(moduloid) ?? COR_SEM_MODULO;
+        return `--gs-cor-modulo: var(--gs-cor-${chave}); --gs-cor-modulo-fonte: ${corDaFonte(chave)}`;
+    }
+
     interface LinhaGrade {
         chave: string;
-        moduloid: number;
-        modulonome: string;
         campo: string;
         camponome: string;
         /** Unidades por período (id do período, 0 quando o vínculo não tem período). */
@@ -113,22 +161,15 @@
         total: number;
     }
 
-    interface GrupoGrade {
-        moduloid: number;
-        modulonome: string;
-        linhas: LinhaGrade[];
-    }
-
+    // Uma linha por campo: o módulo deixou de ser coluna e vai na própria unidade.
     let linhas = $derived.by((): LinhaGrade[] => {
         const porChave = new Map<string, LinhaGrade>();
         for (const unidade of unidades) {
-            const chave = `${unidade.moduloid}:${unidade.campo}`;
+            const chave = unidade.campo;
             let linha = porChave.get(chave);
             if (!linha) {
                 linha = {
                     chave,
-                    moduloid: unidade.moduloid,
-                    modulonome: unidade.modulonome,
                     campo: unidade.campo,
                     camponome: unidade.camponome,
                     celulas: {},
@@ -140,28 +181,16 @@
             linha.total += Number(unidade.carga) || 0;
         }
 
-        const ordemModulo = new Map(modulos.map((modulo, indice) => [modulo.id, indice] as const));
+        // Dentro da célula, as unidades seguem a ordem dos módulos (a das cores).
+        for (const linha of porChave.values()) {
+            for (const lista of Object.values(linha.celulas)) {
+                lista.sort((a, b) =>
+                    (ordemModulo.get(a.moduloid) ?? 9999) - (ordemModulo.get(b.moduloid) ?? 9999));
+            }
+        }
         const ordemCampo = new Map(campos.map((campo, indice) => [campo.valor, indice] as const));
         return [...porChave.values()].sort((a, b) =>
-            (ordemModulo.get(a.moduloid) ?? 9999) - (ordemModulo.get(b.moduloid) ?? 9999)
-            || (ordemCampo.get(a.campo) ?? 9999) - (ordemCampo.get(b.campo) ?? 9999));
-    });
-
-    let grupos = $derived.by((): GrupoGrade[] => {
-        const porModulo = new Map<number, GrupoGrade>();
-        for (const linha of linhas) {
-            let grupo = porModulo.get(linha.moduloid);
-            if (!grupo) {
-                grupo = {
-                    moduloid: linha.moduloid,
-                    modulonome: linha.modulonome,
-                    linhas: [],
-                };
-                porModulo.set(linha.moduloid, grupo);
-            }
-            grupo.linhas.push(linha);
-        }
-        return [...porModulo.values()];
+            (ordemCampo.get(a.campo) ?? 9999) - (ordemCampo.get(b.campo) ?? 9999));
     });
 
     let totalGeral = $derived(linhas.reduce((soma, linha) => soma + linha.total, 0));
@@ -276,6 +305,17 @@
             </div>
         </section>
 
+        {#if legendaModulos.length > 0}
+            <ul class="gs-grade-modulos" aria-label="Cores dos módulos">
+                {#each legendaModulos as modulo (modulo.id)}
+                    <li class="gs-grade-modulo-legenda" style={estiloModulo(modulo.id)}>
+                        <span class="gs-grade-modulo-cor" aria-hidden="true"></span>
+                        {modulo.nome}
+                    </li>
+                {/each}
+            </ul>
+        {/if}
+
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="gs-grade-tabela-area" role="region" aria-label="Grade curricular por período"
             tabindex="0">
@@ -287,7 +327,6 @@
                 </caption>
                 <thead>
                     <tr>
-                        <th scope="col">Módulo</th>
                         <th scope="col">Campo</th>
                         {#each periodos as periodo (periodo.id)}
                             <th scope="col">{periodo.title}</th>
@@ -296,20 +335,16 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each grupos as grupo (grupo.moduloid)}
-                        {#each grupo.linhas as linha, indice (linha.chave)}
+                    {#each linhas as linha (linha.chave)}
                             <TableBodyRow>
-                                {#if indice === 0}
-                                    <th scope="rowgroup" rowspan={grupo.linhas.length}
-                                        class="gs-grade-modulo">{grupo.modulonome}</th>
-                                {/if}
                                 <th scope="row" class="gs-grade-campo">{linha.camponome}</th>
                                 {#each periodos as periodo (periodo.id)}
                                     <td>
                                         {#if (linha.celulas[periodo.id] ?? []).length > 0}
                                             <ul class="gs-grade-unidades">
                                                 {#each linha.celulas[periodo.id] ?? [] as unidade (unidade.id)}
-                                                    <li class="gs-grade-unidade">
+                                                    <li class="gs-grade-unidade"
+                                                        style={estiloModulo(unidade.moduloid)}>
                                                         <div class="gs-grade-unidade-cabecalho">
                                                             {#if unidade.sigla}
                                                                 <Selo tom="info" tamanho="sm"
@@ -317,6 +352,9 @@
                                                             {/if}
                                                             <span class="gs-grade-unidade-nome">{unidade.nome}</span>
                                                         </div>
+                                                        <span class="gs-grade-unidade-modulo">
+                                                            <span class="gs-oculto-leitor">Módulo: </span>{unidade.modulonome || 'Sem módulo'}
+                                                        </span>
                                                         <span class="gs-grade-carga">
                                                             {formatarCarga(unidade.carga)} h
                                                         </span>
@@ -343,12 +381,11 @@
                                 {/each}
                                 <td class="gs-grade-total">{formatarCarga(linha.total)} h</td>
                             </TableBodyRow>
-                        {/each}
                     {/each}
                 </tbody>
                 <tfoot>
                     <tr>
-                        <th colspan="2" scope="row">Carga horária</th>
+                        <th scope="row">Carga horária</th>
                         {#each periodos as periodo (periodo.id)}
                             <td>{formatarCarga(totalPeriodo(periodo.id))} h</td>
                         {/each}
@@ -359,7 +396,8 @@
         </div>
 
         <p class="sys-muted gs-grade-nota">
-            Cada unidade mostra a sigla, a carga horária e os pré-requisitos. A edição dos
+            Cada unidade mostra a sigla, o módulo (também pela cor), a carga horária e os
+            pré-requisitos. A edição dos
             vínculos e das cargas continua no Design do currículo.
         </p>
     {/if}
@@ -459,10 +497,29 @@
         border-top: 1px solid var(--color-base-300);
         border-right: 1px solid var(--color-base-300);
     }
-    .gs-grade-modulo {
-        width: 8rem;
+    .gs-grade-modulos {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1rem;
         font-size: 0.78rem;
-        background: var(--sys-fundo-subtil);
+        color: var(--sys-texto);
+    }
+    .gs-grade-modulo-legenda {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .gs-grade-modulo-cor {
+        width: 0.85rem;
+        height: 0.85rem;
+        border-radius: 2px;
+        border: 1px solid var(--gs-cor-modulo);
+        background: color-mix(in srgb, var(--gs-cor-modulo) 18%, var(--sys-superficie));
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
     }
     .gs-grade-campo {
         width: 7.5rem;
@@ -491,9 +548,32 @@
         gap: 0.15rem;
         padding: 0.45rem 0.5rem;
         border: 1px solid var(--color-base-300);
-        border-left: 3px solid var(--sys-acento);
+        border-left: 4px solid var(--gs-cor-modulo, var(--sys-acento));
         border-radius: var(--sys-raio);
-        background: var(--sys-fundo-subtil);
+        /* Fundo claro na cor do módulo: o texto do kit continua legível. */
+        background: color-mix(in srgb, var(--gs-cor-modulo, var(--sys-acento)) 14%, var(--sys-superficie));
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .gs-grade-unidade-modulo {
+        justify-self: start;
+        padding: 0.05rem 0.4rem;
+        border-radius: var(--sys-raio);
+        font-size: 0.65rem;
+        font-weight: 650;
+        background: var(--gs-cor-modulo, var(--sys-acento));
+        color: var(--gs-cor-modulo-fonte, var(--color-primary-content));
+        overflow-wrap: anywhere;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .gs-oculto-leitor {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
     }
     .gs-grade-unidade-cabecalho {
         display: flex;
