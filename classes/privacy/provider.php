@@ -64,6 +64,7 @@ class provider implements
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
         'local_gestaoacademica_metodologia_didatica',
+        'local_gestaoacademica_nivel_complexidade',
         'local_gestaoacademica_competencia_modalidade',
         'local_gestaoacademica_docencia',
         'local_gestaoacademica_livro_digital',
@@ -308,6 +309,15 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_metodologia_didatica'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_nivel_complexidade',
+            [
+                'title' => 'privacy:metadata:local_gestaoacademica_nivel_complexidade',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_nivel_complexidade'
         );
 
         $collection->add_database_table(

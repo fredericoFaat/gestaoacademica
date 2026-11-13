@@ -843,6 +843,7 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Projeto pedagógico de curso | `scroll-text` |
 | Vínculo de curso | `link-2` |
 | Livro de notas | `square-pen` |
+| Nível de complexidade | `sort` (`SortOutline`) |
 | Em análise (menu) | `clock` |
 | Concluída/arquivada (menu) | `check` |
 
@@ -4304,6 +4305,41 @@ ficam escondidos, como no Design, e o título do drawer é
 - A edição de vínculos e pré-requisitos é feita na própria etapa do drawer
   (seleciona o currículo e, no caso dos pré-requisitos, a unidade didática,
   recarregando o que já está gravado), não em URL própria.
+
+#### Nível de complexidade
+
+- **Atalho**: **Nível de complexidade** (`SortOutline`), no grupo **Curricular**
+  da home da Gestão, logo depois do **Pré-requisito**; chave `nivel_complexidade`
+  na matriz de Autorizações. Etapa única, sidebar só com **Novo** e a lista
+  embutida no fim dele (§13).
+- **Tela** (`curricular/NivelComplexidadeForm.svelte`): escolhido o **curso
+  acadêmico**, lista as unidades didáticas dos currículos do vínculo do curso
+  (curso → `_curso_vinculo.curriculoid` → `_curriculo_vinculo` → unidade), uma
+  embaixo da outra. A ordem muda por **Subir/Descer** (caminho de teclado, com o
+  foco acompanhando a linha e o anúncio em `role="status"`) ou arrastando a
+  linha; cada unidade recebe o nível **1 a 5** em botões `role="radio"` (sem
+  rádio oculto, §21). Todas as unidades precisam de nível para salvar. O
+  **Título** (`Nível_de_complexidade_` + 4 números, editável) fica no modal de
+  confirmação (§6). Na edição, a ordem e os níveis gravados vêm primeiro e as
+  unidades que entraram no curso depois ficam no fim, sem nível.
+- **Lista** (`curricular/ListaNiveisComplexidade.svelte`): Título, curso, a
+  ordem com o nível de cada unidade e a data, paginada de 5 em 5, com Editar e
+  Excluir confirmado. **Sem CSV** (não há entidade em `csv::ENTIDADES`) e sem
+  Detalhes.
+- **Tabela**: `local_gestaoacademica_nivel_complexidade` (`title` único,
+  `cursoid`, `itens` JSON ordenado `[{unidadeid, nivel}]`, datas e
+  `usermodified`), passo `2026111122`.
+- **Serviço** (`servicos/niveis_complexidade.php`): `cursos()`,
+  `unidades_do_curso()`, `listar()`, `detalhar()`, `salvar()` (recusa curso
+  inexistente, unidade fora do curso ou repetida e nível fora de 1–5) e
+  `excluir()`. **Cascata**: excluir o curso apaga os níveis dele
+  (`remover_curso()`, em `cursos::excluir()`); excluir a unidade a retira da
+  lista (`remover_unidade()`, em `unidades::excluir()`).
+- **API**: `nivel_complexidade_listar`, `_unidades`, `_detalhar` e
+  `_proximo_codigo` (`view`); `_salvar` e `_excluir` (`manage`), auditados na
+  entidade `nivel_complexidade` (a trilha leva ids e níveis, não nomes).
+- **Privacidade**: a tabela entra em `TABELAS_COM_USUARIO_MODIFICADOR`, com
+  metadados próprios.
 
 #### Projeto pedagógico
 

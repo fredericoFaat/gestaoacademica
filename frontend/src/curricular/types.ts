@@ -589,3 +589,29 @@ export const CSV_CURSOS: Record<EntidadeCursoAcademico, EntidadeCsv> = {
     projeto: 'projeto',
     curso_vinculo: 'curso_vinculo',
 };
+
+/** Unidade didática do curso no Nível de complexidade. */
+export interface NivelUnidade {
+    id: number;
+    title: string;
+    sigla: string;
+}
+
+/** Item gravado: unidade na posição da lista, com o nível de 1 a 5. */
+export interface NivelItem {
+    unidadeid: number;
+    nivel: number;
+    title: string;
+    sigla: string;
+}
+
+/** Cadastro do Nível de complexidade (Nível_de_complexidade_). */
+export interface NivelComplexidade {
+    id: number;
+    title: string;
+    cursoid: number;
+    curso: string;
+    itens: NivelItem[];
+    timecreated: number;
+    timemodified: number;
+}

@@ -26,6 +26,7 @@ use local_gestaoacademica\local\servicos\tentativas;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\csv;
 use local_gestaoacademica\local\servicos\cursos;
+use local_gestaoacademica\local\servicos\niveis_complexidade;
 use local_gestaoacademica\local\servicos\dashboard;
 use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\curriculos;
@@ -518,6 +519,62 @@ final class acoes_curriculo {
                     (int) ($payload['projetoid'] ?? 0),
                     (int) ($payload['curriculoid'] ?? 0)
                 ));
+                return true;
+
+            case 'nivel_complexidade_listar':
+                // Os cursos alimentam o seletor; os registros, a lista embutida no Novo.
+                resposta::enviar(['ok' => true,
+                'cursos' => niveis_complexidade::cursos(),
+                'registros' => niveis_complexidade::listar()]);
+                return true;
+
+            case 'nivel_complexidade_unidades':
+                resposta::enviar(['ok' => true, 'unidades' => niveis_complexidade::unidades_do_curso(
+                    (int) ($payload['cursoid'] ?? 0)
+                )]);
+                return true;
+
+            case 'nivel_complexidade_detalhar':
+                resposta::enviar(['ok' => true, 'registro' => niveis_complexidade::detalhar(
+                    (int) ($payload['id'] ?? 0)
+                )]);
+                return true;
+
+            case 'nivel_complexidade_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => niveis_complexidade::proximo_codigo()]);
+                return true;
+
+            case 'nivel_complexidade_salvar':
+                $idnivel = niveis_complexidade::salvar($payload, (int) $USER->id);
+                $registronivel = niveis_complexidade::detalhar($idnivel);
+                // A trilha leva a ordem e os níveis (ids), não nomes.
+                resposta::auditar(
+                    'nivel_complexidade_salvar',
+                    'nivel_complexidade',
+                    $idnivel,
+                    'Nível de complexidade salvo: ' . $registronivel['title'],
+                    [
+                    'title' => $registronivel['title'],
+                    'cursoid' => $registronivel['cursoid'],
+                    'itens' => array_map(static fn(array $item): array => [
+                        'unidadeid' => $item['unidadeid'],
+                        'nivel' => $item['nivel'],
+                    ], $registronivel['itens']),
+                    ]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idnivel, 'registro' => $registronivel]);
+                return true;
+
+            case 'nivel_complexidade_excluir':
+                $idnivelexcluido = (int) ($payload['id'] ?? 0);
+                niveis_complexidade::excluir($idnivelexcluido);
+                resposta::auditar(
+                    'nivel_complexidade_excluir',
+                    'nivel_complexidade',
+                    $idnivelexcluido,
+                    'Exclusão do nível de complexidade #' . $idnivelexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
                 return true;
 
             case 'curso_proximo_codigo':

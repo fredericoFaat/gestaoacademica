@@ -37,6 +37,7 @@
         PlusOutline,
         RectangleListOutline,
         SchoolOutline,
+        SortOutline,
         TagOutline,
         UploadOutline,
         UserAddOutline,
@@ -122,6 +123,9 @@ import DiarioForm from './DiarioForm.svelte';
     import ArquivoUnidades from '../curricular/ArquivoUnidades.svelte';
     import AvaliacaoAprendizagem from '../curricular/AvaliacaoAprendizagem.svelte';
     import LivroDigital from '../curricular/LivroDigital.svelte';
+    import NivelComplexidadeForm from '../curricular/NivelComplexidadeForm.svelte';
+    import ListaNiveisComplexidade from '../curricular/ListaNiveisComplexidade.svelte';
+    import type { NivelComplexidade } from '../curricular/types';
     import { CSV_CURSOS, CSV_CURRICULO } from '../curricular/types';
     import type {
         EntidadeCurriculo,
@@ -163,6 +167,7 @@ import DiarioForm from './DiarioForm.svelte';
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
         | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'livro' | 'itens'
+        | 'nivel_complexidade'
         | 'competencia_modalidade'
         | 'docencia'
         | FluxoCurricular;
@@ -187,7 +192,9 @@ import DiarioForm from './DiarioForm.svelte';
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
         // do Livro de notas) e com os demais atalhos.
         | 'curr_modulo' | 'curr_periodo' | 'curr_campo' | 'curr_curriculo'
-        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'livro';
+        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'livro'
+        // Nível de complexidade: curso, unidades ordenadas e nível de 1 a 5.
+        | 'nivel_complexidade';
 
     /**
      * Fluxos que abrem direto na página: todos os atalhos da home da Gestão —
@@ -209,7 +216,7 @@ import DiarioForm from './DiarioForm.svelte';
         // Gestão curricular: unidades, currículo, cursos e projetos.
         'curr_modulo', 'curr_periodo', 'curr_campo', 'unidades', 'ementa', 'conteudo',
         'livro', 'classificador', 'avaliacao', 'curr_avaliacao_tipo',
-        'curr_curriculo', 'curr_prerequisito', 'curso_tipo', 'curso', 'projeto',
+        'curr_curriculo', 'curr_prerequisito', 'nivel_complexidade', 'curso_tipo', 'curso', 'projeto',
     ]);
 
     // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
@@ -368,6 +375,9 @@ import DiarioForm from './DiarioForm.svelte';
     let metodologiaAberta = $state(false);
     // Gestão de conteúdo: importação ODT, visualização e relação com conteúdos.
     let livroAberto = $state(false);
+    // Nível de complexidade: etapa única, com a lista embutida no fim do Novo.
+    let nivelComplexidadeAberto = $state(false);
+    let nivelComplexidadeEditando = $state<NivelComplexidade | null>(null);
     // Fluxo do cadastro de designação: usuário, unidades didáticas e vigência.
     let docenciaAberta = $state(false);
     // Autorizações: matriz de visibilidade dos botões por perfil.
@@ -548,6 +558,7 @@ import DiarioForm from './DiarioForm.svelte';
             docenciaAberta ? 'docencia'
                 : competenciaModalidadeAberta ? 'competencia_modalidade'
                 : livroAberto ? 'livro'
+                : nivelComplexidadeAberto ? 'nivel_complexidade'
                 : metodologiaAberta ? 'metodologia'
                 : diarioAberto ? 'diario'
                     : listaPresencaAberta ? 'listapresenca'
@@ -634,6 +645,7 @@ import DiarioForm from './DiarioForm.svelte';
             return false;
         }
         return competenciaModalidadeAberta || docenciaAberta || metodologiaAberta
+            || nivelComplexidadeAberto
             || programacaoAberta || diarioAberto || listaPresencaAberta || enqueteAberta
             || (informeAberto && etapaInforme === 'modalidade') || publicacaoAberta
             || fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
@@ -650,6 +662,9 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (metodologiaAberta) {
             return 'Metodologias didáticas cadastradas';
+        }
+        if (nivelComplexidadeAberto) {
+            return 'Níveis de complexidade cadastrados';
         }
         if (programacaoAberta) {
             return etapaProgramacao === 'agenda' ? 'Agendas cadastradas'
@@ -793,6 +808,7 @@ import DiarioForm from './DiarioForm.svelte';
         }
         return competenciaModalidadeAberta ? 'Modalidade de competência'
             : livroAberto ? 'Gestão de conteúdo'
+            : nivelComplexidadeAberto ? 'Nível de complexidade'
             : metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? 'Diário de instrução'
             : listaPresencaAberta ? 'Lista de presença'
@@ -925,6 +941,7 @@ import DiarioForm from './DiarioForm.svelte';
         diarioAberto = modo === 'diario';
         metodologiaAberta = modo === 'metodologia';
         livroAberto = modo === 'livro';
+        nivelComplexidadeAberto = modo === 'nivel_complexidade';
         // Modalidade de competência: cadastro de apoio das competências.
         competenciaModalidadeAberta = modo === 'competencia_modalidade';
         // Designação: usuário docente, unidades didáticas e período de vigência.
@@ -958,6 +975,7 @@ import DiarioForm from './DiarioForm.svelte';
         neuroEditando = null;
         metodologiaEditando = null;
         competenciaModalidadeEditando = null;
+        nivelComplexidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
         diarioEditando = null;
@@ -1029,6 +1047,7 @@ import DiarioForm from './DiarioForm.svelte';
         diarioAberto = false;
         metodologiaAberta = false;
         livroAberto = false;
+        nivelComplexidadeAberto = false;
         competenciaModalidadeAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
@@ -1053,6 +1072,7 @@ import DiarioForm from './DiarioForm.svelte';
         neuroEditando = null;
         metodologiaEditando = null;
         competenciaModalidadeEditando = null;
+        nivelComplexidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
         diarioEditando = null;
@@ -1635,6 +1655,12 @@ import DiarioForm from './DiarioForm.svelte';
     }
 
     /** Salvar a metodologia avisa pelo toast: a lista embutida recarrega sozinha. */
+    /** Salvar e excluir o nível de complexidade: recarrega a lista e avisa. */
+    function salvoNivelComplexidade(mensagem: string): void {
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
     function salvoMetodologia(mensagem: string): void {
         // Salvar, excluir e excluir em lote passam por aqui: a versão recarrega a
         // lista embutida no fim do Novo.
@@ -1728,6 +1754,10 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (livroAberto) {
             // Gestão de conteúdo: lista, importação e visualização na seção Novo.
+            return valor === 'novo';
+        }
+        if (nivelComplexidadeAberto) {
+            // Etapa única sem entidade de CSV: só o Novo, com a lista embutida.
             return valor === 'novo';
         }
         if (fluxoCurricular !== null) {
@@ -2109,6 +2139,11 @@ import DiarioForm from './DiarioForm.svelte';
             <LinkOutline />
         </button>
         {/if}
+        {#if podeFluxo('nivel_complexidade')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Nível de complexidade', aoAbrir: (elemento) => abrir(elemento, 'nivel_complexidade') }} aria-label="Nível de complexidade">
+            <SortOutline />
+        </button>
+        {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
         <!-- 5. Projeto pedagógico de curso, modalidade de curso e curso
@@ -2450,6 +2485,12 @@ import DiarioForm from './DiarioForm.svelte';
                     {/key}
                 {:else if livroAberto && secaoAtiva === 'novo'}
                     <LivroDigital {config} aoSalvo={(msg) => { sucesso(msg); }} />
+                {:else if nivelComplexidadeAberto && secaoAtiva === 'novo'}
+                    {#key nivelComplexidadeEditando?.id ?? 0}
+                        <NivelComplexidadeForm {config} aoSalvo={salvoNivelComplexidade} aoErro={erro}
+                            registro={nivelComplexidadeEditando}
+                            aoCancelar={() => (nivelComplexidadeEditando = null)} />
+                    {/key}
                 {:else if competenciaModalidadeAberta && secaoAtiva === 'novo'}
                     {#key competenciaModalidadeEditando?.id ?? 0}
                         <CompetenciaModalidadeForm {config} aoSalvo={salvoCompetenciaModalidade}
@@ -2633,6 +2674,10 @@ import DiarioForm from './DiarioForm.svelte';
                             <ListaMetodologias {config} versao={versaoCadastros}
                                 aoDetalhar={abrirDetalheMetodologia} aoEditar={editarMetodologia}
                                 aoErro={erro} aoSucesso={salvoMetodologia} />
+                        {:else if nivelComplexidadeAberto}
+                            <ListaNiveisComplexidade {config} versao={versaoCadastros}
+                                aoEditar={(registro) => { nivelComplexidadeEditando = registro; secaoAtiva = 'novo'; }}
+                                aoErro={erro} aoSucesso={salvoNivelComplexidade} />
                         {:else if programacaoAberta}
                             <ListaProgramacao {config} entidade={etapaProgramacao} versao={versaoCadastros}
                                 aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}

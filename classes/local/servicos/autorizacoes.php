@@ -153,6 +153,7 @@ class autorizacoes {
             ['chave' => 'livro', 'rotulo' => 'Gestão de conteúdo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_prerequisito', 'rotulo' => 'Pré-requisito', 'grupo' => 'Currículo'],
+            ['chave' => 'nivel_complexidade', 'rotulo' => 'Nível de complexidade', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao_tipo', 'rotulo' => 'Modalidade de avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'classificador', 'rotulo' => 'Itens avaliativos', 'grupo' => 'Currículo'],

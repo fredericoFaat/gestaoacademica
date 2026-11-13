@@ -1809,7 +1809,10 @@ $plugin->component = 'local_gestaoacademica';
 // selo e a cor de fundo do seu módulo (paleta --gs-cor-* pela ordem do id).
 // Explorador de formação: os nove filtros (ocupação → conteúdo curricular)
 // viram multisseleção — itens do mesmo filtro somam caminhos, filtros se cruzam.
-$plugin->version   = 2026111121;
+// Nível de complexidade (atalho do grupo Currículo, depois do Pré-requisito):
+// curso, unidades didáticas ordenadas e nível de 1 a 5 por unidade, na tabela
+// `_nivel_complexidade` (passo 2026111122).
+$plugin->version   = 2026111122;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

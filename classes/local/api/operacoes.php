@@ -286,6 +286,13 @@ final class operacoes {
         'curriculo_excluir' => capabilities::MANAGE,
         'curriculo_vinculos_salvar' => capabilities::MANAGE,
         'curriculo_prerequisitos_salvar' => capabilities::MANAGE,
+        // Nível de complexidade: leitura com view, gravação com manage.
+        'nivel_complexidade_listar' => capabilities::VIEW,
+        'nivel_complexidade_unidades' => capabilities::VIEW,
+        'nivel_complexidade_detalhar' => capabilities::VIEW,
+        'nivel_complexidade_proximo_codigo' => capabilities::VIEW,
+        'nivel_complexidade_salvar' => capabilities::MANAGE,
+        'nivel_complexidade_excluir' => capabilities::MANAGE,
         'projeto_listar' => capabilities::VIEW,
         'projeto_proximo_codigo' => capabilities::VIEW,
         'projeto_salvar' => capabilities::MANAGE,
