@@ -95,8 +95,10 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   que define a fila.
 - **Perfis de acesso e autorizações**: o perfil vem da **designação** em vigor
   (ocupação **Docente** ou **Técnico acadêmico**), da gestão (`manage` ou
-  administrador) e da **turma** (perfil **comum**); os perfis **acumulam** e a
-  home mostra o card **Perfil de acesso**. O atalho **Autorizações** (grupo
+  administrador) e da **turma** (perfil **comum**); os perfis **acumulam** e as
+  três páginas mostram o card **Perfil de acesso** acima do menu de seções
+  (`lib/PerfilAcesso.svelte` move o nó para antes de `nav.gs-home-menu` pela
+  ação `antesDoMenu` de `lib/portal.ts`). O atalho **Autorizações** (grupo
   **Cadastros**) é a matriz do que cada perfil vê: esconde botões e libera a
   leitura dos relatórios, sem conceder escrita (§15).
 - **Gestão curricular** (fluxos do drawer da Gestão, sem seção própria): quatro
@@ -137,10 +139,10 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (§4). A do **Dashboard** (padrão) traz só o card do **Dashboard** (ver o
   primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
   **seções próprias** (**Perfil cognitivo**, com seletor de
-  estudante e parecer com `manage`, e dentro dele o **Diagnóstico discente**
-  (presença, metodologias, avaliações e o bloco **Questionários**) —,
-  **Explorador de formação** e **Histórico
-  acadêmico discente**) abrem pela sidebar. Sem `view` ficam só os atalhos da
+  estudante, a leitura estado × traço por função e parecer com `manage` —,
+  **Explorador de formação** e **Histórico acadêmico discente**, que traz no fim
+  o **Diagnóstico discente** (presença, metodologias, avaliações e o bloco
+  **Questionários**)) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
   O **Relatório detalhado** — item da sidebar, atalho do próprio painel ou
   `relatorio.php?modo=...` — troca a vista **sem recarregar** e monta a
@@ -148,8 +150,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   ordem: **Enquetes**, **Informes**, **Avisos**, **Listas de presença**, **Diários
   de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
   acadêmico discente**, **Histórico acadêmico docente** e **Explorador de
-  formação** — divisor — **Perfil cognitivo**, que traz o
-  **Diagnóstico discente** e o **Painel cognitivo** embutidos. A **Análise de itens (TRI)**
+  formação** — divisor — **Perfil cognitivo** (leitura estado × traço por
+  função, §16). O **Diagnóstico discente** mora no fim do **Histórico acadêmico
+  discente**. A **Análise de itens (TRI)**
   não tem item de sidebar nem painel próprio: é o motor Rasch do próprio
   perfil cognitivo (os `b` calibrados e o θ das tentativas), e a
   **calibração** tem entrada no cartão **Calibração dos itens (TRI)** desse
@@ -283,17 +286,15 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (`tri_calibrar`, que também persiste a série `_tri_medida`) e o resumo do que
   foi gravado; ao final recarrega o relatório. A leitura `tri_*` segue a
   chave `rel_neuro` na matriz de autorizações.
-- **Painel cognitivo** (seção própria da sidebar do **Relatório detalhado**,
-  componente `relatorios/paineis/PainelCognitivo.svelte`, serviço
-  `servicos/cognitivo.php`): cruza as três leituras que já existem — o acerto
-  por função do perfil cognitivo, a dificuldade dos itens da TRI
-  e os fatos observados/metodologias do diário de instrução — em duas camadas:
-  **desenvolvimento** (o acerto que persiste entre tentativas, com as funções
-  do catálogo, inclusive as sem dados) e **mobilização momentânea** (o mesmo
-  acerto quando a aula registrou um marcador contextual). Somente leitura (o θ
-  por tentativa vem da `_tri_medida` gravada na calibração; sem linha, é
-  estimado na leitura com os `b` calibrados); entrega **indícios** com N dos
-  dois lados, não diagnóstico. Detalhes na §16 e em `painel-cognitivo.md`.
+- **Perfil cognitivo** (seção da sidebar do **Relatório detalhado**,
+  `relatorios/NeuroRelatorio.svelte`, serviço `servicos/perfil_cognitivo.php`):
+  responde, por função cognitiva, se a dificuldade é **prolongada** (traço),
+  **momentânea** (estado), **inconclusiva**, **sem dificuldade** ou se faltam
+  dados — sobre a régua da TRI (Rasch), com o modelo de estado-traço, os fatos
+  observados e as metodologias dos diários como condições da aula e o
+  drill-down resposta a resposta. Leitura para investigação, não diagnóstico
+  clínico. Detalhes na §16. O antigo **Painel cognitivo**
+  (`paineis/PainelCognitivo.svelte`) saiu: não recriar.
 - **Análise** (grupo do cartão do Relatório, componentes
   `frontend/src/analises/`): quatro atalhos — **Análise de enquete**, **Análise
   de informe**, **Análise de aviso** e **Análise de lista de presença**.
@@ -4591,207 +4592,83 @@ unidade).
   classificador de itens avaliativos **não** é entidade de `csv::ENTIDADES`: as
   relações têm o arquivo próprio e o upload em massa da seção Itens avaliativos.
 
-### Relatórios por estudante (neuroaprendizagem)
+### Relatórios por estudante: Perfil cognitivo (estado × traço)
 
-- **Covariáveis contextuais na TRI (via resíduo)**: `neuro::relatorio()` devolve
-  `residuos` com o resíduo Rasch médio de cada função **com** e **sem** cada
-  marcador contextual (fato observado ou metodologia), o Δ (`sem − com`, em p.p.),
-  o EP, a banda de 95%, `valido` (mínimo `cognitivo::MIN_RESPOSTAS_LADO` por lado)
-  e `significativo` (Δ fora da banda). O modelo continua Rasch: o contexto entra
-  depois de controlar item (b) e habilidade da tentativa (θ), sem recalibrar. Só
-  ocasiões **com diário** entram na comparação — sem registro não é “sem
-  condição”. `funcoes[].residuos` traz o mesmo recorte por função e
-  `neuro::evidencias()` devolve `esperado` e `residual` por item (a coluna
-  **Resíduo** do drill-down). Na tela, a camada 4 do relatório é a tabela de
-  marcador × função com Ns, EP e banda.
-- **θ ajustado pelo contexto (covariável dentro do modelo)**:
-  `cognitivo::modelo_contextual()` estima `logito P = τ + γ·t + Σβ_m·z_tm − b_i`
-  por regressão logística (Newton–Raphson/IRLS) com `−b` como offset, `γ` na
-  posição normalizada da ocasião e ridge **escolhido por validação cruzada
-  agrupada por ocasião** (5 dobras, grade 0,05→8, critério log-loss das respostas
-  seguradas: `validacao.ridge`, `validacao.perdas`, `validacao.noborda`; com
-  menos de 10 ocasiões a validação é recusada e vale o padrão 0,5). A pena entra
-  no gradiente (`λβ`) e na informação, senão o laço converge para o MLE comum e
-  o ridge só desacelera. O EP sai da diagonal da inversa da informação
-  final — a banda de 95% separa efeito de ruído.
-- **Modelo de estado-traço por função (perfil cognitivo)**:
-  `cognitivo::modelo_estado_traco()` ajusta o resíduo Rasch da função (p.p.) por
-  `τ + γ·t + Σβ·marcador`, com peso `1/EP²` por ocasião, τ = camada estável
-  (desenvolvimento), γ = crescimento por ocasião (só a partir de
-  `ESTADO_TRACO_MIN_CRESCIMENTO` = 8 ocasiões) e β = deslocamento momentâneo de
-  cada condição. Ridge dos marcadores por validação cruzada agrupada por ocasião
-  (5 dobras, erro quadrático ponderado; fator sobre o traço médio da diagonal,
-  com `noborda`), mínimo de `ESTADO_TRACO_MIN_OCASIOES` = 5 ocasiões com resíduo
-  **e** com diário — sem diário a ocasião não entra (não é “sem condição”). O
-  relatório mostra τ ± banda, γ ± banda, R², ocasiões, ridge e a tabela de β por
-  marcador (“fora da banda”/“dentro do ruído”); abaixo do mínimo a função sai
-  com `valido = false` e a tela mostra a pendência de amostra. Cálculo em
-  `neuro::relatorio()` (campo `funcoes[].traco` + `traco` no topo), sem gravar e
-  sem recalibrar a TRI.
-- **Parecer cognitivo orientado por evidência** (`classes/local/servicos/cognitivo_parecer.php`,
-  tabelas `_cognitivo_parecer` e `_cognitivo_parecer_rev`, versão `2026110312`):
-  o sistema **só** fornece o tipo de indício e o snapshot dos números que o
-  professor viu; `interpretacao` é obrigatória e nunca é preenchida pelo
-  serviço. `evidencias($userid, $funcaoid)` reusa `cognitivo::painel()` (indício,
-  comparações contextuais, série resumida, itens em destaque, `modelo.estado_traco`)
-  e, com `funcaoid = 0`, monta a visão geral. `salvar()` recusa texto vazio,
-  valida os códigos de `ENCAMINHAMENTOS` (exige o texto quando `outro`), deriva
-  `tipoindicio` das evidências e **congela o snapshot publicado** (rascunho
-  acompanha o painel; editar um publicado grava a versão anterior em `_rev`, que
-  também carrega `userid` para a exclusão por usuário). `publicar()` refaz o
-  snapshot; `arquivar()` tira das listagens; `excluir()` apaga parecer e
-  revisões. Nenhum rótulo de déficit/transtorno é emitido nem propagado para
-  boletim, parecer final ou alerta. API: `cognitivo_parecer_evidencias` e
-  `cognitivo_parecer_listar` (leitura de `RELATORIOS_DISCENTE`),
-  `cognitivo_parecer_salvar`/`_status`/`_excluir` (`manage`), todas auditadas na
-  entidade `cognitivo_parecer`; convive com `_neuro_parecer` (texto livre do
-  estudante inteiro), que não substitui. A tela do relatório de
-  neuroaprendizagem traz os textos fixos de nível 1 (selo) e nível 2 (insight)
-  com a ressalva “indício para investigação, não diagnóstico”, o formulário e a
-  lista de pareceres com Publicar/Arquivar/Excluir. Privacidade: as duas tabelas
-  entram em `TABELAS_COM_USERID` e `TABELAS_COM_USUARIO_MODIFICADOR`, com
-  metadados e a exportação `privacy:export:cognitivo_pareceres`. Um θ livre por tentativa
-  absorveria o deslocamento do marcador (β só é identificável com as ocasiões
-  ligadas pela mesma pessoa), por isso a ligação é `τ` + a tendência `γ`; o
-  "θ ajustado" da ocasião é `τ + γ·t` (camada estável, sem a condição da aula) e
-  o `efeito` é `Σβ` em logits. O modelo só é `identificavel` quando a composição de marcadores
-  varia entre as ocasiões; caso contrário a tela avisa em vez de mostrar número
-  instável. O painel mostra β e o efeito em p.p. (item na altura da habilidade
-  do aluno), o θ ajustado e o resíduo médio da função por tentativa, e os cards
-  de indício trazem o efeito residual da mesma condição (e, no persistente, o
-  resíduo geral da função) e, no gráfico da função, os pontos com efeito
-  contextual negativo (Σβ < 0) saem destacados em vermelho — sem parecer e sem
-  diagnóstico. O mesmo `modelo` (β, EP, banda, nível e tendência) sai em
-  `neuro::relatorio()['modelo']` e aparece no perfil cognitivo.
-  A agregação do
-  resíduo por marcador vive em `cognitivo::residuos_por_marcador()`, usada pelo
-  painel e pelo perfil cognitivo.
-- Fonte de dados: as tentativas finalizadas de questionário do Moodle
-  (`{quiz_attempts}`, `{question_attempts}` com a nota do último passo) e as
-  relações do **Classificador de itens avaliativos** — questão → função
-  cognitiva no perfil cognitivo, questão → conteúdo de
-  aprendizagem no de questionários (com as competências do conteúdo).
-  `classes/local/servicos/tentativas.php` é a leitura única das tentativas,
-  questões e cursos com matrícula ativa; os dois serviços delegam para ele.
-- **Neuroaprendizagem** (`servicos/neuro.php`): `usuarios()` lista só os
-  estudantes que estão em **alguma turma** (`gestor::usuarios_em_turmas()`, a
-  união dos snapshots `_turma.userids`) e têm tentativa finalizada — quem não
-  está em turma fica fora do seletor, mesmo tendo respondido. O relatório é
-  lido em **três camadas**, na ordem da tela:
-  1. **Desenvolvimento cognitivo** (`funcoes`): o **catálogo inteiro** de
-     funções cognitivas (não só as medidas), com acerto ponderado pela nota
-     máxima, `questoes`, o marcador `medida` (falso = sem questão classificada)
-     e a `tendencia` de cada função a partir do histórico **por tentativa**
-     (`serie`): `delta`, `inclinacao` (p.p. por tentativa, mínimos quadrados),
-     `pontos` e `valido` (≥ 3 pontos), com o rótulo `alta`/`queda`/`estavel`/
-     `sem-tendencia` saindo de `TENDENCIA_LIMIAR`. É **indício, não diagnóstico**.
-     A conta da inclinação é a de `cognitivo::tendencia()`, pública justamente
-     para os dois relatórios não divergirem.
-     **Ajuste pela dificuldade (Rasch)**: cada ponto de `serie` leva, além de
-     `percentual` (bruto), o `ajustado` — resíduo em p.p. do acerto observado
-     menos o esperado `tri::prob(θ, b)` para a habilidade daquela tentativa, com
-     θ de `tri::estimar_theta()` e os **b calibrados** (`tri::parametros()`, o do
-     questionário com prioridade sobre o conjunto global). A dicotomização usa
-     `tri::CORTE`. Cada ponto ajustado leva também o `erropadrao` do resíduo
-     médio, em p.p.: variância dos próprios resíduos `P(1−P)` mais a incerteza de
-     θ (débil de θ = −(1/n)ΣP(1−P)), dividida por n² — é a faixa que separa
-     mudança real de oscilação dentro do ruído. A tela desenha esse EP como linha
-     **tracejada** ao lado da série (o `erro-padrão do resíduo` é o rótulo) e
-     mostra resíduo e EP no tooltip de cada ponto. A `tendencia` é calculada sobre os pontos `ajustado` quando há
-     ≥ 2 (campo `base = 'ajustado'`); sem θ — item sem calibração ou resultado
-     extremo — o ponto e a tendência caem no bruto (`base = 'bruto'`, `itensajustados`
-     em cada ponto). É isso que evita ler como evolução o que só foi uma
-     sequência de provas mais fáceis. O retorno traz `ajuste` (`modelo`,
-     `itenscalibrados`, `tentativasajustadas`, `corte`) e `resumo.tentativasajustadas`
-     para a tela avisar quando o ajuste não cobre todas as tentativas — a tela
-     mostra os dois (botões **Ajustado pela dificuldade** / **Acerto bruto** no
-     histórico) e a tabela diz em que base a tendência foi lida.
-     **Drill-down de evidências** (`neuro::evidencias($userid, $funcaoid)`, ação
-     `neuro_evidencias` com `view`): resposta a resposta dos itens que mobilizam a
-     função, com `tentativa`, `time`, `quiz`, `questionid`, `nome`, as `funcoes` do
-     item, `nafuncao` (falso nos itens das mesmas tentativas que não são da
-     função, para abrir a tentativa completa), `acerto`/`dicotomico`/`maxmark`,
-     `theta` da tentativa, `dificuldade` (b do item), `marcadores` da ocasião,
-     `temcontexto`, `semmarcador` (diário no dia/dia anterior **e** nenhum
-     marcador: o núcleo da persistência) e `diario`, o registro completo do dia
-     (título, fatos, metodologias, observação). O pareamento usa
-     `cognitivo::diarios_por_dia()`, que é também a fonte de
-     `cognitivo::contexto_por_dia()`; não criar uma segunda leitura do diário. O
-     retorno traz `funcao` (acerto acumulado e nº de respostas) e `resumo`
-     (tentativas, respostas, erros, acertos, ocasiões com diário, marcadores,
-     janela). Na tela, a seção abre pelo botão **Evidências** da linha da função
-     ou pelo clique num ponto do gráfico (`LineChart.aoClicarPonto`), já filtrada
-     por **só ocasiões sem fatores desfavoráveis**, com chips (todas, sem
-     marcador, só erros, só acertos, só itens da função, cada marcador, limpar
-     tentativa), contadores dinâmicos do filtro, colunas Data/Questionário/Item/
-     Funções/Acerto/θ/Dificuldade/Contexto/Diário e destaque nas linhas de erro
-     **sem** marcador. O nome do item na tabela é um botão que carrega **sob
-     demanda** (`neuro_item`, `classificador::questao()`) o enunciado e as
-     alternativas com o gabarito e o peso de cada uma. Nada é gravado — é leitura
-     e navegação. O **Painel cognitivo** tem duas entradas para o mesmo
-     drill-down: o botão **Investigar evidências** no card de indício e o botão
-     **Evidências** na linha de cada função da tabela de desenvolvimento (só com
-     `respostas > 0`). O `RelatoriosPainel` troca para a seção `neuro`
-     com `alvoEvidencia` (`userid` + `funcaoid`), o relatório monta nesse
-     estudante e abre o drill-down, e o alvo é consumido (`aoConsumirAlvo`) para
-     reabrir a seção pela sidebar não repetir a abertura. Como o Painel lista
-     estudantes de **subturma** (`historico_discente::usuarios()`) e a neuro
-     lista os de **turma** (`gestor::usuarios_em_turmas()`), `NeuroRelatorio`
-     acrescenta o estudante do relatório ao seletor quando ele não está na lista
-     — o alvo nunca abre com o seletor em branco.
-  2. **Desempenho nas avaliações** (`tentativas`, `serie`, `evolucaoFuncoes`):
-     o que cada tentativa mostrou, com `evolucaoFuncoes` (`dias` + `series`) sendo
-     o acerto de cada **função cognitiva** por **dia da data de término da
-     tentativa** (soma das tentativas do dia, peso da nota máxima), que a tela usa
-     no gráfico de linhas e no **radar**. O relatório é só de **função
-     cognitiva**. Cada tentativa traz também
-     `naoclassificadas`, as questões respondidas **sem função cognitiva** no
-     Classificador: elas ficam **fora** dos percentuais por função e aparecem em
-     cartão próprio (e no detalhe da tentativa) com o acerto, para a gestão
-     classificar depois — o resumo conta em `questoesnaoclassificadas`.
-  3. **Condições contextuais** (`contexto`): os fatos observados e as
-     metodologias didáticas dos diários de instrução das ocasiões, pelo mesmo
-     pareamento de `cognitivo::contexto_por_dia()` (tentativa ↔ dia do
-     encerramento ou dia anterior, `cognitivo::JANELA_DIAS`). Devolve
-     `ocasioescomcontexto` e, por marcador, `tipo`, `rotulo`, `ocasioes` e
-     `dias`. A ausência de diário é dita como **sem registro**, não como “sem
-     condição”; a comparação estatística (EP e banda de 95%) continua no
-     **Painel cognitivo integrado**, dona dessa regra.
-  `relatorio($userid, $cursoid = 0, $quizid = 0)` recorta as tentativas antes de
-  qualquer agregação e devolve em `filtros` os cursos e questionários que o
-  estudante realmente tem (um id fora deles volta para 0, “todos”), além do
-  `quizid`/`cursoid` aplicados. O parecer fica em `local_gestaoacademica_neuro_parecer` (`userid` =
-  estudante avaliado, `usermodified` = autor, `parecer`, `data` à meia-noite,
-  `timecreated`/`timemodified`) — o autor é o usuário da sessão, como no parecer
-  do fluxo, e a gravação entra na auditoria (`neuro_parecer_salvar`, entidade
-  `neuro_parecer`). **Não existe papel `specialist`** nem capability própria.
-- **Questionários** (`servicos/questionarios.php`): o antigo relatório é o bloco
-  **Questionários** do **Diagnóstico discente** (`QuestionariosConteudo.svelte`),
-  que usa o estudante escolhido no topo do perfil cognitivo —
-  não há seletor próprio: `resultados()` devolve os cursos de matrícula
-  ativa, os questionários, as tentativas e as questões com o acerto de cada
-  uma.
-- **API**: `neuro_usuarios`, `neuro_relatorio` (`userid` + `cursoid`/`quizid`
-  opcionais), `neuro_evidencias` (`userid` + `funcaoid`) e
-  `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
-  (`manage`). O de neuroaprendizagem é **seção da página do Relatório detalhado**
-  (`NeuroRelatorio` com `naPagina`), aberta pelo item da sidebar — sem drawer.
-  O de questionários é o bloco do **Diagnóstico discente**, que mora dentro do
-  perfil cognitivo, lido pela ação `questionarios_relatorio` com a
-  chave `rel_neuro` (`autorizacoes::OPERACOES`); ele traz o gráfico de acerto por conteúdo
-  curricular e o gráfico de linhas da evolução do acerto por conteúdo ao longo
-  do tempo. O de
-  neuroaprendizagem traz o cartão de **filtros** (curso/questionário), a tabela
-  de desenvolvimento com a tendência por função e o gráfico do histórico da
-  função escolhida, o cartão **Desempenho por função ao longo do tempo** (o
-  gráfico de linhas por **função cognitiva** na data de término da tentativa e,
-  no mesmo cartão, a tabela de detalhamento por tentativa), o **radar**, o cartão
-  das **questões ainda não classificadas** e o cartão de **condições
-  contextuais**. O cartão separado de acerto por função saiu: os percentuais já
-  aparecem na tabela de desenvolvimento. Nenhum dos dois tem CSV.
-- **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
-  estudante) e em `TABELAS_COM_USUARIO_MODIFICADOR` (o autor), com metadados e
-  exportação próprios (`privacy:export:neuro_pareceres`).
+**Pergunta única, por função cognitiva**: a dificuldade é **prolongada** (no
+traço, estável), **momentânea** (no estado, episódica ou ligada a uma condição
+da aula), **inconclusiva**, **sem dificuldade** ou faltam dados? A conta é toda
+de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
+`relatorios/NeuroRelatorio.svelte`.
+
+- **Régua (TRI, Rasch)**: o `b` de cada item vem de `tri::parametros()` (o do
+  questionário, com o conjunto global como reserva) e a resposta é dicotomizada
+  em `tri::CORTE`. Sem `b` a função sai “dados insuficientes — sem calibração”;
+  a calibração é o cartão **Calibração dos itens (TRI)** (`manage`,
+  `tri_calibrar`), que relê o perfil ao final.
+- **Referência da função (intraindividual)**: θ₋f, a habilidade geral do
+  discente **sem os itens da própria função**, por máxima verossimilhança com
+  priori fraca N(0, 2²) sobre todas as respostas do recorte (itens repetidos
+  contam cada vez). Tirar a função da referência evita que a dificuldade abaixe
+  a régua e se esconda. O resíduo da ocasião é a média de `x − P(θ₋f, b)` em
+  p.p., com EP binomial do Rasch mais a incerteza de θ₋f.
+- **Traço**: `cognitivo::modelo_estado_traco()` sobre **todas** as ocasiões, sem
+  marcadores: nível τ ± banda de 95%, tendência γ (a partir de 8 ocasiões) e o
+  nível no fim da série (τ + γ).
+- **Estado**: o desvio de cada ocasião em relação ao traço. **Episódio** = desvio
+  ≤ −`LIMIAR` **e** o número de acertos abaixo do esperado pelo **teste exato
+  Poisson-binomial** (probabilidades do traço na ocasião), com **Bonferroni**
+  pelo número de ocasiões — a aproximação normal, com 1–2 itens por ocasião,
+  fabricava episódios num erro de item fácil. O Q de Cochran (χ², Wilson–Hilferty)
+  diz se as ocasiões variam além do ruído.
+- **Condições da aula (efeito momentâneo)**: fatos observados e metodologias
+  didáticas do diário de instrução **mais próximo** dentro da janela
+  (`cognitivo::JANELA_DIAS`, o dia da tentativa ou até 10 dias antes — juntar
+  todos os diários da janela daria todos os marcadores a quase toda ocasião).
+  Efeito = estado médio com o marcador − sem ele (pesos 1/EP²), com
+  `MIN_OCASIOES_LADO` ocasiões de cada lado e **Bonferroni** pelo número de
+  marcadores comparáveis. Ocasião sem diário fica fora dos dois lados.
+- **Regra** (`perfil_cognitivo`, constantes `LIMIAR` = 10 p.p., `PERSISTENCIA`
+  = 60%, `MIN_OCASIOES` = 5, `MIN_RESPOSTAS` = 15): **prolongada** = τ ≤ −LIMIAR,
+  banda de τ inteira abaixo de zero e a função abaixo do esperado em ≥ 60% das
+  ocasiões (“em recuperação” quando a tendência sobe de forma significativa e o
+  nível no fim já está acima de −LIMIAR); **momentânea** = não é prolongada, mas
+  há episódio ou condição desfavorável (efeito ≤ −LIMIAR, significativa);
+  **sem dificuldade** = nenhum dos dois **e** limite inferior de τ acima de
+  −LIMIAR (margem de equivalência: a dificuldade fica descartada);
+  **inconclusiva** = a banda ainda alcança a margem. Cada função devolve os
+  `criterios` um a um, e a tela os mostra com o valor.
+- **Saída** de `relatorio($userid, $cursoid, $quizid)`: `usuario`, `filtros`,
+  `resumo` (tentativas, respostas com b, θ geral, contagem por categoria,
+  janela), `criterios`, `funcoes` (categoria, motivo, referência θ₋f, `nivel`,
+  `atual`, `tendencia`, `persistencia`, `heterogeneidade`, `episodios`,
+  `condicoes`, `criterios` e a `serie` por ocasião com resíduo, traço, estado e
+  p exato), `ocasioes` (resíduo geral e queda geral da ocasião) e `pareceres`.
+  `evidencias($userid, $funcaoid)` é o drill-down com o mesmo esperado
+  (`P(θ₋f, b)`) e o diário da ocasião; o enunciado do item é `neuro::item()`.
+- **Tela**: cartão **Leitura por função cognitiva** (filtros de curso e
+  questionário, contagem por categoria, tabela das funções e “Como a leitura é
+  feita”), a **análise da função** escolhida (veredito em frase, números,
+  critérios, série resíduo × traço com a margem e os episódios — clique abre as
+  respostas da ocasião —, tabela de ocasiões e condições da aula), o
+  **drill-down**, a calibração da TRI, o **Parecer cognitivo** e os
+  **Pareceres** livres.
+- **API**: `neuro_usuarios`, `neuro_relatorio` e `neuro_evidencias` (chave
+  `rel_neuro`, `RELATORIOS_DISCENTE` e a guarda `historico_discente::pode_ver`),
+  `neuro_item` e `neuro_parecer_salvar` (`manage`). `neuro.php` ficou com o
+  seletor, o item e o parecer livre; a leitura antiga (`neuro::relatorio()`/
+  `evidencias()`, três camadas, resíduo por θ da tentativa e o modelo contextual
+  logístico) saiu.
+- **Parecer cognitivo** (`cognitivo_parecer`, tabelas `_cognitivo_parecer` e
+  `_cognitivo_parecer_rev`): o snapshot congela a leitura de
+  `perfil_cognitivo::relatorio()` (versão `perfil-cognitivo-2`: categoria,
+  traço, critérios, episódios, condições e a série) e o `tipoindicio` segue
+  `perfil_cognitivo::TIPO_PARECER` (prolongada → `persistente`, momentânea →
+  `situacional`, sem dificuldade → `sem-indicio`, inconclusiva/insuficiente →
+  `sem-dados`). A interpretação continua obrigatória e sempre do professor; o
+  parecer livre (`_neuro_parecer`) segue igual. Privacidade sem mudança.
+- **Questionários**: o bloco **Questionários** do **Diagnóstico discente**
+  (`QuestionariosConteudo.svelte`, ação `questionarios_relatorio`, chave
+  `rel_neuro`) mora no **Histórico acadêmico discente**. Nenhum dos dois tem CSV.
 
 ### Histórico acadêmico discente
 
@@ -4897,17 +4774,18 @@ unidade).
 
 ### Diagnóstico discente
 
-- **Bloco do Perfil cognitivo**: a antiga seção **Diagnóstico
-  discente** foi **mesclada** ao relatório (`DiagnosticoDiscente.svelte`
-  montado por `NeuroRelatorio.svelte` com `embutido` e `useridExterno`), sem
-  item de sidebar, sem seletor próprio — o discente é o escolhido no topo do
-  relatório — e sem `ChartPieOutline`. O seletor do relatório une
-  `neuro_usuarios` (tentativa finalizada) e `diagnostico_usuarios` (subturma),
-  senão a parte de presença ficaria inalcançável. Somente leitura: nada é
-  gravado nem auditado.
-- **Painel cognitivo**: o card de indício usa o mesmo relatório — o
-  `aoInvestigar` do bloco chama `abrirEvidencias()` do próprio neuro, sem trocar
-  de seção.
+- **Bloco do Histórico acadêmico discente**: o Diagnóstico discente saiu do
+  Perfil cognitivo e fica no fim do **Histórico acadêmico discente**
+  (`DiagnosticoDiscente.svelte` montado por `HistoricoDiscente.svelte` com
+  `embutido` e `useridExterno`), sem item de sidebar e sem seletor próprio — o
+  discente é o escolhido no topo do histórico. As leituras continuam com a chave
+  do Perfil cognitivo (`rel_neuro`, `diagnostico_*`/`questionarios_*`/
+  `cognitivo_*` com `RELATORIOS_DISCENTE`): o `RelatoriosPainel` só passa
+  `mostrarDiagnostico` quando a matriz libera `rel_neuro`, então quem vê só o
+  histórico (o próprio estudante, por exemplo) não recebe o bloco. Somente
+  leitura: nada é gravado nem auditado.
+- **Painel cognitivo**: não faz parte do bloco nem existe mais como cartão; a
+  leitura por função é a do **Perfil cognitivo** (estado × traço, §16).
 - **Serviço** (`classes/local/servicos/diagnostico.php`): `usuarios()` (os
   estudantes das subturmas, como no histórico) e
   `relatorio($userid, $cursoid, $projetoid, $unidadeid)`. O caminho é o do
@@ -5056,10 +4934,10 @@ tentativas (`tentativas`) e a classificação dos itens (`classificador`).
   (TRI)** do **Perfil cognitivo** (`NeuroRelatorio.svelte`), que
   reusa `tri_questionarios`, `tri_matriz` e `tri_calibrar`; o serviço
   (`tri::calibrar()`, `persistir_medidas()`, `parametros()`, `medidas()`) segue
-  como porta única. Os consumidores da leitura são `neuro::relatorio()` (b, θ,
-  resíduos e as medidas por tentativa) e o **Painel cognitivo**
-  (`cognitivo::painel()`); a **TRI não calibra sozinha** ao abrir uma tela —
-  sem `b` gravado, ambos caem no acerto bruto. Não recriar o painel nem uma
+  como porta única. O consumidor da leitura é `perfil_cognitivo::relatorio()`
+  (o `b` de cada item e o θ das tentativas para exibição); a **TRI não calibra
+  sozinha** ao abrir uma tela — sem `b` gravado, as funções saem “dados
+  insuficientes — sem calibração”. Não recriar o painel nem uma
   seção de TRI no Relatório.
 - **Privacidade**: `_tri_pessoa` e `_tri_medida` entram em `TABELAS_COM_USERID`
   (θ do estudante); `_tri_item` e `_tri_medida` em
@@ -5071,68 +4949,17 @@ tentativas (`tentativas`) e a classificação dos itens (`classificador`).
   duas listas; a medida é do estudante e a referência do operador cai junto.
   As respostas em si **não** são copiadas: ficam só nas tabelas do Moodle.
 
-### Painel cognitivo integrado
+### Painel cognitivo integrado (serviço sem tela)
 
-Seção **Painel cognitivo** da sidebar do **Relatório detalhado** (componente
-`relatorios/paineis/PainelCognitivo.svelte`), somente leitura e **sem tabela
-própria**: é composição de `neuro`, `tri` e `diagnostico`, mais o θ por
-tentativa já gravado em `_tri_medida` (§​16, TRI).
-
-- **Serviço** (`classes/local/servicos/cognitivo.php`, porta única):
-  `usuarios()` delega a `historico_discente::usuarios()` e `painel($userid)`
-  devolve `usuario`, `resumo`, `funcoes` (o catálogo inteiro de
-  `classificador::funcoes()`, inclusive as sem item respondido), `itens`,
-  `contexto` e `indicios`.
-- **Desenvolvimento**: para cada função, o acerto ponderado pela nota máxima
-  (`ganhos/maximo`), a série por tentativa e a tendência (`delta` entre a
-  primeira e a última; inclinação por tentativa só com 3+ pontos). Cada
-  tentativa com item da função conta uma ocasião.
-- **Exigências dos itens**: as questões respondidas pelo estudante com as
-  funções de `classificador::funcoes_por_questao()` e o `b` de
-  `tri::parametros()` (do questionário da tentativa, com o conjunto global como
-  reserva). O painel **não calibra**: só lê.
-- **Contexto**: `diagnostico::relatorio()` é reaproveitado para achar os
-  eventos da unidade; os marcadores são os **fatos observados** e as
-  **metodologias** dos diários do dia. A tentativa pareia com o evento do mesmo
-  dia e do dia anterior (`cognitivo::JANELA_DIAS`), porque a tentativa não
-  guarda o evento.
-- **Regra do indício** (mínimos no serviço, não na tela):
-  `MIN_RESPOSTAS_FUNCAO` (5), `MIN_RESPOSTAS_LADO` (**24**), `MIN_OCASIOES` (2) e
-  `LIMIAR` (10 p.p.). `situacional` = diferença entre "sem" e "com" um marcador
-  específico, com amostra dos dois lados; `persistente` = a função vai pior que
-  o **conjunto** do estudante (percentual geral − `LIMIAR`) e **nenhum** marcador
-  explica a diferença. A referência do persistente é o geral, **não** as
-  ocasiões "sem nenhum marcador": toda aula tem metodologia no diário, então
-  esse recorte fica vazio e a regra nunca dispararia — foi o que as fixtures
-  mostraram. Sem os mínimos, `sem-dados`. A comparação só usa tentativas com
-  diário no dia: ausência de registro não é ausência da condição, e a tentativa
-  sem contexto fica fora das duas pontas. A tela traz, por comparação, os Ns dos
-  dois lados, o **erro-padrão da diferença** e a banda de 95% (±1,96 EP) —
-  `erropadrao`, `banda` e `significativo` no payload de `cognitivo_painel`.
-  A banda **entra no critério**: o indício contextual exige delta acima de
-  `LIMIAR` **e** fora da banda de 95% (`significativo`). O piso de cada lado é
-  `MIN_RESPOSTAS_LADO` = **24**: com 8 por lado a banda passava de 49 p.p. no
-  pior caso (p = 0,5) e qualquer diferença nominal virava "achado"; com 24 ela
-  fica em ~28 p.p. no mesmo caso e estreita conforme o acerto se afasta de 0,5.
-  O custo é explícito: função mobilizada por poucos itens por aula leva muitas
-  aulas para chegar a 24 respostas de cada lado, e até lá a comparação fica
-  inválida ("sem dados") — por isso o painel mostra o N de cada lado em vez de
-  esconder a comparação. A tabela mostra o EP e a banda de cada
-  comparação, inclusive das que não geram indício. No cartão do indício, o
-  **contextual** leva o EP da **diferença** e o **persistente** leva o EP da
-  **proporção** (um lado só), ambos no campo `erropadrao`.
-- **θ por tentativa**: lido de `tri::medidas($userid)` (`_tri_medida`, a série
-  gravada na calibração). A tentativa **posterior** à calibração, que ainda não
-  tem linha, cai em `tri::estimar_theta()` com `b` fixo na leitura — e só com
-  `MIN_ITENS_THETA` (5) itens. O painel não grava: a série nasce do
-  `tri_calibrar` (manage).
-- **Sem parecer e sem diagnóstico**: o parecer do acompanhamento continua em
-  `_neuro_parecer` (Perfil cognitivo). O painel mostra contagens
-  e a ressalva de que um item mobiliza mais de uma função.
-- **API** (§14): `cognitivo_usuarios` e `cognitivo_painel` com
-  `capabilities::RELATORIOS_DISCENTE` (as mesmas do Diagnóstico discente); a
-  leitura não grava nem audita. **Sem entidade de CSV**: o Exportar CSV do
-  painel é de relatório (`lib/csv.ts`).
+O cartão **Painel cognitivo** (`paineis/PainelCognitivo.svelte`) saiu do
+Relatório: a leitura por função é a do **Perfil cognitivo** (estado × traço,
+acima). `classes/local/servicos/cognitivo.php` continua como biblioteca dos
+relatórios por estudante — `contexto_por_dia()`/`diarios_por_dia()` (os diários
+do estudante por dia), `JANELA_DIAS` (10), `modelo_estado_traco()` (usado pelo
+perfil para o traço), `tendencia()`, `residuos_por_marcador()` e
+`modelo_contextual()` — e `cognitivo::painel()` segue só para a ação
+`cognitivo_painel` (sem tela) e para o fixture `cli/fixtures_cognitivo.php`.
+Não recriar o cartão nem uma segunda leitura de indício na tela.
 
 ## 17. Acessibilidade
 
@@ -5229,14 +5056,16 @@ Verificação de código (agente), com os comandos de §19:
   o painel e o perfil cognitivos têm fixtures próprias, que criam estudantes,
   curso, quiz, tentativas, agenda e diários com fatos e metodologia e imprimem,
   de um estudante, o painel (`cognitivo::painel()`) e o perfil
-  (`neuro::relatorio()`/`neuro::evidencias()`, com as três camadas, os dois
-  modelos e o drill-down): `php local/gestaoacademica/cli/fixtures_cognitivo.php`
+  (`perfil_cognitivo::relatorio()`/`::evidencias()`, a categoria de cada função
+  e o drill-down): `php local/gestaoacademica/cli/fixtures_cognitivo.php`
   (`--alunos=N`, `--aulas=N`, `--limpar`). As avaliações da aprendizagem têm
   `cli/fixtures_avaliacoes.php` (dez registros com sigla, ementas e modalidades,
   `--limpar`), para conferir a lista, o detalhe e o Livro de notas. Novas
   tentativas finalizadas nos quizzes dos discentes de teste (`discente.teste*`)
-  saem de `cli/fixtures_tentativas.php` (`--tentativas=N`, `--quizzes=ids`,
-  `--limpar` apaga as tentativas 2+), pela API do quiz — nota, nota do quiz e
+  saem de `cli/fixtures_tentativas.php` (`--tentativas=N`, `--datas=…`,
+  `--periodo=início,fim` — um quiz por dia, em rodízio, criando também a
+  primeira tentativa de quem está inscrito —, `--quizzes=ids`, `--limpar` apaga
+  as tentativas 2+), pela API do quiz — nota, nota do quiz e
   livro de notas do Moodle ficam corretos. Ele também semeia **listas de
   presença** (uma por aula, P/A com motivo de ausência) e **pareceres do
   perfil**, para o bloco Diagnóstico discente e o bloco de parecer saírem com

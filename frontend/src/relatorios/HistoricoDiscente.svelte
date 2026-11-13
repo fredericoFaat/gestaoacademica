@@ -22,14 +22,28 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import Kpi from './paineis/Kpi.svelte';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
+    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import PainelFrequenciaDiscente from './paineis/PainelFrequenciaDiscente.svelte';
     import type { FrequenciaUnidade, PresencaDiscente, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
 
-    let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
+    let {
+        config,
+        podeGerir,
+        naPagina = false,
+        aoFechar = () => {},
+        mostrarDiagnostico = false,
+    }: {
         config: ConfigApp;
         podeGerir: boolean;
+        /**
+         * Mostra o Diagnóstico discente no fim do
+         * histórico. A leitura segue a chave do Perfil cognitivo (`rel_neuro`,
+         * `diagnostico_*`/`questionarios_*`/`cognitivo_*`): quem vê só o
+         * histórico não recebe o bloco, em vez de ver um erro de permissão.
+         */
+        mostrarDiagnostico?: boolean;
         /**
          * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
          * preso — a navegação da página continua disponível.
@@ -1133,6 +1147,15 @@
                     </div>
                 {/if}
             </CartaoPainel>
+        {/if}
+
+        <!-- Diagnóstico discente (movido do Perfil cognitivo): eventos, presença,
+             metodologias, fatos observados, acerto por unidade e o bloco
+             Questionários do mesmo discente, sem seletor próprio. -->
+        {#if mostrarDiagnostico && usuarioId > 0}
+            {#key usuarioId}
+                <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido />
+            {/key}
         {/if}
 {/snippet}
 

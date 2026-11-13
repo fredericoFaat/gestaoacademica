@@ -5,7 +5,13 @@
      * Um usuário pode acumular perfis (gestor, docente, técnico acadêmico) e o
      * card mostra todos eles com o resumo do que cada um libera. Usado pela
      * Gestão, pela Caixa e pelo Relatório — a mesma regra de rótulo nos três.
+     *
+     * O card fica **acima do menu de seções** (Caixas / Gestão / Relatórios):
+     * o menu é impresso pelo PHP fora do app, então o nó é movido para antes
+     * dele por `antesDoMenu`.
      */
+    import { antesDoMenu } from './portal';
+
     let { perfis = [] }: { perfis?: string[] } = $props();
 
     const ROTULOS_PERFIL: Record<string, string> = {
@@ -31,7 +37,7 @@
     );
 </script>
 
-<section class="sys-cartao gs-perfil" aria-labelledby="gs-perfil-titulo">
+<section class="sys-cartao gs-perfil" aria-labelledby="gs-perfil-titulo" use:antesDoMenu>
     <div class="sys-cartao-corpo">
         <h2 class="sys-cartao-titulo" id="gs-perfil-titulo">Perfil de acesso: {rotulo}</h2>
         <!-- Gestor, docente e comum não têm resumo: o card mostra só o perfil. -->
@@ -42,7 +48,7 @@
 </section>
 
 <style>
-    /* Resumo do perfil de acesso, acima dos atalhos e das listas. */
+    /* Resumo do perfil de acesso, acima do menu de seções. */
     .gs-perfil {
         margin-bottom: 1rem;
         /* Fundo azul-acinzentado do kit (`--sys-fundo-subtil`, #f4f7fb). */

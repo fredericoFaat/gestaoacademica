@@ -106,9 +106,14 @@
                     type: 'line',
                     name: serie.rotulo,
                     showSymbol: true,
-                    symbolSize: 6,
+                    symbolSize: serie.somentePontos ? 11 : 6,
                     connectNulls: false,
-                    lineStyle: { color: cor, width: 2, type: serie.tracejada ? 'dashed' : 'solid' },
+                    // `somentePontos`: série de destaque (ex.: episódios), sem a linha.
+                    lineStyle: {
+                        color: cor,
+                        width: serie.somentePontos ? 0 : 2,
+                        type: serie.tracejada ? 'dashed' : 'solid',
+                    },
                     itemStyle: { color: cor },
                     data: serie.pontos.map((ponto) => [ponto.data * 1000, ponto.valor]),
                 };

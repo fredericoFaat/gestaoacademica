@@ -44,6 +44,7 @@ use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
 use local_gestaoacademica\local\servicos\neuro_atividades;
+use local_gestaoacademica\local\servicos\perfil_cognitivo;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -276,13 +277,14 @@ final class acoes_relatorios {
                 return true;
 
             case 'neuro_relatorio':
-                // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
-                // Os filtros de curso e questionário recortam as tentativas do relatório.
+                // Perfil cognitivo: a leitura estado × traço de cada função
+                // (prolongada, momentânea, inconclusiva ou sem dificuldade), somente
+                // leitura. Os filtros de curso e questionário recortam as tentativas.
                 // O estudante está no escopo de quem consulta (GA-05).
                 if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'relatorio' => neuro::relatorio(
+                resposta::enviar(['ok' => true, 'relatorio' => perfil_cognitivo::relatorio(
                     (int) ($payload['userid'] ?? 0),
                     (int) ($payload['cursoid'] ?? 0),
                     (int) ($payload['quizid'] ?? 0)
@@ -294,7 +296,7 @@ final class acoes_relatorios {
                 if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'evidencias' => neuro::evidencias(
+                resposta::enviar(['ok' => true, 'evidencias' => perfil_cognitivo::evidencias(
                     (int) ($payload['userid'] ?? 0),
                     (int) ($payload['funcaoid'] ?? 0)
                 )]);

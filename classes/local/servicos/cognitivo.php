@@ -31,8 +31,8 @@ namespace local_gestaoacademica\local\servicos;
  * A ideia do painel é separar duas camadas: o **desenvolvimento** da função
  * (o que persiste ao longo das tentativas) e a **mobilização momentânea** (o
  * que muda com a condição da aula). Por isso a comparação de acerto só entra
- * em ocasiões **com contexto registrado** (um diário de instrução no dia, ou no
- * dia anterior, de acordo com `JANELA_DIAS`): ausência de registro não é
+ * em ocasiões **com contexto registrado** (um diário de instrução no dia, ou nos
+ * `JANELA_DIAS` dias anteriores): ausência de registro não é
  * evidência de ausência de sono. Tentativa sem diário fica fora das duas
  * pontas da comparação e continua contando só no total.
  *
@@ -51,11 +51,13 @@ class cognitivo {
      * Janela de pareamento tentativa ↔ evento, em dias.
      *
      * A tentativa não guarda o evento: o único elo é a data. Uma tentativa
-     * respondida no mesmo dia da aula ou no dia seguinte conta com o contexto
-     * daquele encontro; fora da janela ela fica sem contexto (e é dita assim na
-     * tela), em vez de ser tratada como "sem sono".
+     * respondida no dia da aula ou até 10 dias depois conta com o contexto dos
+     * encontros da janela (cada marcador uma vez por ocasião, mesmo repetido em
+     * vários diários); sem diário na janela ela fica sem contexto — fora dos dois
+     * lados da comparação e dita assim na tela —, em vez de ser tratada como
+     * "sem a condição".
      */
-    public const JANELA_DIAS = 1;
+    public const JANELA_DIAS = 10;
 
     /** Respostas item-ocasião mínimas para a função aparecer medida. */
     public const MIN_RESPOSTAS_FUNCAO = 5;
@@ -672,7 +674,7 @@ class cognitivo {
      * É a leitura única do pareamento tentativa ↔ aula: `contexto_por_dia()`
      * tira daqui os marcadores e o drill-down de evidências do relatório de
      * neuroaprendizagem tira o registro completo (fatos, metodologias e
-     * observação) do dia ou do dia anterior.
+     * observação) do dia ou dos `JANELA_DIAS` dias anteriores.
      *
      * @param int $userid estudante
      * @return array dia (meia-noite) => lista de ['id','titulo','observacao','fatos','metodologias']

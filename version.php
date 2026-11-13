@@ -1801,7 +1801,11 @@ $plugin->component = 'local_gestaoacademica';
 // (explorador_tudo), arraste liberado e tela cheia.
 // Explorador de formação: saem as Atividades integradoras (tela, bottom
 // navigation e a ação explorador_integradoras) e a busca da tela.
-$plugin->version   = 2026111118;
+// Perfil cognitivo refeito como leitura estado × traço por função
+// (perfil_cognitivo): dificuldade prolongada, momentânea, inconclusiva ou sem
+// dificuldade, sobre a régua da TRI, com episódio por teste exato e condições
+// da aula; sai o Painel cognitivo e a leitura antiga de neuro::relatorio().
+$plugin->version   = 2026111119;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

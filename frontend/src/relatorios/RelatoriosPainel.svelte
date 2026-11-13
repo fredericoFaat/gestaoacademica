@@ -4031,6 +4031,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <HistoricoDiscente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
                     podeGerir={config.podeGerir === true}
+                    mostrarDiagnostico={podeChaveReport('rel_neuro')}
                     naPagina />
             {:else if secaoAtiva === 'docente'}
                 <HistoricoDocente
@@ -6971,8 +6972,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /* KPIs e gráficos dos painéis por modalidade: as classes agora estilizam
-       os componentes `paineis/Kpis*.svelte`, por isso ficam global (o
-       PainelCognitivo reutiliza `.gs-kpis` sem estilo local no bundle). */
+       os componentes `paineis/Kpis*.svelte`, por isso ficam global. */
     :global(.gs-kpis) {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));

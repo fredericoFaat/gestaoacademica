@@ -83,6 +83,12 @@
     let total = $derived(totalPaginas(listas));
     let atual = $derived(paginaEfetiva(pagina, total));
     let visiveis = $derived(paginar(listas, atual));
+    // Com algo digitado na linha de filtro a tabela continua na tela, mesmo sem
+    // resultado: sem ela os campos sumiam e não havia como apagar o texto. A
+    // mensagem de vazio vai numa linha dentro da tabela, como nos Cadastrados.
+    let filtrandoColunas = $derived(Object.values(filtro).some((valor) => valor.trim() !== ''));
+    let mostrarTabela = $derived(listas.length > 0 || filtrandoColunas);
+
     let todasMarcadas = $derived(
         visiveis.length > 0 && visiveis.every((item) => selecionadas.includes(item.id)),
     );
@@ -105,7 +111,7 @@
         </p>
     </div>
 {/if}
-{#if !listas.length}
+{#if !mostrarTabela}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-lista-tabela">
@@ -138,6 +144,11 @@
                 </tr>
             </thead>
             <tbody>
+                {#if visiveis.length === 0}
+                    <tr>
+                        <td colspan="10" class="sys-vazio">{textoVazio}</td>
+                    </tr>
+                {/if}
                 {#each visiveis as lista (lista.id)}
                     <TableBodyRow class={abertaId === lista.id ? 'gs-linha-ativa' : ''}>
                         <td>
@@ -214,6 +225,8 @@
             </tbody>
         </Table>
     </div>
-    <Paginacao pagina={atual} paginas={total} rotulo="listas de presença cadastradas"
-        aoMudar={(nova) => (pagina = nova)} />
+    {#if listas.length}
+        <Paginacao pagina={atual} paginas={total} rotulo="listas de presença cadastradas"
+            aoMudar={(nova) => (pagina = nova)} />
+    {/if}
 {/if}
