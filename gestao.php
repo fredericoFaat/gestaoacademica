@@ -40,7 +40,8 @@ page::set_up($section);
 
 // Perfil de acesso da home: gestor (administrador ou gerente), docente (designação
 // vigente com a ocupação Docente), técnico acadêmico (ocupação Técnico acadêmico)
-// e comum (cadastrado em turma). O mesmo cálculo define os atalhos liberados (§15).
+// e discente (turma cadastrada e vinculada a um curso). O mesmo cálculo define os
+// atalhos liberados (§15).
 $gestor = capabilities::is_gestor();
 $podevercapability = capabilities::can_view();
 // A matriz de Autorizações é a decisão da gestão sobre o que cada perfil vê. Sem

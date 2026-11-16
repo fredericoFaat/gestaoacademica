@@ -85,6 +85,9 @@ class historico_discente {
     /** Teto de estudantes listados no seletor, como nos demais relatórios. */
     public const LIMITE_USUARIOS = 500;
 
+    /** Teto de informes listados no Acompanhamento do discente. */
+    public const LIMITE_INFORMES = 100;
+
     /**
      * Estudantes com matrícula acadêmica: membros de alguma subturma.
      *
@@ -360,6 +363,111 @@ class historico_discente {
             'frequencia' => self::frequencia($userid, $cursos),
             'diarios' => $diarios,
         ];
+    }
+
+    /**
+     * Informes a que o discente se relaciona (Acompanhamento do histórico).
+     *
+     * O informe não tem destinatários: o vínculo de um discente com o registro é a
+     * **participação** nele — criador (`usermodified`), acompanhante do fluxo
+     * (`acompanhanteid`, §11), responsável por uma etapa (`_enquete_etapa`) ou
+     * autor/destinatário da troca de informações (`_informe_reenvio`). Cada item é
+     * o detalhe do informe (`informes::detalhar()`), com os rótulos da relação que
+     * liga o estudante ao registro.
+     *
+     * @param int $userid discente
+     * @return array
+     */
+    public static function informes(int $userid): array {
+        global $DB;
+
+        if ($userid <= 0) {
+            return [];
+        }
+
+        $params = [
+            'modalidade' => informes::MODALIDADE,
+            'criador' => $userid,
+            'acompanhante' => $userid,
+            'etapa' => $userid,
+            'autor' => $userid,
+            'destinatario' => $userid,
+        ];
+        $sql = "SELECT e.id, e.timecreated
+                  FROM {local_gestaoacademica_enquete} e
+             LEFT JOIN {local_gestaoacademica_enquete_etapa} t ON t.enqueteid = e.id
+             LEFT JOIN {" . informes::TABELA_REENVIO . "} r ON r.informeid = e.id
+                 WHERE e.modalidade = :modalidade
+                   AND (e.usermodified = :criador
+                        OR e.acompanhanteid = :acompanhante
+                        OR t.userid = :etapa
+                        OR r.userid = :autor
+                        OR r.destinatarioid = :destinatario)
+              GROUP BY e.id, e.timecreated
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $ids = $DB->get_fieldset_sql($sql, $params, 0, self::LIMITE_INFORMES);
+        if (!$ids) {
+            return [];
+        }
+
+        // Relações do discente com cada informe, uma consulta por tabela (nunca
+        // uma por registro).
+        [$insql, $inparams] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'inf');
+        $registros = $DB->get_records_select(
+            enquetes::TABELA_ENQUETE,
+            "id $insql",
+            $inparams,
+            '',
+            'id, usermodified, acompanhanteid'
+        );
+        $etapas = $DB->get_records_select(
+            'local_gestaoacademica_enquete_etapa',
+            "enqueteid $insql AND userid = :etapa",
+            $inparams + ['etapa' => $userid],
+            '',
+            'id, enqueteid, tipo'
+        );
+        $reenvios = $DB->get_records_select(
+            informes::TABELA_REENVIO,
+            "informeid $insql AND (userid = :autor OR destinatarioid = :destinatario)",
+            $inparams + ['autor' => $userid, 'destinatario' => $userid],
+            '',
+            'id, informeid, userid, destinatarioid'
+        );
+
+        $relacoes = [];
+        foreach ($registros as $registro) {
+            $id = (int) $registro->id;
+            if ((int) $registro->usermodified === $userid) {
+                $relacoes[$id][] = 'Criou o informe';
+            }
+            if ((int) $registro->acompanhanteid === $userid) {
+                $relacoes[$id][] = 'Acompanha o fluxo';
+            }
+        }
+        foreach ($etapas as $etapa) {
+            $relacoes[(int) $etapa->enqueteid][] = (string) $etapa->tipo === 'arquivamento'
+                ? 'Responsável pelo arquivamento'
+                : 'Responsável pela análise';
+        }
+        foreach ($reenvios as $reenvio) {
+            if ((int) $reenvio->userid === $userid) {
+                $relacoes[(int) $reenvio->informeid][] = 'Acrescentou informação';
+            }
+            if ((int) $reenvio->destinatarioid === $userid) {
+                $relacoes[(int) $reenvio->informeid][] = 'Recebeu informação';
+            }
+        }
+
+        $saida = [];
+        foreach ($ids as $id) {
+            $item = informes::detalhar((int) $id, $userid);
+            // O mesmo estudante pode ter duas etapas (análise e arquivamento):
+            // o rótulo repetido sai uma vez só.
+            $item['relacoes'] = array_values(array_unique($relacoes[(int) $id] ?? []));
+            $saida[] = $item;
+        }
+        return $saida;
     }
 
     /**

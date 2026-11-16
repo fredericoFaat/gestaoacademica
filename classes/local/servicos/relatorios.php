@@ -254,7 +254,8 @@ class relatorios {
         }
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
                        e.title AS enquetename, e.anonima,
-                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_resposta} r
                   JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
@@ -306,6 +307,9 @@ class relatorios {
                 ],
                 'tipo' => $registro->tiponame,
                 'modalidade' => $registro->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV
+                // da matriz de respostas leva a coluna Perfis da modalidade.
+                'modalidadeperfis' => comum::perfis_gravados($registro->modalidadeperfis ?? ''),
                 'anonima' => $anonima,
                 // A enquete anônima não guarda o usuário com a resposta (§10).
                 'usuario' => $anonima ? '' : ($nomes[(int) $registro->userid] ?? $removido),
@@ -351,7 +355,8 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.subturmaids, e.timecreated, e.modalidadeid,
-                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -419,6 +424,9 @@ class relatorios {
                 'tipo' => $enquete->tiponame,
                 'modalidadeid' => (int) $enquete->modalidadeid,
                 'modalidade' => $enquete->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV do
+                // relatório leva a mesma coluna `perfis` do CSV da etapa.
+                'modalidadeperfis' => comum::perfis_gravados($enquete->modalidadeperfis ?? ''),
                 // Perguntas respondíveis da modalidade (rótulo não conta) e as
                 // subturmas de destino: o que a etapa Enquete pede, resumido.
                 'perguntas' => count(array_filter(
@@ -474,9 +482,10 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        e.informemodalidadetextoid, e.informemodalidadeid, e.campos,
-                       t.title AS tiponame
+                       t.title AS tiponame, mt.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
+             LEFT JOIN {" . informes::TABELA_MODALIDADE_TEXTO . "} mt ON mt.id = e.informemodalidadetextoid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $informes = $DB->get_records_sql($sql, ['modalidade' => informes::MODALIDADE]);
@@ -521,6 +530,8 @@ class relatorios {
                 'tipo' => (string) $informe->tiponame,
                 // Modalidades escolhidas na etapa Informe e os campos preenchidos.
                 'modalidade' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
+                // Perfis que veem a modalidade de informe na escolha (vazio = todos).
+                'modalidadeperfis' => comum::perfis_gravados($informe->modalidadeperfis ?? ''),
                 'checklistmodalidade' => $modalidadeschecklist[(int) ($informe->informemodalidadeid ?? 0)] ?? '',
                 'campos' => json_decode((string) ($informe->campos ?? ''), true) ?: [],
                 'timecreated' => (int) $informe->timecreated,
@@ -880,7 +891,8 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
-                       t.title AS tiponame, p.texto, p.perfis, m.title AS modalidadenome
+                       t.title AS tiponame, p.texto, p.perfis, m.title AS modalidadenome,
+                       m.perfis AS modalidadeperfis
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
@@ -914,6 +926,9 @@ class relatorios {
                 'texto' => (string) ($publicacao->texto ?? ''),
                 // Modalidade de aviso e visibilidade no Avisos da Caixa.
                 'modalidade' => (string) ($publicacao->modalidadenome ?? ''),
+                // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+                // distintos da visibilidade do post (`perfis`).
+                'modalidadeperfis' => comum::perfis_gravados($publicacao->modalidadeperfis ?? ''),
                 'perfis' => self::perfis_do_aviso($publicacao->perfis ?? null),
                 'timecreated' => (int) $publicacao->timecreated,
                 'arquivada' => $arquivadaem > 0,
@@ -954,7 +969,7 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.modalidade, e.timecreated,
                        e.arquivadaem, e.arquivadapor, e.usermodified, t.title AS tiponame,
-                       m.title AS modalidadenome, p.perfis
+                       m.title AS modalidadenome, m.perfis AS modalidadeperfis, p.perfis
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_MODALIDADE . "} m
@@ -1014,6 +1029,11 @@ class relatorios {
             'modalidadeaviso' => $modalidade === publicacoes::MODALIDADE
                 ? (string) ($registro->modalidadenome ?? '')
                 : '',
+            // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+            // distintos da visibilidade do post (`perfis`, logo abaixo).
+            'modalidadeperfis' => $modalidade === publicacoes::MODALIDADE
+                ? comum::perfis_gravados($registro->modalidadeperfis ?? '')
+                : [],
             'perfis' => $modalidade === publicacoes::MODALIDADE
                 ? self::perfis_do_aviso($registro->perfis ?? null)
                 : [],
@@ -1104,7 +1124,8 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.arquivadapor, e.timecreated, e.usermodified, t.title AS tiponame,
-                       m.title AS modalidadename, m.perguntas
+                       m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -1245,6 +1266,9 @@ class relatorios {
                 'anonima' => $anonima,
                 'tipo' => $enquete->tiponame,
                 'modalidade' => $enquete->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV do
+                // relatório leva a mesma coluna `perfis` do CSV da etapa.
+                'modalidadeperfis' => comum::perfis_gravados($enquete->modalidadeperfis ?? ''),
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 'timecreated' => (int) $enquete->timecreated,

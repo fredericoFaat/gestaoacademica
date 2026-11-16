@@ -13,6 +13,7 @@
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
+    import { rotulosPerfis } from '../lib/perfis';
     import type { DadosDetalhe, ModalidadePublicacao, SlotPublicacao } from '../lib/types';
 
     let {
@@ -45,12 +46,14 @@
     let filtroFluxo = $state('');
     let filtroTemplate = $state('');
     let filtroSlots = $state('');
+    let filtroPerfis = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
         && casaFiltro(modalidade.template ?? '', filtroTemplate)
-        && casaFiltro(slots(modalidade), filtroSlots)));
+        && casaFiltro(slots(modalidade), filtroSlots)
+        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
     let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let visiveis = $derived(paginar(filtrados, pagina));
@@ -125,6 +128,7 @@
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Template</th>
                         <th scope="col">Slots</th>
+                        <th scope="col">Perfis</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -135,6 +139,7 @@
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
                         <FiltroColuna rotulo="Template" bind:valor={filtroTemplate} />
                         <FiltroColuna rotulo="Slots" bind:valor={filtroSlots} />
+                        <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -142,7 +147,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="8" class="sys-muted gs-filtro-vazio">
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -155,6 +160,7 @@
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>
+                            <td>{rotulosPerfis(m.perfis)}</td>
                             <td>{textoArquivado(m.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

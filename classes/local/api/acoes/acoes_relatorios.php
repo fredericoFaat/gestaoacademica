@@ -583,6 +583,22 @@ final class acoes_relatorios {
                 )]);
                 return true;
 
+            case 'historico_informes':
+                // Acompanhamento do discente: informes em que ele é criador,
+                // acompanhante, responsável por etapa ou participante da troca de
+                // informações. A guarda por aluno é a mesma do histórico (GA-05).
+                $estudanteinformesalvo = (int) ($payload['userid'] ?? 0);
+                if (!historico_discente::pode_ver($estudanteinformesalvo, (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_discente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'informes' => historico_discente::informes(
+                    $estudanteinformesalvo
+                )]);
+                return true;
+
             case 'historico_status_salvar':
                 // Situação acadêmica (manage): uma linha de auditoria por alteração, sem
                 // linha do tempo própria (§10).
@@ -667,6 +683,36 @@ final class acoes_relatorios {
                     ], 403);
                 }
                 resposta::enviar(['ok' => true, 'relatorio' => historico_docente::relatorio(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
+
+            case 'historico_docente_informes':
+                // Acompanhamento do docente: os mesmos informes ligados à pessoa
+                // (criador, acompanhante, etapa ou troca de informações), com a
+                // guarda por docente do histórico (GA-05).
+                if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_docente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'informes' => historico_docente::informes(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
+
+            case 'historico_docente_indicacao':
+                // Indicação do docente: certificações das designações e as
+                // unidades didáticas que se relacionam com elas. A guarda é a
+                // mesma leitura por docente do histórico (GA-05).
+                if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_docente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'indicacao' => historico_docente::indicacao(
                     (int) ($payload['userid'] ?? 0)
                 )]);
                 return true;

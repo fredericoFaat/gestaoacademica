@@ -39,6 +39,17 @@ trait csv_exportadores {
     }
 
     /**
+     * Linhas de exportação de nivel_complexidade.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_nivel_complexidade(string $entidade): array {
+        // Formato longo (unidade → ementa → conteúdo, na ordem gravada), pelo serviço.
+        return niveis_complexidade::linhas_csv();
+    }
+
+    /**
      * Linhas de exportação de neuro_atividade.
      *
      * @param string $entidade
@@ -102,6 +113,7 @@ trait csv_exportadores {
                 $modalidade->title,
                 self::codigo_registro(enquetes::TABELA_TIPO, (int) $modalidade->tipoid),
                 json_encode($modalidade->perguntas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                implode('|', (array) ($modalidade->perfis ?? [])),
             ];
         }
         return $linhas;
@@ -183,6 +195,15 @@ trait csv_exportadores {
                 (string) ($unidade['sigla'] ?? ''),
                 // Cor como chave da paleta (vazia = sem cor).
                 (string) ($unidade['cor'] ?? ''),
+                // Perfis por competências e certificações da unidade (opcionais).
+                implode('|', array_filter(array_map(
+                    static fn(int $id): string => self::token_registro(competencias::TABELA_PERFIL, $id),
+                    $unidade['perfilids'] ?? []
+                ), 'strlen')),
+                implode('|', array_filter(array_map(
+                    static fn(int $id): string => self::token_registro(especialidades::TABELA_CERTIFICACAO, $id),
+                    $unidade['certificacaoids'] ?? []
+                ), 'strlen')),
                 (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
             ];
         }
@@ -267,7 +288,8 @@ trait csv_exportadores {
                 $tarefas[] = $tarefa['tipo'] . ':' . $username;
             }
             $linhas[] = [$entidade, $tipo->id, $tipo->title,
-                implode('|', $tipo->modalidades), implode('|', $tarefas)];
+                implode('|', $tipo->modalidades), !empty($tipo->forafluxo) ? 'Sim' : 'Não',
+                implode('|', $tarefas)];
         }
         return $linhas;
     }
@@ -313,7 +335,11 @@ trait csv_exportadores {
                 json_encode(array_map(static fn(array $area): array => [
                     'nome' => $area['nome'],
                     'tipo' => $area['tipo'] ?? 'texto',
+                    'coluna' => (string) ($area['coluna'] ?? ''),
+                    'responsavel' => (string) ($area['responsavel'] ?? 'encaminhador'),
                 ], $modalidade['areas']), JSON_UNESCAPED_UNICODE),
+                // Perfis que veem a modalidade na escolha (vazio = todos).
+                implode('|', $modalidade['perfis'] ?? []),
             ];
         }
         return $linhas;
@@ -340,7 +366,24 @@ trait csv_exportadores {
                 $informe['title'],
                 (string) ($tipos[(int) $informe['tipoid']] ?? ''),
                 (string) ($modalidades[(int) $informe['informemodalidadeid']] ?? ''),
-                $informe['checklist'] ? json_encode($informe['checklist'], JSON_UNESCAPED_UNICODE) : '',
+                // O arquivo mantém o formato `[{texto, cumprido}]` da importação: as
+                // marcações por participante (com nomes) não vão para o CSV.
+                $informe['checklist'] ? json_encode(array_map(
+                    static fn(array $item): array => [
+                        'ordem' => $item['ordem'],
+                        'texto' => $item['texto'],
+                        'cumprido' => $item['cumprido'],
+                    ],
+                    $informe['checklist']
+                ), JSON_UNESCAPED_UNICODE) : '',
+                // Siglas das legendas escolhidas nos campos: a importação não lê a
+                // coluna (o informe importado entra sem campos), ela é a referência
+                // da legenda para quem consulta o arquivo (§16).
+                implode('|', informes::siglas_legendas((string) ($DB->get_field(
+                    enquetes::TABELA_ENQUETE,
+                    'campos',
+                    ['id' => (int) $informe['id']]
+                ) ?: ''))),
             ];
         }
         return $linhas;
@@ -373,7 +416,12 @@ trait csv_exportadores {
         $linhas = [];
         foreach (especialidades::listar_certificacoes() as $certificacao) {
             $linhas[] = [$entidade, $certificacao['id'], $certificacao['title'],
-                (string) ($certificacao['description'] ?? ''), $certificacao['sigla']];
+                (string) ($certificacao['description'] ?? ''), $certificacao['sigla'],
+                // Perfis por competências da certificação (opcional).
+                implode('|', array_filter(array_map(
+                    static fn(int $id): string => self::token_registro(competencias::TABELA_PERFIL, $id),
+                    $certificacao['perfilids'] ?? []
+                ), 'strlen'))];
         }
         return $linhas;
     }
@@ -643,6 +691,7 @@ trait csv_exportadores {
                 (string) ($tipos[(int) $modalidade['tipoid']] ?? ''),
                 $modalidade['template'],
                 json_encode($modalidade['slots'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                implode('|', (array) ($modalidade['perfis'] ?? [])),
             ];
         }
         return $linhas;
@@ -1005,6 +1054,14 @@ trait csv_exportadores {
                     // importação aceita. Ausente sem motivo sai com a célula vazia.
                     'motivo' => $motivolegendaid > 0
                         ? self::codigo_registro('local_gestaoacademica_legenda', $motivolegendaid) : '',
+                    // A sigla da legenda acompanha a relação: é o rótulo curto que as
+                    // telas usam (a importação ignora a chave).
+                    'motivosigla' => $motivolegendaid > 0
+                        ? (string) $DB->get_field(
+                            legendas::TABELA_LEGENDA,
+                            'sigla',
+                            ['id' => $motivolegendaid]
+                        ) : '',
                     'observacao' => (string) ($aluno['observacao'] ?? ''),
                 ];
             }
@@ -1036,17 +1093,21 @@ trait csv_exportadores {
      * @return array
      */
     private static function exportar_legenda(string $entidade): array {
-        global $DB;
         $linhas = [];
         foreach (legendas::listar() as $legenda) {
+            $servicos = $legenda['servicos'] ?? [];
             $linhas[] = [
                 $entidade,
                 $legenda['id'],
                 $legenda['title'],
+                (string) ($legenda['categoria'] ?? ''),
                 (string) ($legenda['description'] ?? ''),
                 (string) ($legenda['sigla'] ?? ''),
-                !empty($legenda['motivoausencia']) ? 'Sim' : 'Não',
-                !empty($legenda['fatoobservado']) ? 'Sim' : 'Não',
+                in_array(legendas::SERVICO_LISTA_PRESENCA, $servicos, true) ? 'Sim' : 'Não',
+                in_array(legendas::SERVICO_DIARIO, $servicos, true) ? 'Sim' : 'Não',
+                in_array(legendas::SERVICO_INFORME, $servicos, true) ? 'Sim' : 'Não',
+                in_array(legendas::SERVICO_ACOMPANHAMENTO_DISCENTE, $servicos, true) ? 'Sim' : 'Não',
+                in_array(legendas::SERVICO_ACOMPANHAMENTO_DOCENTE, $servicos, true) ? 'Sim' : 'Não',
             ];
         }
         return $linhas;
@@ -1066,15 +1127,21 @@ trait csv_exportadores {
             // Os fatos do diário são o snapshot das legendas: o código do fato
             // é o da legenda que o originou.
             $codigos = [];
+            $siglas = [];
             foreach ($detalhe['fatos'] as $fato) {
                 $codigos[(int) $fato['legendaid']] = (string) $fato['title'];
+                // A sigla acompanha a relação: é o rótulo curto que as telas usam
+                // (a importação ignora a chave).
+                $siglas[(int) $fato['legendaid']] = (string) ($fato['sigla'] ?? '');
             }
             $alunos = [];
             foreach ($detalhe['alunos'] as $aluno) {
                 $marcados = [];
+                $marcadassiglas = [];
                 foreach ($aluno['fatolegendaids'] as $legendaid) {
                     if (isset($codigos[$legendaid])) {
                         $marcados[] = $codigos[$legendaid];
+                        $marcadassiglas[] = $siglas[$legendaid] ?? '';
                     }
                 }
                 $alunos[] = [
@@ -1085,6 +1152,7 @@ trait csv_exportadores {
                     ),
                     'observacao' => (string) $aluno['observacao'],
                     'fatos' => $marcados,
+                    'fatossiglas' => $marcadassiglas,
                 ];
             }
             $eventos = [];
@@ -1209,6 +1277,7 @@ trait csv_exportadores {
                 implode('|', array_filter($certificacoes, 'strlen')),
                 date('d/m/Y', (int) $docencia['datainicio']),
                 date('d/m/Y', (int) $docencia['datafim']),
+                implode('|', (array) ($docencia['perfis'] ?? [])),
             ];
         }
         return $linhas;

@@ -390,7 +390,7 @@ for ($i = 1; $i <= $quantosavisos; $i++) {
     $perfis = match ($i % 3) {
         0 => [],
         1 => [publicacoes::PERFIL_GESTOR, publicacoes::PERFIL_DOCENTE],
-        default => [publicacoes::PERFIL_COMUM],
+        default => [publicacoes::PERFIL_DISCENTE],
     };
 
     $avisoid = publicacoes::salvar([

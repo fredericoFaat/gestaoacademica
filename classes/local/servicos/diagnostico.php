@@ -348,7 +348,11 @@ class diagnostico {
                 if (!$legenda) {
                     continue;
                 }
-                $fatos[] = $legenda['sigla'] !== '' ? $legenda['sigla'] : $legenda['nome'];
+                // O fato observado aparece com a sigla da legenda e o nome: a sigla
+                // identifica e o nome explica (§16, Diagnóstico discente).
+                $fatos[] = $legenda['sigla'] !== ''
+                    ? $legenda['sigla'] . ' — ' . $legenda['nome']
+                    : $legenda['nome'];
             }
             $detalhes[$eventoid]['diarios'][] = [
                 'id' => (int) $registro->diarioid,

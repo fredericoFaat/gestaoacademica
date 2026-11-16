@@ -19,15 +19,18 @@
         docente: 'Docente',
         tecnico: 'Técnico acadêmico',
         pedagogo: 'Pedagogo',
-        comum: 'Usuário comum',
+        discente: 'Discente',
     };
     const RESUMOS_PERFIL: Record<string, string> = {
         tecnico: 'Leitura do plugin: Gestão e Relatório conforme a matriz de Autorizações.',
     };
 
-    const lista = $derived(perfis.length > 0 ? perfis : ['comum']);
+    // A API antiga devolve `comum` em configurações gravadas: o card mostra
+    // Discente com o mesmo significado.
+    const normalizar = (perfil: string): string => (perfil === 'comum' ? 'discente' : perfil);
+    const lista = $derived((perfis.length > 0 ? perfis : ['discente']).map(normalizar));
     const rotulo = $derived(
-        lista.map((perfil) => ROTULOS_PERFIL[perfil] ?? ROTULOS_PERFIL.comum).join(' + '),
+        lista.map((perfil) => ROTULOS_PERFIL[perfil] ?? ROTULOS_PERFIL.discente).join(' + '),
     );
     const resumo = $derived(
         // O gestor não tem resumo no card: mostra só o perfil (§15).
@@ -40,7 +43,7 @@
 <section class="sys-cartao gs-perfil" aria-labelledby="gs-perfil-titulo" use:antesDoMenu>
     <div class="sys-cartao-corpo">
         <h2 class="sys-cartao-titulo" id="gs-perfil-titulo">Perfil de acesso: {rotulo}</h2>
-        <!-- Gestor, docente e comum não têm resumo: o card mostra só o perfil. -->
+        <!-- Gestor, docente e discente não têm resumo: o card mostra só o perfil. -->
         {#if resumo}
             <p class="sys-cartao-texto">{resumo}</p>
         {/if}

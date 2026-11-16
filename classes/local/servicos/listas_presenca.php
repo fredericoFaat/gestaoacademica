@@ -407,6 +407,9 @@ class listas_presenca {
         return [
             'tipos' => enquetes::listar_tipos(self::MODALIDADE),
             'legendas' => self::legendas_motivo(),
+            // O formulário avisa quando a categoria de motivos de ausência não
+            // existe (as legendas de motivo saem da categoria, não da marcação).
+            'categorias' => legendas::categorias(),
             'listas' => self::listar_listas(),
             'tempolimite' => self::tempo_limite(),
         ];
@@ -465,16 +468,17 @@ class listas_presenca {
 
 
     /**
-     * Legendas cadastradas como **motivo de ausência**.
+     * Legendas da categoria **Motivos de ausência**.
      *
      * São elas que a etapa Motivo de ausência mostra e que o responsável pela
      * primeira tarefa escolhe para cada ausente: a lista usa a legenda direto,
-     * sem copiar nome, sigla e código para um cadastro de motivo.
+     * sem copiar nome, sigla e código para um cadastro de motivo. A categoria é
+     * a fonte de verdade — a marcação de serviço é derivada dela.
      *
      * @return array
      */
     public static function legendas_motivo(): array {
-        return legendas::listar(legendas::USO_MOTIVO);
+        return legendas::listar(legendas::SERVICO_LISTA_PRESENCA);
     }
     /**
      * Listas já encaminhadas.
@@ -1625,6 +1629,8 @@ class listas_presenca {
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
         }
+        // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
+        $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
         // O tempo limite vem da agenda do primeiro evento (abaixo) e a lista grava
         // o snapshot na gravação.
         $tempolimite = self::TEMPO_LIMITE;
@@ -1886,6 +1892,7 @@ class listas_presenca {
                 self::abrir_tarefa_docente($enqueteid, $docenteid, $userid, $agora);
             }
             caixas::entregar_etapa_inicial($enqueteid, $userid);
+            tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);

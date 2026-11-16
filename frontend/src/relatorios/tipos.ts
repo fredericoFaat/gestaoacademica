@@ -31,6 +31,8 @@ export interface ResumoInforme {
     name: string;
     title: string;
     tipo: string;
+    /** Perfis que veem a modalidade de informe na escolha (vazio = todos). */
+    modalidadeperfis?: string[];
     timecreated: number;
     arquivada: boolean;
     /** Data do arquivamento (0 enquanto o fluxo não termina). */
@@ -50,7 +52,14 @@ export interface ResumoInforme {
     modalidade?: string;
     checklistmodalidade?: string;
     /** Campos do informe preenchidos, como na etapa Informe. */
-    campos?: { ordem: number; nome: string; tipo?: string; valor: string }[];
+    campos?: {
+        ordem: number;
+        nome: string;
+        tipo?: string;
+        valor: string;
+        /** Quem preencheu o campo (acompanhante ou quem encaminhou o informe). */
+        preenchidopor?: string;
+    }[];
     /** Informações acrescentadas ao informe durante a análise (§11). */
     informacoes?: number;
     /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
@@ -66,6 +75,8 @@ export interface ResumoEnquete {
     tipo: string;
     modalidadeid: number;
     modalidade: string;
+    /** Perfis que veem a modalidade na escolha (vazio = todos). */
+    modalidadeperfis?: string[];
     datainicio: number;
     datafim: number;
     /** Data de criação: base dos KPIs e do volume mensal de respostas. */
@@ -182,6 +193,8 @@ export interface ResumoPublicacao {
     checklist?: ItemChecklistInforme[];
     /** Modalidade de aviso e perfis que veem o post no Avisos (vazio = todos). */
     modalidade?: string;
+    /** Perfis que veem a modalidade de aviso na escolha (vazio = todos). */
+    modalidadeperfis?: string[];
     perfis?: string[];
 }
 

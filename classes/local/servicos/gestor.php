@@ -288,6 +288,40 @@ class gestor {
     }
 
     /**
+     * O usuário é de alguma **turma cadastrada e vinculada a um curso**?
+     *
+     * É a regra do perfil **discente** (§15): a turma precisa estar citada por
+     * um vínculo de curso (`_curso_vinculo.turmaids`), não bastando o cadastro
+     * da turma. Lê o índice `_turma_usuario` (GA-11) e cacheia as turmas
+     * vinculadas na requisição.
+     *
+     * @param int $userid id do usuário
+     * @return bool
+     */
+    public static function em_turma_vinculada(int $userid): bool {
+        global $DB;
+
+        $turmas = self::turmas_do_usuario($userid);
+        if (!$turmas) {
+            return false;
+        }
+        // As turmas vinculadas são lidas uma vez por requisição (a matriz de
+        // Autorizações consulta o perfil de quem está na tela várias vezes).
+        static $vinculadas = null;
+        if ($vinculadas === null) {
+            $vinculadas = [];
+            $valores = $DB->get_fieldset_select(cursos::TABELA_VINCULO, 'turmaids', 'id > 0');
+            foreach ($valores as $json) {
+                foreach (comum::ids_array($json) as $turmaid) {
+                    $vinculadas[$turmaid] = true;
+                }
+            }
+            $vinculadas = array_keys($vinculadas);
+        }
+        return (bool) array_intersect($turmas, $vinculadas);
+    }
+
+    /**
      * Turmas em que o usuário participa, lidas do índice `_turma_usuario` (GA-11).
      *
      * Substitui a varredura do JSON `userids` de todas as turmas nas telas que

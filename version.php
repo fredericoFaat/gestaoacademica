@@ -26,6 +26,18 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Categoria de legenda: o cadastro Categoria_de_legenda_ agrupa as legendas e
+// cada legenda passa a ter uma categoria. As categorias de sistema "Motivos de
+// ausência" e "Fatos observados" alimentam a lista de presença e o diário de
+// instrução; a instalação e o upgrade criam as duas e levam as legendas
+// existentes para a categoria da marcação que já tinham.
+// Modalidade de informe: escolha dos perfis que veem a modalidade para ser
+// escolhida (`perfis` em `_informe_modalidade_texto`, vazio = todos); a escolha
+// do informe filtra a lista e o CSV da etapa leva a coluna `perfis`.
+// Modalidade de enquete e de aviso: a mesma escolha de perfis (`perfis` em
+// `_enquete_modalidade`/`_publicacao_modalidade`, vazio = todos), com a lista de
+// escolha filtrada e a coluna `perfis` nos dois CSVs. O envio de informe recusa
+// modalidade fora do perfil de quem encaminha (`erro_modalidade_informe_fora_do_perfil`).
 // Modalidade de competência (Modalidade_de_competência_): novo cadastro do grupo
 // Cadastros, com Título editável, sigla/descrição opcionais, CSV e exclusão em lote.
 // A competência passa a escolher as suas modalidades no próprio cadastro.
@@ -1812,7 +1824,71 @@ $plugin->component = 'local_gestaoacademica';
 // Nível de complexidade (atalho do grupo Currículo, depois do Pré-requisito):
 // curso, unidades didáticas ordenadas e nível de 1 a 5 por unidade, na tabela
 // `_nivel_complexidade` (passo 2026111122).
-$plugin->version   = 2026111122;
+// Nível de complexidade: clicar na unidade abre as ementas dela e clicar na
+// ementa abre os conteúdos curriculares, os dois também ordenáveis e com nível
+// de 1 a 5 (0 = sem nível), aninhados no JSON `itens` (sem mudança de schema;
+// ação nova `nivel_complexidade_ementas`).
+// Nível de complexidade: a unidade mostra quantas ementas e quantos conteúdos
+// estão sem nível e a ementa, quantos conteúdos; as ementas chegam junto das
+// unidades (ementas_das_unidades(), em lote).
+// Nível de complexidade: Exportar CSV e Upload em massa (entidade
+// `nivel_complexidade`, formato longo: uma linha por unidade, ementa ou conteúdo).
+// Caixa: a caixa de entrada passa a um DraggablePane (svelte-widgets 1.10.0),
+// arrastável e redimensionável, com o Esc preservado para modais e drawers.
+// Caixa: botão Reiniciar no cabeçalho da caixa de entrada, que devolve o
+// DraggablePane à posição e ao tamanho iniciais.
+// Caixa: a caixa de saída também passa a um DraggablePane (svelte-widgets),
+// com Reiniciar, painel da frente e reserva de altura no lugar inicial.
+// Caixa: adicionar e remover caixas de entrada e de saída (painéis com filtros
+// próprios sobre a mesma lista), com a disposição guardada no navegador.
+// Caixa: o card Alertas passa a ficar ao lado do card Avisos, na mesma linha.
+// Caixa: a caixa de saída sai do DraggablePane e volta ao cartão em acordeão
+// (as saídas extras também); a entrada continua no painel arrastável.
+// Caixa: a caixa de entrada também volta ao cartão em acordeão; sai o
+// DraggablePane e a dependência svelte-widgets (as caixas extras continuam).
+// Informe: opção "Fora do fluxo" — sem etapas, com um acompanhante que
+// recebe o informe na caixa de saída (`_enquete.semfluxo`/`acompanhanteid`,
+// passo 2026111310); quem encaminhou fica como origem e não o recebe.
+// Modalidade de fluxo: a opção "Fora do fluxo" sai do informe e passa a ser
+// do cadastro (`_fluxo_tipo.forafluxo`, passo 2026111320). Informe, aviso,
+// enquete, lista de presença e diário encaminhados com uma modalidade assim
+// pedem o usuário que acompanha o fluxo.
+// Modalidade de ficha de acompanhamento (atalho novo do grupo Cadastros, logo
+// abaixo de Modalidade de enquete): colunas com campos de área de texto, texto,
+// número, upload e data, cada um com rótulo, na tabela `_ficha_modalidade`
+// (passo 2026111401).
+// Modalidade de informe com colunas: cada coluna tem título e campos rotulados
+// (área de texto, texto livre, número, upload e data), gravados em `colunas`; a
+// lista `areas` continua derivada delas. Uploads de campo na filearea `informecampo`.
+// Remoção do serviço de ficha de acompanhamento e do cadastro de modalidade de
+// ficha de acompanhamento: atalhos, telas, API, entidades da trilha e strings
+// saíram. O upgrade arquiva as tabelas `_ficha` e `_ficha_modalidade` em
+// moodledata antes de apagá-las (GA-07).
+// Legenda com dois usos novos: acompanhamento discente e acompanhamento
+// docente, ao lado de motivo de ausência e fato observado (passo 2026111405).
+// Legenda com o serviço Informe e a modalidade de informe com o campo do tipo
+// `legenda` (lista suspensa das legendas marcadas para informe, passo 2026111406).
+// Perfil `comum` passa a se chamar `discente`, e o perfil discente passa a exigir
+// turma cadastrada e vinculada a um curso (`_curso_vinculo.turmaids`). A matriz de
+// Autorizações e as listas de perfis das modalidades e dos avisos são migradas
+// (passo 2026111409); a leitura antiga de `comum` continua aceita.
+// Projeto pedagógico: certificações por unidade didática do currículo
+// (`unidadecertificacoes` em JSON no projeto, passo 2026111410), relacionadas no
+// formulário, listadas no detalhe e exportadas no CSV.
+// Lista de presença: o card "Lista de presença" (discentes, presença, motivo e
+// observações) passa para dentro do modal aberto por "Abrir lista de presença",
+// que fica mais largo para caber a tabela. Diário de instrução: o card de
+// ementas, conteúdos e metodologias também vai para o modal do diário, que passa
+// a ter o dobro da largura do modal largo.
+// Projeto pedagógico: a relação de certificações por unidade didática sai do
+// projeto (a coluna `unidadecertificacoes` é arquivada em moodledata e descartada
+// pelo passo 2026111502), com a tela, a lista, o detalhe, o CSV e as cascatas de
+// exclusão da certificação e da unidade.
+// 2026111503: perfis por competências na certificação e perfis/certificações na
+// unidade didática (colunas JSON opcionais; o passo 2026111503 as cria).
+// 2026111504: certificações por unidade didática no Histórico acadêmico docente.
+// 2026111505: perfis por competências na designação (passo 2026111505).
+$plugin->version = 2026111505;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

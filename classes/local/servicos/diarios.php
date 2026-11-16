@@ -394,6 +394,8 @@ class diarios {
         $enqueteid = (int) ($dados['id'] ?? 0);
         $editando = $enqueteid > 0;
         $diarioexistente = null;
+        // Edição não muda o acompanhamento: ele foi decidido no encaminhamento.
+        $acompanhamento = ['semfluxo' => 0, 'acompanhanteid' => 0];
         if ($editando) {
             $diarioexistente = self::diario_do_registro($enqueteid);
             $tipoid = (int) $diarioexistente->tipoid;
@@ -405,21 +407,17 @@ class diarios {
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
             }
+            // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
+            $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
         }
 
         $legendaids = comum::ids_array($dados['legendaids'] ?? []);
         if (!$legendaids) {
             throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
         }
-        // Só as legendas marcadas como fato observado viram fato do diário.
-        [$insql, $params] = $DB->get_in_or_equal($legendaids, SQL_PARAMS_NAMED, 'leg');
-        $legendas = $DB->get_records_select(
-            legendas::TABELA_LEGENDA,
-            "id $insql AND fatoobservado = 1",
-            $params,
-            'title ASC, id ASC'
-        );
-        if (count($legendas) !== count($legendaids)) {
+        // Só as legendas da categoria Fatos observados viram fato do diário.
+        $legendasvalidas = array_column(legendas::listar(legendas::SERVICO_DIARIO), 'id');
+        if (array_diff($legendaids, $legendasvalidas)) {
             throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
         }
 
@@ -667,6 +665,7 @@ class diarios {
                 // A primeira tarefa continua com o responsável do tipo: o diário não
                 // tem estudante responsável pelos motivos.
                 caixas::entregar_etapa_inicial($enqueteid, $userid);
+                tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
             }
             $transacao->allow_commit();
         } catch (\Throwable $e) {

@@ -359,7 +359,10 @@
                     String(metodologia.diarios), csvPercentual(metodologia.percentual)]);
             }
             for (const fato of unidade.fatos) {
-                linhas.push([...base, 'Fato observado', rotuloItem(fato),
+                // A sigla vem primeiro, como no restante do relatório; o nome ao lado
+                // mantém o arquivo legível.
+                const item = fato.sigla ? `${fato.sigla} — ${fato.nome}` : fato.nome;
+                linhas.push([...base, 'Fato observado', item,
                     String(fato.ocorrencias), csvPercentual(fato.percentual)]);
             }
             for (const funcao of unidade.funcoes) {

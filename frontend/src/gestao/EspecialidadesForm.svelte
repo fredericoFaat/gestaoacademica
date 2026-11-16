@@ -90,11 +90,16 @@
     let quadroids = $state<number[]>([]);
     let quadros = $state<Opcao[]>([]);
     let carregandoQuadros = $state(true);
+    // Perfis por competências da certificação: multisseleção opcional.
+    let perfilids = $state<number[]>([]);
+    let perfis = $state<Opcao[]>([]);
+    let carregandoPerfis = $state(true);
     let erro = $state('');
     let salvando = $state(false);
     let confirmar = $state(false);
 
     let ehEspecialidade = $derived(passo === 'especialidade');
+    let ehCertificacao = $derived(passo === 'certificacao');
     // Quadro, especialidade e certificação têm descrição opcional.
     let temDescricao = $derived(true);
     // As três etapas são identificadas pelo código: nenhuma pede nome.
@@ -110,6 +115,21 @@
         carregandoQuadros = false;
         if (r.ok) {
             quadros = r.quadros.map((quadro) => ({ id: Number(quadro.id), nome: quadro.name }));
+        } else {
+            erro = r.error;
+        }
+    }
+
+    /** Carrega os perfis por competências para a multisseleção da certificação. */
+    async function carregarPerfis(): Promise<void> {
+        const r = await operationApi<{ perfis: { id: number; title: string }[] }>(
+            config.apiUrl,
+            config.sesskey,
+            'competencia_listar',
+        );
+        carregandoPerfis = false;
+        if (r.ok) {
+            perfis = (r.perfis ?? []).map((perfil) => ({ id: Number(perfil.id), nome: perfil.title }));
         } else {
             erro = r.error;
         }
@@ -138,6 +158,7 @@
 
     onMount(() => {
         void carregarQuadros();
+        void carregarPerfis();
         void atualizarCodigo();
     });
 
@@ -159,6 +180,7 @@
             descricao = r.item.description ?? '';
             arquivado = estaArquivado((r.item as { arquivado?: unknown }).arquivado);
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
+            perfilids = r.entidade === 'certificacao' ? [...(r.item.perfilids ?? [])] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
             idAplicado = 0;
@@ -167,6 +189,7 @@
             descricao = '';
             arquivado = false;
             quadroids = [];
+            perfilids = [];
             erro = '';
             void atualizarCodigo();
         }
@@ -222,6 +245,9 @@
         if (ehEspecialidade) {
             dados.quadroids = quadroids;
         }
+        if (ehCertificacao) {
+            dados.perfilids = perfilids;
+        }
         if (registro?.entidade === passo) {
             dados.id = registro.item.id;
         }
@@ -239,6 +265,7 @@
         descricao = '';
         arquivado = false;
         quadroids = [];
+        perfilids = [];
         await atualizarCodigo();
         if (ehEspecialidade) {
             await carregarQuadros();
@@ -253,6 +280,7 @@
         descricao = '';
         arquivado = false;
         quadroids = [];
+        perfilids = [];
         erro = '';
         void atualizarCodigo();
     }
@@ -328,6 +356,20 @@
             <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
         </fieldset>
+
+        {#if ehCertificacao}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Perfis por competências
+                </legend>
+                {#if carregandoPerfis}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando perfis…</p>
+                {:else}
+                    <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
+                        textoVazio="Nenhum perfil por competências cadastrado. Cadastre um perfil no atalho de competências." />
+                {/if}
+            </fieldset>
+        {/if}
 
         {#if ehEspecialidade}
             <fieldset class="gs-acesso-bloco">

@@ -26,7 +26,7 @@
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, diario = false,
         registroInicial = 0, semCabecalho = false, aoFechar = null, aoAtualizar = null,
-        aoAbrirRelatorio = null }: {
+        aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /** Sem a faixa escura do título (card do Relatório de enquetes). */
@@ -56,7 +56,32 @@
          * ação (na Caixa ele não aparece).
          */
         aoAbrirRelatorio?: (() => void) | null;
+        /**
+         * Toasts do anfitrião: no informe embutido só o modal existe e o app é
+         * desmontado ao fechar, levando junto o próprio ToastStack.
+         */
+        aoAviso?: ((tipo: 'success' | 'error', texto: string) => void) | null;
     } = $props();
+
+    /**
+     * Informe e lista de presença embutidos (Caixa): o Arquivar abre **só o
+     * modal** de confirmação do arquivamento, sem o drawer da lista — o
+     * relatório da modalidade já traz o que a lista mostrava. Registro já
+     * arquivado (selo Arquivada) abre o detalhe do fluxo, somente leitura.
+     * Fechar devolve a página ao anfitrião (`aoFechar`). Vale também para o
+     * diário de instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     */
+    let somenteModal = $derived(embutido && !naPagina
+        && (modoInicial === 'informe' || modoInicial === 'lista_presenca'));
+
+    /** Toast do anfitrião quando só o modal existe; senão, o da própria tela. */
+    function avisar(tipo: 'success' | 'error', texto: string): void {
+        if (somenteModal && aoAviso) {
+            aoAviso(tipo, texto);
+            return;
+        }
+        toasts?.mostrar(tipo, texto);
+    }
 
     type Etapa = {
         id: number;
@@ -273,7 +298,7 @@
             arquivadas = r.enquetes;
             // Aberto pela linha do relatório: cai direto no registro pedido, com o
             // detalhe do fluxo na tela (o botão Arquivar fica nele).
-            if (registroInicial > 0 && !abriuRegistroInicial) {
+            if (registroInicial > 0 && !abriuRegistroInicial && !somenteModal) {
                 abriuRegistroInicial = true;
                 const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
                 if (item) {
@@ -356,12 +381,11 @@
         ]);
         carregandoHistorico = false;
         auditoriaDetalhe = trilha.ok ? trilha.registros : [];
-        if (!r.ok) {
-            toasts?.mostrar('error', r.error);
-            return;
-        }
-        if (!res.ok) {
-            toasts?.mostrar('error', res.error);
+        if (!r.ok || !res.ok) {
+            avisar('error', !r.ok ? r.error : (!res.ok ? res.error : ''));
+            if (somenteModal) {
+                aoFechar?.();
+            }
             return;
         }
         historico = r;
@@ -376,6 +400,10 @@
         historico = null;
         resultado = null;
         await tick();
+        if (somenteModal) {
+            aoFechar?.();
+            return;
+        }
         alvo?.focus();
     }
 
@@ -388,6 +416,10 @@
     function cancelarFinalizacao(): void {
         confirmando = false;
         alvo = null;
+        // Sem o drawer por trás: cancelar encerra o arquivamento na Caixa.
+        if (somenteModal) {
+            aoFechar?.();
+        }
     }
 
     /** Confirma o arquivamento e atualiza a linha na lista. */
@@ -399,6 +431,17 @@
         finalizando = item.enqueteid;
         const r = await operationApi(config.apiUrl, config.sesskey, 'etapa_concluir', { enqueteid: item.enqueteid });
         finalizando = null;
+        if (somenteModal) {
+            // Só o modal existia: avisa e atualiza a Caixa, e devolve a página a ela.
+            if (r.ok) {
+                avisar('success', 'Registro arquivado.');
+                aoAtualizar?.();
+            } else {
+                avisar('error', r.error);
+            }
+            aoFechar?.();
+            return;
+        }
         if (r.ok) {
             // Recarrega: a etapa atual e o fluxo mudam ao arquivar.
             await carregar();
@@ -415,6 +458,26 @@
 
     // Embutido na Caixa: abre o drawer da modalidade pedida, sem os atalhos.
     onMount(async () => {
+        if (somenteModal && modoInicial) {
+            // Informe, lista de presença e diário: sem o drawer da lista, direto na
+            // confirmação do registro.
+            modo = modoInicial;
+            await carregar();
+            const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
+            if (item?.podearquivar) {
+                pedirFinalizacao(item);
+            } else if (item) {
+                await verDetalhes(null, item);
+            } else {
+                avisar('error', modoInicial === 'informe'
+                    ? 'Este informe não está mais no seu arquivamento.'
+                    : diario
+                        ? 'Este diário de instrução não está mais no seu arquivamento.'
+                        : 'Esta lista de presença não está mais no seu arquivamento.');
+                aoFechar?.();
+            }
+            return;
+        }
         if (embutido && modoInicial) {
             await abrir(null, modoInicial);
         }

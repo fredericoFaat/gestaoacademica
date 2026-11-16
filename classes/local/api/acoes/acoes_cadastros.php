@@ -102,7 +102,8 @@ final class acoes_cadastros {
                     (string) ($payload['termo'] ?? ''),
                     (int) ($payload['limite'] ?? 0),
                     (int) ($payload['pagina'] ?? 1),
-                    (int) $USER->id
+                    (int) $USER->id,
+                    !empty($payload['emgrupo'])
                 )]);
                 return true;
 
@@ -159,7 +160,12 @@ final class acoes_cadastros {
                     resposta::enviar(['ok' => false,
                     'error' => get_string('api_erro_sem_permissao_exportar_diarios', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'csv' => csv::exportar($entidadecsv)]);
+                // O seletor **Legenda no CSV** da lista de informes restringe o
+                // arquivo à sigla escolhida (§16).
+                resposta::enviar(['ok' => true, 'csv' => csv::exportar(
+                    $entidadecsv,
+                    ['legenda' => (string) ($payload['legenda'] ?? '')]
+                )]);
                 return true;
 
             case 'previa':
@@ -357,15 +363,51 @@ final class acoes_cadastros {
                 return true;
 
             case 'legenda_listar':
-                // `uso` opcional filtra as legendas marcadas; valor desconhecido não
-                // filtra nada em vez de acessar uma coluna inexistente.
+                // `uso` opcional filtra as legendas do serviço; valor desconhecido
+                // não filtra nada em vez de acessar uma coluna inexistente. As
+                // categorias acompanham a lista para o formulário e para as telas
+                // avisarem quando falta a categoria do seu serviço.
                 $usolegenda = (string) ($payload['uso'] ?? '');
-                if (!in_array($usolegenda, [legendas::USO_MOTIVO, legendas::USO_FATO], true)) {
+                if (!isset(legendas::SERVICOS[$usolegenda])) {
                     $usolegenda = '';
                 }
-                resposta::enviar(['ok' => true, 'registros' => legendas::listar(
-                    $usolegenda === '' ? null : $usolegenda
-                )]);
+                resposta::enviar([
+                    'ok' => true,
+                    'registros' => legendas::listar($usolegenda === '' ? null : $usolegenda),
+                    'categorias' => legendas::categorias(),
+                ]);
+                return true;
+
+            case 'legenda_categoria_listar':
+                resposta::enviar(['ok' => true, 'registros' => legendas::categorias()]);
+                return true;
+
+            case 'legenda_categoria_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => legendas::proximo_codigo_categoria()]);
+                return true;
+
+            case 'legenda_categoria_salvar':
+                $idcategoria = legendas::salvar_categoria($payload, (int) $USER->id);
+                resposta::auditar(
+                    'legenda_categoria_salvar',
+                    'legenda_categoria',
+                    $idcategoria,
+                    'Categoria de legenda salva: ' . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idcategoria]);
+                return true;
+
+            case 'legenda_categoria_excluir':
+                $idcategoriaexcluida = (int) ($payload['id'] ?? 0);
+                legendas::excluir_categoria($idcategoriaexcluida, (int) $USER->id);
+                resposta::auditar(
+                    'legenda_categoria_excluir',
+                    'legenda_categoria',
+                    $idcategoriaexcluida,
+                    'Exclusão da categoria de legenda #' . $idcategoriaexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
                 return true;
 
             case 'legenda_proximo_codigo':

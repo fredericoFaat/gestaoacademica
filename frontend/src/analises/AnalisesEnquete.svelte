@@ -15,7 +15,7 @@
     import DialogoParecer from './DialogoParecer.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
-    import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
+    import InformacoesInforme from '../lib/InformacoesInforme.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
@@ -30,7 +30,7 @@
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
         diario = false, semCabecalho = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
-        aoAbrirRelatorio = null }: {
+        aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /** Sem a faixa escura do título (card do Relatório de enquetes). */
@@ -67,7 +67,31 @@
          * ação (na Caixa ele não aparece).
          */
         aoAbrirRelatorio?: (() => void) | null;
+        /**
+         * Toasts do anfitrião: no informe embutido só o modal existe e o app é
+         * desmontado ao fechar, levando junto o próprio ToastStack.
+         */
+        aoAviso?: ((tipo: 'success' | 'error', texto: string) => void) | null;
     } = $props();
+
+    /**
+     * Informe e lista de presença embutidos (Caixa): o botão Analisar abre
+     * **só o modal** da análise, sem o drawer da lista (Em análise/Analisadas) —
+     * o relatório da modalidade já traz o que a lista mostrava. Fechar o modal
+     * devolve a página ao anfitrião (`aoFechar`). Vale também para o diário de
+     * instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     */
+    let somenteModal = $derived(embutido && !naPagina
+        && (modoInicial === 'informe' || modoInicial === 'lista_presenca'));
+
+    /** Toast do anfitrião quando só o modal existe; senão, o da própria tela. */
+    function avisar(tipo: 'success' | 'error', texto: string): void {
+        if (somenteModal && aoAviso) {
+            aoAviso(tipo, texto);
+            return;
+        }
+        toasts?.mostrar(tipo, texto);
+    }
 
     type Analise = {
         enqueteid: number;
@@ -103,15 +127,6 @@
     type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string };
     type RespostaResultado = { id: number; anonima: boolean; usuario: string; timecreated: number; itens: ItemResultado[] };
     type Parecer = { usuario: string; parecer: string; timemodified: number };
-    /** Informe: informação acrescentada durante a análise e reenviada à outra ponta do fluxo. */
-    type ReenvioInformeItem = {
-        id: number;
-        title: string;
-        texto: string;
-        usuario: string;
-        destinatario: string;
-        timecreated: number;
-    };
     type Etapa = {
         id: number;
         enqueteid: number;
@@ -142,11 +157,18 @@
         checklist?: ItemChecklistInforme[];
         podechecklist?: boolean;
         /** Informe: áreas de texto da modalidade com o valor preenchido. */
-        informecampos?: { ordem: number; nome: string; valor: string }[];
-        /** Informe: informações acrescentadas durante a análise (§11). */
-        reenvios?: ReenvioInformeItem[];
-        /** Informe: o usuário é quem pode acrescentar informação e reenviar o registro. */
-        podereenviar?: boolean;
+        informecampos?: {
+            ordem: number;
+            coluna?: string;
+            nome: string;
+            tipo?: string;
+            valor: string;
+            /** Sigla da legenda escolhida no campo do tipo `legenda`. */
+            sigla?: string;
+            /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
+            preenchidopor?: string;
+            arquivo?: { nome: string; tamanho: number; url: string } | null;
+        }[];
         /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
@@ -213,8 +235,6 @@
     let confirmarConclusaoAberta = $state(false);
     // Filtro da lista de presença: presentes, ausentes ou ambos (§17).
     let filtroPresencaLista = $state<'todos' | 'P' | 'A'>('todos');
-    // Informe: diálogo para acrescentar uma informação e reenviar ao remetente.
-    let reenvioAberto = $state(false);
 
     let historico = $state<Historico | null>(null);
     let resultado = $state<Resultado | null>(null);
@@ -421,11 +441,11 @@
             : null;
         carregandoHistorico = false;
         if (!res.ok) {
-            toasts?.mostrar('error', res.error);
+            avisar('error', res.error);
             return;
         }
         if (hist && !hist.ok) {
-            toasts?.mostrar('error', hist.error);
+            avisar('error', hist.error);
             return;
         }
         resultado = res;
@@ -496,12 +516,18 @@
             enqueteid: resultado.enquete.id,
         });
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            avisar('error', r.error);
             return;
         }
-        toasts?.mostrar('success', r.arquivada
+        avisar('success', r.arquivada
             ? 'Fluxo concluído: registro arquivado.'
             : 'Análise concluída: registro enviado para a próxima etapa.');
+        if (somenteModal) {
+            // Avisa a Caixa antes de fechar: fechar o modal desmonta este app.
+            aoAtualizar?.();
+            await fecharDetalhe();
+            return;
+        }
         await fecharDetalhe();
         if (detalheAberto) {
             await fecharDrawer();
@@ -531,8 +557,13 @@
         historico = null;
         resultado = null;
         modalAberto = false;
-        reenvioAberto = false;
         await tick();
+        if (somenteModal) {
+            // Sem o drawer por trás: fechar o modal encerra a análise na Caixa,
+            // que desmonta o app e devolve o foco ao botão Analisar (§17).
+            aoFechar?.();
+            return;
+        }
         alvo?.focus();
     }
 
@@ -553,6 +584,26 @@
         // Embutido na Caixa: abre o drawer no modo pedido e, em seguida, o modal
         // de análise do registro clicado, sem passar pelos atalhos da seção.
         if (!embutido || !modoInicial) {
+            return;
+        }
+        if (somenteModal) {
+            // Informe, lista de presença e diário: sem o drawer da lista, direto no
+            // modal do registro.
+            modo = modoInicial;
+            const alvo = enquetes.find((registro) => registro.enqueteid === registroInicial);
+            if (alvo) {
+                await abrirAnalise(null, alvo);
+            }
+            if (!modalAberto) {
+                if (!alvo) {
+                    avisar('error', modoInicial === 'informe'
+                        ? 'Este informe não está mais na sua análise.'
+                        : diario
+                            ? 'Este diário de instrução não está mais na sua análise.'
+                            : 'Esta lista de presença não está mais na sua análise.');
+                }
+                aoFechar?.();
+            }
             return;
         }
         await abrir(null, modoInicial);
@@ -808,9 +859,25 @@
                         <dt>Anexo</dt>
                         <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
                     {/if}
-                    {#each resultado.informecampos ?? [] as campo (campo.nome)}
-                        <dt>{campo.nome}</dt>
-                        <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
+                    {#each resultado.informecampos ?? [] as campo (campo.ordem)}
+                        <dt>{campo.coluna ? `${campo.coluna} · ${campo.nome}` : campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
+                        <dd class="gs-campo-valor">
+                            {#if campo.tipo === 'arquivo'}
+                                {#if campo.arquivo}
+                                    <a class="sys-botao sys-botao-contorno sys-botao-sm" href={campo.arquivo.url}>
+                                        Abrir {campo.arquivo.nome}
+                                    </a>
+                                {:else}
+                                    {SEM_DATA}
+                                {/if}
+                            {:else if campo.tipo === 'data' && campo.valor}
+                                {campo.valor.slice(8, 10)}/{campo.valor.slice(5, 7)}/{campo.valor.slice(0, 4)}
+                            {:else}
+                                {campo.valor
+                                    ? `${campo.valor}${campo.sigla ? ` — ${campo.sigla}` : ''}`
+                                    : SEM_DATA}
+                            {/if}
+                        </dd>
                     {/each}
                 {:else if resultado?.enquete.modalidade !== 'lista_presenca'
                     && resultado?.enquete.modalidade !== 'diario' && historico}
@@ -1035,36 +1102,16 @@
                     </section>
                 {:else if resultado.enquete.modalidade === 'informe'}
                     {@render checklistDoFluxo(resultado)}
-                    <!-- Troca de informações durante a análise (§11): o analista e
-                         quem encaminhou o informe acrescentam informações ao registro. -->
-                    <section aria-labelledby="gs-reenvio-titulo">
-                        <h4 id="gs-reenvio-titulo">Reenvios do informe</h4>
-                        <p class="sys-muted">
-                            Informações trocadas entre quem encaminhou e o responsável pela análise:
-                            cada uma é um reenvio do informe à outra ponta do fluxo.
-                        </p>
-                        {#if (resultado.reenvios ?? []).length === 0}
-                            <p class="sys-muted">O informe não foi reenviado durante a análise.</p>
-                        {:else}
-                            {#each resultado.reenvios ?? [] as reenvio (reenvio.id)}
-                                <article class="gs-parecer-texto">
-                                    <p class="gs-relatorio-meta">
-                                        {reenvio.usuario}{reenvio.destinatario ? ` → ${reenvio.destinatario}` : ''} · {dataHora(reenvio.timecreated)}
-                                    </p>
-                                    <p><strong>{reenvio.title}</strong></p>
-                                    <p>{reenvio.texto}</p>
-                                </article>
-                            {/each}
-                        {/if}
-                        {#if resultado.podereenviar}
-                            <div class="gs-parecer-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={() => (reenvioAberto = true)}>
-                                    Acrescentar informação e reenviar
-                                </button>
-                            </div>
-                        {/if}
-                    </section>
+                    <!-- Acréscimo de informações durante a análise (§11): o analista e
+                         quem encaminhou trocam informações sem sair do modal. O mesmo
+                         bloco é o diálogo aberto pela linha da Caixa. -->
+                    <InformacoesInforme {config} informeid={resultado.enquete.id}
+                        aoReenviar={async () => {
+                            // A informação acrescentada entra nos campos do informe: relê o modal.
+                            await recarregarDetalhe();
+                            avisar('success', 'Informação acrescentada ao informe.');
+                        }}
+                        aoErro={(mensagem) => avisar('error', mensagem)} />
                 {:else if resultado.enquete.modalidade === 'publicacao'}
                     <section aria-labelledby="gs-resultado-titulo">
                         <h4 id="gs-resultado-titulo">Conteúdo publicado</h4>
@@ -1191,17 +1238,6 @@
         }}
         aoFechar={() => (dialogoParecerAberto = false)}
     />
-{/if}
-
-<!-- Informe: acrescentar informação e reenviar ao remetente, sem sair da análise. -->
-{#if reenvioAberto && resultado}
-    <ReenvioInforme {config} informeid={resultado.enquete.id} nome={resultado.enquete.name}
-        aoFechar={() => (reenvioAberto = false)}
-        aoReenviar={async () => {
-            toasts?.mostrar('success', 'Informação acrescentada: informe reenviado.');
-            await recarregarDetalhe();
-        }}
-        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
 
 <ToastStack bind:this={toasts} />

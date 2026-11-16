@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, LockOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, CloseOutline, LockOutline, PlusOutline } from 'flowbite-svelte-icons';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
@@ -10,7 +10,6 @@
     import ToastStack from '../lib/ToastStack.svelte';
     // Rótulo da visibilidade do aviso no Avisos (mesma regra da Gestão).
     import { rotuloPerfis } from '../lib/publicacao';
-    import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { rotuloCaixa, rotuloSituacao, type Situacao } from '../lib/fluxo';
     import { numerosDasPerguntas } from '../lib/enquetes';
@@ -20,7 +19,7 @@
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../lib/types';
-    import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
+    import VerInforme from './VerInforme.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -83,8 +82,14 @@
         informemodalidadetextonome?: string;
         /** Informe: o usuário pode acrescentar uma informação e reenviar o registro (§11). */
         podeReenviarInforme?: boolean;
+        /** Informe: quem encaminhou marca a própria coluna da check-list (§11). */
+        podeAtualizarChecklist?: boolean;
+        /** Informe "Fora do fluxo": o acompanhante preenche os campos que são dele (§11). */
+        podePreencherCampos?: boolean;
         /** Informe: informações acrescentadas durante a análise (quantas e quantas do outro lado). */
         informacoes?: number;
+        /** Siglas das legendas escolhidas nos campos do informe. */
+        legendasiglas?: string[];
         informacoesnovas?: number;
         /** Informe: autor, título e data da última informação acrescentada. */
         informacaoautor?: string;
@@ -160,10 +165,104 @@
 
     // Entrada e saída ficam lado a lado, cada uma com a sua lista.
     let itensPorCaixa = $state<Record<Caixa, Item[]>>({ entrada: [], saida: [] });
-    // Filtro de tipo independente por caixa: esconde só a modalidade escolhida.
-    let filtroPorCaixa = $state<Record<Caixa, FiltroModalidade>>({ entrada: 'todas', saida: 'todas' });
-    // Filtro de status independente por caixa.
-    let statusPorCaixa = $state<Record<Caixa, FiltroStatus>>({ entrada: 'todos', saida: 'todos' });
+    /**
+     * Caixas da tela: cada uma é uma **caixa de entrada** ou uma **caixa de
+     * saída** (cartão em acordeão) com filtros de tipo e de status e página
+     * próprios. Começa com uma de cada e o usuário acrescenta outras (ex.: uma
+     * entrada só de enquetes e outra só de informes) — todas leem a mesma lista do
+     * servidor (`itensPorCaixa`), a caixa extra é só uma vista. Fica sempre ao
+     * menos uma de cada.
+     */
+    interface PainelCaixa {
+        id: string;
+        cx: Caixa;
+        filtro: FiltroModalidade;
+        status: FiltroStatus;
+        pagina: number;
+    }
+
+    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
+    /** Só a disposição (caixa e filtros) fica no navegador: conveniência por usuário. */
+    const CHAVE_PAINEIS = 'local_gestaoacademica_caixas_paineis';
+    let proximoPainel = 1;
+
+    function novoPainel(cx: Caixa, filtro: FiltroModalidade = 'todas', status: FiltroStatus = 'todos'): PainelCaixa {
+        return { id: `p${proximoPainel++}`, cx, filtro, status, pagina: 1 };
+    }
+
+    /** Disposição salva: descarta o que não for válido e garante uma caixa de cada. */
+    function paineisIniciais(): PainelCaixa[] {
+        let salvos: PainelCaixa[] = [];
+        try {
+            const lidos = JSON.parse(localStorage.getItem(CHAVE_PAINEIS) ?? '[]');
+            if (Array.isArray(lidos)) {
+                salvos = lidos
+                    .filter((p) => p && (p.cx === 'entrada' || p.cx === 'saida'))
+                    .slice(0, 12)
+                    .map((p) => novoPainel(
+                        p.cx,
+                        FILTROS_MODALIDADE.includes(p.filtro) ? p.filtro : 'todas',
+                        opcoesStatus[p.cx as Caixa].some((o) => o.valor === p.status) ? p.status : 'todos',
+                    ));
+            }
+        } catch {
+            salvos = [];
+        }
+        for (const cx of ['entrada', 'saida'] as const) {
+            if (!salvos.some((p) => p.cx === cx)) {
+                salvos.push(novoPainel(cx));
+            }
+        }
+        return salvos;
+    }
+
+    let paineis = $state<PainelCaixa[]>([]);
+    $effect(() => {
+        const disposicao = JSON.stringify(paineis.map((p) => ({ cx: p.cx, filtro: p.filtro, status: p.status })));
+        try {
+            localStorage.setItem(CHAVE_PAINEIS, disposicao);
+        } catch {
+            // Sem armazenamento (janela privada, bloqueio): a disposição vale só nesta visita.
+        }
+    });
+
+    /** Painéis de uma caixa, na ordem em que foram criados. */
+    function paineisDa(cx: Caixa): PainelCaixa[] {
+        return paineis.filter((p) => p.cx === cx);
+    }
+
+    /** "Caixa de entrada", "Caixa de entrada 2"... pela ordem do painel na caixa. */
+    function rotuloPainel(p: PainelCaixa): string {
+        const indice = paineisDa(p.cx).indexOf(p);
+        return indice > 0 ? `${rotuloCaixa(p.cx)} ${indice + 1}` : rotuloCaixa(p.cx);
+    }
+
+    /** Itens do painel depois dos filtros de tipo e de status (a lista e a contagem). */
+    function visiveisDoPainel(p: PainelCaixa): Item[] {
+        return itensPorCaixa[p.cx].filter((item) =>
+            pertenceAoFiltro(item, p.filtro) && correspondeStatus(item, p.cx, p.status));
+    }
+
+    let botoesAdicionar: Record<Caixa, HTMLButtonElement | null> = { entrada: null, saida: null };
+
+    async function adicionarPainel(cx: Caixa): Promise<void> {
+        const painel = novoPainel(cx);
+        paineis.push(painel);
+        await tick();
+        // O foco vai para o primeiro filtro da caixa nova, que já nasce aberta.
+        document.getElementById(`gs-cx-${painel.id}-corpo`)?.querySelector<HTMLElement>('select')?.focus();
+    }
+
+    /** Remove o painel (é só uma vista: nada é apagado) e devolve o foco ao Adicionar. */
+    async function removerPainel(p: PainelCaixa): Promise<void> {
+        if (paineisDa(p.cx).length <= 1) {
+            return;
+        }
+        paineis = paineis.filter((outro) => outro.id !== p.id);
+        await tick();
+        botoesAdicionar[p.cx]?.focus();
+    }
+
     const opcoesStatus: Record<Caixa, { valor: FiltroStatus; rotulo: string }[]> = {
         entrada: [
             { valor: 'todos', rotulo: 'Todos' },
@@ -172,6 +271,8 @@
             { valor: 'encerrada', rotulo: 'Encerrada' },
             { valor: 'analise', rotulo: 'Aguardando análise' },
             { valor: 'arquivo', rotulo: 'Para arquivo' },
+            // Fora do fluxo: o acompanhante segue o registro na entrada até o arquivamento (§11).
+            { valor: 'acompanhamento', rotulo: 'Acompanhamento' },
         ],
         saida: [
             { valor: 'todos', rotulo: 'Todos' },
@@ -183,30 +284,25 @@
             { valor: 'acompanhamento', rotulo: 'Acompanhamento' },
         ],
     };
+    // Depois de `opcoesStatus`, que a leitura da disposição salva usa para validar o status.
+    paineis = paineisIniciais();
     // Paginação própria de cada caixa: 5 itens por página, com a página guardada
     // no estado e sempre limitada ao total (filtrar ou recarregar não estoura).
     const POR_PAGINA_CAIXA = 5;
-    let paginaPorCaixa = $state<Record<Caixa, number>>({ entrada: 1, saida: 1 });
-
     /** Total de páginas da lista (mínimo 1, para o estado vazio não zerar). */
     function paginasDaCaixa(itens: Item[]): number {
         return Math.max(1, Math.ceil(itens.length / POR_PAGINA_CAIXA));
     }
 
-    /** Página exibida: a guardada, limitada ao total atual. */
-    function paginaAtualDaCaixa(cx: Caixa, itens: Item[]): number {
-        return Math.min(paginaPorCaixa[cx], paginasDaCaixa(itens));
+    /** Página exibida: a guardada no painel, limitada ao total atual. */
+    function paginaAtualDoPainel(p: PainelCaixa, itens: Item[]): number {
+        return Math.min(p.pagina, paginasDaCaixa(itens));
     }
 
-    /** Itens da página atual da caixa. */
-    function itensDaPagina(cx: Caixa, itens: Item[]): Item[] {
-        const pagina = paginaAtualDaCaixa(cx, itens);
+    /** Itens da página atual do painel. */
+    function itensDaPagina(p: PainelCaixa, itens: Item[]): Item[] {
+        const pagina = paginaAtualDoPainel(p, itens);
         return itens.slice((pagina - 1) * POR_PAGINA_CAIXA, pagina * POR_PAGINA_CAIXA);
-    }
-
-    /** Troca a página da caixa; os filtros voltam à primeira página. */
-    function irParaPagina(cx: Caixa, pagina: number): void {
-        paginaPorCaixa = { ...paginaPorCaixa, [cx]: pagina };
     }
 
     let carregando = $state(true);
@@ -262,8 +358,29 @@
     // definido, o app da seção é montado embutido e abre direto no registro.
     // O diário de instrução usa a modalidade da lista, mas tem a análise e o
     // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
-    /** Informe cujo diálogo de nova informação está aberto. */
-    let reenvioAlvo = $state<Item | null>(null);
+    /**
+     * Informe aberto no diálogo **Ver informe** (§11): um botão e um modal só,
+     * com os campos do acompanhante, a check-list em tabela e a troca de
+     * informações entre o analista e o remetente.
+     */
+    let verInformeAlvo = $state<Item | null>(null);
+    // O gatilho recebe o foco de volta ao fechar (§17).
+    let verInformeGatilho: HTMLElement | null = null;
+
+    function abrirVerInforme(item: Item, evento: MouseEvent): void {
+        verInformeGatilho = evento.currentTarget as HTMLElement;
+        verInformeAlvo = item;
+    }
+
+    async function fecharVerInforme(): Promise<void> {
+        verInformeAlvo = null;
+        await tick();
+        if (verInformeGatilho?.isConnected) {
+            verInformeGatilho.focus();
+        }
+        verInformeGatilho = null;
+        await carregar(true);
+    }
     let analiseAlvo = $state<{
         modo: Modalidade;
         enqueteid: number;
@@ -273,6 +390,8 @@
     } | null>(null);
     let arquivoAlvo = $state<Modalidade | null>(null);
     let arquivoDiario = $state(false);
+    /** Registro da linha: o informe abre direto a confirmação do arquivamento. */
+    let arquivoRegistro = $state(0);
     let analiseGatilho: HTMLElement | null = null;
     let arquivoGatilho: HTMLElement | null = null;
 
@@ -301,6 +420,7 @@
         arquivoGatilho = evento.currentTarget as HTMLElement;
         arquivoAlvo = item.modalidade ?? 'enquete';
         arquivoDiario = item.modalidade === 'diario';
+        arquivoRegistro = item.enqueteid;
     }
 
     /** Fechar o arquivo desmonta o app embutido e devolve o foco ao botão. */
@@ -793,11 +913,11 @@
     <div class="gs-perfil-topo" use:antesDoCabecalho>
         <PerfilAcesso perfis={perfisAcesso} />
     </div>
-    <!-- Alertas vindos do Dashboard: ficam acima das caixas, depois do Avisos. -->
-    {#if config.podeAlertas && alertas}
-        <AlertasPainel {alertas} frequencias={alertasFrequencia} />
-    {/if}
-    <!-- Avisos logo abaixo do cabeçalho da página: avisos arquivados. -->
+    <!-- Avisos e Alertas lado a lado, logo abaixo do cabeçalho da página: o Avisos
+         (avisos arquivados) à esquerda e o Alertas (vindo do Dashboard, só com
+         `podeAlertas`) à direita. Sem Alertas, o Avisos ocupa a linha inteira; em
+         tela estreita os dois empilham. -->
+    <div class="gs-topo-cards" class:gs-topo-cards-duplo={config.podeAlertas && alertas}>
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
         <!-- Acordeão: o título (com a contagem de novos) é o resumo e o conteúdo
              abre/fecha no próprio card, sem tirar o Avisos do topo da Caixa. -->
@@ -860,33 +980,23 @@
             </div>
         </details>
     </section>
+    {#if config.podeAlertas && alertas}
+        <AlertasPainel {alertas} frequencias={alertasFrequencia} />
+    {/if}
+    </div>
 
-    <div class="gs-colunas">
-    {#each ['entrada', 'saida'] as const as cx (cx)}
+    <!-- Corpo de uma caixa (filtros, lista e paginação): o mesmo na entrada,
+         dentro do painel arrastável, e na saída, no cartão em acordeão. -->
+    {#snippet corpoCaixa(painel: PainelCaixa)}
+    {@const cx = painel.cx}
     {@const itens = itensPorCaixa[cx]}
-    {@const visiveis = itens.filter((item) =>
-        pertenceAoFiltro(item, filtroPorCaixa[cx]) && correspondeStatus(item, cx, statusPorCaixa[cx]))}
-    <section class="sys-cartao gs-coluna" aria-labelledby={`gs-cx-${cx}`}>
-        <!-- Entrada e saída são cards em acordeão: o cabeçalho é o resumo (título
-             e contagem) e filtros, lista e paginação abrem/fecham nele. Começam
-             abertas porque são a área de trabalho da Caixa. -->
-        <details class="gs-coluna-acordeao" open>
-            <summary class="sys-cartao-corpo gs-coluna-topo gs-coluna-resumo">
-                <h3 id={`gs-cx-${cx}`}>{rotuloCaixa(cx)}</h3>
-                <span class="gs-coluna-resumo-dica">
-                    <span class="sys-muted gs-coluna-contagem">
-                        {visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}
-                    </span>
-                    <ChevronDownOutline />
-                </span>
-            </summary>
-            <div class="sys-cartao-corpo gs-coluna-corpo">
+    {@const visiveis = visiveisDoPainel(painel)}
             <div class="gs-filtros">
                 <label class="gs-filtro">
                     <span>Tipo</span>
-                    <select class="sys-selecao sys-selecao-sm" bind:value={filtroPorCaixa[cx]}
-                        onchange={() => irParaPagina(cx, 1)}
-                        aria-label={`Filtrar ${rotuloCaixa(cx)} por tipo`}>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={painel.filtro}
+                        onchange={() => (painel.pagina = 1)}
+                        aria-label={`Filtrar ${rotuloPainel(painel)} por tipo`}>
                         <option value="todas">Enquetes, informes, avisos e listas</option>
                         <option value="enquete">Enquetes</option>
                         <option value="informe">Informes</option>
@@ -897,9 +1007,9 @@
                 </label>
                 <label class="gs-filtro">
                     <span>Status</span>
-                    <select class="sys-selecao sys-selecao-sm" bind:value={statusPorCaixa[cx]}
-                        onchange={() => irParaPagina(cx, 1)}
-                        aria-label={`Filtrar ${rotuloCaixa(cx)} por status`}>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={painel.status}
+                        onchange={() => (painel.pagina = 1)}
+                        aria-label={`Filtrar ${rotuloPainel(painel)} por status`}>
                         {#each opcoesStatus[cx] as opcao (opcao.valor)}
                             <option value={opcao.valor}>{opcao.rotulo}</option>
                         {/each}
@@ -911,8 +1021,8 @@
     {:else if visiveis.length === 0}
         <p class="sys-vazio">{textoVazioCaixa(cx, itens.length)}</p>
     {:else}
-        <ul class="gs-lista-caixa" aria-label={rotuloCaixa(cx)}>
-            {#each itensDaPagina(cx, visiveis) as item (item.acompanhamento
+        <ul class="gs-lista-caixa" aria-label={rotuloPainel(painel)}>
+            {#each itensDaPagina(painel, visiveis) as item (item.acompanhamento
                 ? `ac-${item.enqueteid}`
                 : item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
                 <li class="gs-item">
@@ -933,6 +1043,11 @@
                         {:else}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('enquete')}Enquete</Selo>
                         {/if}
+                        <!-- Siglas das legendas escolhidas no informe (campo do tipo
+                             legenda): aparecem na própria linha, sem abrir o detalhe (§11). -->
+                        {#each item.legendasiglas ?? [] as sigla (sigla)}
+                            <Selo tom="neutro" classe="gs-selo">Legenda {sigla}</Selo>
+                        {/each}
                         <!-- Informe: sinaliza a informação nova enquanto ela não foi lida.
                              Abrir o diálogo ou os detalhes marca a leitura e o selo some (§11). -->
                         {#if (item.informacoesnovas ?? 0) > 0}
@@ -1075,12 +1190,16 @@
                             {/if}
                         </span>
                     {/if}
-                    {#if item.podeReenviarInforme}
-                        <!-- Informe em análise: o analista e quem encaminhou trocam
-                             informações e reenviam o registro um ao outro. -->
+                    {#if item.modalidade === 'informe'
+                        && (item.podePreencherCampos || ((item.podeAtualizarChecklist || item.podeReenviarInforme)
+                        && !(cx === 'entrada' && (item.paraAnalisar || item.analise))))}
+                        <!-- Informe: um único botão abre o **Ver informe**, que reúne os
+                             campos do acompanhante, a check-list de quem encaminhou e a
+                             troca de informações entre o analista e o remetente (§11).
+                             Na entrada em "Aguardando análise" fica só o Analisar. -->
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            onclick={() => (reenvioAlvo = item)}>
-                            Acrescentar informação<span class="sr-only"> {tituloRegistro(item)}</span>
+                            onclick={(evento) => abrirVerInforme(item, evento)}>
+                            Ver informe<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {/if}
                     {#if podeDetalhar || item.acompanhamento}
@@ -1095,12 +1214,56 @@
             {/each}
         </ul>
 
-        <Paginacao pagina={paginaAtualDaCaixa(cx, visiveis)} paginas={paginasDaCaixa(visiveis)}
-            rotulo={rotuloCaixa(cx)} aoMudar={(nova) => irParaPagina(cx, nova)} />
+        <Paginacao pagina={paginaAtualDoPainel(painel, visiveis)} paginas={paginasDaCaixa(visiveis)}
+            rotulo={rotuloPainel(painel)} aoMudar={(nova) => (painel.pagina = nova)} />
     {/if}
+    {/snippet}
+
+    <!-- Caixas: as de entrada na coluna da esquerda e as de saída na da direita,
+         cada uma num cartão em acordeão com filtros, lista e paginação próprios.
+         Cada coluna termina no botão de adicionar outra caixa. -->
+    <div class="gs-colunas">
+    {#each ['entrada', 'saida'] as const as coluna (coluna)}
+    <div class="gs-coluna-pilha">
+    {#each paineisDa(coluna) as painel (painel.id)}
+    {@const cx = painel.cx}
+    {@const visiveis = visiveisDoPainel(painel)}
+    {@const nome = rotuloPainel(painel)}
+    {@const extra = paineisDa(cx).length > 1}
+    <!-- Cartão em acordeão (aberto, é a área de trabalho); as caixas extras seguem
+         o mesmo desenho, com o Remover no topo do corpo — botão dentro do
+         <summary> não é permitido. -->
+    <section class="sys-cartao gs-coluna" aria-labelledby={`gs-cx-${painel.id}`}>
+        <details class="gs-coluna-acordeao" open>
+            <summary class="sys-cartao-corpo gs-coluna-topo gs-coluna-resumo">
+                <h3 id={`gs-cx-${painel.id}`}>{nome}</h3>
+                <span class="gs-coluna-resumo-dica">
+                    <span class="sys-muted gs-coluna-contagem">
+                        {visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}
+                    </span>
+                    <ChevronDownOutline />
+                </span>
+            </summary>
+            <div class="sys-cartao-corpo gs-coluna-corpo" id={`gs-cx-${painel.id}-corpo`}>
+                {#if extra}
+                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-painel-remover gs-coluna-remover"
+                        onclick={() => void removerPainel(painel)}
+                        title={`Remover ${nome} (só a vista; nada é apagado)`}>
+                        <CloseOutline />
+                        <span>Remover<span class="sr-only"> {nome}</span></span>
+                    </button>
+                {/if}
+                {@render corpoCaixa(painel)}
             </div>
         </details>
     </section>
+    {/each}
+    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm gs-painel-adicionar"
+        bind:this={botoesAdicionar[coluna]} onclick={() => void adicionarPainel(coluna)}>
+        <PlusOutline />
+        <span>{coluna === 'entrada' ? 'Adicionar caixa de entrada' : 'Adicionar caixa de saída'}</span>
+    </button>
+    </div>
     {/each}
     </div>
 
@@ -1324,6 +1487,7 @@
         registroInicial={analiseAlvo.enqueteid}
         diario={analiseAlvo.diario}
         secaoInicial={analiseAlvo.secao}
+        aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharAnalise}
         aoAtualizar={atualizarAposFluxo} />
 {/if}
@@ -1335,16 +1499,26 @@
         embutido
         modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
         diario={arquivoDiario}
+        registroInicial={arquivoAlvo === 'informe' || arquivoAlvo === 'lista_presenca' || arquivoAlvo === 'diario'
+            ? arquivoRegistro : 0}
+        aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharArquivo}
         aoAtualizar={atualizarAposFluxo} />
 {/if}
 
-<!-- Informe: nova informação acrescentada e reenviada ao remetente, sem sair da Caixa. -->
-{#if reenvioAlvo}
-    <ReenvioInforme {config} informeid={reenvioAlvo.enqueteid} nome={tituloRegistro(reenvioAlvo)}
-        aoFechar={() => (reenvioAlvo = null)}
+<!-- Informe: um diálogo só (Ver informe) com os campos do acompanhante, a
+     check-list em tabela e a troca de informações (§11). -->
+{#if verInformeAlvo}
+    <VerInforme {config} informeid={verInformeAlvo.enqueteid} nome={tituloRegistro(verInformeAlvo)}
+        podePreencher={Boolean(verInformeAlvo.podePreencherCampos)}
+        aoFechar={fecharVerInforme}
         aoReenviar={async () => {
             toasts?.mostrar('success', 'Informação acrescentada: informe reenviado.');
+            await carregar(true);
+        }}
+        aoAtualizar={() => carregar(true)}
+        aoCamposSalvos={async () => {
+            toasts?.mostrar('success', 'Campos do informe salvos.');
             await carregar(true);
         }}
         aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
@@ -1421,6 +1595,20 @@
         display: grid;
         gap: 1rem;
     }
+    /* Avisos e Alertas na mesma linha, em colunas iguais; cada card cuida da
+       própria altura (os dois são acordeões), por isso align-items: start. */
+    .gs-topo-cards {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+    }
+    .gs-topo-cards-duplo {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .gs-topo-cards > :global(*) {
+        min-width: 0;
+    }
     .gs-colunas {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1431,6 +1619,27 @@
         display: block;
         min-width: 0;
     }
+    /* Cada coluna empilha as caixas do seu tipo e termina no Adicionar. */
+    .gs-coluna-pilha {
+        display: grid;
+        gap: 1rem;
+        align-content: start;
+        min-width: 0;
+    }
+    .gs-painel-adicionar,
+    .gs-painel-remover {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .gs-painel-adicionar {
+        justify-self: start;
+    }
+    .gs-painel-adicionar :global(svg),
+    .gs-painel-remover :global(svg) {
+        width: 1rem;
+        height: 1rem;
+    }
     .gs-coluna-topo {
         display: flex;
         align-items: flex-end;
@@ -1438,7 +1647,7 @@
         flex-wrap: wrap;
         gap: 0.75rem;
     }
-    /* Acordeão de entrada e saída: o resumo é o cabeçalho da coluna. */
+    /* Acordeão das caixas: o resumo é o cabeçalho da coluna. */
     .gs-coluna-resumo {
         flex-direction: row;
         align-items: center;
@@ -1471,6 +1680,9 @@
         min-width: 0;
         padding-top: 0;
     }
+    .gs-coluna-remover {
+        justify-self: end;
+    }
     @media (prefers-reduced-motion: reduce) {
         .gs-coluna-resumo :global(svg) {
             transition: none;
@@ -1482,7 +1694,8 @@
         gap: 0.6rem;
     }
     @media (max-width: 900px) {
-        .gs-colunas {
+        .gs-colunas,
+        .gs-topo-cards-duplo {
             grid-template-columns: minmax(0, 1fr);
         }
     }

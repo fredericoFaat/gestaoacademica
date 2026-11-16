@@ -139,6 +139,8 @@ final class acoes_listas {
                     'presencadeturma' => (int) ($payload['presencadeturma'] ?? 0) ? 1 : 0,
                     'reprogramacao' => (int) ($payload['reprogramacao'] ?? 0) ? 1 : 0,
                     'unidadereprogramadaid' => (int) ($payload['unidadereprogramadaid'] ?? 0),
+                    // Fora do fluxo (§11): só o id do acompanhante.
+                    'acompanhanteid' => tarefas::acompanhante_gravado($idlistasalva),
                 ]
                 : $payload;
                 resposta::auditar(
@@ -353,6 +355,7 @@ final class acoes_listas {
                     . ' estudante(s).',
                     ['tipoid' => (int) ($payload['tipoid'] ?? 0),
                     'cursoid' => (int) ($payload['cursoid'] ?? 0),
+                    'acompanhanteid' => tarefas::acompanhante_gravado($iddiariosalvo),
                     'fatos' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
                     'alunos' => count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])]
                 );

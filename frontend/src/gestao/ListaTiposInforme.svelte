@@ -20,6 +20,8 @@
     type Tipo = {
         id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[];
         arquivado?: boolean | string | number;
+        /** "Fora do fluxo" (§11), lido como o arquivado: "0" é verdadeiro em JS. */
+        forafluxo?: boolean | string | number;
     };
 
     let {
@@ -117,6 +119,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Modalidades</th>
                         <th scope="col">Tarefas</th>
+                        <th scope="col">Fora do fluxo</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -126,6 +129,7 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidades" bind:valor={filtroModalidades} />
                         <FiltroColuna rotulo="Tarefas" bind:valor={filtroTarefas} />
+                        <th scope="col"><span class="sr-only">Sem filtro em fora do fluxo</span></th>
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -133,7 +137,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -145,6 +149,7 @@
                             <td>{t.title}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
+                            <td>{textoArquivado(t.forafluxo)}</td>
                             <td>{textoArquivado(t.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

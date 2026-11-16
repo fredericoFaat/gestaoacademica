@@ -1,5 +1,7 @@
 <script lang="ts">
-    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
+    import { BookOpenOutline, FileLinesOutline } from 'flowbite-svelte-icons';
+    import AcompanhamentoInformes from './AcompanhamentoInformes.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
@@ -237,6 +239,11 @@
     let erro = $state('');
     let aviso = $state('');
 
+    // Bottom navigation do histórico: a situação acadêmica atual e o
+    // Acompanhamento (informes ligados ao discente escolhido).
+    let aba = $state<'historico' | 'acompanhamento'>('historico');
+
+
     /** Alteração pendente de confirmação (§9): sem senha, só o diálogo. */
     let pendente = $state<{ tiporef: TipoRef; refid: number; status: Situacao; nome: string } | null>(null);
     let salvando = $state(false);
@@ -314,6 +321,8 @@
     let nomeCursoFiltro = $derived(
         (relatorio?.cursos ?? []).find((curso) => curso.id === cursoFiltro)?.nome ?? '',
     );
+    /** Nome do discente escolhido, para o texto do Acompanhamento. */
+    let nomeUsuario = $derived(usuarios.find((item) => item.id === usuarioId)?.nome ?? '');
 
     /** Colunas do cartão: as avaliações da unidade (linha sem recorte de ementa). */
     let colunasAvaliacao = $derived.by(() => {
@@ -379,6 +388,7 @@
         }
     });
 
+
     let totalListas = $derived(totalPaginas(listasFiltradas));
     let paginaAtualListas = $derived(paginaEfetiva(paginaListas, totalListas));
     let listasVisiveis = $derived(paginar(listasFiltradas, paginaAtualListas));
@@ -422,6 +432,7 @@
         }
         relatorio = resposta.relatorio;
     }
+
 
     function escolherUsuario(evento: Event): void {
         usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
@@ -630,17 +641,19 @@
                     {/each}
                 </select>
             </label>
-            <label class="gs-filtro">
-                <span>Curso acadêmico</span>
-                <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
-                    disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
-                    aria-label="Curso acadêmico do discente">
-                    <option value={0}>Todos os cursos</option>
-                    {#each relatorio?.cursos ?? [] as curso (curso.id)}
-                        <option value={curso.id}>{curso.nome}</option>
-                    {/each}
-                </select>
-            </label>
+            {#if aba === 'historico'}
+                <label class="gs-filtro">
+                    <span>Curso acadêmico</span>
+                    <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
+                        disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
+                        aria-label="Curso acadêmico do discente">
+                        <option value={0}>Todos os cursos</option>
+                        {#each relatorio?.cursos ?? [] as curso (curso.id)}
+                            <option value={curso.id}>{curso.nome}</option>
+                        {/each}
+                    </select>
+                </label>
+            {/if}
         </div>
 
         {#if carregandoUsuarios}
@@ -649,6 +662,7 @@
             <p class="sys-vazio">Nenhum discente cadastrado em subturma.</p>
         {/if}
 
+        {#if aba === 'historico'}
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -1157,6 +1171,27 @@
                 <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido />
             {/key}
         {/if}
+        {:else}
+            <AcompanhamentoInformes {config} userid={usuarioId} nomeUsuario={nomeUsuario} />
+        {/if}
+
+        {#if naPagina}
+            <!-- Bottom navigation do Relatório (Flowbite Svelte, §6): o histórico
+                 acadêmico atual e o Acompanhamento por discente, um de cada vez. -->
+            <BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-2' }}
+                aria-label="Seções do histórico acadêmico discente">
+                <BottomNavItem btnName="Histórico" active={aba === 'historico'}
+                    aria-pressed={aba === 'historico'} onclick={() => (aba = 'historico')}>
+                    <BookOpenOutline />
+                    <span class="gs-bn-rotulo">Histórico</span>
+                </BottomNavItem>
+                <BottomNavItem btnName="Acompanhamento" active={aba === 'acompanhamento'}
+                    aria-pressed={aba === 'acompanhamento'} onclick={() => (aba = 'acompanhamento')}>
+                    <FileLinesOutline />
+                    <span class="gs-bn-rotulo">Acompanhamento</span>
+                </BottomNavItem>
+            </BottomNav>
+        {/if}
 {/snippet}
 
 {#if naPagina}
@@ -1414,4 +1449,5 @@
     .gs-historico-observacao {
         white-space: pre-line;
     }
+
 </style>

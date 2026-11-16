@@ -87,14 +87,16 @@ final class acoes_enquetes {
                 // Catálogo público do envio (§14, GA-08): modalidades de fluxo de
                 // enquete, modalidades e só o tipo de cada pergunta. Nenhum registro,
                 // destinatário, enunciado ou alternativa.
-                resposta::enviar(['ok' => true] + enquetes::catalogo());
+                resposta::enviar(['ok' => true]
+                    + enquetes::catalogo((bool) ($payload['escolha'] ?? false), (int) $USER->id));
                 return true;
 
             case 'enquete_listar':
                 // Listagem administrativa. O catálogo de envio tem operação própria; esta
                 // resposta inclui cadastros completos e exige manage no mapa de operações.
                 resposta::enviar(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
-                'modalidades' => enquetes::listar_modalidades(),
+                // Sem `escolha` (lista de Cadastrados) a resposta traz todas as modalidades.
+                'modalidades' => enquetes::listar_modalidades((bool) ($payload['escolha'] ?? false), (int) $USER->id),
                 'enquetes' => enquetes::listar_enquetes_gerenciais()]);
                 return true;
 

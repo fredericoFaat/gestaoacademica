@@ -30,12 +30,20 @@ export const ACOES_PUBLICACAO = [
  * boletim filtra pelo perfil do usuário. Nenhum perfil marcado = todos.
  */
 export const PERFIS_PUBLICACAO = [
-    { valor: 'comum', rotulo: 'Comum' },
+    { valor: 'discente', rotulo: 'Discente' },
     { valor: 'gestor', rotulo: 'Gestor' },
     { valor: 'docente', rotulo: 'Docente' },
 ] as const;
 
 /** Rótulo da seleção de perfis; nenhum marcado significa todos os perfis. */
+/**
+ * A modalidade de fluxo está marcada "Fora do fluxo" (§11)? O registro chega
+ * cru do banco ("0"/"1"), e "0" é verdadeiro em JS.
+ */
+export function foraDoFluxo(tipo: { forafluxo?: boolean | string | number } | null | undefined): boolean {
+    return !!tipo && (tipo.forafluxo === true || Number(tipo.forafluxo ?? 0) === 1);
+}
+
 export function rotuloPerfis(perfis: string[] | undefined): string {
     const rotulos = PERFIS_PUBLICACAO
         .filter((perfil) => (perfis ?? []).includes(perfil.valor))

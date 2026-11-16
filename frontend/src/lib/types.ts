@@ -28,6 +28,8 @@ export type EntidadeCsv =
     | 'metodologia'
     // Modalidade de competência: cadastro de apoio das competências.
     | 'competencia_modalidade'
+    // Nível de complexidade: uma linha por unidade, ementa ou conteúdo.
+    | 'nivel_complexidade'
     // Atividades especializadas: unidade didática + curso do Moodle e as
     // atividades escolhidas nele.
     | 'neuro_atividade'
@@ -226,16 +228,50 @@ export interface ItemChecklistModalidade {
 }
 
 /** Item da check-list gravada no informe (snapshot da modalidade). */
+/**
+ * Marcação de um participante num item da check-list do informe: quem
+ * encaminhou e cada analista do fluxo têm a própria (§11).
+ */
+export interface MarcaChecklist {
+    userid: number;
+    nome: string;
+    /** "Encaminhou", "Analista" ou os dois. */
+    papel: string;
+    marcado: boolean;
+    /** A marcação é do usuário da sessão (o único que ele pode alterar). */
+    propria: boolean;
+}
+
 export interface ItemChecklistInforme {
     ordem: number;
     texto: string;
+    /** Feito: no informe, todas as marcações conferidas; no aviso, a marcação única. */
     cumprido: boolean;
+    /** Informe: uma marcação por participante. Vazio no aviso (marcação única). */
+    marcas?: MarcaChecklist[];
 }
 
 /** Etapa do cadastro de legendas: a legenda (Legenda_). */
 export type EntidadeLegenda = 'legenda';
 
 /** Legenda cadastrada: vira motivo de ausência e/ou fato observado. */
+/** Categoria de legenda (Categoria_de_legenda_): agrupa as legendas. */
+export interface CategoriaLegenda {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
+    id: number;
+    entidade?: 'legenda_categoria';
+    name: string;
+    title: string;
+    codigo: string;
+    description?: string;
+    sigla: string;
+    /** Categoria de sistema: motivoausencia, fatoobservado ou vazio. */
+    tipo: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
 export interface RegistroLegenda {
     /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
     arquivado?: boolean | string | number;
@@ -247,25 +283,57 @@ export interface RegistroLegenda {
     description?: string;
     /** Sigla opcional, usada como rótulo curto no diário. */
     sigla: string;
+    /** Categoria da legenda (obrigatória no cadastro novo). */
+    categoriaid?: number;
+    categoria?: string;
+    categoriatipo?: string;
     /** Marcações de uso: motivo de ausência e fato observado. */
-    motivoausencia: boolean;
-    fatoobservado: boolean;
+    /** Serviços que usam a legenda: lista_presenca, diario, informe, acompanhamento_discente e acompanhamento_docente. */
+    servicos: string[];
     timecreated?: number;
     timemodified?: number;
 }
 
-/** Área de texto de uma modalidade de informe (nome do campo do formulário). */
 /**
- * Tipo do campo do informe: `texto` é a textarea (várias linhas) e `input` a
- * linha única, como na escolha do tipo de pergunta da modalidade de enquete.
+ * Tipo do campo do informe: `texto` é a textarea, `input` a linha de texto livre,
+ * `numero` só aceita números, `arquivo` é o upload, `data` é a data e `legenda` é
+ * a lista suspensa com as legendas marcadas para o serviço Informe.
  */
-export type TipoCampoInforme = 'texto' | 'input';
+export type TipoCampoInforme = 'texto' | 'input' | 'numero' | 'arquivo' | 'data' | 'legenda';
 
+/** Campo de uma coluna da modalidade de informe. */
+export interface CampoModalidadeInforme {
+    ordem: number;
+    rotulo: string;
+    tipo: TipoCampoInforme;
+    /**
+     * Quem preenche: quem encaminha o informe (padrão) ou o usuário que acompanha o
+     * fluxo. Só vale com a modalidade de fluxo "Fora do fluxo".
+     */
+    responsavel?: 'encaminhador' | 'acompanhante';
+    /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
+    categoriaid?: number;
+}
+
+/** Coluna da modalidade de informe, com os campos na ordem. */
+export interface ColunaModalidadeInforme {
+    ordem: number;
+    titulo: string;
+    campos: CampoModalidadeInforme[];
+}
+
+/** Área (campo) de uma modalidade de informe, na lista plana derivada das colunas. */
 export interface AreaModalidadeInforme {
     ordem: number;
     nome: string;
-    /** Ausente nas modalidades antigos: sem tipo, o campo é `texto`. */
+    /** Ausente nas modalidades antigas: sem tipo, o campo é `texto`. */
     tipo?: TipoCampoInforme;
+    /** Coluna do campo; vazia nas modalidades anteriores às colunas. */
+    coluna?: string;
+    /** Quem preenche o campo (só com a modalidade de fluxo "Fora do fluxo"). */
+    responsavel?: 'encaminhador' | 'acompanhante';
+    /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
+    categoriaid?: number;
 }
 
 /**
@@ -278,23 +346,45 @@ export interface ModalidadeInforme {
     id: number;
     name: string;
     title: string;
+    /** Colunas da tela; vazia nas modalidades antigas (vale a lista `areas`). */
+    colunas?: ColunaModalidadeInforme[];
     areas: AreaModalidadeInforme[];
     /** Modalidade de fluxo da modalidade: define a fila de tarefas do informe. */
     tipoid?: number;
     tiponome?: string;
+    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    perfis?: string[];
     /** Fila herdada da modalidade de fluxo, com o responsável de cada tarefa. */
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
 }
 
+/**
+ * Resposta de informe_modalidade_texto_detalhar: a modalidade de informe no
+ * drawer somente leitura, com os perfis que a veem na escolha.
+ */
+export interface DetalheModalidadeInforme extends ModalidadeInforme {
+    entidade: 'modalidade';
+}
+
 /** Campo da modalidade já preenchido no informe (snapshot gravado). */
 export interface CampoInforme {
     ordem: number;
+    /** Coluna do campo no snapshot, para agrupar as telas de leitura. */
+    coluna?: string;
     nome: string;
-    /** Tipo copiado da modalidade: define input ou textarea na tela do informe. */
+    /** Tipo copiado da modalidade: define o controle na tela do informe. */
     tipo?: TipoCampoInforme;
+    /** Quem preenche o campo (snapshot da modalidade). */
+    responsavel?: 'encaminhador' | 'acompanhante';
+    /** Categoria herdada pelo campo de legenda (0 = todas as categorias de informe). */
+    categoriaid?: number;
+    /** Nome de quem preencheu o campo (quem encaminhou ou o acompanhante). */
+    preenchidopor?: string;
     valor: string;
+    /** Upload do campo (só no tipo `arquivo`, quando houver arquivo). */
+    arquivo?: { nome: string; tamanho: number; url: string } | null;
 }
 
 /** Modalidade de check-list do informe (Modalidade_de_check-list_ + 4 dígitos). */
@@ -445,7 +535,11 @@ export interface ItemEspecialidade extends ItemQuadro {
  * Os campos são os mesmos do quadro, por isso o mesmo formulário e a mesma
  * linha de lista servem às duas etapas.
  */
-export type ItemCertificacao = ItemQuadro;
+export type ItemCertificacao = ItemQuadro & {
+    /** Perfis por competências da certificação (multisseleção opcional). */
+    perfilids?: number[];
+    perfis?: string[];
+};
 
 /** Registro em edição no fluxo de especialidades: o formulário recebe a entidade e o item completo. */
 export type RegistroEspecialidade =
@@ -520,6 +614,8 @@ export interface DetalheEnquete {
     /** Modalidade de fluxo da modalidade (define a fila da enquete) e o nome dele. */
     tipoid?: number;
     tiponome?: string;
+    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    perfis?: string[];
     /** Unidade didática da enquete (opcional) e o Título dela. */
     unidadeid?: number;
     unidadenome?: string;
@@ -579,6 +675,8 @@ export interface InformeResumo {
     modalidadetextonome?: string;
     /** Snapshot das áreas com o valor preenchido. */
     campos?: CampoInforme[];
+    /** Siglas das legendas escolhidas nos campos do tipo legenda. */
+    legendasiglas?: string[];
     /** Snapshot dos itens da modalidade, com o estado marcado em cada um. */
     checklist: ItemChecklistInforme[];
     /** Reenvios do informe durante a análise: total e o que chegou para o usuário. */
@@ -588,6 +686,10 @@ export interface InformeResumo {
     timecreated: number;
     etapaatual: { ordem: number; tipo: 'analise' | 'arquivamento'; usuario: string } | null;
     arquivo: { nome: string; tamanho: number; url: string } | null;
+    /** Informe encaminhado "Fora do fluxo": sem etapas, com um acompanhante. */
+    semfluxo?: boolean;
+    acompanhanteid?: number;
+    acompanhante?: string;
 }
 
 export interface DadosGrupo {
@@ -815,6 +917,8 @@ export interface TipoPublicacao {
     entidade: 'tipo';
     name: string;
     title: string;
+    /** "Fora do fluxo" (§11), registro cru ("0"/"1"). */
+    forafluxo?: boolean | string | number;
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
@@ -832,6 +936,8 @@ export interface ModalidadePublicacao {
     tiponome: string;
     template: string;
     slots: SlotPublicacao[];
+    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    perfis?: string[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -923,6 +1029,8 @@ export interface TipoFluxo {
     description?: string;
     /** Modalidades que o tipo atende (enquete, informe, publicacao, lista_presenca, diario). */
     modalidades?: string[];
+    /** "Fora do fluxo" (§11): o registro encaminhado pede quem acompanha o fluxo. Chega como 0/1. */
+    forafluxo?: boolean | string | number;
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
@@ -1088,6 +1196,9 @@ export interface Docencia {
     setores: string[];
     certificacaoids: number[];
     certificacoes: string[];
+    /** Perfis por competências do docente (multisseleção opcional). */
+    perfilids?: number[];
+    perfis?: string[];
     /** Vigência em timestamp (a de término vale até o fim do dia). */
     datainicio: number;
     datafim: number;

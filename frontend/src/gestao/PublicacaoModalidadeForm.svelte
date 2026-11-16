@@ -8,6 +8,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import PerfisModalidade from './PerfisModalidade.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import { ChevronDownOutline, RectangleListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -61,6 +62,8 @@
     let slots = $state<SlotPublicacao[]>([]);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
+    // Perfis que veem a modalidade na escolha do aviso (vazio = todos).
+    let perfis = $state<string[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
@@ -89,6 +92,7 @@
             codigo = registro.title ?? '';
             tipoid = Number(registro.tipoid ?? 0);
             template = registro.template ?? '';
+            perfis = [...(registro.perfis ?? [])];
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             slots = (registro.slots ?? []).map((slot: SlotPublicacao) => ({
                 token: slot.token,
@@ -181,6 +185,7 @@
             tipoid,
             template: template.trim(),
             slots: slots.map((slot) => ({ token: slot.token, tipo: slot.tipo })),
+            perfis,
             arquivado,
         });
         salvando = false;
@@ -195,6 +200,7 @@
             const minha = ++geracao;
             template = '';
             slots = [];
+            perfis = [];
             arquivado = false;
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'publicacao_proximo_codigo', { campo: 'modalidade' });
@@ -309,6 +315,8 @@
                     </div>
                 {/if}
             </fieldset>
+
+            <PerfisModalidade idBase="gs-pm-perfil" numero={3} bind:perfis />
 
             <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
 

@@ -5,12 +5,13 @@
     // reabre com o snapshot gravado) e a exclusão confirmada (§8). A lista é da
     // gestão: só aparece com `manage`.
     import Selo from '../lib/ui/Selo.svelte';
-    import { untrack } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SeletorLegendaCsv from '../lib/SeletorLegendaCsv.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
@@ -18,7 +19,7 @@
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
-    import type { DiarioResumo } from '../lib/types';
+    import type { DiarioResumo, RegistroLegenda } from '../lib/types';
 
     let {
         config,
@@ -44,6 +45,18 @@
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de diários de instrução.
     let filtro = $state({ id: '', titulo: '', curso: '', discentes: '', situacao: '', etapa: '' });
+    // Filtro da exportação: o CSV leva a sigla de cada fato observado e o
+    // seletor restringe o arquivo à legenda escolhida.
+    let legendas = $state<RegistroLegenda[]>([]);
+    let legendaCsv = $state('');
+
+    onMount(async () => {
+        const r = await operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
+            'legenda_listar', { uso: 'diario' });
+        if (r.ok) {
+            legendas = r.registros;
+        }
+    });
 
     /** Texto da coluna Situação, o mesmo selo da célula. */
     function situacao(diario: DiarioResumo): string {
@@ -104,7 +117,8 @@
 </script>
 
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade="diario" {aoErro} />
+    <SeletorLegendaCsv id="gs-diario-legenda-csv" {legendas} bind:valor={legendaCsv} />
+    <BotaoExportar {config} entidade="diario" payload={{ legenda: legendaCsv }} {aoErro} />
     <SelecaoLote {config} entidade="diario" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>

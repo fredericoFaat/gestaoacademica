@@ -1,5 +1,7 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import type { PassoFluxo, TomPasso } from './fluxo';
+    import Selo from './ui/Selo.svelte';
 
     // Mapa do fluxo (AGENTS.md §12) do kit do gestaoacademica. A casca usa as
     // classes sys-*; o desenho (etapas
@@ -13,13 +15,28 @@
         descricao = 'Da criação às etapas de análise e arquivamento, com o responsável de cada uma.',
         rotuloAria = 'Etapas do fluxo da enquete',
         vazio = 'A enquete ainda não possui etapas.',
+        formato = 'mapa',
     }: {
         passos: PassoFluxo[];
         id?: string;
         descricao?: string;
         rotuloAria?: string;
         vazio?: string;
+        /**
+         * `tabela` desenha os mesmos passos numa tabela do kit (detalhe do
+         * informe): uma linha por passo, sem cartões nem conectores.
+         */
+        formato?: 'mapa' | 'tabela';
     } = $props();
+
+    /** Tom do selo da situação na tabela; a origem não tem responsável. */
+    function tomSelo(passo: PassoFluxo): 'info' | 'sucesso' | 'aviso' | 'neutro' {
+        const tom = passo.responsaveis[0]?.tom;
+        if (!tom) {
+            return 'info';
+        }
+        return tom === 'concluida' ? 'sucesso' : tom === 'atual' ? 'info' : 'aviso';
+    }
 
     const tomCartao: Record<TomPasso, string> = {
         atual: 'border-indigo-400 bg-indigo-50 ring-2 ring-indigo-200',
@@ -32,6 +49,7 @@
     <div class="mb-[1rem]">
         <h3 id={`${id}-titulo`} class="sys-cartao-titulo">Mapa do fluxo</h3>
         <p class="mt-1 text-sm text-gray-500">{descricao}</p>
+        {#if formato === 'mapa'}
         <ul class="mt-[0.75rem] flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600"
             aria-label="Legenda do mapa do fluxo">
             <li class="flex items-center gap-2">
@@ -50,10 +68,38 @@
                 Aguardando
             </li>
         </ul>
+        {/if}
     </div>
 
     {#if passos.length === 0}
         <p class="rounded-md border-[1px] border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">{vazio}</p>
+    {:else if formato === 'tabela'}
+        <Table striped={true} border={false} class="sys-tabela" aria-label={rotuloAria}>
+            <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Etapa</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Responsável</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Data</th>
+                </tr>
+            </thead>
+            <tbody>
+                {#each passos as passo, indice (passo.id)}
+                    <TableBodyRow aria-current={passo.atual ? 'step' : undefined}>
+                        <td>{indice + 1}</td>
+                        <td>{passo.rotulo}</td>
+                        <td>{passo.responsaveis.length ? passo.titulo : passo.vazio}</td>
+                        <td>{passo.responsaveis.length
+                            ? passo.responsaveis.map((r) => r.nome).join(', ')
+                            : passo.titulo}</td>
+                        <td><Selo tom={tomSelo(passo)} tamanho="sm">{passo.selo}</Selo></td>
+                        <td>{passo.data}</td>
+                    </TableBodyRow>
+                {/each}
+            </tbody>
+        </Table>
     {:else}
         <!-- Região rolável: o tabindex deixa o teclado percorrer o mapa na horizontal
              (padrão WAI-ARIA de scroll region); o aviso do svelte-check é esperado. -->

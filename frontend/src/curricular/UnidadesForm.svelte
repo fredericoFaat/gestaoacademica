@@ -80,6 +80,11 @@
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
     let tiponome = $state('');
+    // Perfis por competências e certificações da unidade didática (opcionais).
+    let perfilids = $state<number[]>([]);
+    let certificacaoids = $state<number[]>([]);
+    let perfis = $state<Opcao[]>([]);
+    let certificacoes = $state<Opcao[]>([]);
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
@@ -169,16 +174,32 @@
         unidades = lista.unidades;
         ementas = lista.ementas;
 
-        if (entidade === 'elemento') {
-            const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
-                config.apiUrl, config.sesskey, 'competencia_listar',
-            );
+        // Competências do conteúdo curricular e perfis por competências da unidade
+        // saem da mesma leitura; as certificações vêm do cadastro de especialidades.
+        if (entidade === 'elemento' || entidade === 'unidade') {
+            const listaCompetencias = await operationApi<{
+                competencias: Competencia[];
+                perfis: { id: number; title: string }[];
+            }>(config.apiUrl, config.sesskey, 'competencia_listar');
             if (!listaCompetencias.ok) {
                 carregando = false;
                 erro = listaCompetencias.error;
                 return;
             }
-            competencias = listaCompetencias.competencias;
+            competencias = listaCompetencias.competencias ?? [];
+            perfis = (listaCompetencias.perfis ?? [])
+                .map((perfil) => ({ id: perfil.id, nome: perfil.title }));
+        }
+        if (entidade === 'unidade') {
+            const listaCertificacoes = await operationApi<{ certificacoes: { id: number; title: string }[] }>(
+                config.apiUrl, config.sesskey, 'especialidade_listar');
+            if (!listaCertificacoes.ok) {
+                carregando = false;
+                erro = listaCertificacoes.error;
+                return;
+            }
+            certificacoes = (listaCertificacoes.certificacoes ?? [])
+                .map((certificacao) => ({ id: certificacao.id, nome: certificacao.title }));
         }
         carregando = false;
 
@@ -192,7 +213,9 @@
                 tiponome = registro.tiponome;
                 sigla = registro.sigla ?? '';
                 // A cor chegou depois da listagem: o registro antigo pode não trazer.
-                cor = (registro as unknown as { cor?: string }).cor ?? '';
+                cor = registro.cor ?? '';
+                perfilids = [...(registro.perfilids ?? [])];
+                certificacaoids = [...(registro.certificacaoids ?? [])];
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -274,6 +297,8 @@
             dados.tiponome = tiponome;
             dados.sigla = sigla;
             dados.cor = cor;
+            dados.perfilids = perfilids;
+            dados.certificacaoids = certificacaoids;
         }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
@@ -301,6 +326,8 @@
             tiponome = '';
             sigla = '';
             cor = '';
+            perfilids = [];
+            certificacaoids = [];
             descricao = '';
             arquivado = false;
             unidadecurricularids = [];
@@ -321,6 +348,8 @@
         tiponome = '';
         sigla = '';
         cor = '';
+        perfilids = [];
+        certificacaoids = [];
         descricao = '';
         arquivado = false;
         unidadecurricularids = [];
@@ -420,6 +449,16 @@
                         </select>
                     </div>
                 </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Perfis e certificações
+                    </legend>
+                    <MultiSelect rotulo="Perfis por competências" opcoes={perfis}
+                        bind:selecionados={perfilids} textoVazio="Nenhum perfil por competências cadastrado." />
+                    <MultiSelect rotulo="Certificações" opcoes={certificacoes}
+                        bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
+                </fieldset>
             {/if}
 
             {#if ehEmenta}
@@ -489,7 +528,7 @@
                  corpo; a descrição é opcional. -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">{ehElemento ? '3' : '2'}</span> Descrição
+                    <span class="gs-acesso-numero" aria-hidden="true">{ehEmenta ? '2' : '3'}</span> Descrição
                 </legend>
                 <label class="sys-label" for="ucr-descricao">Descrição</label>
                 <textarea id="ucr-descricao" class="sys-area-texto" rows="4"

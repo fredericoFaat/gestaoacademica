@@ -199,6 +199,91 @@ class tarefas {
     }
 
     /**
+     * A modalidade de fluxo está marcada como "Fora do fluxo"?
+     *
+     * @param int $tipoid
+     * @return bool
+     */
+    public static function fora_do_fluxo(int $tipoid): bool {
+        global $DB;
+        return $tipoid > 0 && (int) $DB->get_field(enquetes::TABELA_TIPO, 'forafluxo', ['id' => $tipoid]) === 1;
+    }
+
+    /**
+     * Acompanhamento de um registro novo, pela modalidade de fluxo (§11).
+     *
+     * Com a modalidade marcada "Fora do fluxo" a fila continua valendo — a
+     * análise e o arquivamento seguem para os responsáveis, inclusive quando o
+     * analista é quem encaminhou. O que muda é o acompanhamento: quem encaminha
+     * (usermodified) fica como origem e não acompanha o registro na saída; o
+     * acompanhante escolhido — participante de algum grupo, e não o próprio
+     * usuário — o acompanha pela caixa de saída. A regra vale para informe,
+     * aviso, enquete, lista de presença e diário de instrução e é validada
+     * **antes** da gravação, para o erro não deixar registro pela metade.
+     *
+     * @param int $tipoid modalidade de fluxo do registro
+     * @param array $dados payload com `acompanhanteid`
+     * @param int $userid quem encaminha
+     * @return array{semfluxo: int, acompanhanteid: int}
+     */
+    public static function acompanhamento(int $tipoid, array $dados, int $userid): array {
+        global $DB;
+        if (!self::fora_do_fluxo($tipoid)) {
+            return ['semfluxo' => 0, 'acompanhanteid' => 0];
+        }
+        $acompanhanteid = (int) ($dados['acompanhanteid'] ?? 0);
+        if ($acompanhanteid <= 0) {
+            throw new \moodle_exception('erro_fluxo_acompanhante_obrigatorio', 'local_gestaoacademica');
+        }
+        if ($acompanhanteid === $userid) {
+            throw new \moodle_exception('erro_fluxo_acompanhante_proprio', 'local_gestaoacademica');
+        }
+        if (!in_array($acompanhanteid, usuarios::ids_em_grupos(), true)
+                || !$DB->record_exists('user', ['id' => $acompanhanteid, 'deleted' => 0, 'suspended' => 0])) {
+            throw new \moodle_exception('erro_fluxo_acompanhante_invalido', 'local_gestaoacademica');
+        }
+        return ['semfluxo' => 1, 'acompanhanteid' => $acompanhanteid];
+    }
+
+    /**
+     * Acompanhante gravado no registro (0 quando segue o fluxo normal).
+     *
+     * A trilha de auditoria registra só o id (§10).
+     *
+     * @param int $enqueteid
+     * @return int
+     */
+    public static function acompanhante_gravado(int $enqueteid): int {
+        global $DB;
+        $registro = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], 'semfluxo, acompanhanteid');
+        return $registro && !empty($registro->semfluxo) ? (int) $registro->acompanhanteid : 0;
+    }
+
+    /**
+     * Grava o acompanhamento no registro recém-encaminhado e registra a entrega.
+     *
+     * Chamado dentro da transação da gravação, depois da entrega da etapa
+     * inicial. O movimento registra que o registro foi para a caixa de saída do
+     * acompanhante: a saída dele o lê pelo `acompanhanteid`, sem linha na `_caixa`.
+     *
+     * @param int $enqueteid
+     * @param array $acompanhamento resultado de acompanhamento()
+     * @param int $userid quem encaminhou
+     */
+    public static function aplicar_acompanhamento(int $enqueteid, array $acompanhamento, int $userid): void {
+        global $DB;
+        if (empty($acompanhamento['semfluxo'])) {
+            return;
+        }
+        $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
+            'id' => $enqueteid,
+            'semfluxo' => 1,
+            'acompanhanteid' => (int) $acompanhamento['acompanhanteid'],
+        ]);
+        caixas::registrar_acompanhamento($enqueteid, (int) $acompanhamento['acompanhanteid'], $userid);
+    }
+
+    /**
      * Copia a fila do tipo para as etapas de uma enquete recém-encaminhada.
      *
      * @param int $tipoid
@@ -468,12 +553,22 @@ class tarefas {
      * @return array<int, array{ordem: int, texto: string, cumprido: bool}>
      */
     public static function checklist(int $enqueteid): array {
-        global $DB;
-        $conteudo = (string) ($DB->get_field(enquetes::TABELA_ENQUETE, 'checklist', ['id' => $enqueteid]) ?: '');
-        $itens = json_decode($conteudo, true);
+        global $DB, $USER;
+        $registro = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid],
+            'id, checklist, modalidade, usermodified, semfluxo, acompanhanteid');
+        if (!$registro) {
+            return [];
+        }
+        $itens = json_decode((string) ($registro->checklist ?? ''), true);
         if (!is_array($itens)) {
             return [];
         }
+        // Informe: cada item tem uma marcação por participante — quem encaminhou
+        // e cada analista do fluxo — e só fica feito com todas marcadas (§11).
+        // O aviso segue com a marcação única do analista.
+        $participantes = (string) $registro->modalidade === informes::MODALIDADE
+            ? self::participantes_checklist($registro)
+            : [];
         $saida = [];
         foreach ($itens as $item) {
             if (!is_array($item)) {
@@ -483,13 +578,110 @@ class tarefas {
             if ($texto === '') {
                 continue;
             }
-            $saida[] = [
+            $linha = [
                 'ordem' => (int) ($item['ordem'] ?? (count($saida) + 1)),
                 'texto' => $texto,
                 'cumprido' => !empty($item['cumprido']),
+                'marcas' => [],
+            ];
+            if ($participantes) {
+                $gravadas = is_array($item['marcas'] ?? null) ? $item['marcas'] : null;
+                $todas = true;
+                foreach ($participantes as $participante) {
+                    // Snapshot anterior às marcações por participante: o item já
+                    // cumprido vale como marcado por todos.
+                    $marcado = $gravadas === null
+                        ? $linha['cumprido']
+                        : !empty($gravadas[(string) $participante['userid']]);
+                    $todas = $todas && $marcado;
+                    $linha['marcas'][] = $participante + [
+                        'marcado' => $marcado,
+                        'propria' => (int) $participante['userid'] === (int) $USER->id,
+                    ];
+                }
+                $linha['cumprido'] = $todas;
+            }
+            $saida[] = $linha;
+        }
+        return $saida;
+    }
+
+    /**
+     * Quem marca a check-list do informe: quem encaminhou e os analistas do fluxo.
+     *
+     * Um id por pessoa, na ordem do fluxo: quem encaminhou e também analisa tem
+     * uma marcação só, com os dois papéis no rótulo.
+     *
+     * @param \stdClass $registro linha da `_enquete` (id e usermodified)
+     * @return array<int, array{userid: int, nome: string, papel: string}>
+     */
+    private static function participantes_checklist(\stdClass $registro): array {
+        global $DB;
+        $papeis = [];
+        // Sem fluxo o informe não tem analistas e quem encaminhou não o acompanha:
+        // a marcação é do acompanhante (§11).
+        if (!empty($registro->semfluxo)) {
+            $acompanhante = (int) ($registro->acompanhanteid ?? 0);
+            if ($acompanhante > 0) {
+                $papeis[$acompanhante] = ['Acompanha'];
+            }
+        } else {
+            $criador = (int) ($registro->usermodified ?? 0);
+            if ($criador > 0) {
+                $papeis[$criador] = ['Encaminhou'];
+            }
+        }
+        $etapas = $DB->get_records(self::TABELA_ETAPA,
+            ['enqueteid' => (int) $registro->id, 'tipo' => self::ANALISE], 'ordem ASC', 'id, userid');
+        foreach ($etapas as $etapa) {
+            $uid = (int) $etapa->userid;
+            if ($uid <= 0) {
+                continue;
+            }
+            $papeis[$uid] = $papeis[$uid] ?? [];
+            if (!in_array('Analista', $papeis[$uid], true)) {
+                $papeis[$uid][] = 'Analista';
+            }
+        }
+        if (!$papeis) {
+            return [];
+        }
+        $nomes = [];
+        foreach ($DB->get_records_list('user', 'id', array_keys($papeis)) as $usuario) {
+            $nomes[(int) $usuario->id] = fullname($usuario);
+        }
+        $saida = [];
+        foreach ($papeis as $uid => $lista) {
+            $saida[] = [
+                'userid' => $uid,
+                'nome' => $nomes[$uid] ?? get_string('usuario_removido', 'local_gestaoacademica'),
+                'papel' => implode(' e ', $lista),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Quem encaminhou o informe marca a própria coluna da check-list até o arquivamento.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_marcar_checklist_criador(int $enqueteid, int $userid): bool {
+        global $DB;
+        $registro = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid],
+            'id, modalidade, usermodified, arquivadaem, checklist, semfluxo, acompanhanteid');
+        // Sem fluxo, quem marca é o acompanhante (quem encaminhou não o acompanha).
+        $responsavel = $registro && !empty($registro->semfluxo)
+            ? (int) $registro->acompanhanteid
+            : (int) ($registro->usermodified ?? 0);
+        return $registro
+            && (string) $registro->modalidade === informes::MODALIDADE
+            && (int) $registro->arquivadaem === 0
+            && $userid > 0
+            && $responsavel === $userid
+            && self::checklist($enqueteid) !== [];
     }
 
     /**
@@ -554,7 +746,8 @@ class tarefas {
      */
     public static function checklist_atualizar(int $enqueteid, $itens, int $userid): array {
         global $DB;
-        if (!self::pode_marcar_checklist($enqueteid, $userid)) {
+        $analista = self::pode_marcar_checklist($enqueteid, $userid);
+        if (!$analista && !self::pode_marcar_checklist_criador($enqueteid, $userid)) {
             throw new \moodle_exception('erro_checklist_nao_permitida', 'local_gestaoacademica');
         }
         $atuais = self::checklist($enqueteid);
@@ -564,15 +757,41 @@ class tarefas {
         $marcados = [];
         foreach (is_array($itens) ? $itens : [] as $item) {
             if (is_array($item)) {
-                $marcados[(int) ($item['ordem'] ?? 0)] = !empty($item['cumprido']);
+                // `marcado` é a marcação do próprio usuário; `cumprido` fica aceito
+                // para o aviso e para clientes antigos.
+                $valor = array_key_exists('marcado', $item) ? $item['marcado'] : ($item['cumprido'] ?? false);
+                $marcados[(int) ($item['ordem'] ?? 0)] = !empty($valor);
             }
         }
         $novos = [];
         foreach ($atuais as $item) {
             // Ordem desconhecida é ignorada: o cliente não cria nem apaga item (§11).
+            if ($item['marcas']) {
+                // Informe: o usuário só muda a própria marcação; as dos outros
+                // participantes ficam como estavam.
+                $marcas = [];
+                foreach ($item['marcas'] as $marca) {
+                    $uid = (int) $marca['userid'];
+                    $valor = $marca['marcado'];
+                    if ($uid === $userid && array_key_exists($item['ordem'], $marcados)) {
+                        $valor = $marcados[$item['ordem']];
+                    }
+                    if ($valor) {
+                        $marcas[(string) $uid] = true;
+                    }
+                }
+                $novos[] = [
+                    'ordem' => $item['ordem'],
+                    'texto' => $item['texto'],
+                    'cumprido' => count($marcas) === count($item['marcas']),
+                    'marcas' => (object) $marcas,
+                ];
+                continue;
+            }
             if (array_key_exists($item['ordem'], $marcados)) {
                 $item['cumprido'] = $marcados[$item['ordem']];
             }
+            unset($item['marcas']);
             $novos[] = $item;
         }
         $DB->set_field(
@@ -581,6 +800,6 @@ class tarefas {
             json_encode($novos, JSON_UNESCAPED_UNICODE),
             ['id' => $enqueteid]
         );
-        return $novos;
+        return self::checklist($enqueteid);
     }
 }

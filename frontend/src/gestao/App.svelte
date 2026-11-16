@@ -25,6 +25,7 @@
         FileDocOutline,
         FileLinesOutline,
         FilePenOutline,
+        FolderOutline,
         GraduationCapOutline,
         GridOutline,
         LayersOutline,
@@ -55,6 +56,7 @@
     import InformeTipoForm from './InformeTipoForm.svelte';
     import ModalidadeChecklistInformeForm from './ModalidadeChecklistInformeForm.svelte';
     import LegendaForm from './LegendaForm.svelte';
+    import CategoriaLegendaForm from './CategoriaLegendaForm.svelte';
     // Metodologia didática: cadastro com o passo a passo em HTML.
     import MetodologiaForm from './MetodologiaForm.svelte';
     // Modalidade de competência: cadastro de apoio das competências (§16).
@@ -145,7 +147,7 @@ import DiarioForm from './DiarioForm.svelte';
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
+    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, CategoriaLegenda, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { dataHora } from '../lib/datas';
@@ -159,7 +161,7 @@ import DiarioForm from './DiarioForm.svelte';
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
      * (`tipo`) e da modalidade de check-list.
      */
-    type PassoLegenda = 'legenda';
+    type PassoLegenda = 'legenda' | 'categoria';
     type ItemPasso = { valor: PassoFluxo; rotulo: string };
     /** Fluxos de gestão curricular, com as suas próprias etapas. */
     type FluxoCurricular = 'unidades' | 'curriculos' | 'cursos' | 'avaliacao';
@@ -175,7 +177,8 @@ import DiarioForm from './DiarioForm.svelte';
     // no tipo escolhido, com uma etapa só (a de cadastro).
     type Modo = Exclude<Fluxo, 'itens'> | 'autorizacoes' | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
         | 'setor' | 'ocupacao' | 'contexto' | 'quadro' | 'certificacao'
-        | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'legenda' | 'acao'
+        | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'categoria' | 'legenda' | 'acao'
+        | 'legenda_categoria'
         // Cursos e projetos pedagógicos: um atalho por cadastro, cada um abrindo o
         // mesmo fluxo na etapa única dele.
         | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
@@ -206,7 +209,7 @@ import DiarioForm from './DiarioForm.svelte';
         'setor', 'ocupacao', 'contexto',
         'quadro', 'especialidade', 'certificacao',
         'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade',
-        'tipo', 'checklist', 'legenda',
+        'tipo', 'checklist', 'legenda', 'legenda_categoria',
         'metodologia', 'docencia', 'autorizacoes',
         'informemodalidade', 'publicacaomodalidade', 'enquetemodalidade',
         'agenda', 'horariomodalidade', 'itens',
@@ -325,11 +328,13 @@ import DiarioForm from './DiarioForm.svelte';
     // de check-list e a legenda, separados do Informe (que ficou com a etapa
     // Informe).
     let informeFluxoAberto = $state(false);
-    let etapaInformeFluxo = $state<'tipo' | 'modalidade' | 'legenda' | 'acao'>('tipo');
+    let etapaInformeFluxo = $state<'tipo' | 'modalidade' | 'categoria' | 'legenda' | 'acao'>('tipo');
     // A etapa Ação usa o EstruturaForm, que recebe o passo por bind.
     let passoAcao = $state<Passo>('acao');
     // Legenda em edição, vinda da lista de Cadastrados.
     let legendaEditando = $state<RegistroLegenda | null>(null);
+    // Categoria de legenda em edição, vinda da lista de Cadastrados.
+    let categoriaLegendaEditando = $state<CategoriaLegenda | null>(null);
     // Modalidade de fluxo em edição: o formulário abre já preenchido com a fila.
     let informeTipoEditando = $state<TipoFluxo | null>(null);
     // Informe em edição, vindo da lista de Cadastrados.
@@ -387,6 +392,9 @@ import DiarioForm from './DiarioForm.svelte';
     let metodologiaEditando = $state<Metodologia | null>(null);
     // Metodologia no detalhe somente leitura, elevada ao App como o diário.
     let detalheMetodologia = $state<{ registro: Pick<Metodologia, 'id' | 'title'>; gatilho: HTMLElement | null } | null>(null);
+    // O modal do diário de instrução mantém o detalhe da metodologia dentro do
+    // <dialog> (top layer); com ele fechado, o drawer fica no root da página.
+    let diarioModalAberto = $state(false);
     // Modalidade de competência: cadastro de apoio das competências, etapa única.
     let competenciaModalidadeAberta = $state(false);
     let competenciaModalidadeEditando = $state<CompetenciaModalidade | null>(null);
@@ -808,7 +816,8 @@ import DiarioForm from './DiarioForm.svelte';
         }
         return competenciaModalidadeAberta ? 'Modalidade de competência'
             : livroAberto ? 'Gestão de conteúdo'
-            : nivelComplexidadeAberto ? 'Nível de complexidade'
+            : nivelComplexidadeAberto
+                ? (secaoAtiva === 'upload' ? 'Upload em massa: Nível de complexidade' : 'Nível de complexidade')
             : metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? 'Diário de instrução'
             : listaPresencaAberta ? 'Lista de presença'
@@ -823,6 +832,7 @@ import DiarioForm from './DiarioForm.svelte';
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
                             : 'Programação')
                     : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Modalidade de check-list'
+                        : etapaInformeFluxo === 'categoria' ? 'Categoria de legenda'
                         : etapaInformeFluxo === 'legenda' ? 'Legenda'
                             : etapaInformeFluxo === 'acao' ? 'Ação' : 'Modalidade de fluxo')
                     : informeAberto
@@ -858,7 +868,8 @@ import DiarioForm from './DiarioForm.svelte';
             : fluxo === 'informefluxo'
                 ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo'
                     : etapaInformeFluxo === 'acao' ? 'acao'
-                        : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
+                        : etapaInformeFluxo === 'categoria' ? 'legenda'
+                            : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
             // Diário de instrução: a etapa importa o registro entregue ao fluxo.
             : fluxo === 'diario' ? 'diario'
             // O Informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
@@ -910,15 +921,16 @@ import DiarioForm from './DiarioForm.svelte';
         // Modalidade de fluxo, check-list, legenda e ação têm um atalho próprio cada
         // um, com a etapa única do seu cadastro.
         informeFluxoAberto = modo === 'informefluxo' || modo === 'tipo' || modo === 'checklist'
-            || modo === 'legenda' || modo === 'acao';
+            || modo === 'legenda' || modo === 'legenda_categoria' || modo === 'acao';
         // Cada atalho abre a etapa do seu cadastro: o Informe no informe, o
         // atalho da modalidade no cadastro da modalidade, e a modalidade de fluxo,
         // check-list e legenda na etapa da modalidade de fluxo.
         etapaEnquete = modo === 'enquetemodalidade' ? 'modalidade' : 'enquete';
         etapaInforme = modo === 'informemodalidade' ? 'modalidade' : 'informe';
         etapaInformeFluxo = modo === 'checklist' ? 'modalidade'
-            : modo === 'legenda' ? 'legenda'
-                : modo === 'acao' ? 'acao' : 'tipo';
+            : modo === 'legenda_categoria' ? 'categoria'
+                : modo === 'legenda' ? 'legenda'
+                    : modo === 'acao' ? 'acao' : 'tipo';
         // Quadros, especialidades e certificações também têm um atalho por cadastro.
         especialidadeAberta = modo === 'especialidade' || modo === 'quadro' || modo === 'certificacao';
         if (especialidadeAberta) {
@@ -968,6 +980,7 @@ import DiarioForm from './DiarioForm.svelte';
         informeModalidadeTextoEditando = null;
         informeModalidadeEditando = null;
         legendaEditando = null;
+        categoriaLegendaEditando = null;
         especialidadeEditando = null;
         competenciaEditando = null;
         programacaoEditando = null;
@@ -1065,6 +1078,7 @@ import DiarioForm from './DiarioForm.svelte';
         informeModalidadeTextoEditando = null;
         informeModalidadeEditando = null;
         legendaEditando = null;
+        categoriaLegendaEditando = null;
         especialidadeEditando = null;
         competenciaEditando = null;
         programacaoEditando = null;
@@ -1313,6 +1327,17 @@ import DiarioForm from './DiarioForm.svelte';
         legendaEditando = null;
     }
 
+    /** Abre a categoria de legenda na etapa dela, com os campos da lista. */
+    function editarCategoriaLegenda(registro: CategoriaLegenda): void {
+        etapaInformeFluxo = 'categoria';
+        categoriaLegendaEditando = registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoCategoriaLegenda(): void {
+        categoriaLegendaEditando = null;
+    }
+
     /** Abre a metodologia didática escolhida na lista, já preenchida para edição. */
     function editarMetodologia(registro: Metodologia): void {
         metodologiaEditando = registro;
@@ -1370,6 +1395,7 @@ import DiarioForm from './DiarioForm.svelte';
         informeModalidadeTextoEditando = null;
         informeEditando = null;
         legendaEditando = null;
+        categoriaLegendaEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -1594,7 +1620,7 @@ import DiarioForm from './DiarioForm.svelte';
                 legendaEditando = null;
                 estruturaEditando = null;
             }
-            etapaInformeFluxo = valor as 'tipo' | 'modalidade' | 'legenda' | 'acao';
+            etapaInformeFluxo = valor as 'tipo' | 'modalidade' | 'categoria' | 'legenda' | 'acao';
         } else if (fluxo === 'informe') {
             if (valor !== etapaInforme) {
                 informeEditando = null;
@@ -1717,6 +1743,10 @@ import DiarioForm from './DiarioForm.svelte';
         if (listaPresencaAberta || diarioAberto) {
             return valor === 'novo' || (valor === 'upload' && config.podeGerir === true);
         }
+        // Categoria de legenda não tem CSV: só o Novo (com a lista embutida).
+        if (informeFluxoAberto && etapaInformeFluxo === 'categoria') {
+            return valor === 'novo';
+        }
         // Informe: o Upload em massa (como o card de cadastrados) é do gestor e do
         // técnico acadêmico com o Informe liberado nas Autorizações.
         if (informeAberto && etapaInforme === 'informe') {
@@ -1757,8 +1787,8 @@ import DiarioForm from './DiarioForm.svelte';
             return valor === 'novo';
         }
         if (nivelComplexidadeAberto) {
-            // Etapa única sem entidade de CSV: só o Novo, com a lista embutida.
-            return valor === 'novo';
+            // Etapa única: Novo (com a lista embutida) e Upload em massa.
+            return valor === 'novo' || valor === 'upload';
         }
         if (fluxoCurricular !== null) {
             // A grade curricular é a leitura pronta do curso: os projetos e os
@@ -1955,11 +1985,16 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 5. Check-list, legenda e agenda. -->
+        <!-- 5. Check-list, categoria de legenda, legenda e agenda. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('checklist')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Modalidade de check-list">
             <CheckCircleOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('legenda')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Categoria de legenda', aoAbrir: (elemento) => abrir(elemento, 'legenda_categoria') }} aria-label="Categoria de legenda">
+            <FolderOutline />
         </button>
         {/if}
         {#if podeFluxo('legenda')}
@@ -2485,6 +2520,15 @@ import DiarioForm from './DiarioForm.svelte';
                     {/key}
                 {:else if livroAberto && secaoAtiva === 'novo'}
                     <LivroDigital {config} aoSalvo={(msg) => { sucesso(msg); }} />
+                {:else if nivelComplexidadeAberto && secaoAtiva === 'upload'}
+                    <p class="sys-muted">
+                        Envie um arquivo CSV com uma linha por unidade didática, ementa ou conteúdo
+                        curricular. As linhas do mesmo Título formam um cadastro, na ordem do arquivo:
+                        a linha da unidade deixa ementa e conteúdo vazios (nível de 1 a 5) e a da ementa
+                        deixa o conteúdo vazio; na ementa e no conteúdo o nível vazio fica sem nível.
+                        Importar um Título já cadastrado substitui a ordem e os níveis dele.
+                    </p>
+                    <UploadMassa {config} entidade="nivel_complexidade" aoImportado={salvoNivelComplexidade} />
                 {:else if nivelComplexidadeAberto && secaoAtiva === 'novo'}
                     {#key nivelComplexidadeEditando?.id ?? 0}
                         <NivelComplexidadeForm {config} aoSalvo={salvoNivelComplexidade} aoErro={erro}
@@ -2502,7 +2546,15 @@ import DiarioForm from './DiarioForm.svelte';
                         <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
                             versao={versaoCadastros} aoDetalhar={abrirDetalheDiario}
                             registro={diarioEditando} aoCancelar={cancelarEdicaoDiario}
-                            aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined} />
+                            aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined}
+                            aoModal={(aberto) => (diarioModalAberto = aberto)}>
+                            {#snippet detalhe()}
+                                {#if detalheMetodologia}
+                                    <DetalheMetodologia {config} registro={detalheMetodologia.registro}
+                                        aoFechar={fecharDetalheMetodologia} />
+                                {/if}
+                            {/snippet}
+                        </DiarioForm>
                     {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />
@@ -2539,6 +2591,12 @@ import DiarioForm from './DiarioForm.svelte';
                     <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoAcao}
                         registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura}
                         aoErro={erro} aoEditar={editarAcao} {aoDetalhar} />
+                {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'categoria'}
+                    {#key `categoria-${categoriaLegendaEditando?.id ?? 0}`}
+                        <CategoriaLegendaForm {config} registro={categoriaLegendaEditando}
+                            aoSalvo={salvoInforme} aoCancelar={cancelarEdicaoCategoriaLegenda}
+                            aoErro={erro} aoEditar={editarCategoriaLegenda} />
+                    {/key}
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'legenda'}
                     {#key `${etapaInformeFluxo}-${legendaEditando?.id ?? 0}`}
                         <LegendaForm {config} registro={legendaEditando} aoSalvo={salvoInforme}
@@ -2619,7 +2677,7 @@ import DiarioForm from './DiarioForm.svelte';
                         aoEditar={(item) => editarPublicacao('publicacao', item.id)} />
                 {:else if informeAberto && secaoAtiva === 'cadastrados' && etapaInforme === 'modalidade'}
                     <ListaModalidadesInforme {config} versao={versaoCadastros}
-                        aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} />
+                        aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} {aoDetalhar} />
                 {:else if informeAberto && secaoAtiva === 'cadastrados'}
                     <ListaInformes {config} versao={versaoCadastros} aoEditar={editarInforme}
                         aoErro={erro} aoSucesso={salvoInforme} />
@@ -2675,6 +2733,7 @@ import DiarioForm from './DiarioForm.svelte';
                                 aoDetalhar={abrirDetalheMetodologia} aoEditar={editarMetodologia}
                                 aoErro={erro} aoSucesso={salvoMetodologia} />
                         {:else if nivelComplexidadeAberto}
+                            <BotaoExportar {config} entidade="nivel_complexidade" aoErro={erro} />
                             <ListaNiveisComplexidade {config} versao={versaoCadastros}
                                 aoEditar={(registro) => { nivelComplexidadeEditando = registro; secaoAtiva = 'novo'; }}
                                 aoErro={erro} aoSucesso={salvoNivelComplexidade} />
@@ -2696,7 +2755,7 @@ import DiarioForm from './DiarioForm.svelte';
                             {/if}
                         {:else if informeAberto}
                             <ListaModalidadesInforme {config} versao={versaoCadastros}
-                                aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} />
+                                aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} {aoDetalhar} />
                         {:else if publicacaoAberta}
                             {#if etapaPublicacao === 'modalidade'}
                                 <ListaModalidadesPublicacao {config} versao={versaoCadastros}
@@ -2755,8 +2814,9 @@ import DiarioForm from './DiarioForm.svelte';
         aoDetalharMetodologia={abrirDetalheMetodologia} />
 {/if}
 
-<!-- Detalhe somente leitura da metodologia didática, com o passo a passo renderizado. -->
-{#if detalheMetodologia}
+<!-- Detalhe somente leitura da metodologia didática, com o passo a passo renderizado.
+     Com o modal do diário aberto ele é desenhado dentro do <dialog> (top layer). -->
+{#if detalheMetodologia && !diarioModalAberto}
     <DetalheMetodologia {config} registro={detalheMetodologia.registro}
         aoFechar={fecharDetalheMetodologia} />
 {/if}

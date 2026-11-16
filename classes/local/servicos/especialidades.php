@@ -36,6 +36,8 @@ class especialidades {
     public const TABELA_ESPECIALIDADE = 'local_gestaoacademica_especialidade';
     /** Tabela de certificações. */
     public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
+    /** Tabela dos perfis por competências (Perfil_de_egresso_), escolhidos pela certificação. */
+    public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
 
     /** Prefixo do código automático do quadro. */
     public const PREFIXO_QUADRO = 'Quadro_';
@@ -121,14 +123,19 @@ class especialidades {
      */
     public static function listar_certificacoes(): array {
         global $DB;
+        $perfis = $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_CERTIFICACAO, null, 'title ASC, id ASC') as $certificacao) {
+            // Perfis por competências escolhidos pela certificação (opcional, snapshot).
+            $perfilids = comum::ids_array($certificacao->perfilids ?? '[]');
             $saida[] = [
                 'id' => (int) $certificacao->id,
                 'name' => (string) $certificacao->title,
                 'title' => (string) $certificacao->title,
                 'description' => (string) ($certificacao->description ?? ''),
                 'sigla' => (string) ($certificacao->sigla ?? ''),
+                'perfilids' => $perfilids,
+                'perfis' => comum::nomes($perfilids, $perfis),
                 'timecreated' => (int) $certificacao->timecreated,
                 'timemodified' => (int) $certificacao->timemodified,
                 'arquivado' => !empty($certificacao->arquivado),
@@ -201,6 +208,11 @@ class especialidades {
      * @return int
      */
     public static function salvar_certificacao(array $dados, int $userid): int {
+        // Os perfis por competências da certificação são opcionais; id de outro
+        // site/registro excluído não entra (§16).
+        $perfilids = comum::ids_array($dados['perfilids'] ?? []);
+        comum::validar_ids($perfilids, self::TABELA_PERFIL, 'erro_certificacao_perfil_invalido');
+        unset($dados['perfilids']);
         // A certificação não pede nome na tela: o código é o rótulo (o nome já
         // gravado é preservado na edição).
         return comum::salvar_cadastro(
@@ -208,7 +220,11 @@ class especialidades {
             $dados,
             $userid,
             '',
-            ['sigla' => true, 'nome_do_codigo' => true]
+            [
+                'sigla' => true,
+                'nome_do_codigo' => true,
+                'extras' => ['perfilids' => json_encode($perfilids)],
+            ]
         );
     }
 
@@ -246,6 +262,12 @@ class especialidades {
                 $quadroids
             )));
         }
+        if ($campo === 'certificacao') {
+            $perfilids = comum::ids_array($registro->perfilids ?? '[]');
+            $perfis = $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title');
+            $saida['perfilids'] = $perfilids;
+            $saida['perfis'] = comum::nomes($perfilids, $perfis);
+        }
         return $saida;
     }
 
@@ -276,8 +298,9 @@ class especialidades {
                 // O quadro é citado pela especialidade.
                 self::remover_da_especialidade($id, $userid);
             } else if ($campo === 'certificacao') {
-                // A certificação é citada pela ocupação.
+                // A certificação é citada pela ocupação e pela unidade didática.
                 estrutura::remover_certificacao($id, $userid);
+                unidades::remover_certificacao($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();
@@ -287,6 +310,18 @@ class especialidades {
         }
     }
 
+
+    /**
+     * Remove um perfil por competências da lista JSON das certificações.
+     *
+     * Chamado por `competencias::excluir()` para não deixar referência órfã.
+     *
+     * @param int $perfilid
+     * @param int $userid
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        comum::remover_id_json(self::TABELA_CERTIFICACAO, 'perfilids', $perfilid, $userid);
+    }
 
     /**
      * Remove um quadro da lista JSON das especialidades que o usavam.

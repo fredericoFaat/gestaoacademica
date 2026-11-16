@@ -44,6 +44,14 @@ export interface UnidadeCurricular {
     tiponome: string;
     /** Sigla opcional da unidade didática (até 8 caracteres). */
     sigla: string;
+    /** Perfis por competências da unidade didática (opcional). */
+    perfilids?: number[];
+    perfis?: string[];
+    /** Certificações da unidade didática (opcional). */
+    certificacaoids?: number[];
+    certificacoes?: string[];
+    /** Cor da unidade na matriz da programação (chave da paleta). */
+    cor?: string;
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;
@@ -437,6 +445,8 @@ export interface OpcaoVinculo {
     id: number;
     name: string;
     title: string;
+    /** Sigla opcional, quando a opção é uma certificação. */
+    sigla?: string;
     /** Currículo/perfil herdados, quando a opção é um projeto pedagógico. */
     curriculoid?: number;
     curriculonome?: string;
@@ -595,14 +605,45 @@ export interface NivelUnidade {
     id: number;
     title: string;
     sigla: string;
+    /** Ementas da unidade com os conteúdos (vêm junto de `nivel_complexidade_unidades`). */
+    ementas?: NivelEmentaOpcao[];
 }
 
-/** Item gravado: unidade na posição da lista, com o nível de 1 a 5. */
+/** Conteúdo curricular da ementa, como vem de `nivel_complexidade_ementas`. */
+export interface NivelConteudoOpcao {
+    id: number;
+    title: string;
+}
+
+/** Ementa da unidade, com os conteúdos curriculares dela. */
+export interface NivelEmentaOpcao {
+    id: number;
+    title: string;
+    conteudos: NivelConteudoOpcao[];
+}
+
+/** Conteúdo gravado na ementa: posição + nível (0 = sem nível). */
+export interface NivelConteudoItem {
+    conteudoid: number;
+    nivel: number;
+    title: string;
+}
+
+/** Ementa gravada na unidade: posição, nível (0 = sem nível) e conteúdos. */
+export interface NivelEmentaItem {
+    ementaid: number;
+    nivel: number;
+    title: string;
+    conteudos: NivelConteudoItem[];
+}
+
+/** Item gravado: unidade na posição da lista, com o nível de 1 a 5 e as ementas. */
 export interface NivelItem {
     unidadeid: number;
     nivel: number;
     title: string;
     sigla: string;
+    ementas: NivelEmentaItem[];
 }
 
 /** Cadastro do Nível de complexidade (Nível_de_complexidade_). */

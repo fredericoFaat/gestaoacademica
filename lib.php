@@ -51,6 +51,12 @@ function local_gestaoacademica_pluginfile($course, $cm, $context, $filearea, $ar
         if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
             return false;
         }
+    } else if ($filearea === \local_gestaoacademica\local\servicos\informes::FILEAREA_CAMPOS) {
+        // Upload de um campo da modalidade de informe: a mesma autorização do
+        // registro (gestão, criador, acompanhante ou participante do fluxo).
+        if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
+            return false;
+        }
     } else if ($filearea === \local_gestaoacademica\local\servicos\metodologias::FILEAREA) {
         // Imagem do passo a passo da metodologia: é conteúdo de leitura da
         // gestão, como os demais cadastros (§15).

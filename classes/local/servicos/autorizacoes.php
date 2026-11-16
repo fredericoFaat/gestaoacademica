@@ -47,8 +47,12 @@ class autorizacoes {
     public const PERFIL_TECNICO = 'tecnico';
     /** Perfil de quem tem designação em vigor com a ocupação Pedagogo. */
     public const PERFIL_PEDAGOGO = 'pedagogo';
-    /** Perfil de qualquer outro usuário logado. */
-    public const PERFIL_COMUM = 'comum';
+    /**
+     * Perfil de quem é discente: usuário de **turma cadastrada e vinculada a um
+     * curso** (o vínculo acadêmico base). Sem nenhum outro perfil, vale como base
+     * de leitura do plugin para qualquer usuário logado — é o antigo perfil Comum.
+     */
+    public const PERFIL_DISCENTE = 'discente';
 
     /**
      * Perfis da matriz, na ordem da tela.
@@ -57,7 +61,7 @@ class autorizacoes {
      * plugin sempre veem todo o plugin, e esconder botão dele seria uma forma de
      * se trancar fora do próprio cadastro. A matriz governa os outros quatro.
      */
-    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_PEDAGOGO, self::PERFIL_COMUM];
+    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_PEDAGOGO, self::PERFIL_DISCENTE];
 
     /**
      * Botões que cada perfil vê **sem nenhuma configuração gravada**.
@@ -83,12 +87,12 @@ class autorizacoes {
             // evidências do relatório.
             'rel_historico', 'rel_docente', 'rel_explorador', 'rel_neuro',
         ],
-        self::PERFIL_COMUM => [
+        self::PERFIL_DISCENTE => [
             // Sem view: o envio do informe e da lista de presença (pelo Novo) e a
             // própria Caixa.
             'informe', 'listapresenca',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
-            // Os dois relatórios que o usuário comum sempre viu.
+            // Os dois relatórios que o discente sempre viu.
             'rel_historico', 'rel_explorador',
         ],
     ];
@@ -99,7 +103,7 @@ class autorizacoes {
         self::PERFIL_DOCENTE => 'Docente',
         self::PERFIL_TECNICO => 'Técnico acadêmico',
         self::PERFIL_PEDAGOGO => 'Pedagogo',
-        self::PERFIL_COMUM => 'Comum',
+        self::PERFIL_DISCENTE => 'Discente',
     ];
 
     /**
@@ -154,7 +158,6 @@ class autorizacoes {
             ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_prerequisito', 'rotulo' => 'Pré-requisito', 'grupo' => 'Currículo'],
             ['chave' => 'nivel_complexidade', 'rotulo' => 'Nível de complexidade', 'grupo' => 'Currículo'],
-            ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao_tipo', 'rotulo' => 'Modalidade de avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'classificador', 'rotulo' => 'Itens avaliativos', 'grupo' => 'Currículo'],
             ['chave' => 'avaliacao', 'rotulo' => 'Livro de notas', 'grupo' => 'Currículo'],
@@ -249,7 +252,7 @@ class autorizacoes {
     }
 
     /**
-     * Grava a matriz dos perfis (docente, técnico acadêmico, pedagogo e comum).
+     * Grava a matriz dos perfis (docente, técnico acadêmico, pedagogo e discente).
      *
      * A tela envia a lista completa; o que não vier (ou vier desconhecido) fica
      * desmarcado — é assim que se desliga um botão.
@@ -293,10 +296,10 @@ class autorizacoes {
      *
      * Um usuário pode acumular perfis: gestor (administrador ou manage),
      * docente (designação vigente para a ocupação **Docente**), técnico
-     * acadêmico (designação vigente para a ocupação **Técnico acadêmico**) e
-     * comum (usuário **cadastrado em alguma turma** — o vínculo acadêmico base —
-     * somado aos demais, e perfil de quem não tem nenhum). As autorizações dos perfis são
-     * somadas em `do_usuario()`.
+     * acadêmico (designação vigente para a ocupação **Técnico acadêmico**),
+     * pedagogo e **discente** — quem está em **turma cadastrada e vinculada a um
+     * curso** (`_curso_vinculo.turmaids`) —, somados aos demais. As autorizações
+     * dos perfis são somadas em `do_usuario()`.
      *
      * @param int $userid 0 usa o usuário da sessão
      * @return string[]
@@ -306,7 +309,7 @@ class autorizacoes {
 
         $userid = $userid ?: (int) $USER->id;
         if ($userid <= 0) {
-            return [self::PERFIL_COMUM];
+            return [self::PERFIL_DISCENTE];
         }
         $perfis = [];
         if (is_siteadmin($userid) || capabilities::can_for(capabilities::MANAGE, $userid)) {
@@ -321,13 +324,13 @@ class autorizacoes {
         if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_PEDAGOGO)) {
             $perfis[] = self::PERFIL_PEDAGOGO;
         }
-        if (gestor::em_turma($userid)) {
-            $perfis[] = self::PERFIL_COMUM;
+        if (gestor::em_turma_vinculada($userid)) {
+            $perfis[] = self::PERFIL_DISCENTE;
         }
-        // Sem nenhum perfil (nem gestor, nem designação de Docente/Técnico
-        // acadêmico, nem turma) o usuário fica no comum: ele vê o Acesso ao
-        // informe e o que a matriz de Autorizações liberar para o comum.
-        return $perfis ?: [self::PERFIL_COMUM];
+        // Sem nenhum perfil (nem gestor, nem designação, nem turma vinculada) o
+        // usuário logado fica no discente: ele vê o Acesso ao informe e o que a
+        // matriz de Autorizações liberar para o perfil base.
+        return $perfis ?: [self::PERFIL_DISCENTE];
     }
 
     /**

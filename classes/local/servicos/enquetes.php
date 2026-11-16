@@ -319,7 +319,7 @@ class enquetes {
      *
      * @return array
      */
-    public static function listar_modalidades(): array {
+    public static function listar_modalidades(bool $paraescolha = false, int $userid = 0): array {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $saida = [];
@@ -327,9 +327,17 @@ class enquetes {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
+            // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
+            $m->perfis = comum::perfis_gravados($m->perfis ?? '');
             $saida[] = comum::com_nome($m);
         }
-        return $saida;
+        if (!$paraescolha) {
+            return $saida;
+        }
+        return array_values(array_filter(
+            $saida,
+            static fn($m): bool => comum::perfil_alcanca((array) ($m->perfis ?? []), $userid)
+        ));
     }
 
     /**
@@ -380,13 +388,15 @@ class enquetes {
      *
      * @return array{tipos: array, modalidades: array}
      */
-    public static function catalogo(): array {
+    public static function catalogo(bool $paraescolha = false, int $userid = 0): array {
         $tipos = [];
         foreach (self::listar_tipos('enquete') as $tipo) {
             $tipos[] = [
                 'id' => (int) $tipo->id,
                 'name' => (string) ($tipo->name ?? $tipo->title ?? ''),
                 'title' => (string) ($tipo->title ?? ''),
+                // "Fora do fluxo" (§11): o formulário pede o acompanhante.
+                'forafluxo' => !empty($tipo->forafluxo),
                 'tarefas' => array_map(static function ($tarefa): array {
                     // `listar_tarefas()` devolve arrays; o acesso por objeto
                     // deixava a prévia do Acesso com a fila vazia.
@@ -402,7 +412,7 @@ class enquetes {
         }
 
         $modalidades = [];
-        foreach (self::listar_modalidades() as $modalidade) {
+        foreach (self::listar_modalidades($paraescolha, $userid) as $modalidade) {
             $perguntas = array_values(array_filter((array) ($modalidade->perguntas ?? []), 'is_array'));
             $modalidades[] = [
                 'id' => (int) $modalidade->id,
@@ -538,6 +548,9 @@ class enquetes {
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
         } else if ($entidade === 'modalidade') {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
+            // Perfis que veem a modalidade na escolha do envio (vazio = todos), no
+            // detalhe somente leitura: a coluna guarda JSON, a tela espera a lista.
+            $saida['perfis'] = comum::perfis_gravados($registro->perfis ?? '');
             // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = (string) ($DB->get_field(
@@ -732,6 +745,14 @@ class enquetes {
             throw new \moodle_exception('erro_tipo_fluxo_sem_modalidade', 'local_gestaoacademica');
         }
         $registro->modalidades = json_encode($modalidades);
+        // "Fora do fluxo" (§11): o registro encaminhado com esta modalidade pede o
+        // usuário que acompanha o fluxo. Sem a chave (payload antigo), a edição
+        // preserva o gravado e o cadastro novo nasce com o fluxo normal.
+        if (array_key_exists('forafluxo', $dados)) {
+            $registro->forafluxo = !empty($dados['forafluxo']) ? 1 : 0;
+        } else if ($id <= 0) {
+            $registro->forafluxo = 0;
+        }
         $fila = tarefas::normalizar($dados['tarefas'] ?? []);
 
         $transacao = $DB->start_delegated_transaction();
@@ -774,6 +795,15 @@ class enquetes {
             ['nome_do_codigo' => true]
         );
         $registro->tipoid = $tipoid;
+        // Perfis que veem a modalidade na escolha (vazio = todos). A edição só
+        // regrava quando a tela manda a chave: o CSV antigo e os fixtures
+        // preservam a marcação gravada (§11).
+        if ($id === 0 || array_key_exists('perfis', $dados)) {
+            $registro->perfis = json_encode(
+                comum::normalizar_perfis($dados['perfis'] ?? []),
+                JSON_UNESCAPED_UNICODE
+            );
+        }
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
     }
@@ -976,6 +1006,17 @@ class enquetes {
         // enquete saiu da UI e a modalidade é quem define a fila das tarefas (§11).
         $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
         self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
+        // Perfis que veem a modalidade na escolha (§15): a lista recortada na tela
+        // não protege o payload. A edição já saiu acima e é da gestão, que sempre
+        // alcança todas as modalidades.
+        $perfismodalidade = comum::perfis_gravados($DB->get_field(
+            self::TABELA_MODALIDADE,
+            'perfis',
+            ['id' => $modalidadeid]
+        ));
+        if (!comum::perfil_alcanca($perfismodalidade, $userid)) {
+            throw new \moodle_exception('erro_modalidade_enquete_fora_do_perfil', 'local_gestaoacademica');
+        }
         $tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modalidade_sem_tipo_fluxo', 'local_gestaoacademica');
@@ -1014,6 +1055,8 @@ class enquetes {
             $codigo = self::proximo_titulo((string) ($dados['datainicio'] ?? ''), $subturmas);
         }
         comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
+        // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
+        $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
 
         $registro = (object) [
             'title' => \core_text::substr($codigo, 0, 80),
@@ -1041,6 +1084,7 @@ class enquetes {
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
             // Encaminhar entrega a enquete à caixa de entrada dos destinatários (§11).
             caixas::entregar_aos_usuarios($enqueteid, $destinatarios, $userid);
+            tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);

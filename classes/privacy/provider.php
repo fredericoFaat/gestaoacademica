@@ -63,6 +63,7 @@ class provider implements
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
+        'local_gestaoacademica_legenda_categoria',
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_nivel_complexidade',
         'local_gestaoacademica_competencia_modalidade',
@@ -303,6 +304,15 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_legenda_categoria',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_legenda_categoria',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_legenda_categoria'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_metodologia_didatica',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica',
@@ -530,6 +540,7 @@ class provider implements
                 'groupids' => 'privacy:metadata:local_gestaoacademica:groupids',
                 'subturmaids' => 'privacy:metadata:local_gestaoacademica:subturmaids',
                 'userids' => 'privacy:metadata:local_gestaoacademica:userids',
+                'acompanhanteid' => 'privacy:metadata:local_gestaoacademica:acompanhanteid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_enquete'
@@ -1023,6 +1034,9 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $userlist->add_from_sql('usermodified', "SELECT usermodified FROM {{$tabela}}", []);
         }
+        // Acompanhante do informe fora do fluxo (§11).
+        $userlist->add_from_sql('acompanhanteid',
+            'SELECT acompanhanteid FROM {local_gestaoacademica_enquete} WHERE acompanhanteid > 0', []);
 
         $ids = publicacoes::usuarios_citados();
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
@@ -1390,6 +1404,12 @@ class provider implements
 
         // Registros criados ou alterados pelo usuário (apenas tabela e id).
         $alterados = [];
+        foreach ($DB->get_records('local_gestaoacademica_enquete', ['acompanhanteid' => $userid], 'id', 'id')
+                as $registro) {
+            // Informe sem fluxo que o usuário acompanha (§11).
+            $alterados[] = (object) ['tabela' => 'local_gestaoacademica_enquete', 'id' => (int) $registro->id,
+                'papel' => 'acompanhante'];
+        }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             foreach ($DB->get_records($tabela, ['usermodified' => $userid], 'id', 'id') as $registro) {
                 $alterados[] = (object) ['tabela' => $tabela, 'id' => (int) $registro->id];
@@ -1655,6 +1675,7 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0);
         }
+        $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0);
     }
 
     /**
@@ -1712,6 +1733,7 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0, ['usermodified' => $userid]);
         }
+        $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0, ['acompanhanteid' => $userid]);
 
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
             foreach ($campos as $campo) {
@@ -1831,6 +1853,9 @@ class provider implements
             }
         }
 
+        if ($DB->record_exists('local_gestaoacademica_enquete', ['acompanhanteid' => $userid])) {
+            return true;
+        }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             if ($DB->record_exists($tabela, ['usermodified' => $userid])) {
                 return true;

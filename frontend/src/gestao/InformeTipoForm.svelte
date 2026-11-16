@@ -43,6 +43,9 @@
     let tarefas = $state<TarefaFila[]>([]);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
+    // "Fora do fluxo" (§11): informe, aviso, enquete, lista de presença e diário
+    // encaminhados com esta modalidade pedem o usuário que acompanha o fluxo.
+    let forafluxo = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -68,6 +71,8 @@
             codigo = registro.title;
             modalidades = [...(registro.modalidades ?? [])];
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
+            // O booleano gravado chega como "0"/"1": "0" é verdadeiro em JS.
+            forafluxo = Number(registro.forafluxo ?? 0) === 1 || registro.forafluxo === true;
             tarefas = (registro.tarefas ?? []).map((tarefa: TarefaEnquete) => ({
                 tipo: tarefa.tipo,
                 userid: Number(tarefa.userid),
@@ -116,6 +121,7 @@
             
             arquivado,
             modalidades,
+            forafluxo,
             tarefas,
         });
         salvando = false;
@@ -130,6 +136,7 @@
         if (!registro) {
             modalidades = [];
             arquivado = false;
+            forafluxo = false;
             tarefas = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'informe_proximo_codigo', { campo: 'tipo' });
@@ -147,6 +154,7 @@
     function limpar(): void {
         modalidades = [];
         arquivado = false;
+        forafluxo = false;
         tarefas = [];
         erro = '';
     }
@@ -199,6 +207,18 @@
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Fila de tarefas
                 </legend>
                 <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
+                <!-- Fora do fluxo (§11): a fila continua valendo; muda quem acompanha
+                     o registro encaminhado com esta modalidade. -->
+                <label class="gs-it-forafluxo" for="gs-it-forafluxo">
+                    <input id="gs-it-forafluxo" class="sys-caixa-selecao" type="checkbox"
+                        bind:checked={forafluxo} aria-describedby="gs-it-forafluxo-ajuda" />
+                    <span>Fora do fluxo</span>
+                </label>
+                <p id="gs-it-forafluxo-ajuda" class="sys-muted">
+                    Ao escolher esta modalidade no informe, no aviso, na enquete, na lista de presença
+                    ou no diário de instrução, quem encaminha escolhe o usuário que acompanhará o
+                    fluxo; ele recebe o registro na caixa de saída no lugar de quem encaminhou.
+                </p>
             </fieldset>
 
             <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />
@@ -251,3 +271,13 @@
 </DialogoConfirmacao>
 
 
+
+<style>
+    .gs-it-forafluxo {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        margin-top: 0.75rem;
+        font-weight: 600;
+    }
+</style>

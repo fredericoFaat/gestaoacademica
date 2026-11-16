@@ -42,6 +42,10 @@ class unidades {
     public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
     /** Tabela de tipos de conteúdo curricular. */
     public const TABELA_TIPO_CONTEUDO = 'local_gestaoacademica_conteudo_aprendizagem_tipo';
+    /** Tabela dos perfis por competências (Perfil_de_egresso_), escolhidos pela unidade. */
+    public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
+    /** Tabela das certificações, escolhidas pela unidade didática. */
+    public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
 
     /** Prefixo do código automático do tipo. */
     public const PREFIXO_TIPO = 'Tipo_de_unidade_';
@@ -243,10 +247,14 @@ class unidades {
     public static function listar_unidades(): array {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
+        $perfis = $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title');
+        $certificacoes = $DB->get_records_menu(self::TABELA_CERTIFICACAO, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_UNIDADE, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::UNIDADE);
             $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
+            $item['perfis'] = comum::nomes($item['perfilids'], $perfis);
+            $item['certificacoes'] = comum::nomes($item['certificacaoids'], $certificacoes);
             $saida[] = $item;
         }
         return $saida;
@@ -315,6 +323,10 @@ class unidades {
         $saida = self::formatar($registro, $campo);
         if ($campo === self::UNIDADE) {
             $saida['tiponome'] = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $registro->tipoid], IGNORE_MISSING);
+            $saida['perfis'] = comum::nomes($saida['perfilids'],
+                $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title'));
+            $saida['certificacoes'] = comum::nomes($saida['certificacaoids'],
+                $DB->get_records_menu(self::TABELA_CERTIFICACAO, null, '', 'id, title'));
         }
         if ($campo === self::EMENTA) {
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
@@ -398,9 +410,21 @@ class unidades {
             throw new \moodle_exception('erro_unidade_cor', 'local_gestaoacademica');
         }
         unset($dados['cor']);
+        // Perfis por competências e certificações da unidade: os dois opcionais
+        // (vazio = sem relação), com id existente conferido (§16).
+        $perfilids = comum::ids_array($dados['perfilids'] ?? []);
+        $certificacaoids = comum::ids_array($dados['certificacaoids'] ?? []);
+        comum::validar_ids($perfilids, self::TABELA_PERFIL, 'erro_unidade_perfil_invalido');
+        comum::validar_ids($certificacaoids, self::TABELA_CERTIFICACAO, 'erro_unidade_certificacao_invalida');
+        unset($dados['perfilids'], $dados['certificacaoids']);
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'sigla' => true,
-            'extras' => ['tipoid' => $tipoid, 'cor' => $cor],
+            'extras' => [
+                'tipoid' => $tipoid,
+                'cor' => $cor,
+                'perfilids' => json_encode($perfilids),
+                'certificacaoids' => json_encode($certificacaoids),
+            ],
         ]);
     }
 
@@ -583,6 +607,30 @@ class unidades {
     }
 
     /**
+     * Remove um perfil por competências da lista JSON das unidades didáticas.
+     *
+     * Chamado por `competencias::excluir()` para não deixar referência órfã.
+     *
+     * @param int $perfilid
+     * @param int $userid
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        comum::remover_id_json(self::TABELA_UNIDADE, 'perfilids', $perfilid, $userid);
+    }
+
+    /**
+     * Remove uma certificação da lista JSON das unidades didáticas.
+     *
+     * Chamado por `especialidades::excluir()` (etapa Certificação).
+     *
+     * @param int $certificacaoid
+     * @param int $userid
+     */
+    public static function remover_certificacao(int $certificacaoid, int $userid): void {
+        comum::remover_id_json(self::TABELA_UNIDADE, 'certificacaoids', $certificacaoid, $userid);
+    }
+
+    /**
      * Ids das unidades didáticas de cada ementa.
      *
      * @return array<int, int[]> id da ementa => ids das unidades
@@ -678,6 +726,11 @@ class unidades {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             // Cor da unidade na matriz da programação (registro anterior sai sem cor).
             $saida['cor'] = (string) ($registro->cor ?? '');
+            // Perfis por competências e certificações da unidade (opcionais).
+            $saida['perfilids'] = comum::ids_array($registro->perfilids ?? '[]');
+            $saida['perfis'] = [];
+            $saida['certificacaoids'] = comum::ids_array($registro->certificacaoids ?? '[]');
+            $saida['certificacoes'] = [];
         }
         if ($campo === self::EMENTA) {
             $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);

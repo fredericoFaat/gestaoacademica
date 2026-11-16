@@ -70,6 +70,9 @@ final class operacoes {
         'informe_modalidade_salvar' => capabilities::MANAGE,
         'informe_modalidade_excluir' => capabilities::MANAGE,
         'informe_modalidade_texto_listar' => null,
+        // O detalhe é do card de Cadastrados da gestão, como o da modalidade de
+        // enquete e o da modalidade de aviso.
+        'informe_modalidade_texto_detalhar' => capabilities::MANAGE,
         'informe_modalidade_texto_salvar' => capabilities::MANAGE,
         'informe_modalidade_texto_excluir' => capabilities::MANAGE,
         'informe_proximo_codigo' => null,
@@ -82,11 +85,16 @@ final class operacoes {
         // atual do fluxo e o criador do informe, checados no serviço (§11).
         'informe_reenvio_listar' => null,
         'informe_reenviar' => null,
+        'informe_campos_acompanhante' => null,
+        'informe_campos_acompanhante_salvar' => null,
         // Marcar a check-list não tem capability própria: quem autoriza é a etapa atual
         // do fluxo, como na Análise, no Arquivo e na Caixa (§15).
         // Check-list do informe e do aviso: a autorização é a etapa atual do
         // fluxo (responsável pela análise), checada no serviço.
         'checklist_atualizar' => null,
+        // Leitura da check-list do informe no modal da Caixa: a guarda é o registro
+        // (`informes::pode_ver`), como o anexo.
+        'checklist_obter' => null,
         // Classificador de itens avaliativos (Corpo docente): ler os bancos e as
         // questões com view, gravar as relações com manage.
         'classificador_categorias' => capabilities::VIEW,
@@ -173,6 +181,10 @@ final class operacoes {
         // (fatos observados e motivos de ausência), aberto a qualquer usuário
         // logado como os demais formulários de Acesso (§12).
         'legenda_listar' => null,
+        'legenda_categoria_listar' => capabilities::VIEW,
+        'legenda_categoria_proximo_codigo' => capabilities::VIEW,
+        'legenda_categoria_salvar' => capabilities::MANAGE,
+        'legenda_categoria_excluir' => capabilities::MANAGE,
         'legenda_proximo_codigo' => capabilities::VIEW,
         'legenda_salvar' => capabilities::MANAGE,
         'legenda_excluir' => capabilities::MANAGE,
@@ -289,6 +301,7 @@ final class operacoes {
         // Nível de complexidade: leitura com view, gravação com manage.
         'nivel_complexidade_listar' => capabilities::VIEW,
         'nivel_complexidade_unidades' => capabilities::VIEW,
+        'nivel_complexidade_ementas' => capabilities::VIEW,
         'nivel_complexidade_detalhar' => capabilities::VIEW,
         'nivel_complexidade_proximo_codigo' => capabilities::VIEW,
         'nivel_complexidade_salvar' => capabilities::MANAGE,
@@ -344,12 +357,21 @@ final class operacoes {
         // subturma) é leitura; alterar a situação acadêmica é escrita da gestão.
         'historico_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_relatorio' => capabilities::RELATORIOS_COMUM,
+        // Acompanhamento do discente: informes ligados a ele (criador, acompanhante,
+        // etapa ou troca de informações), com a mesma guarda por aluno do histórico.
+        'historico_informes' => capabilities::RELATORIOS_COMUM,
         'historico_status_salvar' => capabilities::MANAGE,
         'historico_status_lote' => capabilities::MANAGE,
         // Histórico acadêmico docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).
         'historico_docente_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_docente_relatorio' => capabilities::RELATORIOS_COMUM,
+        // Acompanhamento do docente: os mesmos informes ligados à pessoa, com a
+        // guarda por docente do histórico.
+        'historico_docente_informes' => capabilities::RELATORIOS_COMUM,
+        // Indicação do docente: certificações da designação e as unidades
+        // didáticas do mesmo registro, com a guarda por docente do histórico.
+        'historico_docente_indicacao' => capabilities::RELATORIOS_COMUM,
         // Diagnóstico discente: leitura do cruzamento por estudante (cursos,
         // projetos, unidades, eventos, presenças, diários e avaliações).
         'diagnostico_usuarios' => capabilities::RELATORIOS_DISCENTE,

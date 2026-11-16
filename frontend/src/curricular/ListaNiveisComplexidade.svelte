@@ -5,8 +5,8 @@
      *
      * Mesmo desenho das demais listas: casca paginada de 5 em 5
      * (`lib/ListaPaginada.svelte`), Editar (abre o formulário com o registro) e
-     * Excluir com confirmação. O cadastro não tem entidade de CSV, então não há
-     * Exportar CSV nem exclusão em lote.
+     * Excluir com confirmação. O Exportar CSV (entidade `nivel_complexidade`)
+     * fica acima da lista, no App; não há exclusão em lote.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';

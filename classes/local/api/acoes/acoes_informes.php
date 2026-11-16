@@ -144,8 +144,20 @@ final class acoes_informes {
                 resposta::enviar(['ok' => true]);
                 return true;
 
+            case 'informe_modalidade_texto_detalhar':
+                resposta::enviar(['ok' => true,
+                'registro' => informes::detalhar_modalidade_texto((int) ($payload['id'] ?? 0))]);
+                return true;
+
             case 'informe_modalidade_texto_listar':
-                resposta::enviar(['ok' => true, 'modalidades' => informes::listar_modalidades_texto()]);
+                // A escolha do informe (e do Acesso) manda `escolha`: a lista fica
+                // restrita aos perfis marcados na modalidade. Cadastrados, detalhe e
+                // CSV seguem com todas as modalidades.
+                resposta::enviar(['ok' => true,
+                'modalidades' => informes::listar_modalidades_texto(
+                    !empty($payload['escolha']),
+                    (int) $USER->id
+                )]);
                 return true;
 
             case 'informe_modalidade_texto_salvar':
@@ -158,6 +170,7 @@ final class acoes_informes {
                     [
                     'name' => (string) ($payload['title'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
+                    'perfis' => count(is_array($payload['perfis'] ?? null) ? $payload['perfis'] : []),
                     ]
                 );
                 resposta::enviar(['ok' => true, 'id' => $idmodalidadetexto]);
@@ -200,13 +213,24 @@ final class acoes_informes {
                 $idinforme = informes::salvar($payload, (int) $USER->id);
                 // Com id o registro já existia: a trilha diz que foi atualização.
                 $editandoinforme = (int) ($payload['id'] ?? 0) > 0;
+                // Fora do fluxo (§11, pela modalidade de fluxo): a trilha registra a
+                // origem (quem encaminhou, o usuário da linha) e o acompanhante, só
+                // por id (§10).
+                $acompanhanteinforme = $editandoinforme ? 0 : tarefas::acompanhante_gravado($idinforme);
+                $semfluxoinforme = $acompanhanteinforme > 0;
                 resposta::auditar(
                     'informe_salvar',
                     'informe',
                     $idinforme,
                     ($editandoinforme ? 'Informe atualizado: ' : 'Informe encaminhado: ')
-                    . (string) ($payload['title'] ?? ''),
+                    . (string) ($payload['title'] ?? '')
+                    . ($semfluxoinforme
+                        ? ' (fora do fluxo; origem #' . (int) $USER->id
+                            . ', acompanhado por #' . $acompanhanteinforme . ')'
+                        : ''),
                     [
+                    'semfluxo' => $semfluxoinforme,
+                    'acompanhanteid' => $acompanhanteinforme,
                     'title' => (string) ($payload['title'] ?? ''),
                     'tipoid' => (int) ($payload['tipoid'] ?? 0),
                     'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
@@ -262,6 +286,32 @@ final class acoes_informes {
                 resposta::enviar(['ok' => true] + $reenviofeito);
                 return true;
 
+            case 'informe_campos_acompanhante':
+                // Campos que o acompanhante do fluxo preenche: a autorização é o
+                // registro (acompanhante do informe "Fora do fluxo", §11).
+                $idcamposacompanhante = (int) ($payload['id'] ?? 0);
+                if (!informes::pode_preencher_campos($idcamposacompanhante, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true,
+                'campos' => informes::campos_do_acompanhante($idcamposacompanhante, (int) $USER->id),
+                ]);
+                return true;
+
+            case 'informe_campos_acompanhante_salvar':
+                $idcampossalvos = (int) ($payload['id'] ?? 0);
+                $resumocampos = informes::salvar_campos_acompanhante($idcampossalvos, $payload, (int) $USER->id);
+                // A trilha guarda a contagem, nunca o conteúdo preenchido.
+                resposta::auditar(
+                    'informe_campos_acompanhante_salvar',
+                    'informe',
+                    $idcampossalvos,
+                    'Campos do informe preenchidos pelo acompanhante.',
+                    $resumocampos
+                );
+                resposta::enviar(['ok' => true] + $resumocampos);
+                return true;
+
             case 'informe_excluir':
                 $idinformeexcluido = (int) ($payload['id'] ?? 0);
                 informes::excluir($idinformeexcluido);
@@ -272,6 +322,20 @@ final class acoes_informes {
                     'Informe excluído: #' . $idinformeexcluido . '.'
                 );
                 resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'checklist_obter':
+                $idchecklistobter = (int) ($payload['id'] ?? 0);
+                if (!informes::pode_ver($idchecklistobter, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false,
+                        'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar([
+                    'ok' => true,
+                    'checklist' => tarefas::checklist($idchecklistobter),
+                    'podemarcar' => tarefas::pode_marcar_checklist($idchecklistobter, (int) $USER->id)
+                        || tarefas::pode_marcar_checklist_criador($idchecklistobter, (int) $USER->id),
+                ]);
                 return true;
 
             case 'checklist_atualizar':

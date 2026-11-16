@@ -19,7 +19,6 @@
     import type { ConfigApp } from '../mount';
     import { linhaSecundaria } from '../registros';
     import AuditoriaLista from '../AuditoriaLista.svelte';
-    import HistoricoMovimentos from '../HistoricoMovimentos.svelte';
     import MapaFluxo from '../MapaFluxo.svelte';
     import DetalheCards from './DetalheCards.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
@@ -60,6 +59,9 @@
             arquivadapor?: string;
             timecreated?: number;
             criadopor?: string;
+            /** Registro "Fora do fluxo" (§11): origem + acompanhante. */
+            semfluxo?: boolean;
+            acompanhante?: string;
         };
         arquivadapor?: string;
         anonima?: boolean;
@@ -67,7 +69,18 @@
         perguntas?: Pergunta[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
         checklist?: ItemChecklistInforme[];
-        informecampos?: { ordem: number; nome: string; valor: string }[];
+        informecampos?: {
+            ordem: number;
+            coluna?: string;
+            nome: string;
+            tipo?: string;
+            valor: string;
+            /** Sigla da legenda escolhida no campo do tipo `legenda`. */
+            sigla?: string;
+            /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
+            preenchidopor?: string;
+            arquivo?: { nome: string; tamanho: number; url: string } | null;
+        }[];
         /** Informe: quantas informações foram acrescentadas durante a análise. */
         informacoes?: number;
         /** Informe: quantos reenvios foram endereçados a quem está vendo o detalhe. */
@@ -292,6 +305,23 @@
         {@render extras?.()}
 
         <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. -->
+        {#if resultado.enquete.semfluxo}
+            <!-- Fora do fluxo (§11, marcação da modalidade de fluxo): quem
+                 encaminhou é a origem e o acompanhante recebe o registro na caixa
+                 de saída; a fila de análise segue normal. Vale para as cinco
+                 modalidades. -->
+            <section aria-labelledby="gs-detalhe-forafluxo-titulo">
+                <h4 id="gs-detalhe-forafluxo-titulo" class="sys-cartao-titulo">Acompanhamento</h4>
+                <dl class="gs-relatorio-respostas">
+                    <dt>Encaminhamento</dt>
+                    <dd>Fora do fluxo (acompanhamento transferido)</dd>
+                    <dt>Origem</dt>
+                    <dd>{resultado.enquete.criadopor || SEM_DATA}</dd>
+                    <dt>Acompanhado por</dt>
+                    <dd>{resultado.enquete.acompanhante || SEM_DATA}</dd>
+                </dl>
+            </section>
+        {/if}
         {#if modalidade === 'informe'}
             <section aria-labelledby="gs-detalhe-anexo-titulo">
                 <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Informe</h4>
@@ -317,12 +347,35 @@
                     </p>
                 {/if}
                 {#if (resultado.informecampos ?? []).length > 0}
-                    <dl class="gs-relatorio-respostas">
-                        {#each resultado.informecampos ?? [] as campo (campo.ordem)}
-                            <dt>{campo.nome}</dt>
-                            <dd>{campo.valor || SEM_DATA}</dd>
-                        {/each}
-                    </dl>
+                    <!-- As colunas da modalidade com os valores preenchidos: o upload
+                         vira link para o pluginfile e a data sai em dd/mm/aaaa. -->
+                    {#each [...new Set((resultado.informecampos ?? []).map((campo) => campo.coluna ?? ''))] as coluna (coluna)}
+                        {#if coluna}
+                            <h5>{coluna}</h5>
+                        {/if}
+                        <dl class="gs-relatorio-respostas">
+                            {#each (resultado.informecampos ?? []).filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
+                                <dt>{campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
+                                <dd>
+                                    {#if campo.tipo === 'arquivo'}
+                                        {#if campo.arquivo}
+                                            <a class="sys-botao sys-botao-contorno sys-botao-sm" href={campo.arquivo.url}>
+                                                Abrir {campo.arquivo.nome}
+                                            </a>
+                                        {:else}
+                                            {SEM_DATA}
+                                        {/if}
+                                    {:else if campo.tipo === 'data' && campo.valor}
+                                        {campo.valor.slice(8, 10)}/{campo.valor.slice(5, 7)}/{campo.valor.slice(0, 4)}
+                                    {:else}
+                                        {campo.valor
+                                            ? `${campo.valor}${campo.sigla ? ` — ${campo.sigla}` : ''}`
+                                            : SEM_DATA}
+                                    {/if}
+                                </dd>
+                            {/each}
+                        </dl>
+                    {/each}
                 {/if}
             </section>
         {:else if modalidade === 'publicacao'}
@@ -531,6 +584,7 @@
         {/if}
 
         <MapaFluxo id="gs-detalhe-mapa"
+            formato="tabela"
             passos={passosDoFluxo({
                 timecreated: resultado.enquete.timecreated ?? 0,
                 criadopor: resultado.enquete.criadopor ?? '',
@@ -641,9 +695,8 @@
             <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
         {/if}
 
-        {#if historico}
-            <HistoricoMovimentos id="gs-detalhe-historico" movimentos={historico.movimentos} />
-        {/if}
+        <!-- Sem histórico de movimentações em nenhuma modalidade: o fluxo já está
+             no mapa/tabela do fluxo acima, e a trilha de auditoria fica abaixo. -->
 
         {#if auditoria !== null}
             <section aria-labelledby="gs-detalhe-auditoria-titulo">

@@ -257,6 +257,11 @@ class competencias {
                 cursos::remover_perfil($id, $userid);
                 // A ocupação também escolhe perfis por competências (etapa Ocupação).
                 estrutura::remover_perfil($id, $userid);
+                // A certificação e a unidade didática escolhem perfis por competências.
+                especialidades::remover_perfil($id, $userid);
+                unidades::remover_perfil($id, $userid);
+                // A designação do docente também escolhe perfis por competências.
+                docencias::remover_perfil($id, $userid);
                 $DB->delete_records($tabela, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {

@@ -93,7 +93,7 @@
             return;
         }
         const r = await operationApi<{ registros: { id: number; title: string; sigla: string }[] }>(
-            config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'motivoausencia' });
+            config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'lista_presenca' });
         motivos = r.ok ? r.registros : [];
     }
 

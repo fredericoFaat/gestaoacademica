@@ -534,6 +534,13 @@ final class acoes_curriculo {
                 )]);
                 return true;
 
+            case 'nivel_complexidade_ementas':
+                // Ementas da unidade clicada, cada uma com os conteúdos curriculares.
+                resposta::enviar(['ok' => true, 'ementas' => niveis_complexidade::ementas_da_unidade(
+                    (int) ($payload['unidadeid'] ?? 0)
+                )]);
+                return true;
+
             case 'nivel_complexidade_detalhar':
                 resposta::enviar(['ok' => true, 'registro' => niveis_complexidade::detalhar(
                     (int) ($payload['id'] ?? 0)
@@ -559,6 +566,14 @@ final class acoes_curriculo {
                     'itens' => array_map(static fn(array $item): array => [
                         'unidadeid' => $item['unidadeid'],
                         'nivel' => $item['nivel'],
+                        'ementas' => array_map(static fn(array $ementa): array => [
+                            'ementaid' => $ementa['ementaid'],
+                            'nivel' => $ementa['nivel'],
+                            'conteudos' => array_map(static fn(array $conteudo): array => [
+                                'conteudoid' => $conteudo['conteudoid'],
+                                'nivel' => $conteudo['nivel'],
+                            ], $ementa['conteudos']),
+                        ], $item['ementas']),
                     ], $registronivel['itens']),
                     ]
                 );

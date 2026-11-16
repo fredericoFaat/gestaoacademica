@@ -15,6 +15,7 @@
     import { SEM_DATA } from '../lib/datas';
     import { textoArquivado } from '../lib/arquivado';
     import { contarPerguntas } from '../lib/enquetes';
+    import { rotulosPerfis } from '../lib/perfis';
 
     let {
         config,
@@ -38,6 +39,8 @@
         name: string;
         title: string;
         tiponome?: string;
+        /** Perfis que veem a modalidade na escolha; vazio = todos (§11). */
+        perfis?: string[];
         perguntas: PerguntaModalidade[];
     };
     let modalidades = $state<Linha[]>([]);
@@ -53,11 +56,13 @@
     let filtroTitulo = $state('');
     let filtroFluxo = $state('');
     let filtroPerguntas = $state('');
+    let filtroPerfis = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
-        && casaFiltro(modalidade.perguntas.map((pergunta) => pergunta.enunciado).join(' · '), filtroPerguntas)));
+        && casaFiltro(modalidade.perguntas.map((pergunta) => pergunta.enunciado).join(' · '), filtroPerguntas)
+        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
     let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let visiveis = $derived(paginar(filtrados, pagina));
@@ -111,6 +116,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Perguntas</th>
+                        <th scope="col">Perfis</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -120,6 +126,7 @@
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
                         <FiltroColuna rotulo="Perguntas" bind:valor={filtroPerguntas} />
+                        <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -127,7 +134,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="8" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -139,6 +146,7 @@
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td>{contarPerguntas(m.perguntas)}</td>
+                            <td>{rotulosPerfis(m.perfis)}</td>
                             <td>{textoArquivado(m.arquivado)}</td>
                             <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

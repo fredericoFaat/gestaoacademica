@@ -424,6 +424,11 @@ class caixas {
                 ['id' => $enqueteid]
             ) === $userid;
         }
+        // Informe sem fluxo: o acompanhante abre o Detalhes pelo card da saída (§11).
+        if (!$existe) {
+            $existe = $DB->record_exists(enquetes::TABELA_ENQUETE,
+                ['id' => $enqueteid, 'semfluxo' => 1, 'acompanhanteid' => $userid]);
+        }
         if (!$existe) {
             throw self::erro_indisponivel($enqueteid);
         }
@@ -434,6 +439,7 @@ class caixas {
         // são removidos aqui, não apenas escondidos na tela.
         $participa = $vertudo
             || (int) $enquete->usermodified === $userid
+            || (!empty($enquete->semfluxo) && (int) $enquete->acompanhanteid === $userid)
             || $DB->record_exists(tarefas::TABELA_ETAPA, [
                 'enqueteid' => $enqueteid, 'userid' => $userid,
             ]);
@@ -487,10 +493,13 @@ class caixas {
                 'timecreated' => (int) $enquete->timecreated,
                 'criadopor' => $criadopor,
                 'diario' => $diario,
-            ],
+            ] + informes::dados_sem_fluxo($enquete),
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
             // Reenvios do informe durante a análise (§11): o total e o que foi
             // endereçado a quem abriu o detalhe (recebido por reenvio).
+            // Siglas das legendas escolhidas nos campos do informe: a linha da
+            // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
+            'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
             'recebidas' => $informe
                 ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
@@ -736,10 +745,14 @@ class caixas {
                 'situacao' => self::situacao($enquete),
                 'timecreated' => (int) $enquete->timecreated,
                 'criadopor' => $criador[0]['nome'] ?? '',
-            ],
+            // Fora do fluxo (§11): origem e acompanhante no detalhe.
+            ] + informes::dados_sem_fluxo($enquete),
             'arquivadapor' => $arquivadapor,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
             'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            // Siglas das legendas escolhidas nos campos do informe: a linha da
+            // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
+            'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
             'recebidas' => $informe
                 ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
@@ -785,7 +798,8 @@ class caixas {
         // O `diario` diz se a linha de lista é o diário de instrução: o diário não tem
         // tarefa de motivos, ele segue só as análises e o arquivamento do tipo.
         $sql = "SELECT c.id, c.enqueteid, c.caixa, e.title, e.modalidadeid, e.datainicio, e.datafim,
-                       e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid, e.usermodified
+                       e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid, e.usermodified,
+                       e.checklist, e.semfluxo, e.acompanhanteid
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.userid = :userid AND $filtro
@@ -801,7 +815,9 @@ class caixas {
         // arquivamento para sair da entrada. Não existe para quem tem linha na
         // caixa daquele registro: com tarefa de análise/arquivamento, o card da
         // tarefa é que vale (§11).
-        $acompanhamentos = $caixa === self::SAIDA ? self::acompanhamentos($userid) : [];
+        // Exceção (§11): o registro "fora do fluxo" fica na **entrada** do
+        // acompanhante até ser arquivado, e só então passa para a saída dele.
+        $acompanhamentos = self::acompanhamentos($userid, $caixa);
         if (count($acompanhamentos) > 0) {
             $enqueteids = array_values(array_unique(array_merge(
                 $enqueteids,
@@ -961,8 +977,15 @@ class caixas {
                 // Quem encaminhou continua acompanhando o registro na saída: o selo
                 // Acompanhamento entra no próprio card (sem duplicá-lo) mesmo quando
                 // ele também respondeu ou concluiu uma tarefa ali.
+                // Fora do fluxo o acompanhamento é do acompanhante, não de
+                // quem encaminhou (que pode ter a análise, mas não acompanha).
+                // Fora do fluxo o acompanhamento só chega à saída depois do
+                // arquivamento: antes ele está na entrada (§11).
                 'acompanhando' => $caixa === self::SAIDA
-                    && (int) ($registro->usermodified ?? 0) === $userid,
+                    && (empty($registro->semfluxo)
+                        ? (int) ($registro->usermodified ?? 0) === $userid
+                        : (int) ($registro->acompanhanteid ?? 0) === $userid
+                            && (self::acompanha_na_saida($registro))),
                 'destinatario' => $destinatario,
                 'paraAnalisar' => $paraanalisar,
                 // Lista de presença: só o responsável pela primeira tarefa grava os motivos.
@@ -994,10 +1017,17 @@ class caixas {
                 // está analisado e segue para o arquivamento (§11).
                 'podeReenviarInforme' => !$arquivada && !$analisada
                     && (string) ($registro->modalidade ?? '') === informes::MODALIDADE
-                    && ((int) ($registro->usermodified ?? 0) === $userid
+                    && (informes::acompanhante_de($registro) === $userid
                         || ($donoetapa && $etapa && $etapa->tipo === tarefas::ANALISE)),
                 // Informações acrescentadas ao informe: a linha sinaliza sempre que
                 // uma informação nova foi registrada, com a última e o seu autor.
+                // Informe: quem encaminhou marca a própria coluna da check-list no
+                // modal "Atualizar check-list" da Caixa, até o arquivamento (§11).
+                'podeAtualizarChecklist' => self::criador_marca_checklist($registro, $userid),
+                // Informe "Fora do fluxo": o acompanhante preenche os campos que a
+                // modalidade de informe marcou como dele (§11).
+                'podePreencherCampos' => (string) ($registro->modalidade ?? '') === informes::MODALIDADE
+                    && informes::pode_preencher_campos($enqueteid, $userid),
                 'informacoes' => (int) ($resumosreenvio[$enqueteid]['total'] ?? 0),
                 'informacoesnovas' => (int) ($resumosreenvio[$enqueteid]['novas'] ?? 0),
                 'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
@@ -1048,10 +1078,18 @@ class caixas {
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'acompanhamento' => true,
                 'disponivel' => false,
-                // Quem encaminhou acrescenta uma informação ao informe em análise.
+                // Quem acompanha (o criador ou, sem fluxo, o acompanhante) acrescenta
+                // uma informação ao informe em análise e o reenvia ao analista.
                 'podeReenviarInforme' => !$arquivada && !$analisada
                     && $situacaoenquete === informes::MODALIDADE
-                    && (int) ($registro->usermodified ?? 0) === $userid,
+                    && informes::acompanhante_de($registro) === $userid,
+                // Informe: quem encaminhou marca a própria coluna da check-list no
+                // modal "Atualizar check-list" da Caixa, até o arquivamento (§11).
+                'podeAtualizarChecklist' => self::criador_marca_checklist($registro, $userid),
+                // Informe "Fora do fluxo": o acompanhante preenche os campos que a
+                // modalidade de informe marcou como dele (§11).
+                'podePreencherCampos' => (string) ($registro->modalidade ?? '') === informes::MODALIDADE
+                    && informes::pode_preencher_campos($enqueteid, $userid),
                 'informacoes' => (int) ($resumosreenvio[$enqueteid]['total'] ?? 0),
                 'informacoesnovas' => (int) ($resumosreenvio[$enqueteid]['novas'] ?? 0),
                 'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
@@ -1091,6 +1129,8 @@ class caixas {
                     'status' => 'pendente',
                     // O pendente de arquivamento não é etapa de análise: sem troca de informações.
                     'podeReenviarInforme' => false,
+                    'podeAtualizarChecklist' => false,
+                    'podePreencherCampos' => false,
                     'informacoes' => (int) ($resumosreenvio[$enqueteid]['total'] ?? 0),
                     'informacoesnovas' => (int) ($resumosreenvio[$enqueteid]['novas'] ?? 0),
                     'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
@@ -1491,7 +1531,8 @@ class caixas {
                 'arquivadapor' => $nomearquivador,
                 'timecreated' => (int) $enquete->timecreated,
                 'criadopor' => $criador[0]['nome'] ?? '',
-            ],
+            // Fora do fluxo (§11): origem e acompanhante no detalhe.
+            ] + informes::dados_sem_fluxo($enquete),
             'resumo' => $semrespostas ? null : ($resumo[0] ?? null),
             'anonima' => (bool) $enquete->anonima,
             'respostas' => $respostas,
@@ -1506,6 +1547,9 @@ class caixas {
             // Informe: as áreas de texto da modalidade, com o valor preenchido, e as
             // informações acrescentadas durante a análise (§11).
             'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            // Siglas das legendas escolhidas nos campos do informe: a linha da
+            // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
+            'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
             'recebidas' => $informe
                 ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
@@ -1536,6 +1580,27 @@ class caixas {
      * @return array
      */
     /**
+     * Informe com check-list, ainda não arquivado, encaminhado pelo próprio usuário.
+     *
+     * @param \stdClass $registro linha da lista (modalidade, usermodified, arquivadaem, checklist)
+     * @param int $userid
+     * @return bool
+     */
+    private static function criador_marca_checklist(\stdClass $registro, int $userid): bool {
+        // Sem fluxo, quem marca é o acompanhante, não quem encaminhou (§11).
+        $responsavel = !empty($registro->semfluxo)
+            ? (int) ($registro->acompanhanteid ?? 0)
+            : (int) ($registro->usermodified ?? 0);
+        if ((string) ($registro->modalidade ?? '') !== informes::MODALIDADE
+            || (int) ($registro->arquivadaem ?? 0) > 0
+            || $responsavel !== $userid) {
+            return false;
+        }
+        $itens = json_decode((string) ($registro->checklist ?? ''), true);
+        return is_array($itens) && count($itens) > 0;
+    }
+
+    /**
      * Registros que o usuário encaminhou e apenas acompanha (§11).
      *
      * O card de acompanhamento não é tarefa nem resposta: fica sempre na caixa
@@ -1548,28 +1613,70 @@ class caixas {
      * concluiu, que é a mesma linha com outro estado. As linhas do boletim não
      * contam: elas existem para todo mundo e não são trabalho.
      *
-     * @param int $userid quem encaminhou
+     * Exceção: o registro **fora do fluxo** (informe, aviso, enquete, lista de
+     * presença ou diário) fica na **entrada** do acompanhante enquanto não for
+     * arquivado e só passa para a saída dele depois do arquivamento (§11).
+     *
+     * @param int $userid quem encaminhou (ou o acompanhante, fora do fluxo)
+     * @param string $caixa ENTRADA ou SAIDA
      * @return array
      */
-    private static function acompanhamentos(int $userid): array {
+    private static function acompanhamentos(int $userid, string $caixa): array {
         global $DB;
 
+        // Entrada: só o registro fora do fluxo ainda não arquivado, para o
+        // acompanhante (§11). Ele fica lá mesmo que o acompanhante já tenha
+        // concluído uma tarefa do fluxo: quem acompanha segue o registro até o fim.
+        if ($caixa === self::ENTRADA) {
+            $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
+                           e.modalidade, e.informemodalidadetextoid, e.usermodified, e.checklist,
+                           e.semfluxo, e.acompanhanteid
+                      FROM {" . enquetes::TABELA_ENQUETE . "} e
+                     WHERE e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
+                       AND e.arquivadaem = 0
+                  ORDER BY e.title";
+            return array_values($DB->get_records_sql($sql, ['acompanhante' => $userid]));
+        }
+        if ($caixa !== self::SAIDA) {
+            return [];
+        }
+
+        // Saída: o criador acompanha o que encaminhou; fora do fluxo, o
+        // acompanhante — só depois do arquivamento.
         $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
-                       e.modalidade, e.informemodalidadetextoid, e.usermodified
+                       e.modalidade, e.informemodalidadetextoid, e.usermodified, e.checklist,
+                       e.semfluxo, e.acompanhanteid
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
-                 WHERE e.usermodified = :userid
+                 WHERE ((e.usermodified = :userid AND e.semfluxo = 0)
+                        OR (e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
+                            AND e.arquivadaem > 0))
                    AND NOT EXISTS (SELECT 1
                                      FROM {" . self::TABELA_CAIXA . "} c
                                     WHERE c.enqueteid = e.id
                                       AND c.userid = :userid2
                                       AND c.caixa IN (:saida, :arquivamento))
               ORDER BY e.title";
+        // Informe fora do fluxo (§11): quem encaminhou não o acompanha;
+        // o acompanhante escolhido é quem o segue.
         return array_values($DB->get_records_sql($sql, [
             'userid' => $userid,
+            'acompanhante' => $userid,
             'userid2' => $userid,
             'saida' => self::SAIDA,
             'arquivamento' => self::ARQUIVAMENTO,
         ]));
+    }
+
+    /**
+     * O acompanhamento fora do fluxo já está na saída do acompanhante?
+     *
+     * Em todas as modalidades ele fica na entrada até o arquivamento (§11).
+     *
+     * @param \stdClass $registro linha com arquivadaem
+     * @return bool
+     */
+    private static function acompanha_na_saida(\stdClass $registro): bool {
+        return (int) ($registro->arquivadaem ?? 0) > 0;
     }
 
     /**
@@ -1740,6 +1847,21 @@ class caixas {
             $saida[] = $valor;
         }
         return $saida;
+    }
+
+    /**
+     * Registra que o informe sem fluxo foi para a caixa de saída do acompanhante.
+     *
+     * A saída dele lê o registro pelo `acompanhanteid` (card de acompanhamento,
+     * sem linha na `_caixa`); o movimento deixa no histórico quem o encaminhou e
+     * para quem.
+     *
+     * @param int $enqueteid
+     * @param int $acompanhanteid
+     * @param int $feitopor quem encaminhou (origem)
+     */
+    public static function registrar_acompanhamento(int $enqueteid, int $acompanhanteid, int $feitopor): void {
+        self::registrar_movimento($enqueteid, $acompanhanteid, null, self::SAIDA, $feitopor);
     }
 
     /**

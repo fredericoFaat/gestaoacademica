@@ -13,6 +13,7 @@
     } from '../lib/types';
     import {
         ehSlotLista,
+        foraDoFluxo as modalidadeForaDoFluxo,
         idDoValor,
         linhaVazia,
         opcoesAcoes,
@@ -27,6 +28,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -97,6 +99,9 @@
     let tipoDoModalidade = $derived(
         modalidade ? (tipos.find((tipo) => Number(tipo.id) === Number(modalidade?.tipoid ?? 0)) ?? null) : null,
     );
+    // "Fora do fluxo" (§11): só no encaminhamento — a edição não muda quem acompanha.
+    let foraDoFluxo = $derived(!registro && modalidadeForaDoFluxo(tipoDoModalidade));
+    let acompanhanteid = $state(0);
 
     /** Slot cujo preenchimento é uma lista pareada por linha (regra em publicacao.ts). */
     function ehLista(slot: SlotPublicacao): boolean {
@@ -169,7 +174,7 @@
     onMount(async () => {
         const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
-                config.apiUrl, config.sesskey, 'publicacao_catalogo'),
+                config.apiUrl, config.sesskey, 'publicacao_catalogo', { escolha: true }),
             operationApi<{ usuarios: { id: number; nome: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios_buscar'),
             operationApi<{
@@ -239,6 +244,9 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = validarPreenchimento(modalidade, textos, linhas);
+        if (!erro && foraDoFluxo && !acompanhanteid) {
+            erro = 'Selecione o usuário que acompanhará o fluxo.';
+        }
         if (erro) {
             return;
         }
@@ -264,6 +272,7 @@
         modalidadeid = 0;
         informemodalidadeid = 0;
         perfis = [];
+        acompanhanteid = 0;
         prepararPreenchimento();
         void atualizarCodigo();
     }
@@ -280,6 +289,7 @@
             informemodalidadeid,
             perfis,
             valores: valoresDoPayload(),
+            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
         };
         if (registro) {
             dados.id = registro.id;
@@ -360,6 +370,7 @@
                 <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`} />
             {/if}
+            <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
 
             </fieldset>
 

@@ -2,18 +2,20 @@
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     /**
-     * Etapa Legenda do atalho "Modalidade de fluxo, check-list, legenda e ações" (§11).
+     * Etapa Legenda do atalho "Modalidade de fluxo, check-list e legenda" (§11).
      *
-     * A legenda não tem tipo: ela é marcada como **motivo de ausência** da lista
-     * de presença e/ou **fato observado** do diário de instrução, e essas duas
-     * marcações substituem o antigo dropdown. O código Legenda_ é o rótulo e a sigla
-     * é o rótulo curto usado no diário.
+     * Cada legenda pertence a uma **categoria**. As categorias de sistema
+     * Motivos de ausência e Fatos observados são as que alimentam a lista de
+     * presença e o diário de instrução: a marcação desses dois serviços é
+     * derivada da categoria, não escolhida aqui. As demais categorias (inclusive
+     * as antigas sem categoria) deixam a legenda disponível para o informe; o
+     * serviço não é escolhido na tela.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import type { RegistroLegenda } from '../lib/types';
+    import type { CategoriaLegenda, RegistroLegenda } from '../lib/types';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -41,29 +43,38 @@
 
     // Recarrega a lista embutida depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
+    // Serviço escolhido no filtro da lista: recorta a tabela e a exportação do CSV.
+    let filtroServico = $state('');
 
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    let categoriaid = $state(0);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
-    // Usos da legenda: motivo de ausência na lista e fato observado no diário.
-    let motivoausencia = $state(false);
-    let fatoobservado = $state(false);
+    // Categorias cadastradas: a legenda escolhe uma; as duas de sistema definem
+    // o serviço que a usa automaticamente.
+    let categorias = $state<CategoriaLegenda[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Carrega o próximo código Legenda_ na criação; na edição o código vem do registro. */
+    let categoriaSelecionada = $derived(categorias.find((categoria) => categoria.id === categoriaid) ?? null);
+
+    /** Carrega as categorias e o próximo código Legenda_ (na edição, o código vem do registro). */
     onMount(async () => {
+        const listaR = await operationApi<{ categorias: CategoriaLegenda[] }>(
+            config.apiUrl, config.sesskey, 'legenda_listar');
+        if (listaR.ok) {
+            categorias = listaR.categorias ?? [];
+        }
         if (registro) {
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
+            categoriaid = Number(registro.categoriaid ?? 0);
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
-            motivoausencia = Boolean(registro.motivoausencia);
-            fatoobservado = Boolean(registro.fatoobservado);
             carregando = false;
             return;
         }
@@ -84,19 +95,19 @@
             erro = 'O título da legenda ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
+        if (!categoriaid) {
+            erro = 'Escolha a categoria da legenda.';
+            return;
+        }
         const erroSigla = validarSigla(sigla);
         if (erroSigla) {
             erro = erroSigla;
             return;
         }
-        if (!motivoausencia && !fatoobservado) {
-            erro = 'Marque ao menos um uso da legenda: motivo de ausência ou fato observado.';
-            return;
-        }
         confirmar = true;
     }
 
-    /** Grava a legenda; a API revalida código, sigla e usos. */
+    /** Grava a legenda; a API revalida código, sigla, categoria e usos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -107,8 +118,7 @@
             description: descricao.trim(),
             arquivado,
             sigla: sigla.trim(),
-            motivoausencia,
-            fatoobservado,
+            categoriaid,
         });
         salvando = false;
         if (!r.ok) {
@@ -125,8 +135,7 @@
         sigla = '';
         descricao = '';
         arquivado = false;
-        motivoausencia = false;
-        fatoobservado = false;
+        categoriaid = 0;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'legenda_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
@@ -137,8 +146,7 @@
         sigla = '';
         descricao = '';
         arquivado = false;
-        motivoausencia = false;
-        fatoobservado = false;
+        categoriaid = 0;
         erro = '';
     }
 
@@ -180,6 +188,26 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da legenda
                 </legend>
+                <label class="sys-label" for="gs-lg-categoria">Categoria</label>
+                <select id="gs-lg-categoria" class="sys-selecao" required bind:value={categoriaid}>
+                    <option value={0}>Selecione a categoria…</option>
+                    {#each categorias as categoria (categoria.id)}
+                        <option value={categoria.id}>{categoria.title}</option>
+                    {/each}
+                </select>
+                {#if categorias.length === 0}
+                    <p class="sys-muted">
+                        Nenhuma categoria cadastrada. Crie a categoria em
+                        <strong>Categoria de legenda</strong> antes de salvar a legenda.
+                    </p>
+                {:else if categoriaSelecionada?.tipo === 'motivoausencia'}
+                    <p class="sys-muted">Esta legenda será usada como motivo de ausência na lista de presença.</p>
+                {:else if categoriaSelecionada?.tipo === 'fatoobservado'}
+                    <p class="sys-muted">Esta legenda será usada como fato observado no diário de instrução.</p>
+                {:else if categoriaSelecionada}
+                    <p class="sys-muted">Esta legenda será usada no informe.</p>
+                {/if}
+
                 <label class="sys-label" for="gs-lg-descricao">Descrição</label>
                 <textarea id="gs-lg-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
@@ -194,22 +222,6 @@
                 <label class="sys-label" for="gs-lg-sigla">Sigla</label>
                 <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Usos da legenda
-                </legend>
-                <div class="gs-usos">
-                    <label class="gs-uso">
-                        <input type="checkbox" bind:checked={motivoausencia} />
-                        <span>Motivos de ausência</span>
-                    </label>
-                    <label class="gs-uso">
-                        <input type="checkbox" bind:checked={fatoobservado} />
-                        <span>Fatos observados</span>
-                    </label>
-                </div>
             </fieldset>
 
             <div class="gs-acesso-acoes">
@@ -236,9 +248,10 @@
                 <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
             </summary>
             <div class="sys-cartao-corpo gs-lista-corpo">
-                <BotaoExportar {config} entidade="legenda" {aoErro} />
+                <BotaoExportar {config} entidade="legenda" payload={{ servico: filtroServico }}
+                    {aoErro} />
                 <ListaLegendas {config} versao={versaoListas} {aoEditar} {aoErro}
-                    aoSucesso={excluiu} />
+                    aoSucesso={excluiu} bind:filtroServico />
             </div>
         </details>
     {/if}
@@ -257,15 +270,3 @@
     {/snippet}
 </DialogoConfirmacao>
 
-<style>
-    .gs-usos {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem 1.5rem;
-    }
-    .gs-uso {
-        display: flex;
-        align-items: center;
-        gap: 0.45rem;
-    }
-</style>

@@ -268,6 +268,19 @@
     width: min(680px, calc(100vw - 2rem));
 }
 
+/* Modal da lista de presença: leva a tabela dos discentes (presença, motivo e
+   observação), então usa a largura do drawer em vez da largura de um formulário. */
+.gs-modal-lista {
+    width: min(1120px, calc(100vw - 2rem));
+}
+
+/* Modal do diário de instrução: o dobro do modal largo (680px), porque leva os
+   eventos, as ementas/conteúdos/metodologias e os discentes com observação e
+   fatos observados na mesma tela. */
+.gs-modal-diario {
+    width: min(1360px, calc(100vw - 2rem));
+}
+
 /* Eventos escolhidos no calendário (lista de presença e diário de instrução). */
 .gs-selecionados,
 .gs-estudantes {
@@ -281,6 +294,26 @@
 .gs-estudantes legend {
     font-weight: 650;
     padding: 0 0.35rem;
+}
+/* Card único da lista de presença e do diário: eventos selecionados + opções. */
+.gs-selecao-unificada {
+    background: var(--sys-superficie);
+    gap: 1rem;
+}
+.gs-selecao-secao {
+    display: grid;
+    gap: 0.75rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-base-300);
+}
+.gs-selecao-secao > .gs-acesso-legenda {
+    margin: 0;
+    padding: 0;
+}
+.gs-selecao-secao .gs-discentes {
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
 .gs-eventos-lista,
 .gs-estudantes-lista {

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
-    import { untrack } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
@@ -14,7 +14,7 @@
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
-    import type { InformeResumo } from '../lib/types';
+    import type { InformeResumo, RegistroLegenda } from '../lib/types';
 
     let {
         config,
@@ -38,7 +38,27 @@
     // Seleção em lote (§16): o anexo e o fluxo de cada informe marcado saem junto.
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de informes.
-    let filtro = $state({ id: '', titulo: '', tipo: '', modalidade: '', reenvio: '', situacao: '', etapa: '' });
+    let filtro = $state({ id: '', titulo: '', tipo: '', modalidade: '', legenda: '', reenvio: '', situacao: '', etapa: '' });
+    // Filtro múltiplo da exportação: o CSV do informe leva as siglas das legendas
+    // dos campos, então o seletor restringe o arquivo aos informes que citam
+    // qualquer uma das legenda escolhidas.
+    let legendas = $state<RegistroLegenda[]>([]);
+    let legendasCsv = $state<string[]>([]);
+
+    /** Marca/desmarca a legenda no filtro da exportação. */
+    function alternarLegenda(valor: string, marcado: boolean): void {
+        legendasCsv = marcado
+            ? [...legendasCsv.filter((sigla) => sigla !== valor), valor]
+            : legendasCsv.filter((sigla) => sigla !== valor);
+    }
+
+    onMount(async () => {
+        const r = await operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
+            'legenda_listar', { uso: 'informe' });
+        if (r.ok) {
+            legendas = r.registros;
+        }
+    });
 
     /** Texto da coluna Reenvio, o mesmo conteúdo das marcas da célula. */
     function textoReenvio(informe: InformeResumo): string {
@@ -65,6 +85,7 @@
         && casaFiltro(informe.title, filtro.titulo)
         && casaFiltro(informe.tipo, filtro.tipo)
         && casaFiltro(informe.modalidadenome ?? '', filtro.modalidade)
+        && casaFiltro((informe.legendasiglas ?? []).join(', '), filtro.legenda)
         && casaFiltro(textoReenvio(informe), filtro.reenvio)
         && casaFiltro(situacao(informe), filtro.situacao)
         && casaFiltro(etapaAtual(informe), filtro.etapa)));
@@ -106,7 +127,27 @@
 </script>
 
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade="informe" {aoErro} />
+    <!-- O CSV do informe leva, na última coluna, as siglas das legendas
+         escolhidas nos campos; as caixas marcam uma ou mais legendas que
+         recortam a exportação (nenhuma marcada = todas). -->
+    <div class="gs-informe-exportar">
+        <fieldset class="gs-informe-legendas">
+            <legend class="sys-label">Legenda no CSV</legend>
+            {#each legendas as legenda (legenda.id)}
+                {@const valor = legenda.sigla || legenda.title}
+                <label class="gs-informe-legenda">
+                    <input type="checkbox" checked={legendasCsv.includes(valor)}
+                        onchange={(evento) => alternarLegenda(valor,
+                            (evento.currentTarget as HTMLInputElement).checked)} />
+                    {legenda.sigla ? `${legenda.sigla} — ${legenda.title}` : legenda.title}
+                </label>
+            {/each}
+            {#if legendas.length === 0}
+                <span class="sys-muted">Nenhuma legenda marcada para o serviço Informe.</span>
+            {/if}
+        </fieldset>
+    </div>
+    <BotaoExportar {config} entidade="informe" payload={{ legendas: legendasCsv }} {aoErro} />
     <!-- Editar e excluir são da gestão (`manage`): o técnico acadêmico vê a lista,
          abre o anexo e exporta. -->
     {#if config.podeGerir === true}
@@ -127,6 +168,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Modalidade de check-list</th>
+                        <th scope="col">Legenda</th>
                         <th scope="col">Reenvio</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
@@ -138,6 +180,7 @@
                             <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
                             <FiltroColuna rotulo="Tipo" bind:valor={filtro.tipo} />
                             <FiltroColuna rotulo="Modalidade de check-list" bind:valor={filtro.modalidade} />
+                            <FiltroColuna rotulo="Legenda" bind:valor={filtro.legenda} />
                             <FiltroColuna rotulo="Reenvio" bind:valor={filtro.reenvio} />
                             <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
                             <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
@@ -147,7 +190,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
                                 Nenhum informe encontrado com os filtros.
                             </td>
                         </tr>
@@ -161,6 +204,15 @@
                             <td>
                                 {#if informe.modalidadenome}
                                     {informe.modalidadenome}
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
+                            <td>
+                                {#if (informe.legendasiglas ?? []).length > 0}
+                                    {#each informe.legendasiglas as sigla (sigla)}
+                                        <Selo tom="neutro" tamanho="sm">{sigla}</Selo>
+                                    {/each}
                                 {:else}
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}
@@ -227,3 +279,37 @@
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}
 />
+
+<style>
+    /* Seletor da exportação: fica acima do botão Exportar CSV, alinhado à direita. */
+    .gs-informe-exportar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-bottom: 0.25rem;
+    }
+    .gs-informe-exportar .sys-label {
+        margin: 0;
+    }
+    /* As legendas do filtro da exportação, ao lado do botão. */
+    .gs-informe-legendas {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem 0.9rem;
+        border: 0;
+        margin: 0;
+        padding: 0;
+    }
+    .gs-informe-legendas legend {
+        margin-right: 0.35rem;
+        padding: 0;
+    }
+    .gs-informe-legenda {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.9rem;
+    }
+</style>

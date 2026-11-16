@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from 'svelte';
     import { BookOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
@@ -21,11 +22,13 @@
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { isoDoDia } from '../lib/calendario';
-    import { hojeInputData } from '../lib/datas';
+    import { dataCurta, hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
+    import { foraDoFluxo as modalidadeForaDoFluxo } from '../lib/publicacao';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -56,6 +59,8 @@
         registro = null,
         aoCancelar = () => {},
         aoDetalharMetodologia,
+        detalhe,
+        aoModal = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -74,6 +79,14 @@
          * Sem ele (sem `view`) o botão Detalhes não aparece.
          */
         aoDetalharMetodologia?: (registro: { id: number; title: string }, gatilho: HTMLElement) => void;
+        /**
+         * Detalhe da metodologia desenhado **dentro** do <dialog> (§12/§21): a
+         * camada modal pinta acima de qualquer z-index, então o drawer da
+         * direita só aparece na frente do modal se for filho dele.
+         */
+        detalhe?: Snippet;
+        /** Avisa o App quando a camada modal abre/fecha (o detalhe muda de lugar). */
+        aoModal?: (aberto: boolean) => void;
     } = $props();
 
     // Edição aberta pela lista: o fluxo já copiado é preservado e a gravação
@@ -91,6 +104,10 @@
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
+    // Categorias de legenda: o formulário avisa quando a de fatos observados não existe.
+    let categorias = $state<{ id: number; tipo: string }[]>([]);
+    let categoriaFatoExiste = $derived(categorias.some(
+        (categoria) => categoria.tipo === 'fatoobservado'));
     // Agendas da programação; as escolhidas são as linhas da matriz.
     let agendas = $state<Agenda[]>([]);
     // Modalidades de horário: os tempos dão as colunas da matriz agenda × evento.
@@ -170,12 +187,21 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Modal "Abrir diário de instrução": eventos escolhidos, discentes e ações.
+    let diarioAberto = $state(false);
+    let dialogoDiario = $state<HTMLDialogElement | null>(null);
 
-    let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    // Os fatos observados são as legendas marcadas como fato observado no atalho
-    // da modalidade de fluxo, check-list, legenda e ações: a tela usa a legenda
-    // direto, sem o cadastro intermediário que existia na etapa Fato observado.
-    let legendasDoTipo = $derived(legendas.filter((legenda) => legenda.fatoobservado));
+    // O id do tipo chega cru do banco (texto): compara pelos números.
+    let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // "Fora do fluxo" (§11): só no encaminhamento — a edição preserva o fluxo copiado.
+    let foraDoFluxo = $derived(!registro && modalidadeForaDoFluxo(tipoSelecionado));
+    let acompanhanteid = $state(0);
+    // Os fatos observados são as legendas marcadas para o serviço **Diário de
+    // instrução** no atalho da modalidade de fluxo, check-list, legenda e ações:
+    // a tela usa a legenda direto, sem cadastro intermediário.
+    let legendasDoTipo = $derived(
+        legendas.filter((legenda) => legenda.categoriatipo === 'fatoobservado'),
+    );
     // O fato observado aparece pela **sigla** da legenda; o Título entra só como
     // reserva quando a sigla está vazia, como nas funções cognitivas do classificador.
     let opcoesFato = $derived<Opcao[]>(legendasDoTipo.map((legenda) => ({
@@ -330,8 +356,16 @@
             erro = 'Selecione a modalidade de fluxo do diário.';
             return;
         }
+        if (foraDoFluxo && !acompanhanteid) {
+            erro = 'Selecione o usuário que acompanhará o fluxo.';
+            return;
+        }
+        if (!categoriaFatoExiste) {
+            erro = 'A categoria de legenda "Fatos observados" não existe: cadastre-a em Categoria de legenda antes de montar o diário.';
+            return;
+        }
         if (legendasDoTipo.length === 0) {
-            erro = 'Nenhuma legenda marcada como fato observado: marque o uso em Modalidade de fluxo, check-list, legenda e ações antes de montar o diário.';
+            erro = 'Nenhuma legenda cadastrada na categoria "Fatos observados": cadastre as legendas de fato observado antes de montar o diário.';
             return;
         }
         if (agendaids.length === 0) {
@@ -357,8 +391,40 @@
         }
         // Observação e fatos observados são **opcionais**: o discente sem registro
         // continua na lista (o diário registra o que foi observado, e pode não haver nada).
+        diarioAberto = false;
         confirmar = true;
     }
+
+    /** Abre o modal com eventos e discentes; só faz sentido com seleção. */
+    function abrirDiario(): void {
+        erro = '';
+        if (selecionados.length === 0) {
+            erro = 'Selecione ao menos um evento na matriz agenda × evento.';
+            return;
+        }
+        diarioAberto = true;
+    }
+
+    /** Fecha o modal sem alterar a seleção. */
+    function fecharDiario(): void {
+        diarioAberto = false;
+    }
+
+    // O App desenha o detalhe da metodologia aqui dentro enquanto o modal está
+    // aberto; fechado, ele volta ao root da página (fora do <dialog> fechado).
+    $effect(() => {
+        aoModal(diarioAberto);
+    });
+
+    // O <dialog> nativo segue o estado, como os demais modais do plugin.
+    $effect(() => {
+        if (!dialogoDiario) return;
+        if (diarioAberto && !dialogoDiario.open) {
+            dialogoDiario.showModal();
+        } else if (!diarioAberto && dialogoDiario.open) {
+            dialogoDiario.close();
+        }
+    });
 
     async function salvar(): Promise<void> {
         confirmar = false;
@@ -368,8 +434,8 @@
             // Com id a API atualiza o diário; sem id, cria um novo.
             id: editandoId || undefined,
             title: codigo.trim(),
-
             tipoid,
+            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
             legendaids: legendasDoTipo.map((legenda) => legenda.id),
             cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
@@ -394,6 +460,7 @@
     }
 
     async function reiniciar(): Promise<void> {
+        diarioAberto = false;
         observacoes = {};
         fatosPorEstudante = {};
         ementaids = [];
@@ -455,8 +522,8 @@
     onMount(async () => {
         const [dados, legendasR, codigoR, progR] = await Promise.all([
             operationApi<{ tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'diario_cursos'),
-            operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-                'legenda_listar', { uso: 'fatoobservado' }),
+            operationApi<{ registros: RegistroLegenda[]; categorias?: { id: number; tipo: string }[] }>(
+                config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'diario' }),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'diario_proximo_codigo'),
             operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(config.apiUrl, config.sesskey,
                 'programacao_listar'),
@@ -470,6 +537,7 @@
         }
         if (legendasR.ok) {
             legendas = legendasR.registros;
+            categorias = legendasR.categorias ?? [];
         }
         if (progR.ok) {
             agendas = progR.agendas;
@@ -609,13 +677,18 @@
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
             {/if}
+            <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
 
 
-            {#if legendasDoTipo.length === 0}
+            {#if !categoriaFatoExiste}
                 <Alerta tom="aviso" papel="status">
-                    Nenhuma legenda marcada como fato observado. Marque o uso em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>
-                    antes de montar o diário.
+                    A categoria de legenda <strong>Fatos observados</strong> não existe.
+                    Cadastre-a em <strong>Categoria de legenda</strong> antes de montar o diário.
+                </Alerta>
+            {:else if legendasDoTipo.length === 0}
+                <Alerta tom="aviso" papel="status">
+                    Nenhuma legenda cadastrada na categoria <strong>Fatos observados</strong>.
+                    Cadastre as legendas de fato observado antes de montar o diário.
                 </Alerta>
             {/if}
             {/snippet}
@@ -647,7 +720,7 @@
                 <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
                      outro), com o card de seleção do diário. -->
                 <MatrizSelecaoEventos {config} id="gs-di-matriz" {agendaids} {agendas} {modalidades}
-                    diario bind:dia={diaMatriz} {selecionados}
+                    diario mostrarSelecionados={false} bind:dia={diaMatriz} {selecionados}
                     podeSelecionar={podeSelecionarEvento}
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>
                     {#snippet selos(evento, marcado)}
@@ -674,52 +747,20 @@
                         {/if}
                     {/snippet}
 
-                    {#if selecionados.length > 0}
-                        <!-- Ementas das unidades didáticas dos eventos e, delas, os
-                             conteúdos curriculares: duas multiseleções em sequência. -->
-                        <div class="gs-diario-conteudos">
-                            <MultiSelect rotulo="Ementas da unidade didática"
-                                opcoes={ementasDisponiveis}
-                                bind:selecionados={ementaids}
-                                textoVazio="Nenhuma ementa nas unidades didáticas dos eventos selecionados." />
-                            <MultiSelect rotulo="Conteúdos curriculares das ementas selecionadas"
-                                opcoes={conteudosDisponiveis}
-                                bind:selecionados={conteudoids}
-                                desabilitado={ementaids.length === 0}
-                                textoVazio={ementaids.length === 0
-                                    ? 'Selecione ao menos uma ementa para ver os conteúdos curriculares.'
-                                    : 'Nenhum conteúdo curricular nas ementas selecionadas.'} />
-                            <MultiSelect rotulo="Metodologias didáticas"
-                                opcoes={metodologiasDisponiveis}
-                                bind:selecionados={metodologiaids}
-                                textoVazio="Nenhuma metodologia didática cadastrada." />
-                            <!-- Detalhes de cada metodologia escolhida: o drawer da direita da
-                                 lista de metodologias (somente leitura, não modal). -->
-                            {#if aoDetalharMetodologia && metodologiasEscolhidas.length > 0}
-                                <ul class="gs-diario-metodologias" aria-label="Metodologias didáticas selecionadas">
-                                    {#each metodologiasEscolhidas as metodologia (metodologia.id)}
-                                        <li>
-                                            <span>{metodologia.nome}</span>
-                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                onclick={(e) => aoDetalharMetodologia?.(
-                                                    { id: metodologia.id, title: metodologia.nome },
-                                                    e.currentTarget as HTMLElement)}>
-                                                Detalhes<span class="sr-only"> {metodologia.nome}</span>
-                                            </button>
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        </div>
-                    {/if}
+                    <div class="gs-di-abrir">
+                        <button type="button" class="sys-botao sys-botao-primario"
+                            onclick={abrirDiario} disabled={selecionados.length === 0}>
+                            Abrir diário de instrução
+                        </button>
+                    </div>
                 </MatrizSelecaoEventos>
             {/if}
             {/snippet}
 
             {#snippet blocoEstudantes()}
             {#if cursoDerivado > 0}
-                <fieldset class="gs-discentes">
-                    <legend>Discentes do curso</legend>
+                <div class="gs-discentes">
+                    <h5 class="sys-label">Discentes do curso</h5>
                     {#if carregandoEstudantes}
                         <p class="sys-muted" role="status" aria-busy="true">Carregando os discentes…</p>
                     {:else if discentes.length === 0}
@@ -756,7 +797,7 @@
                             {/each}
                         </ul>
                     {/if}
-                </fieldset>
+                </div>
             {/if}
             {/snippet}
 
@@ -778,36 +819,129 @@
                     </fieldset>
 
                     {@render blocoMatriz()}
+
                 {/if}
 
-                <!-- Os discentes vêm do curso dos eventos: o card só aparece com ao
-                     menos um evento selecionado. -->
-                {#if tipoid > 0 && selecionados.length > 0}
-                    <fieldset class="gs-acesso-bloco">
-                        <legend class="gs-acesso-legenda">
-                            <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes, observações e fatos observados
-                        </legend>
-                        {@render blocoEstudantes()}
-                    </fieldset>
+                {#snippet listaEventosDiario()}
+                    <ul class="gs-eventos-lista">
+                        {#each selecionados as evento (evento.id)}
+                            <li class="gs-evento-item">
+                                <span class="gs-evento-info">
+                                    <strong>{evento.name}</strong>
+                                    <span class="sys-muted">
+                                        {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                        {evento.agendanome ? ` · ${evento.agendanome}` : ''}
+                                    </span>
+                                </span>
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                    onclick={() => alternarEvento(evento)}>
+                                    Remover<span class="sr-only"> {evento.name}</span>
+                                </button>
+                            </li>
+                        {/each}
+                    </ul>
+                {/snippet}
 
-                    <!-- Limpar/Encaminhar (ou Cancelar/Salvar na edição) só aparecem junto
-                         do card dos discentes: antes de escolher um evento não há diário a
-                         encaminhar. O Exportar CSV fica só na lista de diários cadastrados. -->
-                    <div class="gs-acesso-acoes">
-                        {#if editandoId}
-                            <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>
-                                Cancelar
-                            </button>
-                        {:else}
-                            <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
-                                Limpar
-                            </button>
-                        {/if}
-                        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                            {editandoId ? 'Salvar diário' : 'Encaminhar diário'}
-                        </button>
+                <!-- Eventos, ementas/conteúdos/metodologias, discentes e ações ficam
+                     no modal aberto pelo botão no fim da matriz; o formulário continua
+                     sendo o mesmo, e o modal usa o dobro da largura do modal largo. -->
+                <dialog bind:this={dialogoDiario} class="sys-caixa-dialogo gs-modal-diario"
+                    aria-labelledby="gs-di-dialogo-titulo"
+                    oncancel={(evento) => { evento.preventDefault(); fecharDiario(); }}>
+                    <div class="sys-painel-cabecalho">
+                        <div class="sys-faixa-escura">
+                            <h2 id="gs-di-dialogo-titulo">Diário de instrução</h2>
+                            <p class="sys-muted">Confira os eventos e registre as observações de cada discente.</p>
+                        </div>
+                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDiario}>Fechar</button>
                     </div>
-                {/if}
+                    <div class="sys-cartao-corpo sys-dialogo-corpo">
+                        {#if erro}
+                            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                        {/if}
+                        <fieldset class="gs-selecionados gs-acesso-bloco">
+                            <legend>Eventos selecionados</legend>
+                            {#if selecionados.length === 0}
+                                <p class="sys-vazio">Nenhum evento selecionado.</p>
+                            {:else}
+                                {@render listaEventosDiario()}
+                            {/if}
+                        </fieldset>
+
+                        <!-- Ementas, conteúdos e metodologias: ficam no modal, depois dos
+                             eventos escolhidos e antes dos discentes. -->
+                        {#if selecionados.length > 0}
+                            <fieldset class="gs-acesso-bloco">
+                                <legend class="gs-acesso-legenda">
+                                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Ementas, conteúdos e metodologias
+                                </legend>
+                                <div class="gs-diario-conteudos">
+                                    <MultiSelect rotulo="Ementas da unidade didática"
+                                        opcoes={ementasDisponiveis}
+                                        bind:selecionados={ementaids}
+                                        textoVazio="Nenhuma ementa nas unidades didáticas dos eventos selecionados." />
+                                    <MultiSelect rotulo="Conteúdos curriculares das ementas selecionadas"
+                                        opcoes={conteudosDisponiveis}
+                                        bind:selecionados={conteudoids}
+                                        desabilitado={ementaids.length === 0}
+                                        textoVazio={ementaids.length === 0
+                                            ? 'Selecione ao menos uma ementa para ver os conteúdos curriculares.'
+                                            : 'Nenhum conteúdo curricular nas ementas selecionadas.'} />
+                                    <MultiSelect rotulo="Metodologias didáticas"
+                                        opcoes={metodologiasDisponiveis}
+                                        bind:selecionados={metodologiaids}
+                                        textoVazio="Nenhuma metodologia didática cadastrada." />
+                                    <!-- Detalhes de cada metodologia escolhida: o drawer da direita da
+                                         lista de metodologias (somente leitura, não modal). -->
+                                    {#if aoDetalharMetodologia && metodologiasEscolhidas.length > 0}
+                                        <ul class="gs-diario-metodologias" aria-label="Metodologias didáticas selecionadas">
+                                            {#each metodologiasEscolhidas as metodologia (metodologia.id)}
+                                                <li>
+                                                    <span>{metodologia.nome}</span>
+                                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                        onclick={(e) => aoDetalharMetodologia?.(
+                                                            { id: metodologia.id, title: metodologia.nome },
+                                                            e.currentTarget as HTMLElement)}>
+                                                        Detalhes<span class="sr-only"> {metodologia.nome}</span>
+                                                    </button>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {/if}
+                                </div>
+                            </fieldset>
+                        {/if}
+                        <fieldset class="gs-acesso-bloco">
+                            <legend class="gs-acesso-legenda">
+                                <span class="gs-acesso-numero" aria-hidden="true">4</span> Discentes, observações e fatos observados
+                            </legend>
+                            {@render blocoEstudantes()}
+                        </fieldset>
+                        <div class="sys-dialogo-rodape">
+                            {#if editandoId}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={() => { diarioAberto = false; aoCancelar(); }}>
+                                    Cancelar
+                                </button>
+                            {:else}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={() => { diarioAberto = false; void reiniciar(); }}>
+                                    Limpar
+                                </button>
+                            {/if}
+                            <button type="submit" class="sys-botao sys-botao-primario"
+                                disabled={salvando || selecionados.length === 0} aria-busy={salvando}>
+                                {editandoId ? 'Salvar diário' : 'Encaminhar diário'}
+                            </button>
+                        </div>
+                        <!-- O detalhe da metodologia escolhida (drawer da direita) é
+                             filho do próprio <dialog>: a camada modal pinta acima de
+                             qualquer z-index e o drawer ficaria atrás do modal (§21). -->
+                        {#if detalhe}
+                            {@render detalhe()}
+                        {/if}
+                    </div>
+                </dialog>
         </form>
     {/if}
     </div>
@@ -828,6 +962,11 @@
 </DialogoConfirmacao>
 
 <style>
+    /* O botão que abre o modal fica no fim do card da matriz. */
+    .gs-di-abrir {
+        display: flex;
+        justify-content: flex-end;
+    }
     /* Cada discente numa linha: nome, observação e fatos observados alinhados. */
     .gs-diario-cabecalho,
     .gs-discente-diario {

@@ -76,7 +76,7 @@ class projetos {
      * O código nunca vem do cliente: na criação é o próximo Projeto_ + 4 dígitos e,
      * na edição, o código gravado é preservado (AGENTS.md §6).
      *
-     * @param array $dados title, sigla, frequencia, curriculoid, perfilid, id
+     * @param array $dados title, sigla, frequencia, curriculoid, perfilid, regranota, id
      * @param int $userid
      * @return int
      */
@@ -97,6 +97,7 @@ class projetos {
         }
         // Currículo e perfil por competências são os que o vínculo do curso
         // herda; sem as chaves no payload (edição parcial/CSV) o gravado fica.
+        $curriculoid = 0;
         if (array_key_exists('curriculoid', $dados) || array_key_exists('perfilid', $dados) || $id <= 0) {
             $curriculoid = (int) ($dados['curriculoid'] ?? 0);
             $perfilid = (int) ($dados['perfilid'] ?? 0);
@@ -312,6 +313,7 @@ class projetos {
      * @param \stdClass $registro
      * @param array $curriculos id => opção
      * @param array $perfis id => opção
+     * @param array $tipos id => modalidade de avaliação
      * @return array
      */
     private static function formatar(
@@ -344,4 +346,5 @@ class projetos {
             'arquivado' => !empty($registro->arquivado),
         ];
     }
+
 }

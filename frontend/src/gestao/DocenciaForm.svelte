@@ -52,6 +52,8 @@
     let ocupacaoids = $state<number[]>([]);
     let setorids = $state<number[]>([]);
     let certificacaoids = $state<number[]>([]);
+    // Perfis por competências do docente: multisseleção opcional.
+    let perfilids = $state<number[]>([]);
     let datainicio = $state('');
     let datafim = $state('');
     let usuarios = $state<Opcao[]>([]);
@@ -59,6 +61,7 @@
     let ocupacoes = $state<Opcao[]>([]);
     let setores = $state<Opcao[]>([]);
     let certificacoes = $state<Opcao[]>([]);
+    let perfis = $state<Opcao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -73,6 +76,7 @@
         ocupacaoids = [];
         setorids = [];
         certificacaoids = [];
+        perfilids = [];
         datainicio = '';
         datafim = '';
         erro = '';
@@ -83,9 +87,9 @@
 
     /** Carrega as opções (usuários, unidades, ocupações, setores e certificações) e o Título. */
     onMount(async () => {
-        const [rUsuarios, rUnidades, rEstrutura, rCertificacoes, rCodigo] = await Promise.all([
+        const [rUsuarios, rUnidades, rEstrutura, rCertificacoes, rPerfis, rCodigo] = await Promise.all([
             operationApi<{ usuarios: { id: number; nome: string }[] }>(
-                config.apiUrl, config.sesskey, 'usuarios_buscar'),
+                config.apiUrl, config.sesskey, 'usuarios_buscar', { emgrupo: true }),
             operationApi<{ unidades: { id: number; title?: string; name?: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
             operationApi<{
@@ -94,6 +98,8 @@
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ certificacoes: { id: number; title?: string; name?: string }[] }>(
                 config.apiUrl, config.sesskey, 'especialidade_listar'),
+            operationApi<{ perfis: { id: number; title?: string; name?: string }[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar'),
             registro
                 ? Promise.resolve({ ok: true as const })
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'docencia_proximo_codigo'),
@@ -109,6 +115,7 @@
         ocupacoes = rEstrutura.ok ? opcoes(rEstrutura.ocupacoes) : [];
         setores = rEstrutura.ok ? opcoes(rEstrutura.setores) : [];
         certificacoes = rCertificacoes.ok ? opcoes(rCertificacoes.certificacoes) : [];
+        perfis = rPerfis.ok ? opcoes(rPerfis.perfis) : [];
         if (!rUsuarios.ok) {
             erro = rUsuarios.error;
         } else if (!rUnidades.ok) {
@@ -117,16 +124,24 @@
             erro = rEstrutura.error;
         } else if (!rCertificacoes.ok) {
             erro = rCertificacoes.error;
+        } else if (!rPerfis.ok) {
+            erro = rPerfis.error;
         }
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             usuarioId = registro.userid;
+            // A lista traz só quem está em algum grupo; o docente já gravado que
+            // saiu dos grupos continua na opção, para a edição não perder a escolha.
+            if (registro.userid > 0 && !usuarios.some((u) => u.id === registro.userid)) {
+                usuarios = [...usuarios, { id: registro.userid, nome: registro.usuario }];
+            }
             unidadeids = [...registro.unidadeids];
             ocupacaoids = [...(registro.ocupacaoids ?? [])];
             setorids = [...(registro.setorids ?? [])];
             certificacaoids = [...(registro.certificacaoids ?? [])];
+            perfilids = [...(registro.perfilids ?? [])];
             datainicio = registro.datainicioiso;
             datafim = registro.datafimiso;
         } else if (rCodigo.ok && 'codigo' in rCodigo) {
@@ -175,6 +190,7 @@
             ocupacaoids,
             setorids,
             certificacaoids,
+            perfilids,
             datainicio,
             datafim,
         });
@@ -252,6 +268,8 @@
                     textoVazio="Nenhum setor cadastrado." />
                 <MultiSelect rotulo="Certificações" opcoes={certificacoes} bind:selecionados={certificacaoids}
                     textoVazio="Nenhuma certificação cadastrada." />
+                <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
+                    textoVazio="Nenhum perfil por competências cadastrado." />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

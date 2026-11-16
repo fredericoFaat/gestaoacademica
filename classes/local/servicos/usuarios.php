@@ -43,9 +43,11 @@ class usuarios {
      * @param int $limite 0 = sem limite (só gestão); escopo tem teto em LIMITE_ESCOPO
      * @param int $pagina página, a partir de 1
      * @param int $userid usuário da sessão (0 usa $USER)
+     * @param bool $emgrupo só quem está no snapshot `userids` de algum grupo (Designação)
      * @return array lista de ['id' => int, 'nome' => string]
      */
-    public static function buscar(string $termo = '', int $limite = 0, int $pagina = 1, int $userid = 0): array {
+    public static function buscar(string $termo = '', int $limite = 0, int $pagina = 1, int $userid = 0,
+            bool $emgrupo = false): array {
         global $DB, $USER;
 
         $userid = $userid ?: (int) $USER->id;
@@ -92,6 +94,17 @@ class usuarios {
             $params += $paramsescopo;
             $limite = $limite > 0 ? min($limite, self::LIMITE_ESCOPO) : self::LIMITE_ESCOPO;
         }
+        if ($emgrupo) {
+            // A Designação só oferece quem pertence a algum grupo: a união do
+            // JSON `userids` de todos os grupos (o snapshot gravado no cadastro).
+            $nosgrupos = self::ids_em_grupos();
+            if (!$nosgrupos) {
+                return [];
+            }
+            [$insqlgrupo, $paramsgrupo] = $DB->get_in_or_equal($nosgrupos, SQL_PARAMS_NAMED, 'grupo');
+            $condicoes[] = "id $insqlgrupo";
+            $params += $paramsgrupo;
+        }
         $pagina = max(1, $pagina);
         $offset = $limite > 0 ? ($pagina - 1) * $limite : 0;
         $sql = 'SELECT id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
@@ -102,6 +115,24 @@ class usuarios {
             $lista[] = ['id' => (int) $u->id, 'nome' => fullname($u)];
         }
         return $lista;
+    }
+
+    /**
+     * Participantes dos grupos cadastrados: a união do JSON `userids` de todos os grupos.
+     *
+     * É a lista da Designação e do acompanhante do informe sem fluxo (§11).
+     *
+     * @return int[]
+     */
+    public static function ids_em_grupos(): array {
+        global $DB;
+        $nosgrupos = [];
+        foreach ($DB->get_fieldset_select('local_gestaoacademica_grupo', 'userids', '1 = 1') as $json) {
+            foreach (comum::ids_array($json) as $uid) {
+                $nosgrupos[(int) $uid] = true;
+            }
+        }
+        return array_keys($nosgrupos);
     }
 
     /**

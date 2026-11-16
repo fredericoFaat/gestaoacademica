@@ -132,6 +132,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         enquete: { id: number; name: string; title: string };
         tipo: string;
         modalidade: string;
+        /** Perfis que veem a modalidade na escolha (vazio = todos). */
+        modalidadeperfis?: string[];
         anonima: boolean;
         usuario: string;
         timecreated: number;
@@ -170,6 +172,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             anonima: boolean;
             tipo: string;
             modalidade: string;
+            /** Perfis que veem a modalidade na escolha (vazio = todos). */
+            modalidadeperfis?: string[];
             datainicio: number;
             datafim: number;
             timecreated: number;
@@ -283,6 +287,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         checklist?: ItemChecklistInforme[];
         /** Modalidade de aviso e perfis que veem o post no Avisos (vazio = todos). */
         modalidadeaviso?: string;
+        /** Perfis que veem a modalidade de aviso na escolha (vazio = todos). */
+        modalidadeperfis?: string[];
         perfis?: string[];
         /** Unidades didáticas dos eventos da lista, pelo nome (impressão/PDF). */
         unidades?: { id: number; nome: string }[];
@@ -294,6 +300,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         name: string;
         title: string;
         tipo: string;
+        /** Encaminhado "Fora do fluxo": sem etapas, com acompanhante (§11). */
+        semfluxo?: boolean;
+        acompanhante?: string;
         arquivado: boolean;
         timecreated: number;
         arquivadaem?: number;
@@ -308,7 +317,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         checklist?: ItemChecklistInforme[];
         /** Modalidade de informe e áreas de texto preenchidas. */
         modalidadetextonome?: string;
-        campos?: { ordem: number; nome: string; valor: string }[];
+        /** Perfis que veem a modalidade de informe na escolha (vazio = todos). */
+        modalidadeperfis?: string[];
+        campos?: {
+            ordem: number;
+            nome: string;
+            valor: string;
+            /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
+            preenchidopor?: string;
+        }[];
     }
 
     /** Evento de um dia da programação no detalhe (somente leitura). */
@@ -3259,6 +3276,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /** Exporta o resultado do informe aberto em CSV. */
+    /**
+     * Célula da coluna Perfis da modalidade no CSV: os mesmos tokens do CSV da
+     * etapa, separados por `|`; célula vazia = todos os perfis, como no cadastro.
+     */
+    function celulaPerfis(perfis: string[] | undefined): string {
+        return (perfis ?? []).join('|');
+    }
+
     /** Célula da check-list no CSV: "N de M" ou vazio quando não há itens. */
     function celulaChecklist(itens: ItemChecklistInforme[] | undefined): string {
         if (!itens?.length) {
@@ -3319,6 +3344,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ['Informe', relatorioInforme.name],
             ['Título', relatorioInforme.title],
             ['Tipo', relatorioInforme.tipo],
+            ['Perfis da modalidade', celulaPerfis(relatorioInforme.modalidadeperfis)],
             ['Recebido em', data(relatorioInforme.timecreated)],
             ['Criado por', relatorioInforme.criadopor || SEM_DATA],
             ['Situação', relatorioInforme.arquivado ? 'Arquivado' : 'Em andamento'],
@@ -3355,6 +3381,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ['Criada por', registro.enquete.criadopor || SEM_DATA],
             ['Situação', registro.enquete.arquivada ? 'Arquivada' : 'Em andamento'],
         ];
+        if (registro.enquete.modalidade === 'publicacao') {
+            // Perfis da modalidade de aviso na escolha, depois do Tipo (vazio = todos).
+            linhas.splice(3, 0, ['Perfis da modalidade', celulaPerfis(registro.modalidadeperfis)]);
+        }
         if (registro.texto) {
             linhas.push(['Texto', registro.texto]);
         }
@@ -3436,7 +3466,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // Sem a coluna Título (a enquete é identificada na primeira coluna): a
         // data e a hora da resposta ficam em colunas próprias.
         const linhas: string[][] = [[
-            'Enquete', 'Modalidade', 'Respondente', 'Data', 'hora',
+            'Enquete', 'Modalidade', 'Perfis da modalidade', 'Respondente', 'Data', 'hora',
             ...ordens.map((ordem) => `${ordem}. ${colunas.get(ordem) ?? ''}`),
         ]];
         for (const item of respostasExportar) {
@@ -3444,6 +3474,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([
                 item.enquete.name,
                 item.modalidade,
+                celulaPerfis(item.modalidadeperfis),
                 item.anonima ? 'Anônima' : item.usuario,
                 dataCurta(item.timecreated),
                 horaCurta(item.timecreated),
@@ -3462,7 +3493,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      */
     function exportarInformesCsv(): void {
         const linhas: string[][] = [[
-            'Informe', 'Título', 'Tipo', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
+            'Informe', 'Título', 'Tipo', 'Perfis da modalidade', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
             'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
         ]];
         const agora = Math.floor(Date.now() / 1000);
@@ -3472,6 +3503,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 informe.name,
                 informe.title,
                 informe.tipo,
+                celulaPerfis(informe.modalidadeperfis),
                 data(informe.timecreated),
                 fluxo.etapa,
                 fluxo.concluidas,
@@ -3577,7 +3609,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      */
     function exportarPublicacoesCsv(): void {
         const linhas: string[][] = [[
-            'Aviso', 'Título', 'Tipo', 'Criada em', 'Etapa atual', 'Etapas concluídas',
+            'Aviso', 'Título', 'Tipo', 'Perfis da modalidade', 'Criada em', 'Etapa atual', 'Etapas concluídas',
             'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Texto',
         ]];
         const agora = Math.floor(Date.now() / 1000);
@@ -3587,6 +3619,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 publicacao.name,
                 publicacao.title,
                 publicacao.tipo,
+                celulaPerfis(publicacao.modalidadeperfis),
                 data(publicacao.timecreated),
                 fluxo.etapa,
                 fluxo.concluidas,
@@ -3662,6 +3695,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ['Título', relatorio.enquete.title],
             ['Tipo', relatorio.enquete.tipo],
             ['Modalidade', relatorio.enquete.modalidade],
+            ['Perfis da modalidade', celulaPerfis(relatorio.enquete.modalidadeperfis)],
             ['Anônima', relatorio.enquete.anonima ? 'Sim' : 'Não'],
             ['Período', `${dataCurta(relatorio.enquete.datainicio)} a ${dataCurta(relatorio.enquete.datafim)}`],
             ['Encaminhados', String(relatorio.estatisticas.enviados)],
@@ -3774,6 +3808,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             arquivadaem: relatorioInforme.arquivadaem ?? 0,
             arquivadapor: relatorioInforme.arquivadapor ?? '',
             criadopor: relatorioInforme.criadopor ?? '',
+            semfluxo: relatorioInforme.semfluxo ?? false,
+            acompanhante: relatorioInforme.acompanhante ?? '',
         },
         arquivo: relatorioInforme.arquivo ?? null,
         checklist: relatorioInforme.checklist ?? [],
@@ -5788,7 +5824,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             {:else}
                                                 <dl class="gs-relatorio-respostas">
                                                     {#each informe.campos ?? [] as campo (campo.ordem)}
-                                                        <dt>{campo.nome}</dt>
+                                                        <dt>{campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
                                                         <dd>{campo.valor || SEM_DATA}</dd>
                                                     {/each}
                                                 </dl>
