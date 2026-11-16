@@ -51,8 +51,8 @@
     } = $props();
 </script>
 
-<Kpis rotulo="Indicadores dos informes" kpis={[
-    { rotulo: 'Total de informes', nota: `${kpis.progresso}% do fluxo concluído`, valor: kpis.total },
+<Kpis rotulo="Indicadores dos formulários" kpis={[
+    { rotulo: 'Total de formulários', nota: `${kpis.progresso}% do fluxo concluído`, valor: kpis.total },
     { rotulo: 'Em andamento', nota: 'Aguardando análise ou arquivamento', valor: kpis.andamento },
     { rotulo: 'Arquivados', nota: 'Fluxo encerrado', valor: kpis.arquivados },
     {
@@ -65,35 +65,35 @@
 <ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
-    <CartaoGrafico titulo="Por tipo" rotulo="Informes por tipo">
+    <CartaoGrafico titulo="Por tipo" rotulo="Formulários por tipo">
         <PieChart
             fatias={fatiasTipo}
             centroTitulo={String(kpis.total)}
             centroSubtitulo="informes"
-            ariaLabel="Informes por tipo"
+            ariaLabel="Formulários por tipo"
             onselect={(f) => aoDetalhe(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
         />
     </CartaoGrafico>
 
-    <CartaoGrafico titulo="Situação" rotulo="Informes por situação">
+    <CartaoGrafico titulo="Situação" rotulo="Formulários por situação">
         <PieChart
             fatias={fatiasSituacao}
             centroTitulo={String(kpis.andamento)}
             centroSubtitulo="em andamento"
-            ariaLabel="Informes por situação"
+            ariaLabel="Formulários por situação"
             onselect={(f) => aoDetalhe(f.rotulo, { Situação: f.rotulo, Total: f.total })}
         />
     </CartaoGrafico>
 
-    <CartaoGrafico titulo="Volume mensal" rotulo="Volume mensal de informes">
+    <CartaoGrafico titulo="Volume mensal" rotulo="Volume mensal de formulários">
         <BarChart
             barras={volume.map((mes) => ({
                 id: mes.rotulo,
                 rotulo: mes.rotulo,
                 valor: mes.total,
-                detalhe: { Mês: mes.rotulo, Informes: mes.total },
+                detalhe: { Mês: mes.rotulo, 'Formulários': mes.total },
             }))}
-            ariaLabel="Volume mensal de informes"
+            ariaLabel="Volume mensal de formulários"
             onselect={(b) => aoDetalhe(`Volume · ${b.rotulo}`, b.detalhe)}
         />
         <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>

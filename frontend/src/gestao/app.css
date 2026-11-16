@@ -339,6 +339,11 @@
     display: grid;
     gap: 0.15rem;
 }
+/* Agenda de origem do evento selecionado (a lista junta agendas diferentes). */
+.gs-evento-agenda {
+    font-size: 0.85rem;
+    color: var(--sys-texto);
+}
 
 /* Atalhos da home da Gestão: o quadrado tem o tamanho do ícone (3rem) e o
    rótulo fica à direita dele, na mesma linha. O botão inteiro continua sendo o
@@ -417,4 +422,55 @@
 .gs-matriz-modalidade {
     margin: 0;
     font-size: 0.9rem;
+}
+
+/* Informe: as linhas da modalidade ficam uma embaixo da outra; dentro de
+   cada linha, as colunas ficam lado a lado (regra abaixo). */
+.gs-if-linhas {
+    display: grid;
+    gap: 1rem;
+}
+
+/* Informe fora do fluxo: escolha entre um acompanhante e um informe por usuário
+   da subturma (rádios visíveis, empilhados). */
+.gs-if-modo {
+    display: grid;
+    gap: 0.35rem;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+.gs-if-modo > .sys-label {
+    padding: 0;
+}
+.gs-if-modo-opcao {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+/* Informe: as colunas da modalidade de informe ficam lado a lado no bloco
+   "Informações do informe" (uma coluna da modalidade = uma coluna da tela),
+   rolando na horizontal quando não cabem; no celular voltam a empilhar. */
+.gs-if-colunas {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(18rem, 1fr);
+    gap: 1rem;
+    align-items: start;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+}
+.gs-if-coluna {
+    display: grid;
+    gap: 0.4rem;
+    align-content: start;
+    min-width: 0;
+}
+@media (max-width: 600px) {
+    .gs-if-colunas {
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+        overflow-x: visible;
+    }
 }

@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 use local_gestaoacademica\local\capabilities;
 
 /**
- * Histórico acadêmico discente (relatório por estudante do Relatório).
+ * Relatório discente (relatório por estudante do Relatório).
  *
  * Consolida duas situações que **não** se misturam na tela:
  *
@@ -439,7 +439,7 @@ class historico_discente {
         foreach ($registros as $registro) {
             $id = (int) $registro->id;
             if ((int) $registro->usermodified === $userid) {
-                $relacoes[$id][] = 'Criou o informe';
+                $relacoes[$id][] = 'Criou o formulário';
             }
             if ((int) $registro->acompanhanteid === $userid) {
                 $relacoes[$id][] = 'Acompanha o fluxo';

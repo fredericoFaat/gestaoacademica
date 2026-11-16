@@ -63,7 +63,7 @@
     {#if ajuda && ajudaCopia}
         <p class="sys-muted">
             Os itens da modalidade são copiados para o registro no encaminhamento: editar a modalidade depois não
-            muda este registro. As modalidades são os mesmos cadastrados em Informes.
+            muda este registro. As modalidades são os mesmos cadastrados em Formulários.
         </p>
     {/if}
 

@@ -74,7 +74,7 @@
             </button>
         </div>
         <p class="sys-muted gs-lista-nota">
-            O CSV sai com o cabeçalho da modalidade e uma linha por informe. Sem seleção,
+            O CSV sai com o cabeçalho da modalidade e uma linha por formulário. Sem seleção,
             exporta a lista filtrada.
         </p>
     </div>
@@ -87,7 +87,7 @@
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
-                    <th scope="col">Informe</th>
+                    <th scope="col">Formulário</th>
                     <th scope="col">Recebido em</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col" class="gs-numero">Check-list</th>
@@ -113,7 +113,7 @@
                             <div class="gs-lista-meta">
                                 <Selo tom="neutro" tamanho="sm">{informe.tipo}</Selo>
                                 {#if informe.modalidade}
-                                    <span>Modalidade de informe: {informe.modalidade}</span>
+                                    <span>Modalidade de formulário: {informe.modalidade}</span>
                                 {/if}
                                 {#if informe.checklistmodalidade}
                                     <span>Check-list: {informe.checklistmodalidade}</span>
@@ -197,7 +197,7 @@
             </tbody>
         </Table>
     </div>
-    <Paginacao pagina={atual} paginas={total} rotulo="informes cadastrados"
+    <Paginacao pagina={atual} paginas={total} rotulo="formulários cadastrados"
         aoMudar={(nova) => (pagina = nova)} />
 {/if}
 

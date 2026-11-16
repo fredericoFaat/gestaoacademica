@@ -121,7 +121,7 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Modalidade de informe excluída.');
+        aoSucesso('Modalidade de formulário excluída.');
     }
 </script>
 
@@ -131,18 +131,18 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
-        <p class="sys-vazio">Nenhuma modalidade de informe cadastrada.</p>
+        <p class="sys-vazio">Nenhuma modalidade de formulário cadastrada.</p>
     {:else}
         <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de informe">
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de formulário">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
-                        <th scope="col">Campos do informe</th>
+                        <th scope="col">Campos do formulário</th>
                         <th scope="col">Perfis</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -152,7 +152,7 @@
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
-                        <FiltroColuna rotulo="Campos do informe" bind:valor={filtroCampos} />
+                        <FiltroColuna rotulo="Campos do formulário" bind:valor={filtroCampos} />
                         <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
@@ -202,15 +202,15 @@
                 </tbody>
             </Table>
         </div>
-        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de informe"
+        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de formulário"
             aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modalidade de informe"
-    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um informe não são excluídos.`}
+    titulo="Excluir modalidade de formulário"
+    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um formulário não são excluídos.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

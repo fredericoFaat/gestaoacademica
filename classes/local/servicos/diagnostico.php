@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Diagnóstico discente: o estudante cruzado com toda a cadeia acadêmica.
  *
- * Somente leitura. O caminho é o mesmo do Histórico acadêmico discente —
+ * Somente leitura. O caminho é o mesmo do Relatório discente —
  * subturma → turma → vínculo do curso → currículo → unidades didáticas — e
  * dele saem os eventos da programação, as listas de presença, os diários de
  * instrução, as avaliações da unidade e os quizzes vinculados.

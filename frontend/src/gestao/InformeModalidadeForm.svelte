@@ -22,6 +22,8 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import {
         ArrowDownOutline,
+        ArrowLeftOutline,
+        ArrowRightOutline,
         ArrowUpOutline,
         ChevronDownOutline,
         DotsVerticalOutline,
@@ -45,7 +47,8 @@
         /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
         categoriaid: number;
     };
-    type ColunaNova = { titulo: string; campos: CampoNovo[] };
+    // `linha`: em que linha da grade a coluna fica (linha → colunas → campos).
+    type ColunaNova = { titulo: string; linha: number; campos: CampoNovo[] };
 
     let {
         config,
@@ -71,6 +74,7 @@
         { valor: 'arquivo', rotulo: 'Upload de arquivo' },
         { valor: 'data', rotulo: 'Data' },
         { valor: 'legenda', rotulo: 'Legenda (lista suspensa)' },
+        { valor: 'curricular', rotulo: 'Unidades didáticas, ementas e conteúdos curriculares' },
     ];
 
     let codigo = $state('');
@@ -83,7 +87,9 @@
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
     // Uma coluna nasce com um campo: coluna vazia não passa na validação.
-    let colunas = $state<ColunaNova[]>([{ titulo: '', campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }]);
+    let colunas = $state<ColunaNova[]>([{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }]);
+    // Linhas da grade, na ordem: cada uma reúne as colunas dela (lado a lado).
+    let linhas = $derived([...new Set(colunas.map((coluna) => coluna.linha))].sort((a, b) => a - b));
     let carregando = $state(true);
     let salvando = $state(false);
     // Quantas legendas estão marcadas para o serviço Informe: é delas que sai a
@@ -92,7 +98,11 @@
     // Categorias que não são de sistema: são as que alimentam o informe e podem
     // ser herdadas por um campo do tipo legenda.
     let categorias = $state<CategoriaLegenda[]>([]);
-    let categoriasInforme = $derived(categorias.filter((categoria) => !categoria.tipo));
+    let categoriasInforme = $derived(categorias.filter((categoria) => !categoria.tipo || categoria.restrita));
+    // Campo de legenda com modalidade restrita: a modalidade de formulário precisa de
+    // perfis e fluxo restritos (Pedagogo, Psicopedagogo e Gestor acadêmico).
+    let temCampoRestrito = $derived(colunas.some((coluna) => coluna.campos.some((campo) => campo.tipo === 'legenda'
+        && categorias.some((categoria) => categoria.restrita && categoria.id === Number(campo.categoriaid)))));
     let erro = $state('');
     let confirmar = $state(false);
 
@@ -151,6 +161,8 @@
             colunas = gravadas.length
                 ? gravadas.map((coluna) => ({
                     titulo: coluna.titulo,
+                    // Modalidade anterior às linhas: tudo na linha 1.
+                    linha: Math.max(1, Number(coluna.linha ?? 1)),
                     campos: coluna.campos.map((campo) => ({
                         rotulo: campo.rotulo,
                         tipo: tipoDoCampo(campo.tipo),
@@ -159,7 +171,8 @@
                     })),
                 }))
                 : [{
-                    titulo: 'Informe',
+                    titulo: 'Formulário',
+                    linha: 1,
                     campos: (registro.areas.length
                             ? registro.areas
                             : [{ nome: '', tipo: 'texto' as TipoCampoInforme, responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }])
@@ -183,15 +196,58 @@
         }
     });
 
-    /** Acrescenta uma coluna com um campo vazio, no fim. */
-    function adicionarColuna(): void {
-        colunas = [...colunas, { titulo: '', campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+    /**
+     * Acrescenta uma coluna com um campo vazio no fim da linha (à direita). Ela
+     * entra logo depois da última coluna da linha, para a ordem gravada seguir a
+     * grade; a coluna nova entra na vista e o foco vai para o título.
+     */
+    async function adicionarColuna(linha: number): Promise<void> {
+        const nova: ColunaNova = { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] };
+        let fim = -1;
+        colunas.forEach((coluna, indice) => { if (coluna.linha === linha) fim = indice; });
+        const posicao = fim === -1 ? colunas.length : fim + 1;
+        colunas = [...colunas.slice(0, posicao), nova, ...colunas.slice(posicao)];
+        anuncio = `Coluna ${colunasDaLinha(linha).length} acrescentada na linha ${linhas.indexOf(linha) + 1}.`;
+        await focarTituloColuna(posicao);
     }
 
-    /** Remove a coluna; sempre sobra ao menos uma. */
+    /** Acrescenta uma linha nova, embaixo das outras, já com uma coluna e um campo. */
+    async function adicionarLinha(): Promise<void> {
+        const linha = (linhas.at(-1) ?? 0) + 1;
+        colunas = [...colunas, { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        anuncio = `Linha ${linhas.length} acrescentada.`;
+        await focarTituloColuna(colunas.length - 1);
+    }
+
+    /** Leva o foco ao título da coluna (e a coluna para a vista). */
+    async function focarTituloColuna(indice: number): Promise<void> {
+        await tick();
+        const titulo = document.getElementById(`gs-im-coluna-${indice}`) as HTMLInputElement | null;
+        titulo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        titulo?.focus();
+    }
+
+    /** Colunas de uma linha, com o índice delas na lista completa. */
+    function colunasDaLinha(linha: number): { coluna: ColunaNova; indice: number }[] {
+        return colunas
+            .map((coluna, indice) => ({ coluna, indice }))
+            .filter((item) => item.coluna.linha === linha);
+    }
+
+    /** Remove a coluna; sempre sobra ao menos uma. A linha sem coluna some. */
     function removerColuna(indice: number): void {
         if (colunas.length <= 1) return;
         colunas = colunas.filter((_, atual) => atual !== indice);
+    }
+
+    /** Remove a linha inteira (com as colunas e os campos); sempre sobra uma. */
+    async function removerLinha(linha: number): Promise<void> {
+        if (linhas.length <= 1) return;
+        const numero = linhas.indexOf(linha) + 1;
+        colunas = colunas.filter((coluna) => coluna.linha !== linha);
+        anuncio = `Linha ${numero} removida.`;
+        await tick();
+        (document.getElementById('gs-im-adicionar-linha') as HTMLButtonElement | null)?.focus();
     }
 
     /** Acrescenta um campo na coluna. */
@@ -294,6 +350,10 @@
         }
         evento.preventDefault();
         evento.stopPropagation();
+        // Soltar sobre uma coluna de outra linha leva a coluna para aquela linha.
+        if (colunas[arrastandoColuna] && colunas[indice]) {
+            colunas[arrastandoColuna].linha = colunas[indice].linha;
+        }
         void moverColuna(arrastandoColuna, indice);
         encerrarArraste();
     }
@@ -341,7 +401,7 @@
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'O título da modalidade de informe ainda não foi gerada. Atualize a página e tente de novo.';
+            erro = 'O título da modalidade de formulário ainda não foi gerada. Atualize a página e tente de novo.';
             return;
         }
         if (!tipoid) {
@@ -357,7 +417,7 @@
             return;
         }
         if (faltaLegenda) {
-            erro = 'O campo do tipo “Legenda” precisa de ao menos uma legenda de categoria de informe.';
+            erro = 'O campo do tipo “Legenda” precisa de ao menos uma legenda de uma modalidade de legenda do formulário.';
             return;
         }
         confirmar = true;
@@ -365,7 +425,7 @@
 
     /** Limpa os campos, mantendo a modalidade de fluxo escolhida. */
     async function limpar(): Promise<void> {
-        colunas = [{ titulo: '', campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
         arquivado = false;
         erro = '';
@@ -390,6 +450,7 @@
             perfis,
             colunas: colunas.map((coluna) => ({
                 titulo: coluna.titulo.trim(),
+                linha: coluna.linha,
                 campos: coluna.campos.map((campo) => ({
                     rotulo: campo.rotulo.trim(),
                     tipo: campo.tipo,
@@ -405,14 +466,14 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Modalidade de informe salva.');
+        aoSalvo('Modalidade de formulário salva.');
         if (registro) {
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo MINF para não tentar gravar o mesmo código de novo. A modalidade de fluxo
         // fica escolhida, porque é comum cadastrar várias modalidades para o mesmo fluxo.
-        colunas = [{ titulo: '', campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
         arquivado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
@@ -426,7 +487,7 @@
     <summary class="gs-acesso-hero gs-novo-resumo">
         <span class="gs-acesso-icone" aria-hidden="true"><FilePenOutline /></span>
         <div class="gs-acesso-chamada">
-            <h3 id="gs-im-titulo">{registro ? 'Editar modalidade de informe' : 'Nova modalidade de informe'}</h3>
+            <h3 id="gs-im-titulo">{registro ? 'Editar modalidade de formulário' : 'Nova modalidade de formulário'}</h3>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -476,28 +537,44 @@
             {#if tipoSelecionado}
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Colunas e campos do informe
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Colunas e campos do formulário
                 </legend>
 
                 <!-- Quantas legendas o tipo "Legenda (lista suspensa)" vai oferecer. -->
                 {#if legendasInforme === 0}
                     <Alerta tom="aviso" papel="status">
-                        Nenhuma legenda de categoria de informe está cadastrada:
+                        Nenhuma legenda de modalidade de legenda do formulário está cadastrada:
                         o tipo “Legenda (lista suspensa)” fica sem opções e a modalidade
-                        não pode ser salva com ele até haver uma legenda em uma categoria
+                        não pode ser salva com ele até haver uma legenda em uma modalidade de legenda
                         que não seja <strong>Motivos de ausência</strong> ou
                         <strong>Fatos observados</strong>.
                     </Alerta>
                 {:else}
                     <p class="sys-muted">
                         {legendasInforme}
-                        {legendasInforme === 1 ? 'legenda de informe' : 'legendas de informe'}
+                        {legendasInforme === 1 ? 'legenda de formulário' : 'legendas de formulário'}
                         disponível(is): são as opções do tipo “Legenda (lista suspensa)”.
                     </p>
                 {/if}
 
+                <!-- Grade da modalidade: as linhas ficam uma embaixo da outra e cada
+                     linha reúne as suas colunas lado a lado; cada coluna tem os campos. -->
+                <div class="gs-im-linhas">
+                {#each linhas as linha, linhaIndice (linha)}
+                {@const daLinha = colunasDaLinha(linha)}
+                <section class="gs-im-linha" aria-labelledby={`gs-im-linha-${linha}`}>
+                    <div class="gs-im-linha-topo">
+                        <h4 id={`gs-im-linha-${linha}`} class="gs-acesso-fluxo-titulo">Linha {linhaIndice + 1}</h4>
+                        {#if linhas.length > 1}
+                            <button type="button"
+                                class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                onclick={() => void removerLinha(linha)}>
+                                Remover linha<span class="sr-only"> {linhaIndice + 1}</span>
+                            </button>
+                        {/if}
+                    </div>
                 <ol class="gs-im-colunas">
-                {#each colunas as coluna, colunaIndice (colunaIndice)}
+                {#each daLinha as { coluna, indice: colunaIndice }, posicao (colunaIndice)}
                     <li class="gs-im-coluna-item"
                         class:gs-im-arrastando={arrastandoColuna === colunaIndice}
                         class:gs-im-alvo={alvoColuna === colunaIndice && arrastandoColuna !== colunaIndice}
@@ -507,7 +584,7 @@
                         ondrop={(evento) => soltarColuna(evento, colunaIndice)}
                         ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
                     <fieldset class="gs-im-coluna">
-                        <legend>Coluna {colunaIndice + 1}</legend>
+                        <legend>Coluna {posicao + 1}</legend>
 
                         <!-- A alça arrasta a coluna; os botões são o caminho de teclado. -->
                         <div class="gs-im-arraste">
@@ -516,17 +593,17 @@
                             <div class="gs-im-mover">
                                 <button type="button" id={`gs-im-coluna-${colunaIndice}-cima`}
                                     class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    aria-label={`Subir a coluna ${colunaIndice + 1}`}
-                                    disabled={colunaIndice === 0}
-                                    onclick={() => void moverColuna(colunaIndice, colunaIndice - 1, 'cima')}>
-                                    <ArrowUpOutline />
+                                    aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a esquerda`}
+                                    disabled={posicao === 0}
+                                    onclick={() => void moverColuna(colunaIndice, daLinha[posicao - 1].indice, 'cima')}>
+                                    <ArrowLeftOutline />
                                 </button>
                                 <button type="button" id={`gs-im-coluna-${colunaIndice}-baixo`}
                                     class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    aria-label={`Descer a coluna ${colunaIndice + 1}`}
-                                    disabled={colunaIndice === colunas.length - 1}
-                                    onclick={() => void moverColuna(colunaIndice, colunaIndice + 1, 'baixo')}>
-                                    <ArrowDownOutline />
+                                    aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a direita`}
+                                    disabled={posicao === daLinha.length - 1}
+                                    onclick={() => void moverColuna(colunaIndice, daLinha[posicao + 1].indice, 'baixo')}>
+                                    <ArrowRightOutline />
                                 </button>
                             </div>
                         </div>
@@ -571,13 +648,13 @@
                                     {#if campo.tipo === 'legenda'}
                                         <div class="gs-im-campo-tipo">
                                             <label class="sys-label" for={`gs-im-cat-${colunaIndice}-${campoIndice}`}>
-                                                Categoria da legenda
+                                                Modalidade da legenda
                                             </label>
                                             <select id={`gs-im-cat-${colunaIndice}-${campoIndice}`}
                                                 class="sys-selecao" bind:value={campo.categoriaid}>
-                                                <option value={0}>Todas as categorias de informe</option>
+                                                <option value={0}>Todas as modalidades de legenda do formulário</option>
                                                 {#each categoriasInforme as categoria (categoria.id)}
-                                                    <option value={categoria.id}>{categoria.title}</option>
+                                                    <option value={categoria.id}>{categoria.title}{categoria.restrita ? ' (restrita)' : ''}</option>
                                                 {/each}
                                             </select>
                                         </div>
@@ -589,7 +666,7 @@
                                             </label>
                                             <select id={`gs-im-resp-${colunaIndice}-${campoIndice}`}
                                                 class="sys-selecao" bind:value={campo.responsavel}>
-                                                <option value="encaminhador">Quem encaminha o informe</option>
+                                                <option value="encaminhador">Quem encaminha o formulário</option>
                                                 <option value="acompanhante">Usuário fora do fluxo</option>
                                             </select>
                                         </div>
@@ -629,23 +706,41 @@
                                 class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                                 disabled={colunas.length <= 1}
                                 onclick={() => removerColuna(colunaIndice)}>
-                                Remover<span class="sr-only"> a coluna {colunaIndice + 1}</span>
+                                Remover<span class="sr-only"> a coluna {posicao + 1} da linha {linhaIndice + 1}</span>
                             </button>
                         </div>
                     </fieldset>
                     </li>
                 {/each}
                 </ol>
+                    <div class="gs-acesso-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            onclick={() => void adicionarColuna(linha)}>
+                            Acrescentar coluna<span class="sr-only"> na linha {linhaIndice + 1}</span>
+                        </button>
+                    </div>
+                </section>
+                {/each}
+                </div>
                 <p class="sr-only" role="status" aria-live="polite">{anuncio}</p>
 
                 <div class="gs-acesso-acoes">
-                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarColuna}>
-                        Acrescentar coluna
+                    <button type="button" id="gs-im-adicionar-linha" class="sys-botao sys-botao-contorno sys-botao-sm"
+                        onclick={() => void adicionarLinha()}>
+                        Acrescentar linha
                     </button>
                 </div>
             </fieldset>
 
             <PerfisModalidade idBase="gs-im-perfil" numero={3} bind:perfis />
+            {#if temCampoRestrito}
+                <Alerta tom="aviso" papel="status">
+                    Um campo usa uma modalidade de legenda restrita (Acontecimentos pessoais ou profissionais):
+                    marque só os perfis <strong>Pedagogo</strong>, <strong>Psicopedagogo</strong> e/ou
+                    <strong>Gestor acadêmico</strong>, e use uma modalidade de fluxo cujos responsáveis tenham um
+                    desses perfis. A gravação recusa o que não seguir a regra.
+                </Alerta>
+            {/if}
 
             <CampoArquivado id="gs-im-arquivado" bind:arquivado={arquivado} />
 
@@ -669,7 +764,7 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modalidade de informe"
+    titulo="Salvar modalidade de formulário"
     mensagem={`Salvar a modalidade "${codigo.trim()}" com ${colunas.length} coluna(s) e ${totalCampos} campo(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
@@ -740,15 +835,54 @@
         gap: 0.25rem;
         align-self: center;
     }
+    /* As colunas ficam lado a lado, como no formulário do informe: a fileira
+       cresce para a direita e rola na horizontal quando não cabe. Sem
+       `grid-template-columns`/`grid-auto-flow` a grade empilhava cada coluna
+       numa linha nova. No celular volta a empilhar. */
     .gs-im-colunas {
         list-style: none;
         margin: 0;
-        padding: 0;
+        padding: 0 0 0.35rem;
         display: grid;
-        gap: 0.5rem;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(22rem, 1fr);
+        gap: 0.75rem;
+        align-items: start;
+        overflow-x: auto;
     }
     .gs-im-coluna-item {
         border: 1px solid transparent;
+        min-width: 0;
+    }
+    .gs-im-linhas {
+        display: grid;
+        gap: 0.9rem;
+    }
+    /* Cada linha é um quadro próprio, com as colunas dela lado a lado. */
+    .gs-im-linha {
+        display: grid;
+        gap: 0.5rem;
+        min-width: 0;
+        padding: 0.6rem;
+        border: 1px dashed var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-im-linha-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .gs-im-linha-topo h4 {
+        margin: 0;
+    }
+    @media (max-width: 600px) {
+        .gs-im-colunas {
+            grid-auto-flow: row;
+            grid-auto-columns: auto;
+            overflow-x: visible;
+        }
     }
     .gs-im-campos {
         list-style: none;
@@ -780,12 +914,12 @@
         gap: 0.2rem;
     }
     .gs-im-campo-tipo {
-        flex: 0 0 14rem;
+        flex: 1 1 12rem;
         display: grid;
         gap: 0.2rem;
     }
     .gs-im-campo-responsavel {
-        flex: 0 0 13rem;
+        flex: 1 1 12rem;
         display: grid;
         gap: 0.2rem;
     }

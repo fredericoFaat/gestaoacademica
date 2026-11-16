@@ -61,6 +61,9 @@ class csv {
         // como fato observado no atalho da modalidade de fluxo, check-list, legenda
         // e ações).
         'legenda', 'diario',
+        // Diário de rotina: o curso acadêmico e os registros (data, descrição,
+        // legenda de "Registros de rotina", turma, subturmas e unidades didáticas).
+        'rotina',
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
         'metodologia',
@@ -189,6 +192,11 @@ class csv {
         // legendas marcadas no estudante), como as presenças da lista.
         'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
             'eventos', 'ementas', 'conteudos', 'metodologias', 'alunos'],
+        // Diário de rotina: o código Diário_de_rotina_ é o rótulo; `curso` é o
+        // Título do curso acadêmico e `registros` um JSON de lista com `data`
+        // (aaaa-mm-dd), `descricao`, `legenda` (Título), `turma` (Título),
+        // `subturmas` e `unidades` (listas de Títulos).
+        'rotina' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso', 'registros'],
         // Metodologia didática: a imagem do passo a passo é arquivo, não vai no CSV;
         // o código é editável no cadastro, então a coluna carrega o código do registro.
         'metodologia' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
@@ -273,7 +281,7 @@ class csv {
         'fluxo_tipo' => 'Modalidade_de_fluxo_',
         'informe_modalidade' => 'Modalidade_de_check-list_',
         'informe_modalidade_texto' => 'MINF',
-        'informe' => 'Informe_',
+        'informe' => 'Formulário_',
         'quadro' => 'Quadro_',
         'especialidade' => 'Especialidade_',
         'certificacao' => 'Certificação_',
@@ -296,10 +304,17 @@ class csv {
         'lista_presenca' => listas_presenca::PREFIXO_LISTA,
         'legenda' => 'Legenda_',
         'diario' => diarios::PREFIXO,
+        'rotina' => rotinas::PREFIXO,
         'metodologia' => 'Metodologia_',
         'competencia_modalidade' => competencia_modalidades::PREFIXO,
         'docencia' => docencias::PREFIXO,
     ];
+
+    /**
+     * Entidades cuja importação audita uma linha por registro criado (§10), e não
+     * só a linha-resumo: o histórico de cada informe precisa mostrar a criação.
+     */
+    public const AUDITORIA_POR_REGISTRO = ['informe'];
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
     private const CODIGO_AUTOMATICO = [
@@ -317,7 +332,7 @@ class csv {
         'lista_presenca',
         // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
-        'legenda', 'diario',
+        'legenda', 'diario', 'rotina',
         // Designação: o Título é editável na tela, mas o arquivo o traz como
         // referência — vazio, o serviço gera o próximo Designação_.
         'docencia',
@@ -349,6 +364,7 @@ class csv {
         'curso_tipo' => 'exportar_curso_tipo',
         'curso_vinculo' => 'exportar_curso_vinculo',
         'diario' => 'exportar_diario',
+        'rotina' => 'exportar_rotina',
         'docencia' => 'exportar_docencia',
         'elemento' => 'exportar_elemento',
         'ementa' => 'exportar_ementa',
@@ -468,7 +484,8 @@ class csv {
      * @param string $entidade
      * @param int $userid
      * @param array $mapeamentos escolhas da prévia (programação: agendas e unidades didáticas)
-     * @return array ['importados' => int, 'erros' => array]
+     * @return array ['importados' => int, 'erros' => array, 'criados' => [{id, title}]]
+     *               (`criados` só nas entidades de AUDITORIA_POR_REGISTRO)
      */
     public static function importar(string $conteudo, string $entidade, int $userid, array $mapeamentos = []): array {
         $analise = self::analisar($conteudo, $entidade, $mapeamentos);
@@ -476,6 +493,7 @@ class csv {
             niveis_complexidade::iniciar_importacao();
         }
         $importados = 0;
+        $criados = [];
         $erros = $analise['erros'];
         foreach ($analise['validas'] as $linha) {
             try {
@@ -487,7 +505,7 @@ class csv {
                 ) {
                     $linha['title'] = self::codigo_automatico($entidade);
                 }
-                match ($entidade) {
+                $gravado = match ($entidade) {
                     'grupo', 'turma', 'subturma' => gestor::salvar($entidade, $linha, $userid),
                     'modalidade' => enquetes::salvar_modalidade($linha, $userid),
                     'enquete' => enquetes::salvar_enquete($linha, $userid),
@@ -533,6 +551,7 @@ class csv {
                     'lista_presenca' => listas_presenca::salvar_lista($linha, $userid),
                     'legenda' => legendas::salvar($linha, $userid),
                     'diario' => diarios::salvar($linha, $userid),
+                    'rotina' => rotinas::salvar($linha, $userid),
                     'metodologia' => metodologias::salvar($linha, $userid),
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
@@ -540,13 +559,18 @@ class csv {
                     'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
                     'nivel_complexidade' => niveis_complexidade::salvar_linha_csv($linha, $userid),
                 };
+                // Informe: a API audita uma linha por informe criado (§10), para o
+                // histórico de cada registro mostrar a criação pela importação.
+                if (in_array($entidade, self::AUDITORIA_POR_REGISTRO, true) && is_int($gravado) && $gravado > 0) {
+                    $criados[] = ['id' => $gravado, 'title' => (string) ($linha['title'] ?? '')];
+                }
                 $importados++;
             } catch (\moodle_exception $e) {
                 // Sem número de linha na análise, o erro ainda precisa apontar a linha do arquivo.
                 $erros[] = ['linha' => (int) ($linha['linha'] ?? 0), 'erro' => $e->getMessage()];
             }
         }
-        return ['importados' => $importados, 'erros' => $erros];
+        return ['importados' => $importados, 'erros' => $erros, 'criados' => $criados];
     }
 
     /**
@@ -1164,6 +1188,7 @@ class csv {
                 json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
                     JSON_UNESCAPED_UNICODE),
             ],
+            'rotina' => self::exemplo_rotina($entidade),
             'metodologia' => [
                 $entidade,
                 '0',
@@ -1261,7 +1286,7 @@ class csv {
             'informe' => [
                 $entidade,
                 '0',
-                'Informe_9001',
+                'Formulário_9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'informe'),
                 '',
                 '',
@@ -1555,6 +1580,7 @@ class csv {
             'lista_presenca' => self::preparar_lista_presenca($linha),
             'legenda' => self::preparar_legenda($linha),
             'diario' => self::preparar_diario($linha),
+            'rotina' => self::preparar_rotina($linha),
             'metodologia' => self::preparar_metodologia($linha),
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'docencia' => self::preparar_docencia($linha),
@@ -1597,6 +1623,9 @@ class csv {
             'diário' => 'diario',
             'diario de instrucao' => 'diario',
             'diário de instrução' => 'diario',
+            'rotina' => 'rotina',
+            'diario de rotina' => 'rotina',
+            'diário de rotina' => 'rotina',
         ];
         $modalidades = [];
         $erros = [];
@@ -1752,6 +1781,7 @@ class csv {
             'publicacao_modalidade' => publicacoes::proximo_codigo(),
             'legenda' => legendas::proximo_codigo(),
             'diario' => diarios::proximo_codigo(),
+            'rotina' => rotinas::proximo_codigo(),
             'docencia' => docencias::proximo_codigo(),
             default => '',
         };

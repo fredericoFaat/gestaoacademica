@@ -1,21 +1,20 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
-    import { onMount, untrack } from 'svelte';
+    import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
-    import SeletorLegendaCsv from '../lib/SeletorLegendaCsv.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
     import { paginar, totalPaginas } from '../lib/paginar';
-    import type { DadosDetalhe, ListaPresencaResumo, RegistroLegenda } from '../lib/types';
+    import type { DadosDetalhe, ListaPresencaResumo } from '../lib/types';
 
     let {
         config,
@@ -39,19 +38,6 @@
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de listas de presença.
     let filtro = $state({ id: '', titulo: '', projeto: '', curso: '', discentes: '', situacao: '', etapa: '' });
-    // Filtro da exportação: o CSV leva a sigla do motivo de cada ausência e o
-    // seletor restringe o arquivo à legenda escolhida.
-    let legendas = $state<RegistroLegenda[]>([]);
-    let legendaCsv = $state('');
-
-    onMount(async () => {
-        const r = await operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-            'legenda_listar', { uso: 'lista_presenca' });
-        if (r.ok) {
-            legendas = r.registros;
-        }
-    });
-
     /** Texto da coluna Situação, o mesmo selo da célula. */
     function situacao(lista: ListaPresencaResumo): string {
         return lista.arquivado ? 'Arquivada' : 'Em andamento';
@@ -118,8 +104,9 @@
 </script>
 
 <div aria-busy={carregando}>
-    <SeletorLegendaCsv id="gs-lista-legenda-csv" {legendas} bind:valor={legendaCsv} />
-    <BotaoExportar {config} entidade="lista_presenca" payload={{ legenda: legendaCsv }} {aoErro} />
+    <!-- O CSV sai com todas as listas e todas as legendas (motivos de ausência):
+         a exportação não tem recorte por legenda. -->
+    <BotaoExportar {config} entidade="lista_presenca" {aoErro} />
     <SelecaoLote {config} entidade="lista_presenca" itens={visiveisSelecao} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>

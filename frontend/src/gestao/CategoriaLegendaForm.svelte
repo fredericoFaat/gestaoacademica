@@ -2,7 +2,7 @@
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     /**
-     * Etapa Categoria de legenda (Categoria_de_legenda_) do atalho
+     * Etapa Modalidade de legenda (Modalidade_de_legenda_) do atalho
      * "Modalidade de fluxo, check-list e legenda" (§11).
      *
      * A categoria agrupa as legendas. As duas categorias de sistema — Motivos de
@@ -99,7 +99,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Categoria de legenda salva.');
+        aoSalvo('Modalidade de legenda salva.');
         versaoListas++;
         if (registro) {
             return;
@@ -132,7 +132,7 @@
     <summary class="gs-acesso-hero gs-novo-resumo">
         <span class="gs-acesso-icone" aria-hidden="true"><FolderOutline /></span>
         <div class="gs-acesso-chamada">
-            <h3 id="gs-lgc-titulo">{registro ? 'Editar categoria de legenda' : 'Nova categoria de legenda'}</h3>
+            <h3 id="gs-lgc-titulo">{registro ? 'Editar modalidade de legenda' : 'Nova modalidade de legenda'}</h3>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
@@ -190,7 +190,7 @@
     {#if !carregando}
         <details class="sys-cartao gs-novo-card">
             <summary class="gs-novo-resumo gs-lista-resumo">
-                <h4 class="gs-passo-subtitulo">Categorias de legenda cadastradas</h4>
+                <h4 class="gs-passo-subtitulo">Modalidades de legenda cadastradas</h4>
                 <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
             </summary>
             <div class="sys-cartao-corpo gs-lista-corpo">
@@ -203,7 +203,7 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar categoria de legenda"
+    titulo="Salvar modalidade de legenda"
     mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}

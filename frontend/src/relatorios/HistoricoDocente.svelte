@@ -3,7 +3,7 @@
     import { BadgeCheckOutline, BookOpenOutline, FileLinesOutline } from 'flowbite-svelte-icons';
     import AcompanhamentoInformes from './AcompanhamentoInformes.svelte';
     /**
-     * Histórico acadêmico docente: seção própria do Relatório detalhado (§1),
+     * Relatório docente: seção própria do Relatório detalhado (§1),
      * aberta pela sidebar — sem drawer.
      *
      * O docente é quem tem designação cadastrada. A tela mostra as unidades
@@ -234,13 +234,13 @@
 </script>
 
 <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
-<section class="gs-painel-relatorio" aria-label="Histórico acadêmico docente">
+<section class="gs-painel-relatorio" aria-label="Relatório docente">
 
     <div class="gs-conteudo gs-relatorio">
         <label class="gs-filtro">
             <span>Docente</span>
             <select class="sys-selecao sys-selecao-sm" value={docenteId} onchange={escolherDocente}
-                disabled={carregandoUsuarios || carregando} aria-label="Docente do histórico acadêmico">
+                disabled={carregandoUsuarios || carregando} aria-label="Docente do relatório">
                 <option value={0}>Selecione um docente</option>
                 {#each usuarios as docente (docente.id)}
                     <option value={docente.id}>{docente.nome} ({docente.username})</option>
@@ -268,7 +268,7 @@
                     <Kpi rotulo="Unidades didáticas">{relatorio.unidades.length}</Kpi>
                     <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
                     <Kpi rotulo="Enquetes">{relatorio.enquetes.itens.length}</Kpi>
-                    <Kpi rotulo="Informes">{relatorio.informes.itens.length}</Kpi>
+                    <Kpi rotulo="Formulários">{relatorio.informes.itens.length}</Kpi>
                     <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.itens.length}</Kpi>
                     <Kpi rotulo="Diários de instrução">{relatorio.diarios.itens.length}</Kpi>
                     <Kpi rotulo="Avisos em que é citado">{relatorio.publicacoes.total}</Kpi>
@@ -437,7 +437,7 @@
 
             {#each [
                 { chave: 'enquetes', titulo: 'Enquetes com participação', grupo: relatorio.enquetes },
-                { chave: 'informes', titulo: 'Informes com participação', grupo: relatorio.informes },
+                { chave: 'informes', titulo: 'Formulários com participação', grupo: relatorio.informes },
                 { chave: 'listas', titulo: 'Listas de presença com participação', grupo: relatorio.listas_presenca },
                 { chave: 'diarios', titulo: 'Diários de instrução com participação', grupo: relatorio.diarios },
             ] as fluxo (fluxo.chave)}
@@ -556,7 +556,7 @@
         <!-- Bottom navigation do Relatório (Flowbite Svelte, §6): o histórico
              acadêmico, o Acompanhamento e a Indicação por docente, um de cada vez. -->
         <BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-3' }}
-            aria-label="Seções do histórico acadêmico docente">
+            aria-label="Seções do relatório docente">
             <BottomNavItem btnName="Histórico" active={aba === 'historico'}
                 aria-pressed={aba === 'historico'} onclick={() => (aba = 'historico')}>
                 <BookOpenOutline />

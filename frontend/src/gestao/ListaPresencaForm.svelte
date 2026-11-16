@@ -47,7 +47,7 @@
     let modalidades = $state<HorarioModalidade[]>([]);
     // Legendas marcadas como motivo de ausência: escolhidas já na criação da lista.
     let legendas = $state<{ id: number; name: string; sigla?: string }[]>([]);
-    // Categorias de legenda: o formulário avisa quando a de motivos de ausência
+    // Modalidades de legenda: o formulário avisa quando a de motivos de ausência
     // não existe (as legendas do motivo saem dela, não da marcação de serviço).
     let categorias = $state<{ id: number; tipo: string }[]>([]);
     let categoriaMotivoExiste = $derived(categorias.some(
@@ -663,8 +663,8 @@
     {/if}
     {#if !carregando && !categoriaMotivoExiste}
         <Alerta tom="aviso" papel="status">
-            A categoria de legenda <strong>Motivos de ausência</strong> não existe.
-            Cadastre-a em <strong>Categoria de legenda</strong> para escolher os motivos das ausências.
+            A modalidade de legenda <strong>Motivos de ausência</strong> não existe.
+            Cadastre-a em <strong>Modalidade de legenda</strong> para escolher os motivos das ausências.
         </Alerta>
     {/if}
 
@@ -943,6 +943,9 @@
                         <li class="gs-evento-item">
                             <span class="gs-evento-info">
                                 <strong>{evento.name}</strong>
+                                <!-- A lista pode juntar eventos de agendas diferentes: cada
+                                     linha diz de qual agenda o evento veio. -->
+                                <span class="gs-evento-agenda">Agenda: {evento.agendanome || SEM_DATA}</span>
                                 <span class="sys-muted">
                                     {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
                                     {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}

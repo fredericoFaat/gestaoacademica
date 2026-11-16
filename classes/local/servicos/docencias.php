@@ -55,6 +55,10 @@ class docencias {
 
     /** Ocupação da designação que atribui o perfil **Pedagogo** (§15). */
     public const OCUPACAO_PEDAGOGO = 'Pedagogo';
+    /** Ocupação da designação que atribui o perfil **Psicopedagogo** (§15). */
+    public const OCUPACAO_PSICOPEDAGOGO = 'Psicopedagogo';
+    /** Ocupação da designação que atribui o perfil **Gestor acadêmico** (§15). */
+    public const OCUPACAO_GESTOR_ACADEMICO = 'Gestor acadêmico';
 
     /**
      * Próximo Título: Designação_ + 4 dígitos crescentes.
@@ -440,7 +444,7 @@ class docencias {
     }
 
     /**
-     * Ocupações de perfil (Docente, Técnico acadêmico e Pedagogo) que não existem no cadastro.
+     * Ocupações de perfil (Docente, Técnico acadêmico, Pedagogo e Psicopedagogo) que não existem no cadastro.
      *
      * Sem a ocupação, nenhuma designação consegue atribuir o perfil: a tela de
      * Autorizações avisa a gestão (§15). A comparação é a mesma de `tem_ocupacao()`.
@@ -455,7 +459,8 @@ class docencias {
             $existentes[self::normalizar_ocupacao((string) $titulo)] = true;
         }
         $ausentes = [];
-        foreach ([self::OCUPACAO_DOCENTE, self::OCUPACAO_TECNICO, self::OCUPACAO_PEDAGOGO] as $ocupacao) {
+        foreach ([self::OCUPACAO_DOCENTE, self::OCUPACAO_TECNICO, self::OCUPACAO_PEDAGOGO,
+                self::OCUPACAO_PSICOPEDAGOGO, self::OCUPACAO_GESTOR_ACADEMICO] as $ocupacao) {
             if (empty($existentes[self::normalizar_ocupacao($ocupacao)])) {
                 $ausentes[] = $ocupacao;
             }

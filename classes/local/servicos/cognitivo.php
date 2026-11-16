@@ -97,7 +97,7 @@ class cognitivo {
     /**
      * Estudantes que podem ser acompanhados: os membros de alguma subturma.
      *
-     * Mesma população do Histórico acadêmico discente e do Diagnóstico discente
+     * Mesma população do Relatório discente e do Diagnóstico discente
      * — a leitura é a de `historico_discente`, não uma consulta nova.
      *
      * @param int $limite máximo de estudantes

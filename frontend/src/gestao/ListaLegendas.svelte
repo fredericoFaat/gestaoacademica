@@ -95,7 +95,7 @@
     const SERVICOS: { chave: string; rotulo: string }[] = [
         { chave: 'lista_presenca', rotulo: 'Lista de presença' },
         { chave: 'diario', rotulo: 'Diário de instrução' },
-        { chave: 'informe', rotulo: 'Informe' },
+        { chave: 'informe', rotulo: 'Formulário' },
     ];
 
     /** Serviços marcados na legenda. */
@@ -128,7 +128,7 @@
             <th scope="col"><span class="sr-only">Seleção</span></th>
             <th scope="col">ID</th>
             <th scope="col">Título</th>
-            <th scope="col">Categoria</th>
+            <th scope="col">Modalidade</th>
             <th scope="col">Descrição</th>
             <th scope="col">Sigla</th>
             <th scope="col">Serviços</th>
@@ -139,7 +139,7 @@
             <th scope="col"><span class="sr-only">Filtros</span></th>
             <FiltroColuna rotulo="ID" bind:valor={filtroId} />
             <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
-            <FiltroColuna rotulo="Categoria" bind:valor={filtroCategoria} />
+            <FiltroColuna rotulo="Modalidade" bind:valor={filtroCategoria} />
             <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
             <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
             <th scope="col">

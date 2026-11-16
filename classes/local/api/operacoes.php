@@ -80,6 +80,9 @@ final class operacoes {
         'informe_listar' => capabilities::MANAGE,
         'informe_detalhar' => capabilities::VIEW,
         'informe_salvar' => null,
+        // Um informe por usuário da subturma (fora do fluxo): só cria registros
+        // novos, como o informe_salvar sem manage; a guarda é o serviço.
+        'informe_salvar_lote' => null,
         'informe_excluir' => capabilities::MANAGE,
         // Troca de informações do informe durante a análise: quem autoriza é a etapa
         // atual do fluxo e o criador do informe, checados no serviço (§11).
@@ -270,6 +273,15 @@ final class operacoes {
         'diario_detalhar' => capabilities::MANAGE,
         'diario_salvar' => null,
         'diario_excluir' => capabilities::MANAGE,
+        // Diário de rotina: o formulário lê cursos/turmas e envia o registro novo
+        // (a guarda da turma é o serviço); a lista, o detalhe e excluir são da gestão.
+        'rotina_dados' => null,
+        'rotina_opcoes_turma' => null,
+        'rotina_proximo_codigo' => null,
+        'rotina_listar' => capabilities::MANAGE,
+        'rotina_detalhar' => capabilities::MANAGE,
+        'rotina_salvar' => null,
+        'rotina_excluir' => capabilities::MANAGE,
         'unidade_listar' => null,
         'unidade_detalhar' => capabilities::VIEW,
         'unidade_proximo_codigo' => capabilities::VIEW,
@@ -353,7 +365,7 @@ final class operacoes {
         'tri_parametros' => capabilities::VIEW,
         'tri_medidas' => capabilities::VIEW,
         'tri_calibrar' => capabilities::MANAGE,
-        // Histórico acadêmico discente: o relatório por estudante (membro de
+        // Relatório discente: o relatório por estudante (membro de
         // subturma) é leitura; alterar a situação acadêmica é escrita da gestão.
         'historico_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_relatorio' => capabilities::RELATORIOS_COMUM,
@@ -362,7 +374,7 @@ final class operacoes {
         'historico_informes' => capabilities::RELATORIOS_COMUM,
         'historico_status_salvar' => capabilities::MANAGE,
         'historico_status_lote' => capabilities::MANAGE,
-        // Histórico acadêmico docente: leitura do docente com designação (unidades,
+        // Relatório docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).
         'historico_docente_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_docente_relatorio' => capabilities::RELATORIOS_COMUM,
@@ -385,6 +397,9 @@ final class operacoes {
         'caixa_obter' => null,
         'caixa_responder' => null,
         'caixa_historico' => null,
+        // Disposição dos cards da Caixa (quantidade e filtros): preferência do
+        // próprio usuário, gravada pelo botão Salvar disposição.
+        'caixa_disposicao_salvar' => null,
         // Conclui a etapa atual (análise ou arquivamento): o fluxo é definido pelas tarefas do tipo.
         'etapa_concluir' => null,
         'arquivo_listar' => null,

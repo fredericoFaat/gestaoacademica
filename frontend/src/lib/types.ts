@@ -24,6 +24,8 @@ export type EntidadeCsv =
     // Diário de instrução (registro entregue ao fluxo) e a legenda, importada no
     // atalho da modalidade de fluxo, check-list, legenda e ações.
     | 'legenda' | 'diario'
+    // Diário de rotina: curso acadêmico e os registros.
+    | 'rotina'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia'
     // Modalidade de competência: cadastro de apoio das competências.
@@ -255,7 +257,7 @@ export interface ItemChecklistInforme {
 export type EntidadeLegenda = 'legenda';
 
 /** Legenda cadastrada: vira motivo de ausência e/ou fato observado. */
-/** Categoria de legenda (Categoria_de_legenda_): agrupa as legendas. */
+/** Modalidade de legenda (Modalidade_de_legenda_): agrupa as legendas. */
 export interface CategoriaLegenda {
     /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
     arquivado?: boolean | string | number;
@@ -266,8 +268,10 @@ export interface CategoriaLegenda {
     codigo: string;
     description?: string;
     sigla: string;
-    /** Categoria de sistema: motivoausencia, fatoobservado ou vazio. */
+    /** Categoria fixa: motivoausencia, fatoobservado, acpessoais, acprofissionais ou vazio. */
     tipo: string;
+    /** Categoria restrita (acontecimentos pessoais/profissionais): só perfis e fluxo restritos. */
+    restrita?: boolean;
     timecreated?: number;
     timemodified?: number;
 }
@@ -283,10 +287,12 @@ export interface RegistroLegenda {
     description?: string;
     /** Sigla opcional, usada como rótulo curto no diário. */
     sigla: string;
-    /** Categoria da legenda (obrigatória no cadastro novo). */
+    /** Modalidade da legenda (obrigatória no cadastro novo). */
     categoriaid?: number;
     categoria?: string;
     categoriatipo?: string;
+    /** Legenda de categoria restrita: fora do "todas as modalidades" do campo. */
+    categoriarestrita?: boolean;
     /** Marcações de uso: motivo de ausência e fato observado. */
     /** Serviços que usam a legenda: lista_presenca, diario, informe, acompanhamento_discente e acompanhamento_docente. */
     servicos: string[];
@@ -299,7 +305,7 @@ export interface RegistroLegenda {
  * `numero` só aceita números, `arquivo` é o upload, `data` é a data e `legenda` é
  * a lista suspensa com as legendas marcadas para o serviço Informe.
  */
-export type TipoCampoInforme = 'texto' | 'input' | 'numero' | 'arquivo' | 'data' | 'legenda';
+export type TipoCampoInforme = 'texto' | 'input' | 'numero' | 'arquivo' | 'data' | 'legenda' | 'curricular';
 
 /** Campo de uma coluna da modalidade de informe. */
 export interface CampoModalidadeInforme {
@@ -319,6 +325,8 @@ export interface CampoModalidadeInforme {
 export interface ColunaModalidadeInforme {
     ordem: number;
     titulo: string;
+    /** Linha da grade (linha → colunas → campos); ausente nas modalidades antigas = 1. */
+    linha?: number;
     campos: CampoModalidadeInforme[];
 }
 
@@ -330,6 +338,8 @@ export interface AreaModalidadeInforme {
     tipo?: TipoCampoInforme;
     /** Coluna do campo; vazia nas modalidades anteriores às colunas. */
     coluna?: string;
+    /** Linha da coluna do campo; ausente nas modalidades anteriores às linhas = 1. */
+    linha?: number;
     /** Quem preenche o campo (só com a modalidade de fluxo "Fora do fluxo"). */
     responsavel?: 'encaminhador' | 'acompanhante';
     /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
@@ -373,6 +383,8 @@ export interface CampoInforme {
     ordem: number;
     /** Coluna do campo no snapshot, para agrupar as telas de leitura. */
     coluna?: string;
+    /** Linha da coluna no snapshot (ausente nos informes anteriores às linhas = 1). */
+    linha?: number;
     nome: string;
     /** Tipo copiado da modalidade: define o controle na tela do informe. */
     tipo?: TipoCampoInforme;
@@ -383,6 +395,8 @@ export interface CampoInforme {
     /** Nome de quem preencheu o campo (quem encaminhou ou o acompanhante). */
     preenchidopor?: string;
     valor: string;
+    /** Ids escolhidos no campo `curricular` (o `valor` é o texto legível). */
+    curricular?: { unidadeids: number[]; ementaids: number[]; conteudoids: number[] };
     /** Upload do campo (só no tipo `arquivo`, quando houver arquivo). */
     arquivo?: { nome: string; tamanho: number; url: string } | null;
 }
@@ -1314,6 +1328,59 @@ export interface DetalheDiario extends DiarioResumo {
     /** Eventos da programação escolhidos no calendário (a aula registrada). */
     eventos: ListaPresencaEvento[];
     alunos: DiarioAluno[];
+    etapas?: EtapaEnquete[];
+    etapaatual?: EtapaEnquete | null;
+}
+
+/** Item com id e nome (turma, subturma ou unidade didática do registro de rotina). */
+export interface ItemRotina {
+    id: number;
+    nome: string;
+}
+
+/** Registro do diário de rotina, como sai do servidor. */
+export interface RegistroRotina {
+    id?: number;
+    data: number;
+    /** Dia no formato aaaa-mm-dd (fuso do site), para o input da edição. */
+    datacalendario: string;
+    descricao: string;
+    legendaid: number;
+    legenda: string;
+    legendasigla: string;
+    turmaid: number;
+    turma: string;
+    subturmaids: number[];
+    subturmas: ItemRotina[];
+    unidadeids: number[];
+    unidades: ItemRotina[];
+}
+
+/** Conteúdo do diário de rotina nas telas de fluxo (Análise, Arquivo, Caixa e Relatório). */
+export interface ConteudoRotina {
+    cursonome: string;
+    registros: RegistroRotina[];
+}
+
+/** Diário de rotina encaminhado, como sai em Cadastrados. */
+export interface RotinaResumo {
+    id: number;
+    title: string;
+    name: string;
+    tipoid: number;
+    tiponome: string;
+    cursoid: number;
+    cursonome: string;
+    registros: number;
+    arquivado: boolean;
+    timecreated: number;
+    etapaatual?: EtapaEnquete | null;
+}
+
+/** Diário de rotina completo (detalhe e edição). */
+export interface DetalheRotina extends Omit<RotinaResumo, 'registros'> {
+    arquivadaem: number;
+    registros: RegistroRotina[];
     etapas?: EtapaEnquete[];
     etapaatual?: EtapaEnquete | null;
 }

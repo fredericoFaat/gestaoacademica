@@ -96,7 +96,7 @@
             return;
         }
         if (!categoriaid) {
-            erro = 'Escolha a categoria da legenda.';
+            erro = 'Escolha a modalidade da legenda.';
             return;
         }
         const erroSigla = validarSigla(sigla);
@@ -188,24 +188,24 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da legenda
                 </legend>
-                <label class="sys-label" for="gs-lg-categoria">Categoria</label>
+                <label class="sys-label" for="gs-lg-categoria">Modalidade de legenda</label>
                 <select id="gs-lg-categoria" class="sys-selecao" required bind:value={categoriaid}>
-                    <option value={0}>Selecione a categoria…</option>
+                    <option value={0}>Selecione a modalidade de legenda…</option>
                     {#each categorias as categoria (categoria.id)}
                         <option value={categoria.id}>{categoria.title}</option>
                     {/each}
                 </select>
                 {#if categorias.length === 0}
                     <p class="sys-muted">
-                        Nenhuma categoria cadastrada. Crie a categoria em
-                        <strong>Categoria de legenda</strong> antes de salvar a legenda.
+                        Nenhuma modalidade de legenda cadastrada. Crie a modalidade em
+                        <strong>Modalidade de legenda</strong> antes de salvar a legenda.
                     </p>
                 {:else if categoriaSelecionada?.tipo === 'motivoausencia'}
                     <p class="sys-muted">Esta legenda será usada como motivo de ausência na lista de presença.</p>
                 {:else if categoriaSelecionada?.tipo === 'fatoobservado'}
                     <p class="sys-muted">Esta legenda será usada como fato observado no diário de instrução.</p>
                 {:else if categoriaSelecionada}
-                    <p class="sys-muted">Esta legenda será usada no informe.</p>
+                    <p class="sys-muted">Esta legenda será usada no formulário.</p>
                 {/if}
 
                 <label class="sys-label" for="gs-lg-descricao">Descrição</label>

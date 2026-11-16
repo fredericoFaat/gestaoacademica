@@ -48,7 +48,7 @@ $podevercapability = capabilities::can_view();
 // view o usuário entra na Gestão restrita, mas com os serviços que a matriz
 // liberou — e, se ela liberar um cadastro/currículo, a home abre completa.
 $chavesautorizadas = autorizacoes::do_usuario();
-$fluxosacesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario'];
+$fluxosacesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario', 'rotina'];
 $somenteacesso = !array_filter($chavesautorizadas, static fn(string $chave): bool =>
     !in_array($chave, $fluxosacesso, true)
     && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));

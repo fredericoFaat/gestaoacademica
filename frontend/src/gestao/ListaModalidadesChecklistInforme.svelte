@@ -161,7 +161,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir modalidade de check-list"
-    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um informe não são excluídos.`}
+    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um formulário não são excluídos.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

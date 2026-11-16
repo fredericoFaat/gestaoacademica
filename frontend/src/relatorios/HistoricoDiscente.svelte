@@ -4,7 +4,7 @@
     import AcompanhamentoInformes from './AcompanhamentoInformes.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
+     * Relatório discente (atalho do cartão de Relatório, §1), no drawer
      * do assistente — o mesmo das telas de neuroaprendizagem e de questionários.
      *
      * A tela mostra a **situação acadêmica**: curso acadêmico, unidade didática
@@ -634,7 +634,7 @@
             <label class="gs-filtro">
                 <span>Discente</span>
                 <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
-                    disabled={carregandoUsuarios || carregando} aria-label="Discente do histórico acadêmico">
+                    disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
                     <option value={0}>Selecione um discente</option>
                     {#each usuarios as usuario (usuario.id)}
                         <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
@@ -1179,7 +1179,7 @@
             <!-- Bottom navigation do Relatório (Flowbite Svelte, §6): o histórico
                  acadêmico atual e o Acompanhamento por discente, um de cada vez. -->
             <BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-2' }}
-                aria-label="Seções do histórico acadêmico discente">
+                aria-label="Seções do relatório discente">
                 <BottomNavItem btnName="Histórico" active={aba === 'historico'}
                     aria-pressed={aba === 'historico'} onclick={() => (aba = 'historico')}>
                     <BookOpenOutline />
@@ -1198,7 +1198,7 @@
     <!-- Seção do Relatório detalhado: o histórico abre no painel da página, sem
          drawer e sem camada (§1). -->
     <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
-    <section class="gs-painel-relatorio" aria-label="Histórico acadêmico discente">
+    <section class="gs-painel-relatorio" aria-label="Relatório discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
         </div>
@@ -1209,7 +1209,7 @@
         bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
+                <h2 id="gs-historico-titulo">Relatório discente</h2>
                 <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>

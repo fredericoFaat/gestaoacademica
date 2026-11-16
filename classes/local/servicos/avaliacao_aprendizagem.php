@@ -1262,7 +1262,7 @@ class avaliacao_aprendizagem {
     /**
      * Discentes da turma do vínculo do curso (curso + projeto + currículo).
      *
-     * A turma é o snapshot `turmaids` do vínculo, como no Histórico acadêmico
+     * A turma é o snapshot `turmaids` do vínculo, como no Relatório
      * discente; não depende de um curso do Moodle escolhido na tela.
      *
      * @param int $cursoid
@@ -1450,7 +1450,7 @@ class avaliacao_aprendizagem {
      * Grava a nota da unidade gerada pela regra do projeto.
      *
      * Chamada ao salvar o livro, depois que as notas das avaliações estão
-     * gravadas: a nota gerada é a que o Histórico acadêmico discente, os
+     * gravadas: a nota gerada é a que o Relatório discente, os
      * relatórios e a própria matriz passam a ler. Sem regra, nada é gravado e a
      * coluna continua manual.
      *

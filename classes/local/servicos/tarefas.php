@@ -224,9 +224,12 @@ class tarefas {
      * @param int $tipoid modalidade de fluxo do registro
      * @param array $dados payload com `acompanhanteid`
      * @param int $userid quem encaminha
+     * @param int[] $aceitos ids aceitos além dos participantes de grupo — os membros
+     *                       da subturma do informe em lote (`informes::salvar_lote()`);
+     *                       nunca vem do payload
      * @return array{semfluxo: int, acompanhanteid: int}
      */
-    public static function acompanhamento(int $tipoid, array $dados, int $userid): array {
+    public static function acompanhamento(int $tipoid, array $dados, int $userid, array $aceitos = []): array {
         global $DB;
         if (!self::fora_do_fluxo($tipoid)) {
             return ['semfluxo' => 0, 'acompanhanteid' => 0];
@@ -238,7 +241,9 @@ class tarefas {
         if ($acompanhanteid === $userid) {
             throw new \moodle_exception('erro_fluxo_acompanhante_proprio', 'local_gestaoacademica');
         }
-        if (!in_array($acompanhanteid, usuarios::ids_em_grupos(), true)
+        $permitido = in_array($acompanhanteid, $aceitos, true)
+            || in_array($acompanhanteid, usuarios::ids_em_grupos(), true);
+        if (!$permitido
                 || !$DB->record_exists('user', ['id' => $acompanhanteid, 'deleted' => 0, 'suspended' => 0])) {
             throw new \moodle_exception('erro_fluxo_acompanhante_invalido', 'local_gestaoacademica');
         }

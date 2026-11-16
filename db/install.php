@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Instalação: cria as categorias de legenda de sistema.
+ * Instalação: cria as modalidades de legenda de sistema.
  *
  * A instalação nova recebe as categorias **Motivos de ausência** e **Fatos
  * observados**, que a lista de presença e o diário de instrução usam para

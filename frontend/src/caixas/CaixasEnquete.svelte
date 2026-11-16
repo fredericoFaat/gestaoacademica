@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, CloseOutline, LockOutline, PlusOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, FloppyDiskOutline, CloseOutline, LockOutline, PlusOutline } from 'flowbite-svelte-icons';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
@@ -34,7 +34,7 @@
     let { config }: { config: ConfigApp } = $props();
 
     type Caixa = 'entrada' | 'saida';
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     type Item = {
         id: number;
         enqueteid: number;
@@ -113,7 +113,7 @@
         informemodalidadetextonome?: string;
     };
 
-    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada' | 'acompanhamento';
@@ -181,9 +181,18 @@
         pagina: number;
     }
 
-    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
-    /** Só a disposição (caixa e filtros) fica no navegador: conveniência por usuário. */
+    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    /**
+     * Disposição antiga, guardada só no navegador: lida uma vez, como reserva,
+     * enquanto o usuário não salvou a disposição no servidor.
+     */
     const CHAVE_PAINEIS = 'local_gestaoacademica_caixas_paineis';
+    type DisposicaoPainel = { cx: Caixa; filtro: FiltroModalidade; status: FiltroStatus };
+    type Disposicao = { paineis: DisposicaoPainel[]; avisos: string };
+    /** Disposição salva no servidor (preferência do usuário), passada pela página. */
+    function disposicaoSalvaInicial(): Disposicao | null {
+        return (config as unknown as { disposicaoCaixas?: Disposicao | null }).disposicaoCaixas ?? null;
+    }
     let proximoPainel = 1;
 
     function novoPainel(cx: Caixa, filtro: FiltroModalidade = 'todas', status: FiltroStatus = 'todos'): PainelCaixa {
@@ -194,7 +203,9 @@
     function paineisIniciais(): PainelCaixa[] {
         let salvos: PainelCaixa[] = [];
         try {
-            const lidos = JSON.parse(localStorage.getItem(CHAVE_PAINEIS) ?? '[]');
+            // A disposição salva pelo botão vale primeiro; sem ela, a antiga do navegador.
+            const lidos = disposicaoSalvaInicial()?.paineis
+                ?? JSON.parse(localStorage.getItem(CHAVE_PAINEIS) ?? '[]');
             if (Array.isArray(lidos)) {
                 salvos = lidos
                     .filter((p) => p && (p.cx === 'entrada' || p.cx === 'saida'))
@@ -217,14 +228,44 @@
     }
 
     let paineis = $state<PainelCaixa[]>([]);
-    $effect(() => {
-        const disposicao = JSON.stringify(paineis.map((p) => ({ cx: p.cx, filtro: p.filtro, status: p.status })));
-        try {
-            localStorage.setItem(CHAVE_PAINEIS, disposicao);
-        } catch {
-            // Sem armazenamento (janela privada, bloqueio): a disposição vale só nesta visita.
+
+    /** Disposição atual da tela, no formato que o servidor grava. */
+    function disposicaoAtual(): Disposicao {
+        return {
+            paineis: paineis.map((p) => ({ cx: p.cx, filtro: p.filtro, status: p.status })),
+            avisos: filtroAvisos,
+        };
+    }
+
+    /**
+     * Disposição gravada no servidor (texto, para comparar). Começa na que a
+     * página trouxe; sem nada salvo, na disposição inicial da tela — assim o
+     * aviso de "não salva" só aparece depois que o usuário mexe em algo.
+     */
+    let disposicaoGravada = $state('');
+    let salvandoDisposicao = $state(false);
+    let confirmarDisposicao = $state(false);
+    let alteracoesNaoSalvas = $derived(disposicaoGravada !== '' && JSON.stringify(disposicaoAtual()) !== disposicaoGravada);
+
+    /** Grava a disposição (quantidade de caixas e filtros) na preferência do usuário. */
+    async function salvarDisposicao(): Promise<void> {
+        salvandoDisposicao = true;
+        const r = await operationApi<{ disposicao: Disposicao }>(
+            config.apiUrl, config.sesskey, 'caixa_disposicao_salvar', disposicaoAtual());
+        salvandoDisposicao = false;
+        if (!r.ok) {
+            toasts?.mostrar('error', r.error);
+            return;
         }
-    });
+        disposicaoGravada = JSON.stringify(r.disposicao);
+        // A reserva do navegador sai: daqui em diante vale a disposição do servidor.
+        try {
+            localStorage.removeItem(CHAVE_PAINEIS);
+        } catch {
+            // Sem armazenamento: nada a limpar.
+        }
+        toasts?.mostrar('success', 'Disposição das caixas salva. Ela será usada sempre que você abrir a Caixa.');
+    }
 
     /** Painéis de uma caixa, na ordem em que foram criados. */
     function paineisDa(cx: Caixa): PainelCaixa[] {
@@ -286,6 +327,8 @@
     };
     // Depois de `opcoesStatus`, que a leitura da disposição salva usa para validar o status.
     paineis = paineisIniciais();
+    filtroAvisos = disposicaoSalvaInicial()?.avisos || 'todos';
+    disposicaoGravada = JSON.stringify(disposicaoAtual());
     // Paginação própria de cada caixa: 5 itens por página, com a página guardada
     // no estado e sempre limitada ao total (filtrar ou recarregar não estoura).
     const POR_PAGINA_CAIXA = 5;
@@ -465,6 +508,11 @@
         carregandoAvisos = false;
         if (r.ok) {
             boletim = r.publicacoes;
+            // O filtro salvo é o nome de uma modalidade: se ela não está mais no
+            // boletim, o card volta a mostrar todas (o select não teria a opção).
+            if (filtroAvisos !== 'todos' && !boletim.some((item) => item.modalidadenome === filtroAvisos)) {
+                filtroAvisos = 'todos';
+            }
             // A lista já foi exibida: os avisos contam como vistos a partir de
             // agora e o selo some na próxima carga do card.
             if (r.publicacoes.some((item) => (item as { novo?: boolean }).novo === true)) {
@@ -509,7 +557,7 @@
     /** Entidade da trilha de auditoria (§10) por modalidade do registro. */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
-        lista_presenca: 'lista_presenca', diario: 'diario',
+        lista_presenca: 'lista_presenca', diario: 'diario', rotina: 'rotina',
     };
     let historico = $state<Historico | null>(null);
     /**
@@ -997,12 +1045,13 @@
                     <select class="sys-selecao sys-selecao-sm" bind:value={painel.filtro}
                         onchange={() => (painel.pagina = 1)}
                         aria-label={`Filtrar ${rotuloPainel(painel)} por tipo`}>
-                        <option value="todas">Enquetes, informes, avisos e listas</option>
+                        <option value="todas">Enquetes, formulários, avisos e listas</option>
                         <option value="enquete">Enquetes</option>
-                        <option value="informe">Informes</option>
+                        <option value="informe">Formulários</option>
                         <option value="publicacao">Avisos</option>
                         <option value="lista_presenca">Listas de presença</option>
                         <option value="diario">Diários de instrução</option>
+                        <option value="rotina">Diários de rotina</option>
                     </select>
                 </label>
                 <label class="gs-filtro">
@@ -1032,12 +1081,14 @@
                              diz a modalidade; a lista de presença e o aviso mostram a
                              descrição quando houver. O período de resposta fica no modal de
                              resposta e no histórico. -->
-                        {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                        {#if item.modalidade === 'rotina'}
+                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('diario')}Diário de rotina</Selo>
+                        {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo(item.diario ? 'diario' : 'lista')}{item.diario
                                 ? 'Diário de instrução'
                                 : 'Lista de presença'}</Selo>
                         {:else if item.modalidade === 'informe'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('informe')}Informe</Selo>
+                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('informe')}Formulário</Selo>
                         {:else if item.modalidade === 'publicacao'}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('publicacao')}Aviso</Selo>
                         {:else}
@@ -1199,7 +1250,7 @@
                              Na entrada em "Aguardando análise" fica só o Analisar. -->
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={(evento) => abrirVerInforme(item, evento)}>
-                            Ver informe<span class="sr-only"> {tituloRegistro(item)}</span>
+                            Ver formulário<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {/if}
                     {#if podeDetalhar || item.acompanhamento}
@@ -1222,6 +1273,19 @@
     <!-- Caixas: as de entrada na coluna da esquerda e as de saída na da direita,
          cada uma num cartão em acordeão com filtros, lista e paginação próprios.
          Cada coluna termina no botão de adicionar outra caixa. -->
+    <!-- Salvar disposição: guarda quantas caixas estão abertas e os filtros de
+         cada uma (e o do Avisos) na preferência do usuário; a página volta nela. -->
+    <div class="gs-disposicao">
+        {#if alteracoesNaoSalvas}
+            <span class="sys-muted" role="status">Disposição alterada e ainda não salva.</span>
+        {/if}
+        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm gs-disposicao-salvar"
+            disabled={salvandoDisposicao} aria-busy={salvandoDisposicao}
+            onclick={() => (confirmarDisposicao = true)}>
+            <FloppyDiskOutline />
+            <span>{salvandoDisposicao ? 'Salvando…' : 'Salvar disposição das caixas'}</span>
+        </button>
+    </div>
     <div class="gs-colunas">
     {#each ['entrada', 'saida'] as const as coluna (coluna)}
     <div class="gs-coluna-pilha">
@@ -1473,6 +1537,18 @@
     aoCancelar={() => (confirmacaoAberta = false)}
 />
 
+<DialogoConfirmacao
+    aberto={confirmarDisposicao}
+    titulo="Salvar disposição das caixas"
+    mensagem={`Salvar ${paineisDa('entrada').length} caixa(s) de entrada e ${paineisDa('saida').length} caixa(s) de saída, com os filtros atuais de cada uma e o filtro do Avisos? A Caixa passa a abrir sempre nesta disposição.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={() => {
+        confirmarDisposicao = false;
+        void salvarDisposicao();
+    }}
+    aoCancelar={() => (confirmarDisposicao = false)}
+/>
+
 {#if carregandoEnquete}
     <p class="sr-only" role="status">Carregando enquete…</p>
 {/if}
@@ -1483,9 +1559,10 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={analiseAlvo.modo === 'diario' ? 'lista_presenca' : analiseAlvo.modo}
+        modoInicial={analiseAlvo.modo === 'diario' || analiseAlvo.modo === 'rotina' ? 'lista_presenca' : analiseAlvo.modo}
         registroInicial={analiseAlvo.enqueteid}
         diario={analiseAlvo.diario}
+        rotina={analiseAlvo.modo === 'rotina'}
         secaoInicial={analiseAlvo.secao}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharAnalise}
@@ -1497,10 +1574,11 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
+        modoInicial={arquivoAlvo === 'diario' || arquivoAlvo === 'rotina' ? 'lista_presenca' : arquivoAlvo}
         diario={arquivoDiario}
+        rotina={arquivoAlvo === 'rotina'}
         registroInicial={arquivoAlvo === 'informe' || arquivoAlvo === 'lista_presenca' || arquivoAlvo === 'diario'
-            ? arquivoRegistro : 0}
+            || arquivoAlvo === 'rotina' ? arquivoRegistro : 0}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharArquivo}
         aoAtualizar={atualizarAposFluxo} />
@@ -1513,12 +1591,12 @@
         podePreencher={Boolean(verInformeAlvo.podePreencherCampos)}
         aoFechar={fecharVerInforme}
         aoReenviar={async () => {
-            toasts?.mostrar('success', 'Informação acrescentada: informe reenviado.');
+            toasts?.mostrar('success', 'Informação acrescentada: formulário reenviado.');
             await carregar(true);
         }}
         aoAtualizar={() => carregar(true)}
         aoCamposSalvos={async () => {
-            toasts?.mostrar('success', 'Campos do informe salvos.');
+            toasts?.mostrar('success', 'Campos do formulário salvos.');
             await carregar(true);
         }}
         aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
@@ -1608,6 +1686,23 @@
     }
     .gs-topo-cards > :global(*) {
         min-width: 0;
+    }
+    .gs-disposicao {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+    .gs-disposicao-salvar {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .gs-disposicao-salvar :global(svg) {
+        width: 1rem;
+        height: 1rem;
     }
     .gs-colunas {
         display: grid;

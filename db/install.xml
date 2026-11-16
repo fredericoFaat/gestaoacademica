@@ -278,7 +278,7 @@
         <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_legenda_categoria" COMMENT="Categoria de legenda (Categoria_de_legenda_): agrupa as legendas; motivos de ausência e fatos observados são categorias de sistema">
+    <TABLE NAME="local_gestaoacademica_legenda_categoria" COMMENT="Modalidade de legenda (Modalidade_de_legenda_): agrupa as legendas; motivos de ausência e fatos observados são categorias de sistema">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
@@ -302,7 +302,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="categoriaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Categoria de legenda (0 nos registros anteriores à categoria)"/>
+        <FIELD NAME="categoriaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de legenda (0 nos registros anteriores à categoria)"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional do cadastro"/>
         <FIELD NAME="motivoausencia" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Serviço Lista de presença: legenda disponível como motivo de ausência"/>
         <FIELD NAME="fatoobservado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Serviço Diário de instrução: legenda disponível como fato observado"/>
@@ -1215,6 +1215,51 @@
       <INDEXES>
         <INDEX NAME="diarioid" UNIQUE="false" FIELDS="diarioid"/>
         <INDEX NAME="legendaid" UNIQUE="false" FIELDS="legendaid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_rotina" COMMENT="Diário de rotina vinculado a uma enquete do fluxo (modalidade rotina)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="enqueteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_enquete"/>
+        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo do diário de rotina"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso) do diário"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="enqueteid" UNIQUE="true" FIELDS="enqueteid"/>
+        <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
+        <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_rotina_registro" COMMENT="Registros do diário de rotina: data, descrição, legenda, turma, subturmas e unidades didáticas">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="rotinaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_rotina"/>
+        <FIELD NAME="data" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Dia do registro, à meia-noite"/>
+        <FIELD NAME="descricao" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="legendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Legenda da modalidade Registros de rotina"/>
+        <FIELD NAME="legendatitle" TYPE="char" LENGTH="80" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Título da legenda no momento do registro (snapshot)"/>
+        <FIELD NAME="legendasigla" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da legenda no momento do registro (snapshot)"/>
+        <FIELD NAME="turmaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Turma do vínculo do curso (0 = sem turma)"/>
+        <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Subturmas da turma (JSON de ids)"/>
+        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Unidades didáticas do currículo da turma no curso (JSON de ids)"/>
+        <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="rotinaid" UNIQUE="false" FIELDS="rotinaid"/>
+        <INDEX NAME="legendaid" UNIQUE="false" FIELDS="legendaid"/>
+        <INDEX NAME="turmaid" UNIQUE="false" FIELDS="turmaid"/>
       </INDEXES>
     </TABLE>
 

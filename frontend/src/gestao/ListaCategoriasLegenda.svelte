@@ -1,7 +1,7 @@
 <script lang="ts">
     import { TableBodyRow } from 'flowbite-svelte';
     /**
-     * Cadastrados da etapa Categoria de legenda (§11).
+     * Cadastrados da etapa Modalidade de legenda (§11).
      *
      * Mesmo desenho das demais listas: Editar e Excluir com confirmação. A
      * categoria em uso por uma legenda não é excluída; a mensagem vem do
@@ -75,20 +75,20 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Categoria de legenda excluída.');
+        aoSucesso('Modalidade de legenda excluída.');
     }
 </script>
 
 <ListaPaginada
     {config}
-    ariaLabel="Cadastrados: Categoria de legenda"
-    rotulo="categorias de legenda"
+    ariaLabel="Cadastrados: Modalidade de legenda"
+    rotulo="modalidades de legenda"
     {carregando}
     total={registros.length}
     itens={filtrados}
     colspan={6}
     chave={versao}
-    vazio="Nenhuma categoria de legenda cadastrada."
+    vazio="Nenhuma modalidade de legenda cadastrada."
     {aoErro}
     {aoSucesso}
 >
@@ -134,7 +134,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir categoria de legenda"
+    titulo="Excluir modalidade de legenda"
     mensagem={`Excluir "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

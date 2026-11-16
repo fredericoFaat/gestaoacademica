@@ -381,7 +381,7 @@
                 disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
         </div>
         <!-- Painel de frequência por unidade didática e ausências por motivo:
-             componente compartilhado com o Histórico acadêmico discente. -->
+             componente compartilhado com o Relatório discente. -->
         <PainelFrequenciaDiscente nome={relatorio.usuario.nome} unidades={relatorio.unidades}
             projetos={relatorio.projetos} listas={relatorio.listas} />
 

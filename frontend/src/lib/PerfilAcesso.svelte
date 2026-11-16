@@ -19,6 +19,8 @@
         docente: 'Docente',
         tecnico: 'Técnico acadêmico',
         pedagogo: 'Pedagogo',
+        psicopedagogo: 'Psicopedagogo',
+        gestor_academico: 'Gestor acadêmico',
         discente: 'Discente',
     };
     const RESUMOS_PERFIL: Record<string, string> = {

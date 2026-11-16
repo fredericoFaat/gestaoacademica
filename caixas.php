@@ -28,6 +28,7 @@ use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
 use local_gestaoacademica\local\servicos\autorizacoes;
+use local_gestaoacademica\local\servicos\caixas_disposicao;
 use local_gestaoacademica\local\shell;
 
 $section = menu::SECTION_CAIXAS;
@@ -45,6 +46,9 @@ $config = [
     // Detalhes (histórico do fluxo) e o detalhe dos apps de Análise/Arquivo
     // montados aqui são da gestão (§12/§15): sem manage o botão não aparece.
     'podeGerir' => capabilities::can_manage(),
+    // Disposição salva dos cards (quantidade de caixas e filtros): a primeira
+    // renderização já sai nela; `null` quando o usuário nunca salvou.
+    'disposicaoCaixas' => caixas_disposicao::ler((int) $USER->id),
     // Card do perfil de acesso (§15): mostra todos os perfis do usuário.
     'perfisAcesso' => autorizacoes::perfis_do_usuario(),
     // Card de Alertas (veio do Dashboard do Relatório): a leitura é a do

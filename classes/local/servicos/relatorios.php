@@ -88,6 +88,8 @@ class relatorios {
             'diarios' => [],
             // Cursos acadêmicos e unidades dos diários (card "Relatório em PDF").
             'diarioscursos' => [],
+            // Diários de rotina (modalidade `rotina`).
+            'rotinas' => [],
             'publicacoes' => [],
             'programacoes' => [],
             'cursos' => [],
@@ -119,6 +121,9 @@ class relatorios {
             $dados['diarios'] = self::resumo_diarios();
             // O catálogo é o mesmo da lista de presença: curso pelo projeto do evento.
             $dados['diarioscursos'] = self::cursos_das_listas($dados['diarios']);
+        }
+        if (autorizacoes::pode('rel_rotina', $userid)) {
+            $dados['rotinas'] = self::resumo_rotinas();
         }
         if (autorizacoes::pode('rel_programacao', $userid)) {
             $dados['programacoes'] = self::resumo_programacao(autorizacoes::pode('rel_diario', $userid));
@@ -709,6 +714,65 @@ class relatorios {
     }
 
     /**
+     * Resumo dos diários de rotina: situação, fluxo, curso e registros.
+     *
+     * Cada linha traz os registros (data, legenda, turma e descrição) para a tela
+     * filtrar e exportar sem outra chamada.
+     *
+     * @return array
+     */
+    public static function resumo_rotinas(): array {
+        global $DB, $USER;
+
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem, t.title AS tiponame,
+                       c.title AS cursonome
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . rotinas::TABELA . "} r ON r.enqueteid = e.id
+             LEFT JOIN {" . cursos::TABELA_CURSO . "} c ON c.id = r.cursoid
+                 WHERE e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $linhas = $DB->get_records_sql($sql, ['modalidade' => rotinas::MODALIDADE]);
+        if (!$linhas) {
+            return [];
+        }
+        $ids = array_map(static fn($item): int => (int) $item->id, $linhas);
+        $fluxos = tarefas::fluxo_por_enquetes($ids);
+        $pareceres = self::pareceres_por_enquete();
+        $saida = [];
+        foreach ($linhas as $linha) {
+            $id = (int) $linha->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $linha->arquivadaem;
+            $registros = rotinas::resultado($id)['rotina']['registros'] ?? [];
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $linha->title,
+                'title' => (string) $linha->title,
+                'tipo' => (string) $linha->tiponame,
+                'curso' => (string) ($linha->cursonome ?? ''),
+                'timecreated' => (int) $linha->timecreated,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'registros' => $registros,
+                'totalregistros' => count($registros),
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
+                'pareceres' => $pareceres[$id] ?? [],
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Resumo dos diários de instrução: situação, fluxo e estudantes observados.
      *
      * O diário tem modalidade e tabelas próprias: os eventos e os estudantes saem
@@ -987,7 +1051,7 @@ class relatorios {
         if (
             !in_array(
                 $modalidade,
-                [listas_presenca::MODALIDADE, diarios::MODALIDADE, publicacoes::MODALIDADE],
+                [listas_presenca::MODALIDADE, diarios::MODALIDADE, rotinas::MODALIDADE, publicacoes::MODALIDADE],
                 true
             )
         ) {
@@ -1040,6 +1104,8 @@ class relatorios {
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
             'lista' => $lista,
+            // Diário de rotina: curso e registros (somente leitura).
+            'rotina' => $modalidade === rotinas::MODALIDADE ? rotinas::resultado($enqueteid)['rotina'] : null,
             // Unidades didáticas dos eventos, pelo nome (impressão da lista).
             'unidades' => $unidades,
             // Check-list do snapshot: somente leitura no relatório (§11).

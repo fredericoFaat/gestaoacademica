@@ -5,7 +5,7 @@
  * componentes próprios: a lista e o detalhe precisam falar o mesmo formato.
  */
 
-import type { ItemChecklistInforme } from '../lib/types';
+import type { ItemChecklistInforme, RegistroRotina } from '../lib/types';
 
 /** Parecer de análise exibido no detalhe do registro. */
 export interface Parecer {
@@ -262,4 +262,23 @@ export interface ResumoCurso {
     totalunidades: number;
     cargahorariatotal: number;
     situacaovinculo: SituacaoVinculo;
+}
+
+/** Diário de rotina no Relatório: o resumo com os registros (`relatorios::resumo_rotinas()`). */
+export interface ResumoRotina {
+    id: number;
+    name: string;
+    title: string;
+    tipo: string;
+    curso: string;
+    timecreated: number;
+    arquivada: boolean;
+    arquivadaem: number;
+    registros: RegistroRotina[];
+    totalregistros: number;
+    etapaatual: { ordem: number; tipo: string; usuario: string } | null;
+    minhaetapa: string;
+    etapastotal: number;
+    etapasconcluidas: number;
+    pareceres: Parecer[];
 }

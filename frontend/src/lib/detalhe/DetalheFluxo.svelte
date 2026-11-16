@@ -22,8 +22,10 @@
     import MapaFluxo from '../MapaFluxo.svelte';
     import DetalheCards from './DetalheCards.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
+    import RegistrosRotina from '../RegistrosRotina.svelte';
+    import type { ConteudoRotina } from '../types';
 
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
     /** Estatística de uma pergunta: distribuição, textos e média (Relatório de enquetes). */
     type Pergunta = {
@@ -87,6 +89,8 @@
         recebidas?: number;
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
+        /** Diário de rotina: curso acadêmico e registros. */
+        rotina?: ConteudoRotina | null;
         lista?: {
             lista: {
                 tempo_limite: number;
@@ -197,14 +201,15 @@
     let modalidade = $derived<Modalidade>((resultado?.enquete.modalidade ?? 'enquete') as Modalidade);
     let ehDiario = $derived(modalidade === 'diario' || resultado?.lista?.lista?.diario === true);
     let ehLista = $derived(modalidade === 'lista_presenca');
+    let ehRotina = $derived(modalidade === 'rotina');
     // O Relatório de enquetes (`relatorio_detalhar`) manda o **nome** da
     // modalidade de enquete, não o slug do fluxo: o que não é informe, aviso,
     // lista nem diário continua sendo enquete e mostra perguntas e respostas.
-    let ehEnquete = $derived(!ehDiario && !ehLista && modalidade !== 'informe'
+    let ehEnquete = $derived(!ehDiario && !ehLista && !ehRotina && modalidade !== 'informe'
         && modalidade !== 'publicacao');
-    let rotuloTipo = $derived(ehDiario ? 'Diário de instrução'
+    let rotuloTipo = $derived(ehRotina ? 'Diário de rotina' : ehDiario ? 'Diário de instrução'
         : ehLista ? 'Lista de presença'
-            : modalidade === 'informe' ? 'Informe'
+            : modalidade === 'informe' ? 'Formulário'
                 : modalidade === 'publicacao' ? 'Aviso' : 'Enquete');
     let titulo = $derived(tituloCustom || historico?.enquete.name || resultado?.enquete.name || 'Detalhes');
     /** Título do registro como as telas o mostram (o mesmo do cabeçalho). */
@@ -324,7 +329,7 @@
         {/if}
         {#if modalidade === 'informe'}
             <section aria-labelledby="gs-detalhe-anexo-titulo">
-                <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Informe</h4>
+                <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Formulário</h4>
                 {#if resultado.arquivo}
                     <p>
                         <a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>
@@ -397,6 +402,16 @@
             </section>
         {:else if resumoNoTopo}
             <!-- Identificação, eventos e presenças já estão no bloco do topo. -->
+        {:else if ehRotina}
+            <!-- Diário de rotina: curso acadêmico e os registros (§11). -->
+            <section aria-labelledby="gs-detalhe-rotina-titulo">
+                <h4 id="gs-detalhe-rotina-titulo" class="sys-cartao-titulo">Diário de rotina</h4>
+                <dl class="gs-relatorio-respostas">
+                    <dt>Curso acadêmico</dt>
+                    <dd>{resultado.rotina?.cursonome || SEM_DATA}</dd>
+                </dl>
+                <RegistrosRotina registros={resultado.rotina?.registros ?? []} />
+            </section>
         {:else if ehLista || ehDiario}
             <section aria-labelledby="gs-detalhe-lista-titulo">
                 <!-- Diário de instrução: mesma modalidade da lista, com fatos

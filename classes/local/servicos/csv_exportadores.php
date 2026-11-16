@@ -336,7 +336,9 @@ trait csv_exportadores {
                     'nome' => $area['nome'],
                     'tipo' => $area['tipo'] ?? 'texto',
                     'coluna' => (string) ($area['coluna'] ?? ''),
+                    'linha' => (int) ($area['linha'] ?? 1),
                     'responsavel' => (string) ($area['responsavel'] ?? 'encaminhador'),
+                    'categoriaid' => (int) ($area['categoriaid'] ?? 0),
                 ], $modalidade['areas']), JSON_UNESCAPED_UNICODE),
                 // Perfis que veem a modalidade na escolha (vazio = todos).
                 implode('|', $modalidade['perfis'] ?? []),
@@ -1191,6 +1193,83 @@ trait csv_exportadores {
             ];
         }
         return $linhas;
+    }
+
+    /**
+     * Linhas de exportação do diário de rotina: um JSON de registros por diário,
+     * com a turma, as subturmas e as unidades pelo Título (o formato que a
+     * importação lê).
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_rotina(string $entidade): array {
+        $linhas = [];
+        foreach (rotinas::listar() as $resumo) {
+            $detalhe = rotinas::detalhar((int) $resumo['id']);
+            $linhas[] = [
+                $entidade,
+                $resumo['id'],
+                (string) $detalhe['title'],
+                self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
+                (string) $detalhe['cursonome'],
+                json_encode(self::registros_rotina_csv($detalhe['registros']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ];
+        }
+        return $linhas;
+    }
+
+    /**
+     * Registros do diário de rotina no formato do CSV.
+     *
+     * @param array $registros saída de `rotinas::detalhar()`
+     * @return array
+     */
+    private static function registros_rotina_csv(array $registros): array {
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[] = [
+                'data' => (string) $registro['datacalendario'],
+                'descricao' => (string) $registro['descricao'],
+                'legenda' => (string) $registro['legenda'],
+                // Sigla só para leitura (a importação localiza pela legenda).
+                'legendasigla' => (string) $registro['legendasigla'],
+                'turma' => (string) $registro['turma'],
+                'subturmas' => array_column($registro['subturmas'], 'nome'),
+                'unidades' => array_column($registro['unidades'], 'nome'),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Linha de exemplo do diário de rotina, com o primeiro curso e a primeira
+     * turma disponíveis e a primeira legenda de "Registros de rotina".
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exemplo_rotina(string $entidade): array {
+        global $USER;
+        $cursos = rotinas::cursos((int) ($USER->id ?? 0));
+        $curso = $cursos[0] ?? null;
+        $turma = $curso['turmas'][0] ?? null;
+        $legenda = rotinas::legendas()[0] ?? null;
+        return [
+            $entidade,
+            '0',
+            rotinas::PREFIXO . '9001',
+            self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', rotinas::MODALIDADE),
+            (string) ($curso['nome'] ?? 'Curso_0001'),
+            json_encode([[
+                'data' => date('Y-m-d'),
+                'descricao' => 'Descrição do registro',
+                'legenda' => (string) ($legenda['title'] ?? 'Legenda_0001'),
+                'turma' => (string) ($turma['nome'] ?? ''),
+                'subturmas' => [],
+                'unidades' => [],
+            ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
     }
 
     /**

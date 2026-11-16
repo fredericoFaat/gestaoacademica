@@ -62,7 +62,7 @@ class enquetes {
      * A modalidade de fluxo é cadastrada uma vez e marcado para os fluxos em que pode
      * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
      */
-    public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
+    public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
 
     /** Prefixo do código automático da modalidade. */
     /**
@@ -668,6 +668,11 @@ class enquetes {
                 $DB->delete_records(diarios::TABELA_ALUNO, ['diarioid' => (int) $diarioid]);
             }
             $DB->delete_records(diarios::TABELA, ['enqueteid' => $id]);
+            return;
+        }
+        if ($modalidade === rotinas::MODALIDADE) {
+            // Diário de rotina: os registros e a linha do diário saem junto.
+            rotinas::remover_conteudo($id);
             return;
         }
         if ($modalidade !== listas_presenca::MODALIDADE) {

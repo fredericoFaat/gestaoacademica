@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 use local_gestaoacademica\local\capabilities;
 
 /**
- * Histórico acadêmico docente (relatório por docente do Relatório).
+ * Relatório docente (relatório por docente do Relatório).
  *
  * O docente é quem tem **designação** cadastrada (`_docencia`), a mesma base que
  * habilita os eventos da lista de presença e do diário de instrução (§1). Dele

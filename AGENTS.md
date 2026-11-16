@@ -141,7 +141,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
   **seções próprias** (**Perfil cognitivo**, com seletor de
   estudante, a leitura estado × traço por função e parecer com `manage` —,
-  **Explorador de formação** e **Histórico acadêmico discente**, que traz no fim
+  **Explorador de formação** e **Relatório discente**, que traz no fim
   o **Diagnóstico discente** (presença, metodologias, avaliações e o bloco
   **Questionários**)) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
@@ -149,8 +149,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   `relatorio.php?modo=...` — troca a vista **sem recarregar** e monta a
   sidebar das seções à esquerda, com o divisor do Dashboard entre os blocos, nesta
   ordem: **Enquetes**, **Informes**, **Avisos**, **Listas de presença**, **Diários
-  de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
-  acadêmico discente**, **Histórico acadêmico docente** e **Explorador de
+  de instrução** — divisor — **Programação**, **Cursos** — divisor — **Relatório
+  discente**, **Relatório docente** e **Explorador de
   formação** — divisor — **Perfil cognitivo** (leitura estado × traço por
   função, §16). O **Diagnóstico discente** mora no fim do **Histórico acadêmico
   discente**. A **Análise de itens (TRI)**
@@ -183,8 +183,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (`gs-graficos`) ficam no **mesmo card**, recolhível por um accordion
   (**fechado por padrão**). Todos os accordions dos relatórios abrem fechados: o
   de filtros/KPIs/gráficos, os cards “… cadastrados” (`paineis/Cartao.svelte`
-  com `acordeao`, padrão `aberto = false`) e os cursos/vínculos do Histórico
-  acadêmico discente. Cada relatório mostra as informações
+  com `acordeao`, padrão `aberto = false`) e os cursos/vínculos do Relatório
+  discente. Cada relatório mostra as informações
   da própria etapa de origem: na **enquete**, perguntas e subturmas de destino;
   no **informe**, modalidade de informe, modalidade de check-list e campos
   preenchidos; no **aviso**, modalidade de aviso e a visibilidade (`Visível
@@ -429,7 +429,7 @@ gestaoacademica/
 │   │                           # programacao.php, publicacoes.php,
 │   │                           # caixas.php, relatorios.php (serviço),
 │   │                           # dashboard.php (painel executivo),
-│   │                           # historico_discente.php (histórico acadêmico discente),
+│   │                           # historico_discente.php (relatório discente),
 │   │                           # classificador.php (itens avaliativos),
 │   │                           # neuro_atividades.php (atividades especializadas),
 │   │                           # metodologias.php (metodologia didática Metodologia_)
@@ -438,7 +438,7 @@ gestaoacademica/
 │   │                           # autorizacoes.php (matriz de botões por perfil),
 │   │                           # docencias.php (designação do docente e vigência),
 │   │                           # diagnostico.php (diagnóstico discente),
-│   │                           # historico_docente.php (histórico acadêmico docente)
+│   │                           # historico_docente.php (relatório docente)
 │   │                           # listas_presenca.php, diarios.php, legendas.php,
 │   │                           # neuro.php e questionarios.php (relatórios por estudante),
 │   │                           # tentativas.php (leitura única das tentativas do Moodle)
@@ -1177,7 +1177,10 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
   Registros anteriores mantêm o nome curto: reescrever `entity` quebraria a
   cadeia autenticada, que inclui o campo no hash.
 - **Um registro por ação do usuário**: importação de CSV gera uma linha (com
-  total importado e total de erros), não uma por linha do arquivo. Resposta de
+  total importado e total de erros), não uma por linha do arquivo. **Exceção:**
+  as entidades de `csv::AUDITORIA_POR_REGISTRO` (hoje o `informe`) gravam **uma
+  linha por registro criado** (ação `importar`, entidade e id do registro), para
+  o histórico de cada informe mostrar a criação pela importação. Resposta de
   enquete grava a contagem de respostas, **nunca** o conteúdo respondido.
 - **Transação e lock**: `auditoria::registrar()` **entra na transação aberta**
   do chamador; sem transação em curso ele abre a delegada, lê o último hash,
@@ -1490,6 +1493,15 @@ resposta e de trabalho por tarefas:
 
 ### Informes
 
+> **Nome na tela: “Formulário”.** Desde a versão `2026111615`, o texto visível
+> (strings dos dois idiomas, telas, mensagens e o prefixo dos títulos novos,
+> `Formulário_`) chama o informe de **Formulário** (“Modalidade de formulário”,
+> “Relatório de formulários”…). O código continua chamando de *informe*: a
+> modalidade `informe`, as tabelas, as ações `informe_*`, as chaves de
+> autorização, as entidades de CSV e os componentes (`InformeForm` etc.). Os
+> registros antigos mantêm o título `Informe_…`. Neste documento, “informe” é o
+> nome do código.
+
 O informe usa as tabelas da enquete com `modalidade = informe`
 (`informes::MODALIDADE`): `_fluxo_tipo.modalidade` separa as modalidades de fluxo de
 informe dos de enquete e `_enquete.modalidade` separa os informes (`Informe_`) das
@@ -1608,6 +1620,24 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   recebe o que for tarefa dele); o acompanhante o segue pelo card de
   acompanhamento (`caixas::acompanhamentos()` troca o criador pelo
   `acompanhanteid` quando `semfluxo = 1`) e abre o Detalhes (`caixa_historico`).
+  **Informe por subturma**: no informe novo com modalidade de fluxo "Fora do
+  fluxo", o bloco 1 do `InformeForm` oferece **Quem acompanha o fluxo** — **Um
+  usuário** (o `SeletorAcompanhante`) ou **Usuários de uma subturma**: as
+  subturmas escolhidas listam os membros no `DestinatariosEnquete` (com
+  `acrescentar={false}`: só membros das subturmas), quem não recebe é retirado e
+  o envio cria **um informe por usuário mantido**, cada um como acompanhante do
+  seu, com os mesmos campos, check-list e uploads. A ação é
+  `informe_salvar_lote` (`null` no mapa, só cria) → `informes::salvar_lote()`:
+  exige modalidade fora do fluxo (`erro_informe_lote_fora_do_fluxo`), subturmas
+  existentes, usuários membros delas (`erro_informe_lote_usuario_fora`), no
+  máximo `informes::MAX_LOTE` (200), e chama `salvar()` por usuário numa
+  transação só — um usuário inválido recusa o lote. Cada informe recebe o próprio
+  Título `Informe_` (a confirmação não mostra o campo), e a trilha tem **uma
+  linha por informe** (`informe_salvar`, `lote: true`). Os membros das subturmas
+  são aceitos como acompanhante mesmo fora dos grupos
+  (`tarefas::acompanhamento(..., $aceitos)`, parâmetro só do servidor), e o
+  rascunho dos uploads é copiado para cada informe e apagado no fim
+  (`salvar(..., ['manterrascunhos' => true])`).
   Nas **cinco modalidades** o card fica na **caixa de entrada** do acompanhante
   enquanto o registro não é arquivado (filtro **Acompanhamento** na entrada) e
   só passa para a **saída** depois do arquivamento (`acompanha_na_saida()`, que
@@ -1722,7 +1752,11 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `InformeModalidadeForm.svelte` cadastra a modalidade de informe (nome, descrição em
   textarea, código MINF somente leitura, **modalidade de fluxo** em dropdown obrigatório
   — só o nome, sem o código — e os **campos do informe**, cada linha com o nome e
-  o seletor de tipo — Texto (textarea), Linha (input), Número, Upload, Data ou
+  o seletor de tipo — Texto (textarea), Linha (input), Número, Upload, Data,
+  **Unidades didáticas, ementas e conteúdos curriculares** (tipo `curricular`: três
+  multisseletores em cascata, `lib/SeletorCurricular.svelte`; o envio manda o JSON
+  de ids, `informes::curricular_do_valor()` valida a cascata e o snapshot grava o
+  texto legível em `valor` mais os ids em `curricular`, usados na edição) ou
   Legenda (lista suspensa das legendas da **categoria herdada** pelo campo;
   sem categoria escolhida, todas as categorias de informe), com a **contagem
   das legendas de informe** logo abaixo do título da etapa — e aviso quando não
@@ -1735,11 +1769,10 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   importação**, porque o informe importado entra sem os campos da modalidade. A
   tabela de informes tem a coluna **Legenda**, com a sigla de cada legenda do
   registro em selo (`informe_listar` devolve `legendasiglas` de
-  `informes::siglas_legendas()`, com filtro por coluna), e o filtro da
-  exportação são **caixas de seleção** (`Legenda no CSV`): uma ou mais legendas
-  marcadas (`csv::exportar('informe', ['legendas' => [...]])`, comparação sem
-  diferença de maiúsculas na coluna `legendas`; nenhuma marcada, saem todos).
-  A forma antiga `['legenda' => 'SIGLA']` continua aceita pelo serviço. E
+  `informes::siglas_legendas()`, com filtro por coluna). O **Exportar CSV não
+  tem seletor de legenda**: sai sempre com todos os informes e todas as siglas.
+  O recorte `csv::exportar('informe', ['legendas' => [...]])` continua aceito
+  pelo serviço, sem uso na tela. E
   `ListaModalidadesInforme.svelte` lista as modalidades com descrição, modalidade de fluxo e
   campos na tabela, **paginados de 5 em 5**, com **Exportar CSV**, Editar e Excluir;
   `InformeForm.svelte` escolhe a **modalidade de informe** (sem dropdown de
@@ -1783,8 +1816,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 
 ### Legendas
 
-- **Categoria de legenda**: cadastro próprio (tabela
-  `local_gestaoacademica_legenda_categoria`, código `Categoria_de_legenda_` +
+- **Modalidade de legenda**: cadastro próprio (tabela
+  `local_gestaoacademica_legenda_categoria`, código `Modalidade_de_legenda_` +
   4 números) com **Título** (editável no modal de confirmação), **Sigla** e
   **Descrição** opcionais. Cada legenda pertence a **uma categoria**
   (`_legenda.categoriaid`, obrigatório). As categorias de **sistema** têm um
@@ -1797,6 +1830,17 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `motivoausencia`/`fatoobservado` da legenda são **derivadas** da categoria na
   gravação; a legenda de qualquer outra categoria (inclusive as antigas sem
   categoria) é usada pelo **informe**, sem escolha de serviço na tela.
+  **Categorias restritas (fixas)**: **Acontecimentos pessoais** (`acpessoais`) e
+  **Acontecimentos profissionais** (`acprofissionais`), em `legendas::TIPOS_RESTRITOS`,
+  criadas (ou adotadas pelo título) em `garantir_categorias_padrao()` (passo
+  `2026111618`); não são excluídas e o tipo não muda. As legendas delas servem ao
+  formulário, mas **não** entram no "todas as modalidades" do campo de legenda
+  (`titulo_na_categoria(…, 0)` e a tela filtram `categoriarestrita`): o campo precisa
+  escolher a categoria, e a modalidade de formulário só grava com **perfis** só de
+  `PERFIS_RESTRITOS` (Pedagogo, Psicopedagogo e Gestor acadêmico, ao menos um) e com
+  uma **modalidade de fluxo** cujos responsáveis tenham um desses perfis
+  (`legendas::validar_uso_restrito()`, `erro_legenda_restrita_perfis`/`_fluxo`),
+  revalidado no envio de cada formulário novo (`informes::validar_modalidade_restrita()`).
   Categoria em uso por legenda não pode ser excluída
   (`erro_categoria_legenda_em_uso`). A lista de presença e o diário avisam no
   formulário quando a categoria do seu serviço não existe. A categoria não tem
@@ -1810,7 +1854,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   **Fatos observados** alimenta o diário e qualquer outra categoria (inclusive
   as antigas sem categoria) alimenta o **informe**. A tela tem só categoria,
   descrição, arquivado e a sigla opcional de até 8 caracteres. Na modalidade de
-  informe, o campo do tipo legenda escolhe a **categoria da legenda** que ele
+  informe, o campo do tipo legenda escolhe a **modalidade da legenda** que ele
   herda (`categoriaid` no campo; vazio = todas as categorias de informe).
 - **Campos**: a legenda não pede **Nome nem Descrição** na tela: o código Legenda_
   é o rótulo (o serviço grava o código como nome no cadastro novo e preserva o
@@ -1991,7 +2035,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   eventos mudam e o valor continua editável na confirmação (§6).
 - **Etapa única** (fluxo `diario`): **Diário de instrução**, sem a antiga etapa
   **Fato observado** — os fatos observados são as **legendas da categoria
-  Fatos observados** (atalho **Categoria de legenda**)
+  Fatos observados** (atalho **Modalidade de legenda**)
   (`legenda_listar` com `uso`), oferecidas direto no multiselect de cada
   estudante; não existe catálogo intermediário. A etapa escolhe o curso (filtro)
   e **uma ou mais agendas da programação** — o curso do Moodle vem dos eventos
@@ -2120,6 +2164,55 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
   (é o estudante), com os metadados `observacao`/`fatolegendaids`.
 A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação/papel** (texto completo na dica; o card da matriz deixa o selo quebrar linha, para não alargar a coluna).
+
+### Diário de rotina
+
+- **Atalho**: **Diário de rotina** (`CalendarEditOutline`), no grupo **Serviços**
+  da Gestão, logo depois do Diário de instrução; chave `rotina` nas
+  Autorizações (no padrão do docente e do discente) e `rel_rotina` para o
+  relatório. Duplica o diário de instrução **sem eventos da programação nem
+  discentes**: modalidade própria **`rotina`** em `_enquete.modalidade` e em
+  `_fluxo_tipo.modalidades` (`enquetes::MODALIDADES`), com o fluxo completo da
+  modalidade de fluxo (Caixa, Análise, Arquivo, Relatório, CSV e Upload em massa).
+- **Conteúdo**: o diário escolhe a **modalidade de fluxo** (com o acompanhante
+  no "Fora do fluxo"), o **curso acadêmico** e uma lista de **registros**
+  (`RotinaForm.svelte`, Acrescentar/Remover). Cada registro tem **data**
+  (obrigatória), **descrição** (obrigatória), **uma legenda** da modalidade de
+  legenda **Registros de rotina** (achada pelo título, sem diferença de
+  maiúsculas, acentos ou `_`; sem ela o formulário avisa e o serviço recusa,
+  `erro_rotina_sem_categoria`) e, opcionalmente, a **turma** do vínculo do curso
+  (`_curso_vinculo.turmaids`), as **subturmas dessa turma** e as **unidades
+  didáticas do currículo** dos vínculos do curso que citam a turma. Subturma ou
+  unidade sem turma é recusada (`erro_rotina_registro_sem_turma`).
+- **Discente**: quem tem o perfil discente e não é gestão
+  (`rotinas::restrito_as_proprias_turmas()`) só vê — e só grava — os cursos e
+  as turmas de que faz parte (`gestor::turmas_do_usuario()`); `rotina_dados`
+  já devolve o recorte e `rotina_opcoes_turma`/`salvar()` revalidam.
+- **Tabelas**: `local_gestaoacademica_rotina` (`enqueteid`, `tipoid`, `cursoid`)
+  e `local_gestaoacademica_rotina_registro` (`data`, `descricao`, `legendaid` +
+  snapshot `legendatitle`/`legendasigla`, `turmaid`, `subturmaids`/`unidadeids`
+  JSON, `sortorder`), passo `2026111613`. A edição (só `manage`) regrava os
+  registros e preserva o fluxo; `enquetes::excluir()` limpa as duas tabelas
+  (`rotinas::remover_conteudo()`).
+- **Serviço**: `classes/local/servicos/rotinas.php` — `categoria()`,
+  `legendas()`, `cursos()`, `opcoes_da_turma()`, `listar()`, `detalhar()`,
+  `resultado()` (a chave `rotina` de `caixa_historico`, `analise_resultado`,
+  `arquivo_resultado` e `relatorio_registro`), `salvar()` e `excluir()`.
+- **API**: `rotina_dados`, `rotina_opcoes_turma`, `rotina_proximo_codigo` e
+  `rotina_salvar` (`null`: só o registro novo sem `manage`); `rotina_listar`,
+  `rotina_detalhar` e `rotina_excluir` (`manage`). Auditoria na entidade
+  `rotina`, só a contagem de registros (não as descrições).
+- **Telas de fluxo**: a Caixa, a Análise e o Arquivo tratam a rotina como o
+  diário — `modoInicial='lista_presenca'` + prop `rotina` — e a lista pede
+  `analise_listar`/`arquivo_listar` com `modalidade: 'rotina'` (o parâmetro
+  `modalidade` de `caixas::analise_listar()`/`arquivadas()`). Os registros
+  aparecem pelo componente único `lib/RegistrosRotina.svelte` (Análise,
+  Arquivo, `DetalheFluxo`, `DetalheRotina` e o Relatório).
+- **Relatório**: item **Relatório de diários de rotina** na sidebar, painel
+  `relatorios/paineis/PainelRotinas.svelte` (atalhos de Análise/Arquivo da
+  modalidade, filtros de situação, curso, legenda e busca, registros em
+  accordion e Exportar CSV com uma linha por registro), alimentado por
+  `relatorios::resumo_rotinas()` em `relatorio_listar`.
 
 ## 12. Drawer (assistente lateral)
 
@@ -2765,7 +2858,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   declara só `view` e `manage`). O guarda de `ajax/api.php` as trata em separado:
   `RELATORIOS_DISCENTE` exige `can_view_relatorios_discente()` (`view` **ou**
   designação em vigor) ou a matriz; `RELATORIOS_COMUM` exige apenas usuário
-  logado (Histórico acadêmico discente, Histórico docente e Explorador). A
+  logado (Relatório discente, Histórico docente e Explorador). A
   leitura de **registro** desses dois históricos é separada da capability
   (GA-05): `historico_discente::pode_ver($alvo, $solicitante)` abre para a
   gestão (`manage`), para o próprio estudante e para o docente das unidades
@@ -2800,7 +2893,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `autorizacoes`, etapa única): matriz de visibilidade dos botões por perfil —
   **Docente**, **Técnico acadêmico** (tem `view`, sem gestão nem designação),
   **Pedagogo** (designação em vigor com a ocupação **Pedagogo**; sem linha
-  gravada vê **todos** os botões) e **Discente** (turma cadastrada e vinculada a
+  gravada vê **todos** os botões), **Psicopedagogo** (o mesmo, com a ocupação
+  **Psicopedagogo**), **Gestor acadêmico** (o mesmo, com a ocupação **Gestor
+  acadêmico**; chave `gestor_academico`, distinto do Gestor do plugin) e **Discente** (turma cadastrada e vinculada a
   um curso); o **Gestor** fica fora da matriz e vê todo o plugin sempre (a
   gravação apaga qualquer linha dele que exista de configuração anterior). Sem
   linha gravada vale o **padrão do perfil** (`autorizacoes::PADRAO`), que
@@ -3121,7 +3216,7 @@ continua no fluxo da estrutura organizacional.
 - **Projeto, turma e subturmas do evento**: o evento escolhe o **projeto
   pedagógico** (`projetoid`) e herda dele a **turma** e as **subturmas** —
   projeto → `_curso_vinculo.turmaids` → `_subturma.turmaids`, a mesma cadeia do
-  Histórico acadêmico discente, resolvida em PHP porque as duas pontas são JSON
+  Relatório discente, resolvida em PHP porque as duas pontas são JSON
   (`heranca_por_projeto()`, privado). A **turma não é gravada**: ela vem do
   vínculo do curso e guardá-la criaria uma segunda fonte de verdade; o evento
   grava só `subturmaids` — as subturmas herdadas que continuam valendo, das
@@ -3507,6 +3602,12 @@ diário na etapa **Diário de instrução**.
     observado — e `fatossiglas`, com a sigla de cada fato na mesma ordem (só
     leitura na importação); valem as regras do formulário: modalidade de fluxo da modalidade
     diário e todos os estudantes do curso no arquivo)
+  - diário de rotina: `tipo,id,codigo,tipocodigo,curso,registros` (o `codigo`
+    `Diário_de_rotina_` + 4 números é só referência; `curso` é o Título do curso
+    acadêmico e `registros` um JSON de lista com `data` (`aaaa-mm-dd`),
+    `descricao`, `legenda` (Título ou sigla, da modalidade "Registros de
+    rotina"), `turma`, `subturmas` e `unidades` pelo Título ou `Título#id`;
+    `legendasigla` sai na exportação e é ignorada na importação)
   - designação: `tipo,id,codigo,docente,unidades,unidadesemvigor,datainicio,datafim` (o `docente` é o
     **username** do Moodle e as `unidades` aceitam o Título ou `Título#id`, separadas
     por `|`; as datas em `dd/mm/aaaa` ou `aaaa-mm-dd` e o código `Designação_` é
@@ -3533,9 +3634,11 @@ diário na etapa **Diário de instrução**.
   o **informe** pela coluna `legendas`, a **lista de presença** pelo
   `motivosigla` das presenças e o **diário** pelo `fatossiglas` dos estudantes —
   sigla que não aparece na linha deixa a linha fora; `servico` recorta a
-  **legenda** pela coluna do serviço (`Sim`). Os seletores ficam nas próprias
-  listas (`SeletorLegendaCsv` na lista de presença e no diário, caixas de
-  seleção no informe) e não mudam a tabela, só o arquivo.
+  **legenda** pela coluna do serviço (`Sim`), usado pelo filtro de serviço da
+  lista de legendas. O recorte por `legendas` fica só no serviço: **informe,
+  lista de presença e diário de instrução não têm seletor de legenda** — o
+  Exportar CSV de `ListaInformes`, `ListaPresencas` e `ListaDiarios` leva sempre
+  todas as legendas (o antigo `SeletorLegendaCsv` saiu; não recriar).
   Não existem `gestao/exportar.php` nem `gestao/modalidade.php`.
 - Upload em massa é por etapa: o CSV enviado só pode conter linhas daquela
   entidade (`csv::analisar($csv, $entidade)` e
@@ -4954,9 +5057,9 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   parecer livre (`_neuro_parecer`) segue igual. Privacidade sem mudança.
 - **Questionários**: o bloco **Questionários** do **Diagnóstico discente**
   (`QuestionariosConteudo.svelte`, ação `questionarios_relatorio`, chave
-  `rel_neuro`) mora no **Histórico acadêmico discente**. Nenhum dos dois tem CSV.
+  `rel_neuro`) mora no **Relatório discente**. Nenhum dos dois tem CSV.
 
-### Histórico acadêmico discente
+### Relatório discente
 
 - **Atalho do cartão do Relatório** (com `view`), ao lado do Explorador, no
   **mesmo drawer do assistente**
@@ -5040,10 +5143,10 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem alterou), com metadados próprios e
   exportação `privacy:export:historico_situacao`.
 
-### Histórico acadêmico docente
+### Relatório docente
 
-- **Item da sidebar** do **Relatório detalhado** (**Histórico acadêmico docente**,
-  ícone `user-graduate`, logo depois do Histórico acadêmico discente), com
+- **Item da sidebar** do **Relatório detalhado** (**Relatório docente**,
+  ícone `user-graduate`, logo depois do Relatório discente), com
   **seção própria da página** (`frontend/src/relatorios/HistoricoDocente.svelte`,
   `naPagina`, sem drawer). Somente leitura: nada é gravado nem auditado. Os
   cards da seção usam o `CartaoPainel` (moldura clara, cabeçalho com título e
@@ -5052,7 +5155,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Docente é quem tem designação**: `usuarios()` lê os `userid` distintos de
   `_docencia` (a mesma base que habilita os eventos do diário e lista os
   docentes que recebem a lista de presença) e resolve os nomes por `usuarios::por_ids()`.
-- **Bottom navigation com três seções**: como no Histórico acadêmico discente, a
+- **Bottom navigation com três seções**: como no Relatório discente, a
   seção tem a `BottomNav` do Flowbite Svelte fixa com **Histórico** (o conteúdo
   atual), **Acompanhamento** e **Indicação**, todos com o mesmo seletor de
   docente. O Acompanhamento usa o componente compartilhado
@@ -5092,8 +5195,8 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 
 ### Diagnóstico discente
 
-- **Bloco do Histórico acadêmico discente**: o Diagnóstico discente saiu do
-  Perfil cognitivo e fica no fim do **Histórico acadêmico discente**
+- **Bloco do Relatório discente**: o Diagnóstico discente saiu do
+  Perfil cognitivo e fica no fim do **Relatório discente**
   (`DiagnosticoDiscente.svelte` montado por `HistoricoDiscente.svelte` com
   `embutido` e `useridExterno`), sem item de sidebar e sem seletor próprio — o
   discente é o escolhido no topo do histórico. As leituras continuam com a chave
@@ -5107,7 +5210,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Serviço** (`classes/local/servicos/diagnostico.php`): `usuarios()` (os
   estudantes das subturmas, como no histórico) e
   `relatorio($userid, $cursoid, $projetoid, $unidadeid)`. O caminho é o do
-  Histórico acadêmico discente — subturma → turma → `_curso_vinculo` (curso,
+  Relatório discente — subturma → turma → `_curso_vinculo` (curso,
   projeto e currículo) → unidades de
   `historico_discente::unidades_do_curriculo()` —, e dele saem os eventos da
   programação (`_programacao_evento.unidadeids`), as listas de presença e os

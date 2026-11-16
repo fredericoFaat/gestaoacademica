@@ -1108,7 +1108,7 @@ class dashboard {
                     self::contagem('enquetemodalidades', 'Modalidades de enquete', enquetes::TABELA_MODALIDADE),
                     self::contagem(
                         'informemodalidades',
-                        'Modalidades de informe',
+                        'Modalidades de formulário',
                         informes::TABELA_MODALIDADE_TEXTO
                     ),
                     self::contagem('checklists', 'Modalidades de check-list', informes::TABELA_MODALIDADE),

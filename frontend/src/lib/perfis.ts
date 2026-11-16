@@ -9,6 +9,8 @@ export const PERFIS_MODALIDADE = [
     { valor: 'docente', rotulo: 'Docente' },
     { valor: 'tecnico', rotulo: 'Técnico acadêmico' },
     { valor: 'pedagogo', rotulo: 'Pedagogo' },
+    { valor: 'psicopedagogo', rotulo: 'Psicopedagogo' },
+    { valor: 'gestor_academico', rotulo: 'Gestor acadêmico' },
     { valor: 'discente', rotulo: 'Discente' },
 ] as const;
 

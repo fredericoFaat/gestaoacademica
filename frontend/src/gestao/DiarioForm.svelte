@@ -104,7 +104,7 @@
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
-    // Categorias de legenda: o formulário avisa quando a de fatos observados não existe.
+    // Modalidades de legenda: o formulário avisa quando a de fatos observados não existe.
     let categorias = $state<{ id: number; tipo: string }[]>([]);
     let categoriaFatoExiste = $derived(categorias.some(
         (categoria) => categoria.tipo === 'fatoobservado'));
@@ -361,11 +361,11 @@
             return;
         }
         if (!categoriaFatoExiste) {
-            erro = 'A categoria de legenda "Fatos observados" não existe: cadastre-a em Categoria de legenda antes de montar o diário.';
+            erro = 'A modalidade de legenda "Fatos observados" não existe: cadastre-a em Modalidade de legenda antes de montar o diário.';
             return;
         }
         if (legendasDoTipo.length === 0) {
-            erro = 'Nenhuma legenda cadastrada na categoria "Fatos observados": cadastre as legendas de fato observado antes de montar o diário.';
+            erro = 'Nenhuma legenda cadastrada na modalidade de legenda "Fatos observados": cadastre as legendas de fato observado antes de montar o diário.';
             return;
         }
         if (agendaids.length === 0) {
@@ -682,12 +682,12 @@
 
             {#if !categoriaFatoExiste}
                 <Alerta tom="aviso" papel="status">
-                    A categoria de legenda <strong>Fatos observados</strong> não existe.
-                    Cadastre-a em <strong>Categoria de legenda</strong> antes de montar o diário.
+                    A modalidade de legenda <strong>Fatos observados</strong> não existe.
+                    Cadastre-a em <strong>Modalidade de legenda</strong> antes de montar o diário.
                 </Alerta>
             {:else if legendasDoTipo.length === 0}
                 <Alerta tom="aviso" papel="status">
-                    Nenhuma legenda cadastrada na categoria <strong>Fatos observados</strong>.
+                    Nenhuma legenda cadastrada na modalidade de legenda <strong>Fatos observados</strong>.
                     Cadastre as legendas de fato observado antes de montar o diário.
                 </Alerta>
             {/if}

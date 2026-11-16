@@ -48,7 +48,7 @@
     );
     const areas = $derived([
         { nome: 'Enquetes', valor: kpis.enquetesAtivas, nota: areasDisponiveis.enquetes ? 'ativas' : 'sem acesso', chave: 'enquetes', disponivel: areasDisponiveis.enquetes },
-        { nome: 'Informes', valor: kpis.informesAndamento, nota: areasDisponiveis.informes ? 'em tramitação' : 'sem acesso', chave: 'informes', disponivel: areasDisponiveis.informes },
+        { nome: 'Formulários', valor: kpis.informesAndamento, nota: areasDisponiveis.informes ? 'em tramitação' : 'sem acesso', chave: 'informes', disponivel: areasDisponiveis.informes },
         { nome: 'Avisos', valor: kpis.publicacoes, nota: areasDisponiveis.avisos ? 'no período' : 'sem acesso', chave: 'avisos', disponivel: areasDisponiveis.avisos },
         { nome: 'Listas de presença', valor: kpis.listas, nota: areasDisponiveis.listas ? 'no período' : 'sem acesso', chave: 'listas', disponivel: areasDisponiveis.listas },
         { nome: 'Diários de instrução', valor: kpis.diarios, nota: areasDisponiveis.diarios ? 'no período' : 'sem acesso', chave: 'diarios', disponivel: areasDisponiveis.diarios },
@@ -91,7 +91,7 @@
         <article class="exec-sinal">
             <span>Fluxos em aberto</span>
             <strong>{kpis.fluxosPendentes}</strong>
-            <small>Informes, avisos, listas e diários</small>
+            <small>Formulários, avisos, listas e diários</small>
         </article>
         <article class="exec-sinal">
             <span>Ocorrências de frequência</span>

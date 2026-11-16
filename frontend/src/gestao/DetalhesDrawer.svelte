@@ -446,9 +446,9 @@
                 <dd>{data(itemModalidadeInforme.timemodified)}</dd>
             </dl>
 
-            <h3 class="gs-detalhe-titulo">Colunas e campos do informe</h3>
+            <h3 class="gs-detalhe-titulo">Colunas e campos do formulário</h3>
             {#if (itemModalidadeInforme.colunas ?? []).length > 0}
-                <ol class="gs-detalhe-perguntas" aria-label="Colunas e campos da modalidade de informe">
+                <ol class="gs-detalhe-perguntas" aria-label="Colunas e campos da modalidade de formulário">
                     {#each itemModalidadeInforme.colunas ?? [] as coluna (coluna.ordem)}
                         <li>
                             <p class="gs-detalhe-pergunta">{coluna.titulo}</p>
@@ -468,7 +468,7 @@
                     {/each}
                 </ol>
             {:else if (itemModalidadeInforme.areas ?? []).length > 0}
-                <ul class="gs-detalhe-membros" aria-label="Campos da modalidade de informe">
+                <ul class="gs-detalhe-membros" aria-label="Campos da modalidade de formulário">
                     {#each itemModalidadeInforme.areas as area (area.ordem)}
                         <li>{area.nome} <span class="gs-detalhe-meta">{rotuloTipoCampo(area.tipo)}</span></li>
                     {/each}

@@ -8,6 +8,7 @@
         BookOpenOutline,
         BookmarkOutline,
         BookOutline,
+        CalendarEditOutline,
         BrainOutline,
         BriefcaseOutline,
         BuildingOutline,
@@ -96,6 +97,10 @@
     import Autorizacoes from './Autorizacoes.svelte';
 import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
+    import RotinaForm from './RotinaForm.svelte';
+    import ListaRotinas from './ListaRotinas.svelte';
+    import DetalheRotinaDrawer from './DetalheRotina.svelte';
+    import type { DetalheRotina, RotinaResumo } from '../lib/types';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import DetalheCompetenciaModalidade from './DetalheCompetenciaModalidade.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
@@ -156,7 +161,7 @@ import DiarioForm from './DiarioForm.svelte';
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
-        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'docencia';
+        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'docencia' | 'rotina';
     /**
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
      * (`tipo`) e da modalidade de check-list.
@@ -168,7 +173,7 @@ import DiarioForm from './DiarioForm.svelte';
     type EtapaCurricular = EntidadeUnidade | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico;
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
-        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'livro' | 'itens'
+        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'rotina' | 'metodologia' | 'livro' | 'itens'
         | 'nivel_complexidade'
         | 'competencia_modalidade'
         | 'docencia'
@@ -213,7 +218,7 @@ import DiarioForm from './DiarioForm.svelte';
         'metodologia', 'docencia', 'autorizacoes',
         'informemodalidade', 'publicacaomodalidade', 'enquetemodalidade',
         'agenda', 'horariomodalidade', 'itens',
-        'programacao', 'listapresenca', 'diario',
+        'programacao', 'listapresenca', 'diario', 'rotina',
         // Serviços de envio: Informe, Aviso e Enquete.
         'enquete', 'informe', 'publicacao',
         // Gestão curricular: unidades, currículo, cursos e projetos.
@@ -333,7 +338,7 @@ import DiarioForm from './DiarioForm.svelte';
     let passoAcao = $state<Passo>('acao');
     // Legenda em edição, vinda da lista de Cadastrados.
     let legendaEditando = $state<RegistroLegenda | null>(null);
-    // Categoria de legenda em edição, vinda da lista de Cadastrados.
+    // Modalidade de legenda em edição, vinda da lista de Cadastrados.
     let categoriaLegendaEditando = $state<CategoriaLegenda | null>(null);
     // Modalidade de fluxo em edição: o formulário abre já preenchido com a fila.
     let informeTipoEditando = $state<TipoFluxo | null>(null);
@@ -375,6 +380,11 @@ import DiarioForm from './DiarioForm.svelte';
     let diarioEditando = $state<DiarioDetalhe | null>(null);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
+    // Diário de rotina: a mesma forma do diário de instrução (Novo com a lista
+    // embutida, edição pela lista e detalhe elevado ao App).
+    let rotinaAberta = $state(false);
+    let rotinaEditando = $state<DetalheRotina | null>(null);
+    let detalheRotina = $state<{ registro: RotinaResumo; gatilho: HTMLElement | null } | null>(null);
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
     // do próprio formulário.
     let metodologiaAberta = $state(false);
@@ -454,11 +464,11 @@ import DiarioForm from './DiarioForm.svelte';
         { valor: etapaEnquete, rotulo: ROTULOS_ENQUETE[etapaEnquete] ?? 'Enquete' },
     ]);
     const ROTULOS_INFORME: Record<string, string> = {
-        modalidade: 'Modalidade de informe',
-        informe: 'Informe',
+        modalidade: 'Modalidade de formulário',
+        informe: 'Formulário',
     };
     let passosInforme: ItemPasso[] = $derived([
-        { valor: etapaInforme, rotulo: ROTULOS_INFORME[etapaInforme] ?? 'Informe' },
+        { valor: etapaInforme, rotulo: ROTULOS_INFORME[etapaInforme] ?? 'Formulário' },
     ]);
     // Agenda, modalidade de horário e a programação da agenda têm atalho próprio,
     // cada um com a sua etapa única — sem seletor de etapas (§13).
@@ -569,6 +579,7 @@ import DiarioForm from './DiarioForm.svelte';
                 : nivelComplexidadeAberto ? 'nivel_complexidade'
                 : metodologiaAberta ? 'metodologia'
                 : diarioAberto ? 'diario'
+                : rotinaAberta ? 'rotina'
                     : listaPresencaAberta ? 'listapresenca'
                     : publicacaoAberta ? 'publicacao'
                     : programacaoAberta ? 'programacao'
@@ -600,6 +611,7 @@ import DiarioForm from './DiarioForm.svelte';
             : fluxo === 'metodologia' ? 'metodologia'
             : fluxo === 'competencia_modalidade' ? 'competencia_modalidade'
             : fluxo === 'diario' ? 'diario'
+            : fluxo === 'rotina' ? 'rotina'
             : fluxoCurricular ? etapaCurricular
             : fluxo === 'listapresenca' ? etapaListaPresenca
                 : fluxo === 'publicacao' ? etapaPublicacao
@@ -616,6 +628,7 @@ import DiarioForm from './DiarioForm.svelte';
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
             : fluxo === 'competencia_modalidade' ? 'Etapa da modalidade de competência'
             : fluxo === 'diario' ? 'Etapas do diário de instrução'
+            : fluxo === 'rotina' ? 'Etapas do diário de rotina'
             : fluxoCurricular === 'unidades' ? 'Etapas da unidade didática'
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
                 : fluxoCurricular === 'cursos' ? 'Etapas de cursos e projetos pedagógicos'
@@ -623,7 +636,7 @@ import DiarioForm from './DiarioForm.svelte';
                         : fluxo === 'publicacao' ? 'Etapas do aviso'
                             : fluxo === 'programacao' ? 'Etapas da programação'
                                 : fluxo === 'informefluxo' ? 'Etapa do cadastro de apoio ao fluxo'
-                                    : fluxo === 'informe' ? 'Etapas do informe'
+                                    : fluxo === 'informe' ? 'Etapas do formulário'
                                     : fluxo === 'enquete' ? 'Etapas da enquete'
                                         : fluxo === 'estrutura' ? 'Etapas da estrutura'
                                             : fluxo === 'especialidade' ? 'Etapas da especialidade'
@@ -637,7 +650,7 @@ import DiarioForm from './DiarioForm.svelte';
         // As listas de presença e os diários de instrução cadastrados são da
         // gestão: sem `manage` o card não aparece no fim do formulário Novo (quem
         // só envia vê o formulário).
-        if (listaPresencaAberta || diarioAberto) {
+        if (listaPresencaAberta || diarioAberto || rotinaAberta) {
             return config.podeGerir === true;
         }
         if (enqueteAberta && etapaEnquete === 'enquete') {
@@ -682,6 +695,9 @@ import DiarioForm from './DiarioForm.svelte';
         if (diarioAberto) {
             return 'Diários de instrução cadastrados';
         }
+        if (rotinaAberta) {
+            return 'Diários de rotina cadastrados';
+        }
         if (listaPresencaAberta) {
             return 'Listas de presença cadastradas';
         }
@@ -690,7 +706,7 @@ import DiarioForm from './DiarioForm.svelte';
                 ? 'Modalidades de enquete cadastradas' : 'Enquetes cadastradas';
         }
         if (informeAberto) {
-            return 'Modalidades de informe cadastradas';
+            return 'Modalidades de formulário cadastradas';
         }
         if (publicacaoAberta) {
             return etapaPublicacao === 'modalidade'
@@ -730,6 +746,9 @@ import DiarioForm from './DiarioForm.svelte';
         if (diarioAberto) {
             return 'Diários de instrução cadastrados';
         }
+        if (rotinaAberta) {
+            return 'Diários de rotina cadastrados';
+        }
         if (listaPresencaAberta) {
             return 'Listas de presença cadastradas';
         }
@@ -740,8 +759,8 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (informeAberto) {
             return etapaInforme === 'modalidade'
-                ? 'Modalidades de informe cadastradas'
-                : 'Informes cadastrados';
+                ? 'Modalidades de formulário cadastradas'
+                : 'Formulários cadastrados';
         }
         if (enqueteAberta) {
             return etapaEnquete === 'modalidade'
@@ -820,6 +839,7 @@ import DiarioForm from './DiarioForm.svelte';
                 ? (secaoAtiva === 'upload' ? 'Upload em massa: Nível de complexidade' : 'Nível de complexidade')
             : metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? 'Diário de instrução'
+            : rotinaAberta ? (secaoAtiva === 'upload' ? 'Upload em massa: Diário de rotina' : 'Diário de rotina')
             : listaPresencaAberta ? 'Lista de presença'
             : publicacaoAberta ? (etapaPublicacao === 'modalidade'
                 // A primeira etapa cadastra a modalidade, não o aviso: o título
@@ -832,15 +852,15 @@ import DiarioForm from './DiarioForm.svelte';
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
                             : 'Programação')
                     : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Modalidade de check-list'
-                        : etapaInformeFluxo === 'categoria' ? 'Categoria de legenda'
+                        : etapaInformeFluxo === 'categoria' ? 'Modalidade de legenda'
                         : etapaInformeFluxo === 'legenda' ? 'Legenda'
                             : etapaInformeFluxo === 'acao' ? 'Ação' : 'Modalidade de fluxo')
                     : informeAberto
                         // As duas etapas levam os cadastrados no fim do próprio
                         // formulário: o título é sempre o do Novo/Editar.
                         ? (etapaInforme === 'modalidade'
-                            ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de informe' : 'Modalidade de informe')
-                            : (informeEditando ? 'Editar informe' : 'Informe'))
+                            ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de formulário' : 'Modalidade de formulário')
+                            : (informeEditando ? 'Editar formulário' : 'Formulário'))
                         : enqueteAberta ? (etapaEnquete === 'modalidade'
                             ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete')
                             : (enqueteEditando ? 'Editar enquete' : 'Enquete'))
@@ -872,6 +892,7 @@ import DiarioForm from './DiarioForm.svelte';
                             : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
             // Diário de instrução: a etapa importa o registro entregue ao fluxo.
             : fluxo === 'diario' ? 'diario'
+            : fluxo === 'rotina' ? 'rotina'
             // O Informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
             // o informe (Informe_), cada uma com o seu arquivo.
             : fluxo === 'informe'
@@ -951,6 +972,7 @@ import DiarioForm from './DiarioForm.svelte';
         etapaPublicacao = modo === 'publicacaomodalidade' ? 'modalidade' : 'publicacao';
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
+        rotinaAberta = modo === 'rotina';
         metodologiaAberta = modo === 'metodologia';
         livroAberto = modo === 'livro';
         nivelComplexidadeAberto = modo === 'nivel_complexidade';
@@ -992,6 +1014,7 @@ import DiarioForm from './DiarioForm.svelte';
         docenciaEditando = null;
         curricularEditando = null;
         diarioEditando = null;
+        rotinaEditando = null;
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua etapa: unidades, currículo e, em cursos e
             // projetos pedagógicos, o cadastro do próprio atalho.
@@ -1023,14 +1046,14 @@ import DiarioForm from './DiarioForm.svelte';
             // envio pelo Acesso: o drawer já abre nele. A lista de presença e o
             // diário não têm Acesso: quem só envia usa o próprio formulário Novo.
             if (!podeVer || gestaoRestrita) {
-                secaoAtiva = modo === 'listapresenca' || modo === 'diario' || modo === 'informe'
-                    || modo === 'enquete' || modo === 'programacao' ? 'novo' : 'acesso';
+                secaoAtiva = modo === 'listapresenca' || modo === 'diario' || modo === 'rotina'
+                    || modo === 'informe' || modo === 'enquete' || modo === 'programacao' ? 'novo' : 'acesso';
             }
             // A seção do fluxo anterior pode não existir neste: nas etapas que embutem
             // as listas no fim do Novo não há Cadastrados, então abre em Novo.
             if (!secaoVisivel(secaoAtiva)) {
                 secaoAtiva = (podeVer && !gestaoRestrita) || modo === 'listapresenca'
-                    || modo === 'diario' || modo === 'informe' || modo === 'enquete'
+                    || modo === 'diario' || modo === 'rotina' || modo === 'informe' || modo === 'enquete'
                     || modo === 'programacao' ? 'novo' : 'acesso';
             }
         }
@@ -1058,6 +1081,7 @@ import DiarioForm from './DiarioForm.svelte';
         publicacaoAberta = false;
         listaPresencaAberta = false;
         diarioAberto = false;
+        rotinaAberta = false;
         metodologiaAberta = false;
         livroAberto = false;
         nivelComplexidadeAberto = false;
@@ -1090,6 +1114,7 @@ import DiarioForm from './DiarioForm.svelte';
         docenciaEditando = null;
         curricularEditando = null;
         diarioEditando = null;
+        rotinaEditando = null;
         await tick();
         gatilho?.focus();
     }
@@ -1143,6 +1168,42 @@ import DiarioForm from './DiarioForm.svelte';
         } else {
             gatilho?.focus();
         }
+    }
+
+    /** Abre o detalhe somente leitura do diário de rotina, guardando o botão que o abriu. */
+    function abrirDetalheRotina(registro: RotinaResumo, gatilhoDetalhe: HTMLElement): void {
+        detalheRotina = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe do diário de rotina e devolve o foco ao botão "Detalhes". */
+    async function fecharDetalheRotina(): Promise<void> {
+        const alvo = detalheRotina?.gatilho ?? null;
+        detalheRotina = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
+    /** Salvar o diário de rotina recarrega a lista e volta o formulário ao Novo. */
+    function salvoRotina(mensagem: string): void {
+        rotinaEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
+    /** Abre o formulário do diário de rotina com os registros gravados (Editar da lista). */
+    async function editarRotina(registro: RotinaResumo): Promise<void> {
+        const r = await operationApi<{ registro: DetalheRotina }>(
+            config.apiUrl, config.sesskey, 'rotina_detalhar', { id: registro.id });
+        if (!r.ok) {
+            erro(r.error);
+            return;
+        }
+        rotinaEditando = r.registro;
+        secaoAtiva = 'novo';
     }
 
     /** Abre o detalhe somente leitura da metodologia, guardando o botão que o abriu. */
@@ -1219,6 +1280,10 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (detalheDiario !== null) {
             void fecharDetalheDiario();
+            return;
+        }
+        if (detalheRotina !== null) {
+            void fecharDetalheRotina();
             return;
         }
         if (detalheCurricular !== null) {
@@ -1327,7 +1392,7 @@ import DiarioForm from './DiarioForm.svelte';
         legendaEditando = null;
     }
 
-    /** Abre a categoria de legenda na etapa dela, com os campos da lista. */
+    /** Abre a modalidade de legenda na etapa dela, com os campos da lista. */
     function editarCategoriaLegenda(registro: CategoriaLegenda): void {
         etapaInformeFluxo = 'categoria';
         categoriaLegendaEditando = registro;
@@ -1740,10 +1805,10 @@ import DiarioForm from './DiarioForm.svelte';
     function secaoVisivel(valor: Secao): boolean {
         // A lista de presença e o diário não têm Acesso: todos abrem o Novo, e o
         // Upload em massa (como o card de cadastrados) é só da gestão (`manage`).
-        if (listaPresencaAberta || diarioAberto) {
+        if (listaPresencaAberta || diarioAberto || rotinaAberta) {
             return valor === 'novo' || (valor === 'upload' && config.podeGerir === true);
         }
-        // Categoria de legenda não tem CSV: só o Novo (com a lista embutida).
+        // Modalidade de legenda não tem CSV: só o Novo (com a lista embutida).
         if (informeFluxoAberto && etapaInformeFluxo === 'categoria') {
             return valor === 'novo';
         }
@@ -1985,7 +2050,7 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 5. Check-list, categoria de legenda, legenda e agenda. -->
+        <!-- 5. Check-list, modalidade de legenda, legenda e agenda. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('checklist')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Modalidade de check-list">
@@ -1993,7 +2058,7 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if podeFluxo('legenda')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Categoria de legenda', aoAbrir: (elemento) => abrir(elemento, 'legenda_categoria') }} aria-label="Categoria de legenda">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de legenda', aoAbrir: (elemento) => abrir(elemento, 'legenda_categoria') }} aria-label="Modalidade de legenda">
             <FolderOutline />
         </button>
         {/if}
@@ -2066,7 +2131,7 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         {#if podeVer}
         {#if podeFluxo('informemodalidade')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de informe', aoAbrir: (elemento) => abrir(elemento, 'informemodalidade') }} aria-label="Modalidade de informe">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de formulário', aoAbrir: (elemento) => abrir(elemento, 'informemodalidade') }} aria-label="Modalidade de formulário">
             <FilePenOutline />
         </button>
         {/if}
@@ -2217,7 +2282,7 @@ import DiarioForm from './DiarioForm.svelte';
         <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-servicos gs-atalhos-icones">
         <!-- Informe: o primeiro serviço da home restrita. -->
         {#if permiteAcesso('informe')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label="Informe">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Formulário', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label="Formulário">
             <IconeInforme />
         </button>
         {/if}
@@ -2246,6 +2311,13 @@ import DiarioForm from './DiarioForm.svelte';
              estudante. Ícone Lucide `notebook-pen`. -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label="Diário de instrução">
             <BookOutline />
+        </button>
+        {/if}
+        {#if permiteAcesso('rotina')}
+        <!-- Diário de rotina: registros datados com legenda, turma, subturmas e
+             unidades didáticas, no fluxo da modalidade escolhida. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de rotina', aoAbrir: (elemento) => abrir(elemento, 'rotina') }} aria-label="Diário de rotina">
+            <CalendarEditOutline />
         </button>
         {/if}
         </div>
@@ -2556,6 +2628,11 @@ import DiarioForm from './DiarioForm.svelte';
                             {/snippet}
                         </DiarioForm>
                     {/key}
+                {:else if rotinaAberta && secaoAtiva === 'novo'}
+                    {#key rotinaEditando?.id ?? 0}
+                        <RotinaForm {config} aoSalvo={salvoRotina} aoErro={erro}
+                            registro={rotinaEditando} aoCancelar={() => (rotinaEditando = null)} />
+                    {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
@@ -2769,6 +2846,10 @@ import DiarioForm from './DiarioForm.svelte';
                             <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
                                 aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario}
                                 aoEditar={editarDiario} />
+                        {:else if rotinaAberta}
+                            <ListaRotinas {config} versao={versaoCadastros} aoErro={erro}
+                                aoSucesso={salvoRotina} aoDetalhar={abrirDetalheRotina}
+                                aoEditar={editarRotina} />
                         {:else if listaPresencaAberta}
                             <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
                                 aoSucesso={salvoListaPresenca} {aoDetalhar} />
@@ -2812,6 +2893,11 @@ import DiarioForm from './DiarioForm.svelte';
 {#if detalheDiario}
     <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario}
         aoDetalharMetodologia={abrirDetalheMetodologia} />
+{/if}
+
+<!-- Detalhe somente leitura do diário de rotina, elevado ao App como o do diário de instrução. -->
+{#if detalheRotina}
+    <DetalheRotinaDrawer {config} registro={detalheRotina.registro} aoFechar={fecharDetalheRotina} />
 {/if}
 
 <!-- Detalhe somente leitura da metodologia didática, com o passo a passo renderizado.

@@ -71,7 +71,7 @@
     function abrirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         if (texto.trim() === '') {
-            erro = 'Informe o que será acrescentado ao informe.';
+            erro = 'Informe o que será acrescentado ao formulário.';
             return;
         }
         erro = '';
@@ -110,9 +110,9 @@
     {/if}
 
     <section aria-labelledby={`gs-reenvio-lista-titulo-${sufixo}`}>
-        <h4 id={`gs-reenvio-lista-titulo-${sufixo}`} class="sys-cartao-titulo">Reenvios do informe</h4>
+        <h4 id={`gs-reenvio-lista-titulo-${sufixo}`} class="sys-cartao-titulo">Reenvios do formulário</h4>
         {#if reenvios.length === 0}
-            <p class="sys-muted">O informe não foi reenviado durante a análise.</p>
+            <p class="sys-muted">O formulário não foi reenviado durante a análise.</p>
         {:else}
             <ul class="gs-reenvio-lista">
                 {#each reenvios as reenvio (reenvio.id)}
@@ -133,11 +133,11 @@
             <label class="gs-campo-rotulo">
                 <span class="sys-label">Informação</span>
                 <input class="sys-campo" type="text" required bind:value={texto}
-                    placeholder="Acrescente a nova informação ao informe." />
+                    placeholder="Acrescente a nova informação ao formulário." />
             </label>
             {#if !destinatario}
                 <p class="sys-muted gs-reenvio-destino">
-                    Não há destinatário para reenviar o informe neste momento.
+                    Não há destinatário para reenviar o formulário neste momento.
                 </p>
             {/if}
             <div class="sys-dialogo-rodape">
@@ -147,17 +147,17 @@
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario sys-botao-sm"
                     disabled={enviando || destinatario === ''}>
-                    {enviando ? 'Reenviando…' : 'Reenviar informe'}
+                    {enviando ? 'Reenviando…' : 'Reenviar formulário'}
                 </button>
             </div>
         </form>
     {:else}
         <p class="sys-muted">
             {#if analisada}
-                A análise do informe já foi concluída: não é possível acrescentar informações.
+                A análise do formulário já foi concluída: não é possível acrescentar informações.
             {:else}
-                O informe não está em análise para você: só o responsável pela análise atual e quem
-                encaminhou o informe podem acrescentar informações.
+                O formulário não está em análise para você: só o responsável pela análise atual e quem
+                encaminhou o formulário podem acrescentar informações.
             {/if}
         </p>
         {#if aoCancelar}
@@ -171,8 +171,8 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Reenviar informe"
-    mensagem={`Acrescentar a nova informação ao informe e reenviá-lo${destinatario ? ` a ${destinatario}` : ''}? O informe continua na caixa de entrada da análise.`}
+    titulo="Reenviar formulário"
+    mensagem={`Acrescentar a nova informação ao formulário e reenviá-lo${destinatario ? ` a ${destinatario}` : ''}? O formulário continua na caixa de entrada da análise.`}
     textoConfirmar="Reenviar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}

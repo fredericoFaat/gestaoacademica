@@ -49,6 +49,7 @@ use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
 use local_gestaoacademica\local\servicos\questionarios;
 use local_gestaoacademica\local\servicos\relatorios;
+use local_gestaoacademica\local\servicos\rotinas;
 use local_gestaoacademica\local\servicos\tarefas;
 use local_gestaoacademica\local\servicos\tri;
 use local_gestaoacademica\local\servicos\autorizacoes;
@@ -370,6 +371,83 @@ final class acoes_listas {
                     'diario',
                     $iddiarioexcluido,
                     'Exclusão do diário de instrução #' . $iddiarioexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'rotina_dados':
+                // O formulário recebe os cursos acadêmicos com as turmas que o
+                // usuário enxerga (o discente, só as dele), as modalidades de fluxo
+                // e as legendas da modalidade "Registros de rotina".
+                $categoriarotina = rotinas::categoria();
+                resposta::enviar(['ok' => true,
+                'cursos' => rotinas::cursos((int) $USER->id),
+                'tipos' => rotinas::tipos_fluxo(),
+                'legendas' => rotinas::legendas(),
+                'categoria' => $categoriarotina ? (string) $categoriarotina['title'] : '',
+                'restrito' => rotinas::restrito_as_proprias_turmas((int) $USER->id)]);
+                return true;
+
+            case 'rotina_opcoes_turma':
+                // Subturmas da turma e unidades didáticas do currículo dela no curso:
+                // a turma precisa ser uma das que o usuário enxerga no curso.
+                $cursorotina = (int) ($payload['cursoid'] ?? 0);
+                $turmarotina = (int) ($payload['turmaid'] ?? 0);
+                $turmasvisiveis = [];
+                foreach (rotinas::cursos((int) $USER->id) as $cursovisivel) {
+                    if ((int) $cursovisivel['id'] === $cursorotina) {
+                        $turmasvisiveis = array_column($cursovisivel['turmas'], 'id');
+                    }
+                }
+                if (!in_array($turmarotina, $turmasvisiveis, true)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true] + rotinas::opcoes_da_turma($cursorotina, $turmarotina));
+                return true;
+
+            case 'rotina_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => rotinas::proximo_codigo()]);
+                return true;
+
+            case 'rotina_listar':
+                resposta::enviar(['ok' => true, 'registros' => rotinas::listar()]);
+                return true;
+
+            case 'rotina_detalhar':
+                resposta::enviar(['ok' => true, 'registro' => rotinas::detalhar((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'rotina_salvar':
+                // A edição é da gestão; sem manage só o registro novo é aceito.
+                $editandorotina = (int) ($payload['id'] ?? 0) > 0;
+                if (!capabilities::can_manage() && $editandorotina) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $idrotina = rotinas::salvar($payload, (int) $USER->id);
+                // A trilha guarda só o resumo (contagem e ids), não as descrições.
+                $registrosrotina = is_array($payload['registros'] ?? null) ? $payload['registros'] : [];
+                resposta::auditar(
+                    'rotina_salvar',
+                    'rotina',
+                    $idrotina,
+                    ($editandorotina ? 'Diário de rotina atualizado: ' : 'Diário de rotina encaminhado: ')
+                    . count($registrosrotina) . ' registro(s).',
+                    ['tipoid' => (int) ($payload['tipoid'] ?? 0),
+                    'cursoid' => (int) ($payload['cursoid'] ?? 0),
+                    'acompanhanteid' => tarefas::acompanhante_gravado($idrotina),
+                    'registros' => count($registrosrotina)]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idrotina]);
+                return true;
+
+            case 'rotina_excluir':
+                $idrotinaexcluida = (int) ($payload['id'] ?? 0);
+                rotinas::excluir($idrotinaexcluida);
+                resposta::auditar(
+                    'rotina_excluir',
+                    'rotina',
+                    $idrotinaexcluida,
+                    'Exclusão do diário de rotina #' . $idrotinaexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

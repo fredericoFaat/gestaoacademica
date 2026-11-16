@@ -59,6 +59,8 @@
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
     import PainelDiarios from './paineis/PainelDiarios.svelte';
+    import PainelRotinas from './paineis/PainelRotinas.svelte';
+    import type { ResumoRotina } from './tipos';
     // Casca do cartão do Relatório: as listas de cada modalidade usam o mesmo
     // card com accordion dos demais cartões da página (§6).
     import Cartao from './paineis/Cartao.svelte';
@@ -88,7 +90,7 @@
     // pelo canto esquerdo (§12).
     import NeuroRelatorio from './NeuroRelatorio.svelte';
     import HistoricoDiscente from './HistoricoDiscente.svelte';
-    // Histórico acadêmico docente: seção própria do Relatório detalhado (§1).
+    // Relatório docente: seção própria do Relatório detalhado (§1).
     import HistoricoDocente from './HistoricoDocente.svelte';
     // Diagnóstico discente: seção própria do Relatório detalhado (AGENTS.md §16).
     // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
@@ -111,7 +113,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         | 'docente';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
-    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
+    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'rotina' | 'publicacao' | 'programacao' | 'curso';
     /** Modalidades com tela de Análise e de Arquivo. */
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     /** Seções internas do detalhe do curso acadêmico. */
@@ -531,6 +533,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // separam as seções próprias dele das da lista na mesma modalidade (§1).
     let analiseDiario = $state(false);
     let arquivoDiario = $state(false);
+    // Diário de rotina: a Análise/Arquivo abre como a do diário, na variante `rotina`.
+    let analiseRotina = $state(false);
+    let arquivoRotina = $state(false);
+    let rotinas = $state<ResumoRotina[]>([]);
     let erro = $state('');
 
     /** Refresco automático enquanto o relatório estiver aberto e a aba visível. */
@@ -821,14 +827,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      *  mesmo divisor que separa o Dashboard dos relatórios. */
     const SIDEBAR_RELATORIO: ItemSidebar[] = [
         { modo: 'enquete', rotulo: 'Relatório de enquetes' },
-        { modo: 'informe', rotulo: 'Relatório de informes' },
+        { modo: 'informe', rotulo: 'Relatório de formulários' },
         { modo: 'publicacao', rotulo: 'Relatório de avisos' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
         { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
+        { modo: 'rotina', rotulo: 'Relatório de diários de rotina' },
         { modo: 'programacao', rotulo: 'Relatório de programação', separador: true },
         { modo: 'curso', rotulo: 'Relatório de cursos' },
-        { secao: 'historico', rotulo: 'Histórico acadêmico discente', separador: true },
-        { secao: 'docente', rotulo: 'Histórico acadêmico docente' },
+        { secao: 'historico', rotulo: 'Relatório discente', separador: true },
+        { secao: 'docente', rotulo: 'Relatório docente' },
         { secao: 'explorador', rotulo: 'Explorador de formação' },
         { secao: 'neuro', rotulo: 'Perfil cognitivo', separador: true },
     ];
@@ -2494,15 +2501,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     let textoVazioInformes = $derived(
         filtrosInformeAtivos
-            ? 'Nenhum informe com os filtros selecionados.'
+            ? 'Nenhum formulário com os filtros selecionados.'
             : filtro === 'arquivadas'
-              ? 'Nenhum informe arquivado.'
+              ? 'Nenhum formulário arquivado.'
               : filtro === 'ativas'
-                ? 'Nenhum informe em andamento.'
-                : 'Nenhum informe cadastrado.',
+                ? 'Nenhum formulário em andamento.'
+                : 'Nenhum formulário cadastrado.',
     );
     /** Cabeçalho do drawer: cada atalho abre a sua modalidade. */
-    let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de informe'
+    let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de formulário'
         : modo === 'lista_presenca' ? 'Relatório de lista de presença'
             : modo === 'diario' ? 'Relatório de diário de instrução'
                 : modo === 'publicacao' ? 'Relatório de aviso'
@@ -2510,7 +2517,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         : modo === 'curso' ? 'Relatório de cursos'
                             : 'Relatório de enquetes');
     let descricaoDoModo = $derived(modo === 'informe'
-        ? 'Informes existentes, fluxo e pareceres registrados.'
+        ? 'Formulários existentes, fluxo e pareceres registrados.'
         : modo === 'lista_presenca'
             ? 'Listas de presença, eventos, discentes e pareceres registrados.'
             : modo === 'diario'
@@ -2580,6 +2587,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 listascursos?: CursoListas[];
                 diarios: ResumoDiario[];
                 diarioscursos?: CursoListas[];
+                rotinas?: ResumoRotina[];
                 publicacoes: ResumoPublicacao[];
                 programacoes: ResumoProgramacao[];
                 cursos: ResumoCurso[];
@@ -2628,6 +2636,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
             if (JSON.stringify(novasPublicacoes) !== JSON.stringify(publicacoes)) {
                 publicacoes = novasPublicacoes;
+            }
+            const novasRotinas = resposta.rotinas ?? [];
+            if (JSON.stringify(novasRotinas) !== JSON.stringify(rotinas)) {
+                rotinas = novasRotinas;
             }
             if (JSON.stringify(novasProgramacoes) !== JSON.stringify(programacoes)) {
                 programacoes = novasProgramacoes;
@@ -2787,7 +2799,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
         void carregar();
     }
@@ -2812,7 +2826,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'dashboard';
     }
 
@@ -2832,7 +2848,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         secaoAtiva = 'relatorios';
         vista = 'detalhado';
         fecharDetalhes();
@@ -2932,8 +2950,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseRegistro = enqueteid;
         analiseAlvo = modalidade;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoAlvo = null;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
     }
 
@@ -2943,8 +2963,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         arquivoRegistro = enqueteid;
         arquivoAlvo = modalidade;
         arquivoDiario = false;
+        arquivoRotina = false;
         analiseAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         vista = 'detalhado';
     }
 
@@ -2958,7 +2980,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseDiario = true;
         arquivoAlvo = null;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
+    }
+
+    /** Análise do diário de rotina: o mesmo app, na variante `rotina`. */
+    function abrirAnaliseRotina(evento: MouseEvent): void {
+        abrirAnaliseDiario(evento);
+        analiseDiario = false;
+        analiseRotina = true;
+    }
+
+    /** Arquivo do diário de rotina: o mesmo app, na variante `rotina`. */
+    function abrirArquivoRotina(evento: MouseEvent): void {
+        abrirArquivoDiario(evento);
+        arquivoDiario = false;
+        arquivoRotina = true;
     }
 
     /** Arquivo do diário de instrução: arquivo próprio, separado do da lista. */
@@ -2968,6 +3005,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         arquivoDiario = true;
         analiseAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         vista = 'detalhado';
     }
 
@@ -2981,7 +3019,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
     }
 
@@ -2995,12 +3035,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
     }
 
     /**
-     * Histórico acadêmico discente na página: seção própria do Relatório
+     * Relatório discente na página: seção própria do Relatório
      * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
      */
     function abrirHistoricoPagina(evento?: MouseEvent): void {
@@ -3009,12 +3051,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
     }
 
     /**
-     * Histórico acadêmico docente na página: seção própria do Relatório
+     * Relatório docente na página: seção própria do Relatório
      * detalhado, aberta pela sidebar — sem drawer (§1).
      */
     function abrirDocentePagina(evento?: MouseEvent): void {
@@ -3023,7 +3067,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
+        analiseRotina = false;
         arquivoDiario = false;
+        arquivoRotina = false;
         vista = 'detalhado';
     }
 
@@ -3196,7 +3242,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
         } catch {
             if (!silencioso) {
-                erroInforme = 'Não foi possível carregar o informe.';
+                erroInforme = 'Não foi possível carregar o formulário.';
             }
         } finally {
             if (!silencioso) {
@@ -3341,7 +3387,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             return;
         }
         const linhas: string[][] = [
-            ['Informe', relatorioInforme.name],
+            ['Formulário', relatorioInforme.name],
             ['Título', relatorioInforme.title],
             ['Tipo', relatorioInforme.tipo],
             ['Perfis da modalidade', celulaPerfis(relatorioInforme.modalidadeperfis)],
@@ -3493,7 +3539,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      */
     function exportarInformesCsv(): void {
         const linhas: string[][] = [[
-            'Informe', 'Título', 'Tipo', 'Perfis da modalidade', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
+            'Formulário', 'Título', 'Tipo', 'Perfis da modalidade', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
             'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
         ]];
         const agora = Math.floor(Date.now() / 1000);
@@ -3944,7 +3990,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'informe')}>
                     <IconeInforme />
-                    <span>Análise de informe</span>
+                    <span>Análise de formulário</span>
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
@@ -3969,7 +4015,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'informe')}>
                     <IconeInforme />
-                    <span>Arquivo de informe</span>
+                    <span>Arquivo de formulário</span>
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
@@ -4034,6 +4080,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
                             registroInicial={analiseRegistro}
                             diario={analiseDiario}
+                            rotina={analiseRotina}
                             aoAtualizar={atualizarRelatorios}
                             aoAbrirRelatorio={voltarAoRelatorio} />
                     </div>
@@ -4050,6 +4097,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
                             registroInicial={arquivoRegistro}
                             diario={arquivoDiario}
+                            rotina={arquivoRotina}
                             aoAtualizar={atualizarRelatorios}
                             aoAbrirRelatorio={voltarAoRelatorio} />
                     </div>
@@ -4072,6 +4120,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {:else if secaoAtiva === 'docente'}
                 <HistoricoDocente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
+            {:else if modo === 'rotina'}
+                <!-- Diário de rotina: painel próprio, com os atalhos de Análise e
+                     Arquivo da modalidade e os registros de cada diário. -->
+                <PainelRotinas {rotinas} {podeAnalisar} {podeArquivar}
+                    aoAnalisar={abrirAnaliseRotina} aoArquivar={abrirArquivoRotina} />
             {:else}
                 <!-- Cabeçalho da modalidade (§6). No Relatório de enquetes ele é
                      impresso dentro do card dos filtros, junto dos botões de
@@ -4137,21 +4190,21 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                              Svelte, fixa no rodapé): um card de cada vez, item ativo marcado. -->
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
-                            aria-label="Ações do relatório de informes">
+                            aria-label="Ações do relatório de formulários">
                             {#if podeAnalisar}
-                                <BottomNavItem btnName="Análise de informe" active={analiseEnqueteAberta}
+                                <BottomNavItem btnName="Análise de formulário" active={analiseEnqueteAberta}
                                     aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
                                     onclick={alternarAnaliseEnquete}>
                                     <IconeInforme />
-                                    <span class="gs-bn-rotulo">Análise de informe</span>
+                                    <span class="gs-bn-rotulo">Análise de formulário</span>
                                 </BottomNavItem>
                             {/if}
                             {#if podeArquivar}
-                                <BottomNavItem btnName="Arquivo de informe" active={arquivoEnqueteAberto}
+                                <BottomNavItem btnName="Arquivo de formulário" active={arquivoEnqueteAberto}
                                     aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
                                     onclick={alternarArquivoEnquete}>
                                     <ArchiveOutline />
-                                    <span class="gs-bn-rotulo">Arquivo de informe</span>
+                                    <span class="gs-bn-rotulo">Arquivo de formulário</span>
                                 </BottomNavItem>
                             {/if}
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
@@ -4329,7 +4382,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Análise de enquete no mesmo lugar do card de filtros,
                              indicadores e gráficos: o relatório continua na página. -->
                         <section id="gs-enquete-analise" class="sys-cartao gs-cartao-filtros"
-                            aria-label={modo === 'informe' ? 'Análise de informe' : modo === 'lista_presenca' ? 'Análise de lista de presença' : modo === 'publicacao' ? 'Análise de aviso' : modo === 'diario' ? 'Análise de diário de instrução' : 'Análise de enquete'}>
+                            aria-label={modo === 'informe' ? 'Análise de formulário' : modo === 'lista_presenca' ? 'Análise de lista de presença' : modo === 'publicacao' ? 'Análise de aviso' : modo === 'diario' ? 'Análise de diário de instrução' : 'Análise de enquete'}>
                             <div class="sys-cartao-corpo">
                                 {#key `${modo}-${analiseEnqueteRegistro}`}
                                     <AnalisesEnquete
@@ -4350,7 +4403,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Arquivo de enquete no mesmo lugar do card de filtros,
                              indicadores e gráficos: o relatório continua na página. -->
                         <section id="gs-enquete-arquivo" class="sys-cartao gs-cartao-filtros"
-                            aria-label={modo === 'informe' ? 'Arquivo de informe' : modo === 'lista_presenca' ? 'Arquivo de lista de presença' : modo === 'publicacao' ? 'Arquivo de aviso' : modo === 'diario' ? 'Arquivo de diário de instrução' : 'Arquivo de enquete'}>
+                            aria-label={modo === 'informe' ? 'Arquivo de formulário' : modo === 'lista_presenca' ? 'Arquivo de lista de presença' : modo === 'publicacao' ? 'Arquivo de aviso' : modo === 'diario' ? 'Arquivo de diário de instrução' : 'Arquivo de enquete'}>
                             <div class="sys-cartao-corpo">
                                 {#key `${modo}-${arquivoEnqueteRegistro}`}
                                     <ArquivoEnquete
@@ -5764,7 +5817,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <div class="sys-cartao-corpo">
                                     <div class="gs-detalhe-pagina-cabecalho">
                                         <h3 id="gs-relatorio-informe-detalhe-titulo">
-                                            Detalhes do informe
+                                            Detalhes do formulário
                                         </h3>
                                         <button type="button"
                                             class="sys-botao sys-botao-contorno sys-botao-sm"
@@ -5779,10 +5832,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {@const informe = relatorioInforme}
                                         <!-- Impressão/PDF do informe (§1): tudo o que o registro tem. -->
                                         <section class="gs-relatorio-impressao gs-impressao-informe"
-                                            aria-label="Informe para impressão">
+                                            aria-label="Formulário para impressão">
                                             <header class="gs-impressao-cabecalho">
                                                 <h3>{informe.title || informe.name}</h3>
-                                                <p class="sys-muted">Informe · {informe.tipo}</p>
+                                                <p class="sys-muted">Formulário · {informe.tipo}</p>
                                             </header>
 
                                             <dl class="gs-informe-dados">
@@ -5795,7 +5848,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     <dd>{informe.tipo || SEM_DATA}</dd>
                                                 </div>
                                                 <div>
-                                                    <dt>Modalidade de informe</dt>
+                                                    <dt>Modalidade de formulário</dt>
                                                     <dd>{informe.modalidadetextonome || SEM_DATA}</dd>
                                                 </div>
                                                 <div>
@@ -5818,7 +5871,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 {/if}
                                             </dl>
 
-                                            <h4>Campos do informe</h4>
+                                            <h4>Campos do formulário</h4>
                                             {#if (informe.campos ?? []).length === 0}
                                                 <p class="sys-muted">Nenhum campo preenchido.</p>
                                             {:else}
@@ -5900,7 +5953,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if cadastradosAbertos}
                         <!-- Card simples, sem accordion nem título, como o de enquetes:
                              o botão Cadastrados mostra e esconde a lista. -->
-                        <section id="gs-lista-informes" class="sys-cartao" aria-label="Informes cadastrados">
+                        <section id="gs-lista-informes" class="sys-cartao" aria-label="Formulários cadastrados">
                             <div class="sys-cartao-corpo">
                             <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
                                 textoVazio={textoVazioInformes} selecionadas={informesSelecionados}

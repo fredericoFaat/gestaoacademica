@@ -13,7 +13,10 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { InformeResumo, ModalidadeInforme, RegistroLegenda, TarefaEnquete, TipoCampoInforme } from '../lib/types';
+    import type {
+        InformeResumo, ModalidadeInforme, RegistroLegenda, SubturmaOpcao, TarefaEnquete, TipoCampoInforme, Usuario,
+    } from '../lib/types';
+    import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -21,6 +24,7 @@
     import SeletorChecklist from './SeletorChecklist.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
+    import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
     import { ChevronDownOutline } from 'flowbite-svelte-icons';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -59,6 +63,8 @@
     type CampoFormulario = {
         chave: string;
         coluna: string;
+        /** Linha da grade em que a coluna do campo fica (1 nas modalidades antigas). */
+        linha: number;
         nome: string;
         tipo: TipoCampoInforme;
         /** O campo do acompanhante não é preenchido por quem encaminha (§11). */
@@ -83,10 +89,37 @@
     // Acompanhante do fluxo: pedido quando a modalidade de fluxo herdada está
     // marcada "Fora do fluxo" (§11).
     let acompanhanteid = $state(0);
+    // Fora do fluxo, o informe novo pode ir para **um** acompanhante ou ser criado
+    // **um por usuário** das subturmas escolhidas (cada usuário mantido na seleção
+    // acompanha o seu informe; `informe_salvar_lote`).
+    let modoAcompanhante = $state<'usuario' | 'subturma'>('usuario');
+    let subturmasLote = $state<SubturmaOpcao[]>([]);
+    let usuariosLote = $state<Usuario[]>([]);
+    let subturmaidsLote = $state<number[]>([]);
+    let removidosLote = $state<number[]>([]);
+    let loteCarregado = $state(false);
+    // Usuários que recebem um informe: os das subturmas menos os retirados.
+    let selecionadosLote = $derived.by(() => {
+        const uniao: number[] = [];
+        for (const subturma of subturmasLote) {
+            if (!subturmaidsLote.includes(subturma.id)) continue;
+            for (const uid of subturma.userids) {
+                if (!uniao.includes(uid) && !removidosLote.includes(uid)) uniao.push(uid);
+            }
+        }
+        return uniao;
+    });
 
     let modalidadeSelecionado = $derived(modalidades.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null);
     // Colunas do formulário, na ordem da modalidade (vazia nos registros antigos).
-    let colunasFormulario = $derived([...new Set(campos.map((campo) => campo.coluna))]);
+    let colunasFormulario = $derived([...new Set(campos.map((campo) => `${campo.linha}|${campo.coluna}`))]);
+    // Grade da modalidade: as linhas na ordem e, em cada uma, as colunas dela.
+    let gradeFormulario = $derived([...new Set(campos.map((campo) => campo.linha))]
+        .sort((a, b) => a - b)
+        .map((linha) => ({
+            linha,
+            colunas: [...new Set(campos.filter((campo) => campo.linha === linha).map((campo) => campo.coluna))],
+        })));
     // O tipo do informe é o da modalidade de informe escolhida: a modalidade define o
     // fluxo (a etapa Informe não pede o tipo). Sem modalidade — registro antigo — vale o
     // tipo já copiado no encaminhamento.
@@ -104,6 +137,47 @@
     let foraDoFluxo = $derived(registro
         ? registro.semfluxo === true
         : !!tipoSelecionado && Number(tipoSelecionado.forafluxo ?? 0) === 1);
+    // O envio por subturma só existe no informe novo e fora do fluxo.
+    let emLote = $derived(!registro && foraDoFluxo && modoAcompanhante === 'subturma');
+
+    // As subturmas e os nomes só são lidos na primeira vez que o modo aparece.
+    $effect(() => {
+        if (emLote && !loteCarregado) {
+            loteCarregado = true;
+            void carregarLote();
+        }
+    });
+
+    /** Subturmas (com os membros do snapshot) e os nomes dos usuários. */
+    async function carregarLote(): Promise<void> {
+        const [s, u] = await Promise.all([
+            operationApi<{ registros: { id: number | string; name: string; userids: string }[] }>(
+                config.apiUrl, config.sesskey, 'listar', { tipo: 'subturma' }),
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios_buscar'),
+        ]);
+        if (!s.ok) {
+            erro = s.error;
+            return;
+        }
+        subturmasLote = s.registros.map((subturma) => ({
+            id: Number(subturma.id),
+            nome: subturma.name,
+            userids: idsDoJson(subturma.userids),
+        }));
+        if (u.ok) {
+            usuariosLote = u.usuarios.map((usuario) => ({ ...usuario, id: Number(usuario.id) }));
+        }
+    }
+
+    /** Converte o JSON de ids da subturma em lista de números. */
+    function idsDoJson(valor?: string): number[] {
+        try {
+            const lista = JSON.parse(valor ?? '[]');
+            return Array.isArray(lista) ? lista.map(Number).filter((n) => n > 0) : [];
+        } catch {
+            return [];
+        }
+    }
 
     /** Carrega os tipos, as modalidades de informe e, na criação, o próximo código Informe_. */
     onMount(async () => {
@@ -145,11 +219,16 @@
             definirCampos((registro.campos ?? []).map((campo) => ({
                 chave: `campo-${campo.ordem}`,
                 coluna: campo.coluna ?? '',
+                linha: Math.max(1, Number(campo.linha ?? 1)),
                 nome: campo.nome,
                 tipo: campo.tipo ?? 'texto',
                 responsavel: campo.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                 categoriaid: Number(campo.categoriaid ?? 0),
-                valor: campo.valor,
+                // O campo curricular volta à edição pelos ids do snapshot (o `valor`
+                // gravado é o texto legível).
+                valor: campo.tipo === 'curricular' && campo.responsavel !== 'acompanhante' && campo.curricular
+                    ? valorCurricular(campo.curricular.unidadeids, campo.curricular.ementaids, campo.curricular.conteudoids)
+                    : campo.valor,
             })));
             acompanhanteid = registro.acompanhanteid ?? 0;
         } else if (c?.ok) {
@@ -177,6 +256,7 @@
                     lista.push({
                         chave: `campo-${ordem}`,
                         coluna: coluna.titulo,
+                        linha: Math.max(1, Number(coluna.linha ?? 1)),
                         nome: campo.rotulo,
                         tipo: campo.tipo ?? 'texto',
                         responsavel: campo.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
@@ -190,6 +270,7 @@
                 lista.push({
                     chave: `campo-${area.ordem}`,
                     coluna: area.coluna ?? '',
+                    linha: Math.max(1, Number(area.linha ?? 1)),
                     nome: area.nome,
                     tipo: area.tipo ?? 'texto',
                     responsavel: area.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
@@ -225,7 +306,7 @@
         const categoriaid = Number(campo.categoriaid ?? 0);
         return categoriaid > 0
             ? legendas.filter((legenda) => Number(legenda.categoriaid ?? 0) === categoriaid)
-            : legendas;
+            : legendas.filter((legenda) => !legenda.categoriarestrita);
     }
 
     /** Arquivo já gravado no campo (edição da mesma modalidade do registro). */
@@ -246,20 +327,30 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título do informe.';
+        // No envio por subturma cada informe recebe o próprio Título no servidor.
+        if (!emLote && !codigo.trim()) {
+            erro = 'Preencha o título do formulário.';
             return;
         }
         if (!informemodalidadetextoid) {
-            erro = 'Selecione a modalidade de informe.';
+            erro = 'Selecione a modalidade de formulário.';
             return;
         }
-        if (!registro && foraDoFluxo && !acompanhanteid) {
+        if (emLote) {
+            if (subturmaidsLote.length === 0) {
+                erro = 'Escolha ao menos uma subturma.';
+                return;
+            }
+            if (selecionadosLote.length === 0) {
+                erro = 'Mantenha ao menos um usuário da subturma na seleção.';
+                return;
+            }
+        } else if (!registro && foraDoFluxo && !acompanhanteid) {
             erro = 'Selecione o usuário que acompanhará o fluxo.';
             return;
         }
         if (!tipoid) {
-            erro = 'A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa Modalidade de informe e escolha uma modalidade de fluxo.';
+            erro = 'A modalidade de formulário escolhida não tem modalidade de fluxo. Edite-a na etapa Modalidade de formulário e escolha uma modalidade de fluxo.';
             return;
         }
         confirmar = true;
@@ -273,9 +364,7 @@
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
-            id: registro?.id ?? 0,
-            title: codigo.trim(),
+        const conteudo = {
             informemodalidadeid,
             informemodalidadetextoid,
             campos: campos.map((campo) => ({
@@ -287,6 +376,28 @@
                 .filter((campo) => campo.tipo === 'arquivo' && campo.responsavel !== 'acompanhante'
                     && (drafts[campo.chave] ?? 0) > 0)
                 .map((campo) => [campo.chave, drafts[campo.chave]])),
+        };
+        if (emLote) {
+            // Um informe por usuário mantido na seleção, numa gravação só.
+            const lote = await operationApi<{ total: number }>(config.apiUrl, config.sesskey, 'informe_salvar_lote', {
+                ...conteudo,
+                subturmaids: subturmaidsLote,
+                userids: selecionadosLote,
+            });
+            salvando = false;
+            if (!lote.ok) {
+                erro = lote.error;
+                return;
+            }
+            versaoInformes++;
+            aoSalvo(`${lote.total} formulário(s) encaminhado(s), um para cada usuário da seleção.`);
+            await reiniciar();
+            return;
+        }
+        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
+            ...conteudo,
+            id: registro?.id ?? 0,
+            title: codigo.trim(),
             removerarquivoscampos: remover,
             acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
         });
@@ -298,13 +409,13 @@
         if (registro) {
             // A lista recarrega pelo App (§12); o formulário volta ao modo de criação.
             versaoInformes++;
-            aoSalvo('Informe atualizado.');
+            aoSalvo('Formulário atualizado.');
             return;
         }
         versaoInformes++;
         aoSalvo(foraDoFluxo
-            ? 'Informe encaminhado para a primeira análise; o acompanhante o recebe na caixa de saída.'
-            : 'Informe encaminhado para a primeira análise do tipo.');
+            ? 'Formulário encaminhado para a primeira análise; o acompanhante o recebe na caixa de saída.'
+            : 'Formulário encaminhado para a primeira análise do tipo.');
         await reiniciar();
     }
 
@@ -321,6 +432,14 @@
         informemodalidadeid = 0;
         definirCampos([]);
         acompanhanteid = 0;
+        limparLote();
+    }
+
+    /** Volta o envio por subturma ao estado inicial (sem subturma nem remoções). */
+    function limparLote(): void {
+        modoAcompanhante = 'usuario';
+        subturmaidsLote = [];
+        removidosLote = [];
     }
 
     /** Deixa o formulário pronto para o próximo informe. */
@@ -328,6 +447,7 @@
         informemodalidadetextoid = 0;
         definirCampos([]);
         acompanhanteid = 0;
+        limparLote();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' });
         if (c.ok) codigo = c.codigo;
     }
@@ -340,9 +460,9 @@
     <summary class="gs-acesso-hero gs-novo-resumo">
         <span class="gs-acesso-icone" aria-hidden="true"><IconeInforme /></span>
         <div class="gs-acesso-chamada">
-            <h3 id="gs-if-titulo">{registro ? 'Editar informe' : 'Novo informe'}</h3>
+            <h3 id="gs-if-titulo">{registro ? 'Editar formulário' : 'Novo formulário'}</h3>
             {#if registro}
-                <p class="sys-muted">Ajuste a modalidade, os campos e o anexo do informe.</p>
+                <p class="sys-muted">Ajuste a modalidade, os campos e o anexo do formulário.</p>
             {/if}
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
@@ -365,22 +485,22 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if !registro && modalidades.length === 0}
         <p class="sys-vazio">
-            Nenhuma modalidade de informe cadastrada. Cadastre uma modalidade na etapa
-            <strong>Modalidade de informe</strong> — ela traz o <strong>modalidade de fluxo</strong>
+            Nenhuma modalidade de formulário cadastrada. Cadastre uma modalidade na etapa
+            <strong>Modalidade de formulário</strong> — ela traz o <strong>modalidade de fluxo</strong>
             (quem analisa e arquiva) e os campos do formulário.
         </p>
     {:else}
         <form class="gs-acesso-form" aria-labelledby="gs-if-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de informe
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de formulário
                 </legend>
                 {#if registro}
                     <p class="sys-muted">
                         O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
                     </p>
                 {/if}
-                <label class="sys-label" for="gs-if-modalidade">Modalidade de informe</label>
+                <label class="sys-label" for="gs-if-modalidade">Modalidade de formulário</label>
                 <select id="gs-if-modalidade" class="sys-selecao" required
                     value={informemodalidadetextoid}
                     onchange={(evento) => trocarModalidade(Number((evento.currentTarget as HTMLSelectElement).value))}>
@@ -393,8 +513,8 @@
                 </select>
                 {#if modalidadeSelecionado && !modalidadeSelecionado.tipoid}
                     <Alerta tom="erro" papel="alert">
-                        A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa
-                        <strong>Modalidade de informe</strong> e escolha uma modalidade de fluxo antes de encaminhar.
+                        A modalidade de formulário escolhida não tem modalidade de fluxo. Edite-a na etapa
+                        <strong>Modalidade de formulário</strong> e escolha uma modalidade de fluxo antes de encaminhar.
                     </Alerta>
                 {/if}
                 <!-- Fluxo herdado da modalidade, no desenho único da Enquete:
@@ -402,9 +522,37 @@
                 <!-- Fora do fluxo (§11): a marcação é da modalidade de fluxo herdada;
                      a fila continua a dela e muda quem acompanha. Na edição vale a
                      escolha do encaminhamento. -->
-                <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid
+                {#if foraDoFluxo && !registro}
+                    <!-- Fora do fluxo, o informe novo vai para um acompanhante ou é
+                         criado um por usuário das subturmas escolhidas. -->
+                    <fieldset class="gs-if-modo">
+                        <legend class="sys-label">Quem acompanha o fluxo</legend>
+                        <label class="gs-if-modo-opcao">
+                            <input type="radio" name="gs-if-modo" value="usuario"
+                                bind:group={modoAcompanhante} />
+                            Um usuário (um formulário)
+                        </label>
+                        <label class="gs-if-modo-opcao">
+                            <input type="radio" name="gs-if-modo" value="subturma"
+                                bind:group={modoAcompanhante} />
+                            Usuários de uma subturma (um formulário para cada um)
+                        </label>
+                    </fieldset>
+                {/if}
+                <SeletorAcompanhante {config} ativo={foraDoFluxo && !emLote} bind:acompanhanteid
                     desabilitado={!!registro} nomeAtual={registro?.acompanhante ?? ''}
                     mostrarExplicacao={false} />
+                {#if emLote}
+                    <DestinatariosEnquete subturmas={subturmasLote} usuarios={usuariosLote}
+                        bind:subturmaids={subturmaidsLote} bind:removidos={removidosLote}
+                        titulo="Usuários que recebem um formulário"
+                        rotuloPainel="Usuários que recebem um formulário, cada um como acompanhante"
+                        acrescentar={false} idPrefixo="gs-if-lote" />
+                    <p class="sys-muted">
+                        Cada usuário mantido na lista acompanha o seu próprio formulário, com os mesmos
+                        campos, check-list e arquivos. Remova quem não deve receber.
+                    </p>
+                {/if}
                 {#if fluxoHerdado.length > 0}
                     <FluxoTipo tarefas={fluxoHerdado}
                         rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`} />
@@ -426,18 +574,24 @@
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do informe
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do formulário
                 </legend>
                 {#if campos.length > 0}
                     <!-- O Título da modalidade já está no seletor acima: aqui só os
                          campos, agrupados pelas colunas da modalidade. -->
-                    {#each colunasFormulario as coluna, indiceColuna (coluna)}
+                    <!-- Uma coluna da modalidade = uma coluna na tela, lado a lado
+                         (no celular, empilhadas), como na Modalidade de informe. -->
+                    <div class="gs-if-linhas">
+                    {#each gradeFormulario as linhaGrade (linhaGrade.linha)}
+                    <div class="gs-if-colunas">
+                    {#each linhaGrade.colunas as coluna, indiceColuna (coluna)}
+                    <section class="gs-if-coluna" aria-label={coluna || `Coluna ${indiceColuna + 1}`}>
                         {#if coluna || colunasFormulario.length > 1}
                             <p class="gs-acesso-fluxo-titulo">{coluna || `Coluna ${indiceColuna + 1}`}</p>
                         {:else}
-                            <p class="gs-acesso-fluxo-titulo">Campos do informe</p>
+                            <p class="gs-acesso-fluxo-titulo">Campos do formulário</p>
                         {/if}
-                        {#each campos.filter((campo) => campo.coluna === coluna) as campo (campo.chave)}
+                        {#each campos.filter((campo) => campo.linha === linhaGrade.linha && campo.coluna === coluna) as campo (campo.chave)}
                             {#if campo.responsavel === 'acompanhante'}
                                 <!-- Campo do acompanhante do fluxo: quem encaminha não preenche. -->
                                 <label class="sys-label" for={`gs-if-area-${campo.chave}`}>{campo.nome}</label>
@@ -462,6 +616,8 @@
                                         </button>
                                     </p>
                                 {/if}
+                            {:else if campo.tipo === 'curricular'}
+                                <SeletorCurricular {config} rotulo={campo.nome} obrigatorio bind:valor={campo.valor} />
                             {:else}
                                 <label class="sys-label" for={`gs-if-area-${campo.chave}`}>{campo.nome}</label>
                                 {#if campo.tipo === 'texto'}
@@ -478,7 +634,7 @@
                                          Informe: o valor gravado é o Título (Legenda_) dela. -->
                                     {#if legendasDoCampo(campo).length === 0}
                                         <p class="sys-muted">
-                                            Nenhuma legenda nesta categoria. Cadastre a legenda em
+                                            Nenhuma legenda nesta modalidade de legenda. Cadastre a legenda em
                                             <strong>Modalidade de fluxo, check-list e legenda</strong>.
                                         </p>
                                     {:else}
@@ -499,9 +655,13 @@
                                 {/if}
                             {/if}
                         {/each}
+                    </section>
                     {/each}
+                    </div>
+                    {/each}
+                    </div>
                 {:else if modalidadeSelecionado}
-                    <p class="sys-muted">A modalidade escolhida não tem campos do informe.</p>
+                    <p class="sys-muted">A modalidade escolhida não tem campos do formulário.</p>
                 {/if}
             </fieldset>
 
@@ -515,7 +675,9 @@
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando} aria-busy={salvando}>
-                    {registro ? 'Salvar alterações' : 'Encaminhar informe'}
+                    {registro
+                        ? 'Salvar alterações'
+                        : emLote ? `Encaminhar ${selecionadosLote.length} formulário(s)` : 'Encaminhar formulário'}
                 </button>
             </div>
             {/if}
@@ -532,7 +694,7 @@
     {#if config.podeGerirInforme === true}
     <details class="sys-cartao gs-novo-card">
         <summary class="gs-novo-resumo gs-lista-resumo">
-            <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
+            <h4 class="gs-passo-subtitulo">Formulários cadastrados</h4>
             <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
         </summary>
         <div class="sys-cartao-corpo gs-lista-corpo">
@@ -545,16 +707,21 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo={registro ? 'Salvar informe' : 'Encaminhar informe'}
+    titulo={registro ? 'Salvar formulário' : 'Encaminhar formulário'}
     mensagem={registro
-        ? `Salvar as alterações do informe "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
-        : `Registrar o informe "${codigo.trim()}" do tipo "${tipoSelecionado?.name ?? ''}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}
+        ? `Salvar as alterações do formulário "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
+        : emLote
+            ? `Criar ${selecionadosLote.length} formulário(s) do tipo "${tipoSelecionado?.name ?? ''}", um para cada usuário da seleção (cada um como acompanhante do seu), e encaminhá-los à primeira análise? Cada formulário recebe o próprio Título (Formulário_ + 4 números) e uma linha no histórico de auditoria.`
+            : `Registrar o formulário "${codigo.trim()}" do tipo "${tipoSelecionado?.name ?? ''}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}
     textoConfirmar={registro ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-if-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Informe_ + 4 números." />
+        <!-- No envio por subturma o servidor gera um Título por informe. -->
+        {#if !emLote}
+            <CodigoConfirmacao id="gs-if-codigo-confirmacao" bind:valor={codigo}
+                ajuda="Gerado automaticamente como Formulário_ + 4 números." />
+        {/if}
     {/snippet}
 </DialogoConfirmacao>

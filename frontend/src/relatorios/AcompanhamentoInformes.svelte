@@ -2,8 +2,8 @@
     /**
      * Acompanhamento: informes a que a pessoa escolhida se relaciona, com os
      * detalhes de cada registro — criador, acompanhante do fluxo, responsável por
-     * etapa ou participante da troca de informações. Compartilhado pelo Histórico
-     * acadêmico discente e pelo docente: as duas seções têm a bottom navigation
+     * etapa ou participante da troca de informações. Compartilhado pelo Relatório
+     * discente e pelo docente: as duas seções têm a bottom navigation
      * com a mesma aba.
      */
     import { Table, TableBodyRow } from 'flowbite-svelte';
@@ -117,21 +117,21 @@
 
 <CartaoPainel titulo="Acompanhamento" id="gs-historico-acompanhamento">
     {#if !userid}
-        <p class="sys-vazio">Selecione uma pessoa para ver os informes a que ela se relaciona.</p>
+        <p class="sys-vazio">Selecione uma pessoa para ver os formulários a que ela se relaciona.</p>
     {:else}
         <p class="sys-muted gs-historico-nota">
-            Informes em que {nomeUsuario || 'a pessoa escolhida'} aparece como criador, acompanhante do
+            Formulários em que {nomeUsuario || 'a pessoa escolhida'} aparece como criador, acompanhante do
             fluxo, responsável por uma etapa ou participante da troca de informações.
         </p>
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
         {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando os informes…</p>
+            <p class="sys-muted" role="status" aria-busy="true">Carregando os formulários…</p>
         {:else if informes.length === 0}
-            <p class="sys-vazio">Nenhum informe relacionado a esta pessoa.</p>
+            <p class="sys-vazio">Nenhum formulário relacionado a esta pessoa.</p>
         {:else}
-            <p class="sys-muted gs-historico-nota">{informes.length} informe(s) relacionado(s).</p>
+            <p class="sys-muted gs-historico-nota">{informes.length} formulário(s) relacionado(s).</p>
             {#each informes as informe (informe.id)}
                 {@const pendente = etapaAtual(informe)}
                 <details class="gs-historico-informe">
@@ -181,7 +181,7 @@
                     </dl>
 
                     {#if informe.campos.length}
-                        <h4 class="gs-historico-informe-titulo">Campos do informe</h4>
+                        <h4 class="gs-historico-informe-titulo">Campos do formulário</h4>
                         <dl class="gs-historico-informe-campos">
                             {#each informe.campos as campo (campo.ordem)}
                                 <dt>{campo.nome}{campo.sigla ? ` (${campo.sigla})` : ''}</dt>

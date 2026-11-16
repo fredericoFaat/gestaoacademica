@@ -166,7 +166,7 @@ final class acoes_informes {
                     'informe_modalidade_texto_salvar',
                     'informe_modalidade_texto',
                     $idmodalidadetexto,
-                    'Modalidade de informe salva: ' . (string) ($payload['title'] ?? ''),
+                    'Modalidade de formulário salva: ' . (string) ($payload['title'] ?? ''),
                     [
                     'name' => (string) ($payload['title'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
@@ -183,7 +183,7 @@ final class acoes_informes {
                     'informe_modalidade_texto_excluir',
                     'informe_modalidade_texto',
                     $idmodalidadetextoexcluido,
-                    'Modalidade de informe excluída: #' . $idmodalidadetextoexcluido . '.'
+                    'Modalidade de formulário excluída: #' . $idmodalidadetextoexcluido . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;
@@ -222,7 +222,7 @@ final class acoes_informes {
                     'informe_salvar',
                     'informe',
                     $idinforme,
-                    ($editandoinforme ? 'Informe atualizado: ' : 'Informe encaminhado: ')
+                    ($editandoinforme ? 'Formulário atualizado: ' : 'Formulário encaminhado: ')
                     . (string) ($payload['title'] ?? '')
                     . ($semfluxoinforme
                         ? ' (fora do fluxo; origem #' . (int) $USER->id
@@ -240,6 +240,36 @@ final class acoes_informes {
                     ]
                 );
                 resposta::enviar(['ok' => true, 'id' => $idinforme]);
+                return true;
+
+            case 'informe_salvar_lote':
+                // Um informe por usuário da subturma (fora do fluxo, §11): só cria,
+                // como o envio de quem não tem manage. A transação da API cobre o
+                // lote e as linhas de auditoria — uma por informe, para o histórico
+                // de cada registro mostrar o encaminhamento.
+                $loteinformes = informes::salvar_lote($payload, (int) $USER->id);
+                foreach ($loteinformes as $informelote) {
+                    resposta::auditar(
+                        'informe_salvar',
+                        'informe',
+                        (int) $informelote['id'],
+                        'Formulário encaminhado por subturma: ' . $informelote['title']
+                            . ' (fora do fluxo; origem #' . (int) $USER->id
+                            . ', acompanhado por #' . (int) $informelote['acompanhanteid'] . ')',
+                        [
+                        'lote' => true,
+                        'semfluxo' => true,
+                        'acompanhanteid' => (int) $informelote['acompanhanteid'],
+                        'title' => $informelote['title'],
+                        'subturmaids' => is_array($payload['subturmaids'] ?? null) ? array_map('intval', $payload['subturmaids']) : [],
+                        'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
+                        'informemodalidadetextoid' => (int) ($payload['informemodalidadetextoid'] ?? 0),
+                        'areas' => count(is_array($payload['campos'] ?? null) ? $payload['campos'] : []),
+                        ]
+                    );
+                }
+                resposta::enviar(['ok' => true, 'total' => count($loteinformes),
+                    'ids' => array_column($loteinformes, 'id')]);
                 return true;
 
             case 'informe_reenvio_listar':
@@ -276,7 +306,7 @@ final class acoes_informes {
                     'informe_reenviar',
                     'informe',
                     $idinformereenvio,
-                    'Informe reenviado com uma nova informação.',
+                    'Formulário reenviado com uma nova informação.',
                     [
                     'informeid' => $idinformereenvio,
                     'destinatarioid' => (int) $reenviofeito['destinatarioid'],
@@ -306,7 +336,7 @@ final class acoes_informes {
                     'informe_campos_acompanhante_salvar',
                     'informe',
                     $idcampossalvos,
-                    'Campos do informe preenchidos pelo acompanhante.',
+                    'Campos do formulário preenchidos pelo acompanhante.',
                     $resumocampos
                 );
                 resposta::enviar(['ok' => true] + $resumocampos);
@@ -319,7 +349,7 @@ final class acoes_informes {
                     'informe_excluir',
                     'informe',
                     $idinformeexcluido,
-                    'Informe excluído: #' . $idinformeexcluido . '.'
+                    'Formulário excluído: #' . $idinformeexcluido . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

@@ -1888,7 +1888,61 @@ $plugin->component = 'local_gestaoacademica';
 // unidade didática (colunas JSON opcionais; o passo 2026111503 as cria).
 // 2026111504: certificações por unidade didática no Histórico acadêmico docente.
 // 2026111505: perfis por competências na designação (passo 2026111505).
-$plugin->version = 2026111505;
+// 2026111600: botão Salvar disposição na Caixa — quantidade de caixas e filtros
+// (e o filtro do Avisos) gravados na preferência do usuário e restaurados ao
+// abrir a página (strings e preferência na privacidade; sem schema novo).
+// 2026111601: lista de presença — o card "Eventos selecionados" do modal mostra
+// a agenda de cada evento (só frontend).
+// 2026111602: "categoria de legenda" passa a se chamar "modalidade de legenda"
+// nas telas, mensagens, strings e trilha; o código automático passa a
+// Modalidade_de_legenda_ (tabela, colunas, chaves de API e do CSV mantidas).
+// 2026111603: "Histórico acadêmico discente" passa a se chamar "Relatório
+// discente" na sidebar, no cabeçalho da seção, na matriz de Autorizações e na
+// documentação (chaves `historico`/`rel_historico` e serviços mantidos).
+// 2026111604: Modalidade de informe — as colunas ficam lado a lado (grade em
+// fluxo de coluna, com rolagem horizontal) e são reordenadas por esquerda/direita.
+// 2026111605: "Histórico acadêmico docente" passa a se chamar "Relatório
+// docente" na sidebar, na seção, na matriz de Autorizações e na documentação
+// (chaves `docente`/`rel_docente` e serviços mantidos).
+// 2026111606: Informe — no bloco "Informações do informe" as colunas da
+// modalidade ficam lado a lado (grade em fluxo de coluna, empilhada no celular).
+// 2026111607: Modalidade de informe em grade — "Acrescentar linha" e, em cada
+// linha, "Acrescentar coluna" com os campos. A linha fica em cada coluna do
+// JSON `colunas` (e em `areas`, no snapshot do informe e no CSV), sem schema
+// novo: as modalidades anteriores são uma linha só.
+// 2026111608: importação de informes por CSV audita uma linha por informe
+// criado (entidade `informe`, id do registro), no lugar da linha-resumo.
+// 2026111609: Diário de instrução — o Exportar CSV sai sempre com todas as
+// legendas; o seletor de legenda da exportação saiu da lista (só frontend).
+// 2026111610: Informe — o Exportar CSV sai sempre com todas as legendas; as
+// caixas "Legenda no CSV" saíram da lista (só frontend).
+// 2026111611: Lista de presença — o Exportar CSV sai sempre com todas as
+// legendas; o seletor saiu da lista e o `SeletorLegendaCsv` foi removido.
+// 2026111612: Informe fora do fluxo — "Usuários de uma subturma": escolhe as
+// subturmas, retira quem não recebe e cria um informe por usuário mantido (cada um
+// como acompanhante do seu), numa transação só (`informe_salvar_lote`, uma linha
+// de auditoria por informe; sem schema novo).
+// 2026111613: Diário de rotina — modalidade `rotina` duplicada do diário de
+// instrução, sem eventos nem discentes: curso acadêmico + registros (data,
+// descrição, legenda da modalidade "Registros de rotina", turma, subturmas e
+// unidades didáticas do currículo da turma). Tabelas `_rotina` e
+// `_rotina_registro` (passo 2026111613), fluxo completo (Caixa, Análise,
+// Arquivo, Relatório, CSV) e chaves `rotina`/`rel_rotina` nas Autorizações.
+// 2026111614: Relatório de diários de rotina na sidebar do Relatório detalhado
+// (painel próprio com Análise/Arquivo, filtros, registros e CSV; só frontend).
+// 2026111615: "Informe" passa a se chamar "Formulário" no texto visível
+// (strings, telas e o prefixo dos novos títulos, Formulário_); identificadores,
+// tabelas, ações da API e a modalidade `informe` não mudam.
+// 2026111616: campo `curricular` na modalidade de formulário (unidades didáticas,
+// ementas e conteúdos curriculares em cascata) e o perfil Psicopedagogo
+// (designação em vigor com a ocupação Psicopedagogo) na matriz de Autorizações.
+// 2026111617: perfil Gestor acadêmico (designação em vigor com a ocupação
+// Gestor acadêmico) na matriz de Autorizações, distinto do Gestor do plugin.
+// 2026111618: modalidades de legenda fixas e restritas — Acontecimentos pessoais
+// e Acontecimentos profissionais (passo 2026111618, adota as já cadastradas):
+// só em modalidade de formulário de perfis e fluxo restritos (Pedagogo,
+// Psicopedagogo e Gestor acadêmico) e fora do "todas as modalidades".
+$plugin->version = 2026111618;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

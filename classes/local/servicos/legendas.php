@@ -17,9 +17,9 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita da categoria de legenda e da legenda (AGENTS.md §11).
+ * Porta de escrita da modalidade de legenda e da legenda (AGENTS.md §11).
  *
- * Cada legenda pertence a **uma categoria** (Categoria_de_legenda_). As duas
+ * Cada legenda pertence a **uma categoria** (Modalidade_de_legenda_). As duas
  * categorias de sistema — **Motivos de ausência** e **Fatos observados** —
  * definem onde a legenda aparece: a lista de presença usa as legendas da
  * categoria de motivos de ausência e o diário de instrução as de fatos
@@ -36,14 +36,14 @@ class legendas {
     /** Tabela da legenda. */
     public const TABELA_LEGENDA = 'local_gestaoacademica_legenda';
 
-    /** Tabela da categoria de legenda. */
+    /** Tabela da modalidade de legenda. */
     public const TABELA_CATEGORIA = 'local_gestaoacademica_legenda_categoria';
 
     /** Prefixo do código da legenda. */
     public const PREFIXO_LEGENDA = 'Legenda_';
 
-    /** Prefixo do código da categoria de legenda. */
-    public const PREFIXO_CATEGORIA = 'Categoria_de_legenda_';
+    /** Prefixo do código da modalidade de legenda. */
+    public const PREFIXO_CATEGORIA = 'Modalidade_de_legenda_';
 
     /** Categoria de sistema: motivos de ausência da lista de presença. */
     public const TIPO_MOTIVO_AUSENCIA = 'motivoausencia';
@@ -60,7 +60,66 @@ class legendas {
     public const TIPOS_CATEGORIA = [
         self::TIPO_MOTIVO_AUSENCIA => 'Motivos de ausência',
         self::TIPO_FATO_OBSERVADO => 'Fatos observados',
+        self::TIPO_ACONTECIMENTOS_PESSOAIS => 'Acontecimentos pessoais',
+        self::TIPO_ACONTECIMENTOS_PROFISSIONAIS => 'Acontecimentos profissionais',
     ];
+
+    /** Categoria fixa e restrita: acontecimentos pessoais (formulário). */
+    public const TIPO_ACONTECIMENTOS_PESSOAIS = 'acpessoais';
+
+    /** Categoria fixa e restrita: acontecimentos profissionais (formulário). */
+    public const TIPO_ACONTECIMENTOS_PROFISSIONAIS = 'acprofissionais';
+
+    /**
+     * Categorias **restritas**: fixas no código (não são excluídas e o tipo não
+     * muda), usadas pelo formulário, mas só num campo de legenda que as escolha
+     * explicitamente (o "todas as categorias" não as inclui) e numa modalidade de
+     * formulário cujos **perfis** e cuja **modalidade de fluxo** (todos os
+     * responsáveis das tarefas) são só de `PERFIS_RESTRITOS` — são dados
+     * sensíveis da vida do discente.
+     */
+    public const TIPOS_RESTRITOS = [self::TIPO_ACONTECIMENTOS_PESSOAIS, self::TIPO_ACONTECIMENTOS_PROFISSIONAIS];
+
+    /** Perfis que podem ver e tratar as categorias restritas. */
+    public const PERFIS_RESTRITOS = [
+        autorizacoes::PERFIL_PEDAGOGO,
+        autorizacoes::PERFIL_PSICOPEDAGOGO,
+        autorizacoes::PERFIL_GESTOR_ACADEMICO,
+    ];
+
+    /**
+     * A categoria é restrita?
+     *
+     * @param int $categoriaid
+     * @return bool
+     */
+    public static function categoria_restrita(int $categoriaid): bool {
+        $categoria = self::categoria_por_id($categoriaid);
+        return $categoria !== null && in_array((string) $categoria['tipo'], self::TIPOS_RESTRITOS, true);
+    }
+
+    /**
+     * Confere a regra das categorias restritas numa modalidade de formulário.
+     *
+     * Perfis vazios (= todos) ou com perfil fora de `PERFIS_RESTRITOS` são
+     * recusados, e cada responsável das tarefas da modalidade de fluxo precisa ter
+     * ao menos um desses perfis.
+     *
+     * @param string[] $perfis perfis gravados na modalidade de formulário
+     * @param int $tipoid modalidade de fluxo
+     */
+    public static function validar_uso_restrito(array $perfis, int $tipoid): void {
+        if (!$perfis || array_diff($perfis, self::PERFIS_RESTRITOS)) {
+            throw new \moodle_exception('erro_legenda_restrita_perfis', 'local_gestaoacademica');
+        }
+        foreach (tarefas::listar_tarefas($tipoid) as $tarefa) {
+            $perfisdele = autorizacoes::perfis_do_usuario((int) $tarefa['userid']);
+            if (!array_intersect($perfisdele, self::PERFIS_RESTRITOS)) {
+                throw new \moodle_exception('erro_legenda_restrita_fluxo', 'local_gestaoacademica', '',
+                    (string) ($tarefa['usuario'] ?: '#' . $tarefa['userid']));
+            }
+        }
+    }
 
     /** Serviço que usa a legenda: lista de presença (motivo da ausência). */
     public const SERVICO_LISTA_PRESENCA = 'lista_presenca';
@@ -104,7 +163,7 @@ class legendas {
     }
 
     /**
-     * Próximo código automático: Categoria_de_legenda_ + 4 dígitos crescentes.
+     * Próximo código automático: Modalidade_de_legenda_ + 4 dígitos crescentes.
      *
      * @return string
      */
@@ -152,7 +211,7 @@ class legendas {
     }
 
     /**
-     * Categorias de legenda cadastradas, na ordem do título.
+     * Modalidades de legenda cadastradas, na ordem do título.
      *
      * @return array
      */
@@ -210,6 +269,19 @@ class legendas {
                 continue;
             }
             $agora = time();
+            // Categoria restrita já cadastrada à mão com o mesmo título (sem tipo):
+            // ela é adotada — recebe o tipo e mantém as legendas.
+            if (in_array($tipo, self::TIPOS_RESTRITOS, true)) {
+                $alvo = self::normalizar_titulo($titulo);
+                foreach ($DB->get_records(self::TABELA_CATEGORIA, ['tipo' => ''], 'id ASC', 'id, title') as $existente) {
+                    if (self::normalizar_titulo((string) $existente->title) === $alvo) {
+                        $DB->update_record(self::TABELA_CATEGORIA, (object) [
+                            'id' => $existente->id, 'tipo' => $tipo, 'timemodified' => $agora,
+                        ]);
+                        continue 2;
+                    }
+                }
+            }
             $DB->insert_record(self::TABELA_CATEGORIA, (object) [
                 'title' => self::titulo_livre($titulo),
                 'sigla' => '',
@@ -267,7 +339,7 @@ class legendas {
     }
 
     /**
-     * Grava a categoria de legenda (cadastro novo ou edição).
+     * Grava a modalidade de legenda (cadastro novo ou edição).
      *
      * O `tipo` das categorias de sistema não é editável pela tela: a edição
      * preserva o gravado.
@@ -326,7 +398,7 @@ class legendas {
     }
 
     /**
-     * Exclui a categoria de legenda.
+     * Exclui a modalidade de legenda.
      *
      * Categoria em uso por alguma legenda é recusada: a legenda precisa ser
      * movida para outra categoria antes.
@@ -416,7 +488,12 @@ class legendas {
             return false;
         }
         if ($categoriaid <= 0) {
-            return self::titulo_marcado($titulo, self::SERVICO_INFORME);
+            // "Todas as categorias" não inclui as restritas: só o campo que as escolhe.
+            if (!self::titulo_marcado($titulo, self::SERVICO_INFORME)) {
+                return false;
+            }
+            $categoriadela = (int) $DB->get_field(self::TABELA_LEGENDA, 'categoriaid', ['title' => $titulo]);
+            return !self::categoria_restrita($categoriadela);
         }
         $categoria = self::categoria_por_id($categoriaid);
         if (!$categoria || in_array((string) ($categoria['tipo'] ?? ''), [
@@ -539,6 +616,8 @@ class legendas {
             'categoriaid' => $categoriaid,
             'categoria' => (string) ($categoria['title'] ?? ''),
             'categoriatipo' => $tipocategoria,
+            // Legenda de categoria restrita: fora do "todas as categorias" do formulário.
+            'categoriarestrita' => in_array($tipocategoria, self::TIPOS_RESTRITOS, true),
             'servicos' => $servicos,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -547,7 +626,7 @@ class legendas {
     }
 
     /**
-     * Formato público da categoria de legenda.
+     * Formato público da modalidade de legenda.
      *
      * @param \stdClass $registro
      * @return array
@@ -562,10 +641,23 @@ class legendas {
             'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'tipo' => (string) ($registro->tipo ?? ''),
+            'restrita' => in_array((string) ($registro->tipo ?? ''), self::TIPOS_RESTRITOS, true),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
             'arquivado' => !empty($registro->arquivado),
         ];
+    }
+
+    /**
+     * Título em caixa baixa, sem acento, sem `_` e com espaços simples (para
+     * adotar a categoria restrita cadastrada à mão).
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function normalizar_titulo(string $texto): string {
+        $texto = \core_text::strtolower(str_replace('_', ' ', trim($texto)));
+        return preg_replace('/\s+/', ' ', \core_text::specialtoascii($texto));
     }
 
     /**

@@ -18,6 +18,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import InformacoesInforme from '../lib/InformacoesInforme.svelte';
     import SeletorAnexo from '../gestao/SeletorAnexo.svelte';
+    import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ItemChecklistInforme, RegistroLegenda, TipoCampoInforme } from '../lib/types';
@@ -30,6 +31,7 @@
         /** Categoria herdada pelo campo de legenda (0 = todas as categorias de informe). */
         categoriaid?: number;
         valor: string;
+        curricular?: { unidadeids: number[]; ementaids: number[]; conteudoids: number[] };
         arquivo?: { nome: string; tamanho: number; url: string } | null;
     };
 
@@ -87,7 +89,7 @@
         const categoriaid = Number(campo.categoriaid ?? 0);
         return categoriaid > 0
             ? legendas.filter((legenda) => Number(legenda.categoriaid ?? 0) === categoriaid)
-            : legendas;
+            : legendas.filter((legenda) => !legenda.categoriarestrita);
     }
 
     async function carregarCampos(): Promise<void> {
@@ -106,7 +108,10 @@
             erroCampos = r.error;
             return;
         }
-        campos = r.campos;
+        // O campo curricular abre pelos ids do snapshot (o `valor` gravado é o texto legível).
+        campos = r.campos.map((campo) => (campo.tipo === 'curricular' && campo.curricular
+            ? { ...campo, valor: valorCurricular(campo.curricular.unidadeids, campo.curricular.ementaids, campo.curricular.conteudoids) }
+            : campo));
         // `bind:draftitemid` não aceita `undefined` em prop com valor padrão.
         const mapa: Record<string, number> = {};
         for (const campo of campos) {
@@ -193,7 +198,7 @@
     }}>
     <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
-            <h2 id="gs-ver-informe-titulo">Ver informe</h2>
+            <h2 id="gs-ver-informe-titulo">Ver formulário</h2>
             <p class="sys-muted">{nome}</p>
         </div>
         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
@@ -211,10 +216,10 @@
                     <form class="gs-campos" onsubmit={pedirConfirmacao}>
                         <p class="sys-muted">
                             Estes campos são de responsabilidade de quem acompanha o fluxo. Os campos de
-                            quem encaminhou o informe continuam com ele.
+                            quem encaminhou o formulário continuam com ele.
                         </p>
                         {#each colunas as coluna, indiceColuna (coluna)}
-                            <p class="gs-acesso-fluxo-titulo">{coluna || (colunas.length > 1 ? `Coluna ${indiceColuna + 1}` : 'Campos do informe')}</p>
+                            <p class="gs-acesso-fluxo-titulo">{coluna || (colunas.length > 1 ? `Coluna ${indiceColuna + 1}` : 'Campos do formulário')}</p>
                             {#each campos.filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
                                 {#if campo.tipo === 'arquivo'}
                                     <SeletorAnexo {config} rotulo={campo.nome}
@@ -232,6 +237,8 @@
                                             </button>
                                         </p>
                                     {/if}
+                                {:else if campo.tipo === 'curricular'}
+                                    <SeletorCurricular {config} rotulo={campo.nome} bind:valor={campo.valor} />
                                 {:else}
                                     <label class="sys-label" for={`gs-vi-campo-${campo.ordem}`}>{campo.nome}</label>
                                     {#if campo.tipo === 'texto'}
@@ -245,7 +252,7 @@
                                             bind:value={campo.valor} />
                                     {:else if campo.tipo === 'legenda'}
                                         {#if legendasDoCampo(campo).length === 0}
-                                            <p class="sys-muted">Nenhuma legenda nesta categoria.</p>
+                                            <p class="sys-muted">Nenhuma legenda nesta modalidade de legenda.</p>
                                         {:else}
                                             <select id={`gs-vi-campo-${campo.ordem}`} class="sys-selecao" bind:value={campo.valor}>
                                                 <option value="" disabled>Selecione a legenda…</option>
@@ -275,8 +282,8 @@
 
                     <DialogoConfirmacao
                         aberto={confirmarCampos}
-                        titulo="Salvar campos do informe"
-                        mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no informe "${nome}"? A ação será registrada no histórico de auditoria.`}
+                        titulo="Salvar campos do formulário"
+                        mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no formulário "${nome}"? A ação será registrada no histórico de auditoria.`}
                         textoConfirmar="Salvar"
                         aoConfirmar={salvarCampos}
                         aoCancelar={() => (confirmarCampos = false)}
@@ -292,11 +299,11 @@
             {:else if erroChecklist}
                 <Alerta tom="erro" papel="alert">{erroChecklist}</Alerta>
             {:else if itens.length === 0}
-                <p class="sys-muted">Este informe foi encaminhado sem check-list.</p>
+                <p class="sys-muted">Este formulário foi encaminhado sem check-list.</p>
             {:else}
                 {#if !podemarcar}
                     <Alerta tom="info" papel="status">
-                        A check-list deste informe está só para consulta.
+                        A check-list deste formulário está só para consulta.
                     </Alerta>
                 {/if}
                 <ChecklistInforme {config} enqueteid={informeid} {itens} podeMarcar={podemarcar} tabela

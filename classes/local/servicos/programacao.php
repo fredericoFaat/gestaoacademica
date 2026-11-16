@@ -383,7 +383,7 @@ class programacao {
      *
      * A cadeia é projeto → vínculo do curso (`turmaids`) → turma → subturmas que
      * citam a turma em `_subturma.turmaids`. As duas pontas são JSON em coluna de
-     * texto, então a interseção é feita em PHP, como no Histórico acadêmico
+     * texto, então a interseção é feita em PHP, como no Relatório
      * discente — não existe FK de subturma para projeto.
      *
      * @return array projetoid => ['turmaids' => int[], 'subturmaids' => int[]]

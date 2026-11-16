@@ -193,11 +193,28 @@ final class acoes_cadastros {
                     (int) $USER->id,
                     is_array($payload['mapeamentos'] ?? null) ? $payload['mapeamentos'] : []
                 );
-                // Um registro por importação: o detalhe linha a linha já fica na própria tabela da entidade.
-                resposta::auditar('importar', $entidadecsv, 0, 'Importação de ' . $entidadecsv . ': ' . $resultado['importados'] . ' registro(s).', [
-                    'importados' => $resultado['importados'],
-                    'erros' => is_array($resultado['erros'] ?? null) ? count($resultado['erros']) : 0,
-                ]);
+                $criadoscsv = $resultado['criados'] ?? [];
+                unset($resultado['criados']);
+                if (in_array($entidadecsv, csv::AUDITORIA_POR_REGISTRO, true)) {
+                    // Informe: uma linha por informe criado, na entidade e no id do
+                    // registro, para o histórico dele mostrar a criação pela
+                    // importação (decisão do projeto; exceção ao resumo único do §10).
+                    foreach ($criadoscsv as $criadocsv) {
+                        resposta::auditar(
+                            'importar',
+                            $entidadecsv,
+                            (int) $criadocsv['id'],
+                            'Formulário importado por CSV: ' . (string) $criadocsv['title'],
+                            ['importacao' => true]
+                        );
+                    }
+                } else {
+                    // Um registro por importação: o detalhe linha a linha já fica na própria tabela da entidade.
+                    resposta::auditar('importar', $entidadecsv, 0, 'Importação de ' . $entidadecsv . ': ' . $resultado['importados'] . ' registro(s).', [
+                        'importados' => $resultado['importados'],
+                        'erros' => is_array($resultado['erros'] ?? null) ? count($resultado['erros']) : 0,
+                    ]);
+                }
                 resposta::enviar(['ok' => true] + $resultado);
                 return true;
 
@@ -392,7 +409,7 @@ final class acoes_cadastros {
                     'legenda_categoria_salvar',
                     'legenda_categoria',
                     $idcategoria,
-                    'Categoria de legenda salva: ' . (string) ($payload['title'] ?? ''),
+                    'Modalidade de legenda salva: ' . (string) ($payload['title'] ?? ''),
                     $payload
                 );
                 resposta::enviar(['ok' => true, 'id' => $idcategoria]);
@@ -405,7 +422,7 @@ final class acoes_cadastros {
                     'legenda_categoria_excluir',
                     'legenda_categoria',
                     $idcategoriaexcluida,
-                    'Exclusão da categoria de legenda #' . $idcategoriaexcluida . '.'
+                    'Exclusão da modalidade de legenda #' . $idcategoriaexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

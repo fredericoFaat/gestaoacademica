@@ -40,7 +40,7 @@ class capabilities {
     public const RELATORIOS_DISCENTE = 'local/gestaoacademica:relatoriosdiscente';
 
     /**
-     * Chave da API para o Histórico acadêmico discente e o Explorador de
+     * Chave da API para o Relatório discente e o Explorador de
      * formação, que o usuário comum vê no Relatório.
      */
     public const RELATORIOS_COMUM = 'local/gestaoacademica:relatorioscomum';

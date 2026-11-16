@@ -215,7 +215,7 @@
                     <span>Fora do fluxo</span>
                 </label>
                 <p id="gs-it-forafluxo-ajuda" class="sys-muted">
-                    Ao escolher esta modalidade no informe, no aviso, na enquete, na lista de presença
+                    Ao escolher esta modalidade no formulário, no aviso, na enquete, na lista de presença
                     ou no diário de instrução, quem encaminha escolhe o usuário que acompanhará o
                     fluxo; ele recebe o registro na caixa de saída no lugar de quem encaminhou.
                 </p>

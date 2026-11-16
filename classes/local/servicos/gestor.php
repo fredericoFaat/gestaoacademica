@@ -325,8 +325,8 @@ class gestor {
      * Turmas em que o usuário participa, lidas do índice `_turma_usuario` (GA-11).
      *
      * Substitui a varredura do JSON `userids` de todas as turmas nas telas que
-     * perguntam "de quais turmas este usuário é?" (lista de presença, histórico
-     * acadêmico discente e busca de usuários). O resultado fica na requisição.
+     * perguntam "de quais turmas este usuário é?" (lista de presença, relatório
+     * discente e busca de usuários). O resultado fica na requisição.
      *
      * @param int $userid id do usuário
      * @return int[] ids das turmas

@@ -556,7 +556,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'historico_usuarios':
-                // Seletor do histórico acadêmico discente: a lista é o **escopo** de
+                // Seletor do relatório discente: a lista é o **escopo** de
                 // quem consulta (GA-05) — gestão vê todos, o docente vê os alunos das
                 // suas unidades e o comum vê só o próprio.
                 resposta::enviar(['ok' => true,
@@ -663,7 +663,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'historico_docente_usuarios':
-                // Seletor do histórico acadêmico docente: a lista é o escopo de quem
+                // Seletor do relatório docente: a lista é o escopo de quem
                 // consulta (GA-05) — gestão vê todos, o docente vê a si e a quem
                 // compartilha unidade didática em vigor.
                 resposta::enviar(['ok' => true,
