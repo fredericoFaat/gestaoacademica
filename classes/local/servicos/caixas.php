@@ -817,13 +817,25 @@ class caixas {
         // concluir uma tarefa move a entrada para ARQUIVAMENTO (histórico),
         // que sem este filtro sumia da Caixa de saída do responsável.
         $params = ['userid' => $userid];
+        // Formulário (informe) arquivado sai da entrada e vai para a saída (§11):
+        // a linha de entrada que sobrou (quem encaminhou, o acompanhante) deixa de
+        // ser trabalho quando o fluxo encerra. Só a listagem muda: a `_caixa` não é
+        // regravada, então a autorização por linha de caixa segue a mesma.
+        $params['informe'] = informes::MODALIDADE;
         if ($caixa === self::SAIDA) {
-            $filtro = 'c.caixa IN (:saida, :arquivamento)';
+            $filtro = '(c.caixa IN (:saida, :arquivamento)
+                        OR (c.caixa = :entradaarq AND e.modalidade = :informe AND e.arquivadaem > 0))';
             $params['saida'] = self::SAIDA;
             $params['arquivamento'] = self::ARQUIVAMENTO;
+            $params['entradaarq'] = self::ENTRADA;
         } else {
             $filtro = 'c.caixa = :caixa';
             $params['caixa'] = $caixa;
+            if ($caixa === self::ENTRADA) {
+                $filtro .= ' AND NOT (e.modalidade = :informe AND e.arquivadaem > 0)';
+            } else {
+                unset($params['informe']);
+            }
         }
         // O `diario` diz se a linha de lista é o diário de instrução: o diário não tem
         // tarefa de motivos, ele segue só as análises e o arquivamento do tipo.

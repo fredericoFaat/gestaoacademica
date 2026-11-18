@@ -947,15 +947,44 @@
     }
 
     /**
-     * Selo "Nova informação" reativo na caixa de entrada (§11): a cada 30s, com a
-     * aba visível, e ao voltar para a aba, a Caixa relê a entrada e atualiza **só**
-     * os campos de novidade dos cards já na tela — sem trocar a lista, a página ou
-     * os filtros. A leitura é a mesma `caixa_listar` (mesma autorização). Com um
-     * modal aberto (Analisar/Verificar) a consulta espera: o servidor marca a
-     * leitura ao abrir, e o selo não deve voltar enquanto o usuário lê.
+     * Selos reativos dos formulários (§11): a cada 30s, com a aba visível, e ao
+     * voltar para a aba, a Caixa relê a entrada e a saída e troca **só os cards
+     * de formulário** pela versão do servidor — selos do fluxo (Aguardando
+     * análise, Analisada, Para arquivo, Arquivada, Acompanhamento/Finalizada),
+     * botões liberados pela etapa e o selo "Nova informação". Assim, quando outro
+     * usuário conclui a análise, o card muda sem recarregar a página. O card de
+     * formulário que saiu da caixa sai da lista e o que chegou (a etapa nova de
+     * quem arquiva, o acompanhamento que passou para a saída) entra; as demais
+     * modalidades, a página e os filtros ficam como estão. A leitura é a mesma
+     * `caixa_listar` (mesma autorização). Com um modal aberto
+     * (Analisar/Verificar/Arquivar) a consulta espera: o servidor marca a leitura
+     * ao abrir, e o selo não deve voltar enquanto o usuário lê.
      */
     const INTERVALO_NOVIDADES_MS = 30000;
     let consultandoNovidades = false;
+
+    /** Mesma chave do `#each` da lista: o card de acompanhamento e o de arquivo são linhas próprias. */
+    function chaveItem(item: Item): string {
+        return item.acompanhamento ? `ac-${item.enqueteid}`
+            : item.arquivamento ? `arq-${item.enqueteid}` : `id-${item.id}`;
+    }
+
+    /** Troca os cards de formulário da caixa pelos do servidor, sem mexer nos demais. */
+    function mesclarFormularios(locais: Item[], servidor: Item[]): Item[] {
+        const ehFormulario = (item: Item): boolean => item.modalidade === 'informe';
+        const doServidor = new Map(servidor.filter(ehFormulario).map((item) => [chaveItem(item), item]));
+        const resultado = locais
+            .filter((item) => !ehFormulario(item) || doServidor.has(chaveItem(item)))
+            .map((item) => (ehFormulario(item) ? doServidor.get(chaveItem(item)) ?? item : item));
+        const presentes = new Set(resultado.map(chaveItem));
+        // Card novo de formulário: entra na posição do servidor (a lista vem ordenada por data).
+        servidor.forEach((item, indice) => {
+            if (ehFormulario(item) && !presentes.has(chaveItem(item))) {
+                resultado.splice(Math.min(indice, resultado.length), 0, item);
+            }
+        });
+        return resultado;
+    }
 
     async function atualizarNovidades(): Promise<void> {
         if (consultandoNovidades || document.visibilityState !== 'visible'
@@ -963,28 +992,18 @@
             return;
         }
         consultandoNovidades = true;
-        const r = await operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey,
-            'caixa_listar', { caixa: 'entrada' });
+        const [entrada, saida] = await Promise.all([
+            operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey, 'caixa_listar', { caixa: 'entrada' }),
+            operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey, 'caixa_listar', { caixa: 'saida' }),
+        ]);
         consultandoNovidades = false;
-        if (!r.ok) {
+        // Um modal pode ter aberto enquanto a consulta corria: não trocar o card sob ele.
+        if (verFormularioAlvo || analiseAlvo || arquivoAlvo) {
             return;
         }
-        const novos = new Map(r.enquetes.map((linha) => [linha.enqueteid, linha]));
         itensPorCaixa = {
-            ...itensPorCaixa,
-            entrada: itensPorCaixa.entrada.map((linha) => {
-                const atual = novos.get(linha.enqueteid);
-                return atual && linha.modalidade === 'informe'
-                    ? {
-                        ...linha,
-                        novainformacao: atual.novainformacao,
-                        informacoesnovas: atual.informacoesnovas,
-                        informacaoautor: atual.informacaoautor,
-                        informacaotitulo: atual.informacaotitulo,
-                        informacaodata: atual.informacaodata,
-                    }
-                    : linha;
-            }),
+            entrada: entrada.ok ? mesclarFormularios(itensPorCaixa.entrada, entrada.enquetes) : itensPorCaixa.entrada,
+            saida: saida.ok ? mesclarFormularios(itensPorCaixa.saida, saida.enquetes) : itensPorCaixa.saida,
         };
     }
 
@@ -1336,7 +1355,7 @@
                         </span>
                     {/if}
                     {#if cx === 'entrada' && item.modalidade === 'informe'
-                        && !(item.arquivamento && !item.acompanhamento)
+                        && !item.arquivamento && item.status !== 'arquivado'
                         && (item.podePreencherCampos || ((item.podeAtualizarChecklist || item.podeReenviarInforme)
                         && !(item.paraAnalisar || item.analise)))}
                         <!-- Formulário: um único botão abre o **Ver formulário**, que reúne
@@ -1345,8 +1364,9 @@
                              remetente (§11). Só na caixa de entrada: na saída o formulário
                              tem só os selos e o Detalhes. Em "Aguardando análise" fica só o
                              Analisar, e na linha de arquivamento do responsável (Para arquivo)
-                             fica só o Arquivar. O card de acompanhamento também traz
-                             `arquivamento` (analisado), por isso a exceção dele. -->
+                             fica só o Arquivar. Formulário já analisado (`arquivamento`,
+                             inclusive no card de acompanhamento) ou arquivado não mostra
+                             o botão. -->
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={(evento) => abrirVerFormulario(item, evento)}>
                             <!-- Fora do fluxo o acompanhante verifica o formulário: o rótulo é Verificar. -->
