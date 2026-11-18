@@ -22,8 +22,6 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
-    import { foraDoFluxo as modalidadeForaDoFluxo } from '../lib/publicacao';
 
     type CursoRotina = Opcao & { sigla: string; turmas: Opcao[] };
     type LegendaRotina = { id: number; title: string; sigla: string; description: string };
@@ -67,7 +65,6 @@
     // Discente: o servidor já recortou as turmas às dele.
     let restrito = $state(false);
     let tipoid = $state(0);
-    let acompanhanteid = $state(0);
     let cursoid = $state(0);
     let proximaChave = 1;
     let registros = $state<RegistroForm[]>([]);
@@ -76,7 +73,6 @@
 
     let editandoId = $derived(registro?.id ?? 0);
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
-    let foraDoFluxo = $derived(!registro && modalidadeForaDoFluxo(tipoSelecionado));
     let cursoSelecionado = $derived(cursos.find((curso) => curso.id === cursoid) ?? null);
     let opcoesLegenda = $derived(legendas.map((legenda) => ({
         id: legenda.id,
@@ -196,10 +192,6 @@
             erro = 'Escolha a modalidade de fluxo.';
             return;
         }
-        if (foraDoFluxo && !acompanhanteid) {
-            erro = 'Selecione o usuário que acompanhará o fluxo.';
-            return;
-        }
         if (!cursoid) {
             erro = 'Escolha o curso acadêmico.';
             return;
@@ -224,7 +216,6 @@
             id: editandoId,
             title: codigo.trim(),
             tipoid,
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
             cursoid,
             registros: registros.map((item) => ({
                 data: item.data,
@@ -252,7 +243,6 @@
     async function reiniciar(): Promise<void> {
         erro = '';
         tipoid = 0;
-        acompanhanteid = 0;
         cursoid = 0;
         registros = [novoRegistro()];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'rotina_proximo_codigo');
@@ -318,7 +308,6 @@
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                         rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
-                <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
 
                 <label class="sys-label" for="gs-rt-curso">Curso acadêmico</label>
                 <select id="gs-rt-curso" class="sys-selecao" required value={cursoid}

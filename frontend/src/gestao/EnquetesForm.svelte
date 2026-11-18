@@ -8,9 +8,9 @@
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -113,6 +113,8 @@
     let arquivadoModalidade = $state(false);
     // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
     let perfisModalidade = $state<string[]>([]);
+    // Modalidade de check-list herdada pela enquete encaminhada (0 = sem, §11).
+    let checklistModalidadeId = $state(0);
     /** Unidade didática da enquete (opcional), escolhida no dropdown único. */
     let unidadeEnqueteId = $state(0);
     let unidadesOpcoes = $state<{ id: number; nome: string }[]>([]);
@@ -121,7 +123,6 @@
     let tiposLista = $state<{ id: number; name: string; title: string; tarefas: Tarefa[]; forafluxo: boolean }[]>([]);
     // Acompanhante do fluxo: pedido quando a modalidade de fluxo da modalidade
     // escolhida está marcada "Fora do fluxo" (§11). Só no encaminhamento.
-    let acompanhanteid = $state(0);
     // O rótulo de cada opção é o Título (§6): o nome antigo só fica como reserva
     // para registros que ainda não foram regravados.
     let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number;
@@ -288,6 +289,7 @@
             tipoFluxoModalidadeId = Number(r.tipoid ?? 0);
             tipoGravadoModalidade = tipoFluxoModalidadeId;
             perfisModalidade = [...(r.perfis ?? [])];
+            checklistModalidadeId = Number(r.informemodalidadeid ?? 0);
             arquivadoModalidade = estaArquivado((r as { arquivado?: unknown }).arquivado);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
@@ -337,7 +339,6 @@
         dataInicio = '';
         dataFim = '';
         anonima = false;
-        acompanhanteid = 0;
         idAplicado = 0;
         void atualizarCodigoEnquete();
     }
@@ -351,6 +352,7 @@
         tipoGravadoModalidade = 0;
             tipoGravadoModalidade = 0;
             perfisModalidade = [];
+            checklistModalidadeId = 0;
             arquivadoModalidade = false;
             perguntas = [];
             totalPaginas = 0;
@@ -377,6 +379,7 @@
         tipoFluxoModalidadeId = 0;
         tipoGravadoModalidade = 0;
         perfisModalidade = [];
+        checklistModalidadeId = 0;
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
@@ -388,19 +391,14 @@
 
     /** Modalidade de fluxo da modalidade de enquete em edição ou sendo criado. */
     /**
-     * Modalidades de fluxo oferecidas na modalidade de enquete: sem as marcadas
-     * "Fora do fluxo" (o servidor também recusa). A lista completa (`tiposLista`)
-     * continua servindo à enquete, que lê o fluxo da modalidade escolhida.
+     * Modalidades de fluxo oferecidas na modalidade de enquete: todas as da
+     * modalidade — "Fora do fluxo" é só do formulário (§11) e não muda a enquete.
      */
-    const tiposModalidade = $derived(tiposLista.filter((tipo) => !tipo.forafluxo || tipo.id === tipoGravadoModalidade));
+    const tiposModalidade = $derived(tiposLista);
     const tipoFluxoDoModalidade = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModalidadeId) ?? null);
 
     /** Modalidade escolhida na etapa Enquete; a modalidade de fluxo dele define a fila. */
     const modalidadeSelecionado = $derived(modalidadesLista.find((m) => m.id === modalidadeId) ?? null);
-
-    /** A modalidade de fluxo da modalidade escolhida está "Fora do fluxo" (§11)? Só na criação. */
-    const foraDoFluxo = $derived(registro?.entidade !== 'enquete'
-        && (tiposLista.find((tipo) => tipo.id === (modalidadeSelecionado?.tipoid ?? 0))?.forafluxo ?? false));
 
     /** Fila da modalidade de fluxo escolhida, para a prévia do fluxo. */
     const fluxoSelecionado = $derived(
@@ -573,6 +571,7 @@
             tipoid: tipoFluxoModalidadeId,
             arquivado: arquivadoModalidade,
             perfis: perfisModalidade,
+            informemodalidadeid: checklistModalidadeId,
             perguntas,
         });
         salvando = false;
@@ -586,6 +585,7 @@
         tipoFluxoModalidadeId = 0;
         tipoGravadoModalidade = 0;
         perfisModalidade = [];
+        checklistModalidadeId = 0;
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
@@ -597,10 +597,6 @@
     /** Pede confirmação antes de encaminhar a enquete (assinatura, §9 do pedido). */
     function pedirAssinatura(evento: SubmitEvent): void {
         evento.preventDefault();
-        if (foraDoFluxo && !acompanhanteid) {
-            erro = 'Selecione o usuário que acompanhará o fluxo.';
-            return;
-        }
         erro = '';
         assinaturaAberta = true;
     }
@@ -623,7 +619,6 @@
             datainicio: dataInicio,
             datafim: dataFim,
             anonima,
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
         });
         salvando = false;
         if (!r.ok) {
@@ -640,7 +635,6 @@
         dataInicio = '';
         dataFim = '';
         anonima = false;
-        acompanhanteid = 0;
         // O App limpa o registro em edição; a etapa volta ao modo Novo com o próximo código.
         idAplicado = 0;
         modalidadeId = 0;
@@ -732,7 +726,6 @@
                     <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo da modalidade de fluxo"
                         nomeUsuario={nomeUsuario} />
                 {/if}
-                <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
 
                 {#if registro}
                     <p class="sys-muted">
@@ -905,7 +898,17 @@
                 </section>
             </fieldset>
 
-            <PerfisModalidade idBase="enq-modalidade-perfil" numero={3} bind:perfis={perfisModalidade} />
+            <!-- Check-list em card próprio: a enquete que escolhe esta modalidade copia
+                 os itens dela no encaminhamento e o analista os marca (§11). -->
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list
+                </legend>
+                <SeletorChecklist {config} bind:modalidadeId={checklistModalidadeId} sufixoId="enq"
+                    ajuda={false} aoErro={(mensagem) => (erro = mensagem)} />
+            </fieldset>
+
+            <PerfisModalidade idBase="enq-modalidade-perfil" numero={4} bind:perfis={perfisModalidade} />
 
             <CampoArquivado id="enq-modalidade-arquivado" bind:arquivado={arquivadoModalidade} />
 

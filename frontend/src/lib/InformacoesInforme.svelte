@@ -1,4 +1,6 @@
 <script lang="ts">
+    import SeloNovo from './SeloNovo.svelte';
+    import { ehNovo, type VistoAnterior } from './novidades';
     import { onMount } from 'svelte';
     import Alerta from './ui/Alerta.svelte';
     import { operationApi } from './api';
@@ -25,9 +27,13 @@
         timecreated: number;
     };
 
-    let { config, informeid, aoReenviar = null, aoCancelar = null, aoErro = null }: {
+    let { config, informeid, aoReenviar = null, aoCancelar = null, aoErro = null, vistoAnterior = null, mostrarTitulo = true }: {
         config: ConfigApp;
         informeid: number;
+        /** O que o usuário já tinha visto: as informações depois dela ganham o selo "Nova". */
+        vistoAnterior?: VistoAnterior;
+        /** Mostra o título numerado ("Informação N"); o Verificar esconde. */
+        mostrarTitulo?: boolean;
         /** Chamado depois do reenvio, para a tela recarregar o informe. */
         aoReenviar?: (() => void | Promise<void>) | null;
         /** Botão Cancelar do rodapé (o modal de análise não tem rodapé próprio). */
@@ -118,8 +124,11 @@
                     <li>
                         <p class="gs-reenvio-meta">
                             {reenvio.usuario}{reenvio.destinatario ? ` → ${reenvio.destinatario}` : ''} · {dataHora(reenvio.timecreated)}
+                            {#if !mostrarTitulo && ehNovo({ reenvioid: reenvio.id }, vistoAnterior)} <SeloNovo />{/if}
                         </p>
-                        <p class="gs-reenvio-titulo">{reenvio.title}</p>
+                        {#if mostrarTitulo}
+                            <p class="gs-reenvio-titulo">{reenvio.title}{#if ehNovo({ reenvioid: reenvio.id }, vistoAnterior)} <SeloNovo />{/if}</p>
+                        {/if}
                         <p class="gs-reenvio-texto">{reenvio.texto}</p>
                     </li>
                 {/each}

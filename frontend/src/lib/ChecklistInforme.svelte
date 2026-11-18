@@ -19,6 +19,8 @@
     import { operationApi } from './api';
     import type { ConfigApp } from './mount';
     import type { ItemChecklistInforme } from './types';
+    import SeloNovo from './SeloNovo.svelte';
+    import { ehNovo, type VistoAnterior } from './novidades';
 
     let {
         config,
@@ -26,9 +28,15 @@
         itens = [],
         podeMarcar = false,
         tabela = false,
+        vistoAnterior = null,
+        mostrarPapel = true,
         aoErro,
         aoAtualizar,
     }: {
+        /** O que o usuário já tinha visto: os itens alterados depois ganham o selo "Nova". */
+        vistoAnterior?: VistoAnterior;
+        /** Mostra o papel ao lado do nome (Analista, Acompanha, você); o Verificar esconde. */
+        mostrarPapel?: boolean;
         config: ConfigApp;
         /** Id do registro no fluxo (informe Informe_ ou aviso Aviso_). */
         enqueteid: number;
@@ -122,7 +130,7 @@
                     {@const marcas = item.marcas ?? []}
                     <TableBodyRow>
                         <td>{item.ordem}</td>
-                        <td class="gs-checklist-texto" class:gs-checklist-cumprido={feito(item)}>{item.texto}</td>
+                        <td class="gs-checklist-texto" class:gs-checklist-cumprido={feito(item)}>{item.texto}{#if ehNovo(item, vistoAnterior)} <SeloNovo />{/if}</td>
                         <td>
                             {#if marcas.length === 0}
                                 <div class="gs-checklist-linha">
@@ -143,7 +151,7 @@
                                                 onchange={() => alternar(item)} />
                                             <label for={idCampo} class="gs-checklist-marca">
                                                 {marca.nome}
-                                                <span class="sys-muted">({marca.papel}{marca.propria ? ', você' : ''})</span>
+                                                {#if mostrarPapel}<span class="sys-muted">({marca.papel}{marca.propria ? ', você' : ''})</span>{/if}
                                             </label>
                                         </li>
                                     {/each}
@@ -170,13 +178,14 @@
                                 checked={item.cumprido} disabled={!podeMarcar || gravando}
                                 onchange={() => alternar(item)} />
                             <label class="gs-checklist-texto" class:gs-checklist-cumprido={item.cumprido}
-                                for={`gs-checklist-${enqueteid}-${item.ordem}`}>{item.texto}</label>
+                                for={`gs-checklist-${enqueteid}-${item.ordem}`}>{item.texto}{#if ehNovo(item, vistoAnterior)} <SeloNovo />{/if}</label>
                         </div>
                     {:else}
                         <fieldset class="gs-checklist-grupo">
                             <legend class="gs-checklist-texto" class:gs-checklist-cumprido={feito(item)}>
                                 {item.texto}
                                 {#if feito(item)}<span class="sys-muted"> — feito</span>{/if}
+                                {#if ehNovo(item, vistoAnterior)} <SeloNovo />{/if}
                             </legend>
                             <ul class="gs-checklist-marcas">
                                 {#each marcas as marca (marca.userid)}
@@ -188,7 +197,7 @@
                                             onchange={() => alternar(item)} />
                                         <label for={idCampo} class="gs-checklist-marca">
                                             {marca.nome}
-                                            <span class="sys-muted">({marca.papel}{marca.propria ? ', você' : ''})</span>
+                                            {#if mostrarPapel}<span class="sys-muted">({marca.papel}{marca.propria ? ', você' : ''})</span>{/if}
                                         </label>
                                     </li>
                                 {/each}

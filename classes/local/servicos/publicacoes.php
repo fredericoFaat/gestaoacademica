@@ -968,8 +968,8 @@ class publicacoes {
         $publicacao->title = $codigodigitado !== ''
             ? $codigodigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->title);
-        // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
-        $acompanhamento = tarefas::acompanhamento((int) $modalidade['tipoid'], $dados, $userid);
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento((int) $modalidade['tipoid'], self::MODALIDADE, $dados, $userid);
         $publicacao->tipoid = (int) $modalidade['tipoid'];
         $publicacao->modalidadeid = $modalidadeid;
         $publicacao->informemodalidadeid = $informemodalidadeid;

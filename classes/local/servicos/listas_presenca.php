@@ -1629,8 +1629,8 @@ class listas_presenca {
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
         }
-        // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
-        $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
         // O tempo limite vem da agenda do primeiro evento (abaixo) e a lista grava
         // o snapshot na gravação.
         $tempolimite = self::TEMPO_LIMITE;

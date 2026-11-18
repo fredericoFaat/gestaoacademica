@@ -9,8 +9,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
-    import { foraDoFluxo as modalidadeForaDoFluxo } from '../lib/publicacao';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -155,9 +153,6 @@
 
     // O id do tipo chega cru do banco (texto): compara pelos números.
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
-    // "Fora do fluxo" (§11): a modalidade de fluxo pede quem acompanha a lista.
-    let foraDoFluxo = $derived(modalidadeForaDoFluxo(tipoSelecionado));
-    let acompanhanteid = $state(0);
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
             ? discentes
@@ -429,10 +424,6 @@
             erro = 'Selecione a modalidade de fluxo da lista de presença.';
             return;
         }
-        if (foraDoFluxo && !acompanhanteid) {
-            erro = 'Selecione o usuário que acompanhará o fluxo.';
-            return;
-        }
         if (selecionados.length === 0) {
             erro = 'Selecione ao menos um evento na matriz agenda × evento.';
             return;
@@ -522,7 +513,6 @@
             title: titulo.trim(),
             name: titulo.trim(),
             tipoid,
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
             projetoid,
             docenteid,
             docenteausente: docenteausente ? 1 : 0,
@@ -692,7 +682,6 @@
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                         rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
-                <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
             {/snippet}
 
             {#snippet blocoEventos()}

@@ -210,6 +210,7 @@ class informes {
             $DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])
                 || $DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['informemodalidadeid' => $id])
                 || $DB->record_exists(publicacoes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
+                || $DB->record_exists(enquetes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
         ) {
             throw new \moodle_exception('erro_modalidade_checklist_em_uso', 'local_gestaoacademica');
         }
@@ -1156,6 +1157,9 @@ class informes {
                 'valor' => $valor,
                 'sigla' => $sigla,
                 'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                // Quando o acompanhante mudou o campo pelo Verificar (0 = nunca): o
+                // modal sinaliza o que mudou desde a última leitura de cada um (§11).
+                'alteradoem' => (int) ($campo['alteradoem'] ?? 0),
             ] + ($tipo === 'curricular' ? ['curricular' => [
                 'unidadeids' => comum::ids_array($campo['curricular']['unidadeids'] ?? []),
                 'ementaids' => comum::ids_array($campo['curricular']['ementaids'] ?? []),
@@ -1474,7 +1478,7 @@ class informes {
         }
         // "Fora do fluxo" é da modalidade de fluxo (§11): com ela, o informe pede o
         // usuário que acompanha o fluxo no lugar de quem encaminhou.
-        $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid, $aceitos);
+        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         // A descrição deixou de ser obrigatória: o conteúdo do informe são as
         // áreas de texto da modalidade. Sem descrição o registro é identificado pelo código.
@@ -1941,6 +1945,31 @@ class informes {
      * @param int $userid
      * @return void
      */
+    /**
+     * O que o usuário já tinha visto do formulário, antes de marcar a leitura.
+     *
+     * O modal (Análise e Verificar) sinaliza o que é novo desde a visita anterior:
+     * as informações acrescentadas com id acima de `ultimoreenvioid` e os campos e
+     * itens de check-list alterados depois de `vistoem`. Precisa ser lido **antes**
+     * de `marcar_reenvios_vistos()`, que avança as duas marcas.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return array{vistoem: int, ultimoreenvioid: int}
+     */
+    public static function visto_anterior(int $informeid, int $userid): array {
+        global $DB;
+        $visto = $DB->get_record(
+            self::TABELA_REENVIO_VISTO,
+            ['informeid' => $informeid, 'userid' => $userid],
+            'id, ultimoreenvioid, vistoem'
+        );
+        return [
+            'vistoem' => $visto ? (int) $visto->vistoem : 0,
+            'ultimoreenvioid' => $visto ? (int) $visto->ultimoreenvioid : 0,
+        ];
+    }
+
     public static function marcar_reenvios_vistos(int $informeid, int $userid): void {
         global $DB;
         if ($informeid <= 0 || $userid <= 0) {
@@ -1950,22 +1979,19 @@ class informes {
             "SELECT MAX(id) FROM {" . self::TABELA_REENVIO . "} WHERE informeid = :informeid",
             ['informeid' => $informeid]
         );
-        if ($ultimo <= 0) {
-            return;
-        }
         $existente = $DB->get_record(
             self::TABELA_REENVIO_VISTO,
             ['informeid' => $informeid, 'userid' => $userid],
-            'id, ultimoreenvioid'
+            'id, ultimoreenvioid, vistoem'
         );
+        // `vistoem` apaga o selo "Nova informação" (alteração no Verificar): a
+        // leitura grava o horário mesmo quando não há informação acrescentada.
         $agora = time();
         if ($existente) {
-            if ((int) $existente->ultimoreenvioid >= $ultimo) {
-                return;
-            }
             $DB->update_record(self::TABELA_REENVIO_VISTO, (object) [
                 'id' => (int) $existente->id,
-                'ultimoreenvioid' => $ultimo,
+                'ultimoreenvioid' => max((int) $existente->ultimoreenvioid, $ultimo),
+                'vistoem' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
@@ -1975,10 +2001,63 @@ class informes {
             'informeid' => $informeid,
             'userid' => $userid,
             'ultimoreenvioid' => $ultimo,
+            'vistoem' => $agora,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
         ]);
+    }
+
+    /**
+     * Registra uma alteração feita no modal Verificar do formulário (§11).
+     *
+     * Os campos do acompanhante e a check-list mudam o que os demais
+     * participantes veem: a linha deles na Caixa mostra o selo "Nova informação"
+     * até abrirem o formulário. Quem alterou já viu: a marca dele vai junto.
+     *
+     * @param int $informeid
+     * @param int $userid quem alterou
+     * @return void
+     */
+    public static function registrar_alteracao(int $informeid, int $userid): void {
+        global $DB;
+        if ($informeid <= 0) {
+            return;
+        }
+        $DB->set_field(enquetes::TABELA_ENQUETE, 'alteradoem', time(), ['id' => $informeid]);
+        self::marcar_reenvios_vistos($informeid, $userid);
+    }
+
+    /**
+     * Formulários da lista com alteração ainda não vista pelo usuário.
+     *
+     * Uma consulta para a lista inteira da Caixa: alteração no Verificar
+     * (`alteradoem`) depois da última leitura do usuário (`vistoem`, 0 sem leitura).
+     *
+     * @param int[] $informeids
+     * @param int $userid quem está vendo a lista
+     * @return array<int, int> id do formulário => horário da alteração
+     */
+    public static function alteracoes_novas(array $informeids, int $userid): array {
+        global $DB;
+        $ids = comum::ids_array($informeids);
+        if (!$ids || $userid <= 0) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'an');
+        $sql = "SELECT e.id, e.alteradoem
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+             LEFT JOIN {" . self::TABELA_REENVIO_VISTO . "} v
+                    ON v.informeid = e.id AND v.userid = :userid
+                 WHERE e.id $insql
+                   AND e.modalidade = :modalidade
+                   AND e.alteradoem > 0
+                   AND e.alteradoem > COALESCE(v.vistoem, 0)";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params + ['userid' => $userid, 'modalidade' => self::MODALIDADE]) as $r) {
+            $saida[(int) $r->id] = (int) $r->alteradoem;
+        }
+        return $saida;
     }
 
     /**
@@ -2197,6 +2276,7 @@ class informes {
                 continue;
             }
             $ordens[] = (int) $campo['ordem'];
+            $valoranterior = (string) ($campo['valor'] ?? '');
             $valor = $porordem[(int) $campo['ordem']] ?? $pornome[$campo['nome']] ?? '';
             $tipo = (string) $campo['tipo'];
             $categoriaid = $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0;
@@ -2215,6 +2295,10 @@ class informes {
             $campos[$indice]['sigla'] = $tipo === 'legenda'
                 ? legendas::sigla_do_titulo((string) $campos[$indice]['valor'])
                 : '';
+            // Valor diferente do gravado: o campo é "novo" para os demais (§11).
+            if ((string) $campos[$indice]['valor'] !== $valoranterior) {
+                $campos[$indice]['alteradoem'] = time();
+            }
         }
         // Só os uploads dos campos dele entram (e só os dele saem).
         $pertence = static fn(string $chave): bool => in_array(
@@ -2234,12 +2318,21 @@ class informes {
             self::normalizar_chaves_campos($dados['removerarquivoscampos'] ?? []),
             $pertence
         ));
+        // Upload trocado ou removido também conta como alteração do campo.
+        foreach ($campos as $indice => $campo) {
+            $chave = self::PASTA_CAMPO . (int) $campo['ordem'];
+            if (isset($arquivos[$chave]) || in_array($chave, $remover, true)) {
+                $campos[$indice]['alteradoem'] = time();
+            }
+        }
         $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
             'id' => $informeid,
             'campos' => json_encode($campos, JSON_UNESCAPED_UNICODE),
             'timemodified' => time(),
         ]);
         self::gravar_anexos_campos($informeid, $arquivos, $remover, $userid);
+        // Os demais participantes veem o selo "Nova informação" na Caixa.
+        self::registrar_alteracao($informeid, $userid);
         return ['preenchidos' => count($ordens), 'arquivos' => count($arquivos)];
     }
 
@@ -2466,6 +2559,8 @@ class informes {
                 'nome' => (string) $reenvio['title'],
                 'tipo' => 'input',
                 'valor' => (string) $reenvio['texto'],
+                // Id da informação: nova quando acima da última lida pelo usuário.
+                'reenvioid' => (int) ($reenvio['id'] ?? 0),
                 'arquivo' => null,
                 // A informação é de quem a acrescentou, não de um campo da modalidade.
                 'preenchidopor' => '',

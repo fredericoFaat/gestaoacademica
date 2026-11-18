@@ -251,6 +251,8 @@ export interface ItemChecklistInforme {
     cumprido: boolean;
     /** Informe: uma marcação por participante. Vazio no aviso (marcação única). */
     marcas?: MarcaChecklist[];
+    /** Quando a marcação do item mudou (0 = nunca), para o selo "Nova" (§11). */
+    alteradoem?: number;
 }
 
 /** Etapa do cadastro de legendas: a legenda (Legenda_). */
@@ -403,6 +405,10 @@ export interface CampoInforme {
     curricular?: { unidadeids: number[]; ementaids: number[]; conteudoids: number[] };
     /** Upload do campo (só no tipo `arquivo`, quando houver arquivo). */
     arquivo?: { nome: string; tamanho: number; url: string } | null;
+    /** Quando o acompanhante mudou o campo (0 = nunca), para o selo "Nova" (§11). */
+    alteradoem?: number;
+    /** Informação acrescentada por reenvio: o id dela (os campos da modalidade não têm). */
+    reenvioid?: number;
 }
 
 /** Modalidade de check-list do informe (Modalidade_de_check-list_ + 4 dígitos). */
@@ -634,6 +640,8 @@ export interface DetalheEnquete {
     tiponome?: string;
     /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
     perfis?: string[];
+    /** Modalidade de enquete: Título da check-list herdada (`informemodalidadeid`). */
+    checklistnome?: string;
     /** Unidade didática da enquete (opcional) e o Título dela. */
     unidadeid?: number;
     unidadenome?: string;

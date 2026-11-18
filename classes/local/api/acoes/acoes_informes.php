@@ -373,6 +373,10 @@ final class acoes_informes {
                     'checklist' => tarefas::checklist($idchecklistobter),
                     'podemarcar' => tarefas::pode_marcar_checklist($idchecklistobter, (int) $USER->id)
                         || tarefas::pode_marcar_checklist_criador($idchecklistobter, (int) $USER->id),
+                    // Pareceres das análises, para o modal Verificar/Ver formulário da
+                    // Caixa (logo após a check-list). Mesma guarda do formulário
+                    // (`informes::pode_ver`: gestão, criador, acompanhante ou participante).
+                    'pareceres' => relatorios::pareceres_da_enquete($idchecklistobter),
                 ]);
                 return true;
 

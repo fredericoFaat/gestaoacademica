@@ -407,8 +407,8 @@ class diarios {
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
             }
-            // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
-            $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
+            // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+            $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
         }
 
         $legendaids = comum::ids_array($dados['legendaids'] ?? []);

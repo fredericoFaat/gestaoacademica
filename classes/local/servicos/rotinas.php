@@ -343,7 +343,8 @@ class rotinas {
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_rotina_tipo_fluxo_invalido', 'local_gestaoacademica');
             }
-            $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
+            // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+            $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
         }
 
         if (!self::categoria()) {

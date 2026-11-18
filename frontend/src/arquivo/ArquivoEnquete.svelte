@@ -780,9 +780,12 @@
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
             <ConteudoModalFluxo {config} resultado={modalResultado} historico={modalHistorico}
                 aoErro={(mensagem) => avisar('error', mensagem)}>
-                {#snippet acoes()}
+                {#snippet conclusao()}
                     {#if modalResultado?.podearquivar && modalItem}
-                        <!-- O arquivamento não tem parecer: é a última etapa do fluxo (§11). -->
+                        <!-- O arquivamento não tem parecer: é a última etapa do fluxo (§11).
+                             O Concluir fica no fim do modal, depois de todas as informações,
+                             com o separador horizontal logo acima (só junto do botão). -->
+                        <hr class="gs-conclusao-divisor" />
                         <div class="gs-arquivo-acoes">
                             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                                 disabled={finalizando === modalItem.enqueteid}
@@ -816,6 +819,15 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    /* Separador acima do Concluir arquivamento: o mesmo desenho dos divisores do
+       modal (gs-analise-divisor, do ConteudoModalFluxo). */
+    .gs-conclusao-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
+    }
     /* Modal do arquivamento: as mesmas medidas do modal de análise, com o
        cabeçalho fixo e só o corpo rolando (§6/§17). */
     .gs-modal-arquivo {

@@ -1947,7 +1947,16 @@ $plugin->component = 'local_gestaoacademica';
 // deixa de escolher a check-list.
 // 2026111620: o mesmo para o aviso — a modalidade de aviso escolhe a modalidade
 // de check-list (`_publicacao_modalidade.informemodalidadeid`) e o aviso a herda.
-$plugin->version = 2026111620;
+// 2026111621: "Fora do fluxo" só para formulários — a opção da modalidade de
+// fluxo aparece e é gravada apenas com a modalidade Formulário marcada; o
+// passo zera as já gravadas sem ela.
+// 2026111622: a modalidade de enquete escolhe a modalidade de check-list
+// (`_enquete_modalidade.informemodalidadeid`); a enquete encaminhada copia os
+// itens (snapshot) e o analista os marca na Análise.
+// 2026111623: selo "Nova informação" na Caixa — `_enquete.alteradoem` (última
+// alteração no modal Verificar do formulário) e `_informe_reenvio_visto.vistoem`
+// (quando cada usuário viu o formulário).
+$plugin->version = 2026111623;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

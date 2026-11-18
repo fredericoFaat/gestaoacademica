@@ -2251,7 +2251,7 @@ import DiarioForm from './DiarioForm.svelte';
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
         <!-- Serviços: os atalhos têm o quadrado e o rótulo um pouco maiores (os
              nomes são mais longos que os dos cadastros). -->
-        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-servicos gs-atalhos-icones">
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-8 gs-atalhos-servicos gs-atalhos-icones">
         <!-- Informe: o primeiro serviço da home restrita. -->
         {#if permiteAcesso('informe')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Formulário', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label="Formulário">
@@ -2989,9 +2989,9 @@ import DiarioForm from './DiarioForm.svelte';
         min-width: 0;
         max-width: 100%;
     }
-    /* Cadastros, Currículo e Serviços: 6 atalhos por coluna. */
-    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-6 {
-        grid-template-rows: repeat(6, auto);
+    /* Serviços: no máximo 8 atalhos por coluna. */
+    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-8 {
+        grid-template-rows: repeat(8, auto);
     }
     /* Em telas estreitas a coluna vira grade de linhas: cada atalho mantém o
        quadrado e o rótulo na mesma linha, sem espremer o texto. */
@@ -3003,7 +3003,7 @@ import DiarioForm from './DiarioForm.svelte';
             display: none;
         }
         .gs-atalhos-grupo.gs-atalhos-colunas,
-        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-6 {
+        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-8 {
             grid-auto-flow: row;
             grid-template-rows: none;
             grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

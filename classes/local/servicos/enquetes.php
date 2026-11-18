@@ -327,6 +327,9 @@ class enquetes {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
+            // Check-list herdada pela enquete (0 = sem), com o Título para a lista.
+            $m->informemodalidadeid = (int) ($m->informemodalidadeid ?? 0);
+            $m->checklistnome = informes::nome_modalidade($m->informemodalidadeid);
             // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
             $m->perfis = comum::perfis_gravados($m->perfis ?? '');
             $saida[] = comum::com_nome($m);
@@ -565,6 +568,9 @@ class enquetes {
             $saida['perfis'] = comum::perfis_gravados($registro->perfis ?? '');
             // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
+            // Check-list herdada pela enquete (0 = sem), com o Título.
+            $saida['informemodalidadeid'] = (int) ($registro->informemodalidadeid ?? 0);
+            $saida['checklistnome'] = informes::nome_modalidade($saida['informemodalidadeid']);
             $saida['tiponome'] = (string) ($DB->get_field(
                 self::TABELA_TIPO,
                 'title',
@@ -763,9 +769,13 @@ class enquetes {
         }
         $registro->modalidades = json_encode($modalidades);
         // "Fora do fluxo" (§11): o registro encaminhado com esta modalidade pede o
-        // usuário que acompanha o fluxo. Sem a chave (payload antigo), a edição
-        // preserva o gravado e o cadastro novo nasce com o fluxo normal.
-        if (array_key_exists('forafluxo', $dados)) {
+        // usuário que acompanha o fluxo. A opção é só dos formulários (modalidade
+        // `informe`): sem ela marcada, grava sempre 0. Sem a chave (payload
+        // antigo), a edição preserva o gravado e o cadastro novo nasce com o
+        // fluxo normal.
+        if (!in_array(informes::MODALIDADE, $modalidades, true)) {
+            $registro->forafluxo = 0;
+        } else if (array_key_exists('forafluxo', $dados)) {
             $registro->forafluxo = !empty($dados['forafluxo']) ? 1 : 0;
         } else if ($id <= 0) {
             $registro->forafluxo = 0;
@@ -802,16 +812,8 @@ class enquetes {
         if (!self::tipo_atende($tipoid, 'enquete')) {
             throw new \moodle_exception('erro_modalidade_enquete_tipo_invalido', 'local_gestaoacademica');
         }
-        // A modalidade de enquete não escolhe modalidade de fluxo "Fora do fluxo":
-        // a tela não a oferece e o servidor recusa a escolha nova (cadastro novo ou
-        // troca na edição). A modalidade antiga que já a tinha continua editável.
-        $idmodalidade = (int) ($dados['id'] ?? 0);
-        $tipogravado = $idmodalidade > 0
-            ? (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $idmodalidade])
-            : 0;
-        if ($tipoid !== $tipogravado && tarefas::fora_do_fluxo($tipoid)) {
-            throw new \moodle_exception('erro_modalidade_enquete_fora_do_fluxo', 'local_gestaoacademica');
-        }
+        // "Fora do fluxo" (§11) é só do formulário: a enquete aceita qualquer
+        // modalidade de fluxo da modalidade e segue sempre o fluxo normal.
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
         // a modalidade não tem campo Nome na tela, então o código é o rótulo.
         [$registro, $id] = comum::registro_cadastro(
@@ -822,6 +824,15 @@ class enquetes {
             ['nome_do_codigo' => true]
         );
         $registro->tipoid = $tipoid;
+        // Modalidade de check-list herdada pela enquete (§11): opcional (0 = sem).
+        // Sem a chave (CSV, que não tem a coluna) a edição preserva a gravada.
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
+        }
+        if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
+            $registro->informemodalidadeid = $checklistid;
+        }
         // Perfis que veem a modalidade na escolha (vazio = todos). A edição só
         // regrava quando a tela manda a chave: o CSV antigo e os fixtures
         // preservam a marcação gravada (§11).
@@ -833,6 +844,35 @@ class enquetes {
         }
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de enquete (0 = sem).
+     *
+     * @param int $modalidadeid modalidade de enquete
+     * @return int
+     */
+    public static function checklist_da_modalidade(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'informemodalidadeid', ['id' => $modalidadeid]);
+        // Check-list excluída depois de gravada: a enquete segue sem check-list.
+        return $checklistid > 0 && $DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])
+            ? $checklistid : 0;
+    }
+
+    /**
+     * Itens da check-list para o snapshot da enquete, com `cumprido: false`.
+     *
+     * @param int $checklistid modalidade de check-list (0 = sem)
+     * @return array
+     */
+    private static function itens_checklist(int $checklistid): array {
+        return $checklistid > 0
+            ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+            : [];
     }
 
     /**
@@ -958,6 +998,15 @@ class enquetes {
                 self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
                 $registro->modalidadeid = $modalidadeid;
                 $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
+                // Check-list: só a troca da modalidade recopia os itens; mantida a
+                // modalidade, o snapshot (com o que já foi marcado) fica.
+                if ($modalidadeid !== (int) $atual->modalidadeid) {
+                    $registro->informemodalidadeid = self::checklist_da_modalidade($modalidadeid);
+                    $registro->checklist = json_encode(
+                        self::itens_checklist($registro->informemodalidadeid),
+                        JSON_UNESCAPED_UNICODE
+                    );
+                }
             }
             // Unidade didática da enquete (opcional): a edição pode trocar ou limpar.
             $registro->unidadeid = self::validar_unidade($dados['unidadeid'] ?? 0);
@@ -1082,8 +1131,9 @@ class enquetes {
             $codigo = self::proximo_titulo((string) ($dados['datainicio'] ?? ''), $subturmas);
         }
         comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
-        // Modalidade de fluxo "Fora do fluxo" (§11): pede o acompanhante.
-        $acompanhamento = tarefas::acompanhamento($tipoid, $dados, $userid);
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento($tipoid, 'enquete', $dados, $userid);
+        $checklistid = self::checklist_da_modalidade($modalidadeid);
 
         $registro = (object) [
             'title' => \core_text::substr($codigo, 0, 80),
@@ -1099,6 +1149,10 @@ class enquetes {
             'unidadeid' => self::validar_unidade($dados['unidadeid'] ?? 0),
             'anonima' => !empty($dados['anonima']) ? 1 : 0,
             'modalidade' => 'enquete',
+            // Check-list herdada da modalidade de enquete (§11): os itens são
+            // copiados agora (snapshot); editar a modalidade depois não muda a enquete.
+            'informemodalidadeid' => $checklistid,
+            'checklist' => json_encode(self::itens_checklist($checklistid), JSON_UNESCAPED_UNICODE),
             'timecreated' => time(),
             'timemodified' => time(),
             'usermodified' => $userid,

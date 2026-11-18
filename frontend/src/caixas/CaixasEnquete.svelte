@@ -19,6 +19,7 @@
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../lib/types';
+    import VerFormulario from './VerFormulario.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -85,11 +86,15 @@
         podeAtualizarChecklist?: boolean;
         /** Informe "Fora do fluxo": o acompanhante preenche os campos que são dele (§11). */
         podePreencherCampos?: boolean;
+        /** Formulário com a modalidade de fluxo "Fora do fluxo" (o botão vira Verificar). */
+        semfluxo?: boolean;
         /** Informe: informações acrescentadas durante a análise (quantas e quantas do outro lado). */
         informacoes?: number;
         /** Siglas das legendas escolhidas nos campos do informe. */
         legendasiglas?: string[];
         informacoesnovas?: number;
+        /** Formulário alterado no Verificar (campos do acompanhante ou check-list) e ainda não visto. */
+        novainformacao?: boolean;
         /** Informe: autor, título e data da última informação acrescentada. */
         informacaoautor?: string;
         informacaotitulo?: string;
@@ -400,6 +405,42 @@
     // definido, o app da seção é montado embutido e abre direto no registro.
     // O diário de instrução usa a modalidade da lista, mas tem a análise e o
     // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
+    /**
+     * Formulário aberto no diálogo **Ver formulário** (§11): um botão e um modal
+     * só, com os campos do acompanhante, a check-list em tabela e a troca de
+     * informações entre o analista e o remetente.
+     */
+    let verFormularioAlvo = $state<Item | null>(null);
+    // O gatilho recebe o foco de volta ao fechar (§17).
+    let verFormularioGatilho: HTMLElement | null = null;
+
+    /**
+     * Abrir o formulário (Analisar ou Verificar) é a leitura do que é novo: o selo
+     * "Nova informação" some na hora, em todas as caixas, sem esperar o
+     * recarregamento (o servidor marca a leitura ao abrir o modal, §11).
+     */
+    function marcarNovidadesLidas(enqueteid: number): void {
+        const limpar = (lista: Item[]): Item[] => lista.map((linha) => (linha.enqueteid === enqueteid
+            ? { ...linha, novainformacao: false, informacoesnovas: 0 }
+            : linha));
+        itensPorCaixa = { entrada: limpar(itensPorCaixa.entrada), saida: limpar(itensPorCaixa.saida) };
+    }
+
+    function abrirVerFormulario(item: Item, evento: MouseEvent): void {
+        marcarNovidadesLidas(item.enqueteid);
+        verFormularioGatilho = evento.currentTarget as HTMLElement;
+        verFormularioAlvo = item;
+    }
+
+    async function fecharVerFormulario(): Promise<void> {
+        verFormularioAlvo = null;
+        await tick();
+        if (verFormularioGatilho?.isConnected) {
+            verFormularioGatilho.focus();
+        }
+        verFormularioGatilho = null;
+        await carregar(true);
+    }
     let analiseAlvo = $state<{
         modo: Modalidade;
         enqueteid: number;
@@ -419,6 +460,9 @@
      * abre na seção **Analisadas**; o botão **Analisar** abre em **Em análise**.
      */
     function abrirAnalise(evento: MouseEvent, item: Item, secao: 'analise' | 'analisadas' = 'analise'): void {
+        if (item.modalidade === 'informe') {
+            marcarNovidadesLidas(item.enqueteid);
+        }
         analiseGatilho = evento.currentTarget as HTMLElement;
         analiseAlvo = {
             modo: item.modalidade ?? 'enquete',
@@ -902,8 +946,61 @@
         alertasFrequencia = f.ok ? (f.alertas ?? []) : [];
     }
 
-    onMount(async () => {
-        await Promise.all([carregar(), carregarAvisos(), carregarAlertas()]);
+    /**
+     * Selo "Nova informação" reativo na caixa de entrada (§11): a cada 30s, com a
+     * aba visível, e ao voltar para a aba, a Caixa relê a entrada e atualiza **só**
+     * os campos de novidade dos cards já na tela — sem trocar a lista, a página ou
+     * os filtros. A leitura é a mesma `caixa_listar` (mesma autorização). Com um
+     * modal aberto (Analisar/Verificar) a consulta espera: o servidor marca a
+     * leitura ao abrir, e o selo não deve voltar enquanto o usuário lê.
+     */
+    const INTERVALO_NOVIDADES_MS = 30000;
+    let consultandoNovidades = false;
+
+    async function atualizarNovidades(): Promise<void> {
+        if (consultandoNovidades || document.visibilityState !== 'visible'
+            || verFormularioAlvo || analiseAlvo || arquivoAlvo) {
+            return;
+        }
+        consultandoNovidades = true;
+        const r = await operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey,
+            'caixa_listar', { caixa: 'entrada' });
+        consultandoNovidades = false;
+        if (!r.ok) {
+            return;
+        }
+        const novos = new Map(r.enquetes.map((linha) => [linha.enqueteid, linha]));
+        itensPorCaixa = {
+            ...itensPorCaixa,
+            entrada: itensPorCaixa.entrada.map((linha) => {
+                const atual = novos.get(linha.enqueteid);
+                return atual && linha.modalidade === 'informe'
+                    ? {
+                        ...linha,
+                        novainformacao: atual.novainformacao,
+                        informacoesnovas: atual.informacoesnovas,
+                        informacaoautor: atual.informacaoautor,
+                        informacaotitulo: atual.informacaotitulo,
+                        informacaodata: atual.informacaodata,
+                    }
+                    : linha;
+            }),
+        };
+    }
+
+    onMount(() => {
+        void Promise.all([carregar(), carregarAvisos(), carregarAlertas()]);
+        const temporizador = window.setInterval(() => void atualizarNovidades(), INTERVALO_NOVIDADES_MS);
+        const aoVoltar = (): void => {
+            if (document.visibilityState === 'visible') {
+                void atualizarNovidades();
+            }
+        };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            window.clearInterval(temporizador);
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
     });
 </script>
 
@@ -1077,13 +1174,26 @@
                         {/each}
                         <!-- Informe: sinaliza a informação nova enquanto ela não foi lida.
                              Abrir o diálogo ou os detalhes marca a leitura e o selo some (§11). -->
-                        {#if (item.informacoesnovas ?? 0) > 0}
+                        <!-- Os selos "Nova informação" são só da caixa de entrada. -->
+                        {#if cx === 'entrada' && (item.informacoesnovas ?? 0) > 0}
                             {@const novasInformacoes = item.informacoesnovas ?? 0}
-                            <Selo tom="aviso" classe="gs-selo"
+                            <!-- Reenvio não lido: o mesmo selo laranja "Nova informação" das
+                                 alterações do Verificar (com a contagem quando há mais de uma). -->
+                            <Selo tom="aviso" classe="gs-selo gs-selo-nova-informacao"
                                 titulo={`Informação nova por ${item.informacaoautor || SEM_DATA} em ${item.informacaodata ? dataHora(item.informacaodata) : SEM_DATA}: ${item.informacaotitulo || SEM_DATA}`}>
                                 {@render iconeSelo('informe')}{novasInformacoes === 1
-                                    ? 'Recebido por reenvio'
-                                    : `${novasInformacoes} recebidos por reenvio`}
+                                    ? 'Nova informação'
+                                    : `${novasInformacoes} novas informações`}
+                            </Selo>
+                        {/if}
+                        <!-- Formulário: alguém mudou o que o modal Verificar mostra (campos do
+                             acompanhante ou check-list). Abrir o Verificar, a Análise ou os
+                             Detalhes marca a leitura e o selo some (§11). Com reenvio não lido o
+                             selo acima já diz "Nova informação": este não se repete. -->
+                        {#if cx === 'entrada' && item.modalidade === 'informe' && item.novainformacao && (item.informacoesnovas ?? 0) === 0}
+                            <Selo tom="aviso" classe="gs-selo gs-selo-nova-informacao"
+                                titulo="Os campos ou a check-list do formulário mudaram desde a sua última visualização.">
+                                {@render iconeSelo('informe')}Nova informação
                             </Selo>
                         {/if}
                     </div>
@@ -1091,20 +1201,20 @@
                         <!-- Acompanhamento: o usuário encaminhou e só segue o fluxo. Não há
                              Responder, Analisar nem Arquivar — só os selos do andamento e o
                              Detalhes, como nas demais linhas (§11). Registro arquivado,
-                             em qualquer modalidade, vira Acompanhada, no verde. -->
+                             em qualquer modalidade, vira Finalizada, no verde. -->
                         {@const acompanhada = item.status === 'arquivado'}
                         <span class="gs-etapas"
-                            aria-label={`${acompanhada ? 'Acompanhada' : 'Acompanhamento'}: ${item.status === 'arquivado'
+                            aria-label={`${acompanhada ? 'Finalizada' : 'Acompanhamento'}: ${item.status === 'arquivado'
                                 ? 'arquivada'
                                 : (item.arquivamento ? 'analisada, para arquivo' : 'em análise')}`}>
-                            <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo">{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Acompanhada' : 'Acompanhamento'}</Selo>
+                            <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo">{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Finalizada' : 'Acompanhamento'}</Selo>
                             <Selo tom={item.arquivamento ? 'sucesso' : 'aviso'} classe="gs-selo">
                                 {@render iconeSelo(item.arquivamento ? 'check' : 'relogio')}{item.arquivamento
                                     ? 'Analisada'
                                     : 'Em análise'}
                             </Selo>
                             <Selo tom={item.status === 'arquivado' ? 'sucesso' : 'neutro'} classe="gs-selo">
-                                {@render iconeSelo('arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
+                                {@render iconeSelo(item.status === 'arquivado' ? 'check' : 'arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                         </span>
                     {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
@@ -1132,18 +1242,26 @@
                         </button>
                         {/if}
                     {:else if item.arquivamento && cx === 'entrada'}
+                        <!-- Entrada: Arquivar e Analisar no estilo de contorno (fundo branco,
+                             borda e fonte azuis) em todas as modalidades, não no primário. -->
                         <Selo tom="aviso" classe="gs-selo" titulo="Enquete analisada: esta entrada é para o arquivamento.">{@render iconeSelo('arquivo')}Para arquivo</Selo>
                         {#if podeBotao('cx_arquivar')}
-                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={(evento) => abrirArquivo(evento, item)}>
                             Arquivar<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                         {/if}
                     {:else if cx === 'entrada'}
                         {#if item.paraAnalisar || item.analise}
-                            <Selo tom="info" classe="gs-selo" titulo="Enquete respondida: esta entrada é para a sua análise.">{@render iconeSelo('relogio')}Aguardando análise</Selo>
+                            <!-- O selo diz "Em análise" em todas as modalidades; a dica muda conforme
+                                 o registro. O filtro de status mantém o rótulo "Aguardando análise". -->
+                            <!-- Mesmo tom (aviso) dos demais selos "Em análise" da Caixa e da Análise. -->
+                            <Selo tom="aviso" classe="gs-selo"
+                                titulo={item.modalidade === 'informe'
+                                    ? 'Formulário recebido: esta entrada é para a sua análise.'
+                                    : 'Enquete respondida: esta entrada é para a sua análise.'}>{@render iconeSelo('relogio')}Em análise</Selo>
                             {#if podeBotao('cx_analisar')}
-                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 onclick={(evento) => abrirAnalise(evento, item)}>
                                 Analisar<span class="sr-only"> {tituloRegistro(item)}</span>
                             </button>
@@ -1182,12 +1300,12 @@
                                      ele na saída: o selo fica no próprio card, que também
                                      mostra o que ele respondeu/concluiu — sem um
                                      segundo card do mesmo registro (§11). Registro
-                                     arquivado, em qualquer modalidade, vira Acompanhada. -->
+                                     arquivado, em qualquer modalidade, vira Finalizada. -->
                                 {@const acompanhada = item.status === 'arquivado'}
                                 <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo"
                                     titulo={acompanhada
                                         ? 'Registro arquivado: o acompanhamento terminou.'
-                                        : 'Você encaminhou este registro: o acompanhamento fica na saída.'}>{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Acompanhada' : 'Acompanhamento'}</Selo>
+                                        : 'Você encaminhou este registro: o acompanhamento fica na saída.'}>{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Finalizada' : 'Acompanhamento'}</Selo>
                             {/if}
                             {#if item.respondida}
                                 <Selo tom="sucesso" classe="gs-selo">{@render iconeSelo('check')}Respondida</Selo>
@@ -1209,13 +1327,31 @@
                                 <!-- Selo clicável: abre o mesmo drawer do atalho "Arquivo de ..." da modalidade. -->
                                 <Selo como="button" tom="sucesso" classe="gs-selo gs-selo-acao"
                                     onclick={(evento) => abrirArquivo(evento, item)}
-                                    rotulo={`Arquivada: abrir o arquivo de ${tituloRegistro(item)}`}>{@render iconeSelo('arquivo')}Arquivada</Selo>
+                                    rotulo={`Arquivada: abrir o arquivo de ${tituloRegistro(item)}`}>{@render iconeSelo('check')}Arquivada</Selo>
                             {:else}
                                 <Selo tom={arquivada ? 'sucesso' : 'neutro'} classe="gs-selo">
-                                {@render iconeSelo('arquivo')}{arquivada ? 'Arquivada' : 'Para arquivo'}
+                                {@render iconeSelo(arquivada ? 'check' : 'arquivo')}{arquivada ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                             {/if}
                         </span>
+                    {/if}
+                    {#if cx === 'entrada' && item.modalidade === 'informe'
+                        && !(item.arquivamento && !item.acompanhamento)
+                        && (item.podePreencherCampos || ((item.podeAtualizarChecklist || item.podeReenviarInforme)
+                        && !(item.paraAnalisar || item.analise)))}
+                        <!-- Formulário: um único botão abre o **Ver formulário**, que reúne
+                             os campos do acompanhante (fora do fluxo), a check-list de quem
+                             encaminhou e a troca de informações entre o analista e o
+                             remetente (§11). Só na caixa de entrada: na saída o formulário
+                             tem só os selos e o Detalhes. Em "Aguardando análise" fica só o
+                             Analisar, e na linha de arquivamento do responsável (Para arquivo)
+                             fica só o Arquivar. O card de acompanhamento também traz
+                             `arquivamento` (analisado), por isso a exceção dele. -->
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            onclick={(evento) => abrirVerFormulario(item, evento)}>
+                            <!-- Fora do fluxo o acompanhante verifica o formulário: o rótulo é Verificar. -->
+                            {item.semfluxo ? 'Verificar' : 'Ver formulário'}<span class="sr-only"> {tituloRegistro(item)}</span>
+                        </button>
                     {/if}
                     {#if podeDetalhar || item.acompanhamento}
                         {#if podeBotao('cx_detalhes')}
@@ -1551,6 +1687,25 @@
 {/if}
 
 
+<!-- Formulário: um diálogo só (Ver formulário) com os campos do acompanhante,
+     a check-list em tabela e a troca de informações (§11). -->
+{#if verFormularioAlvo}
+    <VerFormulario {config} formularioid={verFormularioAlvo.enqueteid} nome={tituloRegistro(verFormularioAlvo)}
+        titulo={verFormularioAlvo.semfluxo ? 'Verificar' : 'Ver formulário'}
+        podePreencher={Boolean(verFormularioAlvo.podePreencherCampos)}
+        aoFechar={fecharVerFormulario}
+        aoReenviar={async () => {
+            toasts?.mostrar('success', 'Informação acrescentada: formulário reenviado.');
+            await carregar(true);
+        }}
+        aoAtualizar={() => carregar(true)}
+        aoCamposSalvos={async () => {
+            toasts?.mostrar('success', 'Campos do formulário salvos.');
+            await carregar(true);
+        }}
+        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
+{/if}
+
 <ToastStack bind:this={toasts} />
 
 <style>
@@ -1605,10 +1760,12 @@
         stroke-linejoin: round;
     }
     /* Selo que abre o detalhe: continua badge, mas com affordance de botão. */
+    /* Só a família vem do contexto: `font: inherit` também trazia o tamanho e o
+       peso do texto ao redor, e o selo-botão ficava diferente dos outros selos. */
     :global(.gs-selo-acao) {
         cursor: pointer;
         border: 0;
-        font: inherit;
+        font-family: inherit;
     }
     :global(.gs-selo-acao:hover) {
         filter: brightness(0.94);

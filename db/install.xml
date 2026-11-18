@@ -99,6 +99,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas da enquete"/>
+        <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pela enquete; 0 = sem check-list"/>
         <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem a modalidade na escolha da enquete; vazio = todos"/>
         <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas com tipo, enunciado e alternativas"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
@@ -177,6 +178,7 @@
         <FIELD NAME="arquivadapor" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Arquivista que finalizou o arquivamento"/>
         <FIELD NAME="semfluxo" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem modalidade de fluxo (1): sem etapas, acompanhado por acompanhanteid"/>
         <FIELD NAME="acompanhanteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem fluxo: usuário que o acompanha e o recebe na caixa de saída"/>
+        <FIELD NAME="alteradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Formulário: última alteração feita no modal Verificar (campos do acompanhante ou check-list); 0 = nenhuma"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -253,6 +255,7 @@
         <FIELD NAME="informeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem leu"/>
         <FIELD NAME="ultimoreenvioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Última informação lida"/>
+        <FIELD NAME="vistoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quando o usuário viu o formulário pela última vez (selo Nova informação)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

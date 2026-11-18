@@ -53,6 +53,9 @@
     let confirmar = $state(false);
 
     let temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
+    // "Fora do fluxo" é só dos formulários (modalidade `informe`): a caixa
+    // aparece e é gravada apenas com Formulário marcado; o servidor reforça.
+    let atendeFormulario = $derived(modalidades.includes('informe'));
 
     /** Carrega usuários e, na criação, o próximo código da modalidade de fluxo. */
     onMount(async () => {
@@ -122,7 +125,7 @@
             
             arquivado,
             modalidades,
-            forafluxo,
+            forafluxo: atendeFormulario && forafluxo,
             tarefas,
         });
         salvando = false;
@@ -208,16 +211,13 @@
                 <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
                 <!-- Fora do fluxo (§11): a fila continua valendo; muda quem acompanha
                      o registro encaminhado com esta modalidade. -->
-                <label class="gs-it-forafluxo" for="gs-it-forafluxo">
-                    <input id="gs-it-forafluxo" class="sys-caixa-selecao" type="checkbox"
-                        bind:checked={forafluxo} aria-describedby="gs-it-forafluxo-ajuda" />
-                    <span>Fora do fluxo</span>
-                </label>
-                <p id="gs-it-forafluxo-ajuda" class="sys-muted">
-                    Ao escolher esta modalidade no formulário, no aviso, na enquete, na lista de presença
-                    ou no diário de instrução, quem encaminha escolhe o usuário que acompanhará o
-                    fluxo; ele recebe o registro na caixa de saída no lugar de quem encaminhou.
-                </p>
+                {#if atendeFormulario}
+                    <label class="gs-it-forafluxo" for="gs-it-forafluxo">
+                        <input id="gs-it-forafluxo" class="sys-caixa-selecao" type="checkbox"
+                            bind:checked={forafluxo} />
+                        <span>Fora do fluxo</span>
+                    </label>
+                {/if}
             </fieldset>
 
             <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />

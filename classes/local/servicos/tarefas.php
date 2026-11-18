@@ -217,11 +217,13 @@ class tarefas {
      * analista é quem encaminhou. O que muda é o acompanhamento: quem encaminha
      * (usermodified) fica como origem e não acompanha o registro na saída; o
      * acompanhante escolhido — participante de algum grupo, e não o próprio
-     * usuário — o acompanha pela caixa de saída. A regra vale para informe,
-     * aviso, enquete, lista de presença e diário de instrução e é validada
-     * **antes** da gravação, para o erro não deixar registro pela metade.
+     * usuário — o acompanha pela caixa de saída. A regra vale **só para o
+     * formulário** (modalidade `informe`): aviso, enquete, lista de presença e
+     * diários seguem o fluxo normal mesmo com a modalidade de fluxo marcada. É
+     * validada **antes** da gravação, para o erro não deixar registro pela metade.
      *
      * @param int $tipoid modalidade de fluxo do registro
+     * @param string $modalidade modalidade do registro (`informe`, `enquete`...)
      * @param array $dados payload com `acompanhanteid`
      * @param int $userid quem encaminha
      * @param int[] $aceitos ids aceitos além dos participantes de grupo — os membros
@@ -229,9 +231,10 @@ class tarefas {
      *                       nunca vem do payload
      * @return array{semfluxo: int, acompanhanteid: int}
      */
-    public static function acompanhamento(int $tipoid, array $dados, int $userid, array $aceitos = []): array {
+    public static function acompanhamento(int $tipoid, string $modalidade, array $dados, int $userid,
+            array $aceitos = []): array {
         global $DB;
-        if (!self::fora_do_fluxo($tipoid)) {
+        if ($modalidade !== informes::MODALIDADE || !self::fora_do_fluxo($tipoid)) {
             return ['semfluxo' => 0, 'acompanhanteid' => 0];
         }
         $acompanhanteid = (int) ($dados['acompanhanteid'] ?? 0);
@@ -587,6 +590,9 @@ class tarefas {
                 'ordem' => (int) ($item['ordem'] ?? (count($saida) + 1)),
                 'texto' => $texto,
                 'cumprido' => !empty($item['cumprido']),
+                // Quando a marcação do item mudou (0 = nunca): o modal do formulário
+                // sinaliza o item alterado desde a última leitura (§11).
+                'alteradoem' => (int) ($item['alteradoem'] ?? 0),
                 'marcas' => [],
             ];
             if ($participantes) {
@@ -775,10 +781,12 @@ class tarefas {
                 // Informe: o usuário só muda a própria marcação; as dos outros
                 // participantes ficam como estavam.
                 $marcas = [];
+                $mudou = false;
                 foreach ($item['marcas'] as $marca) {
                     $uid = (int) $marca['userid'];
                     $valor = $marca['marcado'];
                     if ($uid === $userid && array_key_exists($item['ordem'], $marcados)) {
+                        $mudou = $mudou || $marcados[$item['ordem']] !== (bool) $valor;
                         $valor = $marcados[$item['ordem']];
                     }
                     if ($valor) {
@@ -790,10 +798,14 @@ class tarefas {
                     'texto' => $item['texto'],
                     'cumprido' => count($marcas) === count($item['marcas']),
                     'marcas' => (object) $marcas,
+                    'alteradoem' => $mudou ? time() : (int) $item['alteradoem'],
                 ];
                 continue;
             }
             if (array_key_exists($item['ordem'], $marcados)) {
+                if ($marcados[$item['ordem']] !== (bool) $item['cumprido']) {
+                    $item['alteradoem'] = time();
+                }
                 $item['cumprido'] = $marcados[$item['ordem']];
             }
             unset($item['marcas']);
@@ -805,6 +817,11 @@ class tarefas {
             json_encode($novos, JSON_UNESCAPED_UNICODE),
             ['id' => $enqueteid]
         );
+        // Formulário: a marcação acende o selo "Nova informação" para os demais
+        // participantes na Caixa (§11).
+        if (self::modalidade($enqueteid) === informes::MODALIDADE) {
+            informes::registrar_alteracao($enqueteid, $userid);
+        }
         return self::checklist($enqueteid);
     }
 }

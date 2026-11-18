@@ -43,7 +43,7 @@
     function textoReenvio(informe: InformeResumo): string {
         const partes: string[] = [];
         if ((informe.informacoes ?? 0) > 0) partes.push(`Reenviado ${informe.informacoes}`);
-        if ((informe.recebidas ?? 0) > 0) partes.push('Recebido por reenvio');
+        if ((informe.recebidas ?? 0) > 0) partes.push('Nova informação');
         return partes.length > 0 ? partes.join(' · ') : SEM_DATA;
     }
 
@@ -192,7 +192,7 @@
                                 {/if}
                                 {#if (informe.recebidas ?? 0) > 0}
                                     <div>
-                                        <Selo tom="aviso" tamanho="sm">Recebido por reenvio</Selo>
+                                        <Selo tom="aviso" tamanho="sm" classe="gs-selo-nova-informacao">Nova informação</Selo>
                                     </div>
                                 {/if}
                             </td>

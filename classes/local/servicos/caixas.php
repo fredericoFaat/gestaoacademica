@@ -461,15 +461,18 @@ class caixas {
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
         // Abrir o detalhe conta como leitura das informações acrescentadas: o selo
         // de novidade da Caixa some depois disso (§11).
+        // O que ele já tinha visto, lido antes de marcar: o modal sinaliza o novo.
+        $vistoanterior = $informe ? informes::visto_anterior($enqueteid, $userid) : null;
         if ($informe && $participa) {
             informes::marcar_reenvios_vistos($enqueteid, $userid);
         }
         // Diário de instrução: a mesma modalidade da lista, com o rótulo próprio no
         // drawer Detalhes (a coluna `diario` vive na linha da lista).
         $diario = (string) $enquete->modalidade === diarios::MODALIDADE;
-        // A check-list é do informe e do aviso (a coluna e a modalidade são os
-        // mesmos); enquetes e listas de presença não têm itens.
-        $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE;
+        // A check-list é do informe, do aviso e da enquete cuja modalidade a
+        // escolheu (a coluna e a modalidade de check-list são as mesmas).
+        $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE
+            || self::enquete_com_checklist($enquete);
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -499,6 +502,9 @@ class caixas {
             'rotina' => (string) $enquete->modalidade === rotinas::MODALIDADE
                 ? rotinas::resultado($enqueteid)['rotina'] : null,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
+            // Campos preenchidos do formulário, para o modal Verificar/Ver formulário
+            // da Caixa mostrar o conteúdo como o modal de análise (§11).
+            'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
             // Reenvios do informe durante a análise (§11): o total e o que foi
             // endereçado a quem abriu o detalhe (recebido por reenvio).
             // Siglas das legendas escolhidas nos campos do informe: a linha da
@@ -512,6 +518,8 @@ class caixas {
             // leitura: quem marca é o responsável pela etapa atual, e isso
             // acontece na Análise (§12).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
+            // Formulário: o que o usuário já tinha visto antes desta leitura (§11).
+            'vistoanterior' => $vistoanterior,
             // Mapa do fluxo no drawer Detalhes: etapas e responsável atual. Sem
             // pareceres de propósito — a opinião da análise não é da Caixa (§12).
             'etapas' => $etapas,
@@ -740,7 +748,7 @@ class caixas {
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
         $publicacao = (string) $enquete->modalidade === publicacoes::MODALIDADE;
         $listapresenca = (string) $enquete->modalidade === listas_presenca::MODALIDADE;
-        $temchecklist = $informe || $publicacao;
+        $temchecklist = $informe || $publicacao || self::enquete_com_checklist($enquete);
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
         $nomesarquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
         $arquivadapor = $nomesarquivadores[(int) $enquete->arquivadapor] ?? '';
@@ -944,6 +952,8 @@ class caixas {
         // acusa sempre que uma informação nova entrou no registro (§11), em uma
         // consulta só para toda a lista.
         $resumosreenvio = informes::resumo_reenvios($enqueteids, $userid);
+        // Formulários alterados no Verificar depois da última leitura do usuário.
+        $alteracoesnovas = informes::alteracoes_novas($enqueteids, $userid);
 
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
         $grupos = [];
@@ -999,15 +1009,14 @@ class caixas {
                 // Quem encaminhou continua acompanhando o registro na saída: o selo
                 // Acompanhamento entra no próprio card (sem duplicá-lo) mesmo quando
                 // ele também respondeu ou concluiu uma tarefa ali.
-                // Fora do fluxo o acompanhamento é do acompanhante, não de
-                // quem encaminhou (que pode ter a análise, mas não acompanha).
-                // Fora do fluxo o acompanhamento só chega à saída depois do
-                // arquivamento: antes ele está na entrada (§11).
+                // Fora do fluxo quem encaminhou também acompanha pela saída, do
+                // envio ao arquivamento; o acompanhante o segue na entrada e só
+                // chega à saída depois do arquivamento (§11).
                 'acompanhando' => $caixa === self::SAIDA
-                    && (empty($registro->semfluxo)
-                        ? (int) ($registro->usermodified ?? 0) === $userid
-                        : (int) ($registro->acompanhanteid ?? 0) === $userid
-                            && (self::acompanha_na_saida($registro))),
+                    && ((int) ($registro->usermodified ?? 0) === $userid
+                        || (!empty($registro->semfluxo)
+                            && (int) ($registro->acompanhanteid ?? 0) === $userid
+                            && self::acompanha_na_saida($registro))),
                 'destinatario' => $destinatario,
                 'paraAnalisar' => $paraanalisar,
                 // Lista de presença: só o responsável pela primeira tarefa grava os motivos.
@@ -1049,6 +1058,9 @@ class caixas {
                 'podeAtualizarChecklist' => self::criador_marca_checklist($registro, $userid),
                 // Informe "Fora do fluxo": o acompanhante preenche os campos que a
                 // modalidade de informe marcou como dele (§11).
+                // Formulário com a modalidade de fluxo "Fora do fluxo": a tela troca o
+                // rótulo do Ver formulário por Verificar (§11).
+                'semfluxo' => !empty($registro->semfluxo),
                 'podePreencherCampos' => (string) ($registro->modalidade ?? '') === informes::MODALIDADE
                     && informes::pode_preencher_campos($enqueteid, $userid),
                 'informacoes' => (int) ($resumosreenvio[$enqueteid]['total'] ?? 0),
@@ -1056,6 +1068,8 @@ class caixas {
                 'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
                 'informacaotitulo' => (string) ($resumosreenvio[$enqueteid]['title'] ?? ''),
                 'informacaodata' => (int) ($resumosreenvio[$enqueteid]['timecreated'] ?? 0),
+                // Selo "Nova informação": alteração no Verificar ainda não vista (§11).
+                'novainformacao' => isset($alteracoesnovas[$enqueteid]),
             ];
             $saida[] = $item;
             $vistos[$enqueteid] = true;
@@ -1112,6 +1126,9 @@ class caixas {
                 'podeAtualizarChecklist' => self::criador_marca_checklist($registro, $userid),
                 // Informe "Fora do fluxo": o acompanhante preenche os campos que a
                 // modalidade de informe marcou como dele (§11).
+                // Formulário com a modalidade de fluxo "Fora do fluxo": a tela troca o
+                // rótulo do Ver formulário por Verificar (§11).
+                'semfluxo' => !empty($registro->semfluxo),
                 'podePreencherCampos' => (string) ($registro->modalidade ?? '') === informes::MODALIDADE
                     && informes::pode_preencher_campos($enqueteid, $userid),
                 'informacoes' => (int) ($resumosreenvio[$enqueteid]['total'] ?? 0),
@@ -1119,6 +1136,8 @@ class caixas {
                 'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
                 'informacaotitulo' => (string) ($resumosreenvio[$enqueteid]['title'] ?? ''),
                 'informacaodata' => (int) ($resumosreenvio[$enqueteid]['timecreated'] ?? 0),
+                // Selo "Nova informação": alteração no Verificar ainda não vista (§11).
+                'novainformacao' => isset($alteracoesnovas[$enqueteid]),
             ];
             $vistos[$enqueteid] = true;
         }
@@ -1161,6 +1180,8 @@ class caixas {
                     'informacaoautor' => (string) ($resumosreenvio[$enqueteid]['autor'] ?? ''),
                     'informacaotitulo' => (string) ($resumosreenvio[$enqueteid]['title'] ?? ''),
                     'informacaodata' => (int) ($resumosreenvio[$enqueteid]['timecreated'] ?? 0),
+                    // Selo "Nova informação": alteração no Verificar ainda não vista (§11).
+                    'novainformacao' => isset($alteracoesnovas[$enqueteid]),
                 ];
             }
         }
@@ -1508,6 +1529,8 @@ class caixas {
         $informe = $modalidade === informes::MODALIDADE;
         // Abrir a Análise conta como leitura das informações acrescentadas ao
         // informe: o selo de novidade da Caixa some também por este caminho (§11).
+        // O que ele já tinha visto, lido antes de marcar: o modal sinaliza o novo.
+        $vistoanterior = $informe ? informes::visto_anterior($enqueteid, $userid) : null;
         if ($informe) {
             informes::marcar_reenvios_vistos($enqueteid, $userid);
         }
@@ -1518,7 +1541,7 @@ class caixas {
         $diario = $modalidade === diarios::MODALIDADE;
         // O diário de rotina também não é respondido: o conteúdo são os registros.
         $rotina = $modalidade === rotinas::MODALIDADE;
-        $temchecklist = $informe || $publicacao;
+        $temchecklist = $informe || $publicacao || self::enquete_com_checklist($enquete);
         // Informe, aviso, lista de presença e diário não têm respostas: o
         // conteúdo é o anexo/descrição, os campos da modalidade, as presenças e os
         // motivos, ou os eventos e os fatos observados.
@@ -1578,6 +1601,8 @@ class caixas {
             // Check-list do informe e do aviso: o responsável pela etapa atual
             // marca os itens na própria tela de análise (§12 e §15).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
+            // Formulário: o que o usuário já tinha visto antes desta leitura (§11).
+            'vistoanterior' => $vistoanterior,
             'podechecklist' => $temchecklist && tarefas::pode_marcar_checklist($enqueteid, $userid),
             // Aviso: o post guarda o texto renderizado e os valores dos slots.
             'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
@@ -1680,13 +1705,14 @@ class caixas {
             return [];
         }
 
-        // Saída: o criador acompanha o que encaminhou; fora do fluxo, o
-        // acompanhante — só depois do arquivamento.
+        // Saída: o criador acompanha o que encaminhou — inclusive fora do fluxo,
+        // do envio ao arquivamento —; fora do fluxo, o acompanhante também, só
+        // depois do arquivamento.
         $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
                        e.modalidade, e.informemodalidadetextoid, e.usermodified, e.checklist,
                        e.semfluxo, e.acompanhanteid
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
-                 WHERE ((e.usermodified = :userid AND e.semfluxo = 0)
+                 WHERE (e.usermodified = :userid
                         OR (e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
                             AND e.arquivadaem > 0))
                    AND NOT EXISTS (SELECT 1
@@ -1695,8 +1721,8 @@ class caixas {
                                       AND c.userid = :userid2
                                       AND c.caixa IN (:saida, :arquivamento))
               ORDER BY e.title";
-        // Informe fora do fluxo (§11): quem encaminhou não o acompanha;
-        // o acompanhante escolhido é quem o segue.
+        // Formulário fora do fluxo (§11): quem encaminhou e o acompanhante
+        // escolhido seguem o registro.
         return array_values($DB->get_records_sql($sql, [
             'userid' => $userid,
             'acompanhante' => $userid,
@@ -1922,5 +1948,16 @@ class caixas {
             'usermodified' => $feitopor,
             'timecreated' => time(),
         ]);
+    }
+
+    /**
+     * Enquete encaminhada com check-list herdada da modalidade de enquete (§11).
+     *
+     * @param \stdClass $enquete registro da `_enquete`
+     * @return bool
+     */
+    private static function enquete_com_checklist(\stdClass $enquete): bool {
+        return (string) ($enquete->modalidade ?? '') === 'enquete'
+            && (int) ($enquete->informemodalidadeid ?? 0) > 0;
     }
 }

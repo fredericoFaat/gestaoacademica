@@ -304,6 +304,8 @@
                 {#if itemEnquete.entidade === 'modalidade'}
                     <dt>Perfis</dt>
                     <dd>{rotulosPerfis(itemEnquete.perfis)}</dd>
+                    <dt>Check-list</dt>
+                    <dd>{itemEnquete.checklistnome || SEM_DATA}</dd>
                 {/if}
                 
                 {#if itemEnquete.entidade === 'enquete'}

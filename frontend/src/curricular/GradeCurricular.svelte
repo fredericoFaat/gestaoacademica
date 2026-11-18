@@ -587,8 +587,8 @@
         overflow-wrap: anywhere;
     }
     :global(.gs-grade-sigla) {
+        /* Fonte do selo vem do tema (`.sys-etiqueta`): tamanho e família únicos. */
         flex-shrink: 0;
-        font-size: 0.65rem;
     }
     .gs-grade-carga {
         font-size: 0.7rem;

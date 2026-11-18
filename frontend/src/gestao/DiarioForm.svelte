@@ -27,8 +27,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
-    import { foraDoFluxo as modalidadeForaDoFluxo } from '../lib/publicacao';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -194,9 +192,6 @@
 
     // O id do tipo chega cru do banco (texto): compara pelos números.
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
-    // "Fora do fluxo" (§11): só no encaminhamento — a edição preserva o fluxo copiado.
-    let foraDoFluxo = $derived(!registro && modalidadeForaDoFluxo(tipoSelecionado));
-    let acompanhanteid = $state(0);
     // Os fatos observados são as legendas marcadas para o serviço **Diário de
     // instrução** no atalho da modalidade de fluxo, check-list, legenda e ações:
     // a tela usa a legenda direto, sem cadastro intermediário.
@@ -357,10 +352,6 @@
             erro = 'Selecione a modalidade de fluxo do diário.';
             return;
         }
-        if (foraDoFluxo && !acompanhanteid) {
-            erro = 'Selecione o usuário que acompanhará o fluxo.';
-            return;
-        }
         if (!categoriaFatoExiste) {
             erro = 'A modalidade de legenda "Fatos observados" não existe: cadastre-a em Modalidade de legenda antes de montar o diário.';
             return;
@@ -436,7 +427,6 @@
             id: editandoId || undefined,
             title: codigo.trim(),
             tipoid,
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
             legendaids: legendasDoTipo.map((legenda) => legenda.id),
             cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
@@ -676,7 +666,6 @@
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
             {/if}
-            <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
 
 
             {#if !categoriaFatoExiste}

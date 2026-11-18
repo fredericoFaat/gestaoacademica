@@ -226,7 +226,9 @@
    uma coluna. 18rem comporta o textarea sem espremer. */
 .gs-pub-campos {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    /* `min(18rem, 100%)`: abaixo de 18rem (tela estreita ou zoom) a coluna
+       ocupa a largura disponível em vez de estourar o card. */
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
     gap: 0.75rem;
     align-items: start;
 }
@@ -509,4 +511,50 @@
         grid-auto-columns: auto;
         overflow-x: visible;
     }
+}
+
+/* Novo aviso responsivo ao tamanho da tela e ao zoom. O `fieldset` e os itens
+   de grade têm `min-width: auto` (o conteúdo mínimo) por padrão: a tabela de
+   linhas alargava o bloco e o modal em vez de rolar. Com `min-width: 0` o bloco
+   acompanha a largura disponível e o que não cabe rola na horizontal no próprio
+   contêiner (`.gs-pub-rolagem`, a tabela de linhas e a fila do fluxo). */
+.gs-pub-form,
+.gs-pub-form .gs-acesso-bloco,
+.gs-pub-form .gs-acesso-bloco > *,
+.gs-modal-aviso .sys-dialogo-corpo,
+.gs-modal-aviso .sys-dialogo-corpo > * {
+    min-width: 0;
+}
+.gs-pub-form .sys-selecao {
+    max-width: 100%;
+}
+.gs-pub-form .gs-fluxo,
+.gs-pub-rolagem {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.gs-pub-rolagem {
+    padding-bottom: 0.25rem;
+    border-radius: var(--sys-raio);
+}
+/* A tabela mantém a largura natural (selects legíveis) e rola no contêiner. */
+.gs-pub-rolagem table {
+    width: max-content;
+    min-width: 100%;
+}
+/* Perfis do "Visível para": quebram em linhas conforme a largura. */
+.gs-pub-perfis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+}
+.gs-pub-perfis label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+/* Modal: altura pela viewport dinâmica (barras do navegador no celular). */
+.gs-modal-aviso {
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
 }

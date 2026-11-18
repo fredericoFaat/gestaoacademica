@@ -1,4 +1,6 @@
 <script lang="ts" module>
+    import SeloNovo from '../SeloNovo.svelte';
+    import { ehNovo, type VistoAnterior } from '../novidades';
     import type { Situacao } from '../fluxo';
     import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../types';
 
@@ -41,7 +43,12 @@
             /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
             preenchidopor?: string;
             arquivo?: { nome: string; tamanho: number; url: string } | null;
+            /** Selo "Nova": quando o campo mudou e, na informação acrescentada, o id dela. */
+            alteradoem?: number;
+            reenvioid?: number;
         }[];
+        /** Formulário: o que o usuário já tinha visto antes de abrir (selo "Nova", §11). */
+        vistoanterior?: VistoAnterior;
         /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
@@ -124,7 +131,7 @@
     import { rotuloSituacao } from '../fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
 
-    let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes }: {
+    let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao }: {
         config: ConfigApp;
         resultado: ResultadoModalFluxo;
         historico?: HistoricoModalFluxo | null;
@@ -133,7 +140,17 @@
         aoChecklist?: ((itens: ItemChecklistInforme[]) => void) | null;
         informacoes?: Snippet;
         acoes?: Snippet;
+        /** Ação final do modal (o Concluir análise), depois de todas as informações. */
+        conclusao?: Snippet;
     } = $props();
+
+    // Ordem única dos modais de Análise e de Arquivo, em todas as modalidades:
+    // 1) check-list (quando o registro tem), 2) pareceres com as ações da etapa e
+    // 3) as demais informações — dados do registro e o conteúdo da modalidade.
+    // A check-list existe no formulário, no aviso e na enquete que a herdou.
+    let temChecklist = $derived(resultado.enquete.modalidade === 'informe'
+        || resultado.enquete.modalidade === 'publicacao'
+        || (resultado.checklist ?? []).length > 0);
 
     // Filtro da lista de presença: presentes, ausentes ou ambos (§17).
     let filtroPresencaLista = $state<'todos' | 'P' | 'A'>('todos');
@@ -146,6 +163,7 @@
         atual.enquete.modalidade === 'diario' || atual.lista?.lista?.diario === true;
 </script>
 
+{#snippet dadosRegistro()}
     <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
     <dl class="gs-relatorio-respostas">
         {#if resultado?.enquete.modalidade === 'informe'}
@@ -163,7 +181,7 @@
                 <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
             {/if}
             {#each resultado.informecampos ?? [] as campo (campo.ordem)}
-                <dt>{campo.coluna ? `${campo.coluna} · ${campo.nome}` : campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
+                <dt>{campo.coluna ? `${campo.coluna} · ${campo.nome}` : campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}{#if ehNovo(campo, resultado.vistoanterior)} <SeloNovo />{/if}</dt>
                 <dd class="gs-campo-valor">
                     {#if campo.tipo === 'arquivo'}
                         {#if campo.arquivo}
@@ -304,6 +322,7 @@
             <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
         {/if}
     </dl>
+{/snippet}
 
     {#if resultado}
         {#snippet checklistDoFluxo(atual: ResultadoModalFluxo)}
@@ -316,6 +335,7 @@
                     class="sys-cartao-titulo">Check-list</h4>
                 <ChecklistInforme {config} enqueteid={atual.enquete.id}
                     itens={atual.checklist ?? []} podeMarcar={atual.podechecklist ?? false}
+                    vistoAnterior={atual.enquete.modalidade === 'informe' ? atual.vistoanterior : null}
                     tabela={atual.enquete.modalidade === 'informe' || atual.enquete.modalidade === 'publicacao'}
                     aoErro={(mensagem) => aoErro(mensagem)}
                     aoAtualizar={(itens) => {
@@ -324,6 +344,42 @@
                     }} />
             </section>
         {/snippet}
+
+        {#if temChecklist}
+            {@render checklistDoFluxo(resultado)}
+            <hr class="gs-analise-divisor" />
+        {/if}
+        {#if resultado.enquete.modalidade === 'informe' && informacoes}
+            <!-- Formulário: os Reenvios (acréscimo de informações, §11) logo depois
+                 da check-list e antes dos pareceres; só a Análise passa o bloco. -->
+            {@render informacoes()}
+            <hr class="gs-analise-divisor" />
+        {/if}
+        <!-- Pareceres com as ações da etapa (parecer, conclusão ou arquivamento) no
+             fim do bloco. -->
+        <section class="gs-parecer" aria-labelledby="gs-parecer-titulo">
+            <h4 id="gs-parecer-titulo"
+                class="sys-cartao-titulo">Pareceres</h4>
+            {#if resultado.pareceres.length === 0}
+                <p class="sys-muted">Nenhum parecer registrado.</p>
+            {:else}
+                {#each resultado.pareceres as parecer, indice (indice)}
+                    <article class="gs-parecer-texto">
+                        <p class="gs-relatorio-meta">{parecer.usuario} · {dataHora(parecer.timemodified)}</p>
+                        <p>{parecer.parecer}</p>
+                    </article>
+                {/each}
+            {/if}
+            <!-- Ações da etapa (parecer, conclusão ou arquivamento): de quem monta o modal. -->
+            {@render acoes?.()}
+        </section>
+
+        <!-- Demais informações: dados do registro e o conteúdo da modalidade. -->
+        <hr class="gs-analise-divisor" />
+        <section aria-labelledby="gs-modal-dados-titulo">
+            <h4 id="gs-modal-dados-titulo" class="sys-cartao-titulo">Informações do registro</h4>
+            {@render dadosRegistro()}
+        </section>
 
         {#if resultado.enquete.modalidade === 'rotina'}
             <!-- Diário de rotina: o conteúdo são os registros (§11), num bloco
@@ -458,19 +514,9 @@
                 {/if}
             </section>
         {:else if resultado.enquete.modalidade === 'informe'}
-            <!-- Formulário: um separador acima de cada bloco (check-list,
-                 reenvios e pareceres) divide o que se lê do que se faz. -->
-            <hr class="gs-analise-divisor" />
-            {@render checklistDoFluxo(resultado)}
-            {#if informacoes}
-                <hr class="gs-analise-divisor" />
-                <!-- Acréscimo de informações (§11): só a Análise passa o bloco. -->
-                {@render informacoes()}
-            {/if}
+            <!-- Formulário: a troca de informações (Reenvios) vem logo depois dos pareceres. -->
         {:else if resultado.enquete.modalidade === 'publicacao'}
-            <!-- Aviso: o mesmo separador do formulário acima da check-list. -->
-            <hr class="gs-analise-divisor" />
-            {@render checklistDoFluxo(resultado)}
+            <!-- Aviso: o texto e os dados já estão em "Informações do registro". -->
         {:else}
         <hr class="gs-analise-divisor" />
         <section aria-labelledby="gs-resultado-titulo">
@@ -504,24 +550,11 @@
         </section>
         {/if}
 
-        <!-- Pareceres no fim do modal: primeiro o que se analisa, depois a opinião e a conclusão. -->
-        <hr class="gs-analise-divisor" />
-        <section class="gs-parecer" aria-labelledby="gs-parecer-titulo">
-            <h4 id="gs-parecer-titulo"
-                class="sys-cartao-titulo">Pareceres</h4>
-            {#if resultado.pareceres.length === 0}
-                <p class="sys-muted">Nenhum parecer registrado.</p>
-            {:else}
-                {#each resultado.pareceres as parecer, indice (indice)}
-                    <article class="gs-parecer-texto">
-                        <p class="gs-relatorio-meta">{parecer.usuario} · {dataHora(parecer.timemodified)}</p>
-                        <p>{parecer.parecer}</p>
-                    </article>
-                {/each}
-            {/if}
-            <!-- Ações da etapa (parecer, conclusão ou arquivamento): de quem monta o modal. -->
-            {@render acoes?.()}
-        </section>
+        {#if conclusao}
+            <!-- Conclusão da etapa no fim do modal: depois de ler tudo (§11). O
+                 separador acima do botão vem com ele, no snippet de quem monta. -->
+            {@render conclusao()}
+        {/if}
     {/if}
 
 <style>

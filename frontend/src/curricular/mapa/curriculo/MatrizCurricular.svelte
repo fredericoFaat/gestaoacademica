@@ -281,8 +281,8 @@
     /* O selo é do componente `Selo`: a classe extra chega por prop e o seletor
        precisa ser global, senão a regra some do CSS compilado. */
     :global(.gs-matriz-carga) {
+        /* Fonte do selo vem do tema (`.sys-etiqueta`): tamanho e família únicos. */
         align-self: flex-start;
-        font-size: 0.68rem;
     }
     .gs-matriz-prerequisito {
         font-size: 0.7rem;

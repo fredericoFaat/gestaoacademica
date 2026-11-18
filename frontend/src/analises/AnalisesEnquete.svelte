@@ -164,6 +164,8 @@
         /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
         checklist?: ItemChecklistInforme[];
         podechecklist?: boolean;
+        /** Formulário: o que o usuário já tinha visto antes de abrir (selo "Nova", §11). */
+        vistoanterior?: { vistoem: number; ultimoreenvioid: number } | null;
         /** Informe: áreas de texto da modalidade com o valor preenchido. */
         informecampos?: {
             ordem: number;
@@ -884,6 +886,7 @@
                          quem encaminhou trocam informações sem sair do modal. O mesmo
                          bloco é o diálogo aberto pela linha da Caixa. -->
                     <InformacoesInforme {config} informeid={resultado!.enquete.id}
+                        vistoAnterior={resultado!.vistoanterior}
                         aoReenviar={async () => {
                             // A informação acrescentada entra nos campos do informe: relê o modal.
                             await recarregarDetalhe();
@@ -899,8 +902,13 @@
                             </button>
                         </div>
                     {/if}
+                {/snippet}
+                {#snippet conclusao()}
                     {#if resultado?.podeconcluir}
-                        <!-- O parecer é opcional: a análise pode ser concluída sem ele (§11). -->
+                        <!-- O parecer é opcional: a análise pode ser concluída sem ele (§11).
+                             O Concluir fica no fim do modal, depois de todas as informações,
+                             com o separador horizontal logo acima (só junto do botão). -->
+                        <hr class="gs-conclusao-divisor" />
                         <div class="gs-parecer-acoes gs-parecer-acoes-direita">
                             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                                 onclick={() => (confirmarConclusaoAberta = true)}>
@@ -961,6 +969,15 @@
        ocupar a largura toda para o botão ir ao canto direito. */
     .gs-parecer-acoes-direita {
         justify-self: stretch;
+    }
+    /* Separador acima do Concluir análise: o mesmo desenho dos divisores do
+       modal (gs-analise-divisor, do ConteudoModalFluxo). */
+    .gs-conclusao-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
     }
     .gs-modal-analise {
         width: min(760px, calc(100vw - 2rem));

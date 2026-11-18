@@ -13,12 +13,11 @@
     } from '../lib/types';
     import {
         ehSlotLista,
-        foraDoFluxo as modalidadeForaDoFluxo,
         idDoValor,
         linhaVazia,
         opcoesAcoes,
         opcoesDaLista,
-        PERFIS_PUBLICACAO,
+        PERFIS_VISIVEL_PARA,
         preenchimentoInicial,
         previaDoTexto,
         rotuloEstrutura,
@@ -28,7 +27,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -141,9 +139,6 @@
     let tipoDoModalidade = $derived(
         modalidade ? (tipos.find((tipo) => Number(tipo.id) === Number(modalidade?.tipoid ?? 0)) ?? null) : null,
     );
-    // "Fora do fluxo" (§11): só no encaminhamento — a edição não muda quem acompanha.
-    let foraDoFluxo = $derived(!registro && modalidadeForaDoFluxo(tipoDoModalidade));
-    let acompanhanteid = $state(0);
 
     /** Slot cujo preenchimento é uma lista pareada por linha (regra em publicacao.ts). */
     function ehLista(slot: SlotPublicacao): boolean {
@@ -285,9 +280,6 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = validarPreenchimento(modalidade, textos, linhas);
-        if (!erro && foraDoFluxo && !acompanhanteid) {
-            erro = 'Selecione o usuário que acompanhará o fluxo.';
-        }
         if (erro) {
             return;
         }
@@ -312,7 +304,6 @@
     function limpar(): void {
         modalidadeid = 0;
         perfis = [];
-        acompanhanteid = 0;
         prepararPreenchimento();
         void atualizarCodigo();
     }
@@ -329,7 +320,6 @@
             modalidadeid: modalidade.id,
             perfis,
             valores: valoresDoPayload(),
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
         };
         if (registro) {
             dados.id = registro.id;
@@ -388,7 +378,7 @@
             para poder publicar.
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-pub-titulo" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form gs-pub-form" aria-labelledby="gs-pub-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade
@@ -408,7 +398,6 @@
                 <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`} />
             {/if}
-            <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
             <!-- O conteúdo do aviso e as ações abrem no modal. -->
             <div class="gs-acesso-acoes">
                 <button type="button" class="sys-botao sys-botao-primario" bind:this={botaoAbrir}
@@ -423,7 +412,7 @@
             {#if modalidade}
             <!-- O dialog fica dentro do <form>: o Encaminhar do rodapé continua
                  sendo o submit dele e a validação nativa alcança os campos. -->
-            <dialog bind:this={dialogoAviso} class="sys-caixa-dialogo gs-modal-formulario"
+            <dialog bind:this={dialogoAviso} class="sys-caixa-dialogo gs-modal-formulario gs-modal-aviso"
                 aria-labelledby="gs-pub-modal-titulo"
                 oncancel={(evento) => { evento.preventDefault(); fecharAviso(); }}>
             <div class="sys-painel-cabecalho">
@@ -444,8 +433,8 @@
                     </legend>
                     <!-- Quem vê o aviso no painel Avisos: primeira escolha do conteúdo. -->
                     <p class="sys-label" id="gs-pub-perfis-rotulo">Visível para</p>
-                    <div class="gs-campos" role="group" aria-labelledby="gs-pub-perfis-rotulo">
-                        {#each PERFIS_PUBLICACAO as opcao (opcao.valor)}
+                    <div class="gs-pub-perfis" role="group" aria-labelledby="gs-pub-perfis-rotulo">
+                        {#each PERFIS_VISIVEL_PARA as opcao (opcao.valor)}
                             <label>
                                 <input type="checkbox" class="sys-caixa-selecao"
                                     checked={perfis.includes(opcao.valor)}
@@ -482,7 +471,11 @@
                 {#if slotsLista.length > 0}
                     <div class="gs-pub-linhas">
                         <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas do aviso *</p>
-                        <div class="overflow-x-auto">
+                        <!-- Tabela mais larga que o modal (tela estreita ou zoom): rola na
+                             horizontal dentro deste contêiner, sem alargar a página.
+                             Os selects da tabela já recebem foco e o navegador rola
+                             até eles, então o contêiner não precisa de tabindex. -->
+                        <div class="gs-pub-rolagem">
                             <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
                                 <thead>
                                     <tr>

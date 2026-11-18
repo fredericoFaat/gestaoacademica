@@ -162,10 +162,10 @@
        alcança a classe repassada ao Selo pela prop `classe` (o elemento é do
        componente filho, fora do escopo dos estilos daqui). */
     .gs-dia :global(.gs-dia-badge) {
-        height: 1.05rem;
+        /* Fonte do selo vem do tema (`.sys-etiqueta`); a altura acompanha o texto. */
+        min-height: 1.05rem;
         min-width: 1.05rem;
         padding: 0 0.25rem;
-        font-size: 0.65rem;
         background: var(--sys-dark);
         border-color: var(--sys-dark);
         /* Branco vindo do token de conteúdo sobre a cor primária (§6): mesmo

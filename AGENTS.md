@@ -670,7 +670,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 8 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-8`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cadastrados paginados**: todas as listas de cadastrados — as da seção
@@ -1340,7 +1340,7 @@ resposta e de trabalho por tarefas:
   saída). Sem Responder, Analisar ou Arquivar: só os selos do fluxo
   (Acompanhamento, Em análise/Analisada, Para arquivo/Arquivada) e o
   **Detalhes**. Arquivado o registro, o selo **Acompanhamento** vira
-  **Acompanhada** (verde), no card de acompanhamento e no selo `acompanhando`,
+  **Finalizada** (verde), no card de acompanhamento e no selo `acompanhando`,
   em todas as modalidades; o card continua na saída. A **tarefa na entrada não o suprime**: quem encaminhou e também é
   o responsável pela primeira tarefa (é o caso do docente que abre a própria
   lista de presença e vê o **Registrar ciência**) continua com o card de
@@ -1593,7 +1593,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   tem atalho próprio, **Modalidade de informe**.
   **Título** com `Informe_` + 4 dígitos crescentes (gerado pelo servidor, somente
   leitura na tela), **modalidade de informe** (que traz a **modalidade de fluxo** e os campos do
-  formulário), e a **modalidade de check-list herdada da modalidade de formulário**: a modalidade de formulário escolhe a check-list (`_informe_modalidade_texto.informemodalidadeid`, opcional, passo `2026111619`), o formulário só a mostra (somente leitura) e `informes::salvar()` a deriva por `checklist_da_modalidade_texto()`, ignorando o cliente (sem modalidade — CSV — vale o payload); na edição a check-list só é recopiada quando a modalidade de formulário muda, e a check-list usada por uma modalidade não pode ser excluída. O CSV `informe_modalidade_texto` ainda não tem a coluna (a importação preserva a gravada). O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O diálogo **Ver formulário** da Caixa (`caixas/VerInforme.svelte`) **saiu**, junto com o botão da linha: as ações `informe_campos_acompanhante`/`informe_campos_acompanhante_salvar` seguem na API (sem capability, autorizadas pelo vínculo do acompanhante e até o arquivamento, auditando só a contagem), sem tela que as chame. Não recriar o diálogo. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
+  formulário), e a **modalidade de check-list herdada da modalidade de formulário**: a modalidade de formulário escolhe a check-list (`_informe_modalidade_texto.informemodalidadeid`, opcional, passo `2026111619`), o formulário só a mostra (somente leitura) e `informes::salvar()` a deriva por `checklist_da_modalidade_texto()`, ignorando o cliente (sem modalidade — CSV — vale o payload); na edição a check-list só é recopiada quando a modalidade de formulário muda, e a check-list usada por uma modalidade não pode ser excluída. O CSV `informe_modalidade_texto` ainda não tem a coluna (a importação preserva a gravada). O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O diálogo **Ver formulário** da Caixa é `caixas/VerFormulario.svelte` (recriado no lugar do antigo `VerInforme.svelte`, com os nomes da tela em *formulário*; ficam com *informe* só as ações da API, o uso das legendas e os tipos/componentes compartilhados de `lib/`): o botão **Ver formulário** da linha (rotulado **Verificar** — também no título do diálogo — no formulário com modalidade de fluxo "Fora do fluxo", pelo `semfluxo` de `caixa_listar`) aparece **só na caixa de entrada** (nunca na saída), no formulário com `podePreencherCampos` (o acompanhante, até o arquivamento) ou com `podeAtualizarChecklist`/`podeReenviarInforme` fora de "Aguardando análise" — e **nunca** na linha de arquivamento do responsável (Para arquivo, só o **Arquivar**; o card de acompanhamento não conta) —, e segue o desenho do modal de análise (760px, altura da tela com só o corpo rolando, Título do registro no `h2`, blocos separados por divisor e títulos `sys-cartao-titulo`), nesta ordem: 1) a **check-list** em tabela (`checklist_obter`), 2) os **pareceres** das análises (leitura; `checklist_obter` devolve `pareceres` com a mesma guarda `informes::pode_ver`), 3) a troca de informações (**Reenvios do formulário**, `InformacoesInforme`), 4) o bloco **Informações do formulário** (Encaminhado por com a data, modalidade de formulário, Acompanhado por, etapa atual e anexo, de `caixa_historico`, que devolve `informecampos` no formulário), 5) os **campos de quem encaminhou** (somente leitura) e 6) os **campos do acompanhante** (`informe_campos_acompanhante`/`informe_campos_acompanhante_salvar`, sem capability, autorizadas pelo vínculo do acompanhante e auditando só a contagem), editáveis para ele com o Salvar à direita e somente leitura para os demais. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
   `informes::salvar()` deriva o `tipoid` da modalidade escolhida
   (`_informe_modalidade_texto.tipoid`) e ignora o tipo que vier do cliente; sem modalidade
   de informe — o caso da **importação CSV**, que não traz o MINF —, o tipo vem do
@@ -1624,14 +1624,19 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   fluxo** fica no formulário da modalidade de fluxo (`InformeTipoForm`, abaixo da
   fila; `_fluxo_tipo.forafluxo`, passo `2026111320`), na lista de modalidades
   (coluna **Fora do fluxo**) e no CSV `fluxo_tipo` (coluna `forafluxo`,
-  `Sim`/`Não`). O formulário do informe **não** tem mais a opção. Em **informe,
-  aviso, enquete, lista de presença e diário de instrução**, escolher (direta ou
-  indiretamente, pela modalidade de informe/aviso/enquete) uma modalidade de
+  `Sim`/`Não`). **Só para formulários**: a caixa aparece apenas com a modalidade
+  **Formulário** (`informe`) marcada e `enquetes::salvar_tipo()` grava
+  `forafluxo = 0` sem ela (inclusive pelo CSV; passo `2026111621` zerou as já
+  gravadas). O formulário do informe **não** tem mais a opção. **Só no
+  formulário (informe)** escolher, pela modalidade de informe, uma modalidade de
   fluxo marcada mostra o dropdown **Usuário que acompanhará o fluxo**
-  (`gestao/SeletorAcompanhante.svelte`, o mesmo nos seis formulários — inclusive
-  o Acesso do aviso), com os participantes dos grupos cadastrados
+  (`gestao/SeletorAcompanhante.svelte`); aviso, enquete, lista de presença e os
+  diários **não** têm o seletor e seguem sempre o fluxo normal, mesmo com uma
+  modalidade de fluxo marcada (a modalidade de enquete também aceita escolhê-la).
+  Os participantes vêm dos grupos cadastrados
   (`usuarios_buscar` com `emgrupo`; `usuarios::ids_em_grupos()`). A regra é
-  **uma só**, em `tarefas`: `acompanhamento($tipoid, $dados, $userid)` valida
+  **uma só**, em `tarefas`: `acompanhamento($tipoid, $modalidade, $dados, $userid)`
+  devolve o fluxo normal para qualquer modalidade que não seja `informe` e valida
   antes da gravação (recusas `erro_fluxo_acompanhante_obrigatorio`, `_proprio`
   — o próprio usuário — e `_invalido` — fora dos grupos ou inativo) e
   `aplicar_acompanhamento()` grava `_enquete.semfluxo = 1`/`acompanhanteid` e o
@@ -1639,11 +1644,14 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   para o registro **novo**: a edição preserva o acompanhamento gravado. A fila
   **continua valendo**: as etapas são copiadas e a primeira tarefa é entregue
   normalmente — inclusive quando o analista é quem encaminhou. Muda só o
-  **acompanhamento**: quem encaminhou (`usermodified`) fica como **origem** e não
-  acompanha o registro (sem card de acompanhamento nem selo `acompanhando`; só
-  recebe o que for tarefa dele); o acompanhante o segue pelo card de
-  acompanhamento (`caixas::acompanhamentos()` troca o criador pelo
-  `acompanhanteid` quando `semfluxo = 1`) e abre o Detalhes (`caixa_historico`).
+  **acompanhamento**: quem encaminhou (`usermodified`) fica como **origem** e
+  **continua acompanhando** o registro pela **saída**, do envio ao arquivamento
+  (card de acompanhamento e selo `acompanhando`, como no fluxo normal), além de
+  receber o que for tarefa dele; o acompanhante **também** o segue pelo card de
+  acompanhamento (`caixas::acompanhamentos()` inclui o `acompanhanteid` quando
+  `semfluxo = 1`: na entrada até o arquivamento, depois na saída) e abre o
+  Detalhes (`caixa_historico`). Os campos e a check-list do acompanhante
+  continuam só dele.
   **Informe por subturma**: no informe novo com modalidade de fluxo "Fora do
   fluxo", o bloco 1 do `InformeForm` oferece **Quem acompanha o fluxo** — **Um
   usuário** (o `SeletorAcompanhante`) ou **Usuários de uma subturma**: as
@@ -1699,14 +1707,39 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   bloco de acréscimo é um só, `frontend/src/lib/InformacoesInforme.svelte` (lista
   das informações já acrescentadas e o campo da nova): ele aparece **dentro do
   modal de análise do informe** (`AnalisesEnquete.svelte`, abaixo da check-list,
-  e o modal é relido ao final) — o diálogo **Ver formulário** da Caixa saiu, e a
-  troca fica só no modal de análise (`podeAtualizarChecklist`/`podeReenviarInforme`
-  continuam em `caixa_listar`, sem botão que os use). As informações
+  e o modal é relido ao final) e no diálogo **Ver formulário** da Caixa
+  (`podeAtualizarChecklist`/`podeReenviarInforme`/`podePreencherCampos` de
+  `caixa_listar` decidem o botão da linha). As informações
   acrescentadas também aparecem nos campos do informe.
   A linha da Caixa **sinaliza sempre** que uma informação nova foi acrescentada:
   o selo mostra a contagem, com autor e data no `title`, a partir de
   `informacoes`/`informacoesnovas` que `caixa_listar` recebe de
-  `informes::resumo_reenvios()` em uma consulta por lista. O selo é das
+  `informes::resumo_reenvios()` em uma consulta por lista.
+  **Nova informação**: a mudança feita no modal **Verificar**/**Ver formulário** —
+  os campos do acompanhante (`salvar_campos_acompanhante()`) e a marcação da
+  check-list do formulário (`tarefas::checklist_atualizar()`) — grava
+  `_enquete.alteradoem` por `informes::registrar_alteracao()` (passo `2026111623`),
+  que também marca a leitura de quem alterou. A linha da **caixa de entrada** dos demais
+  participantes mostra o selo **Nova informação** (a saída não mostra) (`novainformacao` de
+  `caixa_listar`, por `informes::alteracoes_novas()`, uma consulta por lista)
+  enquanto `alteradoem` for posterior ao `_informe_reenvio_visto.vistoem` do
+  usuário; abrir o Verificar, a Análise ou os Detalhes (`marcar_reenvios_vistos()`,
+  que agora grava `vistoem` mesmo sem informação acrescentada) apaga o selo. O
+  reenvio não lido usa o mesmo selo laranja **Nova informação** (com a contagem, "N novas
+  informações"), e então o selo da alteração não se repete na linha.
+  Clicar em **Analisar** ou **Verificar** esconde o selo na hora (`marcarNovidadesLidas()`
+  na Caixa). O selo é **reativo** na entrada: a cada 30s com a aba visível (e ao voltar
+  para a aba) a Caixa relê `caixa_listar` da entrada e atualiza só os campos de novidade
+  dos cards de formulário já na tela (`atualizarNovidades()`), sem trocar a lista nem a
+  página; com Analisar/Verificar/Arquivar aberto a consulta espera. **Dentro do modal** (Análise e Verificar) o que é novo ganha o selo laranja
+  **Nova** (`lib/SeloNovo.svelte` + `lib/novidades.ts`, `ehNovo()`): `caixa_historico` e
+  `analise_resultado` devolvem `vistoanterior` (`informes::visto_anterior()`, lido
+  **antes** de marcar a leitura: `vistoem` e `ultimoreenvioid`); os campos do snapshot e
+  os itens da check-list guardam `alteradoem` (gravado por `salvar_campos_acompanhante()`
+  quando o valor ou o upload muda e por `tarefas::checklist_atualizar()` quando a marcação
+  muda) e as informações acrescentadas vêm com `reenvioid`. O Verificar só monta o bloco
+  de Reenvios depois de `caixa_historico`, para a leitura das informações não apagar a
+  marca anterior antes do tempo. O selo é das
   informações **ainda não lidas**: `local_gestaoacademica_informe_reenvio_visto`
   (`informeid`, `userid`, `ultimoreenvioid`, única por informe + usuário) guarda
   até onde cada um leu, e `informes::marcar_reenvios_vistos()` é chamado ao abrir
@@ -1714,7 +1747,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `informe_detalhar`) e depois de reenviar — aí o selo some.
 - **Check-list no fluxo**: `_enquete.informemodalidadeid` guarda a modalidade escolhida e
   `_enquete.checklist` o snapshot `[{ordem, texto, cumprido}]`. As funções são
-  **comuns às modalidades que usam check-list** (informe e aviso) e moram
+  **comuns às modalidades que usam check-list** (informe, aviso e enquete) e moram
   em `tarefas`: `checklist()`, `normalizar_checklist()`,
   `pode_marcar_checklist()` (via `tarefas::pode_concluir()` com
   `tipo = analise`) e `checklist_atualizar()`. Quem marca é **somente o
@@ -1736,13 +1769,16 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (`checklist_atualizar` com `{ordem, marcado}`): o analista na **Análise**
   (etapa de análise atual, como antes); a marcação de quem encaminhou
   (`tarefas::pode_marcar_checklist_criador()`, leitura por `checklist_obter`)
-  ficou sem tela, porque o diálogo **Ver formulário** da Caixa saiu. O **aviso** continua
+  fica no diálogo **Ver formulário** da Caixa (`VerFormulario.svelte`). O **aviso** continua
   com a marcação única do analista. O CSV do informe segue `[{ordem, texto,
   cumprido}]`, sem as marcações.
   O componente único é `frontend/src/lib/ChecklistInforme.svelte`,
   usado editável **só na Análise** e somente leitura no Arquivo, na Caixa, no
   detalhe e no Relatório, com o texto cumprido riscado e a contagem "N de M".
-  A **modalidade de check-list** é escolhida na modalidade de formulário (o informe a herda) e na
+  A **modalidade de check-list** é escolhida na modalidade de formulário (o informe a herda), na
+  modalidade de enquete (a enquete a herda, `_enquete_modalidade.informemodalidadeid`, passo
+  `2026111622`, `enquetes::checklist_da_modalidade()`; marcada pelo analista na Análise, com a coluna
+  **Check-list** na lista de modalidades) e na
   modalidade de aviso (o aviso a herda, `_publicacao_modalidade.informemodalidadeid`, passo `2026111620`,
   `publicacoes::checklist_da_modalidade()`) pelo `SeletorChecklist.svelte`, que lista as
   mesmas modalidades de `informe_modalidade_listar` **pelo nome, sem o código**, e mostra
@@ -2682,10 +2718,13 @@ recriar `details` próprio para esses blocos.
 **Modal de Análise e de Arquivo — padrão único**: o corpo dos dois modais
 centrais é `lib/detalhe/ConteudoModalFluxo.svelte`, igual em todas as
 modalidades (enquete, formulário, aviso, lista de presença, diário de instrução e
-diário de rotina): os dados do registro na lista do topo ("Encaminhado por" e a
-data primeiro) e cada bloco abaixo (check-list, eventos, presenças, registros,
-respostas e pareceres) com `hr.gs-analise-divisor` e título `sys-cartao-titulo`.
-Quem monta passa as ações pelo snippet `acoes`, no fim dos pareceres e à direita
+diário de rotina), **sempre nesta ordem**: 1) a **check-list** (formulário, aviso e
+enquete que a herdou), 2) os **pareceres** com as ações da etapa — no formulário, **precedidos** dos **Reenvios do formulário** (`informacoes`, só na Análise: check-list → Reenvios → Pareceres) — e 3) as **demais
+informações** — o bloco **Informações do registro** (os dados da lista, "Encaminhado
+por" e a data primeiro) e o conteúdo da modalidade (troca de informações do
+formulário, eventos, presenças, registros e respostas) —, cada bloco com
+`hr.gs-analise-divisor` e título `sys-cartao-titulo`.
+O **Concluir análise** (Análise) e o **Concluir arquivamento** (Arquivo) vêm pelo snippet `conclusao`, no **fim do modal** (depois de todas as informações, à direita), com um separador horizontal logo acima, só junto do botão. Quem monta passa as demais ações pelo snippet `acoes`, no fim dos pareceres e à direita
 (parecer + **Concluir análise** na Análise; **Concluir arquivamento** no Arquivo,
 que abre a confirmação do §8), e, só na Análise do formulário, o snippet
 `informacoes`. O **Arquivar** abre esse modal (não mais direto a confirmação), e
@@ -3469,11 +3508,16 @@ continua no fluxo da estrutura organizacional.
   Caixa, detalhe da Gestão, **Cadastrados** (colunas da modalidade e “N de M”) e
   Relatório (tabela, registro e exportação CSV) — mostram a check-list
   **somente leitura**.
+- **Novo aviso responsivo**: o formulário (`gs-pub-form`) e o modal (`gs-modal-aviso`) zeram o
+  `min-width` dos blocos e a tabela de linhas rola na horizontal em `.gs-pub-rolagem`, sem alargar
+  a página em tela estreita ou com zoom.
 - **Visibilidade no Avisos**: o envio do aviso escolhe em **Visível para** quais
   perfis veem o post no painel **Avisos** da Caixa — os **perfis do plugin**
   (`publicacoes::PERFIS` = `autorizacoes::ROTULOS`: Gestor, Docente, Técnico
   acadêmico, Pedagogo, Psicopedagogo, Gestor acadêmico e Discente, no
-  `PERFIS_PUBLICACAO` de `lib/publicacao.ts`), JSON em `_publicacao_post.perfis`;
+  `PERFIS_PUBLICACAO` de `lib/publicacao.ts`), JSON em `_publicacao_post.perfis`
+  — o formulário do aviso **não oferece o Gestor** (`PERFIS_VISIVEL_PARA`, os
+  perfis sem ele; `PERFIS_PUBLICACAO` segue rotulando os avisos já gravados);
   **nenhum marcado = todos os perfis**. A entrega nas caixas continua sendo para
   todos; a leitura é que filtra, em `publicacoes::boletim()` (lista, CSV e selo
   "Novo"), `listar()` e `pode_ver()`, por `alcanca_perfis()`: os perfis
