@@ -6,6 +6,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
+    import AcordeaoDetalhe from '../lib/detalhe/AcordeaoDetalhe.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     import { rotulosModalidades } from '../lib/modalidades';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
@@ -326,7 +327,7 @@
             </dl>
 
             {#if itemEnquete.entidade === 'enquete'}
-                <MapaFluxo id="gs-mapa-fluxo" formato="tabela" passos={passosFluxo}
+                <MapaFluxo id="gs-mapa-fluxo" acordeao formato="tabela" passos={passosFluxo}
                     descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
                     vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
             {/if}
@@ -401,10 +402,11 @@
                     </p>
                 {/if}
                 <!-- Informe: check-list do snapshot, somente leitura no detalhe (§12). -->
-                <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadenome || SEM_DATA}</p>
-                <ChecklistInforme {config} enqueteid={itemEnquete.id}
-                    itens={itemEnquete.checklist ?? []} />
+                <AcordeaoDetalhe id="gs-detalhe-checklist-informe" titulo="Check-list" nivel={3}>
+                    <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadenome || SEM_DATA}</p>
+                    <ChecklistInforme {config} enqueteid={itemEnquete.id}
+                        itens={itemEnquete.checklist ?? []} />
+                </AcordeaoDetalhe>
             {/if}
 
             {#if itemEnquete.entidade === 'enquete'}
@@ -637,10 +639,11 @@
                 {/if}
 
                 <!-- Check-list do aviso: mesma modalidade do informe, somente leitura aqui (§11). -->
-                <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
-                <ChecklistInforme {config} enqueteid={itemPublicacao.id}
-                    itens={itemPublicacao.checklist ?? []} />
+                <AcordeaoDetalhe id="gs-detalhe-checklist-aviso" titulo="Check-list" nivel={3}>
+                    <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
+                    <ChecklistInforme {config} enqueteid={itemPublicacao.id}
+                        itens={itemPublicacao.checklist ?? []} />
+                </AcordeaoDetalhe>
             {/if}
         {:else if itemListaPresenca}
             <dl>
@@ -826,8 +829,9 @@
         {/if}
 
         {#if historico.length > 0}
-            <h3 class="gs-detalhe-titulo">Histórico</h3>
-            <AuditoriaLista registros={historico} />
+            <AcordeaoDetalhe id="gs-detalhe-auditoria-cadastro" titulo="Trilha de auditoria" nivel={3}>
+                <AuditoriaLista registros={historico} />
+            </AcordeaoDetalhe>
         {/if}
     </div>
 </div>

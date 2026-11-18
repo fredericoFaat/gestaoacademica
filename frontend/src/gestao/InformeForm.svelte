@@ -21,13 +21,13 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
-    import SeletorChecklist from './SeletorChecklist.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
     import { ChevronDownOutline } from 'flowbite-svelte-icons';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[]; forafluxo?: number | string | boolean };
 
@@ -55,8 +55,6 @@
     let tipos = $state<TipoInforme[]>([]);
     let modalidades = $state<ModalidadeInforme[]>([]);
     let codigo = $state('');
-    // Modalidade de check-list opcional: 0 encaminha o informe sem check-list.
-    let informemodalidadeid = $state(0);
     // Modalidade de informe (áreas de texto): define o formulário do registro.
     let informemodalidadetextoid = $state(0);
     /** Campo do formulário, na ordem das colunas da modalidade escolhida. */
@@ -85,6 +83,11 @@
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
+    // Modal "Abrir formulário": as informações do formulário e as ações
+    // (Limpar/Encaminhar) ficam nele, abertas a partir do card da modalidade.
+    let formularioAberto = $state(false);
+    let dialogoFormulario = $state<HTMLDialogElement | null>(null);
+    let botaoAbrir = $state<HTMLButtonElement | null>(null);
     let confirmar = $state(false);
     // Acompanhante do fluxo: pedido quando a modalidade de fluxo herdada está
     // marcada "Fora do fluxo" (§11).
@@ -111,6 +114,22 @@
     });
 
     let modalidadeSelecionado = $derived(modalidades.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null);
+    /**
+     * Check-list herdada da modalidade de formulário (§11). Na edição, mantida a
+     * modalidade, vale o snapshot gravado no registro — é o que o servidor preserva.
+     */
+    let checklistHerdada = $derived.by((): { nome: string; itens: { ordem: number; texto: string }[] } => {
+        if (registro && informemodalidadetextoid === (registro.informemodalidadetextoid ?? 0)) {
+            return {
+                nome: registro.modalidadenome ?? '',
+                itens: (registro.checklist ?? []).map((item, indice) => ({ ordem: item.ordem ?? indice + 1, texto: item.texto })),
+            };
+        }
+        return {
+            nome: modalidadeSelecionado?.checklistnome ?? '',
+            itens: modalidadeSelecionado?.checklistitens ?? [],
+        };
+    });
     // Colunas do formulário, na ordem da modalidade (vazia nos registros antigos).
     let colunasFormulario = $derived([...new Set(campos.map((campo) => `${campo.linha}|${campo.coluna}`))]);
     // Grade da modalidade: as linhas na ordem e, em cada uma, as colunas dela.
@@ -214,7 +233,6 @@
         if (registro) {
             // Edição: o código, o tipo e a modalidade vêm do registro; o backend os preserva.
             codigo = registro.title;
-            informemodalidadeid = registro.informemodalidadeid ?? 0;
             informemodalidadetextoid = registro.informemodalidadetextoid ?? 0;
             definirCampos((registro.campos ?? []).map((campo) => ({
                 chave: `campo-${campo.ordem}`,
@@ -323,6 +341,32 @@
             : [...remover, chave];
     }
 
+    // O modal é dirigido pelo estado: abrir/fechar reage a `formularioAberto`;
+    // ao fechar, o foco volta ao botão "Abrir formulário" (§17).
+    $effect(() => {
+        if (!dialogoFormulario) {
+            return;
+        }
+        if (formularioAberto && !dialogoFormulario.open) {
+            dialogoFormulario.showModal();
+        } else if (!formularioAberto && dialogoFormulario.open) {
+            dialogoFormulario.close();
+            botaoAbrir?.focus();
+        }
+    });
+
+    // Sem modalidade não há formulário: Limpar e o reinício depois de encaminhar
+    // zeram a modalidade, e o modal fecha junto.
+    $effect(() => {
+        if (informemodalidadetextoid === 0) {
+            formularioAberto = false;
+        }
+    });
+
+    function fecharFormulario(): void {
+        formularioAberto = false;
+    }
+
     /** Valida os campos obrigatórios e abre a confirmação de gravação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -364,8 +408,8 @@
         confirmar = false;
         salvando = true;
         erro = '';
+        // A check-list não vai no payload: o servidor a herda da modalidade (§11).
         const conteudo = {
-            informemodalidadeid,
             informemodalidadetextoid,
             campos: campos.map((campo) => ({
                 ordem: Number(campo.chave.replace('campo-', '')),
@@ -409,6 +453,7 @@
         if (registro) {
             // A lista recarrega pelo App (§12); o formulário volta ao modo de criação.
             versaoInformes++;
+            formularioAberto = false;
             aoSalvo('Formulário atualizado.');
             return;
         }
@@ -429,7 +474,6 @@
     function limpar(): void {
         erro = '';
         informemodalidadetextoid = 0;
-        informemodalidadeid = 0;
         definirCampos([]);
         acompanhanteid = 0;
         limparLote();
@@ -469,16 +513,14 @@
     </summary>
 
     <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
+    {#if erro && !formularioAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -557,25 +599,58 @@
                     <FluxoTipo tarefas={fluxoHerdado}
                         rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`} />
                 {/if}
+                <!-- As informações do formulário e as ações abrem no modal. -->
+                <div class="gs-acesso-acoes">
+                    <button type="button" class="sys-botao sys-botao-primario" bind:this={botaoAbrir}
+                        disabled={!informemodalidadetextoid}
+                        onclick={() => { erro = ''; formularioAberto = true; }}>
+                        Abrir formulário
+                    </button>
+                </div>
             </fieldset>
 
             <!-- Check-list, informações e arquivos dependem da modalidade: os cards
                  só aparecem depois de escolhida a modalidade de informe. -->
             {#if informemodalidadetextoid > 0}
+            <!-- O dialog fica dentro do <form>: o Encaminhar do rodapé continua
+                 sendo o submit dele e a validação nativa alcança os campos. -->
+            <dialog bind:this={dialogoFormulario} class="sys-caixa-dialogo gs-modal-formulario"
+                aria-labelledby="gs-if-modal-titulo"
+                oncancel={(evento) => { evento.preventDefault(); fecharFormulario(); }}>
+            <div class="sys-painel-cabecalho">
+                <div class="sys-faixa-escura">
+                    <h2 id="gs-if-modal-titulo">{registro ? 'Editar formulário' : 'Novo formulário'}</h2>
+                </div>
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
+                    onclick={fecharFormulario}>Fechar</button>
+            </div>
+            <div class="sys-cartao-corpo sys-dialogo-corpo">
+            {#if erro}
+                <!-- Erro de formulário dentro do <dialog> fica no próprio diálogo (§7). -->
+                <Alerta tom="erro" papel="alert">{erro}</Alerta>
+            {/if}
+            <!-- Check-list e informações do formulário num card só: os dois
+                 descrevem o conteúdo do formulário escolhido. -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list (opcional)
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Informações do formulário
                 </legend>
-                <!-- Modalidade de check-list: componente único, compartilhado com a
-                     aviso (§11). -->
-                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if" ajuda={false}
-                    aoErro={(mensagem) => (erro = mensagem)} />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do formulário
-                </legend>
+                <section class="gs-if-checklist" aria-labelledby="gs-if-checklist-titulo">
+                    <p class="gs-acesso-fluxo-titulo" id="gs-if-checklist-titulo">Check-list</p>
+                    <!-- Herdada da modalidade de formulário: somente leitura (§11). -->
+                    {#if checklistHerdada.itens.length > 0}
+                        <fieldset class="gs-fluxo">
+                            <legend>Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}</legend>
+                            <ul class="gs-fluxo-lista">
+                                {#each checklistHerdada.itens as item (item.ordem)}
+                                    <li>{item.ordem}. {item.texto}</li>
+                                {/each}
+                            </ul>
+                        </fieldset>
+                    {:else}
+                        <p class="sys-muted">A modalidade de formulário escolhida não tem check-list.</p>
+                    {/if}
+                </section>
                 {#if campos.length > 0}
                     <!-- O Título da modalidade já está no seletor acima: aqui só os
                          campos, agrupados pelas colunas da modalidade. -->
@@ -667,9 +742,10 @@
 
             <!-- As ações também dependem da modalidade: sem ela não há o que
                  limpar nem encaminhar. -->
-            <div class="gs-acesso-acoes">
+            <div class="sys-dialogo-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno"
+                        onclick={() => { fecharFormulario(); aoCancelar(); }}>Cancelar</button>
                 {:else}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
@@ -680,6 +756,8 @@
                         : emLote ? `Encaminhar ${selecionadosLote.length} formulário(s)` : 'Encaminhar formulário'}
                 </button>
             </div>
+            </div>
+            </dialog>
             {/if}
         </form>
     {/if}

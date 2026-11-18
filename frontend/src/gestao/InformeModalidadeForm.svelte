@@ -20,6 +20,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
     import {
         ArrowDownOutline,
         ArrowLeftOutline,
@@ -30,6 +31,7 @@
         FilePenOutline,
     } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     type TipoInforme = {
         id: number;
@@ -81,6 +83,8 @@
     // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que
     // usar a modalidade. Vazio ('' ) = nada escolhido: a escolha é obrigatória.
     let tipoid = $state<number | ''>('');
+    // Modalidade de check-list herdada pelo formulário (0 = sem check-list, §11).
+    let informemodalidadeid = $state(0);
     let tipos = $state<TipoInforme[]>([]);
     // Perfis que veem a modalidade na escolha do informe (vazio = todos).
     let perfis = $state<string[]>([]);
@@ -155,6 +159,7 @@
             // Registro antigo sem modalidade de fluxo abre com o seletor vazio, e não
             // com um valor 0 que passaria pelo `required` do formulário.
             tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
+            informemodalidadeid = Number(registro.informemodalidadeid ?? 0);
             perfis = [...(registro.perfis ?? [])];
             // Modalidade anterior às colunas: a lista plana vira uma coluna única.
             const gravadas = registro.colunas ?? [];
@@ -427,6 +432,7 @@
     async function limpar(): Promise<void> {
         colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
+        informemodalidadeid = 0;
         arquivado = false;
         erro = '';
         if (tipos.length === 0) {
@@ -446,6 +452,7 @@
             id: registro?.id ?? 0,
             title: codigo.trim(),
             tipoid: tipoid === '' ? 0 : Number(tipoid),
+            informemodalidadeid,
             arquivado,
             perfis,
             colunas: colunas.map((coluna) => ({
@@ -500,9 +507,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -519,7 +524,7 @@
                 <select id="gs-im-tipo" class="sys-selecao" required aria-required="true" bind:value={tipoid}>
                     <option value="" disabled>Selecione a modalidade…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                        <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if tipos.length === 0}
@@ -534,10 +539,19 @@
                 {/if}
             </fieldset>
 
-            {#if tipoSelecionado}
+            <!-- Check-list em card próprio: o formulário que escolhe esta modalidade
+                 copia os itens dela no encaminhamento e não escolhe outra (§11). -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Colunas e campos do formulário
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list
+                </legend>
+                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="im" ajuda={false}
+                    aoErro={(mensagem) => (erro = mensagem)} />
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Colunas e campos do formulário
                 </legend>
 
                 <!-- Quantas legendas o tipo "Legenda (lista suspensa)" vai oferecer. -->
@@ -755,7 +769,6 @@
                     Salvar
                 </button>
             </div>
-            {/if}
         </form>
     {/if}
     </div>

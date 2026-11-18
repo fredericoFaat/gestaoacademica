@@ -14,8 +14,7 @@
      * caixas, o informe continua na entrada do analista e, concluída a análise, o
      * fluxo segue normalmente.
      *
-     * É o mesmo bloco no modal de análise do informe (AnalisesEnquete) e no
-     * diálogo aberto pela linha da Caixa (caixas/VerInforme).
+     * Aparece no modal de análise do informe (AnalisesEnquete).
      */
     type Reenvio = {
         id: number;

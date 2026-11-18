@@ -16,6 +16,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     let {
         config,
@@ -148,9 +149,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}

@@ -48,6 +48,36 @@
     display: grid;
     gap: 1rem;
 }
+/* Check-list dentro do card "Informações do formulário": separado dos campos
+   por uma linha, sem virar um segundo card. */
+.gs-if-checklist {
+    display: grid;
+    gap: 0.6rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--color-base-300);
+}
+
+/* Check-list no fim do card "Conteúdo do aviso": separado do conteúdo por
+   uma linha, sem virar um segundo card. */
+.gs-pub-checklist {
+    display: grid;
+    gap: 0.6rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-base-300);
+}
+
+/* Subseções de um card de formulário (ex.: Nova enquete): cada uma em grade,
+   separada da anterior por uma linha, sem virar outro card. */
+.gs-bloco-secao {
+    display: grid;
+    gap: 0.6rem;
+    min-width: 0;
+}
+.gs-bloco-secao + .gs-bloco-secao {
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-base-300);
+}
+
 .gs-acesso-bloco {
     display: grid;
     gap: 1rem;
@@ -261,6 +291,12 @@
     .gs-acesso-hero {
         flex-wrap: wrap;
     }
+}
+
+/* Modal "Abrir formulário" do Novo formulário: leva as colunas de campos da
+   modalidade, então usa a largura do drawer. */
+.gs-modal-formulario {
+    width: min(1120px, calc(100vw - 2rem));
 }
 
 /* Modal do dia no calendário (lista de presença e programação). */

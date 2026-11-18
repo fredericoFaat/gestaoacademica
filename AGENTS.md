@@ -706,6 +706,12 @@ Componentes compartilhados (usar as classes, não copiar CSS):
   mantêm a coluna **Nome**: ali o nome é próprio e não é o código. O **projeto
   pedagógico** saiu dessa lista: o Título identifica o registro e a Sigla é
   opcional.
+- **Aviso de edição com o Título atual**: ao clicar em **Editar** num cadastrado,
+  o formulário mostra o aviso vermelho de edição com o **Título gravado** do
+  registro em destaque (`lib/AvisoEdicao.svelte`, `<AvisoEdicao {registro} />`).
+  O Título vem do registro carregado (`tituloDoRegistro()`: `title`, `code`,
+  `codigo`, agenda ou unidade + curso), não do campo em edição. Formulário novo
+  com edição usa o componente; não reescrever o `Alerta` de edição na tela.
 - **Título com 80 caracteres**: as colunas `code` são `char(80)` e o campo da
   tela (input ou textarea da confirmação) usa `maxlength="80"` em todos os
   cadastros.
@@ -1409,7 +1415,7 @@ resposta e de trabalho por tarefas:
   devolve o foco ao botão da Caixa. O bundle `caixas` importa
   `analises/AnalisesEnquete.svelte` e `arquivo/ArquivoEnquete.svelte`; o bundle
   `relatorios` importa os mesmos dois para os oito atalhos do cartão.
-  **No informe, na lista de presença e no diário de instrução o Analisar abre
+  **Na enquete, no informe, no aviso, na lista de presença e no diário de instrução o Analisar abre
   só o modal**: embutido fora da página (`somenteModal` no `AnalisesEnquete`),
   o registro não monta o drawer da lista (Em análise/Analisadas) — o relatório
   da modalidade já traz o que ela mostrava. O diário chega com o mesmo modo
@@ -1418,8 +1424,8 @@ resposta e de trabalho por tarefas:
   fechá-lo chama `aoFechar`, e os toasts vão para o anfitrião por `aoAviso`,
   porque o app é desmontado junto. O **Arquivar** do informe segue a mesma
   regra no `ArquivoEnquete` (`somenteModal` + `registroInicial` vindo da
-  Caixa), e o da **lista de presença** e do **diário de instrução** também: abre direto a **confirmação do arquivamento** (`DialogoConfirmacao`),
-  sem o drawer da lista; cancelar ou confirmar devolve à Caixa, e o selo
+  Caixa), e o da **enquete**, do **aviso**, da **lista de presença** e do **diário de instrução** também: abre direto o **modal do arquivamento**, sem o drawer da lista; fechar o modal
+  ou arquivar devolve à Caixa (cancelar a confirmação volta ao modal), e o selo
   **Arquivada** de um informe já arquivado abre só o detalhe do fluxo
   (`DetalheFluxo`, somente leitura). As demais modalidades seguem com o drawer.
   Os dois apps aceitam `aoAtualizar`, chamado depois de `etapa_concluir`:
@@ -1464,6 +1470,12 @@ resposta e de trabalho por tarefas:
   `Enquete_` + número), e o rótulo
   do registro é o próprio código (o serviço preserva o nome
   antigo na edição e usa o nome do CSV na importação).
+- **Modalidade de enquete sem "Fora do fluxo"**: o dropdown **Modalidade de fluxo**
+  da modalidade de enquete só oferece as modalidades de fluxo **não** marcadas
+  "Fora do fluxo" (`tiposModalidade` no `EnquetesForm`; a modalidade já gravada
+  continua na lista na edição). `enquetes::salvar_modalidade()` recusa a escolha
+  nova — cadastro novo, troca na edição ou CSV — com
+  `erro_modalidade_enquete_fora_do_fluxo`.
 - **Modalidade de enquete com unidades didáticas**: o formulário da modalidade
   tem o dropdown **Unidades didáticas (opcional)** (`MultiSelect`, do cadastro
   `unidade_listar`), gravado em `_enquete_modalidade.unidadeids` (JSON). A lista
@@ -1534,7 +1546,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (`erro_modalidade_checklist_em_uso`). A modalidade é **opcional**: o informe pode ser
   encaminhado sem check-list.
 - **Modalidade de informe** (MINF): cadastro próprio — tabela
-  `local_gestaoacademica_informe_modalidade_texto`, código `MINF` + 4 números gerado
+  `local_gestaoacademica_informe_modalidade_texto`, código `Modalidade_de_formulário_` + 4 números gerado
   pelo servidor, **nome**, **descrição** (textarea, opcional), a **modalidade de fluxo** (`tipoid`, obrigatório: é ele que define a fila do informe) e os
   as **colunas** do formulário (`colunas` JSON
   `[{ordem, titulo, campos[{ordem, rotulo, tipo}]}]`), cada campo com o **rótulo** e o
@@ -1569,7 +1581,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   tem atalho próprio, **Modalidade de informe**.
   **Título** com `Informe_` + 4 dígitos crescentes (gerado pelo servidor, somente
   leitura na tela), **modalidade de informe** (que traz a **modalidade de fluxo** e os campos do
-  formulário),**modalidade de check-list opcional**. O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O acompanhante preenche os campos dele pela linha do informe na Caixa (**Ver informe**, `caixas/VerInforme.svelte`, ações `informe_campos_acompanhante`/`informe_campos_acompanhante_salvar` sem capability, autorizadas pelo vínculo do acompanhante e até o arquivamento), e a gravação audita só a contagem. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
+  formulário), e a **modalidade de check-list herdada da modalidade de formulário**: a modalidade de formulário escolhe a check-list (`_informe_modalidade_texto.informemodalidadeid`, opcional, passo `2026111619`), o formulário só a mostra (somente leitura) e `informes::salvar()` a deriva por `checklist_da_modalidade_texto()`, ignorando o cliente (sem modalidade — CSV — vale o payload); na edição a check-list só é recopiada quando a modalidade de formulário muda, e a check-list usada por uma modalidade não pode ser excluída. O CSV `informe_modalidade_texto` ainda não tem a coluna (a importação preserva a gravada). O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O diálogo **Ver formulário** da Caixa (`caixas/VerInforme.svelte`) **saiu**, junto com o botão da linha: as ações `informe_campos_acompanhante`/`informe_campos_acompanhante_salvar` seguem na API (sem capability, autorizadas pelo vínculo do acompanhante e até o arquivamento, auditando só a contagem), sem tela que as chame. Não recriar o diálogo. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
   `informes::salvar()` deriva o `tipoid` da modalidade escolhida
   (`_informe_modalidade_texto.tipoid`) e ignora o tipo que vier do cliente; sem modalidade
   de informe — o caso da **importação CSV**, que não traz o MINF —, o tipo vem do
@@ -1675,13 +1687,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   bloco de acréscimo é um só, `frontend/src/lib/InformacoesInforme.svelte` (lista
   das informações já acrescentadas e o campo da nova): ele aparece **dentro do
   modal de análise do informe** (`AnalisesEnquete.svelte`, abaixo da check-list,
-  e o modal é relido ao final) e dentro do diálogo
-  `frontend/src/caixas/VerInforme.svelte`, aberto na Caixa pelo **mesmo botão
-  "Ver informe"** que abre a check-list (`podeAtualizarChecklist ||
-  podeReenviarInforme` no item de `caixa_listar`) — um botão e um diálogo só, com
-  a check-list de quem encaminhou e a troca de informações. Na **entrada** com o
-  selo **Aguardando análise** o botão **não** aparece: ali fica só o **Analisar**
-  (a check-list e a troca continuam no próprio modal de análise). As informações
+  e o modal é relido ao final) — o diálogo **Ver formulário** da Caixa saiu, e a
+  troca fica só no modal de análise (`podeAtualizarChecklist`/`podeReenviarInforme`
+  continuam em `caixa_listar`, sem botão que os use). As informações
   acrescentadas também aparecem nos campos do informe.
   A linha da Caixa **sinaliza sempre** que uma informação nova foi acrescentada:
   o selo mostra a contagem, com autor e data no `title`, a partir de
@@ -1714,18 +1722,17 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   marcadas** (item **feito**); snapshot antigo sem `marcas` vale como marcado
   por todos quando já estava cumprido. Cada um altera **só a própria** marcação
   (`checklist_atualizar` com `{ordem, marcado}`): o analista na **Análise**
-  (etapa de análise atual, como antes) e quem encaminhou pelo diálogo
-  **Ver informe** da linha do informe na Caixa
-  (`podeAtualizarChecklist` de `caixa_listar`; `caixas/VerInforme.svelte`,
-  leitura por `checklist_obter`, guarda `informes::pode_ver()`), até o
-  arquivamento (`tarefas::pode_marcar_checklist_criador()`). O **aviso** continua
+  (etapa de análise atual, como antes); a marcação de quem encaminhou
+  (`tarefas::pode_marcar_checklist_criador()`, leitura por `checklist_obter`)
+  ficou sem tela, porque o diálogo **Ver formulário** da Caixa saiu. O **aviso** continua
   com a marcação única do analista. O CSV do informe segue `[{ordem, texto,
   cumprido}]`, sem as marcações.
   O componente único é `frontend/src/lib/ChecklistInforme.svelte`,
   usado editável **só na Análise** e somente leitura no Arquivo, na Caixa, no
   detalhe e no Relatório, com o texto cumprido riscado e a contagem "N de M".
-  A **modalidade de check-list** é escolhida no formulário do informe e no da
-  aviso (etapa e Acesso) pelo `SeletorChecklist.svelte`, que lista os
+  A **modalidade de check-list** é escolhida na modalidade de formulário (o informe a herda) e na
+  modalidade de aviso (o aviso a herda, `_publicacao_modalidade.informemodalidadeid`, passo `2026111620`,
+  `publicacoes::checklist_da_modalidade()`) pelo `SeletorChecklist.svelte`, que lista as
   mesmas modalidades de `informe_modalidade_listar` **pelo nome, sem o código**, e mostra
   a prévia dos itens; nos dois casos a modalidade é opcional.
 - **Anexo**: `ajax/upload.php` recebe o arquivo por `multipart/form-data`
@@ -1750,7 +1757,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   informe e informes no Informe) e o **Upload em massa** segue a etapa
   ativa;
   `InformeModalidadeForm.svelte` cadastra a modalidade de informe (nome, descrição em
-  textarea, código MINF somente leitura, **modalidade de fluxo** em dropdown obrigatório
+  textarea, Título `Modalidade_de_formulário_`, **modalidade de fluxo** em dropdown obrigatório
   — só o nome, sem o código — e os **campos do informe**, cada linha com o nome e
   o seletor de tipo — Texto (textarea), Linha (input), Número, Upload, Data,
   **Unidades didáticas, ementas e conteúdos curriculares** (tipo `curricular`: três
@@ -2325,13 +2332,17 @@ A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **
   `AvaliacaoAprendizagem.svelte`, com a lista de livros cadastrados embutida) e
   **Upload em massa** (`livro_notas`); o drawer é o padrão do canto esquerdo
   (`sys-painel`) e a tela recebe `aoErro`/`aoSucesso`.
-- **Seção Acesso (aviso)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
-  abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
-  lista de itens recebidos. É a única parte da Gestão aberta a
+- **Sem seção Acesso**: nenhum fluxo tem mais o item `acesso` na sidebar — o
+  **aviso** foi o último a perder o seu (`AcessoPublicacao.svelte` saiu). Os
+  serviços de envio continuam sendo a única parte da Gestão aberta a
   **qualquer usuário logado**: sem `view`, a página, o menu e o cartão da
-  principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
-  a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
-  steps. O **Informe** e a **Enquete não têm Acesso** (`AcessoInforme.svelte`
+  principal liberam os serviços (rótulos "Acesso a …") e o drawer abre direto no
+  **Novo** do fluxo, sem steps. Não recriar a seção nem o tipo `Secao` `acesso`.
+  O **Aviso** segue a regra do informe e da enquete: quem só envia abre o
+  próprio **Novo** (`PublicacaoForm.svelte`, que lê só `publicacao_catalogo`,
+  `usuarios_buscar`, `estrutura_listar`, `unidade_listar` e
+  `publicacao_proximo_codigo`), e o Upload em massa e o card dos cadastrados
+  seguem `config.podeGerirPublicacao`. O **Informe** e a **Enquete não têm Acesso** (`AcessoInforme.svelte`
   e `AcessoEnquete.svelte` saíram): quem só envia abre o próprio **Novo**
   (`InformeForm.svelte`/`EnquetesForm.svelte`), e o **Upload em massa** e o
   card dos cadastrados só aparecem com `manage` (`config.podeGerir`;
@@ -2358,11 +2369,9 @@ A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **
   `entidade=publicacao`, `programacao_salvar` com `entidade=programacao` e
   `lista_presenca_salvar` com `entidade=lista` e `diario_salvar`) — cadastrar ou editar etapas
   continua exigindo `manage` e é recusado com 403. Nele os steps e a barra Voltar/Próximo ficam
-  escondidos. A tela (`AcessoPublicacao.svelte`) usa o desenho `.gs-acesso*` de
-  `gestao/app.css` (hero com ícone, selos, blocos numerados, código
-  gerado no envio e ações Limpar/Encaminhar) e grava pelo mesmo contrato do
-  formulário da etapa (`enquete_salvar`, `informe_salvar` e
-  `publicacao_salvar`), com `DialogoConfirmacao`. As regras de preenchimento da
+  escondidos. Os formulários de envio usam o desenho `.gs-acesso*` de
+  `gestao/app.css` (hero com ícone, selos, blocos numerados e ações
+  Limpar/Encaminhar), com `DialogoConfirmacao`. As regras de preenchimento da
   aviso (tokens, linhas pareadas, prévia e payload) ficam em
   `frontend/src/lib/publicacao.ts`, compartilhadas com
   `PublicacaoForm.svelte` — não recopiar em tela nova. A **programação não tem
@@ -2615,7 +2624,8 @@ drawer da direita no Relatório fica com a **resposta de enquete** e a
 registro usa esse componente; os blocos dele são, nos mesmos componentes:
 
 1. **Cards de identificação** — `lib/detalhe/DetalheCards.svelte`: **Título**,
-   **Tipo**, **Situação** e **Arquivada por** (com a data na nota).
+   **Encaminhado por** (com a data na nota; só com `nomesvisiveis`), **Tipo**,
+   **Situação** e **Arquivada por** (com a data na nota).
 2. **Dados do registro** — o que a modalidade acrescenta antes do fluxo:
    modalidade e anexo do informe, check-list, período/modo/resposta da enquete,
    projeto e curso da lista de presença.
@@ -2641,6 +2651,34 @@ registro usa esse componente; os blocos dele são, nos mesmos componentes:
    quatro telas de detalhe de registro a carregam — Análise, Arquivo, Caixa e
    Relatório (`relatorios::detalhar()` devolve as etapas do fluxo, e o
    `sobre/detalhe` recebe `auditoria` + `carregandoAuditoria`).
+
+**Desenho do modal no drawer**: o `DetalheFluxo` segue o modal de Análise e de
+Arquivo — o card **Encaminhado por** (com a data na nota, só com `nomesvisiveis`)
+entre os cards de identificação, e cada bloco (dados da modalidade,
+eventos, ementas, conteúdos, metodologias, fatos, discentes, presenças,
+respostas, mapa do fluxo, check-list, pareceres e auditoria) com o divisor
+`hr.gs-detalhe-divisor` acima e o título em `sys-cartao-titulo`.
+
+**Accordions nos detalhes**: em **todos** os detalhes — o `DetalheFluxo` (Análise,
+Arquivo, Caixa e Relatório) e os de cadastro (`DetalhesDrawer`, `DetalheMetodologia`,
+`DetalheCompetenciaModalidade`) — o **Mapa do fluxo**, a **Check-list** e a **Trilha de
+auditoria** ficam cada um no seu accordion, **fechado** por padrão, pelo componente
+único `lib/detalhe/AcordeaoDetalhe.svelte` (`id`, `titulo`, `nivel`). O `MapaFluxo`
+entra nele pela prop `acordeao` (o título vai para o `summary`, sem repetir). Não
+recriar `details` próprio para esses blocos.
+
+**Modal de Análise e de Arquivo — padrão único**: o corpo dos dois modais
+centrais é `lib/detalhe/ConteudoModalFluxo.svelte`, igual em todas as
+modalidades (enquete, formulário, aviso, lista de presença, diário de instrução e
+diário de rotina): os dados do registro na lista do topo ("Encaminhado por" e a
+data primeiro) e cada bloco abaixo (check-list, eventos, presenças, registros,
+respostas e pareceres) com `hr.gs-analise-divisor` e título `sys-cartao-titulo`.
+Quem monta passa as ações pelo snippet `acoes`, no fim dos pareceres e à direita
+(parecer + **Concluir análise** na Análise; **Concluir arquivamento** no Arquivo,
+que abre a confirmação do §8), e, só na Análise do formulário, o snippet
+`informacoes`. O **Arquivar** abre esse modal (não mais direto a confirmação), e
+`arquivo_resultado` devolve `respostas` e `anonima` para a enquete. Não recriar o
+corpo do modal na tela.
 
 A **Análise** e o **Arquivo** montam o **mesmo** componente no botão
 **Detalhes** — `lib/detalhe/DetalheFluxo.svelte` —, inclusive na aba
@@ -3417,15 +3455,18 @@ continua no fluxo da estrutura organizacional.
   Caixa, detalhe da Gestão, **Cadastrados** (colunas da modalidade e “N de M”) e
   Relatório (tabela, registro e exportação CSV) — mostram a check-list
   **somente leitura**.
-- **Visibilidade no Avisos**: o envio do aviso (etapa Aviso e Acesso) escolhe em
-  **Visível para** quais perfis veem o post no painel **Avisos** da Caixa —
-  **Discente**, **Gestor** e **Docente** podem ser marcados juntos
-  (`publicacoes::PERFIS`, JSON em `_publicacao_post.perfis`); **nenhum marcado =
-  todos os perfis**. A entrega nas caixas continua sendo para todos; a leitura é
-  que filtra, em `publicacoes::boletim()` (lista, CSV e selo "Novo"), pelo perfil
-  do usuário — gestor (`is_gestor()`), docente (`has_docencia()`) ou comum
-  (sem os dois perfis). A seleção aparece no detalhe e no card Avisos (selo com
-  os perfis), e o CSV do aviso leva a coluna `perfis` (valores separados por `|`).
+- **Visibilidade no Avisos**: o envio do aviso escolhe em **Visível para** quais
+  perfis veem o post no painel **Avisos** da Caixa — os **perfis do plugin**
+  (`publicacoes::PERFIS` = `autorizacoes::ROTULOS`: Gestor, Docente, Técnico
+  acadêmico, Pedagogo, Psicopedagogo, Gestor acadêmico e Discente, no
+  `PERFIS_PUBLICACAO` de `lib/publicacao.ts`), JSON em `_publicacao_post.perfis`;
+  **nenhum marcado = todos os perfis**. A entrega nas caixas continua sendo para
+  todos; a leitura é que filtra, em `publicacoes::boletim()` (lista, CSV e selo
+  "Novo"), `listar()` e `pode_ver()`, por `alcanca_perfis()`: os perfis
+  **acumulam** (`autorizacoes::perfis_do_usuario()`), então basta o usuário ter um
+  dos perfis marcados. O valor antigo `comum` vale como `discente`. A seleção
+  aparece no detalhe e no card Avisos, e o CSV do aviso leva a coluna `perfis`
+  (valores separados por `|`).
   O selo **Novo** por usuário fica em `local_gestaoacademica_aviso_visto` e é
   marcado por `boletim_marcar_vistos`. A edição regrava a seleção sem reentregar
   as caixas.
@@ -3502,7 +3543,7 @@ diário na etapa **Diário de instrução**.
   - modalidade de informe: `tipo,id,codigo,tipocodigo,campos,perfis` (o
     `tipocodigo` é o código de uma **modalidade de fluxo** da modalidade informe e
     `campos` é o JSON de lista com `nome`, `tipo`, `responsavel` (`encaminhador` ou `acompanhante`, este só com a modalidade de fluxo "Fora do fluxo") e, no campo de legenda, `categoriaid` (categoria herdada; 0 = todas as de informe) — `texto` para textarea, `input` para a linha única e `legenda` para a lista suspensa; tipo ausente vira `texto` e tipo desconhecido
-    recusa a linha; `perfis` lista os perfis que veem a modalidade na escolha (`docente`, `tecnico`, `pedagogo`, `comum`), célula vazia = todos e perfil desconhecido recusa a linha; código `MINF` automático, coluna só de referência)
+    recusa a linha; `perfis` lista os perfis que veem a modalidade na escolha (`docente`, `tecnico`, `pedagogo`, `comum`), célula vazia = todos e perfil desconhecido recusa a linha; código `Modalidade_de_formulário_` automático, coluna só de referência)
   - informe: `tipo,id,codigo,tipocodigo,modalidadecodigo,checklist,legendas` (o informe
     não tem nome nem descrição no arquivo; `codigo` é **obrigatório**, `Informe_` + 4
     números). `modalidadecodigo` é opcional (vazio = sem check-list) e `checklist` é o
@@ -3843,7 +3884,7 @@ campo tem `nome` e `tipo` (`texto` = textarea, `input` = linha única,
 ausente vira `texto`; tipo desconhecido e célula vazia recusam a linha. `perfis`
 lista os perfis que veem a modalidade na escolha (`docente`, `tecnico`,
 `pedagogo` e/ou `comum`, separados por `|`); célula vazia = todos os perfis e
-perfil desconhecido recusa a linha. O código é `MINF` + 4 números, gerado pelo sistema.
+perfil desconhecido recusa a linha. O código é `Modalidade_de_formulário_` + 4 números, gerado pelo sistema.
 
 **Informe** (etapa Informe):
 
@@ -5533,6 +5574,7 @@ verificado.
 | Gestor abre a Análise e recebe “Esta enquete não está em sua caixa de entrada” | `caixa_historico` autorizava só por linha de caixa ou etapa do próprio usuário | `caixa_historico` recebe `vertudo` (`capabilities::can_manage()`), como `analise_listar`/`analise_resultado` (§15) |
 | PDF do relatório sai em branco quando o documento impresso é de outro componente (ex.: fichas do “Relatório em PDF”) | a regra de impressão `.gs-relatorio-impressao *` do `RelatoriosPainel` é escopada (`:where(.svelte-…)`) e só devolve a visibilidade aos elementos do próprio componente; o resto fica no `visibility: hidden` de `body *` | `.gs-relatorio-impressao :global(*)`; e para a página deitada usar `@page` montado só durante a impressão (`<svelte:head>` no componente), não página nomeada (`page:` força quebra e pode abrir com página vazia) |
 | PDF do “Relatório em PDF” com blocos repetidos e páginas em branco | impressão por `visibility`: os outros `.gs-relatorio-impressao` da página também aparecem (sobrepostos, `position: absolute`) e o que fica escondido continua ocupando altura | o documento vai para o fim do `<body>` (`use:portal`, `lib/portal.ts`) e, com a marca `body.gs-imprimindo-fichas` (posta antes do `print()` e tirada no `afterprint`), todo o resto sai com `display: none` — a impressão leva só as fichas |
+| Ao editar, o `<select>` da modalidade de fluxo abre vazio | `fluxo_tipo_listar` devolve `id` em texto (`"197"`) e o formulário guarda o `tipoid` como número: o `bind:value` compara estritamente | `<option value={Number(tipo.id)}>` nos selects de id |
 | Botão do relatório mostra “Detalhes <título>” (e os cabeçalhos “Selecionar”/“Ações” aparecem) | `.gs-oculto` definido no `<style>` do `RelatoriosPainel` sem `:global`: o Svelte escopa a regra e ela não chega aos `paineis/*.svelte` | a regra é `:global(.gs-oculto)` no `RelatoriosPainel`; classe usada em componente filho precisa de `:global` (ou da classe do tema) |
 
 ## 22. Checklist de alteração

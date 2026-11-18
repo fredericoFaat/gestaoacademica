@@ -19,6 +19,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { ChevronDownOutline, SortOutline } from 'flowbite-svelte-icons';
     import ListaOrdenavelNiveis from './ListaOrdenavelNiveis.svelte';
@@ -289,9 +290,7 @@
     {/if}
 
     {#if registro}
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}

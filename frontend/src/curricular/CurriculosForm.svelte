@@ -13,6 +13,7 @@
     import { BookOpenOutline, ChevronDownOutline, ClipboardCheckOutline, ClockOutline, DrawSquareOutline, LayersOutline, LinkOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
         CampoCurricular,
         Curriculo,
@@ -843,9 +844,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}

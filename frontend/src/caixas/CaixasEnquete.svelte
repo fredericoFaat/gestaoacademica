@@ -19,7 +19,6 @@
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../lib/types';
-    import VerInforme from './VerInforme.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -401,29 +400,6 @@
     // definido, o app da seção é montado embutido e abre direto no registro.
     // O diário de instrução usa a modalidade da lista, mas tem a análise e o
     // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
-    /**
-     * Informe aberto no diálogo **Ver informe** (§11): um botão e um modal só,
-     * com os campos do acompanhante, a check-list em tabela e a troca de
-     * informações entre o analista e o remetente.
-     */
-    let verInformeAlvo = $state<Item | null>(null);
-    // O gatilho recebe o foco de volta ao fechar (§17).
-    let verInformeGatilho: HTMLElement | null = null;
-
-    function abrirVerInforme(item: Item, evento: MouseEvent): void {
-        verInformeGatilho = evento.currentTarget as HTMLElement;
-        verInformeAlvo = item;
-    }
-
-    async function fecharVerInforme(): Promise<void> {
-        verInformeAlvo = null;
-        await tick();
-        if (verInformeGatilho?.isConnected) {
-            verInformeGatilho.focus();
-        }
-        verInformeGatilho = null;
-        await carregar(true);
-    }
     let analiseAlvo = $state<{
         modo: Modalidade;
         enqueteid: number;
@@ -1241,18 +1217,6 @@
                             {/if}
                         </span>
                     {/if}
-                    {#if item.modalidade === 'informe'
-                        && (item.podePreencherCampos || ((item.podeAtualizarChecklist || item.podeReenviarInforme)
-                        && !(cx === 'entrada' && (item.paraAnalisar || item.analise))))}
-                        <!-- Informe: um único botão abre o **Ver informe**, que reúne os
-                             campos do acompanhante, a check-list de quem encaminhou e a
-                             troca de informações entre o analista e o remetente (§11).
-                             Na entrada em "Aguardando análise" fica só o Analisar. -->
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            onclick={(evento) => abrirVerInforme(item, evento)}>
-                            Ver formulário<span class="sr-only"> {tituloRegistro(item)}</span>
-                        </button>
-                    {/if}
                     {#if podeDetalhar || item.acompanhamento}
                         {#if podeBotao('cx_detalhes')}
                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
@@ -1570,6 +1534,9 @@
 {/if}
 
 {#if arquivoAlvo}
+    <!-- Todas as modalidades abrem só o modal e precisam do id do registro; sem
+         ele o app procurava o registro 0 e avisava que ele "não está mais no seu
+         arquivamento". -->
     <ArquivoEnquete
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
@@ -1577,30 +1544,12 @@
         modoInicial={arquivoAlvo === 'diario' || arquivoAlvo === 'rotina' ? 'lista_presenca' : arquivoAlvo}
         diario={arquivoDiario}
         rotina={arquivoAlvo === 'rotina'}
-        registroInicial={arquivoAlvo === 'informe' || arquivoAlvo === 'lista_presenca' || arquivoAlvo === 'diario'
-            || arquivoAlvo === 'rotina' ? arquivoRegistro : 0}
+        registroInicial={arquivoRegistro}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharArquivo}
         aoAtualizar={atualizarAposFluxo} />
 {/if}
 
-<!-- Informe: um diálogo só (Ver informe) com os campos do acompanhante, a
-     check-list em tabela e a troca de informações (§11). -->
-{#if verInformeAlvo}
-    <VerInforme {config} informeid={verInformeAlvo.enqueteid} nome={tituloRegistro(verInformeAlvo)}
-        podePreencher={Boolean(verInformeAlvo.podePreencherCampos)}
-        aoFechar={fecharVerInforme}
-        aoReenviar={async () => {
-            toasts?.mostrar('success', 'Informação acrescentada: formulário reenviado.');
-            await carregar(true);
-        }}
-        aoAtualizar={() => carregar(true)}
-        aoCamposSalvos={async () => {
-            toasts?.mostrar('success', 'Campos do formulário salvos.');
-            await carregar(true);
-        }}
-        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
-{/if}
 
 <ToastStack bind:this={toasts} />
 

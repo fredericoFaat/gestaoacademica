@@ -262,6 +262,7 @@ $string['erro_migracao_arquivo'] = 'Could not write the migration archive file a
 $string['erro_modalidade_checklist_em_uso'] = 'This checklist template has reports or notices. Delete them before deleting the template.';
 $string['erro_modalidade_checklist_invalido'] = 'The selected checklist template no longer exists. Refresh the list and try again.';
 $string['erro_modalidade_em_uso'] = 'This template is used by a survey and cannot be deleted.';
+$string['erro_modalidade_enquete_fora_do_fluxo'] = 'The survey modality does not accept a flow type marked as "Outside the flow". Choose another flow type.';
 $string['erro_modalidade_enquete_tipo_invalido'] = 'The selected flow type no longer exists. Refresh the list and try again.';
 $string['erro_modalidade_enquete_tipo_obrigatorio'] = 'Select the flow type of the template: it defines the survey tasks.';
 $string['erro_modalidade_horario_em_uso'] = 'This time template has schedules. Delete them before deleting the template.';

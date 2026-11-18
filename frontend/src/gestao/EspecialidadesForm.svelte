@@ -9,6 +9,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { AwardOutline, BadgeCheckOutline, ChevronDownOutline, LayersOutline } from 'flowbite-svelte-icons';
     import type {
         DadosDetalhe,
@@ -329,9 +330,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     <form class="gs-acesso-form" aria-labelledby="gs-epc-titulo" onsubmit={pedirConfirmacao}>

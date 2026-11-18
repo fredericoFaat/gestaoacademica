@@ -6,6 +6,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type { ConfigApp } from '../lib/mount';
     import type { Opcao, CursoMoodleNeuro, RegistroNeuroAtividade } from '../lib/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
@@ -204,9 +205,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     <form class="gs-acesso-form" aria-labelledby="neuro-titulo"

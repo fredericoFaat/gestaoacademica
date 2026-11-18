@@ -1,8 +1,8 @@
 /**
  * Regras compartilhadas do preenchimento de aviso.
  *
- * O formulário de envio do aviso (`PublicacaoForm`) e a seção **Acesso**
- * (`AcessoPublicacao`) montam o mesmo contrato de `publicacao_salvar`: um valor
+ * O formulário de envio do aviso (`PublicacaoForm`) monta o contrato de
+ * `publicacao_salvar`: um valor
  * por token da modalidade, com as listas (usuários, ocupações, ações e unidades) pareadas
  * por linha. A prévia precisa renderizar exatamente como o servidor
  * (`publicacoes::renderizar()`), por isso a regra vive aqui e não é copiada em
@@ -26,13 +26,19 @@ export const ACOES_PUBLICACAO = [
 /**
  * Perfis que podem ver o aviso no painel Avisos da Caixa.
  *
- * A mesma lista de `publicacoes::PERFIS`: a lista vai no envio e a leitura do
- * boletim filtra pelo perfil do usuário. Nenhum perfil marcado = todos.
+ * Os perfis do plugin, a mesma lista de `publicacoes::PERFIS` (=
+ * `autorizacoes::ROTULOS`): a lista vai no envio e a leitura do boletim mostra o
+ * aviso a quem tem **algum** dos perfis marcados (os perfis acumulam). Nenhum
+ * perfil marcado = todos.
  */
 export const PERFIS_PUBLICACAO = [
-    { valor: 'discente', rotulo: 'Discente' },
     { valor: 'gestor', rotulo: 'Gestor' },
     { valor: 'docente', rotulo: 'Docente' },
+    { valor: 'tecnico', rotulo: 'Técnico acadêmico' },
+    { valor: 'pedagogo', rotulo: 'Pedagogo' },
+    { valor: 'psicopedagogo', rotulo: 'Psicopedagogo' },
+    { valor: 'gestor_academico', rotulo: 'Gestor acadêmico' },
+    { valor: 'discente', rotulo: 'Discente' },
 ] as const;
 
 /** Rótulo da seleção de perfis; nenhum marcado significa todos os perfis. */

@@ -517,6 +517,9 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
             entidade: 'lista',
+            // O servidor lê o Título em `title` (§6): só `name` fazia o valor
+            // digitado ser trocado pelo automático.
+            title: titulo.trim(),
             name: titulo.trim(),
             tipoid,
             acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
@@ -682,7 +685,7 @@
                 <select id="gs-lp-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                        <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}

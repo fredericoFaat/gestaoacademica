@@ -16,6 +16,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { ChevronDownOutline, ClipboardListOutline, OrderedListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
@@ -78,6 +79,9 @@
     // Modalidade de fluxo da modalidade de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
     let tipoFluxoModalidadeId = $state(0);
+    // Modalidade de fluxo gravada na modalidade em edição: continua na lista mesmo
+    // marcada "Fora do fluxo", para o campo não abrir vazio.
+    let tipoGravadoModalidade = $state(0);
     // Booleano da modalidade de enquete, padrão Não (false).
     let arquivadoModalidade = $state(false);
     // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
@@ -247,6 +251,7 @@
             geracaoCodigoModalidade++;
             codigoModalidade = r.title ?? '';
             tipoFluxoModalidadeId = Number(r.tipoid ?? 0);
+            tipoGravadoModalidade = tipoFluxoModalidadeId;
             perfisModalidade = [...(r.perfis ?? [])];
             arquivadoModalidade = estaArquivado((r as { arquivado?: unknown }).arquivado);
             perguntas = (r.perguntas ?? []).map((p) => ({
@@ -308,6 +313,8 @@
         if (entidade === 'modalidade') {
             nomeModalidade = '';
             tipoFluxoModalidadeId = 0;
+        tipoGravadoModalidade = 0;
+            tipoGravadoModalidade = 0;
             perfisModalidade = [];
             arquivadoModalidade = false;
             perguntas = [];
@@ -333,6 +340,7 @@
     function limparModalidade(): void {
         nomeModalidade = '';
         tipoFluxoModalidadeId = 0;
+        tipoGravadoModalidade = 0;
         perfisModalidade = [];
         arquivadoModalidade = false;
         perguntas = [];
@@ -344,6 +352,12 @@
     }
 
     /** Modalidade de fluxo da modalidade de enquete em edição ou sendo criado. */
+    /**
+     * Modalidades de fluxo oferecidas na modalidade de enquete: sem as marcadas
+     * "Fora do fluxo" (o servidor também recusa). A lista completa (`tiposLista`)
+     * continua servindo à enquete, que lê o fluxo da modalidade escolhida.
+     */
+    const tiposModalidade = $derived(tiposLista.filter((tipo) => !tipo.forafluxo || tipo.id === tipoGravadoModalidade));
     const tipoFluxoDoModalidade = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModalidadeId) ?? null);
 
     /** Modalidade escolhida na etapa Enquete; a modalidade de fluxo dele define a fila. */
@@ -507,6 +521,7 @@
         aoSalvo(editando ? 'Modalidade de enquete atualizado.' : 'Modalidade de enquete salva.');
         nomeModalidade = '';
         tipoFluxoModalidadeId = 0;
+        tipoGravadoModalidade = 0;
         perfisModalidade = [];
         arquivadoModalidade = false;
         perguntas = [];
@@ -632,9 +647,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if entidade === 'enquete'}
@@ -667,38 +680,40 @@
             <!-- Unidade didática, destinatários e período só depois de escolhida a
                  modalidade de enquete (é dela que vêm as perguntas e o fluxo). -->
             {#if modalidadeId > 0}
+            <!-- Unidade didática, destinatários e período num card só, cada parte
+                 numa subseção separada por uma linha. -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática, destinatários e período
                 </legend>
-                <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
-                <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
-                    <option value={0}>Sem unidade didática</option>
-                    {#each unidadesOpcoes as unidade (unidade.id)}
-                        <option value={unidade.id}>{unidade.nome}</option>
-                    {/each}
-                </select>
-            </fieldset>
 
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Destinatários
-                </legend>
-                <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
-                    bind:subturmaids bind:removidos bind:adicionados />
-            </fieldset>
+                <section class="gs-bloco-secao" aria-labelledby="enq-secao-unidade">
+                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-unidade">Unidade didática</p>
+                    <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
+                    <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
+                        <option value={0}>Sem unidade didática</option>
+                        {#each unidadesOpcoes as unidade (unidade.id)}
+                            <option value={unidade.id}>{unidade.nome}</option>
+                        {/each}
+                    </select>
+                </section>
 
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Período de resposta
-                </legend>
-                <label class="sys-label" for="enq-inicio">Data de abertura</label>
-                <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
+                <section class="gs-bloco-secao" aria-labelledby="enq-secao-destinatarios">
+                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-destinatarios">Destinatários</p>
+                    <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
+                        bind:subturmaids bind:removidos bind:adicionados />
+                </section>
 
-                <label class="sys-label" for="enq-fim">Data de encerramento</label>
-                <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
+                <section class="gs-bloco-secao" aria-labelledby="enq-secao-periodo">
+                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-periodo">Período de resposta</p>
+                    <label class="sys-label" for="enq-inicio">Data de abertura</label>
+                    <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
 
-                <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+                    <label class="sys-label" for="enq-fim">Data de encerramento</label>
+                    <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
+
+                    <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+                </section>
             </fieldset>
 
             <!-- As ações também dependem da modalidade: sem ela não há o que limpar
@@ -727,13 +742,13 @@
                 <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
                 <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
                     <option value={0} disabled>Escolha a modalidade de fluxo</option>
-                    {#each tiposLista as tipo (tipo.id)}
+                    {#each tiposModalidade as tipo (tipo.id)}
                         <option value={tipo.id}>{tipo.title}</option>
                     {/each}
                 </select>
-                {#if tiposLista.length === 0}
+                {#if tiposModalidade.length === 0}
                     <p class="sys-vazio">
-                        Nenhuma modalidade de fluxo marcada para Enquete. Cadastre uma em
+                        Nenhuma modalidade de fluxo marcada para Enquete (fora as marcadas “Fora do fluxo”). Cadastre uma em
                         <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
                     </p>
                 {/if}
@@ -918,8 +933,12 @@
     }
     /* Modal de perguntas: mais largo que o de confirmação, porque cada página
        traz os campos de todas as perguntas dela. */
+    /* Perguntas da modalidade: 792px (720px + 10%) de largura e altura fixa de
+       88% da tela, igual em todas as páginas de perguntas (o tema usa
+       `fit-content`); o conteúdo maior rola por dentro. */
     .gs-modal-perguntas {
-        width: min(720px, calc(100vw - 2rem));
+        width: min(792px, calc(100vw - 2rem));
+        height: min(88vh, calc(100vh - 3rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }

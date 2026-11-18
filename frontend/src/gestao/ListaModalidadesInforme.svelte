@@ -54,12 +54,14 @@
     let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroFluxo = $state('');
+    let filtroChecklist = $state('');
     let filtroCampos = $state('');
     let filtroPerfis = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
+        && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
         && casaFiltro(textoCampos(modalidade), filtroCampos)
         && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
     let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
@@ -142,6 +144,7 @@
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
+                        <th scope="col">Check-list</th>
                         <th scope="col">Campos do formulário</th>
                         <th scope="col">Perfis</th>
                         <th scope="col">Arquivado</th>
@@ -152,6 +155,7 @@
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
+                        <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
                         <FiltroColuna rotulo="Campos do formulário" bind:valor={filtroCampos} />
                         <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
@@ -161,7 +165,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="8" class="sys-muted gs-filtro-vazio">
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -172,6 +176,7 @@
                             <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                             <td>{modalidade.title}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>
+                            <td>{modalidade.checklistnome || SEM_DATA}</td>
                             <td>
                                 {#if modalidade.areas.length}
                                     {textoCampos(modalidade)}

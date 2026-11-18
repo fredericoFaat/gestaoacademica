@@ -29,9 +29,9 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
-    import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { BullhornOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 
     let {
@@ -72,8 +72,6 @@
     let acoes = $state<Opcao[]>(opcoesAcoes());
     let unidades = $state<Opcao[]>([]);
     let modalidadeid = $state(0);
-    // Modalidade de check-list opcional: 0 publica sem check-list (§11).
-    let informemodalidadeid = $state(0);
     // Perfis que veem o aviso no painel Avisos da Caixa (nenhum = todos).
     let perfis = $state<string[]>([]);
     // A data guarda um valor por token. As listas (usuários, ocupações, ações e
@@ -86,11 +84,55 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Modal "Abrir aviso": o conteúdo do aviso e as ações (Limpar/Encaminhar)
+    // ficam nele, abertos a partir do card da modalidade.
+    let avisoAberto = $state(false);
+    let dialogoAviso = $state<HTMLDialogElement | null>(null);
+    let botaoAbrir = $state<HTMLButtonElement | null>(null);
+
+    // O modal é dirigido pelo estado: abrir/fechar reage a `avisoAberto`; ao
+    // fechar, o foco volta ao botão "Abrir aviso" (§17).
+    $effect(() => {
+        if (!dialogoAviso) {
+            return;
+        }
+        if (avisoAberto && !dialogoAviso.open) {
+            dialogoAviso.showModal();
+        } else if (!avisoAberto && dialogoAviso.open) {
+            dialogoAviso.close();
+            botaoAbrir?.focus();
+        }
+    });
+
+    // Sem modalidade não há conteúdo: o Limpar zera a modalidade e o modal fecha junto.
+    $effect(() => {
+        if (modalidadeid === 0) {
+            avisoAberto = false;
+        }
+    });
+
+    function fecharAviso(): void {
+        avisoAberto = false;
+    }
     // Título do aviso (Aviso_ + 4 números), sugerido no envio e editável no
     // modal de confirmação (§6). Sem valor, o servidor gera na gravação.
     let codigo = $state('');
 
     let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
+    /**
+     * Check-list herdada da modalidade de aviso (§11). Na edição, mantida a
+     * modalidade, vale o snapshot gravado no aviso — é o que o servidor preserva.
+     */
+    let checklistHerdada = $derived.by((): { nome: string; itens: { ordem: number; texto: string }[] } => {
+        const gravado = registro as (DetalhePublicacao | null);
+        if (gravado && modalidadeid === Number(gravado.modalidadeid ?? 0)) {
+            return {
+                nome: gravado.checklistmodalidadenome ?? '',
+                itens: (gravado.checklist ?? []).map((item, indice) => ({ ordem: item.ordem ?? indice + 1, texto: item.texto })),
+            };
+        }
+        return { nome: modalidade?.checklistnome ?? '', itens: modalidade?.checklistitens ?? [] };
+    });
     let slots = $derived(modalidade?.slots ?? []);
     let slotsLista = $derived(slots.filter((slot) => ehLista(slot)));
     // O id da modalidade de fluxo chega como texto do banco e o `tipoid` da
@@ -140,7 +182,6 @@
      */
     function prepararRegistro(alvo: Publicacao | DetalhePublicacao): void {
         modalidadeid = Number(alvo.modalidadeid ?? 0);
-        informemodalidadeid = Number(alvo.informemodalidadeid ?? 0);
         perfis = [...(alvo.perfis ?? [])];
         codigo = alvo.title ?? '';
         const escolhido = modalidades.find((item) => item.id === modalidadeid) ?? null;
@@ -270,7 +311,6 @@
     /** Limpa o aviso para publicar outro. */
     function limpar(): void {
         modalidadeid = 0;
-        informemodalidadeid = 0;
         perfis = [];
         acompanhanteid = 0;
         prepararPreenchimento();
@@ -285,8 +325,8 @@
         const dados: Record<string, unknown> = {
             entidade: 'publicacao',
             title: codigo.trim(),
+            // A check-list não vai no payload: o servidor a herda da modalidade (§11).
             modalidadeid: modalidade.id,
-            informemodalidadeid,
             perfis,
             valores: valoresDoPayload(),
             acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
@@ -300,6 +340,7 @@
             erro = r.error;
             return;
         }
+        avisoAberto = false;
         if (registro) {
             // O App limpa o registro em edição e a lista recarrega; os campos já gravados
             // continuam na tela até o remonte da etapa.
@@ -308,7 +349,6 @@
         }
         sucessoLista('Aviso encaminhado para a primeira tarefa do fluxo.');
         // O componente continua montado: limpa o preenchimento para a próximo aviso.
-        informemodalidadeid = 0;
         perfis = [];
         prepararPreenchimento();
         await atualizarCodigo();
@@ -330,16 +370,14 @@
     </summary>
 
     <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
+    {#if erro && !avisoAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -371,10 +409,35 @@
                     rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`} />
             {/if}
             <SeletorAcompanhante {config} ativo={foraDoFluxo} bind:acompanhanteid />
+            <!-- O conteúdo do aviso e as ações abrem no modal. -->
+            <div class="gs-acesso-acoes">
+                <button type="button" class="sys-botao sys-botao-primario" bind:this={botaoAbrir}
+                    disabled={!modalidade}
+                    onclick={() => { erro = ''; avisoAberto = true; }}>
+                    Abrir aviso
+                </button>
+            </div>
 
             </fieldset>
 
             {#if modalidade}
+            <!-- O dialog fica dentro do <form>: o Encaminhar do rodapé continua
+                 sendo o submit dele e a validação nativa alcança os campos. -->
+            <dialog bind:this={dialogoAviso} class="sys-caixa-dialogo gs-modal-formulario"
+                aria-labelledby="gs-pub-modal-titulo"
+                oncancel={(evento) => { evento.preventDefault(); fecharAviso(); }}>
+            <div class="sys-painel-cabecalho">
+                <div class="sys-faixa-escura">
+                    <h2 id="gs-pub-modal-titulo">{registro ? 'Editar aviso' : 'Novo aviso'}</h2>
+                </div>
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
+                    onclick={fecharAviso}>Fechar</button>
+            </div>
+            <div class="sys-cartao-corpo sys-dialogo-corpo">
+                {#if erro}
+                    <!-- Erro de formulário dentro do <dialog> fica no próprio diálogo (§7). -->
+                    <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                {/if}
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Conteúdo do aviso
@@ -478,26 +541,32 @@
                     {/if}
                 </div>
 
-                </fieldset>
+                <!-- Check-list no mesmo card do conteúdo, separado por uma linha. -->
+                <section class="gs-pub-checklist" aria-labelledby="gs-pub-checklist-titulo">
+                    <p class="gs-acesso-fluxo-titulo" id="gs-pub-checklist-titulo">Check-list</p>
+                    <!-- Herdada da modalidade de aviso: somente leitura (§11). -->
+                    {#if checklistHerdada.itens.length > 0}
+                        <fieldset class="gs-fluxo">
+                            <legend>Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}</legend>
+                            <ul class="gs-fluxo-lista">
+                                {#each checklistHerdada.itens as item (item.ordem)}
+                                    <li>{item.ordem}. {item.texto}</li>
+                                {/each}
+                            </ul>
+                        </fieldset>
+                    {:else}
+                        <p class="sys-muted">A modalidade de aviso escolhida não tem check-list.</p>
+                    {/if}
+                </section>
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list
-                    </legend>
-                    <!-- Check-list opcional: mesma modalidade de informe, marcado na análise
-                         pelo responsável pela etapa atual (§11). -->
-                    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub" ajudaCopia={false}
-                        aoErro={(mensagem) => (erro = mensagem)} />
-
                 </fieldset>
-            {/if}
 
             <!-- As ações só aparecem com a modalidade escolhida: sem ela não há
                  o que limpar nem encaminhar. -->
-            {#if modalidade}
-            <div class="gs-acesso-acoes">
+            <div class="sys-dialogo-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno"
+                        onclick={() => { fecharAviso(); aoCancelar(); }}>Cancelar</button>
                 {:else}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
@@ -506,6 +575,8 @@
                     {registro ? 'Salvar alterações' : 'Encaminhar aviso'}
                 </button>
             </div>
+            </div>
+            </dialog>
             {/if}
         </form>
     {/if}

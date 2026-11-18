@@ -1942,7 +1942,12 @@ $plugin->component = 'local_gestaoacademica';
 // e Acontecimentos profissionais (passo 2026111618, adota as já cadastradas):
 // só em modalidade de formulário de perfis e fluxo restritos (Pedagogo,
 // Psicopedagogo e Gestor acadêmico) e fora do "todas as modalidades".
-$plugin->version = 2026111618;
+// 2026111619: a modalidade de formulário escolhe a modalidade de check-list
+// (`_informe_modalidade_texto.informemodalidadeid`); o formulário a herda e
+// deixa de escolher a check-list.
+// 2026111620: o mesmo para o aviso — a modalidade de aviso escolhe a modalidade
+// de check-list (`_publicacao_modalidade.informemodalidadeid`) e o aviso a herda.
+$plugin->version = 2026111620;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

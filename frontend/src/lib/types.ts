@@ -366,6 +366,10 @@ export interface ModalidadeInforme {
     perfis?: string[];
     /** Fila herdada da modalidade de fluxo, com o responsável de cada tarefa. */
     tarefas?: TarefaEnquete[];
+    /** Modalidade de check-list herdada pelo formulário (0 = sem check-list). */
+    informemodalidadeid?: number;
+    checklistnome?: string;
+    checklistitens?: { ordem: number; texto: string }[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -948,6 +952,10 @@ export interface ModalidadePublicacao {
     title: string;
     tipoid: number;
     tiponome: string;
+    /** Modalidade de check-list herdada pelo aviso (0 = sem check-list, §11). */
+    informemodalidadeid?: number;
+    checklistnome?: string;
+    checklistitens?: { ordem: number; texto: string }[];
     template: string;
     slots: SlotPublicacao[];
     /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */

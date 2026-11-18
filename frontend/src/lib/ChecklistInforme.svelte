@@ -15,6 +15,7 @@
      *
      * A tela passa `podeMarcar`; o servidor confere quem marca (§15).
      */
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { operationApi } from './api';
     import type { ConfigApp } from './mount';
     import type { ItemChecklistInforme } from './types';
@@ -34,7 +35,7 @@
         itens?: ItemChecklistInforme[];
         /** Libera a marcação do usuário da sessão; os demais veem o estado. */
         podeMarcar?: boolean;
-        /** Desenha os itens numa tabela (diálogo "Ver informe" da Caixa, §11). */
+        /** Desenha os itens numa tabela (diálogo "Ver informe" da Caixa e modal de análise do formulário, §11). */
         tabela?: boolean;
         /** Opcional: nas telas somente leitura o componente não grava nada. */
         aoErro?: (mensagem: string) => void;
@@ -106,9 +107,11 @@
     {#if locais.length === 0}
         <p class="sys-muted">Este registro foi encaminhado sem check-list.</p>
     {:else if tabela}
-        <table class="sys-tabela gs-checklist-tabela">
+        <!-- Tabela do kit (§6): Table/TableBodyRow listrada com .sys-tabela. -->
+        <Table striped={true} border={false} class="sys-tabela gs-checklist-tabela" aria-label="Itens da check-list">
             <thead>
                 <tr>
+                    <th scope="col">#</th>
                     <th scope="col">Item</th>
                     <th scope="col">Marcações</th>
                     <th scope="col">Feito</th>
@@ -117,8 +120,9 @@
             <tbody>
                 {#each locais as item (item.ordem)}
                     {@const marcas = item.marcas ?? []}
-                    <tr>
-                        <td class="gs-checklist-texto">{item.texto}</td>
+                    <TableBodyRow>
+                        <td>{item.ordem}</td>
+                        <td class="gs-checklist-texto" class:gs-checklist-cumprido={feito(item)}>{item.texto}</td>
                         <td>
                             {#if marcas.length === 0}
                                 <div class="gs-checklist-linha">
@@ -147,10 +151,13 @@
                             {/if}
                         </td>
                         <td>{feito(item) ? 'Sim' : 'Não'}</td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
+        <p class="sys-muted gs-checklist-contagem" role="status">
+            {cumpridos} de {locais.length} feito(s)
+        </p>
     {:else}
         <ul class="gs-checklist-lista">
             {#each locais as item (item.ordem)}
@@ -224,10 +231,12 @@
         padding: 0;
         list-style: none;
     }
-    .gs-checklist-tabela {
+    /* A tabela é o componente do Flowbite: as classes chegam por `class`, então
+       a regra mira o elemento renderizado com :global. */
+    :global(.gs-checklist-tabela) {
         width: 100%;
     }
-    .gs-checklist-tabela td {
+    :global(.gs-checklist-tabela td) {
         vertical-align: top;
     }
     .gs-checklist-linha {

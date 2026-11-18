@@ -32,6 +32,7 @@
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
         Agenda,
         DetalheDiario,
@@ -647,9 +648,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -667,7 +666,7 @@
                 disabled={editandoId > 0}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.title}</option>
+                    <option value={Number(tipo.id)}>{tipo.title}</option>
                 {/each}
             </select>
             {#if editandoId}

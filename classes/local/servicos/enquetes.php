@@ -790,6 +790,16 @@ class enquetes {
         if (!self::tipo_atende($tipoid, 'enquete')) {
             throw new \moodle_exception('erro_modalidade_enquete_tipo_invalido', 'local_gestaoacademica');
         }
+        // A modalidade de enquete não escolhe modalidade de fluxo "Fora do fluxo":
+        // a tela não a oferece e o servidor recusa a escolha nova (cadastro novo ou
+        // troca na edição). A modalidade antiga que já a tinha continua editável.
+        $idmodalidade = (int) ($dados['id'] ?? 0);
+        $tipogravado = $idmodalidade > 0
+            ? (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $idmodalidade])
+            : 0;
+        if ($tipoid !== $tipogravado && tarefas::fora_do_fluxo($tipoid)) {
+            throw new \moodle_exception('erro_modalidade_enquete_fora_do_fluxo', 'local_gestaoacademica');
+        }
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
         // a modalidade não tem campo Nome na tela, então o código é o rótulo.
         [$registro, $id] = comum::registro_cadastro(

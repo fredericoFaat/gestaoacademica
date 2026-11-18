@@ -31,6 +31,7 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import type {
         Agenda,
@@ -1659,9 +1660,7 @@
     {#if registro}
         <!-- A programação gravada abre para edição no mesmo calendário do Novo:
              a faixa vermelha avisa que o Salvar substitui os dias e eventos. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
     {#if aviso}
         <Alerta tom="sucesso" papel="status">{aviso}</Alerta>

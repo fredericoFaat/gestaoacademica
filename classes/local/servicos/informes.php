@@ -53,12 +53,12 @@ class informes {
     public const PREFIXO_MODALIDADE = 'Modalidade_de_check-list_';
     /** Tabela da modalidade de check-list. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_informe_modalidade';
-    /** Prefixo do código da modalidade de informe (áreas de texto). */
+    /** Prefixo do código da modalidade de formulário (áreas de texto). */
     /**
      * A modalidade de informe é identificado pelo próprio código (não há campo Nome):
      * o prefixo é o rótulo legível mostrado nas listas e nos seletores.
      */
-    public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_informe_';
+    public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_formulário_';
     /** Tabela da modalidade de informe (áreas de texto). */
     public const TABELA_MODALIDADE_TEXTO = 'local_gestaoacademica_informe_modalidade_texto';
     /** Tabela das informações acrescentadas ao informe durante a análise. */
@@ -205,7 +205,12 @@ class informes {
      */
     public static function excluir_modalidade(int $id): void {
         global $DB;
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])) {
+        // A modalidade de formulário que herda a check-list também a usa (§11).
+        if (
+            $DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])
+                || $DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['informemodalidadeid' => $id])
+                || $DB->record_exists(publicacoes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
+        ) {
             throw new \moodle_exception('erro_modalidade_checklist_em_uso', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA_MODALIDADE, ['id' => $id]);
@@ -296,10 +301,30 @@ class informes {
                 'tarefas' => $tipo->tarefas ?? [],
             ];
         }
+        // Modalidades de check-list herdadas pelas modalidades, em uma consulta:
+        // o formulário mostra o nome e os itens da check-list herdada.
+        $checklists = [];
+        $idschecklist = array_values(array_unique(array_filter(array_map(
+            static fn($modalidade): int => (int) ($modalidade->informemodalidadeid ?? 0),
+            $modalidades
+        ))));
+        if ($idschecklist) {
+            foreach ($DB->get_records_list(self::TABELA_MODALIDADE, 'id', $idschecklist, '', 'id, title, itens') as $item) {
+                $checklists[(int) $item->id] = [
+                    'nome' => (string) $item->title,
+                    'itens' => tarefas::normalizar_checklist(json_decode((string) ($item->itens ?? ''), true) ?: []),
+                ];
+            }
+        }
         $lista = array_values(array_map(static fn($modalidade): array => [
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
             'title' => (string) $modalidade->title,
+            // Check-list herdada pelo formulário (0 = sem check-list).
+            'informemodalidadeid' => isset($checklists[(int) ($modalidade->informemodalidadeid ?? 0)])
+                ? (int) $modalidade->informemodalidadeid : 0,
+            'checklistnome' => (string) ($checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['nome'] ?? ''),
+            'checklistitens' => $checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['itens'] ?? [],
             'colunas' => self::decodificar_colunas($modalidade->colunas ?? ''),
             'areas' => self::decodificar_areas($modalidade->areas ?? ''),
             'tipoid' => (int) ($modalidade->tipoid ?? 0),
@@ -398,6 +423,14 @@ class informes {
                 ) : []);
             legendas::validar_uso_restrito($perfisfinais, $tipoid);
         }
+        // Modalidade de check-list herdada pelo formulário: opcional (0 = sem
+        // check-list). Sem a chave no payload (CSV, que não tem a coluna) a edição
+        // preserva a gravada e o cadastro novo nasce sem check-list.
+        $comchecklist = array_key_exists('informemodalidadeid', $dados);
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
+        }
         $agora = time();
 
         if ($id > 0) {
@@ -417,10 +450,13 @@ class informes {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ], $dados);
+            if ($comchecklist) {
+                $registro->informemodalidadeid = $checklistid;
+            }
             // Os perfis só mudam quando a tela os manda: o CSV antigo e os
             // fixtures preservam a marcação gravada (§11).
             if (array_key_exists('perfis', $dados)) {
-                $registro['perfis'] = json_encode(
+                $registro->perfis = json_encode(
                     self::normalizar_perfis($dados['perfis']),
                     JSON_UNESCAPED_UNICODE
                 );
@@ -439,6 +475,7 @@ class informes {
             'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
             'tipoid' => $tipoid,
+            'informemodalidadeid' => $checklistid,
             'perfis' => json_encode(self::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
             'timemodified' => $agora,
@@ -457,6 +494,22 @@ class informes {
             throw new \moodle_exception('erro_modalidade_informe_em_uso', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA_MODALIDADE_TEXTO, ['id' => $id]);
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de formulário (0 = sem).
+     *
+     * @param int $modalidadeid modalidade de formulário
+     * @return int
+     */
+    public static function checklist_da_modalidade_texto(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'informemodalidadeid', ['id' => $modalidadeid]);
+        // Check-list excluída depois de gravada: o formulário segue sem check-list.
+        return $checklistid > 0 && $DB->record_exists(self::TABELA_MODALIDADE, ['id' => $checklistid]) ? $checklistid : 0;
     }
 
     /**
@@ -1440,10 +1493,14 @@ class informes {
         foreach ($arquivoscampos as $draftcampo) {
             self::validar_rascunho_campo($draftcampo, $userid);
         }
-        // A modalidade de check-list também é opcional; com modalidade, os itens são
-        // copiados agora (snapshot): editar a modalidade depois não muda o informe.
-        // O formato do snapshot é o mesmo para o informe e o aviso (§11).
-        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
+        // A modalidade de check-list é **herdada da modalidade de formulário** (§11):
+        // o formulário não a escolhe, e o valor do cliente é ignorado. Sem modalidade
+        // de formulário (importação CSV) ela vem do payload. Com check-list, os itens
+        // são copiados agora (snapshot): editar a modalidade depois não muda o
+        // registro. O formato do snapshot é o mesmo para o informe e o aviso.
+        $informemodalidadeid = $informemodalidadetextoid > 0
+            ? self::checklist_da_modalidade_texto($informemodalidadetextoid)
+            : (int) ($dados['informemodalidadeid'] ?? 0);
         $checklist = $informemodalidadeid > 0
             ? tarefas::normalizar_checklist(self::itens_da_modalidade($informemodalidadeid))
             : [];
@@ -1665,9 +1722,15 @@ class informes {
         // O upload do campo é de quem preenche: os campos do acompanhante não
         // recebem arquivo do formulário de quem encaminha.
         $arquivoscampos = self::filtrar_arquivos_campos($arquivoscampos, $camposnovos);
-        // Modalidade de check-list: só recopia os itens quando ela muda; sem mudança o
-        // snapshot mantém o que já foi marcado na análise.
-        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? $atual->informemodalidadeid ?? 0);
+        // Modalidade de check-list herdada da modalidade de formulário: só muda quando
+        // a **modalidade de formulário** muda. Mantida a modalidade, o snapshot fica
+        // como está (com o que já foi marcado), inclusive nos registros antigos que
+        // escolheram a check-list no próprio formulário.
+        $trocoumodalidade = $modalidadetextoid > 0
+            && $modalidadetextoid !== (int) ($atual->informemodalidadetextoid ?? 0);
+        $informemodalidadeid = $trocoumodalidade
+            ? self::checklist_da_modalidade_texto($modalidadetextoid)
+            : (int) ($atual->informemodalidadeid ?? 0);
         if (
             $informemodalidadeid > 0
                 && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $informemodalidadeid])

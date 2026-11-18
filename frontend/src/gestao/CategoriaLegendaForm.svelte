@@ -18,6 +18,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCategoriasLegenda from './ListaCategoriasLegenda.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { ChevronDownOutline, FolderOutline } from 'flowbite-svelte-icons';
 
     let {
@@ -143,9 +144,7 @@
     {/if}
 
     {#if registro}
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}

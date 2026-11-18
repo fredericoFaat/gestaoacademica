@@ -69,7 +69,6 @@
     import InformeForm from './InformeForm.svelte';
     import InformeModalidadeForm from './InformeModalidadeForm.svelte';
 
-    import AcessoPublicacao from './AcessoPublicacao.svelte';
 
     import EspecialidadesForm from './EspecialidadesForm.svelte';
     import CompetenciasForm from './CompetenciasForm.svelte';
@@ -427,7 +426,7 @@ import DiarioForm from './DiarioForm.svelte';
     let detalheCurricular = $state<{ registro: RegistroPedagogico; gatilho: HTMLElement | null } | null>(null);
 
     // Sidebar de ícones (§12): cada item tem nome em aria-label e tooltip em data-dica.
-    type Secao = 'novo' | 'cadastrados' | 'upload' | 'design' | 'arquivo' | 'grade' | 'acesso';
+    type Secao = 'novo' | 'cadastrados' | 'upload' | 'design' | 'arquivo' | 'grade';
     let secaoAtiva = $state<Secao>('novo');
     const itensMenu: { valor: Secao; rotulo: string }[] = [
         { valor: 'novo', rotulo: 'Novo' },
@@ -440,9 +439,7 @@ import DiarioForm from './DiarioForm.svelte';
         // unidade didática (Arquivo) existem só no fluxo de unidades.
         { valor: 'design', rotulo: 'Design' },
         { valor: 'arquivo', rotulo: 'Arquivo' },
-        // Seção exclusiva dos fluxos de enquete, aviso, programação, lista de
-        // presença e diário de instrução: formulário alternativo de envio.
-        { valor: 'acesso', rotulo: 'Acesso' },
+        // A seção Acesso saiu de todos os fluxos: quem só envia abre o próprio Novo.
     ];
 
     // Etapas de cada fluxo: o shell do drawer é a fonte única, para persistirem
@@ -994,27 +991,8 @@ import DiarioForm from './DiarioForm.svelte';
         // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
         // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
         tipoAtivo = modo === 'turma' || modo === 'subturma' ? modo : 'grupo';
-        estruturaEditando = null;
-        contextoEditando = null;
-        enqueteEditando = null;
-        informeTipoEditando = null;
-        informeEditando = null;
-        informeModalidadeTextoEditando = null;
-        informeModalidadeEditando = null;
-        legendaEditando = null;
-        categoriaLegendaEditando = null;
-        especialidadeEditando = null;
-        competenciaEditando = null;
-        programacaoEditando = null;
-        publicacaoEditando = null;
-        neuroEditando = null;
-        metodologiaEditando = null;
-        competenciaModalidadeEditando = null;
-        nivelComplexidadeEditando = null;
-        docenciaEditando = null;
-        curricularEditando = null;
-        diarioEditando = null;
-        rotinaEditando = null;
+        // Sair de um fluxo (ou abrir outro) descarta a edição que não foi gravada.
+        limparEdicoes();
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua etapa: unidades, currículo e, em cursos e
             // projetos pedagógicos, o cadastro do próprio atalho.
@@ -1033,28 +1011,19 @@ import DiarioForm from './DiarioForm.svelte';
                         : modo === 'projeto' ? 'projeto'
                             : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
         } else {
-            // A seção Acesso só existe no fluxo de aviso: não pode ficar ativa ao
-            // trocar de fluxo.
-            if (!gestaoRestrita && modo !== 'publicacao' && secaoAtiva === 'acesso') {
-                secaoAtiva = 'novo';
-            }
             // As seções Design e Arquivo são só da gestão curricular.
             if (secaoAtiva === 'design' || secaoAtiva === 'arquivo') {
                 secaoAtiva = 'novo';
             }
-            // Usuário logado sem view (ou sem gestão e sem designação) só tem o
-            // envio pelo Acesso: o drawer já abre nele. A lista de presença e o
-            // diário não têm Acesso: quem só envia usa o próprio formulário Novo.
+            // Nenhum fluxo tem mais a seção Acesso: quem só envia (sem view ou na
+            // gestão restrita) abre o próprio formulário Novo, como o gestor.
             if (!podeVer || gestaoRestrita) {
-                secaoAtiva = modo === 'listapresenca' || modo === 'diario' || modo === 'rotina'
-                    || modo === 'informe' || modo === 'enquete' || modo === 'programacao' ? 'novo' : 'acesso';
+                secaoAtiva = 'novo';
             }
             // A seção do fluxo anterior pode não existir neste: nas etapas que embutem
             // as listas no fim do Novo não há Cadastrados, então abre em Novo.
             if (!secaoVisivel(secaoAtiva)) {
-                secaoAtiva = (podeVer && !gestaoRestrita) || modo === 'listapresenca'
-                    || modo === 'diario' || modo === 'rotina' || modo === 'informe' || modo === 'enquete'
-                    || modo === 'programacao' ? 'novo' : 'acesso';
+                secaoAtiva = 'novo';
             }
         }
         // Todos os atalhos da home abrem na página; só os modos internos e
@@ -1094,6 +1063,20 @@ import DiarioForm from './DiarioForm.svelte';
         curriculoSomente = false;
         campoCurricularSomente = false;
         fluxoCurricular = null;
+        // Sair de um fluxo (ou abrir outro) descarta a edição que não foi gravada.
+        limparEdicoes();
+        await tick();
+        gatilho?.focus();
+    }
+
+    /**
+     * Descarta toda edição em curso: o que não foi gravado não sobrevive ao
+     * Voltar/Fechar nem à troca de atalho. Sem isto, o grupo em edição reaparecia
+     * no formulário da Turma, que é o mesmo `FormularioCadastro`. Estado de edição
+     * novo no App entra **aqui**, e não em listas soltas em `abrir()`/`fechar()`.
+     */
+    function limparEdicoes(): void {
+        registroEditando = null;
         estruturaEditando = null;
         contextoEditando = null;
         enqueteEditando = null;
@@ -1115,8 +1098,6 @@ import DiarioForm from './DiarioForm.svelte';
         curricularEditando = null;
         diarioEditando = null;
         rotinaEditando = null;
-        await tick();
-        gatilho?.focus();
     }
 
     /** Abre o detalhe elevado, guardando o gatilho para devolver o foco ao fechar. */
@@ -1827,16 +1808,16 @@ import DiarioForm from './DiarioForm.svelte';
         if (programacaoAberta && etapaProgramacao === 'programacao') {
             return valor === 'novo' || (valor === 'upload' && config.podeGerirProgramacao === true);
         }
-        if (!podeVer) {
-            return valor === 'acesso';
-        }
-        if (gestaoRestrita) {
-            return valor === 'acesso';
-        }
         // Aviso: o Upload em massa (como o card de cadastrados) é do gestor e do
-        // técnico acadêmico com o Aviso liberado nas Autorizações.
+        // técnico acadêmico com o Aviso liberado nas Autorizações; o aviso não tem
+        // mais Acesso, então quem só envia abre o próprio Novo.
         if (publicacaoAberta && etapaPublicacao === 'publicacao') {
             return valor === 'novo' || (valor === 'upload' && config.podeGerirPublicacao === true);
+        }
+        // Sem view (ou na gestão restrita) só os serviços de envio abrem, e todos
+        // eles pelo Novo.
+        if (!podeVer || gestaoRestrita) {
+            return valor === 'novo';
         }
         if (docenciaAberta) {
             // A lista da designação é embutida no fim do Novo; sobram Novo e Upload
@@ -1906,15 +1887,6 @@ import DiarioForm from './DiarioForm.svelte';
             // de presença, a modalidade de informe (MINF), o diário de instrução, a
             // legenda da modalidade de fluxo e a metodologia didática.
             return true;
-        }
-        // Acesso é o envio avulso do registro: não existe no atalho que só cadastra
-        // a modalidade (§12).
-        // Nenhum fluxo expõe mais o item Acesso na sidebar: o envio é a própria
-        // etapa Novo do fluxo (Enquete, Aviso, Lista de presença, Diário de
-        // instrução e Programação). O formulário alternativo continua só como
-        // fallback de quem não tem `view` (gestão restrita), tratado acima.
-        if (valor === 'acesso') {
-            return false;
         }
         // Os fluxos de etapa única (serviços, modalidade de enquete/informe/aviso,
         // metodologia, designação e diário) também usam a seção Cadastrados: a
@@ -2287,7 +2259,7 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if permiteAcesso('publicacao')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Aviso' : 'Acesso ao aviso', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label={podeVer ? 'Aviso' : 'Acesso ao aviso'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Aviso', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label="Aviso">
             <IconePublicacao />
         </button>
         {/if}
@@ -2415,10 +2387,6 @@ import DiarioForm from './DiarioForm.svelte';
                             {:else if item.valor === 'arquivo'}
                                 <!-- Lucide `archive`: importação do documento da unidade didática. -->
                                 <ArchiveOutline />
-                            {:else}
-                                <!-- Lucide `key-round`: acesso ao envio da enquete, do aviso,
-                                     da programação e da lista de presença. -->
-                                <ApiKeyOutline />
                             {/if}
                         </button>
                         {/if}
@@ -2428,7 +2396,7 @@ import DiarioForm from './DiarioForm.svelte';
 
             <div class="gs-conteudo">
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && secaoAtiva !== 'grade' && !(publicacaoAberta && secaoAtiva === 'acesso')}
+                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && secaoAtiva !== 'grade'}
                 <div class="gs-passos">
                     <ul class="sys-etapas gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -2647,11 +2615,6 @@ import DiarioForm from './DiarioForm.svelte';
                             registro={publicacaoEditando} aoCancelar={cancelarEdicaoPublicacao}
                             aoEditar={(item) => editarPublicacao('publicacao', item.id)} />
                     {/key}
-                {:else if publicacaoAberta && secaoAtiva === 'acesso'}
-                    <!-- Fallback de quem não tem `view`: o Aviso não expõe mais o item
-                         Acesso na sidebar (§12); o envio alternativo só aparece na
-                         gestão restrita. -->
-                    <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'tipo'}
                     {#key informeTipoEditando?.id ?? 0}
                         <InformeTipoForm {config} aoSalvo={salvoInforme} registro={informeTipoEditando}

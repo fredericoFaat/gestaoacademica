@@ -20,6 +20,7 @@
     import { linhaSecundaria } from '../registros';
     import AuditoriaLista from '../AuditoriaLista.svelte';
     import MapaFluxo from '../MapaFluxo.svelte';
+    import AcordeaoDetalhe from './AcordeaoDetalhe.svelte';
     import DetalheCards from './DetalheCards.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
     import RegistrosRotina from '../RegistrosRotina.svelte';
@@ -295,6 +296,15 @@
             ...(mostrarTituloCard
                 ? [{ rotulo: 'Título', valor: tituloRegistro }]
                 : []),
+            // Remetente num card, com a data do envio na nota. Na Caixa
+            // (`nomesvisiveis` falso) quem só respondeu não vê o nome.
+            ...(nomesvisiveis
+                ? [{
+                    rotulo: 'Encaminhado por',
+                    valor: resultado.enquete.criadopor || SEM_DATA,
+                    nota: resultado.enquete.timecreated ? dataHora(resultado.enquete.timecreated) : SEM_DATA,
+                }]
+                : []),
             { rotulo: 'Tipo', valor: rotuloTipo },
             { rotulo: 'Situação', valor: situacao || SEM_DATA },
             ...(resultado.enquete.arquivadaem
@@ -309,12 +319,14 @@
 
         {@render extras?.()}
 
-        <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. -->
+        <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. Cada
+             bloco abaixo tem o divisor acima, no desenho do modal (§12). -->
         {#if resultado.enquete.semfluxo}
             <!-- Fora do fluxo (§11, marcação da modalidade de fluxo): quem
                  encaminhou é a origem e o acompanhante recebe o registro na caixa
                  de saída; a fila de análise segue normal. Vale para as cinco
                  modalidades. -->
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-forafluxo-titulo">
                 <h4 id="gs-detalhe-forafluxo-titulo" class="sys-cartao-titulo">Acompanhamento</h4>
                 <dl class="gs-relatorio-respostas">
@@ -328,6 +340,7 @@
             </section>
         {/if}
         {#if modalidade === 'informe'}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-anexo-titulo">
                 <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Formulário</h4>
                 {#if resultado.arquivo}
@@ -384,6 +397,7 @@
                 {/if}
             </section>
         {:else if modalidade === 'publicacao'}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-conteudo-titulo">
                 <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
                 {#if resultado.texto}
@@ -404,6 +418,7 @@
             <!-- Identificação, eventos e presenças já estão no bloco do topo. -->
         {:else if ehRotina}
             <!-- Diário de rotina: curso acadêmico e os registros (§11). -->
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-rotina-titulo">
                 <h4 id="gs-detalhe-rotina-titulo" class="sys-cartao-titulo">Diário de rotina</h4>
                 <dl class="gs-relatorio-respostas">
@@ -413,6 +428,7 @@
                 <RegistrosRotina registros={resultado.rotina?.registros ?? []} />
             </section>
         {:else if ehLista || ehDiario}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-lista-titulo">
                 <!-- Diário de instrução: mesma modalidade da lista, com fatos
                      observados e a observação de cada estudante. -->
@@ -470,7 +486,8 @@
                         {/if}
                     </dl>
                 {/if}
-                <h5>Eventos</h5>
+                <hr class="gs-detalhe-divisor" />
+                <h4 class="sys-cartao-titulo">Eventos</h4>
                 {#if (resultado.lista?.eventos ?? []).length === 0}
                     <p class="sys-muted">Nenhum evento vinculado.</p>
                 {:else}
@@ -484,7 +501,8 @@
                 {#if ehDiario}
                     <!-- O diário registra ementas, conteúdos curriculares e
                          metodologias didáticas, além dos fatos observados. -->
-                    <h5>Ementas</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Ementas</h4>
                     {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
                         <p class="sys-muted">Nenhuma ementa registrada.</p>
                     {:else}
@@ -494,7 +512,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Conteúdos curriculares</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
                     {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
                         <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
                     {:else}
@@ -504,7 +523,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Metodologias didáticas</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Metodologias didáticas</h4>
                     {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
                         <p class="sys-muted">Nenhuma metodologia registrada.</p>
                     {:else}
@@ -514,7 +534,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Fatos observados</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Fatos observados</h4>
                     {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
                         <p class="sys-muted">Nenhum fato observado registrado.</p>
                     {:else}
@@ -524,7 +545,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Discentes</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Discentes</h4>
                     {#if (resultado.lista?.alunos ?? []).length === 0}
                         <p class="sys-muted">Nenhum discente.</p>
                     {:else}
@@ -550,7 +572,8 @@
                     {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
                         (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
                     )}
-                    <h5>Presenças</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Presenças</h4>
                     <label class="sys-label" for="gs-detalhe-filtro-presenca">Filtrar por presença</label>
                     <select id="gs-detalhe-filtro-presenca" class="sys-selecao sys-selecao-sm"
                         bind:value={filtroPresencaLista}>
@@ -581,6 +604,7 @@
                 {/if}
             </section>
         {:else}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-periodo-titulo">
                 <h4 id="gs-detalhe-periodo-titulo" class="sys-cartao-titulo">Enquete</h4>
                 <dl class="gs-relatorio-respostas">
@@ -598,7 +622,10 @@
             </section>
         {/if}
 
-        <MapaFluxo id="gs-detalhe-mapa"
+        <!-- Mapa do fluxo, check-list e trilha de auditoria: cada um no seu
+             accordion (AcordeaoDetalhe, fechado), em todos os detalhes. -->
+        <hr class="gs-detalhe-divisor" />
+        <MapaFluxo id="gs-detalhe-mapa" acordeao
             formato="tabela"
             passos={passosDoFluxo({
                 timecreated: resultado.enquete.timecreated ?? 0,
@@ -612,17 +639,18 @@
 
         <!-- Conteúdo da modalidade que o fluxo carrega junto do registro. -->
         {#if modalidade === 'informe' || modalidade === 'publicacao'}
-            <section aria-labelledby="gs-detalhe-checklist-titulo">
+            <hr class="gs-detalhe-divisor" />
+            <AcordeaoDetalhe id="gs-detalhe-checklist" titulo="Check-list">
                 <!-- A check-list fecha na análise: aqui ela é somente leitura (§11). -->
-                <h4 id="gs-detalhe-checklist-titulo" class="sys-cartao-titulo">Check-list</h4>
                 <ChecklistInforme {config} enqueteid={resultado.enquete.id}
                     itens={resultado.checklist ?? []} podeMarcar={false}
                     aoErro={(mensagem) => aoErro?.(mensagem)}
                     aoAtualizar={() => {}} />
-            </section>
+            </AcordeaoDetalhe>
         {/if}
 
         {#if ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-perguntas-titulo">
                 <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
                 {#each resultado.perguntas ?? [] as pergunta, indice (pergunta.ordem)}
@@ -675,6 +703,7 @@
         {/if}
 
         {#if ehEnquete && resultado.respostas}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-respostas-titulo">
                 <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
                 {#if anonima}
@@ -707,6 +736,7 @@
         <!-- Com `resumoNoTopo` os pareceres já estão no bloco do topo (Relatório de
              lista de presença): o bloco não se repete aqui. -->
         {#if mostrarPareceres && !resumoNoTopo}
+            <hr class="gs-detalhe-divisor" />
             <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
         {/if}
 
@@ -714,8 +744,8 @@
              no mapa/tabela do fluxo acima, e a trilha de auditoria fica abaixo. -->
 
         {#if auditoria !== null}
-            <section aria-labelledby="gs-detalhe-auditoria-titulo">
-                <h4 id="gs-detalhe-auditoria-titulo" class="sys-cartao-titulo">Trilha de auditoria</h4>
+            <hr class="gs-detalhe-divisor" />
+            <AcordeaoDetalhe id="gs-detalhe-auditoria" titulo="Trilha de auditoria">
                 {#if carregandoAuditoria}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando histórico…</p>
                 {:else if auditoria.length === 0}
@@ -724,7 +754,7 @@
                     <AuditoriaLista registros={auditoria} />
                 {/if}
                 <p class="sys-muted">Cada registro é encadeado ao anterior por SHA-256.</p>
-            </section>
+            </AcordeaoDetalhe>
         {/if}
 
         {@render rodape?.()}
@@ -750,6 +780,14 @@
 {/if}
 
 <style>
+    /* Separador dos blocos: o mesmo do modal de Análise e de Arquivo. */
+    .gs-detalhe-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
+    }
     .gs-lista-simples {
         list-style: none;
         margin: 0 0 0.6rem;

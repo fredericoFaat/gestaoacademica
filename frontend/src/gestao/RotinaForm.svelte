@@ -20,6 +20,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import { foraDoFluxo as modalidadeForaDoFluxo } from '../lib/publicacao';
@@ -275,9 +276,7 @@
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     {#if registro}
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -309,7 +308,7 @@
                 <select id="gs-rt-tipo" class="sys-selecao" required bind:value={tipoid} disabled={editandoId > 0}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                        <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if editandoId}

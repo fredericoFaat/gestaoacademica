@@ -44,6 +44,7 @@
     let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroFluxo = $state('');
+    let filtroChecklist = $state('');
     let filtroTemplate = $state('');
     let filtroSlots = $state('');
     let filtroPerfis = $state('');
@@ -51,6 +52,7 @@
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
+        && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
         && casaFiltro(modalidade.template ?? '', filtroTemplate)
         && casaFiltro(slots(modalidade), filtroSlots)
         && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
@@ -126,6 +128,7 @@
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
+                        <th scope="col">Check-list</th>
                         <th scope="col">Template</th>
                         <th scope="col">Slots</th>
                         <th scope="col">Perfis</th>
@@ -137,6 +140,7 @@
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
+                        <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
                         <FiltroColuna rotulo="Template" bind:valor={filtroTemplate} />
                         <FiltroColuna rotulo="Slots" bind:valor={filtroSlots} />
                         <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
@@ -147,7 +151,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -158,6 +162,7 @@
                             <td><code title="Use Nome#id no CSV para desambiguar">{m.id}</code></td>
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
+                            <td>{m.checklistnome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>
                             <td>{rotulosPerfis(m.perfis)}</td>

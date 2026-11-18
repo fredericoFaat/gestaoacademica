@@ -789,6 +789,10 @@ class caixas {
                 && tarefas::pode_concluir($enqueteid, $userid, tarefas::ARQUIVAMENTO),
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
             'perguntas' => $temperguntas ? (relatorios::detalhar($enqueteid)['perguntas'] ?? []) : [],
+            // O modal do arquivamento mostra as respostas como o da análise (§11);
+            // a anônima traz as respostas sem o respondente.
+            'anonima' => (bool) $enquete->anonima,
+            'respostas' => $temperguntas ? relatorios::listar(relatorios::LIMITE, $enqueteid) : [],
         ];
     }
 

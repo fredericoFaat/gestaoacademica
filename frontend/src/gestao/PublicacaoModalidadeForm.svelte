@@ -8,10 +8,12 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import { ChevronDownOutline, RectangleListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     // Tipos de slot aceitos pela gravação da modalidade de aviso (§16).
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
@@ -58,6 +60,8 @@
     // gravada é preservada na edição (vai no envio sem aparecer na tela).
     let codigo = $state('');
     let tipoid = $state(0);
+    // Modalidade de check-list herdada pelo aviso (0 = sem check-list, §11).
+    let informemodalidadeid = $state(0);
     let template = $state('');
     let slots = $state<SlotPublicacao[]>([]);
     // Booleano do cadastro, padrão Não (false).
@@ -91,6 +95,7 @@
         if (registro) {
             codigo = registro.title ?? '';
             tipoid = Number(registro.tipoid ?? 0);
+            informemodalidadeid = Number(registro.informemodalidadeid ?? 0);
             template = registro.template ?? '';
             perfis = [...(registro.perfis ?? [])];
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
@@ -165,6 +170,7 @@
         const minha = ++geracao;
         template = '';
         slots = [];
+        informemodalidadeid = 0;
         erro = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'publicacao_proximo_codigo', { campo: 'modalidade' });
@@ -181,8 +187,10 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'modalidade',
             id: registro?.id,
-
+            // O Título digitado no modal de confirmação (§6): vazio, o servidor gera o próximo.
+            title: codigo.trim(),
             tipoid,
+            informemodalidadeid,
             template: template.trim(),
             slots: slots.map((slot) => ({ token: slot.token, tipo: slot.tipo })),
             perfis,
@@ -229,9 +237,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}
@@ -246,7 +252,7 @@
                 <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                        <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if tipos.length === 0}
@@ -262,9 +268,19 @@
                 {/if}
             </fieldset>
 
+            <!-- Check-list em card próprio: o aviso que escolhe esta modalidade copia
+                 os itens dela no encaminhamento e não escolhe outra (§11). -->
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Template e slots
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list
+                </legend>
+                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pm" ajuda={false}
+                    aoErro={(mensagem) => (erro = mensagem)} />
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Template e slots
                 </legend>
                 <label class="sys-label" for="gs-pm-template">Template</label>
                 <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
@@ -316,7 +332,7 @@
                 {/if}
             </fieldset>
 
-            <PerfisModalidade idBase="gs-pm-perfil" numero={3} bind:perfis />
+            <PerfisModalidade idBase="gs-pm-perfil" numero={4} bind:perfis />
 
             <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
 

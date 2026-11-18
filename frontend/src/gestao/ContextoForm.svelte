@@ -11,6 +11,7 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { ChevronDownOutline, MapPinAltOutline } from 'flowbite-svelte-icons';
 
     let {
@@ -226,9 +227,7 @@
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
+        <AvisoEdicao {registro} />
     {/if}
 
     {#if carregando}

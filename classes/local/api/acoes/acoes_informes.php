@@ -171,6 +171,7 @@ final class acoes_informes {
                     'name' => (string) ($payload['title'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
                     'perfis' => count(is_array($payload['perfis'] ?? null) ? $payload['perfis'] : []),
+                    'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
                     ]
                 );
                 resposta::enviar(['ok' => true, 'id' => $idmodalidadetexto]);
@@ -233,7 +234,12 @@ final class acoes_informes {
                     'acompanhanteid' => $acompanhanteinforme,
                     'title' => (string) ($payload['title'] ?? ''),
                     'tipoid' => (int) ($payload['tipoid'] ?? 0),
-                    'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
+                    // A check-list é herdada da modalidade: a trilha grava a efetiva.
+                    'informemodalidadeid' => (int) $DB->get_field(
+                        enquetes::TABELA_ENQUETE,
+                        'informemodalidadeid',
+                        ['id' => $idinforme]
+                    ),
                     'informemodalidadetextoid' => (int) ($payload['informemodalidadetextoid'] ?? 0),
                     'areas' => count(is_array($payload['campos'] ?? null) ? $payload['campos'] : []),
                     'comanexo' => (int) ($payload['draftitemid'] ?? 0) > 0,
@@ -262,7 +268,9 @@ final class acoes_informes {
                         'acompanhanteid' => (int) $informelote['acompanhanteid'],
                         'title' => $informelote['title'],
                         'subturmaids' => is_array($payload['subturmaids'] ?? null) ? array_map('intval', $payload['subturmaids']) : [],
-                        'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
+                        'informemodalidadeid' => informes::checklist_da_modalidade_texto(
+                            (int) ($payload['informemodalidadetextoid'] ?? 0)
+                        ),
                         'informemodalidadetextoid' => (int) ($payload['informemodalidadetextoid'] ?? 0),
                         'areas' => count(is_array($payload['campos'] ?? null) ? $payload['campos'] : []),
                         ]

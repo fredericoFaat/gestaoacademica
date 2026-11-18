@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
+    import AcordeaoDetalhe from './detalhe/AcordeaoDetalhe.svelte';
     import type { PassoFluxo, TomPasso } from './fluxo';
     import Selo from './ui/Selo.svelte';
 
@@ -16,6 +17,7 @@
         rotuloAria = 'Etapas do fluxo da enquete',
         vazio = 'A enquete ainda não possui etapas.',
         formato = 'mapa',
+        acordeao = false,
     }: {
         passos: PassoFluxo[];
         id?: string;
@@ -27,6 +29,8 @@
          * informe): uma linha por passo, sem cartões nem conectores.
          */
         formato?: 'mapa' | 'tabela';
+        /** Desenha o mapa dentro do accordion dos detalhes (`AcordeaoDetalhe`, fechado). */
+        acordeao?: boolean;
     } = $props();
 
     /** Tom do selo da situação na tabela; a origem não tem responsável. */
@@ -45,9 +49,10 @@
     };
 </script>
 
-<section class="sys-cartao sys-cartao-corpo mb-7" aria-labelledby={`${id}-titulo`}>
+<!-- O corpo (descrição, legenda e a tabela/mapa) é um snippet só: no accordion
+     dos detalhes o título vai para o summary; fora dele, para a seção. -->
+{#snippet corpo()}
     <div class="mb-[1rem]">
-        <h3 id={`${id}-titulo`} class="sys-cartao-titulo">Mapa do fluxo</h3>
         <p class="mt-1 text-sm text-gray-500">{descricao}</p>
         {#if formato === 'mapa'}
         <ul class="mt-[0.75rem] flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600"
@@ -158,4 +163,15 @@
             </ol>
         </div>
     {/if}
-</section>
+{/snippet}
+
+{#if acordeao}
+    <AcordeaoDetalhe {id} titulo="Mapa do fluxo">
+        {@render corpo()}
+    </AcordeaoDetalhe>
+{:else}
+    <section class="sys-cartao sys-cartao-corpo mb-7" aria-labelledby={`${id}-titulo`}>
+        <h3 id={`${id}-titulo`} class="sys-cartao-titulo">Mapa do fluxo</h3>
+        {@render corpo()}
+    </section>
+{/if}

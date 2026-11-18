@@ -262,6 +262,7 @@ $string['erro_migracao_arquivo'] = 'Não foi possível gravar o arquivo históri
 $string['erro_modalidade_checklist_em_uso'] = 'Esta modalidade de check-list tem formulários ou avisos cadastrados. Exclua-os antes de excluir a modalidade.';
 $string['erro_modalidade_checklist_invalido'] = 'A modalidade de check-list selecionada não existe mais. Atualize a lista e tente de novo.';
 $string['erro_modalidade_em_uso'] = 'Esta modalidade está em uso por uma enquete e não pode ser excluída.';
+$string['erro_modalidade_enquete_fora_do_fluxo'] = 'A modalidade de enquete não aceita modalidade de fluxo marcada como "Fora do fluxo". Escolha outra modalidade de fluxo.';
 $string['erro_modalidade_enquete_tipo_invalido'] = 'A modalidade de fluxo escolhida não existe mais. Atualize a lista e tente de novo.';
 $string['erro_modalidade_enquete_tipo_obrigatorio'] = 'Escolha a modalidade de fluxo: ela define as tarefas da enquete.';
 $string['erro_modalidade_horario_em_uso'] = 'Esta modalidade de horários tem programações cadastradas. Exclua-as antes de excluir a modalidade.';
