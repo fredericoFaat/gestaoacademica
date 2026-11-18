@@ -383,8 +383,13 @@ class enquetes {
      *
      * Devolve só o que os seletores e a prévia do fluxo precisam: as modalidades
      * de fluxo de **Enquete** (com a fila de tarefas), as modalidades e o **tipo**
-     * de cada pergunta — sem enunciados, alternativas, destinatários ou qualquer
-     * registro encaminhado. É a leitura que o Acesso usa, sem `view`.
+     * de cada pergunta — sem destinatários ou qualquer registro encaminhado. É a
+     * leitura que o Acesso usa, sem `view`.
+     *
+     * Com `$paraescolha` (a nova enquete), cada modalidade que o perfil do usuário
+     * alcança traz também a **página**, o **enunciado** e as **alternativas** de
+     * cada pergunta: quem encaminha vê, somente leitura, o questionário que vai
+     * enviar. Sem a escolha (contagem), segue só o tipo.
      *
      * @return array{tipos: array, modalidades: array}
      */
@@ -419,10 +424,17 @@ class enquetes {
                 'name' => (string) ($modalidade->name ?? $modalidade->title ?? ''),
                 'title' => (string) ($modalidade->title ?? ''),
                 'tipoid' => (int) ($modalidade->tipoid ?? 0),
-                // Só o tipo de cada pergunta: a tela conta as respondíveis
-                // (`contarPerguntas`) e não precisa do texto do questionário.
-                'perguntas' => array_map(static function (array $pergunta): array {
-                    return ['tipo' => (string) ($pergunta['tipo'] ?? '')];
+                // Na escolha vão as páginas e os textos do questionário (a lista já
+                // está recortada pelos perfis da modalidade); fora dela, só o tipo.
+                'perguntas' => array_map(static function (array $pergunta) use ($paraescolha): array {
+                    $item = ['tipo' => (string) ($pergunta['tipo'] ?? '')];
+                    if ($paraescolha) {
+                        $item['pagina'] = max(1, (int) ($pergunta['pagina'] ?? 1));
+                        $item['enunciado'] = (string) ($pergunta['enunciado'] ?? '');
+                        $item['alternativas'] = array_values(array_map('strval',
+                            array_filter((array) ($pergunta['alternativas'] ?? []), 'is_scalar')));
+                    }
+                    return $item;
                 }, $perguntas),
             ];
         }

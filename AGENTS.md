@@ -1339,7 +1339,9 @@ resposta e de trabalho por tarefas:
   (a entrada não mostra mais esse card e o filtro Acompanhamento existe só na
   saída). Sem Responder, Analisar ou Arquivar: só os selos do fluxo
   (Acompanhamento, Em análise/Analisada, Para arquivo/Arquivada) e o
-  **Detalhes**. A **tarefa na entrada não o suprime**: quem encaminhou e também é
+  **Detalhes**. Arquivado o registro, o selo **Acompanhamento** vira
+  **Acompanhada** (verde), no card de acompanhamento e no selo `acompanhando`,
+  em todas as modalidades; o card continua na saída. A **tarefa na entrada não o suprime**: quem encaminhou e também é
   o responsável pela primeira tarefa (é o caso do docente que abre a própria
   lista de presença e vê o **Registrar ciência**) continua com o card de
   acompanhamento na saída, onde o card da tarefa não aparece. Só o que já está na
@@ -1426,8 +1428,9 @@ resposta e de trabalho por tarefas:
   regra no `ArquivoEnquete` (`somenteModal` + `registroInicial` vindo da
   Caixa), e o da **enquete**, do **aviso**, da **lista de presença** e do **diário de instrução** também: abre direto o **modal do arquivamento**, sem o drawer da lista; fechar o modal
   ou arquivar devolve à Caixa (cancelar a confirmação volta ao modal), e o selo
-  **Arquivada** de um informe já arquivado abre só o detalhe do fluxo
-  (`DetalheFluxo`, somente leitura). As demais modalidades seguem com o drawer.
+  **Arquivada** abre o mesmo modal do arquivamento, só leitura (sem o Concluir
+  arquivamento), em todas as modalidades — não o detalhe do fluxo
+  (`DetalheFluxo`).
   Os dois apps aceitam `aoAtualizar`, chamado depois de `etapa_concluir`:
   a Caixa recarrega entrada, saída e boletim com `carregar(true)` (sem trocar a
   lista pelo “Carregando…”) — sem isso a linha só mudava de estado ao recarregar
@@ -1463,6 +1466,15 @@ resposta e de trabalho por tarefas:
   respostas ficam em JSON; as subturmas e a lista final de destinatários
   (`subturmaids`/`userids`) são snapshot em JSON. O fluxo das enquetes já
   encaminhadas fica em `_enquete_etapa`, nunca lido de volta do tipo.
+- **Nova enquete em modal**: no `EnquetesForm` o card **Modalidade e fluxo**
+  termina no botão **Abrir enquete** (canto direito, só com modalidade
+  escolhida), que abre o `<dialog>` com o card **Unidade didática, destinatários
+  e período** e os botões **Limpar**/**Encaminhar** (Cancelar/Salvar na edição).
+  O diálogo fica dentro do `<form>`: o Encaminhar continua sendo o submit, com a
+  validação nativa, e o erro aparece no `Alerta` dentro do modal (§7).
+  O modal mostra antes, somente leitura, as **páginas e perguntas** da
+  modalidade escolhida (uma página por accordion, numeração por
+  `numerosDasPerguntas()`).
 - **Enquete sem Título**: o formulário não pede Título — o campo é o
   **Título** (`<data de abertura>_<título da subturma>_` + 4 números crescentes
   desde `0000`, gerado no servidor e editável na confirmação; com mais de uma
@@ -2858,7 +2870,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `listar` entrega só **subturmas** sem `view` (grupo e turma são cadastro da
   gestão), `enquete_catalogo` é o único catálogo público da enquete (modalidades
   de fluxo, modalidades e tipos de pergunta, sem registros nem identificadores
-  de responsáveis), `enquete_listar` exige `manage` e devolve a projeção mínima
+  de responsáveis; com `escolha`, as modalidades que o perfil alcança trazem
+  também página, enunciado e alternativas, mostrados somente leitura no modal
+  da nova enquete), `enquete_listar` exige `manage` e devolve a projeção mínima
   gerencial; `enquete_participante_listar` usa a participação no registro como
   guarda e devolve só as enquetes vinculadas ao usuário. O detalhe por ID também
   confere vínculo, exceto para `manage`. A exportação CSV completa de enquetes é

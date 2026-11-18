@@ -340,17 +340,18 @@
             </section>
         {/if}
         {#if modalidade === 'informe'}
+            <!-- Formulário: sem título de bloco nem "Sem anexo" — o bloco só aparece
+                 com anexo, reenvio ou campos preenchidos. -->
+            {#if resultado.arquivo || (resultado.informacoes ?? 0) > 0 || (resultado.recebidas ?? 0) > 0
+                || (resultado.informecampos ?? []).length > 0}
             <hr class="gs-detalhe-divisor" />
-            <section aria-labelledby="gs-detalhe-anexo-titulo">
-                <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Formulário</h4>
+            <section aria-label="Campos do formulário">
                 {#if resultado.arquivo}
                     <p>
                         <a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>
                             Abrir {resultado.arquivo.nome}
                         </a>
                     </p>
-                {:else}
-                    <p class="sys-muted">Sem anexo.</p>
                 {/if}
                 {#if (resultado.informacoes ?? 0) > 0}
                     <p class="sys-muted">
@@ -396,24 +397,27 @@
                     {/each}
                 {/if}
             </section>
+            {/if}
         {:else if modalidade === 'publicacao'}
-            <hr class="gs-detalhe-divisor" />
-            <section aria-labelledby="gs-detalhe-conteudo-titulo">
-                <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
-                {#if resultado.texto}
-                    <p class="gs-relatorio-texto">{resultado.texto}</p>
-                {/if}
-                {#if (resultado.campos ?? []).length === 0}
-                    <p class="sys-muted">Nenhum slot preenchido.</p>
-                {:else}
-                    <dl class="gs-relatorio-respostas">
-                        {#each resultado.campos ?? [] as campo (campo.indice)}
-                            <dt>{campo.rotulo}</dt>
-                            <dd>{campo.valor || SEM_DATA}</dd>
-                        {/each}
-                    </dl>
-                {/if}
-            </section>
+            <!-- Aviso: o bloco só aparece com texto ou slot preenchido; sem
+                 conteúdo não há título nem mensagem de vazio. -->
+            {#if resultado.texto || (resultado.campos ?? []).length > 0}
+                <hr class="gs-detalhe-divisor" />
+                <section aria-labelledby="gs-detalhe-conteudo-titulo">
+                    <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
+                    {#if resultado.texto}
+                        <p class="gs-relatorio-texto">{resultado.texto}</p>
+                    {/if}
+                    {#if (resultado.campos ?? []).length > 0}
+                        <dl class="gs-relatorio-respostas">
+                            {#each resultado.campos ?? [] as campo (campo.indice)}
+                                <dt>{campo.rotulo}</dt>
+                                <dd>{campo.valor || SEM_DATA}</dd>
+                            {/each}
+                        </dl>
+                    {/if}
+                </section>
+            {/if}
         {:else if resumoNoTopo}
             <!-- Identificação, eventos e presenças já estão no bloco do topo. -->
         {:else if ehRotina}
@@ -604,22 +608,7 @@
                 {/if}
             </section>
         {:else}
-            <hr class="gs-detalhe-divisor" />
-            <section aria-labelledby="gs-detalhe-periodo-titulo">
-                <h4 id="gs-detalhe-periodo-titulo" class="sys-cartao-titulo">Enquete</h4>
-                <dl class="gs-relatorio-respostas">
-                    <dt>Período</dt>
-                    <dd>{data(resultado.enquete.datainicio ?? historico?.enquete.datainicio ?? 0)} a
-                        {data(resultado.enquete.datafim ?? historico?.enquete.datafim ?? 0)}</dd>
-                    <dt>Modo</dt>
-                    <dd>{anonima ? 'Anônima' : 'Identificada'}</dd>
-                    {#if resultado.enquete.respondida !== undefined || historico?.enquete.respondida !== undefined}
-                        <dt>Resposta</dt>
-                        <dd>{(resultado.enquete.respondida ?? historico?.enquete.respondida)
-                            ? 'Respondida' : 'Não respondida'}</dd>
-                    {/if}
-                </dl>
-            </section>
+            <!-- Enquete: sem o bloco de período, modo e resposta no detalhe. -->
         {/if}
 
         <!-- Mapa do fluxo, check-list e trilha de auditoria: cada um no seu

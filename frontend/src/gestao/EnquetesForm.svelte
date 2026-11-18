@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { paraInputData } from '../lib/datas';
-    import { contarPerguntas, ehRotulo } from '../lib/enquetes';
+    import { contarPerguntas, ehRotulo, numerosDasPerguntas } from '../lib/enquetes';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from '../lib/types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
@@ -61,6 +61,8 @@
         likert5: 'Likert 5',
         rotulo: 'Rótulo',
     };
+    /** Pergunta da modalidade escolhida, mostrada somente leitura no modal da enquete. */
+    type PerguntaLeitura = { tipo: string; pagina: number; enunciado: string; alternativas: string[] };
     /** Pergunta em edição na modalidade: a página é a posição dela no questionário. */
     type PerguntaModalidadeForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
     let nomeModalidade = $state('');
@@ -73,6 +75,31 @@
     let paginaAtual = $state(0);
     let perguntasAbertas = $state(false);
     let dialogoPerguntas: HTMLDialogElement | undefined = $state();
+    /**
+     * Modal "Abrir enquete": unidade didática, destinatários, período e as ações
+     * Limpar/Encaminhar ficam num <dialog> aberto pelo botão no fim do card
+     * Modalidade e fluxo. O diálogo fica dentro do <form>, então o Encaminhar
+     * continua sendo o submit com a validação nativa de todos os campos.
+     */
+    let enqueteAberta = $state(false);
+    /**
+     * Páginas da modalidade escolhida, com o número de cada pergunta na ordem do
+     * questionário (o rótulo não conta, `numerosDasPerguntas`).
+     */
+    let paginasModalidade = $derived.by(() => {
+        const lista = modalidadesLista.find((m) => m.id === Number(modalidadeId))?.perguntas ?? [];
+        const numeros = numerosDasPerguntas(lista);
+        const paginas = new Map<number, { pergunta: PerguntaLeitura; numero: number }[]>();
+        lista.forEach((pergunta, indice) => {
+            const itens = paginas.get(pergunta.pagina) ?? [];
+            itens.push({ pergunta, numero: numeros[indice] });
+            paginas.set(pergunta.pagina, itens);
+        });
+        return [...paginas.entries()].sort(([a], [b]) => a - b)
+            .map(([pagina, itens]) => ({ pagina, itens }));
+    });
+    let dialogoEnquete: HTMLDialogElement | undefined = $state();
+    let gatilhoEnquete: HTMLElement | null = null;
     /** Página aguardando a confirmação da exclusão (a remoção apaga as perguntas dela). */
     let paginaRemover = $state(0);
     let tipoNova = $state<TipoPergunta>('curta');
@@ -97,7 +124,8 @@
     let acompanhanteid = $state(0);
     // O rótulo de cada opção é o Título (§6): o nome antigo só fica como reserva
     // para registros que ainda não foram regravados.
-    let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number }[]>([]);
+    let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number;
+        perguntas: PerguntaLeitura[] }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modalidadeId = $state(0);
@@ -154,7 +182,8 @@
         const [en, sub] = await Promise.all([
             operationApi<{
                 tipos: { id: number; name: string; title: string; forafluxo?: boolean | number | string; tarefas?: { tipo: string; userid: number; usuario?: string }[] }[];
-                modalidades: { id: number; name: string; title: string; tipoid: number }[];
+                modalidades: { id: number; name: string; title: string; tipoid: number;
+                    perguntas?: { tipo: string; pagina?: number; enunciado?: string; alternativas?: string[] }[] }[];
             }>(
                 config.apiUrl, config.sesskey,
                 config.podeGerirEnquete === true ? 'enquete_listar' : 'enquete_catalogo',
@@ -186,6 +215,12 @@
                 name: m.name,
                 title: m.title,
                 tipoid: Number(m.tipoid ?? 0),
+                perguntas: (m.perguntas ?? []).map((p) => ({
+                    tipo: String(p.tipo ?? ''),
+                    pagina: Math.max(1, Number(p.pagina ?? 1)),
+                    enunciado: String(p.enunciado ?? ''),
+                    alternativas: (p.alternativas ?? []).map(String),
+                })),
             }));
         }
         if (sub.ok) {
@@ -390,6 +425,34 @@
         }
     });
 
+    // showModal/close seguem o estado; sem modalidade (Limpar, gravação) o modal sai.
+    $effect(() => {
+        if (modalidadeId <= 0) enqueteAberta = false;
+        if (!dialogoEnquete) return;
+        if (enqueteAberta && !dialogoEnquete.open) {
+            dialogoEnquete.showModal();
+        } else if (!enqueteAberta && dialogoEnquete.open) {
+            dialogoEnquete.close();
+        }
+    });
+
+    function abrirEnquete(evento: MouseEvent): void {
+        gatilhoEnquete = evento.currentTarget as HTMLElement;
+        erro = '';
+        enqueteAberta = true;
+    }
+
+    /** Fecha o modal da enquete e devolve o foco ao botão "Abrir enquete" (§17). */
+    function fecharEnquete(): void {
+        enqueteAberta = false;
+        if (dialogoEnquete?.open) {
+            dialogoEnquete.close();
+        }
+        if (gatilhoEnquete?.isConnected) {
+            gatilhoEnquete.focus();
+        }
+    }
+
     /** Abre o modal de perguntas; sem página criada ele só oferece criar a primeira. */
     function abrirPerguntas(): void {
         if (totalPaginas > 0) {
@@ -568,6 +631,7 @@
             return;
         }
         versaoListas++;
+        enqueteAberta = false;
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
         unidadeEnqueteId = 0;
         subturmaids = [];
@@ -675,59 +739,123 @@
                         O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
                     </p>
                 {/if}
-            </fieldset>
-
-            <!-- Unidade didática, destinatários e período só depois de escolhida a
-                 modalidade de enquete (é dela que vêm as perguntas e o fluxo). -->
-            {#if modalidadeId > 0}
-            <!-- Unidade didática, destinatários e período num card só, cada parte
-                 numa subseção separada por uma linha. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática, destinatários e período
-                </legend>
-
-                <section class="gs-bloco-secao" aria-labelledby="enq-secao-unidade">
-                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-unidade">Unidade didática</p>
-                    <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
-                    <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
-                        <option value={0}>Sem unidade didática</option>
-                        {#each unidadesOpcoes as unidade (unidade.id)}
-                            <option value={unidade.id}>{unidade.nome}</option>
-                        {/each}
-                    </select>
-                </section>
-
-                <section class="gs-bloco-secao" aria-labelledby="enq-secao-destinatarios">
-                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-destinatarios">Destinatários</p>
-                    <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
-                        bind:subturmaids bind:removidos bind:adicionados />
-                </section>
-
-                <section class="gs-bloco-secao" aria-labelledby="enq-secao-periodo">
-                    <p class="gs-acesso-fluxo-titulo" id="enq-secao-periodo">Período de resposta</p>
-                    <label class="sys-label" for="enq-inicio">Data de abertura</label>
-                    <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
-
-                    <label class="sys-label" for="enq-fim">Data de encerramento</label>
-                    <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
-
-                    <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
-                </section>
-            </fieldset>
-
-            <!-- As ações também dependem da modalidade: sem ela não há o que limpar
-                 nem encaminhar. -->
-            <div class="gs-acesso-acoes">
-                {#if registro}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limparEnquete}>Limpar</button>
+                {#if modalidadeId > 0}
+                    <!-- O resto da enquete abre num modal, no canto direito do card. -->
+                    <div class="gs-abrir-enquete">
+                        <button type="button" class="sys-botao sys-botao-primario" onclick={abrirEnquete}>
+                            Abrir enquete
+                        </button>
+                    </div>
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    {registro ? 'Salvar' : 'Encaminhar'}
-                </button>
-            </div>
+            </fieldset>
+
+            <!-- Unidade didática, destinatários, período e as ações em modal central
+                 (§6): só depois de escolhida a modalidade de enquete, de onde vêm as
+                 perguntas e o fluxo. -->
+            {#if modalidadeId > 0}
+            <dialog class="sys-caixa-dialogo gs-modal-enquete" aria-labelledby="gs-enquete-modal-titulo"
+                bind:this={dialogoEnquete}
+                oncancel={(evento) => {
+                    evento.preventDefault();
+                    fecharEnquete();
+                }}>
+                <div class="sys-painel-cabecalho">
+                    <div class="sys-faixa-escura">
+                        <h2 id="gs-enquete-modal-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h2>
+                    </div>
+                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharEnquete}>Fechar</button>
+                </div>
+                <div class="sys-cartao-corpo sys-dialogo-corpo">
+                    {#if erro}
+                        <!-- O erro também aparece aqui: o formulário fica atrás do modal (§7). -->
+                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                    {/if}
+                    <!-- Questionário da modalidade escolhida, somente leitura: quem
+                         encaminha vê as páginas e as perguntas que vai enviar. -->
+                    <section class="gs-acesso-bloco gs-perguntas-leitura" aria-labelledby="enq-perguntas-leitura">
+                        <p class="gs-acesso-legenda" id="enq-perguntas-leitura">Páginas e perguntas da modalidade</p>
+                        {#if paginasModalidade.length === 0}
+                            <p class="sys-muted">A modalidade não tem perguntas cadastradas.</p>
+                        {:else}
+                            {#each paginasModalidade as pagina (pagina.pagina)}
+                                <details class="gs-pagina-leitura" open={paginasModalidade.length === 1}>
+                                    <summary>Página {pagina.pagina}
+                                        <span class="sys-muted">· {contarPerguntas(pagina.itens.map((i) => i.pergunta))} pergunta(s)</span>
+                                    </summary>
+                                    <ol class="gs-lista-perguntas">
+                                        {#each pagina.itens as { pergunta, numero }, indice (indice)}
+                                            <li>
+                                                {#if ehRotulo(pergunta)}
+                                                    <p class="gs-pergunta-rotulo">{pergunta.enunciado}</p>
+                                                {:else}
+                                                    <p><strong>{numero}.</strong> {pergunta.enunciado}
+                                                        <span class="sys-muted">· {rotulosPergunta[pergunta.tipo as TipoPergunta] ?? pergunta.tipo}</span></p>
+                                                    {#if pergunta.tipo === 'alternativas5' && pergunta.alternativas.length > 0}
+                                                        <ul class="gs-alternativas-leitura">
+                                                            {#each pergunta.alternativas as alternativa, j (j)}
+                                                                <li>{alternativa}</li>
+                                                            {/each}
+                                                        </ul>
+                                                    {/if}
+                                                {/if}
+                                            </li>
+                                        {/each}
+                                    </ol>
+                                </details>
+                            {/each}
+                        {/if}
+                    </section>
+
+                    <!-- Unidade didática, destinatários e período num card só, cada parte
+                         numa subseção separada por uma linha. -->
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática, destinatários e período
+                        </legend>
+                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-unidade">
+                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-unidade">Unidade didática</p>
+                            <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
+                            <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
+                                <option value={0}>Sem unidade didática</option>
+                                {#each unidadesOpcoes as unidade (unidade.id)}
+                                    <option value={unidade.id}>{unidade.nome}</option>
+                                {/each}
+                            </select>
+                        </section>
+
+                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-destinatarios">
+                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-destinatarios">Destinatários</p>
+                            <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
+                                bind:subturmaids bind:removidos bind:adicionados />
+                        </section>
+
+                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-periodo">
+                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-periodo">Período de resposta</p>
+                            <label class="sys-label" for="enq-inicio">Data de abertura</label>
+                            <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
+
+                            <label class="sys-label" for="enq-fim">Data de encerramento</label>
+                            <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
+
+                            <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+                        </section>
+                    </fieldset>
+
+                    <div class="sys-dialogo-rodape">
+                        {#if registro}
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={() => {
+                                fecharEnquete();
+                                cancelar();
+                            }}>Cancelar</button>
+                        {:else}
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={limparEnquete}>Limpar</button>
+                        {/if}
+                        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+                            {registro ? 'Salvar' : 'Encaminhar'}
+                        </button>
+                    </div>
+                </div>
+            </dialog>
             {/if}
         </form>
     {/if}
@@ -968,4 +1096,49 @@
         padding: 0 0.35rem;
     }
     /* A prévia do fluxo é o `FluxoTipo`, que traz o desenho e as regras. */
+    /* Questionário somente leitura no modal da enquete: uma página por accordion. */
+    .gs-perguntas-leitura {
+        display: grid;
+        gap: 0.5rem;
+    }
+    .gs-pagina-leitura {
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.5rem 0.75rem;
+    }
+    .gs-pagina-leitura summary {
+        cursor: pointer;
+        font-weight: 600;
+    }
+    .gs-lista-perguntas {
+        list-style: none;
+        margin: 0.5rem 0 0;
+        padding: 0;
+        display: grid;
+        gap: 0.4rem;
+    }
+    .gs-lista-perguntas p {
+        margin: 0;
+    }
+    .gs-pergunta-rotulo {
+        font-style: italic;
+        color: var(--sys-muted);
+        white-space: pre-wrap;
+    }
+    .gs-alternativas-leitura {
+        margin: 0.2rem 0 0 1.25rem;
+        padding: 0;
+    }
+    /* "Abrir enquete" no fim do card Modalidade e fluxo, no canto direito. */
+    .gs-abrir-enquete {
+        display: flex;
+        justify-content: flex-end;
+    }
+    /* Modal da enquete: largo o bastante para a lista de destinatários; o
+       conteúdo maior rola por dentro. */
+    .gs-modal-enquete {
+        width: min(792px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        overflow-y: auto;
+    }
 </style>

@@ -1090,10 +1090,9 @@
                     {#if item.acompanhamento}
                         <!-- Acompanhamento: o usuário encaminhou e só segue o fluxo. Não há
                              Responder, Analisar nem Arquivar — só os selos do andamento e o
-                             Detalhes, como nas demais linhas (§11). Aviso concluído
-                             (analisado e arquivado) vira Acompanhada, no verde. -->
-                        {@const acompanhada = item.modalidade === 'publicacao'
-                            && item.status === 'arquivado' && Boolean(item.arquivamento)}
+                             Detalhes, como nas demais linhas (§11). Registro arquivado,
+                             em qualquer modalidade, vira Acompanhada, no verde. -->
+                        {@const acompanhada = item.status === 'arquivado'}
                         <span class="gs-etapas"
                             aria-label={`${acompanhada ? 'Acompanhada' : 'Acompanhamento'}: ${item.status === 'arquivado'
                                 ? 'arquivada'
@@ -1169,7 +1168,9 @@
                         {@const arquivada = item.status === 'arquivado'}
                         {@const analisada = Boolean(item.arquivamento)}
                         {@const rotulo = [
-                            item.acompanhando ? 'acompanhamento do envio' : '',
+                            item.acompanhando
+                                ? (item.status === 'arquivado' ? 'acompanhada' : 'acompanhamento do envio')
+                                : '',
                             item.respondida ? 'Respondida' : '',
                             item.concluida ? 'tarefa concluída' : '',
                             analisada ? 'analisada' : 'em análise',
@@ -1180,13 +1181,12 @@
                                 <!-- O registro que o usuário encaminhou é acompanhado por
                                      ele na saída: o selo fica no próprio card, que também
                                      mostra o que ele respondeu/concluiu — sem um
-                                     segundo card do mesmo registro (§11). Aviso
-                                     concluído (analisado e arquivado) vira Acompanhada. -->
-                                {@const acompanhada = item.modalidade === 'publicacao'
-                                    && item.status === 'arquivado' && Boolean(item.arquivamento)}
+                                     segundo card do mesmo registro (§11). Registro
+                                     arquivado, em qualquer modalidade, vira Acompanhada. -->
+                                {@const acompanhada = item.status === 'arquivado'}
                                 <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo"
                                     titulo={acompanhada
-                                        ? 'Aviso concluído: analisado e arquivado.'
+                                        ? 'Registro arquivado: o acompanhamento terminou.'
                                         : 'Você encaminhou este registro: o acompanhamento fica na saída.'}>{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Acompanhada' : 'Acompanhamento'}</Selo>
                             {/if}
                             {#if item.respondida}

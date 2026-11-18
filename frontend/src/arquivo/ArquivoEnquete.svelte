@@ -522,10 +522,11 @@
             modo = modoInicial;
             await carregar();
             const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
-            if (item?.podearquivar) {
+            // Arquivar e o selo "Arquivada" abrem o mesmo modal, em todas as
+            // modalidades: já arquivado ele sai sem o Concluir arquivamento
+            // (podearquivar falso), só leitura.
+            if (item) {
                 await abrirModal(null, item);
-            } else if (item) {
-                await verDetalhes(null, item);
             } else {
                 avisar('error', modoInicial === 'enquete'
                     ? 'Esta enquete não está mais no seu arquivamento.'
