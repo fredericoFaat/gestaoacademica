@@ -208,6 +208,11 @@
     // lista nem diário continua sendo enquete e mostra perguntas e respostas.
     let ehEnquete = $derived(!ehDiario && !ehLista && !ehRotina && modalidade !== 'informe'
         && modalidade !== 'publicacao');
+    // Detalhes no drawer (Caixa, Análise e Arquivo) da lista de presença, do
+    // formulário, do aviso e da enquete: só o mapa do fluxo e a trilha de auditoria.
+    // O detalhe embutido do Relatório e os dos diários seguem completos.
+    let somenteFluxo = $derived(!embutido && !ehDiario && !ehRotina
+        && (ehLista || ehEnquete || modalidade === 'informe' || modalidade === 'publicacao'));
     let rotuloTipo = $derived(ehRotina ? 'Diário de rotina' : ehDiario ? 'Diário de instrução'
         : ehLista ? 'Lista de presença'
             : modalidade === 'informe' ? 'Formulário'
@@ -287,6 +292,7 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if resultado}
         {@render topo?.()}
+        {#if !somenteFluxo}
         <!-- Identificação no padrão único de todos os detalhes (§12). O criador, a
              data de envio, a etapa atual e os participantes ficam só no mapa do
              fluxo logo abaixo: a lista de usuários e a de participantes repetiam
@@ -610,10 +616,13 @@
         {:else}
             <!-- Enquete: sem o bloco de período, modo e resposta no detalhe. -->
         {/if}
+        {/if}
 
         <!-- Mapa do fluxo, check-list e trilha de auditoria: cada um no seu
              accordion (AcordeaoDetalhe, fechado), em todos os detalhes. -->
-        <hr class="gs-detalhe-divisor" />
+        {#if !somenteFluxo}
+            <hr class="gs-detalhe-divisor" />
+        {/if}
         <MapaFluxo id="gs-detalhe-mapa" acordeao
             formato="tabela"
             passos={passosDoFluxo({
@@ -627,7 +636,7 @@
             vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
 
         <!-- Conteúdo da modalidade que o fluxo carrega junto do registro. -->
-        {#if modalidade === 'informe' || modalidade === 'publicacao'}
+        {#if !somenteFluxo && (modalidade === 'informe' || modalidade === 'publicacao')}
             <hr class="gs-detalhe-divisor" />
             <AcordeaoDetalhe id="gs-detalhe-checklist" titulo="Check-list">
                 <!-- A check-list fecha na análise: aqui ela é somente leitura (§11). -->
@@ -638,7 +647,7 @@
             </AcordeaoDetalhe>
         {/if}
 
-        {#if ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
+        {#if !somenteFluxo && ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
             <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-perguntas-titulo">
                 <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
@@ -691,7 +700,7 @@
             </section>
         {/if}
 
-        {#if ehEnquete && resultado.respostas}
+        {#if !somenteFluxo && ehEnquete && resultado.respostas}
             <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-respostas-titulo">
                 <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
@@ -724,7 +733,7 @@
 
         <!-- Com `resumoNoTopo` os pareceres já estão no bloco do topo (Relatório de
              lista de presença): o bloco não se repete aqui. -->
-        {#if mostrarPareceres && !resumoNoTopo}
+        {#if mostrarPareceres && !resumoNoTopo && !somenteFluxo}
             <hr class="gs-detalhe-divisor" />
             <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
         {/if}

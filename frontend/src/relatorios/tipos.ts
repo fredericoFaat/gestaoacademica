@@ -278,7 +278,10 @@ export interface ResumoRotina {
     dias?: string[];
     registros: RegistroRotina[];
     totalregistros: number;
-    etapaatual: { ordem: number; tipo: string; usuario: string } | null;
+    /** Entrada na etapa atual e conclusão (alertas, gargalos e tempo do fluxo). */
+    etapaemt?: number;
+    timeconcluido?: number;
+    etapaatual: EtapaInforme | null;
     minhaetapa: string;
     etapastotal: number;
     etapasconcluidas: number;

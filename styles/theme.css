@@ -817,6 +817,27 @@
     color: var(--sys-muted);
 }
 
+/* Cards na largura do card com o sidebar (todas as seções). As colunas de
+   conteúdo ao lado do sidebar — o `.gs-conteudo` da Gestão, da Análise, do
+   Arquivo e dos relatórios por estudante, o corpo do Relatório detalhado e os
+   empilhamentos `.gs-acesso`/`.gs-relatorio`/`.gs-na-pagina` — são grades com a
+   coluna implícita `auto`: um card (item de grade com `min-width: auto`)
+   alargava a coluna até o conteúdo mínimo (uma tabela larga, um texto sem
+   quebra) e passava da borda do card com o sidebar. Com a coluna em
+   `minmax(0, 1fr)` e `min-width: 0` nos itens, o card fica na largura
+   disponível e o que não cabe rola no próprio contêiner (`.gs-lista-tabela`,
+   `.gs-pub-rolagem`...). O `:where()` zera a especificidade: qualquer regra
+   própria de uma tela (outra grade, outra largura mínima) continua valendo. */
+:where(.gs-conteudo, .gs-relatorio, .gs-na-pagina, .gs-acesso, .gs-detalhado-corpo,
+    .gs-painel-relatorio) {
+    grid-template-columns: minmax(0, 1fr);
+}
+:where(.gs-conteudo, .gs-relatorio, .gs-na-pagina, .gs-acesso, .gs-detalhado-corpo,
+    .gs-painel-relatorio) > *,
+:where(.gs-novo-card, .gs-novo-corpo, .gs-lista-corpo) {
+    min-width: 0;
+}
+
 /* Resultado consolidado (Análise, Arquivo e Relatórios). */
 .gs-relatorio {
     display: grid;

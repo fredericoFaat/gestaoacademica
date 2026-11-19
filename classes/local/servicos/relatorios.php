@@ -763,6 +763,13 @@ class relatorios {
             $arquivadaem = (int) $linha->arquivadaem;
             $conteudo = rotinas::resultado($id)['rotina'] ?? [];
             $registros = $conteudo['registros'] ?? [];
+            // Entrada na etapa atual e conclusão: alimentam os alertas de pendência,
+            // os gargalos e o tempo do fluxo dos indicadores (como no diário de instrução).
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
                 'name' => (string) $linha->title,
@@ -772,6 +779,8 @@ class relatorios {
                 'timecreated' => (int) $linha->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $linha->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'dias' => $conteudo['dias'] ?? [],
                 'registros' => $registros,
                 'totalregistros' => count($registros),

@@ -1959,7 +1959,57 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111624: diário de rotina pela matriz agenda × evento — o diário guarda os
 // dias marcados (`_rotina.dias`) e cada registro várias legendas
 // (`_rotina_registro.legendaids` + snapshot `legendas`); backfill dos existentes.
-$plugin->version = 2026111624;
+// 2026111625: o discente não faz cadastro — os grupos Cadastros e Currículo da
+// matriz de Autorizações ficam travados para ele (`GRUPOS_BLOQUEADOS`), sem schema.
+// 2026111626: o docente também não faz cadastro — grupo Cadastros travado para ele.
+// 2026111627: o docente também não mexe no currículo — grupo Currículo travado para ele.
+// 2026111628: relatório de avisos — a tabela Análise e arquivo perde o filtro de
+// situação e mostra sempre todas.
+// 2026111629: modal de Análise/Arquivo do formulário — a check-list esconde o
+// papel ao lado do nome ("(Acompanha)", "(Analista, você)").
+// 2026111630: relatório de avisos sem o item "Análise e arquivo" e o card dele
+// (`TarefasAviso.svelte` removido); a análise e o arquivo do aviso ficam na Caixa.
+// 2026111631: relatório de avisos — Analisar e Arquivar na coluna de ações dos
+// Cadastrados (modal da Caixa).
+// 2026111632: o gestor do Moodle analisa e arquiva qualquer aviso pelo Relatório
+// de avisos (`tarefas::gestor_atua_no_aviso()` em `pode_concluir()`).
+// 2026111633: relatório de avisos — Excluir selecionados nos Cadastrados (excluir_lote).
+// 2026111634: Gestão → Aviso — os cards Novo aviso e Avisos cadastrados ficam na
+// largura do card com o sidebar (`gs-conteudo-contido`).
+// 2026111635: a correção de largura dos cards vale para todas as seções
+// (theme.css, `:where()` nas colunas de conteúdo com sidebar).
+// 2026111636: detalhe do aviso no Relatório sem o bloco "Aviso para impressão"
+// e sem o Imprimir/PDF (que sairia em branco).
+// 2026111637: detalhe do aviso sem Exportar CSV/Imprimir e fechado pela bottom navigation.
+// 2026111638: relatório de avisos abre com Indicadores aberto.
+// 2026111639: detalhe do aviso abre embaixo da tabela de Cadastrados.
+// 2026111640: Cadastrados do relatório de avisos sem a nota do CSV.
+// 2026111641: relatórios de enquetes e de formulários no padrão do relatório de
+// avisos (Indicadores por padrão, Analisar/Arquivar e Excluir selecionados na linha,
+// detalhe embaixo da tabela sem impressão nem CSV) e o gestor do Moodle atuando nas
+// etapas de enquete e formulário (`tarefas::gestor_atua_no_fluxo()`).
+// 2026111642: relatórios de lista de presença, diário de instrução e diário de rotina
+// no padrão do relatório de avisos; Relatório em PDF mantido na lista e no diário de
+// instrução e criado no diário de rotina; gestor atuando nas três modalidades.
+// 2026111643: relatórios de programação e de cursos no padrão de UI do relatório de
+// avisos (Indicadores por padrão, detalhe na página embaixo da tabela sem CSV/impressão,
+// Excluir selecionados; cursos com seleção e paginação).
+// 2026111644: indicadores do relatório de diários de rotina com os recursos do diário de
+// instrução (filtros, KPIs, comparação de períodos, gráficos, alertas e gargalos).
+// 2026111645: nova ordem da sidebar do Relatório (serviços — cursos e históricos —
+// explorador e perfil cognitivo).
+// 2026111646: perfil cognitivo — as legendas dos registros do diário de rotina entram
+// nas condições da aula, junto dos fatos e metodologias do diário de instrução.
+// 2026111647: Caixa reativa em todas as modalidades — a atualização de 30s troca
+// os cards de aviso, enquete, lista e diários, não só os de formulário.
+// 2026111648: modal Registrar ciência da lista de presença — "Observações do docente" vira "Observações".
+// 2026111649: Detalhes da lista de presença (drawer da Caixa, Análise e Arquivo) só com
+// o mapa do fluxo e a trilha de auditoria.
+// 2026111650: Detalhes de formulário, aviso e enquete (drawer) também só com o mapa do
+// fluxo e a trilha de auditoria.
+// 2026111651: Detalhes da Caixa para todos os perfis; card de acompanhamento com a
+// etapa atual (caixa_listar devolve etapaatual/etapastotal/etapasconcluidas).
+$plugin->version = 2026111651;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

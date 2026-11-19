@@ -592,7 +592,7 @@ class perfil_cognitivo {
                 $condicoes[] = [
                     'chave' => (string) $chave,
                     'rotulo' => (string) $rotulo,
-                    'tipo' => str_starts_with((string) $chave, 'fato:') ? 'fato' : 'metodologia',
+                    'tipo' => cognitivo::tipo_marcador((string) $chave),
                     'efeito' => $efeito === null ? null : round($efeito, 1),
                     'ep' => $ep === null ? null : round($ep, 1),
                     'banda' => $ep === null ? null : round(self::Z * $ep, 1),
@@ -802,6 +802,10 @@ class perfil_cognitivo {
                 }
                 foreach ($diario['metodologias'] as $metodologia) {
                     $marcadores['metodologia:' . $metodologia] = $metodologia;
+                }
+                // Diário de rotina: as legendas dos registros que alcançam o estudante.
+                foreach ($diario['rotinas'] ?? [] as $legenda) {
+                    $marcadores['rotina:' . $legenda] = $legenda;
                 }
             }
             ksort($marcadores);

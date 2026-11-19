@@ -75,6 +75,10 @@
          * Não é tarefa nem resposta — mostra os selos e o Detalhes (§11).
          */
         acompanhamento?: boolean;
+        /** Card de acompanhamento: a etapa atual (com o responsável) e a contagem do fluxo. */
+        etapaatual?: { ordem: number; tipo: string; usuario: string } | null;
+        etapastotal?: number;
+        etapasconcluidas?: number;
         /**
          * O usuário encaminhou o registro e o card da saída é dele: mesmo com
          * Respondida/Tarefa concluída, a linha traz o selo Acompanhamento (§11).
@@ -357,7 +361,6 @@
     let carregando = $state(true);
     // Detalhes (histórico do fluxo) só para a gestão (§12): `view` sem `manage`
     // não abre o histórico da linha.
-    let podeDetalhar = $derived(config.podeGerir === true);
 
     /**
      * Autorizações (§15): botão liberado para o perfil do usuário, definido no
@@ -643,7 +646,9 @@
                     entidade: ENTIDADE_AUDITORIA[r.enquete.modalidade ?? 'enquete'],
                     itemid: r.enquete.id,
                 });
-            auditoriaDetalhe = trilha.ok ? trilha.registros : [];
+            // Sem `view` a leitura é recusada: a seção fica oculta (null), em vez de
+            // dizer que não há registro.
+            auditoriaDetalhe = trilha.ok ? trilha.registros : null;
         } else {
             toasts?.mostrar('error', r.error);
         }
@@ -964,15 +969,17 @@
     }
 
     /**
-     * Selos reativos dos formulários (§11): a cada 30s, com a aba visível, e ao
-     * voltar para a aba, a Caixa relê a entrada e a saída e troca **só os cards
-     * de formulário** pela versão do servidor — selos do fluxo (Aguardando
-     * análise, Analisada, Para arquivo, Arquivada, Acompanhamento/Finalizada),
-     * botões liberados pela etapa e o selo "Nova informação". Assim, quando outro
-     * usuário conclui a análise, o card muda sem recarregar a página. O card de
-     * formulário que saiu da caixa sai da lista e o que chegou (a etapa nova de
-     * quem arquiva, o acompanhamento que passou para a saída) entra; as demais
-     * modalidades, a página e os filtros ficam como estão. A leitura é a mesma
+     * Selos reativos da Caixa (§11): a cada 30s, com a aba visível, e ao voltar
+     * para a aba, a Caixa relê a entrada e a saída e troca os cards de **todas as
+     * modalidades** (enquete, formulário, aviso, lista de presença e diários) pela
+     * versão do servidor — selos do fluxo (Aguardando análise, Analisada, Para
+     * arquivo, Arquivada, Acompanhamento/Finalizada), botões liberados pela etapa
+     * e o selo "Nova informação". Assim, quando outro usuário conclui a análise ou
+     * o arquivamento, o card muda sem recarregar a página. Antes só os cards de
+     * formulário eram trocados, e o card de aviso da saída ficava parado no estado
+     * antigo. O card que saiu da caixa sai da lista e o que chegou (a etapa nova de
+     * quem arquiva, o acompanhamento que passou para a saída) entra; a página e os
+     * filtros ficam como estão. A leitura é a mesma
      * `caixa_listar` (mesma autorização). Com um modal aberto
      * (Analisar/Verificar/Arquivar) a consulta espera: o servidor marca a leitura
      * ao abrir, e o selo não deve voltar enquanto o usuário lê.
@@ -986,17 +993,19 @@
             : item.arquivamento ? `arq-${item.enqueteid}` : `id-${item.id}`;
     }
 
-    /** Troca os cards de formulário da caixa pelos do servidor, sem mexer nos demais. */
-    function mesclarFormularios(locais: Item[], servidor: Item[]): Item[] {
-        const ehFormulario = (item: Item): boolean => item.modalidade === 'informe';
-        const doServidor = new Map(servidor.filter(ehFormulario).map((item) => [chaveItem(item), item]));
+    /**
+     * Troca os cards da caixa pelos do servidor mantendo a posição dos que já
+     * estavam na tela: o que saiu do servidor sai da lista e o card novo entra na
+     * posição do servidor (a lista vem ordenada por data).
+     */
+    function mesclarItens(locais: Item[], servidor: Item[]): Item[] {
+        const doServidor = new Map(servidor.map((item) => [chaveItem(item), item]));
         const resultado = locais
-            .filter((item) => !ehFormulario(item) || doServidor.has(chaveItem(item)))
-            .map((item) => (ehFormulario(item) ? doServidor.get(chaveItem(item)) ?? item : item));
+            .filter((item) => doServidor.has(chaveItem(item)))
+            .map((item) => doServidor.get(chaveItem(item)) ?? item);
         const presentes = new Set(resultado.map(chaveItem));
-        // Card novo de formulário: entra na posição do servidor (a lista vem ordenada por data).
         servidor.forEach((item, indice) => {
-            if (ehFormulario(item) && !presentes.has(chaveItem(item))) {
+            if (!presentes.has(chaveItem(item))) {
                 resultado.splice(Math.min(indice, resultado.length), 0, item);
             }
         });
@@ -1019,8 +1028,8 @@
             return;
         }
         itensPorCaixa = {
-            entrada: entrada.ok ? mesclarFormularios(itensPorCaixa.entrada, entrada.enquetes) : itensPorCaixa.entrada,
-            saida: saida.ok ? mesclarFormularios(itensPorCaixa.saida, saida.enquetes) : itensPorCaixa.saida,
+            entrada: entrada.ok ? mesclarItens(itensPorCaixa.entrada, entrada.enquetes) : itensPorCaixa.entrada,
+            saida: saida.ok ? mesclarItens(itensPorCaixa.saida, saida.enquetes) : itensPorCaixa.saida,
         };
     }
 
@@ -1302,6 +1311,15 @@
                                 {@render iconeSelo(item.status === 'arquivado' ? 'check' : 'arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                         </span>
+                        <!-- Andamento do fluxo: entre duas análises os selos não mudam; a
+                             etapa atual é o que mostra que o registro andou. -->
+                        {#if item.etapaatual && !acompanhada}
+                            <span class="sys-muted gs-acompanhamento-etapa">
+                                Etapa {item.etapaatual.ordem} de {item.etapastotal ?? item.etapaatual.ordem} ·
+                                {item.etapaatual.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise'}{item.etapaatual.usuario
+                                    ? ` — ${item.etapaatual.usuario}` : ''}
+                            </span>
+                        {/if}
                     {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
                         {#if podeBotao('cx_motivos')}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
@@ -1435,13 +1453,14 @@
                             {item.semfluxo ? 'Verificar' : 'Ver formulário'}<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {/if}
-                    {#if podeDetalhar || item.acompanhamento}
-                        {#if podeBotao('cx_detalhes')}
+                    <!-- Detalhes é de todos os perfis (só a matriz de Autorizações o esconde):
+                         `caixa_historico` autoriza pela linha da caixa, pela etapa, por quem
+                         encaminhou ou acompanha, e tira os nomes de quem só respondeu. -->
+                    {#if podeBotao('cx_detalhes')}
                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
                             Detalhes<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
-                        {/if}
                     {/if}
                 </li>
             {/each}
@@ -1515,7 +1534,7 @@
 
 {#if carregandoHistorico || historico}
     <DetalheFluxo {config} resultado={detalheHistorico} historico={historico}
-        auditoria={auditoriaDetalhe ?? []} carregando={carregandoHistorico}
+        auditoria={auditoriaDetalhe} carregando={carregandoHistorico}
         nomesvisiveis={historico?.nomesvisiveis ?? true} mostrarPareceres={false}
         tituloCustom={historico ? tituloRegistro(historico.enquete) : 'Detalhes'}
         situacao={historico ? rotuloSituacao(historico.enquete.situacao) : SEM_DATA}
@@ -1604,7 +1623,7 @@
                             <dd>{listaPresenca.reprogramacao
                                 ? `Sim — ${listaPresenca.unidadereprogramadanome || SEM_DATA}`
                                 : 'Não'}</dd>
-                            <dt>Observações do docente</dt>
+                            <dt>Observações</dt>
                             <dd class="gs-ciencia-texto">{listaPresenca.observacoes || SEM_DATA}</dd>
                         </dl>
                     </section>
@@ -1889,6 +1908,10 @@
         display: inline-flex;
         flex-wrap: wrap;
         gap: 0.3rem;
+    }
+    /* Etapa atual do card de acompanhamento, ao lado dos selos. */
+    .gs-acompanhamento-etapa {
+        font-size: 0.8rem;
     }
     /* Selo: badge do daisyUI com o ícone Lucide à esquerda do texto. */
     :global(.sys-etiqueta.gs-selo) {

@@ -51,6 +51,11 @@
         aoAlternar,
         aoExportar,
         aoDetalhar,
+        tarefas = {},
+        aoAnalisar = null,
+        aoArquivar = null,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         listas: ResumoLista[];
         abertaId: number | null;
@@ -65,6 +70,13 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Etapas do usuário por registro: Analisar e Arquivar aparecem só onde há tarefa. */
+        tarefas?: Record<number, { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean }>;
+        aoAnalisar?: ((id: number, evento: MouseEvent) => void) | null;
+        aoArquivar?: ((id: number, evento: MouseEvent) => void) | null;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 
     // Cinco listas por página, como nas listas de Cadastrados (§6). O filtro do
@@ -104,11 +116,13 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <!-- O PDF das listas é o do card "Relatório em PDF" (fichas de presença). -->
-        <p class="sys-muted gs-lista-nota">
-            Com linhas marcadas, o CSV sai só com elas. Sem seleção, exporta a lista filtrada.
-        </p>
     </div>
 {/if}
 {#if !mostrarTabela}
@@ -219,6 +233,20 @@
                                 onclick={(evento) => aoDetalhar(lista.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {lista.name}</span>
                             </button>
+                            {#if aoAnalisar && tarefas[lista.id]?.analise}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoAnalisar?.(lista.id, evento)}>
+                                    {tarefas[lista.id]?.analisada ? 'Ver análise' : 'Analisar'}<span class="gs-oculto"> {lista.name}</span>
+                                </button>
+                            {/if}
+                            {#if aoArquivar && tarefas[lista.id]?.arquivo}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoArquivar?.(lista.id, evento)}>
+                                    {tarefas[lista.id]?.arquivada ? 'Ver arquivo' : 'Arquivar'}<span class="gs-oculto"> {lista.name}</span>
+                                </button>
+                            {/if}
                         </td>
                     </TableBodyRow>
                 {/each}

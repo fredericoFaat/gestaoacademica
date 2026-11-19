@@ -719,6 +719,9 @@ class caixas {
         }
         // Fluxo completo e etapa atual de cada enquete, em uma consulta só.
         $fluxos = tarefas::fluxo_por_enquetes(array_column($saida, 'enqueteid'));
+        // Na enquete, no formulário e no aviso o gestor do Moodle também arquiva (§15).
+        $gestor = is_siteadmin($userid)
+            || \local_gestaoacademica\local\capabilities::can_for(\local_gestaoacademica\local\capabilities::MANAGE, $userid);
         foreach ($saida as &$item) {
             $etapas = $fluxos[$item['enqueteid']]['etapas'] ?? [];
             $atual = $fluxos[$item['enqueteid']]['atual'] ?? null;
@@ -728,7 +731,8 @@ class caixas {
             // (etapa_atual) por linha da lista.
             $item['podearquivar'] = $item['status'] !== 'arquivado'
                 && $atual !== null
-                && (int) $atual['userid'] === $userid
+                && ((int) $atual['userid'] === $userid
+                    || ($gestor && in_array($item['modalidade'], tarefas::MODALIDADES_GESTOR_ATUA, true)))
                 && $atual['tipo'] === tarefas::ARQUIVAMENTO;
             $item['etapastotal'] = count($etapas);
             $item['etapasconcluidas'] = count(array_filter(
@@ -1119,7 +1123,13 @@ class caixas {
 
         // Acompanhamento do envio: nem resposta nem tarefa — só os selos do fluxo
         // e o Detalhes. As chaves são as mesmas de um item normal, para os filtros
-        // da tela valerem igual.
+        // da tela valerem igual. O fluxo (etapa atual e contagem) vai junto, numa
+        // consulta só: entre duas análises os selos não mudam, e é a etapa que mostra
+        // ao card (e à atualização de 30s da Caixa) que o registro andou.
+        $fluxosacompanhamento = tarefas::fluxo_por_enquetes(array_values(array_map(
+            static fn($registro): int => (int) $registro->id,
+            $acompanhamentos
+        )));
         foreach ($acompanhamentos as $registro) {
             $enqueteid = (int) $registro->id;
             if (isset($vistos[$enqueteid])) {
@@ -1160,6 +1170,20 @@ class caixas {
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'acompanhamento' => true,
+                // Quem acompanha (criador ou acompanhante) vê os nomes no Detalhes:
+                // o card mostra a etapa atual com o responsável.
+                'etapaatual' => isset($fluxosacompanhamento[$enqueteid]['atual'])
+                    ? [
+                        'ordem' => (int) $fluxosacompanhamento[$enqueteid]['atual']['ordem'],
+                        'tipo' => (string) $fluxosacompanhamento[$enqueteid]['atual']['tipo'],
+                        'usuario' => (string) ($fluxosacompanhamento[$enqueteid]['atual']['usuario'] ?? ''),
+                    ]
+                    : null,
+                'etapastotal' => count($fluxosacompanhamento[$enqueteid]['etapas'] ?? []),
+                'etapasconcluidas' => count(array_filter(
+                    $fluxosacompanhamento[$enqueteid]['etapas'] ?? [],
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
                 'disponivel' => false,
                 // Quem acompanha (o criador ou, sem fluxo, o acompanhante) acrescenta
                 // uma informação ao informe em análise e o reenvia ao analista.
@@ -1321,9 +1345,14 @@ class caixas {
         if (!$etapa) {
             throw new \moodle_exception('erro_fluxo_concluido', 'local_gestaoacademica');
         }
-        if ((int) $etapa->userid !== $userid) {
+        // O responsável conclui a etapa dele; na enquete, no formulário e no aviso o
+        // gestor do Moodle também conclui qualquer etapa (pelo Relatório, §15).
+        if (!tarefas::pode_concluir($enqueteid, $userid)) {
             throw new \moodle_exception('erro_etapa_nao_permitida', 'local_gestaoacademica');
         }
+        // A caixa movida é a do responsável pela etapa, mesmo quando o gestor
+        // conclui no lugar dele: a tarefa sai da entrada de quem a recebeu.
+        $responsavel = (int) $etapa->userid;
         $texto = trim((string) $parecer);
         // O parecer é opcional para concluir a análise: a etapa pode ser concluída
         // sem nenhum parecer gravado. Quando já existe parecer desta etapa, ele é
@@ -1346,7 +1375,7 @@ class caixas {
         // A caixa do responsável vira histórico: trabalho concluído, não pendência.
         $entrada = $DB->get_record(self::TABELA_CAIXA, [
             'enqueteid' => $enqueteid,
-            'userid' => $userid,
+            'userid' => $responsavel,
             'caixa' => self::ENTRADA,
         ]);
         if ($entrada) {
@@ -1355,7 +1384,7 @@ class caixas {
             // (enquete, usuário, caixa), então a entrada é apagada em vez de duplicar.
             $jaconcluiu = $DB->record_exists(self::TABELA_CAIXA, [
                 'enqueteid' => $enqueteid,
-                'userid' => $userid,
+                'userid' => $responsavel,
                 'caixa' => self::ARQUIVAMENTO,
             ]);
             if ($jaconcluiu) {
@@ -1367,7 +1396,8 @@ class caixas {
                     'timemodified' => time(),
                 ]);
             }
-            self::registrar_movimento($enqueteid, $userid, self::ENTRADA, self::ARQUIVAMENTO, $userid);
+            // O movimento é da caixa do responsável, feito por quem concluiu.
+            self::registrar_movimento($enqueteid, $responsavel, self::ENTRADA, self::ARQUIVAMENTO, $userid);
         }
 
         $proxima = tarefas::etapa_atual($enqueteid);
@@ -1620,8 +1650,9 @@ class caixas {
                 : relatorios::listar(relatorios::LIMITE, $enqueteid));
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
-        $podeparecer = $atual && (int) $atual->userid === $userid
-            && $atual->tipo === tarefas::ANALISE && (int) $enquete->arquivadaem === 0;
+        // Responsável pela análise atual — ou o gestor do Moodle (enquete, formulário e aviso, §15).
+        $podeparecer = $atual && tarefas::pode_concluir($enqueteid, $userid, tarefas::ANALISE)
+            && (int) $enquete->arquivadaem === 0;
         $pareceratual = null;
         if ($podeparecer) {
             $registro = $DB->get_record('local_gestaoacademica_parecer', [

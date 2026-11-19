@@ -407,6 +407,7 @@
                             <ChecklistInforme {config} enqueteid={resultado.enquete.id}
                                 itens={resultado.checklist ?? []} podeMarcar={resultado.podechecklist ?? false}
                                 vistoAnterior={resultado.vistoanterior} tabela
+                                mostrarPapel={false}
                                 aoErro={(mensagem) => aoErro(mensagem)}
                                 aoAtualizar={(itens) => aoChecklist?.(itens)} />
                         {/if}

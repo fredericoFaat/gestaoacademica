@@ -15,7 +15,8 @@
      * - o modelo de estado-traço separa o **traço** (nível estável, tendência e
      *   nível atual) do **estado** (desvio de cada ocasião), com episódio pelo
      *   teste exato e Bonferroni;
-     * - os fatos observados e as metodologias didáticas dos diários de instrução
+     * - os fatos observados e as metodologias didáticas dos diários de instrução e
+     *   as legendas dos registros dos diários de rotina que alcançam o estudante
      *   entram como condições da aula sobre o estado (ocasião sem diário fica fora
      *   dos dois lados).
      *
@@ -122,7 +123,7 @@
     interface Condicao {
         chave: string;
         rotulo: string;
-        tipo: 'fato' | 'metodologia';
+        tipo: 'fato' | 'metodologia' | 'rotina';
         efeito: number | null;
         ep: number | null;
         banda: number | null;
@@ -222,13 +223,16 @@
         pareceres: Parecer[];
     }
 
-    /** Registro do diário de instrução que dá contexto à ocasião. */
+    /** Registro do diário (de instrução ou de rotina) que dá contexto à ocasião. */
     interface EvidenciaDiario {
         id: number;
+        /** `instrucao` (fatos e metodologias) ou `rotina` (legendas dos registros). */
+        fonte?: 'instrucao' | 'rotina';
         titulo: string;
         observacao: string;
         fatos: string[];
         metodologias: string[];
+        rotinas?: string[];
     }
 
     /** Uma resposta a um item, numa tentativa concreta (drill-down). */
@@ -1198,7 +1202,7 @@
                     {relatorio.resumo.tentativas} tentativa(s) · {relatorio.resumo.respostascomb} de
                     {relatorio.resumo.respostas} resposta(s) com item calibrado ·
                     habilidade geral θ {numero(relatorio.resumo.theta, 2)} (±{numero(relatorio.resumo.thetaep, 2)}) ·
-                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de instrução
+                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de instrução ou de rotina
                     {#if relatorio.resumo.naoclassificadas > 0}
                         · {relatorio.resumo.naoclassificadas} questão(ões) sem função cognitiva (fora da leitura)
                     {/if}
@@ -1297,7 +1301,8 @@
                         </li>
                         <li>
                             <strong>Condições da aula:</strong> fatos observados e metodologias didáticas do diário de
-                            instrução mais próximo (o dia da tentativa ou até {relatorio.resumo.janela} dias antes),
+                            instrução e legendas dos registros do diário de rotina (os da turma ou das subturmas do
+                            discente) do dia mais próximo (o dia da tentativa ou até {relatorio.resumo.janela} dias antes),
                             comparando o estado com e sem cada marcador ({criterios.minocasioeslado}+ ocasiões de cada
                             lado, Bonferroni). Ocasião sem diário fica fora dos dois lados: ausência de registro não é
                             ausência da condição.
@@ -1454,8 +1459,8 @@
                             {#if condicoesAtual.length === 0}
                                 <p class="sys-vazio">
                                     {funcao.condicoesmotivo === 'poucas-ocasioes-com-diario'
-                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de instrução: sem como comparar condições.`
-                                        : 'Nenhum fato observado ou metodologia aparece e falta em ocasiões suficientes para comparar.'}
+                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de instrução ou de rotina: sem como comparar condições.`
+                                        : 'Nenhum fato observado, metodologia ou registro de rotina aparece e falta em ocasiões suficientes para comparar.'}
                                 </p>
                             {:else}
                                 <p class="sys-muted gs-neuro-nota">
@@ -1478,7 +1483,8 @@
                                                 <TableBodyRow>
                                                     <td>
                                                         <Selo tom="neutro" tamanho="sm">
-                                                            {condicao.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
+                                                            {condicao.tipo === 'metodologia' ? 'Metodologia'
+                                                                : condicao.tipo === 'rotina' ? 'Registro de rotina' : 'Fato'}
                                                         </Selo>
                                                         {condicao.rotulo}
                                                     </td>
@@ -1646,11 +1652,15 @@
                                                         {#if linha.diario.length > 0}
                                                             <details class="gs-neuro-diario">
                                                                 <summary>Ver</summary>
-                                                                {#each linha.diario as diario (diario.id)}
-                                                                    <p class="gs-neuro-diario-titulo">{diario.titulo || 'Diário de instrução'}</p>
+                                                                {#each linha.diario as diario (`${diario.fonte ?? 'instrucao'}-${diario.id}`)}
+                                                                    <p class="gs-neuro-diario-titulo">{diario.titulo
+                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Diário de instrução')}</p>
                                                                     {#if diario.fatos.length > 0}<p>Fatos: {diario.fatos.join(', ')}</p>{/if}
                                                                     {#if diario.metodologias.length > 0}
                                                                         <p>Metodologias: {diario.metodologias.join(', ')}</p>
+                                                                    {/if}
+                                                                    {#if (diario.rotinas ?? []).length > 0}
+                                                                        <p>Registros de rotina: {(diario.rotinas ?? []).join(', ')}</p>
                                                                     {/if}
                                                                     {#if diario.observacao}<p class="sys-muted">{diario.observacao}</p>{/if}
                                                                 {/each}

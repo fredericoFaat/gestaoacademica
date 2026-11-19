@@ -39,7 +39,12 @@ class autorizacoes {
     /** Tabela da matriz por perfil. */
     public const TABELA = 'local_gestaoacademica_autorizacao';
 
-    /** Perfil de quem administra o plugin. */
+    /**
+     * Gestor **do Moodle**: administrador do site ou quem tem
+     * `local/gestaoacademica:manage`. Vem do Moodle, não de cadastro do plugin,
+     * e fica fora da matriz. Não confundir com o Gestor acadêmico
+     * ({@see self::PERFIL_GESTOR_ACADEMICO}), que é perfil do plugin.
+     */
     public const PERFIL_GESTOR = 'gestor';
     /** Perfil de quem tem designação em vigor em alguma unidade didática. */
     public const PERFIL_DOCENTE = 'docente';
@@ -50,8 +55,10 @@ class autorizacoes {
     /** Perfil de quem tem designação em vigor com a ocupação Psicopedagogo. */
     public const PERFIL_PSICOPEDAGOGO = 'psicopedagogo';
     /**
-     * Perfil de quem tem designação em vigor com a ocupação Gestor acadêmico. Não
-     * confundir com o **gestor** (administração do plugin), que fica fora da matriz.
+     * Gestor acadêmico: **perfil dentro do plugin Gestão acadêmica**, de quem tem
+     * designação em vigor com a ocupação Gestor acadêmico. Entra na matriz e não
+     * recebe `manage`. Não confundir com o **gestor** ({@see self::PERFIL_GESTOR}),
+     * que é o gestor do Moodle (admin/`manage`) e fica fora da matriz.
      */
     public const PERFIL_GESTOR_ACADEMICO = 'gestor_academico';
     /**
@@ -105,6 +112,42 @@ class autorizacoes {
             'rel_historico', 'rel_explorador',
         ],
     ];
+
+    /**
+     * Grupos do catálogo que um perfil **nunca** recebe, mesmo marcando na matriz.
+     *
+     * O discente e o docente não fazem cadastro nem mexem no currículo: os botões
+     * de **Cadastros** e de **Currículo** ficam travados para os dois. Travado =
+     * fora do padrão, recusado na gravação e
+     * desabilitado na tela. Os serviços de envio não são cadastro e continuam na
+     * matriz.
+     *
+     * @var array<string, string[]>
+     */
+    public const GRUPOS_BLOQUEADOS = [
+        self::PERFIL_DOCENTE => ['Cadastros', 'Currículo'],
+        self::PERFIL_DISCENTE => ['Cadastros', 'Currículo'],
+    ];
+
+    /**
+     * Chaves que o perfil nunca recebe ({@see self::GRUPOS_BLOQUEADOS}).
+     *
+     * @param string $perfil
+     * @return string[]
+     */
+    public static function bloqueadas(string $perfil): array {
+        $grupos = self::GRUPOS_BLOQUEADOS[$perfil] ?? [];
+        if (!$grupos) {
+            return [];
+        }
+        $chaves = [];
+        foreach (self::catalogo() as $botao) {
+            if (in_array($botao['grupo'], $grupos, true)) {
+                $chaves[] = (string) $botao['chave'];
+            }
+        }
+        return $chaves;
+    }
 
     /** Rótulos dos perfis. */
     public const ROTULOS = [
@@ -240,6 +283,11 @@ class autorizacoes {
             // Só chave que ainda existe no catálogo: botão removido não volta.
             $selecao[$perfil] = array_values(array_intersect($gravadas, $todas));
         }
+        // Grupos travados (o discente não faz cadastro) saem mesmo de uma linha
+        // gravada antes da trava.
+        foreach ($selecao as $perfil => $chaves) {
+            $selecao[$perfil] = array_values(array_diff($chaves, self::bloqueadas($perfil)));
+        }
         return $selecao;
     }
 
@@ -256,6 +304,8 @@ class autorizacoes {
                 'valor' => $perfil,
                 'rotulo' => self::ROTULOS[$perfil] ?? $perfil,
                 'botoes' => $selecao[$perfil],
+                // Botões que a tela mostra desabilitados para o perfil.
+                'bloqueados' => self::bloqueadas($perfil),
             ];
         }
         return ['perfis' => $perfis, 'botoes' => self::catalogo(),
@@ -285,7 +335,10 @@ class autorizacoes {
         $DB->delete_records(self::TABELA, ['perfil' => self::PERFIL_GESTOR]);
         foreach (self::PERFIS as $perfil) {
             $recebidas = is_array($selecao[$perfil] ?? null) ? $selecao[$perfil] : [];
-            $liberadas = array_values(array_intersect(array_map('strval', $recebidas), $todas));
+            $liberadas = array_values(array_diff(
+                array_intersect(array_map('strval', $recebidas), $todas),
+                self::bloqueadas($perfil)
+            ));
             $registro = $DB->get_record(self::TABELA, ['perfil' => $perfil], 'id');
             $dados = (object) [
                 'perfil' => $perfil,

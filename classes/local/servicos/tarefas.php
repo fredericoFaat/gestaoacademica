@@ -447,10 +447,46 @@ class tarefas {
      */
     public static function pode_concluir(int $enqueteid, int $userid, ?string $tipo = null): bool {
         $etapa = self::etapa_atual($enqueteid);
-        if (!$etapa || (int) $etapa->userid !== $userid) {
+        if (!$etapa) {
+            return false;
+        }
+        if ((int) $etapa->userid !== $userid && !self::gestor_atua_no_fluxo($enqueteid, $userid)) {
             return false;
         }
         return $tipo === null || $etapa->tipo === $tipo;
+    }
+
+    /**
+     * Modalidades em que o gestor do Moodle atua em qualquer etapa (§15): as que
+     * o Relatório analisa e arquiva pela linha dos Cadastrados.
+     */
+    public const MODALIDADES_GESTOR_ATUA = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+
+    /**
+     * O gestor do Moodle atua na etapa atual de **qualquer** enquete, formulário,
+     * aviso, lista de presença, diário de instrução ou diário de rotina (§15).
+     *
+     * Pelo Relatório (Analisar/Arquivar dos Cadastrados), o administrador do site
+     * ou quem tem `local/gestaoacademica:manage` (o **Gestor**, não o Gestor
+     * acadêmico) analisa — parecer, check-list e conclusão — ou arquiva o registro
+     * mesmo sem ser o responsável pela etapa. Vale só para as modalidades de
+     * `MODALIDADES_GESTOR_ATUA` (os seis relatórios de fluxo).
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return bool
+     */
+    public static function gestor_atua_no_fluxo(int $enqueteid, int $userid): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        $modalidade = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $enqueteid]);
+        if (!in_array($modalidade, self::MODALIDADES_GESTOR_ATUA, true)) {
+            return false;
+        }
+        return is_siteadmin($userid)
+            || \local_gestaoacademica\local\capabilities::can_for(\local_gestaoacademica\local\capabilities::MANAGE, $userid);
     }
 
     /**

@@ -24,6 +24,8 @@
         aoAlternar,
         aoExportar,
         aoDetalhar,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         programacoes: ResumoProgramacao[];
         abertaId: number | null;
@@ -37,6 +39,9 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 </script>
 
@@ -49,11 +54,13 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <p class="sys-muted gs-lista-nota">
-            O CSV sai com os dias e os eventos de cada programação. Sem seleção, exporta a
-            lista filtrada.
-        </p>
     </div>
 {/if}
 {#if !programacoes.length}

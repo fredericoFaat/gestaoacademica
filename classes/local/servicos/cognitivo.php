@@ -245,7 +245,7 @@ class cognitivo {
                     foreach ($registro['marcadores'] as $chave => $rotulo) {
                         $marcadores[$chave] ??= [
                             'chave' => $chave,
-                            'tipo' => str_starts_with($chave, 'fato:') ? 'fato' : 'metodologia',
+                            'tipo' => self::tipo_marcador((string) $chave),
                             'rotulo' => $rotulo,
                             'ocasioes' => 0,
                         ];
@@ -638,8 +638,9 @@ class cognitivo {
      * estudante → curso → unidade → evento e o snapshot do evento já moram lá.
      * Aqui só se achata o resultado para dia → fatos observados e metodologias.
      *
-     * O que conta como contexto é o **diário de instrução** do dia: é nele que
-     * ficam os fatos observados e a metodologia. Uma lista de presença sem
+     * O que conta como contexto é o **diário de instrução** do dia — é nele que
+     * ficam os fatos observados e a metodologia — e o **diário de rotina** que
+     * alcança o estudante no dia (as legendas dos registros, `rotinas_por_dia()`). Uma lista de presença sem
      * diário não diz nada sobre sono, então não transforma "sem registro" em
      * "sem condição".
      *
@@ -662,6 +663,10 @@ class cognitivo {
                         'tipo' => 'metodologia',
                         'rotulo' => $metodologia,
                     ];
+                }
+                // Diário de rotina: as legendas do registro do dia (§16).
+                foreach ($diario['rotinas'] ?? [] as $legenda) {
+                    $saida[$dia]['marcadores']['rotina:' . $legenda] = ['tipo' => 'rotina', 'rotulo' => $legenda];
                 }
             }
         }
@@ -701,15 +706,135 @@ class cognitivo {
                     }
                     $saida[$dia][] = [
                         'id' => (int) ($diario['id'] ?? 0),
+                        'fonte' => 'instrucao',
                         'titulo' => (string) ($diario['titulo'] ?? ''),
                         'observacao' => (string) ($diario['observacao'] ?? ''),
                         'fatos' => $fatos,
                         'metodologias' => $metodologias,
+                        'rotinas' => [],
                     ];
                 }
             }
         }
+        // Diários de rotina do estudante: entram no mesmo dia, como mais uma fonte
+        // das condições da aula (as legendas dos registros que o alcançam).
+        foreach (self::rotinas_por_dia($userid) as $dia => $rotinas) {
+            foreach ($rotinas as $rotina) {
+                $saida[$dia][] = $rotina;
+            }
+        }
         return $saida;
+    }
+
+    /**
+     * Tipo do marcador pela chave: `fato:`, `rotina:` ou metodologia.
+     *
+     * @param string $chave
+     * @return string fato | rotina | metodologia
+     */
+    public static function tipo_marcador(string $chave): string {
+        if (str_starts_with($chave, 'fato:')) {
+            return 'fato';
+        }
+        return str_starts_with($chave, 'rotina:') ? 'rotina' : 'metodologia';
+    }
+
+    /**
+     * Diários de rotina que alcançam o estudante, agrupados pelo dia do registro.
+     *
+     * Um registro alcança o estudante quando ele é de uma das **subturmas** do
+     * registro; sem subturma, quando é da **turma** do registro; sem turma,
+     * quando é de uma das turmas do **vínculo do curso** do diário (o registro
+     * vale para o curso inteiro). Os registros do mesmo diário no mesmo dia viram
+     * uma entrada só, com as legendas (os marcadores `rotina:`) e as descrições
+     * (a observação do dia), na mesma forma das entradas do diário de instrução.
+     *
+     * @param int $userid estudante
+     * @return array dia (meia-noite) => lista de ['id','fonte','titulo','observacao','fatos','metodologias','rotinas']
+     */
+    public static function rotinas_por_dia(int $userid): array {
+        global $DB;
+        if ($userid <= 0) {
+            return [];
+        }
+        $turmas = gestor::turmas_do_usuario($userid);
+        $subturmas = [];
+        foreach ($DB->get_records_select(
+            'local_gestaoacademica_subturma',
+            $DB->sql_like('userids', ':termo'),
+            ['termo' => '%' . $userid . '%'],
+            '',
+            'id, userids'
+        ) as $subturma) {
+            if (in_array($userid, comum::ids_array($subturma->userids), true)) {
+                $subturmas[] = (int) $subturma->id;
+            }
+        }
+        if (!$turmas && !$subturmas) {
+            return [];
+        }
+        $sql = "SELECT g.id, g.data, g.descricao, g.legendatitle, g.legendas, g.turmaid, g.subturmaids,
+                       r.cursoid, e.id AS enqueteid, e.title
+                  FROM {" . rotinas::TABELA_REGISTRO . "} g
+                  JOIN {" . rotinas::TABELA . "} r ON r.id = g.rotinaid
+                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = r.enqueteid
+                 WHERE e.modalidade = :modalidade
+              ORDER BY g.data ASC, g.sortorder ASC, g.id ASC";
+        $turmasporcurso = [];
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, ['modalidade' => rotinas::MODALIDADE]) as $registro) {
+            $dosubturma = comum::ids_array($registro->subturmaids ?? '');
+            if ($dosubturma) {
+                $alcanca = (bool) array_intersect($dosubturma, $subturmas);
+            } else if ((int) $registro->turmaid > 0) {
+                $alcanca = in_array((int) $registro->turmaid, $turmas, true);
+            } else {
+                $cursoid = (int) $registro->cursoid;
+                if (!array_key_exists($cursoid, $turmasporcurso)) {
+                    $turmasporcurso[$cursoid] = [];
+                    foreach ($DB->get_fieldset_select(cursos::TABELA_VINCULO, 'turmaids', 'cursoid = ?', [$cursoid])
+                            as $json) {
+                        $turmasporcurso[$cursoid] = array_merge($turmasporcurso[$cursoid], comum::ids_array($json));
+                    }
+                }
+                $alcanca = $cursoid > 0 && (bool) array_intersect($turmasporcurso[$cursoid], $turmas);
+            }
+            if (!$alcanca) {
+                continue;
+            }
+            $legendas = [];
+            $snapshot = json_decode((string) ($registro->legendas ?? ''), true);
+            if (is_array($snapshot)) {
+                foreach ($snapshot as $legenda) {
+                    $titulo = trim((string) ($legenda['title'] ?? ''));
+                    if ($titulo !== '') {
+                        $legendas[] = $titulo;
+                    }
+                }
+            }
+            if (!$legendas && trim((string) $registro->legendatitle) !== '') {
+                $legendas[] = trim((string) $registro->legendatitle);
+            }
+            $dia = (int) strtotime(date('Y-m-d', (int) $registro->data));
+            $chave = (int) $registro->enqueteid;
+            $entrada = $saida[$dia][$chave] ?? [
+                'id' => $chave,
+                'fonte' => 'rotina',
+                'titulo' => (string) $registro->title,
+                'observacao' => '',
+                'fatos' => [],
+                'metodologias' => [],
+                'rotinas' => [],
+            ];
+            $entrada['rotinas'] = array_values(array_unique(array_merge($entrada['rotinas'], $legendas)));
+            $descricao = trim((string) $registro->descricao);
+            if ($descricao !== '') {
+                $entrada['observacao'] = $entrada['observacao'] === ''
+                    ? $descricao : $entrada['observacao'] . ' / ' . $descricao;
+            }
+            $saida[$dia][$chave] = $entrada;
+        }
+        return array_map('array_values', $saida);
     }
 
     /**
@@ -1116,7 +1241,7 @@ class cognitivo {
             foreach ($ocasiao['marcadores'] as $chave => $rotulo) {
                 $catalogo[$chave] ??= [
                     'chave' => (string) $chave,
-                    'tipo' => str_starts_with((string) $chave, 'fato:') ? 'fato' : 'metodologia',
+                    'tipo' => self::tipo_marcador((string) $chave),
                     'rotulo' => (string) $rotulo,
                     'ocasioes' => 0,
                 ];
@@ -1422,7 +1547,7 @@ class cognitivo {
             $marcadores[] = [
                 'chave' => (string) $chave,
                 'rotulo' => (string) $chaves[$chave],
-                'tipo' => str_starts_with((string) $chave, 'fato:') ? 'fato' : 'metodologia',
+                'tipo' => self::tipo_marcador((string) $chave),
                 'beta' => round($valor, 3),
                 'efeitopp' => round(100 * ($probabilidade - 0.5), 1),
                 'erropadrao' => $erro === null ? null : round($erro, 3),

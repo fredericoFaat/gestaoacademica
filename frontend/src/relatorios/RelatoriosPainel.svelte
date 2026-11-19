@@ -20,7 +20,6 @@
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import { passosDoFluxo, rotuloSituacaoEtapa, rotuloTipoEtapa } from '../lib/fluxo';
     import ToastStack from '../lib/ToastStack.svelte';
-    import TarefasAviso from './paineis/TarefasAviso.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     // Análise e Arquivo moram no Relatório: os atalhos abrem os mesmos apps das
     // seções antigas, embutidos nesta página (§1).
@@ -33,7 +32,7 @@
     import { casaFiltro } from '../lib/filtros';
     // Rótulo dos perfis que veem o aviso no Avisos (mesma regra da Gestão).
     import { rotuloPerfis } from '../lib/publicacao';
-    import type { ItemChecklistInforme, Reprogramacao } from '../lib/types';
+    import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../lib/types';
     import { SEM_DATA, dataCurta, dataHora as data, horaCurta, mesAno } from '../lib/datas';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // Cálculos de período e de tempo decorrido dos relatórios (compartilhados
@@ -73,6 +72,8 @@
     import KpisPublicacoes from './paineis/KpisPublicacoes.svelte';
     import KpisListas from './paineis/KpisListas.svelte';
     import KpisDiarios from './paineis/KpisDiarios.svelte';
+    import KpisRotinas from './paineis/KpisRotinas.svelte';
+    import RelatorioPdfRotinas from './paineis/RelatorioPdfRotinas.svelte';
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
     import Kpi from './paineis/Kpi.svelte';
@@ -209,7 +210,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             id: number;
             name: string;
             title: string;
-            modalidade: 'lista_presenca' | 'diario' | 'publicacao';
+            modalidade: 'lista_presenca' | 'diario' | 'publicacao' | 'rotina';
             timecreated: number;
             arquivada: boolean;
             /** Data do arquivamento e quem arquivou (card "Arquivada por", §12). */
@@ -220,6 +221,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         tipo: string;
         texto: string;
         campos: { indice: number; rotulo: string; valor: string }[];
+        /** Diário de rotina: curso e registros (`relatorios::detalhar_registro()`). */
+        rotina?: ConteudoRotina | null;
         lista: {
             lista: {
                 tempo_limite: number;
@@ -597,6 +600,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtroDiarioEstudantes = $state(0);
     let filtroDiarioEventos = $state(0);
     let buscaDiario = $state('');
+    // Filtros do relatório de diários de rotina: os do diário de instrução (período,
+    // etapa e busca) mais o curso acadêmico, a legenda e o mínimo de registros.
+    let filtroRotinaInicio = $state('');
+    let filtroRotinaFim = $state('');
+    let filtroRotinaEtapa = $state('todas');
+    let filtroRotinaRegistros = $state(0);
+    let filtroRotinaCurso = $state('');
+    let filtroRotinaLegenda = $state('');
+    let buscaRotina = $state('');
     /** Filtro de presença e busca dos discentes no detalhe da lista. */
     let filtroPresenca = $state<'todos' | 'presente' | 'ausente' | 'motivo'>('todos');
     let buscaAluno = $state('');
@@ -643,8 +655,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let informesSelecionados = $state<number[]>([]);
     let listasSelecionadas = $state<number[]>([]);
     let diariosSelecionados = $state<number[]>([]);
+    let rotinasSelecionadas = $state<number[]>([]);
     let publicacoesSelecionadas = $state<number[]>([]);
     let programacoesSelecionadas = $state<number[]>([]);
+    // Cursos marcados no relatório de cursos (CSV e Excluir selecionados).
+    let cursosSelecionados = $state<number[]>([]);
     /**
      * Atalho que abriu o drawer: cada modalidade tem o seu relatório.
      *
@@ -658,14 +673,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // cada vez**: clicar num botão abre o card dele e fecha o que estava aberto;
     // clicar de novo no botão marcado fecha o card (§1). O botão do card aberto
     // fica marcado (variante primária + `aria-pressed`).
-    type CardEnquete = 'analise' | 'arquivo' | 'tarefas' | 'indicadores' | 'cadastrados' | 'pdf';
+    type CardEnquete = 'analise' | 'arquivo' | 'indicadores' | 'cadastrados' | 'pdf';
     let cardEnquete = $state<CardEnquete | null>(null);
     let analiseEnqueteAberta = $derived(cardEnquete === 'analise');
     let arquivoEnqueteAberto = $derived(cardEnquete === 'arquivo');
     let indicadoresAbertos = $derived(cardEnquete === 'indicadores');
     let cadastradosAbertos = $derived(cardEnquete === 'cadastrados');
-    // Relatório de avisos: Análise e Arquivo numa tabela só, com filtro de situação.
-    let tarefasAbertas = $derived(cardEnquete === 'tarefas');
     // "Relatório em PDF" (lista de presença e diário), depois de Cadastrados.
     let pdfAberto = $derived(cardEnquete === 'pdf');
     // O accordion interno dos indicadores abre junto, para o clique no botão já
@@ -677,31 +690,53 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     // O mesmo comportamento vale para o Relatório de informes; trocar de
     // modalidade fecha o card aberto.
-    const MODOS_CARDS: Modo[] = ['enquete', 'informe', 'publicacao', 'diario', 'curso', 'lista_presenca', 'programacao'];
+    // Relatórios com o padrão do relatório de avisos (§1): Indicadores aberto por
+    // padrão, Analisar/Arquivar e Excluir selecionados na linha dos Cadastrados,
+    // detalhe embaixo da tabela, sem impressão nem CSV no detalhe, e a bottom
+    // navigation fechando o detalhe aberto.
+    const MODOS_PADRAO_AVISO: Modo[] = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    // Programação e cursos seguem a UI do padrão (Indicadores por padrão, detalhe
+    // embaixo da tabela, sem impressão nem CSV no detalhe, bottom navigation
+    // fechando o detalhe e Excluir selecionados), sem Analisar/Arquivar: não têm fluxo.
+    const MODOS_PADRAO_UI: Modo[] = [...MODOS_PADRAO_AVISO, 'programacao', 'curso'];
+    const MODOS_CARDS: Modo[] = ['enquete', 'informe', 'publicacao', 'diario', 'rotina', 'curso', 'lista_presenca', 'programacao'];
     let modoComCards = $derived(MODOS_CARDS.includes(modo));
     // Relatórios sem o card do cabeçalho (título da modalidade): só a bottom
     // navigation fica, sem a moldura do card.
-    const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'curso', 'programacao', 'publicacao',
+    const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'rotina', 'curso', 'programacao', 'publicacao',
         'lista_presenca'];
     let semCartaoCabecalho = $derived(MODOS_SEM_CABECALHO.includes(modo));
     $effect(() => {
         void modo;
         untrack(() => {
-            cardEnquete = null;
+            // Enquete, formulário e aviso abrem com Indicadores aberto; os demais, sem card.
+            cardEnquete = MODOS_PADRAO_UI.includes(modo) ? 'indicadores' : null;
+            if (cardEnquete === 'indicadores') {
+                acordeaoIndicadores = true;
+            }
         });
     });
 
     // Colunas da bottom navigation: uma por item visível. Nomes literais para
     // o Tailwind gerar as classes.
     const COLUNAS_BOTTOM_NAV = ['grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6'];
-    // No relatório de avisos a Análise e o Arquivo são um item só (a tabela única).
+    // Enquete, formulário e aviso não têm Análise nem Arquivo na bottom
+    // navigation: só Indicadores e Cadastrados (Analisar/Arquivar na linha).
     let colunasBottomNav = $derived(
-        COLUNAS_BOTTOM_NAV[modo === 'publicacao'
-            ? (podeAnalisar || podeArquivar ? 1 : 0)
+        COLUNAS_BOTTOM_NAV[MODOS_PADRAO_AVISO.includes(modo)
+            // Indicadores e Cadastrados; lista e diários também com o Relatório em PDF.
+            ? (modo === 'lista_presenca' || modo === 'diario' || modo === 'rotina' ? 1 : 0)
             : (podeAnalisar ? 1 : 0) + (podeArquivar ? 1 : 0)
                 + (modo === 'lista_presenca' || modo === 'diario' ? 1 : 0)]);
 
     function alternarCardEnquete(card: CardEnquete): void {
+        // Enquete, formulário e aviso: qualquer item da bottom navigation fecha o
+        // detalhe aberto na página.
+        if (MODOS_PADRAO_UI.includes(modo)
+            && (registroAbertoId !== null || enqueteAbertaId !== null || informeAbertoId !== null
+                || programacaoAbertaId !== null || cursoAbertoId !== null)) {
+            fecharDetalhes();
+        }
         cardEnquete = cardEnquete === card ? null : card;
         if (cardEnquete === 'indicadores') {
             acordeaoIndicadores = true;
@@ -726,10 +761,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         alternarCardEnquete('arquivo');
     }
 
-    function alternarTarefas(): void {
-        alternarCardEnquete('tarefas');
-    }
-
     function alternarCadastrados(): void {
         alternarCardEnquete('cadastrados');
     }
@@ -741,21 +772,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
     // presença à instrução, o formulário de sempre) ou "Relatório por discente".
     let tipoPdfLista = $state<'dia' | 'discente' | 'unidade' | 'docente'>('dia');
-
-    /** Analisar/Arquivar da linha: abre o card já no registro (fecha os demais). */
-    async function abrirAnaliseEnqueteNoRelatorio(enqueteid: number): Promise<void> {
-        analiseEnqueteRegistro = enqueteid;
-        cardEnquete = 'analise';
-        await tick();
-        document.getElementById('gs-enquete-analise')?.scrollIntoView({ block: 'start' });
-    }
-
-    async function abrirArquivoEnqueteNoRelatorio(enqueteid: number): Promise<void> {
-        arquivoEnqueteRegistro = enqueteid;
-        cardEnquete = 'arquivo';
-        await tick();
-        document.getElementById('gs-enquete-arquivo')?.scrollIntoView({ block: 'start' });
-    }
 
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
@@ -802,6 +818,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     let detalheId = $state<number | null>(null);
     let painelDetalhe = $state<HTMLElement>();
+    let painelProgramacaoDetalhe = $state<HTMLElement>();
     /** Detalhes abertos na própria página (o Relatório não usa o drawer para eles). */
     // O componente declara `elemento` com fallback null e é bindável: iniciar
     // em undefined causa `props_invalid_value` ao montar o detalhe em Svelte 5.
@@ -832,22 +849,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      *  do item. */
     type ItemSidebar = { rotulo: string; modo?: Modo; secao?: Secao; separador?: boolean };
 
-    /** Ordem da sidebar (§1): relatórios de modalidade, programação e cursos,
-     *  relatórios por estudante e os painéis de análise, cada bloco depois do
-     *  mesmo divisor que separa o Dashboard dos relatórios. */
+    /** Ordem da sidebar (§1), depois do Dashboard e do divisor dele: os relatórios
+     *  de serviço (formulários, avisos, enquetes, programação, listas de presença e
+     *  diários) — divisor — cursos e os relatórios discente e docente — divisor —
+     *  o Explorador de formação e o Perfil cognitivo. `separador` desenha o divisor
+     *  antes do item. */
     const SIDEBAR_RELATORIO: ItemSidebar[] = [
-        { modo: 'enquete', rotulo: 'Relatório de enquetes' },
         { modo: 'informe', rotulo: 'Relatório de formulários' },
         { modo: 'publicacao', rotulo: 'Relatório de avisos' },
+        { modo: 'enquete', rotulo: 'Relatório de enquetes' },
+        { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
         { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
         { modo: 'rotina', rotulo: 'Relatório de diários de rotina' },
-        { modo: 'programacao', rotulo: 'Relatório de programação', separador: true },
-        { modo: 'curso', rotulo: 'Relatório de cursos' },
-        { secao: 'historico', rotulo: 'Relatório discente', separador: true },
+        { modo: 'curso', rotulo: 'Relatório de cursos', separador: true },
+        { secao: 'historico', rotulo: 'Relatório discente' },
         { secao: 'docente', rotulo: 'Relatório docente' },
-        { secao: 'explorador', rotulo: 'Explorador de formação' },
-        { secao: 'neuro', rotulo: 'Perfil cognitivo', separador: true },
+        { secao: 'explorador', rotulo: 'Explorador de formação', separador: true },
+        { secao: 'neuro', rotulo: 'Perfil cognitivo' },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as
@@ -1046,12 +1065,45 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return contemTermo(buscaDiario, diario.name, diario.title, diario.tipo);
     }
 
+    /** Legendas do registro do diário de rotina (as antigas têm só a primeira). */
+    function legendasDoRegistro(registro: ResumoRotina['registros'][number]): { title: string; sigla: string }[] {
+        return registro.legendas?.length
+            ? registro.legendas
+            : (registro.legenda ? [{ title: registro.legenda, sigla: registro.legendasigla }] : []);
+    }
+
+    /** Filtros do relatório de diários de rotina: os do diário de instrução + curso, legenda e registros. */
+    function passaFiltrosRotina(rotina: ResumoRotina, ignorarPeriodo = false): boolean {
+        if (!passaNosFiltros(rotina)) {
+            return false;
+        }
+        if (!ignorarPeriodo && !dentroDoPeriodo(rotina.timecreated, filtroRotinaInicio, filtroRotinaFim)) {
+            return false;
+        }
+        if ((filtroRotinaRegistros ?? 0) > 0 && rotina.totalregistros < filtroRotinaRegistros) {
+            return false;
+        }
+        if (filtroRotinaEtapa !== 'todas' && chaveEtapa(rotina) !== filtroRotinaEtapa) {
+            return false;
+        }
+        if (filtroRotinaCurso && rotina.curso !== filtroRotinaCurso) {
+            return false;
+        }
+        if (filtroRotinaLegenda
+            && !rotina.registros.some((registro) => legendasDoRegistro(registro).some((l) => l.title === filtroRotinaLegenda))) {
+            return false;
+        }
+        return contemTermo(buscaRotina, rotina.name, rotina.title, rotina.tipo, rotina.curso,
+            ...rotina.registros.map((registro) => `${registro.descricao} ${registro.turma}`));
+    }
+
     // O `filter` passa o índice como segundo argumento; o wrapper evita que ele
     // caia no parâmetro `ignorarPeriodo` (que só a base de comparação usa).
     let filtradasEnquetes = $derived(resumo.filter((item) => passaFiltrosEnquete(item)));
     let filtradasInformes = $derived(informes.filter((item) => passaFiltrosInforme(item)));
     let filtradasListas = $derived(listas.filter((item) => passaFiltrosLista(item)));
     let filtradasDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item)));
+    let filtradasRotinas = $derived(rotinas.filter((item) => passaFiltrosRotina(item)));
     let filtradasPublicacoes = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item)));
     let filtradasProgramacoes = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item)));
     let filtradasCursos = $derived(cursos.filter(passaFiltrosCurso));
@@ -1063,6 +1115,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let baseComparacaoAvisos = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item, true)));
     let baseComparacaoListas = $derived(listas.filter((item) => passaFiltrosLista(item, true)));
     let baseComparacaoDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item, true)));
+    let baseComparacaoRotinas = $derived(rotinas.filter((item) => passaFiltrosRotina(item, true)));
     let baseComparacaoProgramacao = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item, true)));
     let baseComparacaoCursos = $derived(filtradasCursos);
 
@@ -1097,6 +1150,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         else if (modo === 'publicacao') registrosFluxo = filtradasPublicacoes;
         else if (modo === 'lista_presenca') registrosFluxo = filtradasListas;
         else if (modo === 'diario') registrosFluxo = filtradasDiarios;
+        else if (modo === 'rotina') registrosFluxo = filtradasRotinas;
 
         const pendentes = registrosFluxo.filter((item) => !item.arquivada && item.etapaatual !== null && item.etapaatual !== undefined);
         const idades = pendentes.map((item) => ({
@@ -1181,6 +1235,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     severidade: 'info',
                 });
             }
+        } else if (modo === 'rotina') {
+            const semRegistros = filtradasRotinas.filter((item) => item.totalregistros === 0);
+            if (semRegistros.length) alertas.push({
+                id: 'rotina-sem-registros', titulo: 'Diários de rotina sem registros',
+                descricao: `${semRegistros.length} diário(s) de rotina foram encaminhados sem nenhum registro.`,
+                severidade: 'atencao', quantidade: semRegistros.length,
+            });
+            const semCurso = filtradasRotinas.filter((item) => !item.curso);
+            if (semCurso.length) alertas.push({
+                id: 'rotina-sem-curso', titulo: 'Diários de rotina sem curso acadêmico',
+                descricao: `${semCurso.length} diário(s) de rotina não têm curso acadêmico associado.`,
+                severidade: 'info', quantidade: semCurso.length,
+            });
         } else if (modo === 'curso') {
             const incompletos = filtradasCursos.filter((item) => item.situacaovinculo !== 'completo');
             if (incompletos.length) alertas.push({
@@ -1252,6 +1319,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let informesDaExportacao = $derived(linhasDaExportacao(filtradasInformes, informesSelecionados));
     let listasDaExportacao = $derived(linhasDaExportacao(filtradasListas, listasSelecionadas));
     let diariosDaExportacao = $derived(linhasDaExportacao(filtradasDiarios, diariosSelecionados));
+    let rotinasDaExportacao = $derived(linhasDaExportacao(filtradasRotinas, rotinasSelecionadas));
     let publicacoesDaExportacao = $derived(linhasDaExportacao(filtradasPublicacoes, publicacoesSelecionadas));
 
     let programacoesDaExportacao = $derived(linhasDaExportacao(filtradasProgramacoes, programacoesSelecionadas));
@@ -1361,6 +1429,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             : modo === 'informe' ? informes
                 : modo === 'lista_presenca' ? listas
                     : modo === 'diario' ? diarios
+                        : modo === 'rotina' ? rotinas
                         : modo === 'publicacao' ? publicacoes
                         : modo === 'programacao' ? []
                             : cursos.map((item) => ({ ...item, tipo: item.tiponome }));
@@ -1383,6 +1452,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let etapasDasPublicacoes = $derived(etapasDisponiveis(publicacoes));
     let etapasDasListas = $derived(etapasDisponiveis(listas));
     let etapasDosDiarios = $derived(etapasDisponiveis(diarios));
+    let etapasDasRotinas = $derived(etapasDisponiveis(rotinas));
+    let cursosDasRotinas = $derived([...new Set(rotinas.map((r) => r.curso).filter(Boolean))].sort());
+    let legendasDasRotinas = $derived([...new Set(rotinas.flatMap((r) =>
+        r.registros.flatMap((registro) => legendasDoRegistro(registro).map((l) => l.title))).filter(Boolean))].sort());
 
     /** Paleta dos gráficos: só tokens do tema, sem hex solto no componente. */
     const PALETA_GRAFICO = [
@@ -1638,6 +1711,111 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
     });
 
+    /** Indicadores do relatório de diários de rotina, sobre a lista filtrada. */
+    let kpisRotina = $derived.by(() => {
+        const lista = filtradasRotinas;
+        const arquivados = lista.filter((item) => item.arquivada).length;
+        const dias = new Set<string>();
+        for (const rotina of lista) {
+            for (const dia of rotina.dias ?? []) dias.add(dia);
+            for (const registro of rotina.registros) if (registro.datacalendario) dias.add(registro.datacalendario);
+        }
+        const tempos = lista
+            .filter((item) => item.arquivada || (item.timeconcluido ?? 0) > 0)
+            .map((item) => diasEntre(item.timecreated, item.arquivada ? item.arquivadaem : (item.timeconcluido ?? 0)));
+        const mediatempo = media(tempos);
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivados,
+            arquivados,
+            registros: lista.reduce((soma, item) => soma + item.totalregistros, 0),
+            dias: dias.size,
+            progresso: lista.length
+                ? Math.round(lista.reduce((soma, item) => soma + percentualConcluido(item), 0) / lista.length)
+                : 0,
+            tempoMedio: mediatempo === null ? null : Math.round(mediatempo),
+        };
+    });
+
+    let fatiasTipoRotina = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const rotina of filtradasRotinas) {
+            const rotulo = rotina.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasSituacaoRotina = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Em andamento', total: kpisRotina.andamento, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Arquivados', total: kpisRotina.arquivados, cor: PALETA_GRAFICO[1] },
+    ].filter((fatia) => fatia.total > 0));
+
+    /** Diários de rotina criados nos seis últimos meses. */
+    let volumeRotinas = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: filtradasRotinas.filter((rotina) =>
+                    rotina.timecreated >= inicio && rotina.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+
+    /** Progresso médio do fluxo por tipo de diário de rotina. */
+    let progressoPorTipoRotina = $derived.by(() => {
+        const mapa = new Map<string, { soma: number; total: number }>();
+        for (const rotina of filtradasRotinas) {
+            const chave = rotina.tipo || 'Sem tipo';
+            const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
+            mapa.set(chave, { soma: atual.soma + percentualConcluido(rotina), total: atual.total + 1 });
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+
+    /** Registros por legenda (com a sigla), nos diários filtrados. */
+    let registrosPorLegendaRotina = $derived.by(() => {
+        const mapa = new Map<string, number>();
+        for (const rotina of filtradasRotinas) {
+            for (const registro of rotina.registros) {
+                const lista = legendasDoRegistro(registro);
+                if (!lista.length) mapa.set('Sem legenda', (mapa.get('Sem legenda') ?? 0) + 1);
+                for (const legenda of lista) {
+                    const rotulo = legenda.sigla ? `${legenda.sigla} — ${legenda.title}` : legenda.title;
+                    mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+                }
+            }
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, valor]) => ({ rotulo, valor }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+            .slice(0, 10);
+    });
+
+    /** Diários de rotina por curso acadêmico, nos diários filtrados. */
+    let rotinasPorCurso = $derived.by(() => {
+        const mapa = new Map<string, number>();
+        for (const rotina of filtradasRotinas) {
+            const rotulo = rotina.curso || 'Sem curso';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, valor]) => ({ rotulo, valor }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+            .slice(0, 10);
+    });
+
     /** Indicadores do relatório de programação, sempre sobre a lista filtrada. */
     let kpisProgramacao = $derived.by(() => {
         const lista = filtradasProgramacoes;
@@ -1885,7 +2063,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             'Início do currículo', 'Unidades', 'Carga horária', 'Turmas', 'Especialidades',
             'Situação do vínculo', 'Vínculos', 'Criado em',
         ]];
-        for (const curso of filtradasCursos) {
+        // Com linhas marcadas, o CSV sai só com elas (como nos demais relatórios).
+        const baseCursos = cursosSelecionados.length
+            ? filtradasCursos.filter((curso) => cursosSelecionados.includes(curso.id))
+            : filtradasCursos;
+        for (const curso of baseCursos) {
             linhas.push([
                 curso.name,
                 curso.title,
@@ -2029,7 +2211,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         const primeiro = carregado?.dias[0]?.data;
         referenciaProgramacao = inicioDoMes(new Date((primeiro ?? Math.floor(Date.now() / 1000)) * 1000));
         await tick();
-        painelDetalhe?.focus();
+        // O detalhe abre na própria página: o foco vai para o cartão dele.
+        painelProgramacaoDetalhe?.focus();
     }
 
     /** Exporta a lista filtrada de programações, com o mesmo recorte da tabela. */
@@ -2100,6 +2283,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         filtro !== 'todas' || filtroTipo !== 'todos' || filtroDiarioInicio !== '' || filtroDiarioFim !== ''
             || filtroDiarioEtapa !== 'todas' || (filtroDiarioEstudantes ?? 0) > 0
             || (filtroDiarioEventos ?? 0) > 0 || buscaDiario.trim() !== '',
+    );
+
+    let filtrosRotinaAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroRotinaInicio !== '' || filtroRotinaFim !== ''
+            || filtroRotinaEtapa !== 'todas' || (filtroRotinaRegistros ?? 0) > 0
+            || filtroRotinaCurso !== '' || filtroRotinaLegenda !== '' || buscaRotina.trim() !== '',
+    );
+
+    let textoVazioRotinas = $derived(
+        filtrosRotinaAtivos
+            ? 'Nenhum diário de rotina com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhum diário de rotina arquivado.'
+              : filtro === 'ativas'
+                ? 'Nenhum diário de rotina em andamento.'
+                : 'Nenhum diário de rotina cadastrado.',
     );
 
     let textoVazioDiarios = $derived(
@@ -2722,7 +2921,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     carregarRegistro(registroid, true),
                     carregarAuditoria(registroid, true,
                         modo === 'lista_presenca' ? 'lista_presenca'
-                            : modo === 'diario' ? 'diario' : 'publicacao'),
+                            : modo === 'diario' ? 'diario' : modo === 'rotina' ? 'rotina' : 'publicacao'),
                 ]);
             }
             const programacaoid = programacaoAbertaId;
@@ -2847,6 +3046,164 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         void carregar();
     }
 
+    // Relatórios de enquetes, formulários e avisos: Analisar/Arquivar na coluna de
+    // ações dos Cadastrados. As tarefas vêm das mesmas listas dos apps de Análise e
+    // de Arquivo (`analise_listar`/`arquivo_listar` da modalidade do relatório): com
+    // `manage` vêm todos os registros com etapa; sem ele, só os do usuário. O botão
+    // abre o mesmo modal da Caixa (app embutido, só o modal).
+    let tarefasAviso = $state<Record<number, TarefaAviso>>({});
+    type TarefaAviso = { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean };
+    let analiseAvisoAlvo = $state(0);
+    // Modalidade do registro aberto no modal (a do relatório no momento do clique).
+    type ModoTarefa = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    let modoTarefa = $state<ModoTarefa>('publicacao');
+    let arquivoAvisoAlvo = $state(0);
+    let gatilhoAviso: HTMLElement | null = null;
+
+    async function carregarTarefasAviso(): Promise<void> {
+        const modalidade = modo;
+        if (!MODOS_PADRAO_AVISO.includes(modalidade)) {
+            tarefasAviso = {};
+            return;
+        }
+        const [an, ar] = await Promise.all([
+            podeAnalisar
+                ? operationApi<{ enquetes: { enqueteid: number; enviado: boolean }[] }>(config.apiUrl, config.sesskey,
+                    'analise_listar', { modalidade })
+                : Promise.resolve(null),
+            podeArquivar
+                ? operationApi<{ enquetes: { enqueteid: number; status: string }[] }>(config.apiUrl, config.sesskey,
+                    'arquivo_listar', { modalidade })
+                : Promise.resolve(null),
+        ]);
+        const vazio: TarefaAviso = { analise: false, analisada: false, arquivo: false, arquivada: false };
+        const mapa: Record<number, TarefaAviso> = {};
+        if (an && an.ok) {
+            for (const item of an.enquetes ?? []) {
+                const id = Number(item.enqueteid);
+                mapa[id] = { ...(mapa[id] ?? vazio), analise: true, analisada: Boolean(item.enviado) };
+            }
+        }
+        if (ar && ar.ok) {
+            for (const item of ar.enquetes ?? []) {
+                const id = Number(item.enqueteid);
+                mapa[id] = { ...(mapa[id] ?? vazio), arquivo: true, arquivada: item.status === 'arquivado' };
+            }
+        }
+        // Trocou de relatório enquanto carregava: a resposta é de outra modalidade.
+        if (modo === modalidade) {
+            tarefasAviso = mapa;
+        }
+    }
+
+    $effect(() => {
+        if (MODOS_PADRAO_AVISO.includes(modo) && (podeAnalisar || podeArquivar)) {
+            untrack(() => void carregarTarefasAviso());
+        } else {
+            untrack(() => { tarefasAviso = {}; });
+        }
+    });
+
+    function abrirAnaliseAviso(id: number, evento: MouseEvent): void {
+        gatilhoAviso = evento.currentTarget as HTMLElement;
+        modoTarefa = modo as ModoTarefa;
+        analiseAvisoAlvo = id;
+    }
+
+    function abrirArquivoAviso(id: number, evento: MouseEvent): void {
+        gatilhoAviso = evento.currentTarget as HTMLElement;
+        modoTarefa = modo as ModoTarefa;
+        arquivoAvisoAlvo = id;
+    }
+
+    async function fecharTarefaAviso(): Promise<void> {
+        analiseAvisoAlvo = 0;
+        arquivoAvisoAlvo = 0;
+        await tick();
+        gatilhoAviso?.focus();
+    }
+
+    // Excluir selecionados (relatórios de enquetes, formulários e avisos): só a
+    // gestão (`manage`), pela exclusão em lote única — uma transação e uma linha de
+    // auditoria (§10). Cada relatório exclui a própria seleção (a mesma do CSV).
+    let confirmandoExclusaoAvisos = $state(false);
+    let excluindoAvisos = $state(false);
+    const NOMES_EXCLUSAO: Record<string, string> = {
+        enquete: 'enquete(s)', informe: 'formulário(s)', publicacao: 'aviso(s)',
+        lista_presenca: 'lista(s) de presença', diario: 'diário(s) de instrução', rotina: 'diário(s) de rotina',
+        programacao: 'programação(ões)', curso: 'curso(s) acadêmico(s)',
+    };
+    const TITULOS_EXCLUSAO: Record<string, string> = {
+        enquete: 'Excluir enquetes', informe: 'Excluir formulários', publicacao: 'Excluir avisos',
+        lista_presenca: 'Excluir listas de presença', diario: 'Excluir diários de instrução',
+        rotina: 'Excluir diários de rotina',
+        programacao: 'Excluir programações', curso: 'Excluir cursos acadêmicos',
+    };
+    // O que sai junto na exclusão, por relatório (texto da confirmação).
+    const CASCATA_EXCLUSAO: Record<string, string> = {
+        programacao: 'Os dias e os eventos de cada uma também saem.',
+        curso: 'Os vínculos e os níveis de complexidade de cada um também saem.',
+    };
+    let selecaoExclusao = $derived(modo === 'enquete' ? enquetesSelecionadas
+        : modo === 'informe' ? informesSelecionados
+            : modo === 'lista_presenca' ? listasSelecionadas
+                : modo === 'diario' ? diariosSelecionados
+                    : modo === 'rotina' ? rotinasSelecionadas
+                    : modo === 'programacao' ? programacoesSelecionadas
+                        : modo === 'curso' ? cursosSelecionados : publicacoesSelecionadas);
+    // Ids do pedido: o diário de rotina manda os da seleção do próprio painel.
+    let idsExclusao = $state<number[]>([]);
+    // Avisa o painel do diário de rotina para limpar a seleção depois da exclusão.
+    let versaoExclusao = $state(0);
+
+    function pedirExclusao(ids: number[] = selecaoExclusao): void {
+        idsExclusao = [...ids];
+        confirmandoExclusaoAvisos = idsExclusao.length > 0;
+    }
+
+    async function excluirAvisosSelecionados(): Promise<void> {
+        confirmandoExclusaoAvisos = false;
+        const tipo = modo;
+        const ids = [...idsExclusao];
+        if (ids.length === 0 || !MODOS_PADRAO_UI.includes(tipo)) {
+            return;
+        }
+        excluindoAvisos = true;
+        const resposta = await operationApi<{ excluidos: number }>(config.apiUrl, config.sesskey,
+            'excluir_lote', { tipo, ids });
+        excluindoAvisos = false;
+        if (!resposta.ok) {
+            toasts?.mostrar('error', resposta.error);
+            return;
+        }
+        if (tipo === 'enquete') {
+            enquetesSelecionadas = [];
+        } else if (tipo === 'informe') {
+            informesSelecionados = [];
+        } else if (tipo === 'lista_presenca') {
+            listasSelecionadas = [];
+        } else if (tipo === 'diario') {
+            diariosSelecionados = [];
+        } else if (tipo === 'rotina') {
+            rotinasSelecionadas = [];
+        } else if (tipo === 'publicacao') {
+            publicacoesSelecionadas = [];
+        } else if (tipo === 'programacao') {
+            programacoesSelecionadas = [];
+        } else if (tipo === 'curso') {
+            cursosSelecionados = [];
+        }
+        versaoExclusao += 1;
+        toasts?.mostrar('success', `${resposta.excluidos} ${NOMES_EXCLUSAO[tipo]} excluído(s).`);
+        await carregarTarefasAviso();
+        atualizarRelatorios();
+    }
+
+    async function tarefaAvisoAtualizada(): Promise<void> {
+        await carregarTarefasAviso();
+        atualizarRelatorios();
+    }
+
     /**
      * Volta do app de Análise/Arquivo para o relatório da modalidade aberta.
      *
@@ -2892,10 +3249,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return podeChaveReport(`rel_${item.modo ?? item.secao}`);
     }
 
-    // Itens visíveis da sidebar; o divisor do primeiro item não aparece sozinho.
-    const itensSidebar = $derived.by(() => SIDEBAR_RELATORIO
-        .filter(itemPermitido)
-        .map((item, indice) => (indice === 0 && item.separador ? { ...item, separador: false } : item)));
+    // Itens visíveis da sidebar. O divisor de um bloco passa para o primeiro item
+    // visível dele (o perfil pode não ver o item que abre o bloco) e não aparece
+    // antes do primeiro item da lista.
+    const itensSidebar = $derived.by(() => {
+        const saida: ItemSidebar[] = [];
+        let divisorPendente = false;
+        for (const item of SIDEBAR_RELATORIO) {
+            divisorPendente = divisorPendente || item.separador === true;
+            if (!itemPermitido(item)) {
+                continue;
+            }
+            saida.push({ ...item, separador: saida.length > 0 && divisorPendente });
+            divisorPendente = false;
+        }
+        return saida;
+    });
 
     // Relatório aberto que o perfil não vê (item desmarcado em Autorizações): a
     // tela troca para o primeiro item liberado, em vez de mostrar conteúdo fora
@@ -2992,20 +3361,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
-    }
-
-    /** Análise do diário de rotina: o mesmo app, na variante `rotina`. */
-    function abrirAnaliseRotina(evento: MouseEvent): void {
-        abrirAnaliseDiario(evento);
-        analiseDiario = false;
-        analiseRotina = true;
-    }
-
-    /** Arquivo do diário de rotina: o mesmo app, na variante `rotina`. */
-    function abrirArquivoRotina(evento: MouseEvent): void {
-        abrirArquivoDiario(evento);
-        arquivoDiario = false;
-        arquivoRotina = true;
     }
 
     /** Arquivo do diário de instrução: arquivo próprio, separado do da lista. */
@@ -3311,7 +3666,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             carregarRegistro(enqueteid),
             carregarAuditoria(enqueteid, false,
                 modo === 'lista_presenca' ? 'lista_presenca'
-                    : modo === 'diario' ? 'diario' : 'publicacao'),
+                    : modo === 'diario' ? 'diario' : modo === 'rotina' ? 'rotina' : 'publicacao'),
         ]);
         await tick();
         // O detalhe abre na própria página: o foco vai para o cartão dele.
@@ -3613,6 +3968,32 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * As colunas repetem a tabela; estudantes, ementas e fatos observados ficam
      * no detalhe de cada diário.
      */
+    /** CSV dos diários de rotina: uma linha por registro (seleção ou lista filtrada). */
+    function exportarRotinasCsv(): void {
+        const linhas: string[][] = [[
+            'Título', 'Modalidade de fluxo', 'Curso acadêmico', 'Situação', 'Etapa atual', 'Enviado em',
+            'Dias do diário', 'Legendas', 'Siglas', 'Descrição', 'Turma', 'Subturmas', 'Unidades didáticas',
+        ]];
+        for (const rotina of rotinasDaExportacao) {
+            const comuns = [rotina.title, rotina.tipo, rotina.curso, rotina.arquivada ? 'Arquivado' : 'Em andamento',
+                nomeEtapa(rotina.etapaatual), data(rotina.timecreated)];
+            if (rotina.registros.length === 0) {
+                linhas.push([...comuns, '', '', '', '', '', '', '']);
+            }
+            for (const registro of rotina.registros) {
+                const lista = legendasDoRegistro(registro);
+                const dias = rotina.dias?.length
+                    ? rotina.dias.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`).join('|')
+                    : dataCurta(registro.data);
+                linhas.push([...comuns, dias, lista.map((l) => l.title).join('|'),
+                    lista.map((l) => l.sigla).filter(Boolean).join('|'), registro.descricao, registro.turma,
+                    registro.subturmas.map((item) => item.nome).join('|'),
+                    registro.unidades.map((item) => item.nome).join('|')]);
+            }
+        }
+        baixarCsv('relatorio-diarios-de-rotina.csv', linhas);
+    }
+
     function exportarDiariosCsv(): void {
         const linhas: string[][] = [[
             'Diário de instrução', 'Título', 'Tipo', 'Criado em', 'Eventos', 'Discentes', 'Etapa atual',
@@ -3906,6 +4287,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 fatos: aluno.fatos,
             })),
         } : undefined,
+        rotina: registro.rotina ?? null,
         etapas: registro.etapas,
         etapaatual: registro.etapaatual,
         pareceres: registro.pareceres,
@@ -4130,11 +4512,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {:else if secaoAtiva === 'docente'}
                 <HistoricoDocente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
-            {:else if modo === 'rotina'}
-                <!-- Diário de rotina: painel próprio, com os atalhos de Análise e
-                     Arquivo da modalidade e os registros de cada diário. -->
-                <PainelRotinas {rotinas} {podeAnalisar} {podeArquivar}
-                    aoAnalisar={abrirAnaliseRotina} aoArquivar={abrirArquivoRotina} />
             {:else}
                 <!-- Cabeçalho da modalidade (§6). No Relatório de enquetes ele é
                      impresso dentro do card dos filtros, junto dos botões de
@@ -4167,22 +4544,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <BottomNav position="fixed" class="gs-bottom-nav"
                                     classes={{ inner: colunasBottomNav }}
                                     aria-label="Ações do relatório de enquetes">
-                                    {#if podeAnalisar}
-                                        <BottomNavItem btnName="Análise de enquete" active={analiseEnqueteAberta}
-                                            aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
-                                            onclick={alternarAnaliseEnquete}>
-                                            <ClipboardListOutline />
-                                            <span class="gs-bn-rotulo">Análise de enquete</span>
-                                        </BottomNavItem>
-                                    {/if}
-                                    {#if podeArquivar}
-                                        <BottomNavItem btnName="Arquivo de enquete" active={arquivoEnqueteAberto}
-                                            aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
-                                            onclick={alternarArquivoEnquete}>
-                                            <ArchiveOutline />
-                                            <span class="gs-bn-rotulo">Arquivo de enquete</span>
-                                        </BottomNavItem>
-                                    {/if}
+                                    <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
+                                         Analisar/Arquivar ficam na linha dos Cadastrados. -->
                                     <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                         aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                         <GridOutline />
@@ -4201,22 +4564,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de formulários">
-                            {#if podeAnalisar}
-                                <BottomNavItem btnName="Análise de formulário" active={analiseEnqueteAberta}
-                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
-                                    onclick={alternarAnaliseEnquete}>
-                                    <IconeInforme />
-                                    <span class="gs-bn-rotulo">Análise de formulário</span>
-                                </BottomNavItem>
-                            {/if}
-                            {#if podeArquivar}
-                                <BottomNavItem btnName="Arquivo de formulário" active={arquivoEnqueteAberto}
-                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
-                                    onclick={alternarArquivoEnquete}>
-                                    <ArchiveOutline />
-                                    <span class="gs-bn-rotulo">Arquivo de formulário</span>
-                                </BottomNavItem>
-                            {/if}
+                            <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
+                                 Analisar/Arquivar ficam na linha dos Cadastrados. -->
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
@@ -4235,16 +4584,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de avisos">
-                            <!-- Análise e Arquivo num item só: a tabela única com o filtro
-                                 de situação (Em análise, Analisada, Pendente, Arquivada). -->
-                            {#if podeAnalisar || podeArquivar}
-                                <BottomNavItem btnName="Análise e arquivo" active={tarefasAbertas}
-                                    aria-pressed={tarefasAbertas} aria-controls="gs-aviso-tarefas"
-                                    onclick={alternarTarefas}>
-                                    <IconePublicacao />
-                                    <span class="gs-bn-rotulo">Análise e arquivo</span>
-                                </BottomNavItem>
-                            {/if}
+                            <!-- Sem Análise nem Arquivo: o aviso é analisado e arquivado
+                                 pela Caixa. -->
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
@@ -4264,22 +4605,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de listas de presença">
-                            {#if podeAnalisar}
-                                <BottomNavItem btnName="Análise de lista de presença" active={analiseEnqueteAberta}
-                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
-                                    onclick={alternarAnaliseEnquete}>
-                                    <ClipboardCheckOutline />
-                                    <span class="gs-bn-rotulo">Análise de lista de presença</span>
-                                </BottomNavItem>
-                            {/if}
-                            {#if podeArquivar}
-                                <BottomNavItem btnName="Arquivo de lista de presença" active={arquivoEnqueteAberto}
-                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
-                                    onclick={alternarArquivoEnquete}>
-                                    <ArchiveOutline />
-                                    <span class="gs-bn-rotulo">Arquivo de lista de presença</span>
-                                </BottomNavItem>
-                            {/if}
+                            <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
+                                 Analisar/Arquivar ficam na linha dos Cadastrados. -->
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
@@ -4304,22 +4631,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de diários de instrução">
-                            {#if podeAnalisar}
-                                <BottomNavItem btnName="Análise de diário de instrução" active={analiseEnqueteAberta}
-                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
-                                    onclick={alternarAnaliseEnquete}>
-                                    <BookOutline />
-                                    <span class="gs-bn-rotulo">Análise de diário de instrução</span>
-                                </BottomNavItem>
-                            {/if}
-                            {#if podeArquivar}
-                                <BottomNavItem btnName="Arquivo de diário de instrução" active={arquivoEnqueteAberto}
-                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
-                                    onclick={alternarArquivoEnquete}>
-                                    <ArchiveOutline />
-                                    <span class="gs-bn-rotulo">Arquivo de diário de instrução</span>
-                                </BottomNavItem>
-                            {/if}
+                            <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
+                                 Analisar/Arquivar ficam na linha dos Cadastrados. -->
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
@@ -4332,6 +4645,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </BottomNavItem>
                             <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
                                 aria-pressed={pdfAberto} aria-controls="gs-diario-pdf" onclick={alternarPdf}>
+                                <FilePdfOutline />
+                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                            </BottomNavItem>
+                        </BottomNav>
+                    {/if}
+                    {#if modo === 'rotina'}
+                        <!-- Mesma bottom navigation do diário de instrução: Indicadores,
+                             Cadastrados e Relatório em PDF, um card de cada vez. -->
+                        <BottomNav position="fixed" class="gs-bottom-nav"
+                            classes={{ inner: colunasBottomNav }}
+                            aria-label="Ações do relatório de diários de rotina">
+                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
+                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
+                                <GridOutline />
+                                <span class="gs-bn-rotulo">Indicadores</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
+                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
+                                <ListOutline />
+                                <span class="gs-bn-rotulo">Cadastrados</span>
+                            </BottomNavItem>
+                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                                aria-pressed={pdfAberto} aria-controls="gs-rotina-pdf" onclick={alternarPdf}>
                                 <FilePdfOutline />
                                 <span class="gs-bn-rotulo">Relatório em PDF</span>
                             </BottomNavItem>
@@ -4424,18 +4760,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                     {/if}
 
-                    {#if modo === 'publicacao' && tarefasAbertas && (podeAnalisar || podeArquivar)}
-                        <!-- Relatório de avisos: Análise e Arquivo numa tabela única. -->
-                        <section id="gs-aviso-tarefas" class="sys-cartao gs-cartao-filtros"
-                            aria-label="Análise e arquivo dos avisos">
-                            <div class="sys-cartao-corpo">
-                                <TarefasAviso {config}
-                                    aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
-                                    aoAtualizar={atualizarRelatorios} />
-                            </div>
-                        </section>
-                    {/if}
-
                     {#if modoComCards && indicadoresAbertos}
                         <!-- Filtros, indicadores e gráficos em card próprio, separado
                              do cabeçalho do Relatório de enquetes e mostrado pelo botão
@@ -4457,7 +4781,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <div class="gs-barra"
                         class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
                             || modo === 'publicacao' || modo === 'lista_presenca'
-                            || modo === 'diario' || modo === 'programacao'
+                            || modo === 'diario' || modo === 'rotina' || modo === 'programacao'
                             || modo === 'curso'}>
                         {#if modo !== 'programacao'}
                             <label class="gs-filtro">
@@ -4734,6 +5058,50 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     placeholder="Título ou descrição" bind:value={buscaDiario} />
                             </label>
                         {/if}
+                        {#if modo === 'rotina'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados a partir de"
+                                        bind:value={filtroRotinaInicio} />
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados até"
+                                        bind:value={filtroRotinaFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Etapa atual</span>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroRotinaEtapa}>
+                                    <option value="todas">Todas as etapas</option>
+                                    {#each etapasDasRotinas as etapa (etapa.valor)}
+                                        <option value={etapa.valor}>{etapa.rotulo}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Curso acadêmico</span>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroRotinaCurso}>
+                                    <option value="">Todos</option>
+                                    {#each cursosDasRotinas as item (item)}<option value={item}>{item}</option>{/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Legenda</span>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroRotinaLegenda}>
+                                    <option value="">Todas</option>
+                                    {#each legendasDasRotinas as item (item)}<option value={item}>{item}</option>{/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-numero">
+                                <span>Registros (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
+                                    aria-label="Mínimo de registros" bind:value={filtroRotinaRegistros} />
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-campo sys-campo-sm"
+                                    placeholder="Título, descrição ou turma" bind:value={buscaRotina} />
+                            </label>
+                        {/if}
                     </div>
                     {/snippet}
 
@@ -4770,6 +5138,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} registrosComparacao={baseComparacaoListas.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'diario'}
                                     <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} registrosComparacao={baseComparacaoDiarios.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos de instrução" aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'rotina'}
+                                    <KpisRotinas kpis={kpisRotina} fatiasTipo={fatiasTipoRotina} fatiasSituacao={fatiasSituacaoRotina} volume={volumeRotinas} progresso={progressoPorTipoRotina} legendas={registrosPorLegendaRotina} cursos={rotinasPorCurso} registrosComparacao={baseComparacaoRotinas.map((item) => ({ timestamp: item.timecreated, valor: item.totalregistros }))} rotuloComparacao="registros de rotina" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'programacao'}
                                     <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} registrosComparacao={baseComparacaoProgramacao.flatMap((item) => item.dias.map((dia) => ({ timestamp: dia.data, valor: dia.eventos })))} rotuloComparacao="eventos programados" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'curso'}
@@ -4782,9 +5152,453 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {/if}
                     {/snippet}
 
+
+                    <!-- Detalhe do registro na página: no aviso ele abre embaixo da
+                         tabela de Cadastrados (render no fim do bloco do aviso). -->
+                    {#if !MODOS_PADRAO_AVISO.includes(modo)}
+                        {@render detalheRegistroPagina()}
+                    {/if}
+                    {#if modo === 'enquete'}
+                        <!-- A lista de enquetes cadastradas só aparece quando o botão
+                             Cadastrados é acionado (§1). -->
+                        {#if cadastradosAbertos}
+                            <!-- Card simples, sem accordion nem título: o botão
+                                 Cadastrados já mostra e esconde a lista. -->
+                            <section id="gs-lista-enquetes" class="sys-cartao"
+                                aria-label="Enquetes cadastradas">
+                                <div class="sys-cartao-corpo">
+                                <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
+                                    textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
+                                    todasMarcadas={todasEnquetesMarcadas}
+                                    marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
+                                    contagemExportacao={enquetesDaExportacao.length}
+                                    aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
+                                    aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
+                                    tarefas={tarefasAviso}
+                                    aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                    excluindo={excluindoAvisos}
+                                    aoExcluirSelecionadas={config.podeGerir
+                                        ? () => pedirExclusao() : null} />
+                                </div>
+                            </section>
+                        {/if}
+                        {#if enqueteAbertaId !== null}
+                            <!-- O detalhe da enquete abre na própria página (§12), embaixo
+                                 da tabela de Cadastrados (padrão do relatório de avisos),
+                                 sem impressão nem CSV. -->
+                            <DetalheEnquete {config} relatorio={relatorio}
+                                carregando={carregandoRelatorio}
+                                auditoria={auditoria} {carregandoAuditoria}
+                                rodape={parecerEnquete}
+                                aoFechar={fecharDetalhe}
+                                bind:elemento={painelEnqueteDetalhe} />
+                        {/if}
+                    {:else if modo === 'informe'}
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes:
+                             o botão Cadastrados mostra e esconde a lista. -->
+                        <section id="gs-lista-informes" class="sys-cartao" aria-label="Formulários cadastrados">
+                            <div class="sys-cartao-corpo">
+                            <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
+                                textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
+                                contagemExportacao={informesDaExportacao.length}
+                                aoAlternarTodas={(ids) => { informesSelecionados = alternarLote(informesSelecionados, ids); }}
+                                aoAlternar={(id) => { informesSelecionados = alternarSelecionado(informesSelecionados, id); }}
+                                aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
+                        {#if informeAbertoId !== null}
+                            <!-- O detalhe do formulário abre na própria página (§12), embaixo
+                                 da tabela de Cadastrados (padrão do relatório de avisos),
+                                 sem impressão nem CSV. -->
+                            <section class="sys-cartao gs-detalhe-pagina"
+                                aria-labelledby="gs-relatorio-informe-detalhe-titulo"
+                                tabindex="-1" bind:this={painelInformeDetalhe}>
+                                <div class="sys-cartao-corpo">
+                                    <div class="gs-detalhe-pagina-cabecalho">
+                                        <h3 id="gs-relatorio-informe-detalhe-titulo">
+                                            Detalhes do formulário
+                                        </h3>
+                                        <button type="button"
+                                            class="sys-botao sys-botao-contorno sys-botao-sm"
+                                            onclick={fecharDetalhe}>Fechar</button>
+                                    </div>
+                                    <DetalheFluxo {config} resultado={resultadoInforme}
+                                        situacao={relatorioInforme?.arquivado ? 'Arquivado' : 'Em andamento'}
+                                        carregando={carregandoInforme}
+                                        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
+                                        extras={extrasInforme} embutido />
+                                </div>
+                            </section>
+                        {/if}
+                    {:else if modo === 'lista_presenca'}
+                        {#if erroImpressao}
+                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
+                        {/if}
+                        {#if listasImpressao.length && filtroImpressao && !impressaoDiarios}
+                            <!-- "Relatório em PDF": só as fichas de presença à instrução do
+                                 modelo listaPresencaPDF.odt (uma por dia e agenda). -->
+                            <!-- `use:portal`: o bloco vai para o fim do <body> e a impressão
+                                 tira todo o resto da página com display: none — sem páginas
+                                 em branco nem blocos repetidos (`gs-imprimindo-fichas`). -->
+                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
+                                aria-label="Fichas de presença à instrução para impressão">
+                                <FichaPresencaPdf fichas={fichasPdf} curso={filtroImpressao.curso} turma={filtroImpressao.turma} />
+                            </section>
+                        {/if}
+                        <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
+                             documento do Imprimir/PDF, com a escolha no cabeçalho. -->
+                        {#if pdfAberto}
+                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
+                        <section id="gs-lista-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                                <!-- Dois relatórios no mesmo card: o botão marcado diz qual
+                                     está aberto (o padrão dos botões do relatório). -->
+                                <div class="gs-pdf-tipos" role="group" aria-label="Tipo de relatório">
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'dia'}
+                                        class:sys-botao-primario={tipoPdfLista === 'dia'}
+                                        aria-pressed={tipoPdfLista === 'dia'}
+                                        onclick={() => (tipoPdfLista = 'dia')}>
+                                        <CalendarWeekOutline />
+                                        Relatório por dia
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'discente'}
+                                        class:sys-botao-primario={tipoPdfLista === 'discente'}
+                                        aria-pressed={tipoPdfLista === 'discente'}
+                                        onclick={() => (tipoPdfLista = 'discente')}>
+                                        <UserGraduateOutline />
+                                        Relatório por discente
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'unidade'}
+                                        class:sys-botao-primario={tipoPdfLista === 'unidade'}
+                                        aria-pressed={tipoPdfLista === 'unidade'}
+                                        onclick={() => (tipoPdfLista = 'unidade')}>
+                                        <BookOutline />
+                                        Relatório por unidade didática
+                                    </button>
+                                    <button type="button" class="sys-botao sys-botao-sm"
+                                        class:sys-botao-contorno={tipoPdfLista !== 'docente'}
+                                        class:sys-botao-primario={tipoPdfLista === 'docente'}
+                                        aria-pressed={tipoPdfLista === 'docente'}
+                                        onclick={() => (tipoPdfLista = 'docente')}>
+                                        <UserOutline />
+                                        Relatório por docente designado
+                                    </button>
+                                </div>
+                                {#if tipoPdfLista === 'dia'}
+                                    <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
+                                        aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
+                                {:else if tipoPdfLista === 'discente'}
+                                    <RelatorioDiscenteListas {config} cursos={listasCursos} podeGerir={config.podeGerir === true} />
+                                {:else if tipoPdfLista === 'unidade'}
+                                    <RelatorioUnidadeListas {config} cursos={listasCursos} />
+                                {:else}
+                                    {#key 'docente'}
+                                        <RelatorioUnidadeListas {config} cursos={listasCursos} modo="docente" />
+                                    {/key}
+                                {/if}
+                            </div>
+                        </section>
+                        {/if}
+                        {#if cadastradosAbertos}
+                        <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
+                            <div class="sys-cartao-corpo">
+                            <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
+                                textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
+                                bind:filtro={filtroColunasListas}
+                                contagemExportacao={listasDaExportacao.length}
+                                aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
+                                aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
+                                aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
+                        <!-- Detalhes da lista: embaixo da tabela de Cadastrados. -->
+                        {@render detalheRegistroPagina()}
+                    {:else if modo === 'diario'}
+                        {#if erroImpressao}
+                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
+                        {/if}
+                        {#if listasImpressao.length && filtroImpressao && impressaoDiarios}
+                            <!-- "Relatório em PDF" dos diários: só as fichas do modelo
+                                 diarioInstrucaoPDF.odt, impressas sozinhas (`use:portal`). -->
+                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
+                                aria-label="Diários de instrução para impressão">
+                                <FichaDiarioPdf fichas={fichasDiarioPdf} curso={filtroImpressao.curso} />
+                            </section>
+                        {/if}
+                        <!-- Relatório em PDF: o mesmo card das listas de presença
+                             (curso → unidades → data do evento → diários). -->
+                        {#if pdfAberto}
+                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
+                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
+                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
+                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
+                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
+                            </div>
+                        </section>
+                        {/if}
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
+                            <div class="sys-cartao-corpo">
+                            <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
+                                textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
+                                contagemExportacao={diariosDaExportacao.length}
+                                aoAlternarTodas={(ids) => { diariosSelecionados = alternarLote(diariosSelecionados, ids); }}
+                                aoAlternar={(id) => { diariosSelecionados = alternarSelecionado(diariosSelecionados, id); }}
+                                aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
+                        <!-- Detalhes do diário: embaixo da tabela de Cadastrados. -->
+                        {@render detalheRegistroPagina()}
+                    {:else if modo === 'rotina'}
+                        {#if pdfAberto}
+                        <!-- Relatório em PDF do diário de rotina: curso → data → diários. -->
+                        <section id="gs-rotina-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                                <RelatorioPdfRotinas {rotinas} />
+                            </div>
+                        </section>
+                        {/if}
+                        {#if cadastradosAbertos}
+                        <section id="gs-lista-rotinas" class="sys-cartao" aria-label="Diários de rotina cadastrados">
+                            <div class="sys-cartao-corpo">
+                            <PainelRotinas rotinas={filtradasRotinas} abertaId={registroAbertoId}
+                                textoVazio={textoVazioRotinas} selecionadas={rotinasSelecionadas}
+                                contagemExportacao={rotinasDaExportacao.length}
+                                aoAlternarTodas={(ids) => { rotinasSelecionadas = alternarLote(rotinasSelecionadas, ids); }}
+                                aoAlternar={(id) => { rotinasSelecionadas = alternarSelecionado(rotinasSelecionadas, id); }}
+                                aoExportar={exportarRotinasCsv} aoDetalhar={abrirRegistro}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
+                        <!-- Detalhes do diário de rotina: embaixo da tabela de Cadastrados. -->
+                        {@render detalheRegistroPagina()}
+                    {:else if modo === 'programacao'}
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-programacao" class="sys-cartao" aria-label="Programações cadastradas">
+                            <div class="sys-cartao-corpo">
+                            <PainelProgramacao programacoes={filtradasProgramacoes}
+                                abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
+                                textoVazio={textoVazioProgramacao}
+                                selecionadas={programacoesSelecionadas}
+                                todasMarcadas={todasProgramacoesMarcadas}
+                                contagemExportacao={programacoesDaExportacao.length}
+                                aoAlternarTodas={() => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, filtradasProgramacoes.map((item) => item.id)); }}
+                                aoAlternar={(id) => { programacoesSelecionadas = alternarSelecionado(programacoesSelecionadas, id); }}
+                                aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
+                        {#if programacaoAbertaId !== null}
+                        <!-- O detalhe da programação abre na própria página, embaixo da
+                             tabela de Cadastrados (padrão do relatório de avisos), sem o
+                             drawer da direita, sem impressão nem CSV. -->
+                        <section class="sys-cartao gs-detalhe-pagina"
+                            aria-labelledby="gs-relatorio-programacao-detalhe-titulo"
+                            tabindex="-1" bind:this={painelProgramacaoDetalhe}>
+                            <div class="sys-cartao-corpo">
+                                <div class="gs-detalhe-pagina-cabecalho">
+                                    <h3 id="gs-relatorio-programacao-detalhe-titulo">
+                                        {programacaoDetalhe?.agenda.name ?? 'Programação'}
+                                    </h3>
+                                    <button type="button"
+                                        class="sys-botao sys-botao-contorno sys-botao-sm"
+                                        onclick={fecharDetalhe}>Fechar</button>
+                                </div>
+                                {#if programacaoDetalhe}
+                                    <p class="sys-muted">
+                                        {programacaoDetalhe.agenda.title} · {programacaoDetalhe.modalidade.name}
+                                    </p>
+                                {/if}
+                        <section class="gs-resultados" aria-live="polite">
+                            {#if carregandoProgramacao}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
+                            {:else if erroProgramacao}
+                                <Alerta tom="erro" papel="alert">{erroProgramacao}</Alerta>
+                            {:else if programacaoDetalhe}
+                                <section class="gs-kpis" aria-label="Indicadores da programação">
+                                    <Kpi rotulo="Dias programados" nota="No período coberto">
+                                        {programacaoDetalhe.metricas.dias}</Kpi>
+                                    <Kpi rotulo="Eventos" nota="Somados nos dias">
+                                        {programacaoDetalhe.metricas.eventos}</Kpi>
+                                    <Kpi rotulo="Unidades" nota="Distintas nos eventos">
+                                        {programacaoDetalhe.metricas.unidades}</Kpi>
+                                    <Kpi rotulo="Carga horária" nota="Soma das durações">
+                                        {programacaoDetalhe.metricas.cargahoras} h</Kpi>
+                                    <Kpi rotulo="Média por dia" nota="Eventos por dia programado">
+                                        {programacaoDetalhe.metricas.mediaeventos}</Kpi>
+                                </section>
+
+                                <dl class="gs-informe-dados">
+                                    <div>
+                                        <dt>Agenda</dt>
+                                        <dd>{programacaoDetalhe.agenda.name}
+                                            <span class="sys-muted">{programacaoDetalhe.agenda.title}</span></dd>
+                                    </div>
+                                    <div>
+                                        <dt>Modalidade de horário</dt>
+                                        <dd>{programacaoDetalhe.modalidade.name}
+                                            <span class="sys-muted">{programacaoDetalhe.modalidade.title}</span></dd>
+                                    </div>
+                                    <div>
+                                        <dt>Período coberto</dt>
+                                        <dd>
+                                            {#if programacaoDetalhe.dias.length}
+                                                {dataCurta(programacaoDetalhe.dias[0].data)} a
+                                                {dataCurta(programacaoDetalhe.dias[programacaoDetalhe.dias.length - 1].data)}
+                                            {:else}
+                                                {SEM_DATA}
+                                            {/if}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt>Criada em</dt>
+                                        <dd>{data(programacaoDetalhe.timecreated)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Atualizada em</dt>
+                                        <dd>{data(programacaoDetalhe.timemodified)}</dd>
+                                    </div>
+                                </dl>
+
+
+                                <section class="gs-bloco">
+                                    <h4>Calendário</h4>
+                                    <CalendarioMes titulo="Dias programados" rotulo={rotuloMesProgramacao}
+                                        celulas={celulasProgramacao} aoAnterior={mesAnteriorProgramacao}
+                                        aoSeguinte={mesSeguinteProgramacao} aoDia={alternarDiaProgramacao}
+                                        rotuloDia={rotuloDiaProgramacao}
+                                        selecionado={(data) => diaProgramacao === data}
+                                        contagem={(data: number) => (diasProgramacaoPorData.get(data)?.eventos.length ?? 0)} />
+                                    <p class="sys-muted">
+                                        Clique em um dia para ver só os eventos dele.
+                                        {#if diaProgramacao !== null}
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                onclick={() => (diaProgramacao = null)}>
+                                                Mostrar todos os dias
+                                            </button>
+                                        {/if}
+                                    </p>
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>
+                                        {diaProgramacao === null
+                                            ? 'Dias e eventos'
+                                            : `Eventos de ${dataCurta(diaProgramacao)}`}
+                                    </h4>
+                                    {#if diasDetalheProgramacao.length === 0}
+                                        <p class="sys-vazio">Nenhum dia programado nesta seleção.</p>
+                                    {:else}
+                                        {#each diasDetalheProgramacao as dia (dia.data)}
+                                            <article class="gs-programacao-dia">
+                                                <header class="gs-programacao-dia-cabecalho">
+                                                    <h5>{dataCurta(dia.data)}</h5>
+                                                    <Selo tom="neutro">
+                                                        {dia.eventos.length} evento(s)
+                                                    </Selo>
+                                                </header>
+                                                {#if dia.eventos.length === 0}
+                                                    <p class="sys-muted">Nenhum evento neste dia.</p>
+                                                {:else}
+                                                    <ul class="gs-programacao-eventos">
+                                                        {#each dia.eventos as evento (evento.id)}
+                                                            <li>
+                                                                <span class="gs-programacao-horario">
+                                                                    {evento.starttime}–{evento.endtime}
+                                                                </span>
+                                                                <span class="gs-programacao-evento">
+                                                                    <strong>{evento.name}</strong>
+                                                                    <span class="sys-muted">
+                                                                        {evento.unidades.length
+                                                                            ? evento.unidades.join(' · ')
+                                                                            : 'Sem unidade didática'}
+                                                                    </span>
+                                                                    <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} bloco />
+                                                                </span>
+                                                            </li>
+                                                        {/each}
+                                                    </ul>
+                                                {/if}
+                                            </article>
+                                        {/each}
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>Unidades didáticas</h4>
+                                    {#if programacaoDetalhe.unidades.length === 0}
+                                        <p class="sys-muted">Nenhuma unidade didática vinculada aos eventos.</p>
+                                    {:else}
+                                        <BarChart
+                                            barras={programacaoDetalhe.unidades.map((u) => ({
+                                                id: u.id,
+                                                rotulo: u.nome,
+                                                valor: u.eventos,
+                                                detalhe: { Unidade: u.nome, Eventos: u.eventos },
+                                            }))}
+                                            ariaLabel="Eventos por unidade"
+                                            onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                        />
+                                        <p class="sys-muted gs-grafico-nota">Eventos por unidade didática. Clique para detalhe.</p>
+                                    {/if}
+                                </section>
+                            {/if}
+                        </section>
+                            </div>
+                        </section>
+                        {/if}
+                    {:else if modo === 'curso'}
+                        {#if cadastradosAbertos}
+                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        <section id="gs-lista-cursos" class="sys-cartao" aria-label="Cursos cadastrados">
+                            <div class="sys-cartao-corpo">
+                                <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
+                                    podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
+                                    selecionadas={cursosSelecionados}
+                                    aoAlternarTodas={(ids) => { cursosSelecionados = alternarLote(cursosSelecionados, ids); }}
+                                    aoAlternar={(id) => { cursosSelecionados = alternarSelecionado(cursosSelecionados, id); }}
+                                    aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso}
+                                    excluindo={excluindoAvisos}
+                                    aoExcluirSelecionadas={config.podeGerir ? () => pedirExclusao() : null} />
+                            </div>
+                        </section>
+                        {/if}
                     {#if cursoAbertoId !== null}
-                        <!-- O detalhe do curso abre na própria página, como o da
-                             enquete (§12): cartão acima da lista, com Fechar. -->
+                        <!-- O detalhe do curso abre na própria página (§12), embaixo da
+                             tabela de Cadastrados (padrão do relatório de avisos). -->
                         <section class="sys-cartao gs-detalhe-pagina"
                             aria-labelledby="gs-relatorio-curso-detalhe-titulo"
                             tabindex="-1" bind:this={painelCursoDetalhe}>
@@ -4810,16 +5624,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {:else if erroCurso}
                                 <Alerta tom="erro" papel="alert">{erroCurso}</Alerta>
                             {:else if cursoDetalhe}
-                                <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                        onclick={exportarCursoDetalheCsv}>
-                                        Exportar CSV
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-                                        Imprimir/PDF
-                                    </button>
-                                </div>
-
                                 <nav class="gs-secoes" aria-label="Seções do curso">
                                     {#each SECOES_CURSO as secao (secao.valor)}
                                         <button type="button"
@@ -5347,790 +6151,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </div>
                         </section>
                     {/if}
-
-                    {#if registroAbertoId !== null}
-                        <!-- Aviso, lista de presença e diário abrem o detalhe na própria página (§12). -->
-                        <section class="sys-cartao gs-detalhe-pagina"
-                            aria-labelledby="gs-relatorio-registro-detalhe-titulo"
-                            tabindex="-1" bind:this={painelRegistroDetalhe}>
-                            <div class="sys-cartao-corpo">
-                                <div class="gs-detalhe-pagina-cabecalho">
-                                    <h3 id="gs-relatorio-registro-detalhe-titulo">
-                                        {modo === 'publicacao'
-                                            ? 'Detalhes do aviso'
-                                            : modo === 'diario'
-                                                ? 'Detalhes do diário de instrução'
-                                                : 'Detalhes da lista de presença'}
-                                    </h3>
-                                    <button type="button"
-                                        class="sys-botao sys-botao-contorno sys-botao-sm"
-                                        onclick={fecharDetalhe}>Fechar</button>
-                                </div>
-                                <DetalheFluxo {config} resultado={resultadoRegistro}
-                                    situacao={registro?.enquete.arquivada ? 'Arquivado' : 'Em andamento'}
-                                    carregando={carregandoRegistro}
-                                    auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
-                                    acoes={acoesRegistro} topo={topoRegistro} extras={extrasRegistro} embutido
-                                    resumoNoTopo={modo === 'lista_presenca' && !!registro?.lista && !listasImpressao.length} />
-                                {#if modo === 'publicacao' && registro}
-                                    {@const aviso = registro}
-                                    <!-- Impressão/PDF do aviso (§1): todas as informações do registro. -->
-                                    <section class="gs-relatorio-impressao gs-impressao-aviso"
-                                        aria-label="Aviso para impressão">
-                                        <header class="gs-impressao-cabecalho">
-                                            <h3>{aviso.enquete.title || aviso.enquete.name}</h3>
-                                            <p class="sys-muted">Aviso · {aviso.tipo}</p>
-                                        </header>
-
-                                        <dl class="gs-informe-dados">
-                                            <div>
-                                                <dt>Título</dt>
-                                                <dd>{aviso.enquete.title || aviso.enquete.name}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Modalidade de fluxo</dt>
-                                                <dd>{aviso.tipo || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Modalidade de aviso</dt>
-                                                <dd>{aviso.modalidadeaviso || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Visível para</dt>
-                                                <dd>{rotuloPerfis(aviso.perfis)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Enviado por</dt>
-                                                <dd>{aviso.enquete.criadopor || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Enviado em</dt>
-                                                <dd>{data(aviso.enquete.timecreated)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Situação</dt>
-                                                <dd>{aviso.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</dd>
-                                            </div>
-                                            {#if aviso.enquete.arquivadaem}
-                                                <div>
-                                                    <dt>Arquivada em</dt>
-                                                    <dd>{data(aviso.enquete.arquivadaem)}</dd>
-                                                </div>
-                                            {/if}
-                                        </dl>
-
-                                        <h4>Conteúdo</h4>
-                                        {#if aviso.texto}
-                                            <p class="gs-impressao-texto">{aviso.texto}</p>
-                                        {:else}
-                                            <p class="sys-muted">Sem texto.</p>
-                                        {/if}
-
-                                        <h4>Slots do aviso</h4>
-                                        {#if (aviso.campos ?? []).length === 0}
-                                            <p class="sys-muted">Nenhum slot preenchido.</p>
-                                        {:else}
-                                            <dl class="gs-relatorio-respostas">
-                                                {#each aviso.campos ?? [] as campo (campo.indice)}
-                                                    <dt>{campo.rotulo}</dt>
-                                                    <dd>{campo.valor || SEM_DATA}</dd>
-                                                {/each}
-                                            </dl>
-                                        {/if}
-
-                                        <h4>Check-list</h4>
-                                        {#if (aviso.checklist ?? []).length === 0}
-                                            <p class="sys-muted">Sem check-list.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each aviso.checklist ?? [] as item (item.ordem)}
-                                                    <li>{item.cumprido ? 'Cumprido' : 'Pendente'} · {item.texto}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Pareceres</h4>
-                                        {#if aviso.pareceres.length === 0}
-                                            <p class="sys-muted">Nenhum parecer registrado.</p>
-                                        {:else}
-                                            <ul class="gs-lista-pareceres">
-                                                {#each aviso.pareceres as parecer, indice (indice)}
-                                                    <li>
-                                                        <p>{parecer.parecer}</p>
-                                                        <p class="sys-muted">
-                                                            {parecer.usuario || SEM_DATA} · {data(parecer.timemodified)}
-                                                        </p>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-                                    </section>
-                                {/if}
-                                {#if modo === 'diario' && registro?.lista}
-                                    {@const dados = registro.lista}
-                                    {@const cabecalho = dados.lista}
-                                    <!-- Impressão/PDF do diário de instrução (§1): tudo o que o registro tem. -->
-                                    <section class="gs-relatorio-impressao gs-impressao-diario"
-                                        aria-label="Diário de instrução para impressão">
-                                        <header class="gs-impressao-cabecalho">
-                                            <h3>{registro.enquete.title || registro.enquete.name}</h3>
-                                            <p class="sys-muted">Diário de instrução · {registro.tipo}</p>
-                                        </header>
-
-                                        <dl class="gs-informe-dados">
-                                            <div>
-                                                <dt>Título</dt>
-                                                <dd>{registro.enquete.title || registro.enquete.name}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Modalidade de fluxo</dt>
-                                                <dd>{registro.tipo || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Criado por</dt>
-                                                <dd>{registro.enquete.criadopor || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Criado em</dt>
-                                                <dd>{data(registro.enquete.timecreated)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Situação</dt>
-                                                <dd>{registro.enquete.arquivada ? 'Arquivado' : 'Em andamento'}</dd>
-                                            </div>
-                                            {#if registro.enquete.arquivadaem}
-                                                <div>
-                                                    <dt>Arquivado em</dt>
-                                                    <dd>{data(registro.enquete.arquivadaem)}</dd>
-                                                </div>
-                                            {/if}
-                                            <div>
-                                                <dt>Curso</dt>
-                                                <dd>{cabecalho?.cursonome || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Observações</dt>
-                                                <dd>{cabecalho?.observacoes || SEM_DATA}</dd>
-                                            </div>
-                                            {#if cabecalho?.assinatura}
-                                                <!-- Assinatura do diário: o responsável pela 1.ª etapa. -->
-                                                <div>
-                                                    <dt>Assinatura (1.ª etapa)</dt>
-                                                    <dd>{cabecalho.assinatura.docentenome || SEM_DATA}</dd>
-                                                </div>
-                                                {#if cabecalho.assinatura.parecer}
-                                                    <div>
-                                                        <dt>Parecer da assinatura</dt>
-                                                        <dd>{cabecalho.assinatura.parecer}</dd>
-                                                    </div>
-                                                {/if}
-                                                {#if cabecalho.assinatura.data}
-                                                    <div>
-                                                        <dt>Assinado em</dt>
-                                                        <dd>{data(cabecalho.assinatura.data)}</dd>
-                                                    </div>
-                                                {/if}
-                                            {/if}
-                                        </dl>
-
-                                        <h4>Eventos</h4>
-                                        {#if dados.eventos.length === 0}
-                                            <p class="sys-muted">Nenhum evento no diário.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each dados.eventos as evento (evento.id)}
-                                                    <li>{dataCurta(evento.data)} · {evento.starttime}–{evento.endtime} ·
-                                                        {evento.nome}
-                                                        <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Ementas</h4>
-                                        {#if (cabecalho?.ementas ?? []).length === 0}
-                                            <p class="sys-muted">Nenhuma ementa registrada.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each cabecalho?.ementas ?? [] as ementa (ementa.id)}
-                                                    <li>{ementa.nome}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Conteúdos curriculares</h4>
-                                        {#if (cabecalho?.conteudos ?? []).length === 0}
-                                            <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each cabecalho?.conteudos ?? [] as conteudo (conteudo.id)}
-                                                    <li>{conteudo.nome}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Metodologias didáticas</h4>
-                                        {#if (cabecalho?.metodologias ?? []).length === 0}
-                                            <p class="sys-muted">Nenhuma metodologia registrada.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each cabecalho?.metodologias ?? [] as metodologia (metodologia.id)}
-                                                    <li>{metodologia.nome}{metodologia.sigla
-                                                        ? ` (${metodologia.sigla})` : ''}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Fatos observados</h4>
-                                        {#if (cabecalho?.fatos ?? []).length === 0}
-                                            <p class="sys-muted">Nenhum fato observado registrado.</p>
-                                        {:else}
-                                            <ul class="gs-impressao-lista">
-                                                {#each cabecalho?.fatos ?? [] as fato (fato.id)}
-                                                    <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-
-                                        <h4>Discentes</h4>
-                                        {#if dados.alunos.length === 0}
-                                            <p class="sys-muted">Nenhum discente no diário.</p>
-                                        {:else}
-                                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                                <thead>
-                                                    <tr>
-                                                        <th scope="col">Discente</th>
-                                                        <th scope="col">Observação</th>
-                                                        <th scope="col">Fatos observados</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {#each dados.alunos as aluno (aluno.userid)}
-                                                        <TableBodyRow>
-                                                            <td>{aluno.nome}</td>
-                                                            <td>{aluno.observacao || SEM_DATA}</td>
-                                                            <td>
-                                                                {(aluno.fatos ?? [])
-                                                                    .map((fato, indice) => aluno.fatosiglas?.[indice]
-                                                                        ? `${fato} (${aluno.fatosiglas?.[indice]})`
-                                                                        : fato)
-                                                                    .join(' · ') || SEM_DATA}
-                                                            </td>
-                                                        </TableBodyRow>
-                                                    {/each}
-                                                </tbody>
-                                            </Table>
-                                        {/if}
-
-                                        <h4>Pareceres</h4>
-                                        {#if registro.pareceres.length === 0}
-                                            <p class="sys-muted">Nenhum parecer registrado.</p>
-                                        {:else}
-                                            <ul class="gs-lista-pareceres">
-                                                {#each registro.pareceres as parecer, indice (indice)}
-                                                    <li>
-                                                        <p>{parecer.parecer}</p>
-                                                        <p class="sys-muted">
-                                                            {parecer.usuario || SEM_DATA} · {data(parecer.timemodified)}
-                                                        </p>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-                                    </section>
-                                {/if}
-                            </div>
-                        </section>
-                    {/if}
-                    {#if modo === 'enquete'}
-                        {#if enqueteAbertaId !== null}
-                            <!-- O detalhe da enquete abre na própria página (§12), acima da
-                                 lista, sem o drawer da direita dos outros registros. -->
-                            <DetalheEnquete {config} relatorio={relatorio}
-                                carregando={carregandoRelatorio}
-                                auditoria={auditoria} {carregandoAuditoria}
-                                acoes={acoesEnquete} rodape={parecerEnquete}
-                                aoFechar={fecharDetalhe}
-                                bind:elemento={painelEnqueteDetalhe}>
-                                    {#if relatorio}
-                                        {@const enquete = relatorio.enquete}
-                                        {@const estatisticas = relatorio.estatisticas}
-                                        <!-- Impressão/PDF da enquete (§1): todas as informações do registro. -->
-                                        <section class="gs-relatorio-impressao gs-impressao-enquete"
-                                            aria-label="Enquete para impressão">
-                                            <header class="gs-impressao-cabecalho">
-                                                <h3>{enquete.title || enquete.name}</h3>
-                                                <p class="sys-muted">Enquete · {enquete.modalidade}</p>
-                                            </header>
-
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Título</dt>
-                                                    <dd>{enquete.title || enquete.name}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Criada por</dt>
-                                                    <dd>{enquete.criadopor || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Criada em</dt>
-                                                    <dd>{data(enquete.timecreated)}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Período</dt>
-                                                    <dd>{dataCurta(enquete.datainicio)} a {dataCurta(enquete.datafim)}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Modo</dt>
-                                                    <dd>{enquete.anonima ? 'Anônima' : 'Identificada'}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Subturmas</dt>
-                                                    <dd>
-                                                        {(enquete.subturmas ?? []).join(' · ')
-                                                            || SEM_DATA}
-                                                    </dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Situação</dt>
-                                                    <dd>{enquete.arquivada ? 'Arquivada' : 'Em andamento'}</dd>
-                                                </div>
-                                                {#if enquete.arquivadaem}
-                                                    <div>
-                                                        <dt>Arquivada em</dt>
-                                                        <dd>{data(enquete.arquivadaem)}</dd>
-                                                    </div>
-                                                {/if}
-                                            </dl>
-
-                                            <h4>Estatísticas</h4>
-                                            <dl class="gs-estatisticas">
-                                                <div>
-                                                    <dt>Encaminhados</dt>
-                                                    <dd>{estatisticas.enviados}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Respondidos</dt>
-                                                    <dd>{estatisticas.respondidos}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Pendentes</dt>
-                                                    <dd>{estatisticas.pendentes}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Taxa de resposta</dt>
-                                                    <dd>{estatisticas.taxa}%</dd>
-                                                </div>
-                                            </dl>
-
-                                            <h4>Respostas por pergunta</h4>
-                                            {#if (relatorio.perguntas ?? []).length === 0}
-                                                <p class="sys-muted">Nenhuma pergunta na modalidade.</p>
-                                            {:else}
-                                                {#each relatorio.perguntas ?? [] as pergunta, indice (pergunta.ordem)}
-                                                    <article class="gs-impressao-pergunta">
-                                                        <h5>{indice + 1}. {pergunta.enunciado}</h5>
-                                                        <p class="sys-muted">
-                                                            {pergunta.total} resposta(s)
-                                                            {#if pergunta.media !== null}· média {pergunta.media}{/if}
-                                                        </p>
-                                                        {#if (pergunta.distribuicao ?? []).length > 0}
-                                                            <ul>
-                                                                {#each pergunta.distribuicao as item (item.rotulo)}
-                                                                    <li>
-                                                                        {item.rotulo}{#if item.peso}
-                                                                            (peso {item.peso}){/if}: {item.total}
-                                                                    </li>
-                                                                {/each}
-                                                            </ul>
-                                                        {/if}
-                                                        {#if (pergunta.textos ?? []).length > 0}
-                                                            <ul>
-                                                                {#each pergunta.textos as texto, indice (indice)}
-                                                                    <li>
-                                                                        {texto.resposta}{#if texto.respondente}
-                                                                            — {texto.respondente}{/if}
-                                                                    </li>
-                                                                {/each}
-                                                            </ul>
-                                                        {/if}
-                                                    </article>
-                                                {/each}
-                                            {/if}
-
-                                            <h4>Respostas</h4>
-                                            {#if enquete.anonima}
-                                                <!-- Anônima: as respostas aparecem, sem o respondente (§10). -->
-                                                <p class="sys-muted">
-                                                    Enquete anônima: as respostas aparecem sem identificar o respondente.
-                                                </p>
-                                            {/if}
-                                            {#if (relatorio.respostas ?? []).length === 0}
-                                                <p class="sys-muted">Nenhuma resposta registrada.</p>
-                                            {:else}
-                                                {#each relatorio.respostas ?? [] as resposta (resposta.id)}
-                                                    <article class="gs-impressao-pergunta">
-                                                        <h5>{enquete.anonima
-                                                            ? 'Respondente anônimo'
-                                                            : (resposta.usuario || SEM_DATA)}</h5>
-                                                        <p class="sys-muted">{data(resposta.timecreated)}</p>
-                                                        <dl class="gs-relatorio-respostas">
-                                                            {#each resposta.itens as item (item.ordem)}
-                                                                <dt>{item.enunciado}</dt>
-                                                                <dd>{item.resposta || SEM_DATA}</dd>
-                                                            {/each}
-                                                        </dl>
-                                                    </article>
-                                                {/each}
-                                            {/if}
-
-                                            <h4>Pareceres</h4>
-                                            {#if relatorio.pareceres.length === 0}
-                                                <p class="sys-muted">Nenhum parecer registrado.</p>
-                                            {:else}
-                                                <ul class="gs-lista-pareceres">
-                                                    {#each relatorio.pareceres as parecer, indice (indice)}
-                                                        <li>
-                                                            <p>{parecer.parecer}</p>
-                                                            <p class="sys-muted">
-                                                                {parecer.usuario || SEM_DATA}
-                                                                · {data(parecer.timemodified)}
-                                                            </p>
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {/if}
-                                        </section>
-                                    {/if}
-                            </DetalheEnquete>
-                        {/if}
-                        <!-- A lista de enquetes cadastradas só aparece quando o botão
-                             Cadastrados é acionado (§1). -->
-                        {#if cadastradosAbertos}
-                            <!-- Card simples, sem accordion nem título: o botão
-                                 Cadastrados já mostra e esconde a lista. -->
-                            <section id="gs-lista-enquetes" class="sys-cartao"
-                                aria-label="Enquetes cadastradas">
-                                <div class="sys-cartao-corpo">
-                                <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
-                                    textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
-                                    todasMarcadas={todasEnquetesMarcadas}
-                                    marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
-                                    contagemExportacao={enquetesDaExportacao.length}
-                                    aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
-                                    aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
-                                    aoAnalisar={(id) => void abrirAnaliseEnqueteNoRelatorio(id)}
-                                    aoArquivar={(id) => void abrirArquivoEnqueteNoRelatorio(id)} />
-                                </div>
-                            </section>
-                        {/if}
-                    {:else if modo === 'informe'}
-                        {#if informeAbertoId !== null}
-                            <!-- O detalhe do informe abre na própria página (§12), acima da
-                                 lista, sem o drawer da direita dos demais registros. -->
-                            <section class="sys-cartao gs-detalhe-pagina"
-                                aria-labelledby="gs-relatorio-informe-detalhe-titulo"
-                                tabindex="-1" bind:this={painelInformeDetalhe}>
-                                <div class="sys-cartao-corpo">
-                                    <div class="gs-detalhe-pagina-cabecalho">
-                                        <h3 id="gs-relatorio-informe-detalhe-titulo">
-                                            Detalhes do formulário
-                                        </h3>
-                                        <button type="button"
-                                            class="sys-botao sys-botao-contorno sys-botao-sm"
-                                            onclick={fecharDetalhe}>Fechar</button>
-                                    </div>
-                                    <DetalheFluxo {config} resultado={resultadoInforme}
-                                        situacao={relatorioInforme?.arquivado ? 'Arquivado' : 'Em andamento'}
-                                        carregando={carregandoInforme}
-                                        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
-                                        acoes={acoesInforme} extras={extrasInforme} embutido />
-                                    {#if relatorioInforme}
-                                        {@const informe = relatorioInforme}
-                                        <!-- Impressão/PDF do informe (§1): tudo o que o registro tem. -->
-                                        <section class="gs-relatorio-impressao gs-impressao-informe"
-                                            aria-label="Formulário para impressão">
-                                            <header class="gs-impressao-cabecalho">
-                                                <h3>{informe.title || informe.name}</h3>
-                                                <p class="sys-muted">Formulário · {informe.tipo}</p>
-                                            </header>
-
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Título</dt>
-                                                    <dd>{informe.title || informe.name}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Modalidade de fluxo</dt>
-                                                    <dd>{informe.tipo || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Modalidade de formulário</dt>
-                                                    <dd>{informe.modalidadetextonome || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Enviado por</dt>
-                                                    <dd>{informe.criadopor || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Enviado em</dt>
-                                                    <dd>{data(informe.timecreated)}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Situação</dt>
-                                                    <dd>{informe.arquivado ? 'Arquivado' : 'Em andamento'}</dd>
-                                                </div>
-                                                {#if informe.arquivadaem}
-                                                    <div>
-                                                        <dt>Arquivado em</dt>
-                                                        <dd>{data(informe.arquivadaem)}</dd>
-                                                    </div>
-                                                {/if}
-                                            </dl>
-
-                                            <h4>Campos do formulário</h4>
-                                            {#if (informe.campos ?? []).length === 0}
-                                                <p class="sys-muted">Nenhum campo preenchido.</p>
-                                            {:else}
-                                                <dl class="gs-relatorio-respostas">
-                                                    {#each informe.campos ?? [] as campo (campo.ordem)}
-                                                        <dt>{campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
-                                                        <dd>{campo.valor || SEM_DATA}</dd>
-                                                    {/each}
-                                                </dl>
-                                            {/if}
-
-                                            <h4>Anexo</h4>
-                                            <p>
-                                                {informe.arquivo
-                                                    ? `${informe.arquivo.nome} (${informe.arquivo.tamanho} bytes)`
-                                                    : 'Sem anexo.'}
-                                            </p>
-
-                                            <h4>Check-list</h4>
-                                            {#if (informe.checklist ?? []).length === 0}
-                                                <p class="sys-muted">Sem check-list.</p>
-                                            {:else}
-                                                <ul class="gs-impressao-lista">
-                                                    {#each informe.checklist ?? [] as item (item.ordem)}
-                                                        <li>{item.cumprido ? 'Cumprido' : 'Pendente'} · {item.texto}</li>
-                                                    {/each}
-                                                </ul>
-                                            {/if}
-
-                                            <h4>Etapas do fluxo</h4>
-                                            {#if informe.etapas.length === 0}
-                                                <p class="sys-muted">Nenhuma etapa no fluxo.</p>
-                                            {:else}
-                                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Ordem</th>
-                                                            <th scope="col">Tarefa</th>
-                                                            <th scope="col">Responsável</th>
-                                                            <th scope="col">Situação</th>
-                                                            <th scope="col">Concluída em</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {#each informe.etapas as etapa (etapa.id)}
-                                                            <TableBodyRow>
-                                                                <td>{etapa.ordem}</td>
-                                                                <td>{rotuloTipoEtapa(etapa.tipo)}</td>
-                                                                <td>{etapa.usuario || SEM_DATA}</td>                                                                 <td>{rotuloSituacaoEtapa(etapa.situacao)}</td>
-                                                                <td>{etapa.timeconcluida
-                                                                    ? data(etapa.timeconcluida)
-                                                                    : SEM_DATA}</td>
-                                                            </TableBodyRow>
-                                                        {/each}
-                                                    </tbody>
-                                                </Table>
-                                            {/if}
-
-                                            <h4>Pareceres</h4>
-                                            {#if informe.pareceres.length === 0}
-                                                <p class="sys-muted">Nenhum parecer registrado.</p>
-                                            {:else}
-                                                <ul class="gs-lista-pareceres">
-                                                    {#each informe.pareceres as parecer, indice (indice)}
-                                                        <li>
-                                                            <p>{parecer.parecer}</p>
-                                                            <p class="sys-muted">
-                                                                {parecer.usuario || SEM_DATA} · {data(parecer.timemodified)}
-                                                            </p>
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {/if}
-                                        </section>
-                                    {/if}
-                                </div>
-                            </section>
-                        {/if}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes:
-                             o botão Cadastrados mostra e esconde a lista. -->
-                        <section id="gs-lista-informes" class="sys-cartao" aria-label="Formulários cadastrados">
-                            <div class="sys-cartao-corpo">
-                            <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
-                                textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
-                                contagemExportacao={informesDaExportacao.length}
-                                aoAlternarTodas={(ids) => { informesSelecionados = alternarLote(informesSelecionados, ids); }}
-                                aoAlternar={(id) => { informesSelecionados = alternarSelecionado(informesSelecionados, id); }}
-                                aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme} />
-                            </div>
-                        </section>
-                        {/if}
-                    {:else if modo === 'lista_presenca'}
-                        {#if erroImpressao}
-                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
-                        {/if}
-                        {#if listasImpressao.length && filtroImpressao && !impressaoDiarios}
-                            <!-- "Relatório em PDF": só as fichas de presença à instrução do
-                                 modelo listaPresencaPDF.odt (uma por dia e agenda). -->
-                            <!-- `use:portal`: o bloco vai para o fim do <body> e a impressão
-                                 tira todo o resto da página com display: none — sem páginas
-                                 em branco nem blocos repetidos (`gs-imprimindo-fichas`). -->
-                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
-                                aria-label="Fichas de presença à instrução para impressão">
-                                <FichaPresencaPdf fichas={fichasPdf} curso={filtroImpressao.curso} turma={filtroImpressao.turma} />
-                            </section>
-                        {/if}
-                        <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
-                             documento do Imprimir/PDF, com a escolha no cabeçalho. -->
-                        {#if pdfAberto}
-                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
-                        <section id="gs-lista-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                                <!-- Dois relatórios no mesmo card: o botão marcado diz qual
-                                     está aberto (o padrão dos botões do relatório). -->
-                                <div class="gs-pdf-tipos" role="group" aria-label="Tipo de relatório">
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'dia'}
-                                        class:sys-botao-primario={tipoPdfLista === 'dia'}
-                                        aria-pressed={tipoPdfLista === 'dia'}
-                                        onclick={() => (tipoPdfLista = 'dia')}>
-                                        <CalendarWeekOutline />
-                                        Relatório por dia
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'discente'}
-                                        class:sys-botao-primario={tipoPdfLista === 'discente'}
-                                        aria-pressed={tipoPdfLista === 'discente'}
-                                        onclick={() => (tipoPdfLista = 'discente')}>
-                                        <UserGraduateOutline />
-                                        Relatório por discente
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'unidade'}
-                                        class:sys-botao-primario={tipoPdfLista === 'unidade'}
-                                        aria-pressed={tipoPdfLista === 'unidade'}
-                                        onclick={() => (tipoPdfLista = 'unidade')}>
-                                        <BookOutline />
-                                        Relatório por unidade didática
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'docente'}
-                                        class:sys-botao-primario={tipoPdfLista === 'docente'}
-                                        aria-pressed={tipoPdfLista === 'docente'}
-                                        onclick={() => (tipoPdfLista = 'docente')}>
-                                        <UserOutline />
-                                        Relatório por docente designado
-                                    </button>
-                                </div>
-                                {#if tipoPdfLista === 'dia'}
-                                    <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
-                                        aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
-                                {:else if tipoPdfLista === 'discente'}
-                                    <RelatorioDiscenteListas {config} cursos={listasCursos} podeGerir={config.podeGerir === true} />
-                                {:else if tipoPdfLista === 'unidade'}
-                                    <RelatorioUnidadeListas {config} cursos={listasCursos} />
-                                {:else}
-                                    {#key 'docente'}
-                                        <RelatorioUnidadeListas {config} cursos={listasCursos} modo="docente" />
-                                    {/key}
-                                {/if}
-                            </div>
-                        </section>
-                        {/if}
-                        {#if cadastradosAbertos}
-                        <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
-                            <div class="sys-cartao-corpo">
-                            <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
-                                textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
-                                bind:filtro={filtroColunasListas}
-                                contagemExportacao={listasDaExportacao.length}
-                                aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
-                                aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
-                                aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro} />
-                            </div>
-                        </section>
-                        {/if}
-                    {:else if modo === 'diario'}
-                        {#if erroImpressao}
-                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
-                        {/if}
-                        {#if listasImpressao.length && filtroImpressao && impressaoDiarios}
-                            <!-- "Relatório em PDF" dos diários: só as fichas do modelo
-                                 diarioInstrucaoPDF.odt, impressas sozinhas (`use:portal`). -->
-                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
-                                aria-label="Diários de instrução para impressão">
-                                <FichaDiarioPdf fichas={fichasDiarioPdf} curso={filtroImpressao.curso} />
-                            </section>
-                        {/if}
-                        <!-- Relatório em PDF: o mesmo card das listas de presença
-                             (curso → unidades → data do evento → diários). -->
-                        {#if pdfAberto}
-                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
-                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
-                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
-                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
-                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
-                            </div>
-                        </section>
-                        {/if}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
-                        <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
-                            <div class="sys-cartao-corpo">
-                            <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
-                                textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
-                                contagemExportacao={diariosDaExportacao.length}
-                                aoAlternarTodas={(ids) => { diariosSelecionados = alternarLote(diariosSelecionados, ids); }}
-                                aoAlternar={(id) => { diariosSelecionados = alternarSelecionado(diariosSelecionados, id); }}
-                                aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
-                            </div>
-                        </section>
-                        {/if}
-                    {:else if modo === 'programacao'}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
-                        <section id="gs-lista-programacao" class="sys-cartao" aria-label="Programações cadastradas">
-                            <div class="sys-cartao-corpo">
-                            <PainelProgramacao programacoes={filtradasProgramacoes}
-                                abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
-                                textoVazio={textoVazioProgramacao}
-                                selecionadas={programacoesSelecionadas}
-                                todasMarcadas={todasProgramacoesMarcadas}
-                                contagemExportacao={programacoesDaExportacao.length}
-                                aoAlternarTodas={() => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, filtradasProgramacoes.map((item) => item.id)); }}
-                                aoAlternar={(id) => { programacoesSelecionadas = alternarSelecionado(programacoesSelecionadas, id); }}
-                                aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
-                            </div>
-                        </section>
-                        {/if}
-                    {:else if modo === 'curso'}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
-                        <section id="gs-lista-cursos" class="sys-cartao" aria-label="Cursos cadastrados">
-                            <div class="sys-cartao-corpo">
-                                <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
-                                    podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
-                                    aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
-                            </div>
-                        </section>
-                        {/if}
                     {:else}
                         {#if cadastradosAbertos}
                         <!-- Card simples, sem accordion nem título, como o de enquetes. -->
@@ -6142,9 +6162,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 contagemExportacao={publicacoesDaExportacao.length}
                                 aoAlternarTodas={(ids) => { publicacoesSelecionadas = alternarLote(publicacoesSelecionadas, ids); }}
                                 aoAlternar={(id) => { publicacoesSelecionadas = alternarSelecionado(publicacoesSelecionadas, id); }}
-                                aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro} />
+                                aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
                             </div>
                         </section>
+                        {/if}
+                        <!-- Detalhes do aviso: embaixo da tabela de Cadastrados. -->
+                        {#if modo === 'publicacao'}
+                            {@render detalheRegistroPagina()}
                         {/if}
                     {/if}
                 {:else}
@@ -6207,17 +6236,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     </section>
 {/if}
 
-{#snippet acoesEnquete()}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarCsv}>
-            Exportar CSV
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-            Imprimir/PDF
-        </button>
-    </div>
-{/snippet}
-
 {#snippet parecerEnquete()}
     {#if enqueteSelecionada?.podeparecer}
         <form class="gs-parecer-form" onsubmit={pedirParecer}>
@@ -6241,15 +6259,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 <!-- O detalhe de enquete, informe e registro do Relatório é o MESMO `DetalheFluxo`
      da Análise, do Arquivo e da Caixa (§12): mesmo cabeçalho (título + Fechar),
      mesmos blocos e os snippets próprios do Relatório (CSV, KPIs e parecer). -->
-{#snippet acoesInforme()}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-            onclick={exportarInformeCsv}>Exportar CSV</button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-            onclick={imprimir}>Imprimir/PDF</button>
-    </div>
-{/snippet}
-
 <!-- Detalhe da lista de presença (§1): o card da tela é o `conteudoLista`;
      o documento de impressão é a ficha de faltas, escondida fora da impressão. -->
 {#snippet topoRegistro()}
@@ -6257,9 +6266,38 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <section class="gs-detalhe-lista-tela" aria-label="Detalhes da lista de presença">
             {@render conteudoLista(registro)}
         </section>
-        <section class="gs-relatorio-impressao gs-ficha-impressao"
-            aria-label="Ficha de faltas para impressão">
-            {@render fichaListaPresenca(registro)}
+    {/if}
+{/snippet}
+
+{#snippet detalheRegistroPagina()}
+    {#if registroAbertoId !== null}
+        <!-- Aviso, lista de presença e diário abrem o detalhe na própria página (§12). -->
+        <section class="sys-cartao gs-detalhe-pagina"
+            aria-labelledby="gs-relatorio-registro-detalhe-titulo"
+            tabindex="-1" bind:this={painelRegistroDetalhe}>
+            <div class="sys-cartao-corpo">
+                <div class="gs-detalhe-pagina-cabecalho">
+                    <h3 id="gs-relatorio-registro-detalhe-titulo">
+                        {modo === 'publicacao'
+                            ? 'Detalhes do aviso'
+                            : modo === 'diario'
+                                ? 'Detalhes do diário de instrução'
+                                : modo === 'rotina'
+                                    ? 'Detalhes do diário de rotina'
+                                    : 'Detalhes da lista de presença'}
+                    </h3>
+                    <button type="button"
+                        class="sys-botao sys-botao-contorno sys-botao-sm"
+                        onclick={fecharDetalhe}>Fechar</button>
+                </div>
+                <DetalheFluxo {config} resultado={resultadoRegistro}
+                    situacao={registro?.enquete.arquivada ? 'Arquivado' : 'Em andamento'}
+                    carregando={carregandoRegistro}
+                    auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
+                    acoes={MODOS_PADRAO_AVISO.includes(modo) ? undefined : acoesRegistro}
+                    topo={topoRegistro} extras={extrasRegistro} embutido
+                    resumoNoTopo={modo === 'lista_presenca' && !!registro?.lista && !listasImpressao.length} />
+            </div>
         </section>
     {/if}
 {/snippet}
@@ -6714,9 +6752,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     {/if}
 {/snippet}
 
-{#if detalhe || programacaoAbertaId !== null}
+{#if detalhe}
         <div class="sys-painel-direita" role="dialog"
-                aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
+                aria-labelledby="gs-relatorio-resposta-titulo"
                 tabindex="-1" bind:this={painelDetalhe}>
                 <div class="sys-painel-cabecalho">
                     <div class="sys-faixa-escura">
@@ -6724,16 +6762,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-resposta-titulo">{detalhe.enquete.name}</h2>
                             <p class="sys-muted">
                                 {detalhe.anonima ? 'Anônima' : detalhe.usuario} · {data(detalhe.timecreated)}
-                            </p>
-                        {:else if programacaoAbertaId !== null}
-                            <h2 id="gs-relatorio-detalhe-titulo">{programacaoDetalhe?.agenda.name ?? 'Programação'}</h2>
-                            <p class="sys-muted">
-                                {#if programacaoDetalhe}
-                                    {programacaoDetalhe.agenda.title}
-                                    · {programacaoDetalhe.modalidade.name}
-                                {:else}
-                                    Detalhes da programação.
-                                {/if}
                             </p>
                         {/if}
                     </div>
@@ -6757,152 +6785,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </li>
                             {/each}
                         </ol>
-                    {:else if programacaoAbertaId !== null}
-                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                            {#if carregandoProgramacao}
-                                <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
-                            {:else if erroProgramacao}
-                                <Alerta tom="erro" papel="alert">{erroProgramacao}</Alerta>
-                            {:else if programacaoDetalhe}
-                                <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                        onclick={exportarProgramacaoDetalheCsv}>
-                                        Exportar CSV
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-                                        Imprimir/PDF
-                                    </button>
-                                </div>
-
-                                <section class="gs-kpis" aria-label="Indicadores da programação">
-                                    <Kpi rotulo="Dias programados" nota="No período coberto">
-                                        {programacaoDetalhe.metricas.dias}</Kpi>
-                                    <Kpi rotulo="Eventos" nota="Somados nos dias">
-                                        {programacaoDetalhe.metricas.eventos}</Kpi>
-                                    <Kpi rotulo="Unidades" nota="Distintas nos eventos">
-                                        {programacaoDetalhe.metricas.unidades}</Kpi>
-                                    <Kpi rotulo="Carga horária" nota="Soma das durações">
-                                        {programacaoDetalhe.metricas.cargahoras} h</Kpi>
-                                    <Kpi rotulo="Média por dia" nota="Eventos por dia programado">
-                                        {programacaoDetalhe.metricas.mediaeventos}</Kpi>
-                                </section>
-
-                                <dl class="gs-informe-dados">
-                                    <div>
-                                        <dt>Agenda</dt>
-                                        <dd>{programacaoDetalhe.agenda.name}
-                                            <span class="sys-muted">{programacaoDetalhe.agenda.title}</span></dd>
-                                    </div>
-                                    <div>
-                                        <dt>Modalidade de horário</dt>
-                                        <dd>{programacaoDetalhe.modalidade.name}
-                                            <span class="sys-muted">{programacaoDetalhe.modalidade.title}</span></dd>
-                                    </div>
-                                    <div>
-                                        <dt>Período coberto</dt>
-                                        <dd>
-                                            {#if programacaoDetalhe.dias.length}
-                                                {dataCurta(programacaoDetalhe.dias[0].data)} a
-                                                {dataCurta(programacaoDetalhe.dias[programacaoDetalhe.dias.length - 1].data)}
-                                            {:else}
-                                                {SEM_DATA}
-                                            {/if}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt>Criada em</dt>
-                                        <dd>{data(programacaoDetalhe.timecreated)}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Atualizada em</dt>
-                                        <dd>{data(programacaoDetalhe.timemodified)}</dd>
-                                    </div>
-                                </dl>
-
-
-                                <section class="gs-bloco">
-                                    <h4>Calendário</h4>
-                                    <CalendarioMes titulo="Dias programados" rotulo={rotuloMesProgramacao}
-                                        celulas={celulasProgramacao} aoAnterior={mesAnteriorProgramacao}
-                                        aoSeguinte={mesSeguinteProgramacao} aoDia={alternarDiaProgramacao}
-                                        rotuloDia={rotuloDiaProgramacao}
-                                        selecionado={(data) => diaProgramacao === data}
-                                        contagem={(data: number) => (diasProgramacaoPorData.get(data)?.eventos.length ?? 0)} />
-                                    <p class="sys-muted">
-                                        Clique em um dia para ver só os eventos dele.
-                                        {#if diaProgramacao !== null}
-                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                onclick={() => (diaProgramacao = null)}>
-                                                Mostrar todos os dias
-                                            </button>
-                                        {/if}
-                                    </p>
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>
-                                        {diaProgramacao === null
-                                            ? 'Dias e eventos'
-                                            : `Eventos de ${dataCurta(diaProgramacao)}`}
-                                    </h4>
-                                    {#if diasDetalheProgramacao.length === 0}
-                                        <p class="sys-vazio">Nenhum dia programado nesta seleção.</p>
-                                    {:else}
-                                        {#each diasDetalheProgramacao as dia (dia.data)}
-                                            <article class="gs-programacao-dia">
-                                                <header class="gs-programacao-dia-cabecalho">
-                                                    <h5>{dataCurta(dia.data)}</h5>
-                                                    <Selo tom="neutro">
-                                                        {dia.eventos.length} evento(s)
-                                                    </Selo>
-                                                </header>
-                                                {#if dia.eventos.length === 0}
-                                                    <p class="sys-muted">Nenhum evento neste dia.</p>
-                                                {:else}
-                                                    <ul class="gs-programacao-eventos">
-                                                        {#each dia.eventos as evento (evento.id)}
-                                                            <li>
-                                                                <span class="gs-programacao-horario">
-                                                                    {evento.starttime}–{evento.endtime}
-                                                                </span>
-                                                                <span class="gs-programacao-evento">
-                                                                    <strong>{evento.name}</strong>
-                                                                    <span class="sys-muted">
-                                                                        {evento.unidades.length
-                                                                            ? evento.unidades.join(' · ')
-                                                                            : 'Sem unidade didática'}
-                                                                    </span>
-                                                                    <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} bloco />
-                                                                </span>
-                                                            </li>
-                                                        {/each}
-                                                    </ul>
-                                                {/if}
-                                            </article>
-                                        {/each}
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Unidades didáticas</h4>
-                                    {#if programacaoDetalhe.unidades.length === 0}
-                                        <p class="sys-muted">Nenhuma unidade didática vinculada aos eventos.</p>
-                                    {:else}
-                                        <BarChart
-                                            barras={programacaoDetalhe.unidades.map((u) => ({
-                                                id: u.id,
-                                                rotulo: u.nome,
-                                                valor: u.eventos,
-                                                detalhe: { Unidade: u.nome, Eventos: u.eventos },
-                                            }))}
-                                            ariaLabel="Eventos por unidade"
-                                            onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                        />
-                                        <p class="sys-muted gs-grafico-nota">Eventos por unidade didática. Clique para detalhe.</p>
-                                    {/if}
-                                </section>
-                            {/if}
-                        </section>
                     {/if}
                     </div>
                 </div>
@@ -6927,6 +6809,43 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
 <!-- Os apps de Análise e de Arquivo são montados dentro da página de Relatório
      detalhado (acima), com `naPagina`: sem drawer e com as seções em abas (§1). -->
+
+<DialogoConfirmacao
+    aberto={confirmandoExclusaoAvisos}
+    titulo={TITULOS_EXCLUSAO[modo] ?? 'Excluir registros'}
+    mensagem={`Excluir ${idsExclusao.length} ${NOMES_EXCLUSAO[modo] ?? 'registro(s)'} selecionado(s)? ${CASCATA_EXCLUSAO[modo] ?? 'O fluxo, as caixas, os pareceres e o conteúdo de cada um também saem.'} Esta ação não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluirAvisosSelecionados}
+    aoCancelar={() => (confirmandoExclusaoAvisos = false)}
+/>
+
+{#if analiseAvisoAlvo}
+    <AnalisesEnquete
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+            podeGerir: config.podeGerir }}
+        embutido
+        modoInicial={modoTarefa === 'diario' || modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
+        diario={modoTarefa === 'diario'}
+        rotina={modoTarefa === 'rotina'}
+        registroInicial={analiseAvisoAlvo}
+        aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
+        aoFechar={fecharTarefaAviso}
+        aoAtualizar={tarefaAvisoAtualizada} />
+{/if}
+
+{#if arquivoAvisoAlvo}
+    <ArquivoEnquete
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+            podeGerir: config.podeGerir }}
+        embutido
+        modoInicial={modoTarefa === 'diario' || modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
+        diario={modoTarefa === 'diario'}
+        rotina={modoTarefa === 'rotina'}
+        registroInicial={arquivoAvisoAlvo}
+        aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
+        aoFechar={fecharTarefaAviso}
+        aoAtualizar={tarefaAvisoAtualizada} />
+{/if}
 
 <ToastStack bind:this={toasts} />
 
@@ -7493,12 +7412,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         display: none;
     }
 
-    /* Ficha de faltas do PDF (§1): o modelo `listaPresencaPDF.odt`. Na tela o
-       card de detalhes continua sendo o `conteudoLista`. */
-    .gs-ficha-impressao {
-        display: none;
-    }
-
     .gs-ficha {
         color: var(--sys-texto);
         font-size: 0.82rem;
@@ -7592,10 +7505,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
 
         .gs-impressao-fichas {
-            display: block;
-        }
-
-        .gs-ficha-impressao {
             display: block;
         }
 
@@ -7693,26 +7602,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
     .gs-lista-pareceres p {
         margin: 0;
-    }
-    .gs-impressao-lista {
-        margin: 0;
-        padding-left: 1.1rem;
-        display: grid;
-        gap: 0.15rem;
-    }
-    .gs-impressao-texto {
-        margin: 0;
-        white-space: pre-wrap;
-    }
-    .gs-impressao-pergunta {
-        margin: 0 0 0.75rem;
-    }
-    .gs-impressao-pergunta h5 {
-        margin: 0 0 0.2rem;
-    }
-    .gs-impressao-pergunta ul {
-        margin: 0.2rem 0 0;
-        padding-left: 1.1rem;
     }
     /* Detalhe da enquete na própria página: cartão com título e Fechar.
        O fundo é o suave dos cartões de apoio. */
