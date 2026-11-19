@@ -1428,21 +1428,17 @@ resposta e de trabalho por tarefas:
   porque o app é desmontado junto. O **Arquivar** do informe segue a mesma
   regra no `ArquivoEnquete` (`somenteModal` + `registroInicial` vindo da
   Caixa), e o da **enquete**, do **aviso**, da **lista de presença** e do **diário de instrução** também: abre direto o **modal do arquivamento**, sem o drawer da lista; fechar o modal
-  ou arquivar devolve à Caixa (cancelar a confirmação volta ao modal), e o selo
-  **Arquivada** abre o mesmo modal do arquivamento, só leitura (sem o Concluir
-  arquivamento), em todas as modalidades — não o detalhe do fluxo
-  (`DetalheFluxo`).
+  ou arquivar devolve à Caixa (cancelar a confirmação volta ao modal). O selo
+  **Arquivada** é só texto (não abre o arquivamento).
   Os dois apps aceitam `aoAtualizar`, chamado depois de `etapa_concluir`:
   a Caixa recarrega entrada, saída e boletim com `carregar(true)` (sem trocar a
   lista pelo “Carregando…”) — sem isso a linha só mudava de estado ao recarregar
   a página.
-- **Selos na saída (todas as modalidades)**: com a análise concluída, o selo **Analisada**
-  vira botão e abre a **mesma** camada do atalho **Análise de informe** do
-  cartão do Relatório — o app embutido (`analiseAlvo`), já aberto no registro e,
-  no selo **Analisada** da saída, na seção **Analisadas** (`secaoInicial`); com o
-  fluxo encerrado, **Arquivada** abre o app de **Arquivo de informe**
-  (`arquivoAlvo`). Nada de drawer próprio: os selos usam `abrirAnalise()` e
-  `abrirArquivo()`, os mesmos botões **Analisar**/**Arquivar** da entrada. O
+- **Selos na saída (todas as modalidades)**: com a análise concluída, o **selo da
+  modalidade** vira botão e abre a **mesma** camada do atalho de Análise do
+  cartão do Relatório — o app embutido (`analiseAlvo`), já aberto no registro, na
+  seção **Analisadas** (`secaoInicial`). Nada de drawer próprio: o selo usa
+  `abrirAnalise()`, o mesmo do botão **Analisar** da entrada. O
   selo só é botão para quem tem a etapa correspondente — `caixa_listar`
   devolve `detalheAnalise` e `detalheArquivo` por item, para **qualquer**
   modalidade (enquete, informe, aviso e lista de presença) —, porque a
@@ -1452,11 +1448,17 @@ resposta e de trabalho por tarefas:
   análise na saída é o selo da modalidade — **Formulário**, **Aviso**, **Diário de
   rotina**, **Diário de instrução**, **Lista de presença** ou **Enquete**
   (`seloModalidadeAbreAnalise()` na Caixa: saída + análise concluída +
-  `detalheAnalise`), e o selo **Analisada** delas fica só texto. No formulário, no
-  aviso, nos diários de rotina e de instrução e na lista de presença o **Arquivada**
-  é só texto — só a enquete ainda abre o arquivamento pelo selo
-  (`SELO_ARQUIVADA_SO_TEXTO`: o arquivamento não abre pelo selo). Na saída os selos de modalidade têm contorno
+  `detalheAnalise`), e o selo **Analisada** delas fica só texto. O **Arquivada** é só
+  texto em todas as modalidades (o arquivamento abre pelo **Arquivar** da entrada).
+  Na saída os selos de modalidade têm contorno
   azul-marinho (`gs-selo-contorno`), clicáveis ou não.
+  **Respondente da enquete**: na saída, quem respondeu uma enquete **identificada**
+  também abre o modal da análise pelo selo **Enquete** (`detalheResposta` de
+  `caixa_listar`), **só com as próprias respostas**: `analise_resultado` devolve
+  `somenterespostas = true`, as respostas de `relatorios::respostas_do_usuario()` e
+  nada de pareceres, check-list, estatísticas, etapas ou nomes do fluxo; o modal
+  esconde Pareceres e chama a seção de "Suas respostas". A enquete anônima não
+  guarda o respondente, então o selo dela continua texto.
   **Leitura da análise por quem acompanha**: no formulário e no aviso, depois de
   todas as análises concluídas, **quem encaminhou** e o **acompanhante** (fora do
   fluxo) também abrem a análise pelo selo da modalidade, só leitura

@@ -47,6 +47,18 @@ class relatorios {
     }
 
     /**
+     * Respostas de um usuário a uma enquete (o respondente lendo as próprias, §11).
+     * A anônima não guarda o usuário com a resposta, então não devolve nada.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return array
+     */
+    public static function respostas_do_usuario(int $enqueteid, int $userid): array {
+        return $userid > 0 ? self::respostas(self::LIMITE, [$enqueteid], $userid) : [];
+    }
+
+    /**
      * Respostas das enquetes escolhidas, para a exportação em CSV.
      *
      * A exportação não usa o limite da tela: o arquivo precisa de todas as
@@ -248,15 +260,20 @@ class relatorios {
      * @param int[] $enqueteids vazio lista todas as enquetes
      * @return array
      */
-    private static function respostas(int $limite, array $enqueteids): array {
+    private static function respostas(int $limite, array $enqueteids, int $userid = 0): array {
         global $DB;
 
         $params = [];
-        $filtro = '';
+        $condicoes = [];
         if ($enqueteids) {
             [$insql, $params] = $DB->get_in_or_equal($enqueteids, SQL_PARAMS_NAMED, 'resp');
-            $filtro = " WHERE r.enqueteid $insql";
+            $condicoes[] = "r.enqueteid $insql";
         }
+        if ($userid > 0) {
+            $condicoes[] = 'r.userid = :respuserid';
+            $params['respuserid'] = $userid;
+        }
+        $filtro = $condicoes ? ' WHERE ' . implode(' AND ', $condicoes) : '';
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
                        e.title AS enquetename, e.anonima,
                        t.title AS tiponame, m.title AS modalidadename, m.perguntas,

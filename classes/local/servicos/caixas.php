@@ -864,7 +864,7 @@ class caixas {
         // tarefa de motivos, ele segue só as análises e o arquivamento do tipo.
         $sql = "SELECT c.id, c.enqueteid, c.caixa, e.title, e.modalidadeid, e.datainicio, e.datafim,
                        e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid, e.usermodified,
-                       e.checklist, e.semfluxo, e.acompanhanteid
+                       e.checklist, e.semfluxo, e.acompanhanteid, e.anonima
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.userid = :userid AND $filtro
@@ -1072,6 +1072,11 @@ class caixas {
                 // quem encaminhou e o acompanhante também leem a análise concluída.
                 'detalheAnalise' => !empty($etapasdousuario[$enqueteid][tarefas::ANALISE])
                     || self::le_analise_concluida($registro, $userid, $analisada),
+                // Respondente da enquete identificada: o selo Enquete da saída abre a
+                // análise só com as respostas dele (`analise_resultado`, §11).
+                'detalheResposta' => $grupo['respondida']
+                    && (string) ($registro->modalidade ?? 'enquete') === 'enquete'
+                    && empty($registro->anonima),
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 // Responder vem antes do trabalho: quem é destinatário do grupo e
@@ -1569,6 +1574,15 @@ class caixas {
             $pendentes = array_filter($analises, static fn(array $etapa): bool => $etapa['situacao'] !== tarefas::CONCLUIDA);
             $temetapa = self::le_analise_concluida($enquete, $userid, $analises !== [] && $pendentes === []);
         }
+        // Respondente da enquete identificada: lê a análise só com as próprias
+        // respostas — sem pareceres, check-list nem estatísticas das demais (§11).
+        $somenterespostas = false;
+        if (!$temetapa && $enquete && (string) ($enquete->modalidade ?? 'enquete') === 'enquete'
+                && empty($enquete->anonima)
+                && $DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid, 'userid' => $userid])) {
+            $temetapa = true;
+            $somenterespostas = true;
+        }
         if (!$temetapa || !$enquete) {
             throw self::erro_indisponivel($enqueteid);
         }
@@ -1588,7 +1602,7 @@ class caixas {
         $diario = $modalidade === diarios::MODALIDADE;
         // O diário de rotina também não é respondido: o conteúdo são os registros.
         $rotina = $modalidade === rotinas::MODALIDADE;
-        $temchecklist = $informe || $publicacao || self::enquete_com_checklist($enquete);
+        $temchecklist = !$somenterespostas && ($informe || $publicacao || self::enquete_com_checklist($enquete));
         // Informe, aviso, lista de presença e diário não têm respostas: o
         // conteúdo é o anexo/descrição, os campos da modalidade, as presenças e os
         // motivos, ou os eventos e os fatos observados.
@@ -1596,11 +1610,14 @@ class caixas {
         if (!$semrespostas && !$DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid])) {
             throw self::erro_indisponivel($enqueteid);
         }
-        $resumo = $semrespostas ? null
+        $resumo = $semrespostas || $somenterespostas ? null
             : array_values(array_filter(relatorios::resumo_enquetes(), static fn($item) => $item['id'] === $enqueteid));
         // A anônima também traz as respostas: o que ela não traz é o respondente
         // (o `usuario` já sai vazio de `relatorios::listar()`).
-        $respostas = $semrespostas ? [] : relatorios::listar(relatorios::LIMITE, $enqueteid);
+        $respostas = $semrespostas ? []
+            : ($somenterespostas
+                ? relatorios::respostas_do_usuario($enqueteid, $userid)
+                : relatorios::listar(relatorios::LIMITE, $enqueteid));
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
         $podeparecer = $atual && (int) $atual->userid === $userid
@@ -1638,7 +1655,8 @@ class caixas {
                 'arquivadaem' => (int) $enquete->arquivadaem,
                 'arquivadapor' => $nomearquivador,
                 'timecreated' => (int) $enquete->timecreated,
-                'criadopor' => $criador[0]['nome'] ?? '',
+                // Quem só respondeu não vê os nomes do fluxo (§12, como em `caixa_historico`).
+                'criadopor' => $somenterespostas ? '' : ($criador[0]['nome'] ?? ''),
             // Fora do fluxo (§11): origem e acompanhante no detalhe.
             ] + informes::dados_sem_fluxo($enquete),
             'resumo' => $semrespostas ? null : ($resumo[0] ?? null),
@@ -1670,15 +1688,17 @@ class caixas {
             'podereenviar' => $informe && informes::pode_reenviar($enqueteid, $userid),
             'lista' => self::resultado_modalidade((string) ($enquete->modalidade ?? ''), $enqueteid),
             'rotina' => $rotina ? rotinas::resultado($enqueteid)['rotina'] : null,
-            'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
+            'pareceres' => $somenterespostas ? [] : relatorios::pareceres_da_enquete($enqueteid),
+            // Leitura do respondente: o modal mostra só as respostas dele.
+            'somenterespostas' => $somenterespostas,
             'pareceratual' => $pareceratual,
             'podeparecer' => $podeparecer,
             'podeconcluir' => $podeparecer,
             // Estatísticas por pergunta (gráficos do drawer): a mesma agregação do
             // Relatório de enquetes, com a distribuição e o peso do Likert.
-            'perguntas' => $semrespostas ? [] : (relatorios::detalhar($enqueteid)['perguntas'] ?? []),
-            'etapaatual' => $atualdetalhada,
-            'etapas' => $etapas,
+            'perguntas' => $semrespostas || $somenterespostas ? [] : (relatorios::detalhar($enqueteid)['perguntas'] ?? []),
+            'etapaatual' => $somenterespostas ? null : $atualdetalhada,
+            'etapas' => $somenterespostas ? [] : $etapas,
         ];
     }
 

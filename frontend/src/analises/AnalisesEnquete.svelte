@@ -614,11 +614,11 @@
             // Enquete, informe, aviso, lista de presença e diário: sem o drawer da lista,
             // direto no modal do registro.
             modo = modoInicial;
-            // Fora da lista de análise do usuário (quem encaminhou o formulário/aviso
-            // ou o acompanhante, que leem a análise concluída pelo selo da Caixa): abre
-            // pelo id e o servidor decide (`analise_resultado`).
+            // Fora da lista de análise do usuário (quem encaminhou o formulário/aviso,
+            // o acompanhante e o respondente da enquete, que leem pelo selo da Caixa):
+            // abre pelo id e o servidor decide (`analise_resultado`).
             const alvo = enquetes.find((registro) => registro.enqueteid === registroInicial)
-                ?? (registroInicial > 0 && (modoInicial === 'informe' || modoInicial === 'publicacao')
+                ?? (registroInicial > 0 && (modoInicial === 'informe' || modoInicial === 'publicacao' || modoInicial === 'enquete')
                     ? { enqueteid: registroInicial, modalidade: modoInicial } as Analise
                     : undefined);
             if (alvo) {

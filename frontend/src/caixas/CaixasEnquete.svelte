@@ -12,7 +12,7 @@
     import { rotuloPerfis } from '../lib/publicacao';
     import Paginacao from '../lib/Paginacao.svelte';
     import { rotuloCaixa, rotuloSituacao, type Situacao } from '../lib/fluxo';
-    import { numerosDasPerguntas } from '../lib/enquetes';
+    import { contarPerguntas, numerosDasPerguntas } from '../lib/enquetes';
     import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
@@ -66,6 +66,8 @@
         diario?: boolean;
         /** O usuário tem etapa de análise/arquivamento: é quem abre os drawers do selo. */
         detalheAnalise?: boolean;
+        /** Respondente da enquete identificada: o selo Enquete abre só as respostas dele. */
+        detalheResposta?: boolean;
         detalheArquivo?: boolean;
         status?: 'pendente' | 'arquivado';
         /**
@@ -480,8 +482,6 @@
      */
     const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'diario', 'enquete'];
 
-    /** Modalidades em que o selo Arquivada da saída é só texto (não abre o arquivamento). */
-    const SELO_ARQUIVADA_SO_TEXTO = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'diario'];
 
     /** O selo da modalidade (Formulário/Aviso/Diário de rotina) abre a análise já concluída da saída. */
     function seloModalidadeAbreAnalise(cx: Caixa, item: Item): boolean {
@@ -1242,9 +1242,9 @@
                                 <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('publicacao')}Aviso</Selo>
                             {/if}
                         {:else}
-                            {#if seloModalidadeAbreAnalise(cx, item)}
-                                <!-- Enquete analisada na saída: o selo da modalidade abre o modal
-                                     da análise (o mesmo que o selo Analisada abria). -->
+                            {#if seloModalidadeAbreAnalise(cx, item) || (cx === 'saida' && item.detalheResposta)}
+                                <!-- Enquete na saída: o selo abre o modal da análise — completo para
+                                     o analista e, para o respondente, só com as respostas dele. -->
                                 <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
                                     onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
                                     rotulo={`Enquete: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('enquete')}Enquete</Selo>
@@ -1409,16 +1409,11 @@
                                 {@render iconeSelo(analisada ? 'check' : 'relogio')}{analisada ? 'Analisada' : 'Em análise'}
                             </Selo>
                             {/if}
-                            {#if arquivada && item.detalheArquivo && !SELO_ARQUIVADA_SO_TEXTO.includes(item.modalidade ?? '')}
-                                <!-- Selo clicável: abre o mesmo drawer do atalho "Arquivo de ..." da modalidade. -->
-                                <Selo como="button" tom="sucesso" classe="gs-selo gs-selo-acao"
-                                    onclick={(evento) => abrirArquivo(evento, item)}
-                                    rotulo={`Arquivada: abrir o arquivo de ${tituloRegistro(item)}`}>{@render iconeSelo('check')}Arquivada</Selo>
-                            {:else}
-                                <Selo tom={arquivada ? 'sucesso' : 'aviso'} classe="gs-selo">
+                            <!-- Arquivada/Para arquivo é só selo, em todas as modalidades: o
+                                 arquivamento abre pelo Arquivar da entrada. -->
+                            <Selo tom={arquivada ? 'sucesso' : 'aviso'} classe="gs-selo">
                                 {@render iconeSelo(arquivada ? 'check' : 'arquivo')}{arquivada ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
-                            {/if}
                         </span>
                     {/if}
                     {#if cx === 'entrada' && item.modalidade === 'informe'
@@ -1533,7 +1528,7 @@
 <!-- Resposta (enquete e lista de presença) em modal central, não em drawer (§6). -->
 {#if enquete}
     <dialog class="sys-caixa-dialogo gs-modal-resposta" aria-labelledby="gs-caixa-titulo" tabindex="-1"
-        class:gs-modal-ciencia={!!listaPresenca}
+        class:gs-modal-ciencia={true}
         bind:this={dialogoResposta}
         oncancel={(evento) => {
             evento.preventDefault();
@@ -1542,10 +1537,12 @@
         <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <!-- Registrar ciência (lista de presença): o desenho do modal de Análise
+                <!-- Registrar ciência e resposta da enquete: o desenho do modal de Análise
                      (gs-fm-*), com o ícone da modalidade e o Fechar com X. -->
-                <h2 id="gs-caixa-titulo" class:gs-fm-titulo={!!listaPresenca}>
-                    {#if listaPresenca}<span class="gs-fm-icone" aria-hidden="true"><ClipboardCheckOutline /></span>{/if}
+                <h2 id="gs-caixa-titulo" class="gs-fm-titulo">
+                    <span class="gs-fm-icone" aria-hidden="true">
+                        {#if listaPresenca}<ClipboardCheckOutline />{:else}<ClipboardListOutline />{/if}
+                    </span>
                     {tituloRegistro(enquete)}
                 </h2>
                 <p class="sys-muted gs-modal-subtitulo">
@@ -1556,10 +1553,8 @@
                     {/if}
                 </p>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                class:gs-fm-fechar={!!listaPresenca} onclick={fechar}>
-                Fechar{#if listaPresenca} <CloseOutline />{/if}
-            </button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                onclick={fechar}>Fechar <CloseOutline /></button>
         </div>
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-caixa-form">
             {#if erroEnquete}
@@ -1671,76 +1666,107 @@
                     {/if}
                 </form>
             {:else}
-            {#if enquete.anonima}
-                <p class="sys-muted">Enquete anônima: sua resposta não é vinculada ao seu usuário.</p>
-            {/if}
+            <!-- Resposta da enquete no desenho do modal de Análise do formulário:
+                 seções numeradas e uma pergunta por card (faixa azul-marinho). -->
+            <div class="gs-ciencia">
+                <section class="gs-fm-secao" aria-labelledby="gs-resposta-info">
+                    <h3 id="gs-resposta-info" class="gs-fm-secao-titulo">
+                        <span class="gs-fm-numero" aria-hidden="true">1</span> Informações da enquete
+                    </h3>
+                    <dl class="gs-relatorio-respostas">
+                        <dt>Período de resposta</dt>
+                        <dd>{data(enquete.datainicio)} a {data(enquete.datafim)}</dd>
+                        <dt>Modo</dt>
+                        <dd>{enquete.anonima
+                            ? 'Anônima: sua resposta não é vinculada ao seu usuário'
+                            : 'Identificada'}</dd>
+                        <dt>Perguntas</dt>
+                        <dd>{contarPerguntas(perguntas)}{paginasResposta > 1 ? ` em ${paginasResposta} páginas` : ''}</dd>
+                    </dl>
+                </section>
 
-            {#if enquete.situacao !== 'aberta'}
-                <Alerta tom="aviso" papel="alert">
-                    {enquete.situacao === 'encerrada'
-                        ? 'Esta enquete já foi encerrada e não aceita mais respostas.'
-                        : 'Esta enquete ainda não está aberta para respostas.'}
-                </Alerta>
-            {:else}
-                <form class="gs-campos" onsubmit={pedirConfirmacao}>
-                    {#each perguntas as pergunta, i (i)}
-                        {#if (pergunta.pagina ?? 1) === paginaResposta}
-                        {#if pergunta.tipo === 'rotulo'}
-                            <!-- Rótulo: texto de apoio do questionário, sem campo de resposta. -->
-                            <p class="gs-rotulo">{pergunta.enunciado}</p>
-                        {:else}
-                        <fieldset class="gs-pergunta">
-                            <legend>{numerosPerguntas[i]}. {pergunta.enunciado}</legend>
+                {#if enquete.situacao !== 'aberta'}
+                    <Alerta tom="aviso" papel="alert">
+                        {enquete.situacao === 'encerrada'
+                            ? 'Esta enquete já foi encerrada e não aceita mais respostas.'
+                            : 'Esta enquete ainda não está aberta para respostas.'}
+                    </Alerta>
+                {:else}
+                    <form class="gs-ciencia" onsubmit={pedirConfirmacao}>
+                        <section class="gs-fm-secao" aria-labelledby="gs-resposta-pagina">
+                            <h3 id="gs-resposta-pagina" class="gs-fm-secao-titulo">
+                                <span class="gs-fm-numero" aria-hidden="true">2</span>
+                                {paginasResposta > 1 ? `Perguntas — página ${paginaResposta} de ${paginasResposta}` : 'Perguntas'}
+                            </h3>
+                            <div class="gs-resposta-perguntas">
+                                {#each perguntas as pergunta, i (i)}
+                                    {#if (pergunta.pagina ?? 1) === paginaResposta}
+                                    {#if pergunta.tipo === 'rotulo'}
+                                        <!-- Rótulo: texto de apoio do questionário, sem campo de resposta. -->
+                                        <p class="gs-rotulo">{pergunta.enunciado}</p>
+                                    {:else}
+                                    <fieldset class="gs-fm-coluna gs-resposta-card">
+                                        <legend class="gs-fm-coluna-cabecalho">
+                                            <span class="gs-fm-coluna-icone" aria-hidden="true"><FileLinesOutline /></span>
+                                            Pergunta {numerosPerguntas[i]}
+                                        </legend>
+                                        <div class="gs-fm-coluna-corpo">
+                                            <p class="gs-resposta-enunciado">
+                                                {pergunta.enunciado}<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                            </p>
+                                            {#if pergunta.tipo === 'longa'}
+                                                <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
+                                                <textarea id={`gs-r-${i}`} class="sys-area-texto" rows="4" required
+                                                    value={respostas[i]}
+                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)}></textarea>
+                                            {:else if pergunta.tipo === 'numerica'}
+                                                <label class="sys-label" for={`gs-r-${i}`}>Número</label>
+                                                <input id={`gs-r-${i}`} class="sys-campo" type="number" step="any" required
+                                                    value={respostas[i]}
+                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
+                                            {:else if pergunta.alternativas.length > 0}
+                                                <div class="gs-alternativas">
+                                                    {#each pergunta.alternativas as alternativa (alternativa)}
+                                                        <label class="gs-alternativa">
+                                                            <input type="radio" name={`gs-r-${i}`} value={alternativa} required
+                                                                checked={respostas[i] === alternativa}
+                                                                onchange={() => (respostas[i] = alternativa)} />
+                                                            {alternativa}
+                                                        </label>
+                                                    {/each}
+                                                </div>
+                                            {:else}
+                                                <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
+                                                <input id={`gs-r-${i}`} class="sys-campo" type="text" required
+                                                    value={respostas[i]}
+                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
+                                            {/if}
+                                        </div>
+                                    </fieldset>
+                                    {/if}
+                                    {/if}
+                                {/each}
+                            </div>
+                        </section>
 
-                            {#if pergunta.tipo === 'longa'}
-                                <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
-                                <textarea id={`gs-r-${i}`} class="sys-area-texto" rows="4" required
-                                    value={respostas[i]}
-                                    oninput={(e) => (respostas[i] = e.currentTarget.value)}></textarea>
-                            {:else if pergunta.tipo === 'numerica'}
-                                <label class="sys-label" for={`gs-r-${i}`}>Número</label>
-                                <input id={`gs-r-${i}`} class="sys-campo" type="number" step="any" required
-                                    value={respostas[i]}
-                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
-                            {:else if pergunta.alternativas.length > 0}
-                                <div class="gs-alternativas">
-                                    {#each pergunta.alternativas as alternativa (alternativa)}
-                                        <label class="gs-alternativa">
-                                            <input type="radio" name={`gs-r-${i}`} value={alternativa} required
-                                                checked={respostas[i] === alternativa}
-                                                onchange={() => (respostas[i] = alternativa)} />
-                                            {alternativa}
-                                        </label>
-                                    {/each}
-                                </div>
-                            {:else}
-                                <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
-                                <input id={`gs-r-${i}`} class="sys-campo" type="text" required
-                                    value={respostas[i]}
-                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
+                        <div class="sys-dialogo-rodape gs-fm-rodape">
+                            {#if paginasResposta > 1}
+                                <span class="sys-muted" role="status">Página {paginaResposta} de {paginasResposta}</span>
+                                <button type="button" class="sys-botao sys-botao-contorno" disabled={paginaResposta <= 1}
+                                    onclick={() => (paginaResposta = Math.max(1, paginaResposta - 1))}>Voltar</button>
                             {/if}
-                        </fieldset>
-                        {/if}
-                        {/if}
-                    {/each}
-
-                    <div class="sys-dialogo-rodape">
-                        {#if paginasResposta > 1}
-                            <span class="sys-muted" role="status">Página {paginaResposta} de {paginasResposta}</span>
-                            <button type="button" class="sys-botao sys-botao-contorno" disabled={paginaResposta <= 1}
-                                onclick={() => (paginaResposta = Math.max(1, paginaResposta - 1))}>Voltar</button>
-                        {/if}
-                        {#if !ultimaPaginaResposta}
-                            <button type="button" class="sys-botao sys-botao-contorno"
-                                onclick={() => (paginaResposta = Math.min(paginasResposta, paginaResposta + 1))}>Próximo</button>
-                        {:else}
-                            <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
-                                Enviar resposta
-                            </button>
-                        {/if}
-                    </div>
-                </form>
-            {/if}
+                            {#if !ultimaPaginaResposta}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={() => (paginaResposta = Math.min(paginasResposta, paginaResposta + 1))}>Próximo</button>
+                            {:else}
+                                <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
+                                    Enviar resposta
+                                </button>
+                            {/if}
+                        </div>
+                    </form>
+                {/if}
+            </div>
             {/if}
         </div>
     </dialog>
@@ -2062,7 +2088,7 @@
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }
-    /* Registrar ciência (lista de presença): a largura dos modais de Análise. */
+    /* Registrar ciência e resposta da enquete: a largura dos modais de Análise. */
     .gs-modal-resposta.gs-modal-ciencia {
         width: min(836px, calc(100vw - 2rem));
     }
@@ -2070,26 +2096,33 @@
         display: grid;
         gap: 1.25rem;
     }
+    .gs-resposta-perguntas {
+        display: grid;
+        gap: 0.75rem;
+    }
+    /* A pergunta é um fieldset com a faixa como legend: sem a borda e o recuo do fieldset. */
+    .gs-resposta-card {
+        margin: 0;
+        padding: 0;
+        min-inline-size: 0;
+    }
+    .gs-resposta-card > legend {
+        float: left;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .gs-resposta-card > legend + * {
+        clear: both;
+    }
+    .gs-resposta-enunciado {
+        margin: 0;
+        font-weight: 600;
+    }
     .gs-ciencia-texto {
         white-space: pre-wrap;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
-    }
-    .gs-campos {
-        display: grid;
-        gap: 1rem;
-    }
-    .gs-pergunta {
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-pergunta legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
     }
     /* Rótulo da enquete: texto de apoio, sem caixa de resposta e sem número. */
     .gs-rotulo {

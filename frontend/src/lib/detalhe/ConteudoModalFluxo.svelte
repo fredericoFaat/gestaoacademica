@@ -108,6 +108,8 @@
         /** Diário de rotina: curso acadêmico e registros (somente leitura). */
         rotina?: ConteudoRotina | null;
         pareceres: Parecer[];
+        /** Leitura do respondente da enquete: só as respostas dele, sem pareceres. */
+        somenterespostas?: boolean;
     };
 
     /** Janela e situação da enquete, de `caixa_historico`. */
@@ -203,7 +205,9 @@
     let secoes = $derived.by((): string[] => {
         const lista: string[] = [];
         if (temChecklist) lista.push('checklist');
-        lista.push('pareceres', 'dados');
+        // O respondente lê só as próprias respostas: sem a seção de pareceres.
+        if (!resultado.somenterespostas) lista.push('pareceres');
+        lista.push('dados');
         const modalidade = resultado.enquete.modalidade;
         if (modalidade === 'rotina') {
             lista.push('registros');
@@ -526,6 +530,7 @@
                 </div>
             </section>
         {/if}
+        {#if !resultado.somenterespostas}
         <section class="gs-fm-secao gs-parecer" aria-labelledby="gs-parecer-titulo">
             <h3 id="gs-parecer-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('pareceres')}</span> Pareceres
@@ -543,6 +548,7 @@
             <!-- Ações da etapa (parecer, conclusão ou arquivamento): de quem monta o modal. -->
             {@render acoes?.()}
         </section>
+        {/if}
 
         <section class="gs-fm-secao" aria-labelledby="gs-modal-dados-titulo">
             <h3 id="gs-modal-dados-titulo" class="gs-fm-secao-titulo">
@@ -702,7 +708,7 @@
         {:else}
             <section class="gs-fm-secao" aria-labelledby="gs-resultado-titulo">
                 <h3 id="gs-resultado-titulo" class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('resultados')}</span> Resultados
+                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('resultados')}</span> {resultado.somenterespostas ? 'Suas respostas' : 'Resultados'}
                 </h3>
                 {#if resultado.anonima}
                     <!-- Anônima: as respostas aparecem, sem identificar quem respondeu (§10). -->
