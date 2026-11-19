@@ -1447,13 +1447,15 @@ resposta e de trabalho por tarefas:
   devolve `detalheAnalise` e `detalheArquivo` por item, para **qualquer**
   modalidade (enquete, informe, aviso e lista de presença) —, porque a
   liberação fina é a etapa no serviço; para quem não participa do fluxo (por
-  exemplo, o respondente), o selo continua texto. **Exceção do formulário e do
-  aviso** (`informe` e `publicacao`, `SELO_MODALIDADE_ABRE_ANALISE`): quem abre a
-  análise na saída é o selo da modalidade, **Formulário** ou **Aviso**
+  exemplo, o respondente), o selo continua texto. **Selo da modalidade abre a
+  análise** (todas as modalidades, `SELO_MODALIDADE_ABRE_ANALISE`): quem abre a
+  análise na saída é o selo da modalidade — **Formulário**, **Aviso**, **Diário de
+  rotina**, **Diário de instrução**, **Lista de presença** ou **Enquete**
   (`seloModalidadeAbreAnalise()` na Caixa: saída + análise concluída +
-  `detalheAnalise`), e o selo **Analisada** delas fica só texto. No formulário e no
-  aviso o **Arquivada** também é só texto (`SELO_ARQUIVADA_SO_TEXTO`: o
-  arquivamento não abre pelo selo). Na saída os selos **Formulário** e **Aviso** têm contorno
+  `detalheAnalise`), e o selo **Analisada** delas fica só texto. No formulário, no
+  aviso, nos diários de rotina e de instrução e na lista de presença o **Arquivada**
+  é só texto — só a enquete ainda abre o arquivamento pelo selo
+  (`SELO_ARQUIVADA_SO_TEXTO`: o arquivamento não abre pelo selo). Na saída os selos de modalidade têm contorno
   azul-marinho (`gs-selo-contorno`), clicáveis ou não.
   **Leitura da análise por quem acompanha**: no formulário e no aviso, depois de
   todas as análises concluídas, **quem encaminhou** e o **acompanhante** (fora do

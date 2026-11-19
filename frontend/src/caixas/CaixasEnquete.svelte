@@ -474,16 +474,18 @@
 
     /**
      * Modalidades em que, na saída, o selo da própria modalidade abre a análise
-     * (o selo Analisada vira só texto nelas): formulário e aviso.
+     * (o selo Analisada vira só texto nelas): todas — formulário, aviso, diários de
+     * rotina e de instrução (inclusive o legado gravado como lista), lista de
+     * presença e enquete. Linha sem `modalidade` é enquete.
      */
-    const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao'];
+    const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'diario', 'enquete'];
 
     /** Modalidades em que o selo Arquivada da saída é só texto (não abre o arquivamento). */
-    const SELO_ARQUIVADA_SO_TEXTO = ['informe', 'publicacao'];
+    const SELO_ARQUIVADA_SO_TEXTO = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'diario'];
 
-    /** O selo da modalidade (Formulário/Aviso) abre a análise já concluída da saída. */
+    /** O selo da modalidade (Formulário/Aviso/Diário de rotina) abre a análise já concluída da saída. */
     function seloModalidadeAbreAnalise(cx: Caixa, item: Item): boolean {
-        return cx === 'saida' && SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? '')
+        return cx === 'saida' && SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? 'enquete')
             && Boolean(item.arquivamento) && item.detalheAnalise === true;
     }
 
@@ -1189,11 +1191,35 @@
                              descrição quando houver. O período de resposta fica no modal de
                              resposta e no histórico. -->
                         {#if item.modalidade === 'rotina'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('diario')}Diário de rotina</Selo>
-                        {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo(item.diario ? 'diario' : 'lista')}{item.diario
-                                ? 'Diário de instrução'
-                                : 'Lista de presença'}</Selo>
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Diário de rotina analisado na saída: o selo da modalidade
+                                     abre o modal da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Diário de rotina: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('diario')}Diário de rotina</Selo>
+                            {:else}
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('diario')}Diário de rotina</Selo>
+                            {/if}
+                        {:else if (item.modalidade === 'lista_presenca' || item.modalidade === 'diario') && item.diario}
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Diário de instrução analisado na saída: o selo da modalidade
+                                     abre o modal da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Diário de instrução: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('diario')}Diário de instrução</Selo>
+                            {:else}
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('diario')}Diário de instrução</Selo>
+                            {/if}
+                        {:else if item.modalidade === 'lista_presenca'}
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Lista de presença analisada na saída: o selo da modalidade
+                                     abre o modal da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Lista de presença: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('lista')}Lista de presença</Selo>
+                            {:else}
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('lista')}Lista de presença</Selo>
+                            {/if}
                         {:else if item.modalidade === 'informe'}
                             {#if seloModalidadeAbreAnalise(cx, item)}
                                 <!-- Formulário analisado na saída: o selo da modalidade abre o
@@ -1216,7 +1242,15 @@
                                 <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('publicacao')}Aviso</Selo>
                             {/if}
                         {:else}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('enquete')}Enquete</Selo>
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Enquete analisada na saída: o selo da modalidade abre o modal
+                                     da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Enquete: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('enquete')}Enquete</Selo>
+                            {:else}
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('enquete')}Enquete</Selo>
+                            {/if}
                         {/if}
                         <!-- Siglas das legendas escolhidas no informe (campo do tipo
                              legenda): aparecem na própria linha, sem abrir o detalhe (§11). -->
@@ -1364,7 +1398,8 @@
                             {#if item.concluida}
                                 <Selo tom="sucesso" classe="gs-selo">{@render iconeSelo('check')}Tarefa concluída</Selo>
                             {/if}
-                        {#if analisada && item.detalheAnalise && !SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? '')}
+                        {#if analisada && item.detalheAnalise
+                            && !SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? 'enquete')}
                             <!-- Selo clicável: abre o mesmo drawer do atalho "Análise de ..." da modalidade. -->
                             <Selo como="button" tom="sucesso" classe="gs-selo gs-selo-acao"
                                 onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
@@ -1498,6 +1533,7 @@
 <!-- Resposta (enquete e lista de presença) em modal central, não em drawer (§6). -->
 {#if enquete}
     <dialog class="sys-caixa-dialogo gs-modal-resposta" aria-labelledby="gs-caixa-titulo" tabindex="-1"
+        class:gs-modal-ciencia={!!listaPresenca}
         bind:this={dialogoResposta}
         oncancel={(evento) => {
             evento.preventDefault();
@@ -1506,7 +1542,12 @@
         <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-caixa-titulo">{tituloRegistro(enquete)}</h2>
+                <!-- Registrar ciência (lista de presença): o desenho do modal de Análise
+                     (gs-fm-*), com o ícone da modalidade e o Fechar com X. -->
+                <h2 id="gs-caixa-titulo" class:gs-fm-titulo={!!listaPresenca}>
+                    {#if listaPresenca}<span class="gs-fm-icone" aria-hidden="true"><ClipboardCheckOutline /></span>{/if}
+                    {tituloRegistro(enquete)}
+                </h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     {#if enquete.modalidade === 'lista_presenca'}
                         Lista de presença
@@ -1515,7 +1556,10 @@
                     {/if}
                 </p>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
+                class:gs-fm-fechar={!!listaPresenca} onclick={fechar}>
+                Fechar{#if listaPresenca} <CloseOutline />{/if}
+            </button>
         </div>
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-caixa-form">
             {#if erroEnquete}
@@ -1523,78 +1567,105 @@
             {/if}
 
             {#if listaPresenca}
-                <form class="gs-campos" onsubmit={pedirConfirmacao}>
-                    <p class="sys-muted">
-                        {listaPresenca.projetonome || SEM_DATA} · {listaPresenca.cursonome || SEM_DATA} ·
-                        {listaPresenca.eventos.length} evento(s) · {listaPresenca.alunos.length} estudante(s)
-                    </p>
-
-                    <p class="sys-muted">
-                        Docente designado: {listaPresenca.docentenome || SEM_DATA}
-                        {#if listaPresenca.docenteausente}· <strong>docente ausente</strong>{/if}
-                        {#if listaPresenca.encaminhadorid}
-                            · encaminhada por {listaPresenca.encaminhadornome || SEM_DATA}
-                        {/if}
-                        {#if listaPresenca.acessoirregular}· <strong>acesso irregular (fora do prazo)</strong>{/if}
-                        {#if listaPresenca.presencadeturma}· <strong>presença de turma (sem subturma)</strong>{/if}
-                        {#if listaPresenca.reprogramacao}
-                            · <strong>reprogramação</strong> para {listaPresenca.unidadereprogramadanome || SEM_DATA}
-                        {/if}
-                    </p>
-
-                    {#if listaPresenca.observacoes}
-                        <Alerta tom="info" papel="status">
-                            <strong>Observações do docente:</strong> {listaPresenca.observacoes}
-                        </Alerta>
+                <!-- Registrar ciência no desenho do modal de Análise do aviso: seções
+                     numeradas — parecer, informações da lista, eventos e presenças — e o
+                     encaminhamento no fim, depois da linha. -->
+                {@const secaoInfo = listaPresenca.pode_parecer ? 2 : 1}
+                <form class="gs-ciencia" onsubmit={pedirConfirmacao}>
+                    {#if listaPresenca.pode_parecer}
+                        <section class="gs-fm-secao" aria-labelledby="gs-ciencia-parecer">
+                            <h3 id="gs-ciencia-parecer" class="gs-fm-secao-titulo">
+                                <span class="gs-fm-numero" aria-hidden="true">1</span> Parecer
+                            </h3>
+                            <label class="sys-label" for="gs-lista-parecer">Seu parecer (opcional)</label>
+                            <textarea id="gs-lista-parecer" class="sys-area-texto" rows="4"
+                                bind:value={parecerDocente}></textarea>
+                            <p class="sys-muted">
+                                A marcação de presença e os motivos foram definidos na criação da lista e não
+                                são alterados aqui. Ao encaminhar, a lista segue para o responsável pela
+                                primeira tarefa do fluxo e a sua ciência fica registrada.
+                            </p>
+                        </section>
                     {/if}
 
-                    <h3 class="gs-detalhe-titulo">Eventos</h3>
-                    <ul class="gs-lista-simples">
-                        {#each listaPresenca.eventos as evento (evento.id)}
-                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
-                                <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
-                        {/each}
-                    </ul>
+                    <section class="gs-fm-secao" aria-labelledby="gs-ciencia-info">
+                        <h3 id="gs-ciencia-info" class="gs-fm-secao-titulo">
+                            <span class="gs-fm-numero" aria-hidden="true">{secaoInfo}</span> Informações da lista
+                        </h3>
+                        <dl class="gs-relatorio-respostas">
+                            <dt>Encaminhada por</dt>
+                            <dd>{listaPresenca.encaminhadornome || SEM_DATA}</dd>
+                            <dt>Projeto pedagógico</dt>
+                            <dd>{listaPresenca.projetonome || SEM_DATA}</dd>
+                            <dt>Curso</dt>
+                            <dd>{listaPresenca.cursonome || SEM_DATA}</dd>
+                            <dt>Docente designado</dt>
+                            <dd>{listaPresenca.docenteausente ? 'Docente ausente' : (listaPresenca.docentenome || SEM_DATA)}</dd>
+                            <dt>Acesso irregular (fora do prazo)</dt>
+                            <dd>{listaPresenca.acessoirregular ? 'Sim' : 'Não'}</dd>
+                            <dt>Presença de turma (sem subturma)</dt>
+                            <dd>{listaPresenca.presencadeturma ? 'Sim' : 'Não'}</dd>
+                            <dt>Reprogramação</dt>
+                            <dd>{listaPresenca.reprogramacao
+                                ? `Sim — ${listaPresenca.unidadereprogramadanome || SEM_DATA}`
+                                : 'Não'}</dd>
+                            <dt>Observações do docente</dt>
+                            <dd class="gs-ciencia-texto">{listaPresenca.observacoes || SEM_DATA}</dd>
+                        </dl>
+                    </section>
 
-                    <h3 class="gs-detalhe-titulo">Presenças</h3>
-                    <label class="gs-filtro-ausentes">
-                        <input type="checkbox" bind:checked={somenteAusentes} />
-                        Mostrar somente os ausentes
-                    </label>
+                    <section class="gs-fm-secao" aria-labelledby="gs-ciencia-eventos">
+                        <h3 id="gs-ciencia-eventos" class="gs-fm-secao-titulo">
+                            <span class="gs-fm-numero" aria-hidden="true">{secaoInfo + 1}</span> Eventos
+                        </h3>
+                        {#if listaPresenca.eventos.length === 0}
+                            <p class="sys-muted">Nenhum evento vinculado.</p>
+                        {:else}
+                            <ul class="gs-lista-simples">
+                                {#each listaPresenca.eventos as evento (evento.id)}
+                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                                        <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </section>
 
-                    <ul class="gs-lista-alunos">
-                        {#each listaPresenca.alunos.filter((aluno) => !somenteAusentes || aluno.presenca === 'A') as aluno (aluno.id)}
-                            <li class="gs-aluno">
-                                <div class="gs-aluno-info">
-                                    <strong>{aluno.nome}</strong>
-                                    <span class="sys-muted">{aluno.email}</span>
-                                </div>
-                                <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
-                                    {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                </Selo>
-                                {#if aluno.presenca === 'A'}
-                                    <!-- Motivo escolhido na criação: o docente não altera (§16). -->
-                                    <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
-                                {/if}
-                                {#if aluno.observacao}
-                                    <span class="sys-muted">{aluno.observacao}</span>
-                                {/if}
-                            </li>
-                        {/each}
-                    </ul>
+                    <section class="gs-fm-secao" aria-labelledby="gs-ciencia-presencas">
+                        <h3 id="gs-ciencia-presencas" class="gs-fm-secao-titulo">
+                            <span class="gs-fm-numero" aria-hidden="true">{secaoInfo + 2}</span>
+                            Presenças ({listaPresenca.alunos.length})
+                        </h3>
+                        <label class="gs-filtro-ausentes">
+                            <input type="checkbox" bind:checked={somenteAusentes} />
+                            Mostrar somente os ausentes
+                        </label>
+                        <ul class="gs-lista-alunos">
+                            {#each listaPresenca.alunos.filter((aluno) => !somenteAusentes || aluno.presenca === 'A') as aluno (aluno.id)}
+                                <li class="gs-aluno">
+                                    <div class="gs-aluno-info">
+                                        <strong>{aluno.nome}</strong>
+                                        <span class="sys-muted">{aluno.email}</span>
+                                    </div>
+                                    <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
+                                        {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                    </Selo>
+                                    {#if aluno.presenca === 'A'}
+                                        <!-- Motivo escolhido na criação: o docente não altera (§16). -->
+                                        <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
+                                    {/if}
+                                    {#if aluno.observacao}
+                                        <span class="sys-muted">{aluno.observacao}</span>
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ul>
+                    </section>
 
                     {#if listaPresenca.pode_parecer}
-                        <label class="sys-label" for="gs-lista-parecer">Seu parecer (opcional)</label>
-                        <textarea id="gs-lista-parecer" class="sys-area-texto" rows="4"
-                            bind:value={parecerDocente}></textarea>
-                        <p class="sys-muted">
-                            A marcação de presença e os motivos foram definidos na criação da lista e não
-                            são alterados aqui. Ao encaminhar, a lista segue para o responsável pela
-                            primeira tarefa do fluxo e a sua assinatura fica registrada.
-                        </p>
-                        <div class="sys-dialogo-rodape">
+                        <!-- Conclusão no fim do modal, como o Concluir análise: a linha só junto do botão. -->
+                        <div class="sys-dialogo-rodape gs-fm-rodape">
                             <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
-                                Registrar parecer e encaminhar
+                                Registrar ciência e encaminhar
                             </button>
                         </div>
                     {/if}
@@ -1677,9 +1748,9 @@
 
 <DialogoConfirmacao
     aberto={confirmacaoAberta}
-    titulo={listaPresenca ? 'Encaminhar lista de presença' : 'Enviar resposta'}
+    titulo={listaPresenca ? 'Registrar ciência' : 'Enviar resposta'}
     mensagem={listaPresenca
-        ? `Confirmar o encaminhamento de "${enquete ? tituloRegistro(enquete) : ''}"? A sua assinatura ${parecerDocente.trim() === '' ? '(sem parecer) ' : '(com parecer) '}será registrada e a lista seguirá para o responsável pela primeira tarefa do fluxo. A ação entra no histórico de auditoria.`
+        ? `Registrar ciência e encaminhar "${enquete ? tituloRegistro(enquete) : ''}"? A sua ciência ${parecerDocente.trim() === '' ? '(sem parecer) ' : '(com parecer) '}será registrada e a lista seguirá para o responsável pela primeira tarefa do fluxo. A ação entra no histórico de auditoria.`
         : `Confirmar o envio das respostas de "${enquete ? tituloRegistro(enquete) : ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
     textoConfirmar={listaPresenca ? 'Encaminhar' : 'Enviar'}
     aoConfirmar={() => {
@@ -1819,7 +1890,7 @@
         border: 0;
         font-family: inherit;
     }
-    /* Selos Formulário e Aviso da saída: contorno azul-marinho (inclusive quando é botão,
+    /* Selos de modalidade da saída (todas as modalidades): contorno azul-marinho (inclusive quando é botão,
        que perde a borda pela regra acima). */
     :global(.gs-selo-contorno),
     :global(.gs-selo-acao.gs-selo-contorno) {
@@ -1990,6 +2061,17 @@
         width: min(720px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
+    }
+    /* Registrar ciência (lista de presença): a largura dos modais de Análise. */
+    .gs-modal-resposta.gs-modal-ciencia {
+        width: min(836px, calc(100vw - 2rem));
+    }
+    .gs-ciencia {
+        display: grid;
+        gap: 1.25rem;
+    }
+    .gs-ciencia-texto {
+        white-space: pre-wrap;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
