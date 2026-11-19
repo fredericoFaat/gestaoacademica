@@ -274,6 +274,8 @@ export interface ResumoRotina {
     timecreated: number;
     arquivada: boolean;
     arquivadaem: number;
+    /** Dias marcados na matriz agenda × evento (`aaaa-mm-dd`). */
+    dias?: string[];
     registros: RegistroRotina[];
     totalregistros: number;
     etapaatual: { ordem: number; tipo: string; usuario: string } | null;

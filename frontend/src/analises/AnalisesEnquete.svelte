@@ -1,7 +1,8 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { CheckOutline, ClockOutline } from 'flowbite-svelte-icons';
+    import { CheckOutline, ClockOutline, CloseOutline } from 'flowbite-svelte-icons';
+    import IconeModalidade from '../lib/detalhe/IconeModalidade.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -31,8 +32,8 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        diario = false, rotina = false, semCabecalho = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
-        aoAbrirRelatorio = null, aoAviso = null }: {
+        diario = false, rotina = false, semCabecalho = false, secaoInicial = null,
+        aoFechar = null, aoAtualizar = null, aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /** Sem a faixa escura do título (card do Relatório de enquetes). */
@@ -613,7 +614,13 @@
             // Enquete, informe, aviso, lista de presença e diário: sem o drawer da lista,
             // direto no modal do registro.
             modo = modoInicial;
-            const alvo = enquetes.find((registro) => registro.enqueteid === registroInicial);
+            // Fora da lista de análise do usuário (quem encaminhou o formulário/aviso
+            // ou o acompanhante, que leem a análise concluída pelo selo da Caixa): abre
+            // pelo id e o servidor decide (`analise_resultado`).
+            const alvo = enquetes.find((registro) => registro.enqueteid === registroInicial)
+                ?? (registroInicial > 0 && (modoInicial === 'informe' || modoInicial === 'publicacao')
+                    ? { enqueteid: registroInicial, modalidade: modoInicial } as Analise
+                    : undefined);
             if (alvo) {
                 await abrirAnalise(null, alvo);
             }
@@ -643,6 +650,7 @@
             await abrirAnalise(null, item);
         }
     });
+
 
     // Embutido na página (Relatório detalhado): a lista já foi carregada no
     // onMount acima; a modalidade vem da sidebar, que troca de seção sem
@@ -857,6 +865,8 @@
      conclusão da etapa. O <dialog> nativo prende o foco e tem o Esc; no informe o fluxo
      e o histórico ficam no drawer Detalhes, aberto pelo botão ao lado. -->
 {#if modalAberto && resultado}
+    <!-- Todas as modalidades no desenho do modal de Análise do formulário (gs-fm-*):
+         ícone da modalidade no título, Fechar com X e seções numeradas. -->
     <dialog class="sys-caixa-dialogo gs-modal-analise gs-modal-analise-cheia"
         aria-labelledby="gs-analise-detalhe-titulo" tabindex="-1"
         bind:this={dialogoAnalise}
@@ -867,12 +877,19 @@
         <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
+                <h2 id="gs-analise-detalhe-titulo" class="gs-fm-titulo">
+                    <span class="gs-fm-icone" aria-hidden="true">
+                        <IconeModalidade modalidade={resultado.enquete.modalidade}
+                            diario={resultado.lista?.lista?.diario === true} />
+                    </span>
+                    {resultado.enquete.name}
+                </h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     {linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
                 </p>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                onclick={fecharDetalhe}>Fechar <CloseOutline /></button>
         </div>
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
             <ConteudoModalFluxo {config} {resultado} {historico}
@@ -885,8 +902,9 @@
                     <!-- Acréscimo de informações durante a análise (§11): o analista e
                          quem encaminhou trocam informações sem sair do modal. O mesmo
                          bloco é o diálogo aberto pela linha da Caixa. -->
+                    <!-- O título "Reenvios do formulário" já é o da seção numerada. -->
                     <InformacoesInforme {config} informeid={resultado!.enquete.id}
-                        vistoAnterior={resultado!.vistoanterior}
+                        vistoAnterior={resultado!.vistoanterior} mostrarCabecalho={false}
                         aoReenviar={async () => {
                             // A informação acrescentada entra nos campos do informe: relê o modal.
                             await recarregarDetalhe();
@@ -979,8 +997,10 @@
         border-top: 1px solid var(--color-base-300);
         opacity: 1;
     }
+    /* Largura única dos modais de Análise e de Arquivo, em todas as modalidades:
+       a maior das que existiam (836px, a do formulário e do Verificar). */
     .gs-modal-analise {
-        width: min(760px, calc(100vw - 2rem));
+        width: min(836px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }
@@ -1004,6 +1024,10 @@
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
+    }
+    /* Respiro das seções numeradas (gs-fm-secao), em todas as modalidades. */
+    .gs-modal-analise > .sys-cartao-corpo {
+        gap: 1.25rem;
     }
     .gs-relatorio-tabela {
         overflow-x: auto;

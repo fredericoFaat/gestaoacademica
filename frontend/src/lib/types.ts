@@ -1364,6 +1364,9 @@ export interface RegistroRotina {
     legendaid: number;
     legenda: string;
     legendasigla: string;
+    /** Todas as legendas do registro (a primeira é `legendaid`/`legenda`). */
+    legendaids?: number[];
+    legendas?: { id: number; title: string; sigla: string }[];
     turmaid: number;
     turma: string;
     subturmaids: number[];
@@ -1375,6 +1378,8 @@ export interface RegistroRotina {
 /** Conteúdo do diário de rotina nas telas de fluxo (Análise, Arquivo, Caixa e Relatório). */
 export interface ConteudoRotina {
     cursonome: string;
+    /** Dias marcados na matriz agenda × evento (`aaaa-mm-dd`). */
+    dias?: string[];
     registros: RegistroRotina[];
 }
 
@@ -1396,6 +1401,8 @@ export interface RotinaResumo {
 /** Diário de rotina completo (detalhe e edição). */
 export interface DetalheRotina extends Omit<RotinaResumo, 'registros'> {
     arquivadaem: number;
+    /** Dias marcados na matriz agenda × evento (`aaaa-mm-dd`). */
+    dias?: string[];
     registros: RegistroRotina[];
     etapas?: EtapaEnquete[];
     etapaatual?: EtapaEnquete | null;

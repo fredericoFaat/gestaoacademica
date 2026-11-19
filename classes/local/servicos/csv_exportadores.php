@@ -1232,6 +1232,8 @@ trait csv_exportadores {
                 'data' => (string) $registro['datacalendario'],
                 'descricao' => (string) $registro['descricao'],
                 'legenda' => (string) $registro['legenda'],
+                // Todas as legendas do registro (a importação aceita a lista).
+                'legendas' => array_column($registro['legendas'] ?? [], 'title'),
                 // Sigla só para leitura (a importação localiza pela legenda).
                 'legendasigla' => (string) $registro['legendasigla'],
                 'turma' => (string) $registro['turma'],

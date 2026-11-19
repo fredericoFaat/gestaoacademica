@@ -588,6 +588,29 @@ class caixas {
      * @param int $enqueteid
      * @return \moodle_exception
      */
+    /** Modalidades em que quem encaminhou e o acompanhante leem a análise concluída. */
+    public const MODALIDADES_LEITURA_ANALISE = [informes::MODALIDADE, publicacoes::MODALIDADE];
+
+    /**
+     * Quem encaminhou o registro (ou, fora do fluxo, o acompanhante) lê a análise
+     * já concluída — pareceres, check-list e conteúdo —, sem parecer nem conclusão.
+     * Vale só para o formulário e o aviso, os registros em que o selo da modalidade
+     * abre a análise na saída (§11), e só depois de todas as análises concluídas.
+     *
+     * @param \stdClass $registro linha de `_enquete` (modalidade, usermodified, semfluxo, acompanhanteid)
+     * @param int $userid
+     * @param bool $analisada todas as análises do registro concluídas
+     * @return bool
+     */
+    public static function le_analise_concluida(\stdClass $registro, int $userid, bool $analisada): bool {
+        if (!$analisada || $userid <= 0
+            || !in_array((string) ($registro->modalidade ?? ''), self::MODALIDADES_LEITURA_ANALISE, true)) {
+            return false;
+        }
+        return (int) ($registro->usermodified ?? 0) === $userid
+            || (!empty($registro->semfluxo) && (int) ($registro->acompanhanteid ?? 0) === $userid);
+    }
+
     private static function erro_indisponivel(int $enqueteid): \moodle_exception {
         global $DB;
         $modalidade = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $enqueteid]);
@@ -1045,8 +1068,10 @@ class caixas {
                 'arquivamento' => $paraarquivar || ($caixa === self::SAIDA && ($arquivada || $analisada)),
                 // Só abre os drawers da modalidade quem tem a etapa correspondente: o
                 // selo continua visível para os demais (inclusive para o respondente,
-                // que não participa do fluxo), mas não é botão.
-                'detalheAnalise' => !empty($etapasdousuario[$enqueteid][tarefas::ANALISE]),
+                // que não participa do fluxo), mas não é botão. No formulário e no aviso,
+                // quem encaminhou e o acompanhante também leem a análise concluída.
+                'detalheAnalise' => !empty($etapasdousuario[$enqueteid][tarefas::ANALISE])
+                    || self::le_analise_concluida($registro, $userid, $analisada),
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 // Responder vem antes do trabalho: quem é destinatário do grupo e
@@ -1123,7 +1148,10 @@ class caixas {
                 'diario' => $situacaoenquete === diarios::MODALIDADE,
                 'rotina' => $situacaoenquete === rotinas::MODALIDADE,
                 'arquivamento' => $arquivada || $analisada,
-                'detalheAnalise' => !empty($etapasdousuario[$enqueteid][tarefas::ANALISE]),
+                // Quem acompanha (o criador ou o acompanhante fora do fluxo) lê a
+                // análise concluída do formulário e do aviso pelo selo da modalidade.
+                'detalheAnalise' => !empty($etapasdousuario[$enqueteid][tarefas::ANALISE])
+                    || self::le_analise_concluida($registro, $userid, $analisada),
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'acompanhamento' => true,
@@ -1533,10 +1561,17 @@ class caixas {
                 break;
             }
         }
-        if (!$temetapa) {
+        $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', IGNORE_MISSING);
+        if (!$temetapa && $enquete) {
+            // Formulário e aviso: quem encaminhou e o acompanhante leem a análise
+            // concluída (sem parecer nem conclusão: esses exigem a etapa atual).
+            $analises = array_filter($etapas, static fn(array $etapa): bool => $etapa['tipo'] === tarefas::ANALISE);
+            $pendentes = array_filter($analises, static fn(array $etapa): bool => $etapa['situacao'] !== tarefas::CONCLUIDA);
+            $temetapa = self::le_analise_concluida($enquete, $userid, $analises !== [] && $pendentes === []);
+        }
+        if (!$temetapa || !$enquete) {
             throw self::erro_indisponivel($enqueteid);
         }
-        $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
         $modalidade = (string) ($enquete->modalidade ?? 'enquete');
         $informe = $modalidade === informes::MODALIDADE;
         // Abrir a Análise conta como leitura das informações acrescentadas ao

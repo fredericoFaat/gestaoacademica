@@ -472,6 +472,21 @@
         };
     }
 
+    /**
+     * Modalidades em que, na saída, o selo da própria modalidade abre a análise
+     * (o selo Analisada vira só texto nelas): formulário e aviso.
+     */
+    const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao'];
+
+    /** Modalidades em que o selo Arquivada da saída é só texto (não abre o arquivamento). */
+    const SELO_ARQUIVADA_SO_TEXTO = ['informe', 'publicacao'];
+
+    /** O selo da modalidade (Formulário/Aviso) abre a análise já concluída da saída. */
+    function seloModalidadeAbreAnalise(cx: Caixa, item: Item): boolean {
+        return cx === 'saida' && SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? '')
+            && Boolean(item.arquivamento) && item.detalheAnalise === true;
+    }
+
     /** Fechar a análise desmonta o app embutido e devolve o foco ao botão. */
     function fecharAnalise(): void {
         analiseAlvo = null;
@@ -1180,9 +1195,26 @@
                                 ? 'Diário de instrução'
                                 : 'Lista de presença'}</Selo>
                         {:else if item.modalidade === 'informe'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('informe')}Formulário</Selo>
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Formulário analisado na saída: o selo da modalidade abre o
+                                     modal da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Formulário: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('informe')}Formulário</Selo>
+                            {:else}
+                                <!-- Na saída o selo Formulário tem sempre o contorno, clicável ou não. -->
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('informe')}Formulário</Selo>
+                            {/if}
                         {:else if item.modalidade === 'publicacao'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('publicacao')}Aviso</Selo>
+                            {#if seloModalidadeAbreAnalise(cx, item)}
+                                <!-- Aviso analisado na saída: o selo da modalidade abre o modal
+                                     da análise (o mesmo que o selo Analisada abria). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Aviso: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('publicacao')}Aviso</Selo>
+                            {:else}
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('publicacao')}Aviso</Selo>
+                            {/if}
                         {:else}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('enquete')}Enquete</Selo>
                         {/if}
@@ -1232,7 +1264,7 @@
                                     ? 'Analisada'
                                     : 'Em análise'}
                             </Selo>
-                            <Selo tom={item.status === 'arquivado' ? 'sucesso' : 'neutro'} classe="gs-selo">
+                            <Selo tom={item.status === 'arquivado' ? 'sucesso' : 'aviso'} classe="gs-selo">
                                 {@render iconeSelo(item.status === 'arquivado' ? 'check' : 'arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                         </span>
@@ -1332,7 +1364,7 @@
                             {#if item.concluida}
                                 <Selo tom="sucesso" classe="gs-selo">{@render iconeSelo('check')}Tarefa concluída</Selo>
                             {/if}
-                        {#if analisada && item.detalheAnalise}
+                        {#if analisada && item.detalheAnalise && !SELO_MODALIDADE_ABRE_ANALISE.includes(item.modalidade ?? '')}
                             <!-- Selo clicável: abre o mesmo drawer do atalho "Análise de ..." da modalidade. -->
                             <Selo como="button" tom="sucesso" classe="gs-selo gs-selo-acao"
                                 onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
@@ -1342,13 +1374,13 @@
                                 {@render iconeSelo(analisada ? 'check' : 'relogio')}{analisada ? 'Analisada' : 'Em análise'}
                             </Selo>
                             {/if}
-                            {#if arquivada && item.detalheArquivo}
+                            {#if arquivada && item.detalheArquivo && !SELO_ARQUIVADA_SO_TEXTO.includes(item.modalidade ?? '')}
                                 <!-- Selo clicável: abre o mesmo drawer do atalho "Arquivo de ..." da modalidade. -->
                                 <Selo como="button" tom="sucesso" classe="gs-selo gs-selo-acao"
                                     onclick={(evento) => abrirArquivo(evento, item)}
                                     rotulo={`Arquivada: abrir o arquivo de ${tituloRegistro(item)}`}>{@render iconeSelo('check')}Arquivada</Selo>
                             {:else}
-                                <Selo tom={arquivada ? 'sucesso' : 'neutro'} classe="gs-selo">
+                                <Selo tom={arquivada ? 'sucesso' : 'aviso'} classe="gs-selo">
                                 {@render iconeSelo(arquivada ? 'check' : 'arquivo')}{arquivada ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                             {/if}
@@ -1786,6 +1818,13 @@
         cursor: pointer;
         border: 0;
         font-family: inherit;
+    }
+    /* Selos Formulário e Aviso da saída: contorno azul-marinho (inclusive quando é botão,
+       que perde a borda pela regra acima). */
+    :global(.gs-selo-contorno),
+    :global(.gs-selo-acao.gs-selo-contorno) {
+        border: 1px solid var(--sys-dark);
+        color: var(--sys-dark);
     }
     :global(.gs-selo-acao:hover) {
         filter: brightness(0.94);

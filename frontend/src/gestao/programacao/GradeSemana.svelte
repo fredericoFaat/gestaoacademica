@@ -27,6 +27,7 @@
         marcavel = false,
         marcados = $bindable([]),
         tituloDia = 'Escolher este dia para as ações da matriz',
+        motivoMarca = 'para replicar a modalidade',
         card,
     }: {
         /** Dia da matriz (`aaaa-mm-dd`): define a semana mostrada. */
@@ -42,6 +43,8 @@
         marcados?: string[];
         /** Dica do botão com o nome do dia. */
         tituloDia?: string;
+        /** Fim do nome acessível da caixa do dia ("Marcar segunda, 01/03 …"). */
+        motivoMarca?: string;
         /** Card do evento (linha, evento e a data do dia em `aaaa-mm-dd`). */
         card: Snippet<[LinhaMatriz, EventoMatriz, string]>;
     } = $props();
@@ -103,7 +106,7 @@
                         {#if marcavel}
                             <!-- Marca o dia para "Replicar modalidade" (vários dias de uma vez). -->
                             <input type="checkbox" class="gs-matriz-semana-marca" checked={marcados.includes(data)}
-                                aria-label={`Marcar ${DIAS_SEMANA_COMPLETOS[indice]}, ${dataCurta(chaveDoDia(data))} para replicar a modalidade`}
+                                aria-label={`Marcar ${DIAS_SEMANA_COMPLETOS[indice]}, ${dataCurta(chaveDoDia(data))} ${motivoMarca}`}
                                 onchange={(e) => (marcados = e.currentTarget.checked
                                     ? [...marcados, data].sort()
                                     : marcados.filter((item) => item !== data))} />

@@ -48,13 +48,24 @@
     display: grid;
     gap: 1rem;
 }
-/* Check-list dentro do card "Informações do formulário": separado dos campos
-   por uma linha, sem virar um segundo card. */
-.gs-if-checklist {
-    display: grid;
-    gap: 0.6rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--color-base-300);
+/* Modal do Novo formulário: o bloco numerado dele é um fieldset sem moldura,
+   com a mesma linha até a borda de `.gs-fm-secao` (styles/theme.css). */
+.gs-if-bloco {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.gs-if-legenda {
+    width: 100%;
+    padding: 0;
+    font-size: 1.1rem;
+}
+.gs-if-legenda::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-left: 0.5rem;
+    background: var(--color-base-300);
 }
 
 /* Check-list no fim do card "Conteúdo do aviso": separado do conteúdo por
@@ -148,6 +159,85 @@
     justify-content: flex-end;
     gap: 0.6rem;
 }
+/* Lista ordenável dos cadastros de modalidade — padrão da modalidade de
+   formulário (campos), repetido nos itens da check-list e nos eventos da
+   modalidade de horário: alça de arraste, número da posição, campos que quebram
+   linha em tela estreita, Subir/Descer (caminho de teclado) e Remover. */
+.gs-ordenavel-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+.gs-ordenavel-item {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem;
+    padding: 0.35rem;
+    border: 1px solid transparent;
+    cursor: grab;
+}
+.gs-ordenavel-arrastando {
+    opacity: 0.5;
+}
+.gs-ordenavel-alvo {
+    border-color: var(--sys-acento);
+    box-shadow: inset 0 3px 0 var(--sys-acento);
+}
+.gs-ordenavel-alca {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    color: var(--sys-muted);
+}
+.gs-ordenavel-alca svg,
+.gs-ordenavel-mover svg {
+    width: 1rem;
+    height: 1rem;
+}
+.gs-ordenavel-posicao {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: var(--color-primary-content);
+    background: var(--sys-dark);
+}
+.gs-ordenavel-campo {
+    flex: 1 1 16rem;
+    min-width: 0;
+    display: grid;
+    gap: 0.2rem;
+}
+.gs-ordenavel-campo-curto {
+    flex: 1 1 12rem;
+    min-width: 0;
+    display: grid;
+    gap: 0.2rem;
+}
+.gs-ordenavel-campo-hora {
+    flex: 0 1 8rem;
+    min-width: 6.5rem;
+    display: grid;
+    gap: 0.2rem;
+}
+.gs-ordenavel-mover {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-self: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .gs-ordenavel-item {
+        transition: box-shadow 0.12s ease, opacity 0.12s ease;
+    }
+}
+
 /* Card com accordion dos formulários de cadastro: o herói é o resumo do card e
    o formulário fica no corpo. A lista de cadastrados permanece fora dele. */
 .gs-novo-card {
@@ -222,16 +312,6 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-/* Campos de texto e data lado a lado; no mobile (e em drawer estreito) vira
-   uma coluna. 18rem comporta o textarea sem espremer. */
-.gs-pub-campos {
-    display: grid;
-    /* `min(18rem, 100%)`: abaixo de 18rem (tela estreita ou zoom) a coluna
-       ocupa a largura disponível em vez de estourar o card. */
-    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-    gap: 0.75rem;
-    align-items: start;
-}
 .gs-pub-campo,
 .gs-pub-linhas {
     display: grid;
@@ -247,7 +327,14 @@
 .gs-pub-previa {
     display: grid;
     gap: 0.35rem;
-    margin-top: 0.25rem;
+}
+/* Modal do novo aviso no desenho do Novo formulário: respiro dos blocos e os
+   cards largos (linhas e prévia) sem alargar o modal. */
+.gs-pub-modal-corpo {
+    gap: 1.25rem;
+}
+.gs-pub-cartao-largo {
+    min-width: 0;
 }
 /* Lista de dias selecionados: usada pela Edição de programação e pelo Acesso. */
 .gs-dias-lista {
@@ -485,32 +572,6 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-}
-
-/* Informe: as colunas da modalidade de informe ficam lado a lado no bloco
-   "Informações do informe" (uma coluna da modalidade = uma coluna da tela),
-   rolando na horizontal quando não cabem; no celular voltam a empilhar. */
-.gs-if-colunas {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(18rem, 1fr);
-    gap: 1rem;
-    align-items: start;
-    overflow-x: auto;
-    padding-bottom: 0.35rem;
-}
-.gs-if-coluna {
-    display: grid;
-    gap: 0.4rem;
-    align-content: start;
-    min-width: 0;
-}
-@media (max-width: 600px) {
-    .gs-if-colunas {
-        grid-auto-flow: row;
-        grid-auto-columns: auto;
-        overflow-x: visible;
-    }
 }
 
 /* Novo aviso responsivo ao tamanho da tela e ao zoom. O `fieldset` e os itens

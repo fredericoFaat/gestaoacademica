@@ -590,8 +590,8 @@
                 <ol class="gs-im-colunas">
                 {#each daLinha as { coluna, indice: colunaIndice }, posicao (colunaIndice)}
                     <li class="gs-im-coluna-item"
-                        class:gs-im-arrastando={arrastandoColuna === colunaIndice}
-                        class:gs-im-alvo={alvoColuna === colunaIndice && arrastandoColuna !== colunaIndice}
+                        class:gs-ordenavel-arrastando={arrastandoColuna === colunaIndice}
+                        class:gs-ordenavel-alvo={alvoColuna === colunaIndice && arrastandoColuna !== colunaIndice}
                         draggable="true"
                         ondragstart={(evento) => iniciarArrasteColuna(evento, colunaIndice)}
                         ondragover={(evento) => sobreColuna(evento, colunaIndice)}
@@ -602,9 +602,9 @@
 
                         <!-- A alça arrasta a coluna; os botões são o caminho de teclado. -->
                         <div class="gs-im-arraste">
-                            <span class="gs-im-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                            <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
                             <span class="sys-muted">Arraste a coluna para ordenar</span>
-                            <div class="gs-im-mover">
+                            <div class="gs-ordenavel-mover">
                                 <button type="button" id={`gs-im-coluna-${colunaIndice}-cima`}
                                     class="sys-botao sys-botao-contorno sys-botao-xs"
                                     aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a esquerda`}
@@ -628,19 +628,19 @@
                         <input id={`gs-im-coluna-${colunaIndice}`} class="sys-campo" type="text"
                             required maxlength="80" bind:value={coluna.titulo} />
 
-                        <ul class="gs-im-campos">
+                        <ul class="gs-ordenavel-lista">
                             {#each coluna.campos as campo, campoIndice (campoIndice)}
-                                <li class="gs-im-campo"
-                                    class:gs-im-arrastando={campoArrastando(colunaIndice, campoIndice)}
-                                    class:gs-im-alvo={campoAlvo(colunaIndice, campoIndice)}
+                                <li class="gs-ordenavel-item"
+                                    class:gs-ordenavel-arrastando={campoArrastando(colunaIndice, campoIndice)}
+                                    class:gs-ordenavel-alvo={campoAlvo(colunaIndice, campoIndice)}
                                     draggable="true"
                                     ondragstart={(evento) => iniciarArrasteCampo(evento, colunaIndice, campoIndice)}
                                     ondragover={(evento) => sobreCampo(evento, colunaIndice, campoIndice)}
                                     ondrop={(evento) => soltarCampo(evento, colunaIndice, campoIndice)}
                                     ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
-                                    <span class="gs-im-alca" aria-hidden="true"><DotsVerticalOutline /></span>
-                                    <span class="gs-im-posicao" aria-hidden="true">{campoIndice + 1}</span>
-                                    <div class="gs-im-campo-rotulo">
+                                    <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                                    <span class="gs-ordenavel-posicao" aria-hidden="true">{campoIndice + 1}</span>
+                                    <div class="gs-ordenavel-campo">
                                         <label class="sys-label" for={`gs-im-campo-${colunaIndice}-${campoIndice}`}>
                                             Rótulo do campo {campoIndice + 1}
                                         </label>
@@ -648,7 +648,7 @@
                                             class="sys-campo" type="text" required maxlength="100"
                                             bind:value={campo.rotulo} />
                                     </div>
-                                    <div class="gs-im-campo-tipo">
+                                    <div class="gs-ordenavel-campo-curto">
                                         <label class="sys-label" for={`gs-im-tipo-${colunaIndice}-${campoIndice}`}>
                                             Tipo
                                         </label>
@@ -660,7 +660,7 @@
                                         </select>
                                     </div>
                                     {#if campo.tipo === 'legenda'}
-                                        <div class="gs-im-campo-tipo">
+                                        <div class="gs-ordenavel-campo-curto">
                                             <label class="sys-label" for={`gs-im-cat-${colunaIndice}-${campoIndice}`}>
                                                 Modalidade da legenda
                                             </label>
@@ -674,7 +674,7 @@
                                         </div>
                                     {/if}
                                     {#if foraDoFluxo}
-                                        <div class="gs-im-campo-responsavel">
+                                        <div class="gs-ordenavel-campo-curto">
                                             <label class="sys-label" for={`gs-im-resp-${colunaIndice}-${campoIndice}`}>
                                                 Quem preenche
                                             </label>
@@ -685,7 +685,7 @@
                                             </select>
                                         </div>
                                     {/if}
-                                    <div class="gs-im-mover">
+                                    <div class="gs-ordenavel-mover">
                                         <button type="button" id={`gs-im-campo-${colunaIndice}-${campoIndice}-cima`}
                                             class="sys-botao sys-botao-contorno sys-botao-xs"
                                             aria-label={`Subir o campo ${campoIndice + 1}`}
@@ -789,64 +789,28 @@
 </DialogoConfirmacao>
 
 <style>
+    /* As linhas de campo usam o desenho compartilhado `.gs-ordenavel-*`
+       (gestao/app.css); aqui fica só a grade de linhas e colunas. */
     .gs-im-coluna {
         display: grid;
         gap: 0.5rem;
         border: 1px solid var(--color-base-200);
         border-radius: var(--sys-raio);
         padding: 0.65rem;
+        cursor: grab;
     }
     .gs-im-coluna legend {
         padding: 0 0.35rem;
         font-weight: 600;
         color: var(--sys-texto);
     }
-    /* Arraste: a coluna inteira e a linha do campo são arrastáveis; a alça é o
-       convite visual e o cursor de mover. */
-    .gs-im-coluna,
-    .gs-im-campo {
-        cursor: grab;
-    }
-    .gs-im-arrastando {
-        opacity: 0.5;
-    }
-    .gs-im-alvo {
-        border-color: var(--sys-acento);
-        box-shadow: inset 0 3px 0 var(--sys-acento);
-    }
     .gs-im-arraste {
         display: flex;
         align-items: center;
         gap: 0.4rem;
     }
-    .gs-im-arraste .gs-im-mover {
+    .gs-im-arraste :global(.gs-ordenavel-mover) {
         margin-left: auto;
-    }
-    .gs-im-alca {
-        display: grid;
-        place-items: center;
-        color: var(--sys-muted);
-    }
-    .gs-im-alca :global(svg),
-    .gs-im-mover :global(svg) {
-        width: 1rem;
-        height: 1rem;
-    }
-    .gs-im-posicao {
-        display: grid;
-        place-items: center;
-        width: 1.75rem;
-        height: 1.75rem;
-        font-weight: 700;
-        font-size: 0.8rem;
-        color: var(--color-primary-content);
-        background: var(--sys-dark);
-        align-self: center;
-    }
-    .gs-im-mover {
-        display: inline-flex;
-        gap: 0.25rem;
-        align-self: center;
     }
     /* As colunas ficam lado a lado, como no formulário do informe: a fileira
        cresce para a direita e rola na horizontal quando não cabe. Sem
@@ -897,43 +861,9 @@
             overflow-x: visible;
         }
     }
-    .gs-im-campos {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-im-campo {
-        list-style: none;
-        display: flex;
-        gap: 0.5rem;
-        align-items: end;
-        flex-wrap: wrap;
-        padding: 0.35rem;
-        border: 1px solid transparent;
-    }
-
     @media (prefers-reduced-motion: no-preference) {
-        .gs-im-coluna,
-        .gs-im-campo {
+        .gs-im-coluna {
             transition: box-shadow 0.12s ease, opacity 0.12s ease;
         }
-    }
-    .gs-im-campo-rotulo {
-        flex: 1 1 16rem;
-        min-width: 0;
-        display: grid;
-        gap: 0.2rem;
-    }
-    .gs-im-campo-tipo {
-        flex: 1 1 12rem;
-        display: grid;
-        gap: 0.2rem;
-    }
-    .gs-im-campo-responsavel {
-        flex: 1 1 12rem;
-        display: grid;
-        gap: 0.2rem;
     }
 </style>

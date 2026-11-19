@@ -1,37 +1,49 @@
 <script lang="ts">
     /**
-     * Diário de rotina (§11): duplicado do diário de instrução, sem eventos da
-     * programação nem discentes.
+     * Diário de rotina (§11), montado pela matriz agenda × evento.
      *
-     * O diário escolhe a modalidade de fluxo (com o acompanhante quando ela é
-     * "Fora do fluxo"), o curso acadêmico e traz uma lista de **registros**: cada
-     * um com a data, a descrição, uma legenda da modalidade de legenda
-     * **Registros de rotina** e, opcionalmente, a turma do curso, as subturmas
-     * dela e as unidades didáticas do currículo da turma no curso. O discente
-     * recebe do servidor só as turmas de que faz parte (`rotina_dados`).
+     * 1. **Modalidade de fluxo** (com a prévia da fila).
+     * 2. **Eventos da programação**: o curso acadêmico; escolhido o curso, **todas as
+     *    agendas dele** ficam marcadas (sem alterar a escolha) e a matriz agenda ×
+     *    evento delas mostra a semana — só os **dias** são marcados (a caixa de cada
+     *    dia), não os eventos. No fim do card, **Abrir diário de rotina**.
+     * 3. O **modal Diário de rotina**: um ou mais registros, cada um com uma ou mais
+     *    legendas da modalidade de legenda **Registros de rotina**, a descrição e,
+     *    opcionalmente, a turma do curso, as subturmas herdadas da turma e as
+     *    unidades didáticas do currículo do vínculo do curso que cita a turma. No fim,
+     *    **Limpar** e **Encaminhar diário**.
+     *
+     * O discente recebe do servidor só os cursos e as turmas de que faz parte
+     * (`rotina_dados`), e o servidor revalida tudo em `rotinas::salvar()`.
      */
-    import { CalendarEditOutline, ChevronDownOutline, PlusOutline } from 'flowbite-svelte-icons';
-    import { onMount } from 'svelte';
+    import {
+        BookOpenOutline,
+        CalendarEditOutline,
+        ChevronDownOutline,
+        CloseOutline,
+        PlusOutline,
+    } from 'flowbite-svelte-icons';
+    import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { DetalheRotina, Opcao, TipoFluxo } from '../lib/types';
+    import type { Agenda, DetalheRotina, HorarioModalidade, Opcao, TipoFluxo } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
 
     type CursoRotina = Opcao & { sigla: string; turmas: Opcao[] };
     type LegendaRotina = { id: number; title: string; sigla: string; description: string };
-    type OpcoesTurma = { subturmas: Opcao[]; unidades: (Opcao & { sigla?: string })[] };
-    /** Registro em edição na tela (a chave só identifica a linha). */
+    type OpcoesTurma = { subturmas: Opcao[]; unidades: Opcao[] };
+    /** Registro em edição no modal (a chave só identifica a linha). */
     type RegistroForm = {
         chave: number;
-        data: string;
+        legendaids: number[];
         descricao: string;
-        legendaid: number;
         turmaid: number;
         subturmaids: number[];
         unidadeids: number[];
@@ -64,12 +76,22 @@
     let categoria = $state('');
     // Discente: o servidor já recortou as turmas às dele.
     let restrito = $state(false);
+    // Agendas e modalidades de horário da Programação (linhas e tempos da matriz).
+    let agendas = $state<Agenda[]>([]);
+    let modalidades = $state<HorarioModalidade[]>([]);
     let tipoid = $state(0);
     let cursoid = $state(0);
+    // Dia da matriz (a semana mostrada) e os dias marcados para o diário.
+    let dia = $state(hojeInputData());
+    let diasMarcados = $state<string[]>([]);
     let proximaChave = 1;
     let registros = $state<RegistroForm[]>([]);
     // Subturmas e unidades por turma, lidas sob demanda (chave `curso|turma`).
     let opcoes = $state<Record<string, OpcoesTurma>>({});
+    // Modal "Diário de rotina": <dialog> nativo dentro do <form> (o Encaminhar é o submit).
+    let modalAberto = $state(false);
+    let dialogo = $state<HTMLDialogElement>();
+    let botaoAbrir = $state<HTMLButtonElement>();
 
     let editandoId = $derived(registro?.id ?? 0);
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
@@ -78,17 +100,25 @@
         id: legenda.id,
         nome: legenda.sigla ? `${legenda.title} — ${legenda.sigla}` : legenda.title,
     })));
+    // Todas as agendas do curso escolhido: a escolha é fixa (as linhas da matriz).
+    let agendasDoCurso = $derived(cursoid > 0
+        ? agendas.filter((agenda) => Number(agenda.cursoid ?? 0) === cursoid)
+        : []);
+    let agendaids = $derived(agendasDoCurso.map((agenda) => Number(agenda.id)));
+    let opcoesAgendas = $derived(agendasDoCurso.map((agenda) => ({
+        id: Number(agenda.id), nome: agenda.title || agenda.name || `Agenda ${agenda.id}`,
+    })));
 
-    /** Linha nova, já com a data de hoje. */
     function novoRegistro(): RegistroForm {
-        return {
-            chave: proximaChave++, data: hojeInputData(), descricao: '', legendaid: 0,
-            turmaid: 0, subturmaids: [], unidadeids: [],
-        };
+        return { chave: proximaChave++, legendaids: [], descricao: '', turmaid: 0, subturmaids: [], unidadeids: [] };
+    }
+
+    function diaCurto(iso: string): string {
+        return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
     }
 
     onMount(async () => {
-        const [d, c] = await Promise.all([
+        const [d, c, p] = await Promise.all([
             operationApi<{
                 cursos: CursoRotina[]; tipos: TipoFluxo[]; legendas: LegendaRotina[];
                 categoria: string; restrito: boolean;
@@ -96,6 +126,8 @@
             registro
                 ? Promise.resolve(null)
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'rotina_proximo_codigo'),
+            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(config.apiUrl, config.sesskey,
+                'programacao_listar'),
         ]);
         carregando = false;
         if (!d.ok) {
@@ -111,15 +143,20 @@
         legendas = d.legendas.map((legenda) => ({ ...legenda, id: Number(legenda.id) }));
         categoria = d.categoria;
         restrito = d.restrito;
+        if (p.ok) {
+            agendas = p.agendas.map((agenda) => ({ ...agenda, id: Number(agenda.id) }));
+            modalidades = p.modalidades ?? [];
+        }
         if (registro) {
             codigo = registro.title;
             tipoid = Number(registro.tipoid);
             cursoid = Number(registro.cursoid);
+            diasMarcados = [...(registro.dias ?? [])];
+            if (diasMarcados.length > 0) dia = diasMarcados[0];
             registros = registro.registros.map((item) => ({
                 chave: proximaChave++,
-                data: item.datacalendario,
+                legendaids: (item.legendaids?.length ? item.legendaids : [item.legendaid]).map(Number).filter((id) => id > 0),
                 descricao: item.descricao,
-                legendaid: Number(item.legendaid),
                 turmaid: Number(item.turmaid),
                 subturmaids: item.subturmaids.map(Number),
                 unidadeids: item.unidadeids.map(Number),
@@ -133,12 +170,30 @@
         }
     });
 
+    // O <dialog> nativo é a camada modal: showModal/close seguem o estado.
+    $effect(() => {
+        if (!dialogo) return;
+        if (modalAberto && !dialogo.open) dialogo.showModal();
+        if (!modalAberto && dialogo.open) dialogo.close();
+    });
+
+    async function abrirModal(): Promise<void> {
+        erro = '';
+        modalAberto = true;
+    }
+
+    async function fecharModal(): Promise<void> {
+        modalAberto = false;
+        await tick();
+        botaoAbrir?.focus();
+    }
+
     /** Subturmas e unidades didáticas da turma no curso escolhido (com cache). */
     async function carregarOpcoes(turmaid: number): Promise<void> {
         const chave = `${cursoid}|${turmaid}`;
         if (opcoes[chave]) return;
-        const r = await operationApi<OpcoesTurma>(config.apiUrl, config.sesskey, 'rotina_opcoes_turma',
-            { cursoid, turmaid });
+        const r = await operationApi<{ subturmas: Opcao[]; unidades: (Opcao & { sigla?: string })[] }>(
+            config.apiUrl, config.sesskey, 'rotina_opcoes_turma', { cursoid, turmaid });
         if (!r.ok) {
             erro = r.error;
             return;
@@ -158,9 +213,10 @@
         return opcoes[`${cursoid}|${item.turmaid}`] ?? { subturmas: [], unidades: [] };
     }
 
-    /** Trocar o curso limpa as turmas dos registros: elas são do curso anterior. */
+    /** Trocar o curso troca as agendas, limpa os dias e as turmas dos registros. */
     function trocarCurso(id: number): void {
         cursoid = id;
+        diasMarcados = [];
         registros = registros.map((item) => ({ ...item, turmaid: 0, subturmaids: [], unidadeids: [] }));
     }
 
@@ -180,6 +236,12 @@
         registros = registros.filter((item) => item.chave !== chave);
     }
 
+    /** Limpar do modal: os registros voltam a um em branco (os dias ficam). */
+    function limparRegistros(): void {
+        erro = '';
+        registros = [novoRegistro()];
+    }
+
     /** Valida o que o navegador não confere e abre a confirmação (§9). */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -196,13 +258,17 @@
             erro = 'Escolha o curso acadêmico.';
             return;
         }
+        if (diasMarcados.length === 0) {
+            erro = 'Marque ao menos um dia na matriz agenda × evento.';
+            return;
+        }
         if (registros.length === 0) {
             erro = 'Acrescente ao menos um registro.';
             return;
         }
-        const semLegenda = registros.findIndex((item) => !item.legendaid);
+        const semLegenda = registros.findIndex((item) => item.legendaids.length === 0);
         if (semLegenda >= 0) {
-            erro = `Escolha a legenda do registro ${semLegenda + 1}.`;
+            erro = `Escolha ao menos uma legenda no registro ${semLegenda + 1}.`;
             return;
         }
         confirmar = true;
@@ -217,10 +283,10 @@
             title: codigo.trim(),
             tipoid,
             cursoid,
+            dias: diasMarcados,
             registros: registros.map((item) => ({
-                data: item.data,
+                legendaids: item.legendaids,
                 descricao: item.descricao,
-                legendaid: item.legendaid,
                 turmaid: item.turmaid,
                 subturmaids: item.turmaid > 0 ? item.subturmaids : [],
                 unidadeids: item.turmaid > 0 ? item.unidadeids : [],
@@ -231,6 +297,7 @@
             erro = r.error;
             return;
         }
+        modalAberto = false;
         if (editandoId) {
             aoSalvo('Diário de rotina atualizado.');
             return;
@@ -244,6 +311,7 @@
         erro = '';
         tipoid = 0;
         cursoid = 0;
+        diasMarcados = [];
         registros = [novoRegistro()];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'rotina_proximo_codigo');
         if (c.ok) codigo = c.codigo;
@@ -262,7 +330,7 @@
     </summary>
 
     <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
+    {#if erro && !modalAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     {#if registro}
@@ -292,7 +360,7 @@
         <form class="gs-acesso-form" aria-labelledby="gs-rt-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do diário
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
                 </legend>
                 <label class="sys-label" for="gs-rt-tipo">Modalidade de fluxo</label>
                 <select id="gs-rt-tipo" class="sys-selecao" required bind:value={tipoid} disabled={editandoId > 0}>
@@ -308,7 +376,14 @@
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                         rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
+            </fieldset>
 
+            <!-- Os cards aparecem em sequência: a matriz só depois da modalidade de fluxo. -->
+            {#if tipoid > 0 || editandoId > 0}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
+                </legend>
                 <label class="sys-label" for="gs-rt-curso">Curso acadêmico</label>
                 <select id="gs-rt-curso" class="sys-selecao" required value={cursoid}
                     onchange={(evento) => trocarCurso(Number(evento.currentTarget.value))}>
@@ -324,84 +399,139 @@
                             : 'Nenhum curso acadêmico tem turma vinculada.'}
                     </p>
                 {:else if restrito}
-                    <p class="sys-muted">Como discente, você vê só as turmas de que faz parte.</p>
+                    <p class="sys-muted">Como discente, você vê só os cursos e as turmas de que faz parte.</p>
                 {/if}
-            </fieldset>
 
-            {#if cursoid > 0}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Registros ({registros.length})
-                </legend>
-                <ol class="gs-rt-registros">
-                    {#each registros as item, indice (item.chave)}
-                        <li class="gs-rt-registro">
-                            <p class="gs-acesso-fluxo-titulo">Registro {indice + 1}</p>
-                            <div class="gs-rt-linha">
-                                <div class="gs-rt-campo">
-                                    <label class="sys-label" for={`gs-rt-data-${item.chave}`}>Data</label>
-                                    <input id={`gs-rt-data-${item.chave}`} class="sys-campo" type="date" required
-                                        bind:value={item.data} />
-                                </div>
-                                <div class="gs-rt-campo gs-rt-campo-largo">
-                                    <label class="sys-label" for={`gs-rt-legenda-${item.chave}`}>
-                                        Legenda ({categoria})
-                                    </label>
-                                    <select id={`gs-rt-legenda-${item.chave}`} class="sys-selecao" required
-                                        bind:value={item.legendaid}>
-                                        <option value={0}>Selecione a legenda…</option>
-                                        {#each opcoesLegenda as legenda (legenda.id)}
-                                            <option value={legenda.id}>{legenda.nome}</option>
-                                        {/each}
-                                    </select>
-                                </div>
-                            </div>
-                            <label class="sys-label" for={`gs-rt-descricao-${item.chave}`}>Descrição</label>
-                            <textarea id={`gs-rt-descricao-${item.chave}`} class="sys-area-texto" rows="3" required
-                                bind:value={item.descricao}></textarea>
-
-                            <label class="sys-label" for={`gs-rt-turma-${item.chave}`}>Turma (opcional)</label>
-                            <select id={`gs-rt-turma-${item.chave}`} class="sys-selecao" value={item.turmaid}
-                                onchange={(evento) => trocarTurma(item, Number(evento.currentTarget.value))}>
-                                <option value={0}>Sem turma</option>
-                                {#each cursoSelecionado?.turmas ?? [] as turma (turma.id)}
-                                    <option value={turma.id}>{turma.nome}</option>
-                                {/each}
-                            </select>
-                            {#if item.turmaid > 0}
-                                <MultiSelect rotulo="Subturmas da turma (opcional)" opcoes={opcoesDe(item).subturmas}
-                                    bind:selecionados={item.subturmaids} textoVazio="A turma não tem subturmas." />
-                                <MultiSelect rotulo="Unidades didáticas do currículo da turma (opcional)"
-                                    opcoes={opcoesDe(item).unidades} bind:selecionados={item.unidadeids}
-                                    textoVazio="Nenhuma unidade didática no currículo da turma neste curso." />
-                            {/if}
-                            <div class="gs-rt-remover">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                                    onclick={() => remover(item.chave)} disabled={registros.length === 1}>
-                                    Remover registro<span class="sr-only"> {indice + 1}</span>
+                {#if cursoid > 0}
+                    <!-- Todas as agendas do curso, marcadas e sem alteração: são as linhas da matriz. -->
+                    <MultiSelect rotulo="Agendas da programação do curso" opcoes={opcoesAgendas}
+                        selecionados={agendaids} desabilitado
+                        textoVazio="O curso não tem agenda na programação." />
+                    {#if agendasDoCurso.length === 0}
+                        <Alerta tom="aviso" papel="status">
+                            O curso escolhido não tem agenda na Programação: cadastre uma agenda com este
+                            curso acadêmico para marcar os dias do diário.
+                        </Alerta>
+                    {:else}
+                        <MatrizSelecaoEventos {config} id="gs-rt-matriz" {agendaids} {agendas} {modalidades}
+                            bind:dia selecaoDias bind:diasMarcados
+                            selecionados={[]} podeSelecionar={() => false} aoAlternar={() => {}}
+                            mostrarSelecionados={false} aoErro={(mensagem) => (erro = mensagem)}
+                            descricao="Marque os dias do diário na caixa de cada dia; os eventos são só referência.">
+                            <!-- Fim do card da matriz: os dias marcados e o botão do modal. -->
+                            <div class="gs-rt-dias">
+                                <p class="sys-muted" role="status">
+                                    {diasMarcados.length === 0
+                                        ? 'Nenhum dia marcado.'
+                                        : `${diasMarcados.length} dia(s) marcado(s): ${diasMarcados.map(diaCurto).join(', ')}`}
+                                </p>
+                                <button type="button" class="sys-botao sys-botao-primario" bind:this={botaoAbrir}
+                                    disabled={diasMarcados.length === 0} onclick={() => void abrirModal()}>
+                                    Abrir diário de rotina
                                 </button>
                             </div>
-                        </li>
-                    {/each}
-                </ol>
-                <div>
-                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={acrescentar}>
-                        <PlusOutline /> Acrescentar registro
-                    </button>
-                </div>
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if editandoId && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>Limpar</button>
+                        </MatrizSelecaoEventos>
+                    {/if}
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario"
-                    disabled={salvando || legendas.length === 0} aria-busy={salvando}>
-                    {editandoId ? 'Salvar diário' : 'Encaminhar diário'}
-                </button>
-            </div>
+            </fieldset>
+            {/if}
+
+            {#if cursoid > 0 && diasMarcados.length > 0}
+            <!-- Desenho do modal de Novo formulário (gs-fm-*): ícone e Fechar com X,
+                 bloco numerado com a linha até a borda e um card por registro. -->
+            <dialog class="sys-caixa-dialogo gs-modal-rotina" aria-labelledby="gs-rt-modal-titulo"
+                bind:this={dialogo}
+                oncancel={(evento) => {
+                    evento.preventDefault();
+                    void fecharModal();
+                }}>
+                <div class="sys-painel-cabecalho">
+                    <div class="sys-faixa-escura">
+                        <h2 id="gs-rt-modal-titulo" class="gs-fm-titulo">
+                            <span class="gs-fm-icone" aria-hidden="true"><CalendarEditOutline /></span>
+                            Diário de rotina
+                        </h2>
+                    </div>
+                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                        onclick={() => void fecharModal()}>Fechar <CloseOutline /></button>
+                </div>
+                <div class="sys-cartao-corpo sys-dialogo-corpo gs-rt-modal-corpo">
+                    {#if erro}
+                        <!-- O erro também aparece aqui: o formulário fica atrás do modal (§7). -->
+                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                    {/if}
+                    <p class="sys-muted">
+                        {cursoSelecionado?.nome ?? ''} · {diasMarcados.length} dia(s): {diasMarcados.map(diaCurto).join(', ')}
+                    </p>
+
+                    <fieldset class="gs-acesso-bloco gs-if-bloco">
+                        <legend class="gs-acesso-legenda gs-if-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">3</span>
+                            <span>Registros ({registros.length})</span>
+                        </legend>
+                        <ol class="gs-rt-registros">
+                            {#each registros as item, indice (item.chave)}
+                                <li class="gs-fm-coluna">
+                                    <h3 class="gs-fm-coluna-cabecalho" id={`gs-rt-registro-${item.chave}`}>
+                                        <span class="gs-fm-coluna-icone" aria-hidden="true"><BookOpenOutline /></span>
+                                        Registro {indice + 1}
+                                    </h3>
+                                    <div class="gs-fm-coluna-corpo">
+                                        <MultiSelect rotulo={`Legendas (${categoria})`} opcoes={opcoesLegenda}
+                                            bind:selecionados={item.legendaids}
+                                            textoVazio="Nenhuma legenda cadastrada." />
+                                        <label class="sys-label" for={`gs-rt-descricao-${item.chave}`}>
+                                            Descrição<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                        </label>
+                                        <textarea id={`gs-rt-descricao-${item.chave}`} class="sys-area-texto" rows="3" required
+                                            bind:value={item.descricao}></textarea>
+
+                                        <label class="sys-label" for={`gs-rt-turma-${item.chave}`}>Turma (opcional)</label>
+                                        <select id={`gs-rt-turma-${item.chave}`} class="sys-selecao" value={item.turmaid}
+                                            onchange={(evento) => trocarTurma(item, Number(evento.currentTarget.value))}>
+                                            <option value={0}>Sem turma</option>
+                                            {#each cursoSelecionado?.turmas ?? [] as turma (turma.id)}
+                                                <option value={turma.id}>{turma.nome}</option>
+                                            {/each}
+                                        </select>
+                                        {#if item.turmaid > 0}
+                                            <MultiSelect rotulo="Subturmas da turma (opcional)" opcoes={opcoesDe(item).subturmas}
+                                                bind:selecionados={item.subturmaids} textoVazio="A turma não tem subturmas." />
+                                            <MultiSelect rotulo="Unidades didáticas do currículo (opcional)"
+                                                opcoes={opcoesDe(item).unidades} bind:selecionados={item.unidadeids}
+                                                textoVazio="Nenhuma unidade didática no currículo da turma neste curso." />
+                                        {/if}
+                                        <div class="gs-rt-remover">
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
+                                                onclick={() => remover(item.chave)} disabled={registros.length === 1}>
+                                                Remover registro<span class="sr-only"> {indice + 1}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </li>
+                            {/each}
+                        </ol>
+                        <div>
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={acrescentar}>
+                                <PlusOutline /> Acrescentar registro
+                            </button>
+                        </div>
+                    </fieldset>
+
+                    <div class="sys-dialogo-rodape gs-fm-rodape">
+                        {#if editandoId && aoCancelar}
+                            <button type="button" class="sys-botao sys-botao-contorno"
+                                onclick={() => { modalAberto = false; aoCancelar(); }}>Cancelar</button>
+                        {:else}
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={limparRegistros}>Limpar</button>
+                        {/if}
+                        <button type="submit" class="sys-botao sys-botao-primario"
+                            disabled={salvando || legendas.length === 0} aria-busy={salvando}>
+                            {editandoId ? 'Salvar diário' : 'Encaminhar diário'}
+                        </button>
+                    </div>
+                </div>
+            </dialog>
             {/if}
         </form>
     {/if}
@@ -412,8 +542,8 @@
 <DialogoConfirmacao aberto={confirmar}
     titulo={editandoId ? 'Atualizar diário de rotina' : 'Encaminhar diário de rotina'}
     mensagem={editandoId
-        ? `Atualizar o diário de rotina com ${registros.length} registro(s)? O fluxo já copiado é preservado e a ação será registrada no histórico de auditoria.`
-        : `Encaminhar o diário de rotina, com ${registros.length} registro(s), ao fluxo da modalidade escolhida? A ação será registrada no histórico de auditoria.`}
+        ? `Atualizar o diário de rotina com ${registros.length} registro(s) em ${diasMarcados.length} dia(s)? O fluxo já copiado é preservado e a ação será registrada no histórico de auditoria.`
+        : `Encaminhar o diário de rotina, com ${registros.length} registro(s) em ${diasMarcados.length} dia(s), ao fluxo da modalidade escolhida? A ação será registrada no histórico de auditoria.`}
     textoConfirmar={editandoId ? 'Atualizar' : 'Encaminhar'}
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)}>
     {#snippet detalhe()}
@@ -423,6 +553,18 @@
 </DialogoConfirmacao>
 
 <style>
+    .gs-rt-dias {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--color-base-300);
+    }
+    .gs-rt-dias p {
+        margin: 0;
+    }
     .gs-rt-registros {
         list-style: none;
         margin: 0;
@@ -430,31 +572,17 @@
         display: grid;
         gap: 0.75rem;
     }
-    .gs-rt-registro {
-        display: grid;
-        gap: 0.5rem;
-        padding: 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-    }
-    .gs-rt-linha {
-        display: grid;
-        grid-template-columns: minmax(10rem, 12rem) minmax(0, 1fr);
-        gap: 0.6rem;
-    }
-    .gs-rt-campo {
-        display: grid;
-        gap: 0.35rem;
-        min-width: 0;
-    }
     .gs-rt-remover {
         display: flex;
         justify-content: flex-end;
     }
-    @media (max-width: 600px) {
-        .gs-rt-linha {
-            grid-template-columns: 1fr;
-        }
+    .gs-rt-modal-corpo {
+        gap: 1.25rem;
+    }
+    /* Modal do diário: a largura do Novo formulário; o conteúdo rola por dentro. */
+    .gs-modal-rotina {
+        width: min(1120px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        overflow-y: auto;
     }
 </style>

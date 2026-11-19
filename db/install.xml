@@ -1228,6 +1228,7 @@
         <FIELD NAME="enqueteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_enquete"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo do diário de rotina"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso) do diário"/>
+        <FIELD NAME="dias" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Dias do diário marcados na matriz agenda x evento (JSON de aaaa-mm-dd)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1250,6 +1251,8 @@
         <FIELD NAME="legendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Legenda da modalidade Registros de rotina"/>
         <FIELD NAME="legendatitle" TYPE="char" LENGTH="80" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Título da legenda no momento do registro (snapshot)"/>
         <FIELD NAME="legendasigla" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da legenda no momento do registro (snapshot)"/>
+        <FIELD NAME="legendaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Legendas do registro (JSON de ids); legendaid guarda a primeira"/>
+        <FIELD NAME="legendas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Snapshot das legendas do registro (JSON id, title, sigla)"/>
         <FIELD NAME="turmaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Turma do vínculo do curso (0 = sem turma)"/>
         <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Subturmas da turma (JSON de ids)"/>
         <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Unidades didáticas do currículo da turma no curso (JSON de ids)"/>

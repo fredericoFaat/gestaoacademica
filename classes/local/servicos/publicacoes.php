@@ -1726,6 +1726,24 @@ class publicacoes {
     }
 
     /**
+     * Apaga o post do aviso e as marcas de "visto" do card Avisos.
+     *
+     * As marcas (`_aviso_visto`) apontam para o post, não para o aviso: sem esta
+     * limpeza, excluir o aviso deixava as linhas órfãs. É a rotina única dos dois
+     * caminhos de exclusão (`excluir()` e a satélite de `enquetes::excluir()`).
+     *
+     * @param int $publicacaoid
+     */
+    public static function remover_post(int $publicacaoid): void {
+        global $DB;
+        $postids = $DB->get_fieldset_select(self::TABELA_POST, 'id', 'publicacaoid = ?', [$publicacaoid]);
+        if ($postids) {
+            $DB->delete_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids);
+        }
+        $DB->delete_records(self::TABELA_POST, ['publicacaoid' => $publicacaoid]);
+    }
+
+    /**
      * Exclui umo aviso com o post e o rastro do fluxo.
      *
      * @param int $id
@@ -1738,7 +1756,7 @@ class publicacoes {
         }
         $transacao = $DB->start_delegated_transaction();
         try {
-            $DB->delete_records(self::TABELA_POST, ['publicacaoid' => $id]);
+            self::remover_post($id);
             enquetes::excluir('enquete', $id);
             $transacao->allow_commit();
         } catch (\Throwable $e) {

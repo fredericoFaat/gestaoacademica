@@ -14,7 +14,17 @@
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import { ChevronDownOutline, ClipboardListOutline, OrderedListOutline } from 'flowbite-svelte-icons';
+    import {
+        BookOpenOutline,
+        CalendarWeekOutline,
+        ChevronDownOutline,
+        ClipboardCheckOutline,
+        ClipboardListOutline,
+        CloseOutline,
+        FileLinesOutline,
+        OrderedListOutline,
+        UsersOutline,
+    } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
@@ -126,7 +136,9 @@
     // O rótulo de cada opção é o Título (§6): o nome antigo só fica como reserva
     // para registros que ainda não foram regravados.
     let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number;
-        perguntas: PerguntaLeitura[] }[]>([]);
+        perguntas: PerguntaLeitura[];
+        /** Check-list herdada pela enquete (nome e itens), mostrada no modal da nova enquete. */
+        checklistnome: string; checklistitens: { ordem: number; texto: string }[] }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modalidadeId = $state(0);
@@ -184,7 +196,8 @@
             operationApi<{
                 tipos: { id: number; name: string; title: string; forafluxo?: boolean | number | string; tarefas?: { tipo: string; userid: number; usuario?: string }[] }[];
                 modalidades: { id: number; name: string; title: string; tipoid: number;
-                    perguntas?: { tipo: string; pagina?: number; enunciado?: string; alternativas?: string[] }[] }[];
+                    perguntas?: { tipo: string; pagina?: number; enunciado?: string; alternativas?: string[] }[];
+                    checklistnome?: string; checklistitens?: { ordem?: number; texto: string }[] }[];
             }>(
                 config.apiUrl, config.sesskey,
                 config.podeGerirEnquete === true ? 'enquete_listar' : 'enquete_catalogo',
@@ -221,6 +234,11 @@
                     pagina: Math.max(1, Number(p.pagina ?? 1)),
                     enunciado: String(p.enunciado ?? ''),
                     alternativas: (p.alternativas ?? []).map(String),
+                })),
+                checklistnome: String(m.checklistnome ?? ''),
+                checklistitens: (m.checklistitens ?? []).map((item, indice) => ({
+                    ordem: Number(item.ordem ?? indice + 1),
+                    texto: String(item.texto ?? ''),
                 })),
             }));
         }
@@ -746,6 +764,9 @@
                  (§6): só depois de escolhida a modalidade de enquete, de onde vêm as
                  perguntas e o fluxo. -->
             {#if modalidadeId > 0}
+            <!-- Desenho do modal de Novo formulário (gs-fm-*): ícone e Fechar com X,
+                 blocos numerados com a linha até a borda, check-list herdada no
+                 quadro azul-claro e o conteúdo em cards com faixa azul-marinho. -->
             <dialog class="sys-caixa-dialogo gs-modal-enquete" aria-labelledby="gs-enquete-modal-titulo"
                 bind:this={dialogoEnquete}
                 oncancel={(evento) => {
@@ -754,87 +775,140 @@
                 }}>
                 <div class="sys-painel-cabecalho">
                     <div class="sys-faixa-escura">
-                        <h2 id="gs-enquete-modal-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h2>
+                        <h2 id="gs-enquete-modal-titulo" class="gs-fm-titulo">
+                            <span class="gs-fm-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                            {registro ? 'Editar enquete' : 'Nova enquete'}
+                        </h2>
                     </div>
-                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharEnquete}>Fechar</button>
+                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                        onclick={fecharEnquete}>Fechar <CloseOutline /></button>
                 </div>
-                <div class="sys-cartao-corpo sys-dialogo-corpo">
+                <div class="sys-cartao-corpo sys-dialogo-corpo gs-enq-modal-corpo">
                     {#if erro}
                         <!-- O erro também aparece aqui: o formulário fica atrás do modal (§7). -->
                         <Alerta tom="erro" papel="alert">{erro}</Alerta>
                     {/if}
-                    <!-- Questionário da modalidade escolhida, somente leitura: quem
-                         encaminha vê as páginas e as perguntas que vai enviar. -->
-                    <section class="gs-acesso-bloco gs-perguntas-leitura" aria-labelledby="enq-perguntas-leitura">
-                        <p class="gs-acesso-legenda" id="enq-perguntas-leitura">Páginas e perguntas da modalidade</p>
+
+                    <!-- 2) A modalidade escolhida, somente leitura: a check-list herdada e as
+                         páginas do questionário (uma página por card). -->
+                    <fieldset class="gs-acesso-bloco gs-if-bloco">
+                        <legend class="gs-acesso-legenda gs-if-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">2</span>
+                            <span>Informações da enquete</span>
+                        </legend>
+                        <section class="gs-fm-checklist" aria-labelledby="enq-checklist-titulo">
+                            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                            <div class="gs-fm-checklist-texto">
+                                {#if (modalidadeSelecionado?.checklistitens ?? []).length > 0}
+                                    <h3 id="enq-checklist-titulo" class="gs-fm-checklist-titulo">
+                                        Check-list herdada{modalidadeSelecionado?.checklistnome ? ` “${modalidadeSelecionado.checklistnome}”` : ''}
+                                    </h3>
+                                    <ol class="gs-fm-checklist-lista">
+                                        {#each modalidadeSelecionado?.checklistitens ?? [] as item (item.ordem)}
+                                            <li>{item.texto}</li>
+                                        {/each}
+                                    </ol>
+                                {:else}
+                                    <h3 id="enq-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A modalidade de enquete escolhida não tem check-list.</p>
+                                {/if}
+                            </div>
+                        </section>
+
                         {#if paginasModalidade.length === 0}
                             <p class="sys-muted">A modalidade não tem perguntas cadastradas.</p>
                         {:else}
-                            {#each paginasModalidade as pagina (pagina.pagina)}
-                                <details class="gs-pagina-leitura" open={paginasModalidade.length === 1}>
-                                    <summary>Página {pagina.pagina}
-                                        <span class="sys-muted">· {contarPerguntas(pagina.itens.map((i) => i.pergunta))} pergunta(s)</span>
-                                    </summary>
-                                    <ol class="gs-lista-perguntas">
-                                        {#each pagina.itens as { pergunta, numero }, indice (indice)}
-                                            <li>
-                                                {#if ehRotulo(pergunta)}
-                                                    <p class="gs-pergunta-rotulo">{pergunta.enunciado}</p>
-                                                {:else}
-                                                    <p><strong>{numero}.</strong> {pergunta.enunciado}
-                                                        <span class="sys-muted">· {rotulosPergunta[pergunta.tipo as TipoPergunta] ?? pergunta.tipo}</span></p>
-                                                    {#if pergunta.tipo === 'alternativas5' && pergunta.alternativas.length > 0}
-                                                        <ul class="gs-alternativas-leitura">
-                                                            {#each pergunta.alternativas as alternativa, j (j)}
-                                                                <li>{alternativa}</li>
-                                                            {/each}
-                                                        </ul>
-                                                    {/if}
-                                                {/if}
-                                            </li>
-                                        {/each}
-                                    </ol>
-                                </details>
-                            {/each}
-                        {/if}
-                    </section>
-
-                    <!-- Unidade didática, destinatários e período num card só, cada parte
-                         numa subseção separada por uma linha. -->
-                    <fieldset class="gs-acesso-bloco">
-                        <legend class="gs-acesso-legenda">
-                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática, destinatários e período
-                        </legend>
-                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-unidade">
-                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-unidade">Unidade didática</p>
-                            <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
-                            <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
-                                <option value={0}>Sem unidade didática</option>
-                                {#each unidadesOpcoes as unidade (unidade.id)}
-                                    <option value={unidade.id}>{unidade.nome}</option>
+                            <div class="gs-fm-colunas">
+                                {#each paginasModalidade as pagina (pagina.pagina)}
+                                    <section class="gs-fm-coluna" aria-labelledby={`enq-pagina-${pagina.pagina}`}>
+                                        <h3 class="gs-fm-coluna-cabecalho" id={`enq-pagina-${pagina.pagina}`}>
+                                            <span class="gs-fm-coluna-icone" aria-hidden="true"><FileLinesOutline /></span>
+                                            Página {pagina.pagina}
+                                            <span class="gs-enq-contagem">· {contarPerguntas(pagina.itens.map((i) => i.pergunta))} pergunta(s)</span>
+                                        </h3>
+                                        <div class="gs-fm-coluna-corpo">
+                                            <ol class="gs-lista-perguntas">
+                                                {#each pagina.itens as { pergunta, numero }, indice (indice)}
+                                                    <li>
+                                                        {#if ehRotulo(pergunta)}
+                                                            <p class="gs-pergunta-rotulo">{pergunta.enunciado}</p>
+                                                        {:else}
+                                                            <p><strong>{numero}.</strong> {pergunta.enunciado}
+                                                                <span class="sys-muted">· {rotulosPergunta[pergunta.tipo as TipoPergunta] ?? pergunta.tipo}</span></p>
+                                                            {#if pergunta.tipo === 'alternativas5' && pergunta.alternativas.length > 0}
+                                                                <ul class="gs-alternativas-leitura">
+                                                                    {#each pergunta.alternativas as alternativa, j (j)}
+                                                                        <li>{alternativa}</li>
+                                                                    {/each}
+                                                                </ul>
+                                                            {/if}
+                                                        {/if}
+                                                    </li>
+                                                {/each}
+                                            </ol>
+                                        </div>
+                                    </section>
                                 {/each}
-                            </select>
-                        </section>
+                            </div>
+                        {/if}
+                    </fieldset>
 
-                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-destinatarios">
-                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-destinatarios">Destinatários</p>
-                            <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
-                                bind:subturmaids bind:removidos bind:adicionados />
-                        </section>
+                    <!-- 3) O que quem encaminha preenche: unidade didática e período lado a
+                         lado e, abaixo, os destinatários (a lista é larga). -->
+                    <fieldset class="gs-acesso-bloco gs-if-bloco">
+                        <legend class="gs-acesso-legenda gs-if-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">3</span>
+                            <span>Unidade didática, destinatários e período</span>
+                        </legend>
+                        <div class="gs-fm-colunas">
+                            <section class="gs-fm-coluna" aria-labelledby="enq-secao-unidade">
+                                <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-unidade">
+                                    <span class="gs-fm-coluna-icone" aria-hidden="true"><BookOpenOutline /></span>
+                                    Unidade didática
+                                </h3>
+                                <div class="gs-fm-coluna-corpo">
+                                    <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
+                                    <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
+                                        <option value={0}>Sem unidade didática</option>
+                                        {#each unidadesOpcoes as unidade (unidade.id)}
+                                            <option value={unidade.id}>{unidade.nome}</option>
+                                        {/each}
+                                    </select>
+                                </div>
+                            </section>
+                            <section class="gs-fm-coluna" aria-labelledby="enq-secao-periodo">
+                                <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-periodo">
+                                    <span class="gs-fm-coluna-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                                    Período de resposta
+                                </h3>
+                                <div class="gs-fm-coluna-corpo">
+                                    <label class="sys-label" for="enq-inicio">
+                                        Data de abertura<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                    </label>
+                                    <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
 
-                        <section class="gs-bloco-secao" aria-labelledby="enq-secao-periodo">
-                            <p class="gs-acesso-fluxo-titulo" id="enq-secao-periodo">Período de resposta</p>
-                            <label class="sys-label" for="enq-inicio">Data de abertura</label>
-                            <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
+                                    <label class="sys-label" for="enq-fim">
+                                        Data de encerramento<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                    </label>
+                                    <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
 
-                            <label class="sys-label" for="enq-fim">Data de encerramento</label>
-                            <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
-
-                            <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+                                    <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+                                </div>
+                            </section>
+                        </div>
+                        <section class="gs-fm-coluna gs-enq-destinatarios" aria-labelledby="enq-secao-destinatarios">
+                            <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-destinatarios">
+                                <span class="gs-fm-coluna-icone" aria-hidden="true"><UsersOutline /></span>
+                                Destinatários
+                            </h3>
+                            <div class="gs-fm-coluna-corpo">
+                                <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
+                                    bind:subturmaids bind:removidos bind:adicionados />
+                            </div>
                         </section>
                     </fieldset>
 
-                    <div class="sys-dialogo-rodape">
+                    <div class="sys-dialogo-rodape gs-fm-rodape">
                         {#if registro}
                             <button type="button" class="sys-botao sys-botao-contorno" onclick={() => {
                                 fecharEnquete();
@@ -844,7 +918,7 @@
                             <button type="button" class="sys-botao sys-botao-contorno" onclick={limparEnquete}>Limpar</button>
                         {/if}
                         <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                            {registro ? 'Salvar' : 'Encaminhar'}
+                            {registro ? 'Salvar' : 'Encaminhar enquete'}
                         </button>
                     </div>
                 </div>
@@ -1099,23 +1173,22 @@
         padding: 0 0.35rem;
     }
     /* A prévia do fluxo é o `FluxoTipo`, que traz o desenho e as regras. */
-    /* Questionário somente leitura no modal da enquete: uma página por accordion. */
-    .gs-perguntas-leitura {
-        display: grid;
-        gap: 0.5rem;
+    /* Questionário somente leitura no modal da enquete: uma página por card
+       (gs-fm-coluna). */
+    .gs-enq-contagem {
+        font-weight: 400;
+        font-size: 0.85rem;
+        opacity: 0.85;
     }
-    .gs-pagina-leitura {
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.5rem 0.75rem;
+    .gs-enq-modal-corpo {
+        gap: 1.25rem;
     }
-    .gs-pagina-leitura summary {
-        cursor: pointer;
-        font-weight: 600;
+    .gs-enq-destinatarios {
+        min-width: 0;
     }
     .gs-lista-perguntas {
         list-style: none;
-        margin: 0.5rem 0 0;
+        margin: 0;
         padding: 0;
         display: grid;
         gap: 0.4rem;
@@ -1137,10 +1210,10 @@
         display: flex;
         justify-content: flex-end;
     }
-    /* Modal da enquete: largo o bastante para a lista de destinatários; o
-       conteúdo maior rola por dentro. */
+    /* Modal da enquete: a largura do Novo formulário (as páginas e os cards
+       ficam lado a lado); o conteúdo maior rola por dentro. */
     .gs-modal-enquete {
-        width: min(792px, calc(100vw - 2rem));
+        width: min(1120px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }

@@ -10,7 +10,15 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { CalendarPlusOutline, ChevronDownOutline, ClockOutline } from 'flowbite-svelte-icons';
+    import { moverItem, focarMover } from '../lib/ordenavel';
+    import {
+        ArrowDownOutline,
+        ArrowUpOutline,
+        CalendarPlusOutline,
+        ChevronDownOutline,
+        ClockOutline,
+        DotsVerticalOutline,
+    } from 'flowbite-svelte-icons';
     import type {
         DetalheProgramacao,
         EntidadeProgramacao,
@@ -93,6 +101,11 @@
         eventos: HorarioModalidadeEvento[];
     }[]>([]);
     let eventos = $state<HorarioModalidadeEvento[]>([]);
+    // Arraste dos eventos da modalidade (o mesmo desenho dos campos da
+    // modalidade de formulário); a ordem da lista é o `sortorder` gravado.
+    let arrastandoEvento = $state<number | null>(null);
+    let alvoEvento = $state<number | null>(null);
+    let anuncioEvento = $state('');
     let carregando = $state(false);
     let erro = $state('');
     let salvando = $state(false);
@@ -193,6 +206,39 @@
 
     function removerEvento(indice: number): void {
         eventos = eventos.filter((_, i) => i !== indice);
+    }
+
+    /** Muda o evento de posição (arraste e Subir/Descer). */
+    async function moverEvento(de: number, para: number, botao?: 'cima' | 'baixo'): Promise<void> {
+        const nova = moverItem(eventos, de, para);
+        if (nova === eventos) return;
+        eventos = nova;
+        anuncioEvento = `Evento na posição ${para + 1} de ${eventos.length}.`;
+        if (botao) await focarMover(`gs-evento-${para}`, botao);
+    }
+
+    function iniciarArrasteEvento(evento: DragEvent, indice: number): void {
+        arrastandoEvento = indice;
+        evento.dataTransfer?.setData('text/plain', `evento:${indice}`);
+        if (evento.dataTransfer) evento.dataTransfer.effectAllowed = 'move';
+    }
+
+    function sobreEvento(evento: DragEvent, indice: number): void {
+        if (arrastandoEvento === null) return;
+        evento.preventDefault();
+        alvoEvento = indice;
+    }
+
+    function soltarEvento(evento: DragEvent, indice: number): void {
+        if (arrastandoEvento === null) return;
+        evento.preventDefault();
+        void moverEvento(arrastandoEvento, indice);
+        encerrarArrasteEvento();
+    }
+
+    function encerrarArrasteEvento(): void {
+        arrastandoEvento = null;
+        alvoEvento = null;
     }
 
     /** Valida no cliente antes de pedir a confirmação; o servidor repete as regras. */
@@ -404,26 +450,52 @@
                         <legend class="gs-acesso-legenda">
                             <span class="gs-acesso-numero" aria-hidden="true">1</span> Eventos da modalidade
                         </legend>
-                        <div class="gs-eventos-cabecalho">
-                            <span class="sys-label">Eventos</span>
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                onclick={adicionarEvento}>Adicionar evento</button>
-                        </div>
                         {#if eventos.length === 0}
                             <p class="sys-vazio">Nenhum evento na modalidade.</p>
                         {:else}
-                            <ul class="gs-eventos-lista">
+                            <ul class="gs-ordenavel-lista" aria-label="Eventos da modalidade">
                                 {#each eventos as evento, indice (indice)}
-                                    <li class="gs-evento-linha">
-                                        <label class="sys-label" for={`gs-evento-nome-${indice}`}>Evento</label>
-                                        <input id={`gs-evento-nome-${indice}`} class="sys-campo" type="text"
-                                            maxlength="255" placeholder="Nome do evento" bind:value={evento.name} />
-                                        <label class="sys-label" for={`gs-evento-inicio-${indice}`}>Início</label>
-                                        <input id={`gs-evento-inicio-${indice}`} class="sys-campo" type="time"
-                                            bind:value={evento.starttime} />
-                                        <label class="sys-label" for={`gs-evento-fim-${indice}`}>Término</label>
-                                        <input id={`gs-evento-fim-${indice}`} class="sys-campo" type="time"
-                                            bind:value={evento.endtime} />
+                                    <li class="gs-ordenavel-item"
+                                        class:gs-ordenavel-arrastando={arrastandoEvento === indice}
+                                        class:gs-ordenavel-alvo={alvoEvento === indice && arrastandoEvento !== indice}
+                                        draggable="true"
+                                        ondragstart={(e) => iniciarArrasteEvento(e, indice)}
+                                        ondragover={(e) => sobreEvento(e, indice)}
+                                        ondrop={(e) => soltarEvento(e, indice)}
+                                        ondragend={encerrarArrasteEvento}>
+                                        <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                                        <span class="gs-ordenavel-posicao" aria-hidden="true">{indice + 1}</span>
+                                        <div class="gs-ordenavel-campo">
+                                            <label class="sys-label" for={`gs-evento-nome-${indice}`}>Evento {indice + 1}</label>
+                                            <input id={`gs-evento-nome-${indice}`} class="sys-campo" type="text"
+                                                maxlength="255" placeholder="Nome do evento" bind:value={evento.name} />
+                                        </div>
+                                        <div class="gs-ordenavel-campo-hora">
+                                            <label class="sys-label" for={`gs-evento-inicio-${indice}`}>Início</label>
+                                            <input id={`gs-evento-inicio-${indice}`} class="sys-campo" type="time"
+                                                bind:value={evento.starttime} />
+                                        </div>
+                                        <div class="gs-ordenavel-campo-hora">
+                                            <label class="sys-label" for={`gs-evento-fim-${indice}`}>Término</label>
+                                            <input id={`gs-evento-fim-${indice}`} class="sys-campo" type="time"
+                                                bind:value={evento.endtime} />
+                                        </div>
+                                        <div class="gs-ordenavel-mover">
+                                            <button type="button" id={`gs-evento-${indice}-cima`}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-label={`Subir o evento ${indice + 1}`}
+                                                disabled={indice === 0}
+                                                onclick={() => void moverEvento(indice, indice - 1, 'cima')}>
+                                                <ArrowUpOutline />
+                                            </button>
+                                            <button type="button" id={`gs-evento-${indice}-baixo`}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-label={`Descer o evento ${indice + 1}`}
+                                                disabled={indice === eventos.length - 1}
+                                                onclick={() => void moverEvento(indice, indice + 1, 'baixo')}>
+                                                <ArrowDownOutline />
+                                            </button>
+                                        </div>
                                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                                             onclick={() => removerEvento(indice)}>
                                             Remover<span class="sr-only"> {evento.name || 'evento'}</span>
@@ -431,7 +503,12 @@
                                     </li>
                                 {/each}
                             </ul>
+                            <p class="sr-only" role="status" aria-live="polite">{anuncioEvento}</p>
                         {/if}
+                        <div class="gs-acesso-acoes">
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                onclick={adicionarEvento}>Acrescentar evento</button>
+                        </div>
                     </fieldset>
                 {/if}
 
@@ -492,28 +569,5 @@
         flex-wrap: wrap;
         align-items: baseline;
         gap: 0.35rem;
-    }
-    .gs-eventos-cabecalho {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-    }
-    .gs-eventos-lista {
-        display: grid;
-        gap: 0.6rem;
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-    .gs-evento-linha {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-        align-items: end;
-        gap: 0.5rem;
-        padding: 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
     }
 </style>

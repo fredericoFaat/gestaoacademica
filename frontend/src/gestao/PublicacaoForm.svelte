@@ -30,7 +30,16 @@
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { BullhornOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
+    import {
+        BullhornOutline,
+        ChevronDownOutline,
+        ClipboardCheckOutline,
+        CloseOutline,
+        EyeOutline,
+        FileLinesOutline,
+        ListOutline,
+    } from 'flowbite-svelte-icons';
+    import IconePublicacao from '../lib/IconePublicacao.svelte';
 
     let {
         config,
@@ -415,148 +424,180 @@
             <dialog bind:this={dialogoAviso} class="sys-caixa-dialogo gs-modal-formulario gs-modal-aviso"
                 aria-labelledby="gs-pub-modal-titulo"
                 oncancel={(evento) => { evento.preventDefault(); fecharAviso(); }}>
+            <!-- Desenho do modal de Novo formulário (gs-fm-*): ícone e Fechar com X,
+                 bloco numerado com a linha até a borda, check-list herdada no quadro
+                 azul-claro e o conteúdo em cards com faixa azul-marinho. -->
             <div class="sys-painel-cabecalho">
                 <div class="sys-faixa-escura">
-                    <h2 id="gs-pub-modal-titulo">{registro ? 'Editar aviso' : 'Novo aviso'}</h2>
+                    <h2 id="gs-pub-modal-titulo" class="gs-fm-titulo">
+                        <span class="gs-fm-icone" aria-hidden="true"><IconePublicacao /></span>
+                        {registro ? 'Editar aviso' : 'Novo aviso'}
+                    </h2>
                 </div>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                    onclick={fecharAviso}>Fechar</button>
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                    onclick={fecharAviso}>Fechar <CloseOutline /></button>
             </div>
-            <div class="sys-cartao-corpo sys-dialogo-corpo">
+            <div class="sys-cartao-corpo sys-dialogo-corpo gs-pub-modal-corpo">
                 {#if erro}
                     <!-- Erro de formulário dentro do <dialog> fica no próprio diálogo (§7). -->
                     <Alerta tom="erro" papel="alert">{erro}</Alerta>
                 {/if}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Conteúdo do aviso
+                <fieldset class="gs-acesso-bloco gs-if-bloco">
+                    <legend class="gs-acesso-legenda gs-if-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span>
+                        <span>Informações do aviso</span>
                     </legend>
-                    <!-- Quem vê o aviso no painel Avisos: primeira escolha do conteúdo. -->
-                    <p class="sys-label" id="gs-pub-perfis-rotulo">Visível para</p>
-                    <div class="gs-pub-perfis" role="group" aria-labelledby="gs-pub-perfis-rotulo">
-                        {#each PERFIS_VISIVEL_PARA as opcao (opcao.valor)}
-                            <label>
-                                <input type="checkbox" class="sys-caixa-selecao"
-                                    checked={perfis.includes(opcao.valor)}
-                                    onchange={() => alternarPerfil(opcao.valor)} />
-                                {opcao.rotulo}
-                            </label>
-                        {/each}
-                    </div>
 
-                <p class="gs-pub-template"><code>{modalidade.template}</code></p>
-
-                {#if slots.some((slot) => !ehLista(slot))}
-                    <div class="gs-pub-campos">
-                        {#each slots.filter((slot) => !ehLista(slot)) as slot (slot.token)}
-                            <div class="gs-pub-campo">
-                                {#if slot.tipo === 'data'}
-                                    <label class="sys-label" for={`gs-pub-campo-${slot.token}`}>
-                                        {slot.token} *
-                                    </label>
-                                    <input id={`gs-pub-campo-${slot.token}`} class="sys-campo" type="date"
-                                        required bind:value={textos[slot.token]} />
-                                {:else}
-                                    <label class="sys-label" for={`gs-pub-campo-${slot.token}`}>
-                                        {slot.token} *
-                                    </label>
-                                    <textarea id={`gs-pub-campo-${slot.token}`} class="sys-area-texto" rows="3"
-                                        required bind:value={textos[slot.token]}></textarea>
-                                {/if}
-                            </div>
-                        {/each}
-                    </div>
-                {/if}
-
-                {#if slotsLista.length > 0}
-                    <div class="gs-pub-linhas">
-                        <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas do aviso *</p>
-                        <!-- Tabela mais larga que o modal (tela estreita ou zoom): rola na
-                             horizontal dentro deste contêiner, sem alargar a página.
-                             Os selects da tabela já recebem foco e o navegador rola
-                             até eles, então o contêiner não precisa de tabindex. -->
-                        <div class="gs-pub-rolagem">
-                            <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Linha</th>
-                                        {#each slotsLista as slot (slot.token)}
-                                            <th scope="col">{slot.token}</th>
-                                        {/each}
-                                        <th scope="col">Ações</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each linhas as linha, indice (indice)}
-                                        <TableBodyRow>
-                                            <th scope="row">{indice + 1}</th>
-                                            {#each slotsLista as slot (slot.token)}
-                                                <td>
-                                                    <select class="sys-selecao gs-pub-select"
-                                                        aria-label={`${slot.token} da linha ${indice + 1}`}
-                                                        bind:value={linha[slot.token]}>
-                                                        <option value={0}>Selecione…</option>
-                                                        {#each opcoesDoSlot(slot) as opcao (opcao.id)}
-                                                            <option value={opcao.id}>{opcao.nome}</option>
-                                                        {/each}
-                                                    </select>
-                                                </td>
-                                            {/each}
-                                            <td>
-                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                    aria-label={`Remover linha ${indice + 1}`}
-                                                    onclick={() => removerLinha(indice)}>
-                                                    Remover
-                                                </button>
-                                            </td>
-                                        </TableBodyRow>
+                    <!-- Check-list herdada da modalidade de aviso: somente leitura (§11). -->
+                    <section class="gs-fm-checklist" aria-labelledby="gs-pub-checklist-titulo">
+                        <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                        <div class="gs-fm-checklist-texto">
+                            {#if checklistHerdada.itens.length > 0}
+                                <h3 id="gs-pub-checklist-titulo" class="gs-fm-checklist-titulo">
+                                    Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}
+                                </h3>
+                                <ol class="gs-fm-checklist-lista">
+                                    {#each checklistHerdada.itens as item (item.ordem)}
+                                        <li>{item.texto}</li>
                                     {/each}
-                                </tbody>
-                            </Table>
+                                </ol>
+                            {:else}
+                                <h3 id="gs-pub-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                <p class="sys-muted">A modalidade de aviso escolhida não tem check-list.</p>
+                            {/if}
                         </div>
-                        {#if linhas.length === 0}
-                            <p class="sys-vazio">Nenhuma linha. Adicione ao menos uma para publicar.</p>
-                        {/if}
-                        <div>
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
-                                Adicionar linha
-                            </button>
-                        </div>
-                    </div>
-                {/if}
+                    </section>
 
-                <div class="gs-pub-previa" aria-live="polite">
-                    <p class="sys-label">Prévia do texto</p>
-                    {#if previa.erro}
-                        <p class="sys-muted">{previa.erro}</p>
-                    {:else if previa.texto}
-                        <p class="gs-pub-template">{previa.texto}</p>
-                    {/if}
-                </div>
+                    <div class="gs-fm-colunas">
+                        <!-- Quem vê o aviso no painel Avisos. -->
+                        <section class="gs-fm-coluna" aria-labelledby="gs-pub-perfis-rotulo">
+                            <h3 class="gs-fm-coluna-cabecalho" id="gs-pub-perfis-rotulo">
+                                <span class="gs-fm-coluna-icone" aria-hidden="true"><EyeOutline /></span>
+                                Visível para
+                            </h3>
+                            <div class="gs-fm-coluna-corpo">
+                                <p class="sys-muted">Nenhum marcado: todos os perfis veem o aviso.</p>
+                                <div class="gs-pub-perfis" role="group" aria-labelledby="gs-pub-perfis-rotulo">
+                                    {#each PERFIS_VISIVEL_PARA as opcao (opcao.valor)}
+                                        <label>
+                                            <input type="checkbox" class="sys-caixa-selecao"
+                                                checked={perfis.includes(opcao.valor)}
+                                                onchange={() => alternarPerfil(opcao.valor)} />
+                                            {opcao.rotulo}
+                                        </label>
+                                    {/each}
+                                </div>
+                            </div>
+                        </section>
 
-                <!-- Check-list no mesmo card do conteúdo, separado por uma linha. -->
-                <section class="gs-pub-checklist" aria-labelledby="gs-pub-checklist-titulo">
-                    <p class="gs-acesso-fluxo-titulo" id="gs-pub-checklist-titulo">Check-list</p>
-                    <!-- Herdada da modalidade de aviso: somente leitura (§11). -->
-                    {#if checklistHerdada.itens.length > 0}
-                        <fieldset class="gs-fluxo">
-                            <legend>Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}</legend>
-                            <ul class="gs-fluxo-lista">
-                                {#each checklistHerdada.itens as item (item.ordem)}
-                                    <li>{item.ordem}. {item.texto}</li>
+                        <section class="gs-fm-coluna" aria-labelledby="gs-pub-dados-titulo">
+                            <h3 class="gs-fm-coluna-cabecalho" id="gs-pub-dados-titulo">
+                                <span class="gs-fm-coluna-icone" aria-hidden="true"><FileLinesOutline /></span>
+                                Dados do aviso
+                            </h3>
+                            <div class="gs-fm-coluna-corpo">
+                                <p class="sys-label">Template da modalidade</p>
+                                <p class="gs-pub-template"><code>{modalidade.template}</code></p>
+                                {#each slots.filter((slot) => !ehLista(slot)) as slot (slot.token)}
+                                    <div class="gs-pub-campo">
+                                        <label class="sys-label" for={`gs-pub-campo-${slot.token}`}>
+                                            {slot.token}<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                        </label>
+                                        {#if slot.tipo === 'data'}
+                                            <input id={`gs-pub-campo-${slot.token}`} class="sys-campo" type="date"
+                                                required bind:value={textos[slot.token]} />
+                                        {:else}
+                                            <textarea id={`gs-pub-campo-${slot.token}`} class="sys-area-texto" rows="3"
+                                                required bind:value={textos[slot.token]}></textarea>
+                                        {/if}
+                                    </div>
                                 {/each}
-                            </ul>
-                        </fieldset>
-                    {:else}
-                        <p class="sys-muted">A modalidade de aviso escolhida não tem check-list.</p>
-                    {/if}
-                </section>
+                            </div>
+                        </section>
+                    </div>
 
+                    {#if slotsLista.length > 0}
+                        <section class="gs-fm-coluna gs-pub-cartao-largo" aria-labelledby="gs-pub-linhas-rotulo">
+                            <h3 class="gs-fm-coluna-cabecalho" id="gs-pub-linhas-rotulo">
+                                <span class="gs-fm-coluna-icone" aria-hidden="true"><ListOutline /></span>
+                                Linhas do aviso
+                            </h3>
+                            <div class="gs-fm-coluna-corpo gs-pub-linhas">
+                                <!-- Tabela mais larga que o card (tela estreita ou zoom): rola na
+                                     horizontal dentro deste contêiner, sem alargar a página.
+                                     Os selects da tabela já recebem foco e o navegador rola
+                                     até eles, então o contêiner não precisa de tabindex. -->
+                                <div class="gs-pub-rolagem">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Linha</th>
+                                                {#each slotsLista as slot (slot.token)}
+                                                    <th scope="col">{slot.token}</th>
+                                                {/each}
+                                                <th scope="col">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {#each linhas as linha, indice (indice)}
+                                                <TableBodyRow>
+                                                    <th scope="row">{indice + 1}</th>
+                                                    {#each slotsLista as slot (slot.token)}
+                                                        <td>
+                                                            <select class="sys-selecao gs-pub-select"
+                                                                aria-label={`${slot.token} da linha ${indice + 1}`}
+                                                                bind:value={linha[slot.token]}>
+                                                                <option value={0}>Selecione…</option>
+                                                                {#each opcoesDoSlot(slot) as opcao (opcao.id)}
+                                                                    <option value={opcao.id}>{opcao.nome}</option>
+                                                                {/each}
+                                                            </select>
+                                                        </td>
+                                                    {/each}
+                                                    <td>
+                                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                            aria-label={`Remover linha ${indice + 1}`}
+                                                            onclick={() => removerLinha(indice)}>
+                                                            Remover
+                                                        </button>
+                                                    </td>
+                                                </TableBodyRow>
+                                            {/each}
+                                        </tbody>
+                                    </Table>
+                                </div>
+                                {#if linhas.length === 0}
+                                    <p class="sys-vazio">Nenhuma linha. Adicione ao menos uma para publicar.</p>
+                                {/if}
+                                <div>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
+                                        Adicionar linha
+                                    </button>
+                                </div>
+                            </div>
+                        </section>
+                    {/if}
+
+                    <section class="gs-fm-coluna gs-pub-cartao-largo" aria-labelledby="gs-pub-previa-titulo">
+                        <h3 class="gs-fm-coluna-cabecalho" id="gs-pub-previa-titulo">
+                            <span class="gs-fm-coluna-icone" aria-hidden="true"><BullhornOutline /></span>
+                            Prévia do texto
+                        </h3>
+                        <div class="gs-fm-coluna-corpo gs-pub-previa" aria-live="polite">
+                            {#if previa.erro}
+                                <p class="sys-muted">{previa.erro}</p>
+                            {:else if previa.texto}
+                                <p class="gs-pub-template">{previa.texto}</p>
+                            {:else}
+                                <p class="sys-muted">Preencha os campos para ver o texto do aviso.</p>
+                            {/if}
+                        </div>
+                    </section>
                 </fieldset>
 
             <!-- As ações só aparecem com a modalidade escolhida: sem ela não há
                  o que limpar nem encaminhar. -->
-            <div class="sys-dialogo-rodape">
+            <div class="sys-dialogo-rodape gs-fm-rodape">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno"
                         onclick={() => { fecharAviso(); aoCancelar(); }}>Cancelar</button>

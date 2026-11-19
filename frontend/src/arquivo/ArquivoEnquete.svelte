@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
-    import { CheckOutline, InboxOutline } from 'flowbite-svelte-icons';
+    import { CheckOutline, CloseOutline, InboxOutline } from 'flowbite-svelte-icons';
+    import IconeModalidade from '../lib/detalhe/IconeModalidade.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -583,6 +584,7 @@
         diarioCarregado = alvo;
         void carregar();
     });
+
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
@@ -770,12 +772,20 @@
         }}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-arquivo-modal-titulo">{modalResultado.enquete.name}</h2>
+                <!-- Desenho do modal de Análise do formulário: ícone da modalidade. -->
+                <h2 id="gs-arquivo-modal-titulo" class="gs-fm-titulo">
+                    <span class="gs-fm-icone" aria-hidden="true">
+                        <IconeModalidade modalidade={modalResultado.enquete.modalidade}
+                            diario={modalResultado.lista?.lista?.diario === true} />
+                    </span>
+                    {modalResultado.enquete.name}
+                </h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     {linhaSecundaria(modalResultado.enquete.name, modalResultado.enquete.title, rotuloModalidade)}
                 </p>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharModal}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                onclick={fecharModal}>Fechar <CloseOutline /></button>
         </div>
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
             <ConteudoModalFluxo {config} resultado={modalResultado} historico={modalHistorico}
@@ -828,10 +838,10 @@
         border-top: 1px solid var(--color-base-300);
         opacity: 1;
     }
-    /* Modal do arquivamento: as mesmas medidas do modal de análise, com o
-       cabeçalho fixo e só o corpo rolando (§6/§17). */
+    /* Modal do arquivamento: as mesmas medidas do modal de análise (836px em
+       todas as modalidades), com o cabeçalho fixo e só o corpo rolando (§6/§17). */
     .gs-modal-arquivo {
-        width: min(760px, calc(100vw - 2rem));
+        width: min(836px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         display: flex;
         flex-direction: column;
@@ -847,6 +857,10 @@
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
+    }
+    /* Respiro das seções numeradas (gs-fm-secao), como no modal de análise. */
+    .gs-modal-arquivo > .sys-cartao-corpo {
+        gap: 1.25rem;
     }
     /* Concluir arquivamento no canto direito, como o Concluir análise. */
     .gs-arquivo-acoes {

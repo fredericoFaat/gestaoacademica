@@ -20,6 +20,7 @@
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import { passosDoFluxo, rotuloSituacaoEtapa, rotuloTipoEtapa } from '../lib/fluxo';
     import ToastStack from '../lib/ToastStack.svelte';
+    import TarefasAviso from './paineis/TarefasAviso.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     // Análise e Arquivo moram no Relatório: os atalhos abrem os mesmos apps das
     // seções antigas, embutidos nesta página (§1).
@@ -657,12 +658,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // cada vez**: clicar num botão abre o card dele e fecha o que estava aberto;
     // clicar de novo no botão marcado fecha o card (§1). O botão do card aberto
     // fica marcado (variante primária + `aria-pressed`).
-    type CardEnquete = 'analise' | 'arquivo' | 'indicadores' | 'cadastrados' | 'pdf';
+    type CardEnquete = 'analise' | 'arquivo' | 'tarefas' | 'indicadores' | 'cadastrados' | 'pdf';
     let cardEnquete = $state<CardEnquete | null>(null);
     let analiseEnqueteAberta = $derived(cardEnquete === 'analise');
     let arquivoEnqueteAberto = $derived(cardEnquete === 'arquivo');
     let indicadoresAbertos = $derived(cardEnquete === 'indicadores');
     let cadastradosAbertos = $derived(cardEnquete === 'cadastrados');
+    // Relatório de avisos: Análise e Arquivo numa tabela só, com filtro de situação.
+    let tarefasAbertas = $derived(cardEnquete === 'tarefas');
     // "Relatório em PDF" (lista de presença e diário), depois de Cadastrados.
     let pdfAberto = $derived(cardEnquete === 'pdf');
     // O accordion interno dos indicadores abre junto, para o clique no botão já
@@ -690,10 +693,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     // Colunas da bottom navigation: uma por item visível. Nomes literais para
     // o Tailwind gerar as classes.
-    const COLUNAS_BOTTOM_NAV = ['grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5'];
+    const COLUNAS_BOTTOM_NAV = ['grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6'];
+    // No relatório de avisos a Análise e o Arquivo são um item só (a tabela única).
     let colunasBottomNav = $derived(
-        COLUNAS_BOTTOM_NAV[(podeAnalisar ? 1 : 0) + (podeArquivar ? 1 : 0)
-            + (modo === 'lista_presenca' || modo === 'diario' ? 1 : 0)]);
+        COLUNAS_BOTTOM_NAV[modo === 'publicacao'
+            ? (podeAnalisar || podeArquivar ? 1 : 0)
+            : (podeAnalisar ? 1 : 0) + (podeArquivar ? 1 : 0)
+                + (modo === 'lista_presenca' || modo === 'diario' ? 1 : 0)]);
 
     function alternarCardEnquete(card: CardEnquete): void {
         cardEnquete = cardEnquete === card ? null : card;
@@ -718,6 +724,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     function alternarArquivoEnquete(): void {
         alternarCardEnquete('arquivo');
+    }
+
+    function alternarTarefas(): void {
+        alternarCardEnquete('tarefas');
     }
 
     function alternarCadastrados(): void {
@@ -4225,20 +4235,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de avisos">
-                            {#if podeAnalisar}
-                                <BottomNavItem btnName="Análise de aviso" active={analiseEnqueteAberta}
-                                    aria-pressed={analiseEnqueteAberta} aria-controls="gs-enquete-analise"
-                                    onclick={alternarAnaliseEnquete}>
+                            <!-- Análise e Arquivo num item só: a tabela única com o filtro
+                                 de situação (Em análise, Analisada, Pendente, Arquivada). -->
+                            {#if podeAnalisar || podeArquivar}
+                                <BottomNavItem btnName="Análise e arquivo" active={tarefasAbertas}
+                                    aria-pressed={tarefasAbertas} aria-controls="gs-aviso-tarefas"
+                                    onclick={alternarTarefas}>
                                     <IconePublicacao />
-                                    <span class="gs-bn-rotulo">Análise de aviso</span>
-                                </BottomNavItem>
-                            {/if}
-                            {#if podeArquivar}
-                                <BottomNavItem btnName="Arquivo de aviso" active={arquivoEnqueteAberto}
-                                    aria-pressed={arquivoEnqueteAberto} aria-controls="gs-enquete-arquivo"
-                                    onclick={alternarArquivoEnquete}>
-                                    <ArchiveOutline />
-                                    <span class="gs-bn-rotulo">Arquivo de aviso</span>
+                                    <span class="gs-bn-rotulo">Análise e arquivo</span>
                                 </BottomNavItem>
                             {/if}
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
@@ -4416,6 +4420,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         diario={modo === 'diario'}
                                         aoAtualizar={atualizarRelatorios} />
                                 {/key}
+                            </div>
+                        </section>
+                    {/if}
+
+                    {#if modo === 'publicacao' && tarefasAbertas && (podeAnalisar || podeArquivar)}
+                        <!-- Relatório de avisos: Análise e Arquivo numa tabela única. -->
+                        <section id="gs-aviso-tarefas" class="sys-cartao gs-cartao-filtros"
+                            aria-label="Análise e arquivo dos avisos">
+                            <div class="sys-cartao-corpo">
+                                <TarefasAviso {config}
+                                    aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
+                                    aoAtualizar={atualizarRelatorios} />
                             </div>
                         </section>
                     {/if}

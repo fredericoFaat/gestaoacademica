@@ -1598,18 +1598,34 @@ trait csv_preparadores {
                 $erros[] = 'Registro ' . $numero . ' inválido.';
                 continue;
             }
-            $tokenlegenda = trim((string) ($item['legenda'] ?? ''));
-            $legendaid = 0;
-            foreach ($legendas as $legenda) {
-                if (self::casa_titulo($tokenlegenda, (int) $legenda['id'], (string) $legenda['title'])
-                        || ($tokenlegenda !== '' && $tokenlegenda === (string) $legenda['sigla'])) {
-                    $legendaid = (int) $legenda['id'];
-                    break;
-                }
+            // Uma ou mais legendas: `legendas` (lista ou separada por `|`) ou a `legenda` única.
+            $tokenslegenda = $item['legendas'] ?? [];
+            if (is_string($tokenslegenda)) {
+                $tokenslegenda = explode('|', $tokenslegenda);
             }
-            if (!$legendaid) {
-                $erros[] = 'Registro ' . $numero . ': legenda não encontrada em "' . rotinas::CATEGORIA_LEGENDA . '": '
-                    . ($tokenlegenda ?: '(vazio)');
+            $tokenslegenda = array_values(array_filter(array_map(
+                static fn($token): string => trim((string) $token),
+                (array) $tokenslegenda
+            ), static fn(string $token): bool => $token !== ''));
+            if (!$tokenslegenda) {
+                $tokenslegenda = [trim((string) ($item['legenda'] ?? ''))];
+            }
+            $legendaids = [];
+            foreach ($tokenslegenda as $tokenlegenda) {
+                $legendaid = 0;
+                foreach ($legendas as $legenda) {
+                    if (self::casa_titulo($tokenlegenda, (int) $legenda['id'], (string) $legenda['title'])
+                            || ($tokenlegenda !== '' && $tokenlegenda === (string) $legenda['sigla'])) {
+                        $legendaid = (int) $legenda['id'];
+                        break;
+                    }
+                }
+                if (!$legendaid) {
+                    $erros[] = 'Registro ' . $numero . ': legenda não encontrada em "' . rotinas::CATEGORIA_LEGENDA . '": '
+                        . ($tokenlegenda ?: '(vazio)');
+                } else {
+                    $legendaids[] = $legendaid;
+                }
             }
             $turmaid = 0;
             $subturmaids = [];
@@ -1657,7 +1673,7 @@ trait csv_preparadores {
             $registros[] = [
                 'data' => (string) ($item['data'] ?? ''),
                 'descricao' => (string) ($item['descricao'] ?? ''),
-                'legendaid' => $legendaid,
+                'legendaids' => $legendaids,
                 'turmaid' => $turmaid,
                 'subturmaids' => $subturmaids,
                 'unidadeids' => $unidadeids,

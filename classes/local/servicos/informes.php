@@ -1388,8 +1388,8 @@ class informes {
      * Exclui um informe com o fluxo e o anexo.
      *
      * O informe usa as tabelas da enquete, então a limpeza de caixas, movimentos,
-     * pareceres e etapas é a de `enquetes::excluir()`; o anexo vive na área de
-     * arquivos e precisa sair junto, senão o arquivo fica órfão.
+     * pareceres e etapas é a de `enquetes::excluir()`, que também chama
+     * `remover_conteudo()` pela satélite da modalidade.
      *
      * @param int $id
      */
@@ -1398,24 +1398,28 @@ class informes {
         if ($DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        // As informações trocadas durante a análise morrem com o informe (§16),
-        // junto das marcas de leitura delas.
+        enquetes::excluir('enquete', $id);
+    }
+
+    /**
+     * Apaga o que o informe guarda fora da `_enquete`: as informações trocadas
+     * durante a análise (e as marcas de leitura delas), o anexo e os uploads dos
+     * campos.
+     *
+     * Rotina única dos dois caminhos de exclusão — `excluir()` e a satélite de
+     * `enquetes::excluir()` —: sem ela, a exclusão genérica deixava reenvios e
+     * arquivos órfãos. Idempotente.
+     *
+     * @param int $id id do informe em `_enquete`
+     */
+    public static function remover_conteudo(int $id): void {
+        global $DB;
         $DB->delete_records(self::TABELA_REENVIO, ['informeid' => $id]);
         $DB->delete_records(self::TABELA_REENVIO_VISTO, ['informeid' => $id]);
-        get_file_storage()->delete_area_files(
-            \context_system::instance()->id,
-            'local_gestaoacademica',
-            self::FILEAREA,
-            $id
-        );
-        // Os uploads dos campos saem junto com o informe.
-        get_file_storage()->delete_area_files(
-            \context_system::instance()->id,
-            'local_gestaoacademica',
-            self::FILEAREA_CAMPOS,
-            $id
-        );
-        enquetes::excluir('enquete', $id);
+        $fs = get_file_storage();
+        $contexto = \context_system::instance()->id;
+        $fs->delete_area_files($contexto, 'local_gestaoacademica', self::FILEAREA, $id);
+        $fs->delete_area_files($contexto, 'local_gestaoacademica', self::FILEAREA_CAMPOS, $id);
     }
 
     /**

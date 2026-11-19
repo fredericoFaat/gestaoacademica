@@ -27,13 +27,18 @@
         timecreated: number;
     };
 
-    let { config, informeid, aoReenviar = null, aoCancelar = null, aoErro = null, vistoAnterior = null, mostrarTitulo = true }: {
+    let { config, informeid, aoReenviar = null, aoCancelar = null, aoErro = null, vistoAnterior = null, mostrarTitulo = true, mostrarCabecalho = true }: {
         config: ConfigApp;
         informeid: number;
         /** O que o usuário já tinha visto: as informações depois dela ganham o selo "Nova". */
         vistoAnterior?: VistoAnterior;
         /** Mostra o título numerado ("Informação N"); o Verificar esconde. */
         mostrarTitulo?: boolean;
+        /**
+         * Mostra o cabeçalho "Reenvios do formulário" do bloco; os modais com
+         * seções numeradas (gs-fm-secao) escondem, porque a seção já tem o título.
+         */
+        mostrarCabecalho?: boolean;
         /** Chamado depois do reenvio, para a tela recarregar o informe. */
         aoReenviar?: (() => void | Promise<void>) | null;
         /** Botão Cancelar do rodapé (o modal de análise não tem rodapé próprio). */
@@ -114,8 +119,11 @@
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
-    <section aria-labelledby={`gs-reenvio-lista-titulo-${sufixo}`}>
-        <h4 id={`gs-reenvio-lista-titulo-${sufixo}`} class="sys-cartao-titulo">Reenvios do formulário</h4>
+    <section aria-labelledby={mostrarCabecalho ? `gs-reenvio-lista-titulo-${sufixo}` : undefined}
+        aria-label={mostrarCabecalho ? undefined : 'Reenvios do formulário'}>
+        {#if mostrarCabecalho}
+            <h4 id={`gs-reenvio-lista-titulo-${sufixo}`} class="sys-cartao-titulo">Reenvios do formulário</h4>
+        {/if}
         {#if reenvios.length === 0}
             <p class="sys-muted">O formulário não foi reenviado durante a análise.</p>
         {:else}

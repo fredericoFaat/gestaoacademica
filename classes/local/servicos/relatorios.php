@@ -744,7 +744,8 @@ class relatorios {
             $id = (int) $linha->id;
             $etapas = $fluxos[$id]['etapas'] ?? [];
             $arquivadaem = (int) $linha->arquivadaem;
-            $registros = rotinas::resultado($id)['rotina']['registros'] ?? [];
+            $conteudo = rotinas::resultado($id)['rotina'] ?? [];
+            $registros = $conteudo['registros'] ?? [];
             $saida[] = [
                 'id' => $id,
                 'name' => (string) $linha->title,
@@ -754,6 +755,7 @@ class relatorios {
                 'timecreated' => (int) $linha->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,
+                'dias' => $conteudo['dias'] ?? [],
                 'registros' => $registros,
                 'totalregistros' => count($registros),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,

@@ -57,6 +57,9 @@ class rotinas {
     /** Limite de registros por diário. */
     public const MAX_REGISTROS = 200;
 
+    /** Dias que um diário marca na matriz agenda × evento. */
+    public const MAX_DIAS = 62;
+
     /**
      * Modalidade de legenda "Registros de rotina" (comparação sem maiúsculas,
      * acentos nem sublinhado); `null` quando não foi cadastrada.
@@ -289,6 +292,8 @@ class rotinas {
             'tiponome' => (string) ($DB->get_field(enquetes::TABELA_TIPO, 'title', ['id' => (int) $rotina->tipoid]) ?: ''),
             'cursoid' => (int) $rotina->cursoid,
             'cursonome' => (string) ($DB->get_field(cursos::TABELA_CURSO, 'title', ['id' => (int) $rotina->cursoid]) ?: ''),
+            // Dias marcados na matriz agenda × evento (`aaaa-mm-dd`).
+            'dias' => self::dias_gravados($rotina->dias ?? ''),
             'registros' => self::registros_da_rotina((int) $rotina->id),
             'etapas' => $etapas,
             'etapaatual' => $etapaatual,
@@ -312,6 +317,7 @@ class rotinas {
         $detalhe = self::detalhar($enqueteid);
         return ['rotina' => [
             'cursonome' => $detalhe['cursonome'],
+            'dias' => $detalhe['dias'],
             'registros' => $detalhe['registros'],
         ]];
     }
@@ -320,8 +326,10 @@ class rotinas {
      * Grava o diário de rotina e os registros; no novo, copia o fluxo e entrega
      * a primeira tarefa.
      *
-     * @param array $dados id (0 cria), title, tipoid, cursoid, registros
-     *                     [{data (aaaa-mm-dd), descricao, legendaid, turmaid, subturmaids, unidadeids}]
+     * @param array $dados id (0 cria), title, tipoid, cursoid, dias (aaaa-mm-dd, marcados na
+     *                     matriz agenda × evento), registros [{descricao, legendaids, turmaid,
+     *                     subturmaids, unidadeids}] — `legendaid` e `data` por registro ainda são
+     *                     aceitos (CSV): sem `dias`, os dias saem das datas dos registros
      * @param int $userid
      * @return int id em `_enquete`
      */
@@ -368,7 +376,19 @@ class rotinas {
             throw new \moodle_exception('erro_rotina_curso_invalido', 'local_gestaoacademica');
         }
         $turmaspermitidas = array_column($curso['turmas'], 'id');
-        $registros = self::normalizar_registros($dados['registros'] ?? [], $cursoid, $turmaspermitidas);
+        $dias = self::normalizar_dias($dados['dias'] ?? []);
+        $registros = self::normalizar_registros($dados['registros'] ?? [], $cursoid, $turmaspermitidas,
+            $dias ? self::data_do_texto($dias[0]) : 0);
+        if (!$dias) {
+            // CSV e payload antigo: os dias do diário são as datas dos registros.
+            $dias = self::normalizar_dias(array_map(
+                static fn(array $registro): string => date('Y-m-d', (int) $registro['data']),
+                $registros
+            ));
+        }
+        if (!$dias) {
+            throw new \moodle_exception('erro_rotina_sem_dias', 'local_gestaoacademica');
+        }
 
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
@@ -389,6 +409,7 @@ class rotinas {
                 $DB->update_record(self::TABELA, (object) [
                     'id' => $rotinaid,
                     'cursoid' => $cursoid,
+                    'dias' => json_encode($dias),
                     'timemodified' => $agora,
                     'usermodified' => $userid,
                 ]);
@@ -419,6 +440,7 @@ class rotinas {
                     'enqueteid' => $enqueteid,
                     'tipoid' => $tipoid,
                     'cursoid' => $cursoid,
+                    'dias' => json_encode($dias),
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => $userid,
@@ -484,9 +506,10 @@ class rotinas {
      * @param mixed $lista
      * @param int $cursoid
      * @param int[] $turmaspermitidas turmas do curso visíveis para quem grava
+     * @param int $diapadrao dia do registro sem data própria (o primeiro dia do diário)
      * @return array linhas prontas para `_rotina_registro`
      */
-    private static function normalizar_registros($lista, int $cursoid, array $turmaspermitidas): array {
+    private static function normalizar_registros($lista, int $cursoid, array $turmaspermitidas, int $diapadrao = 0): array {
         $lista = is_array($lista) ? array_values($lista) : [];
         if (!$lista) {
             throw new \moodle_exception('erro_rotina_sem_registros', 'local_gestaoacademica');
@@ -505,18 +528,38 @@ class rotinas {
             if (!is_array($item)) {
                 throw new \moodle_exception('erro_rotina_registro_invalido', 'local_gestaoacademica', '', $numero);
             }
-            $data = self::data_do_texto((string) ($item['data'] ?? ''));
+            // O dia é do diário (matriz); `data` no registro só vem do CSV/payload antigo.
+            $data = trim((string) ($item['data'] ?? '')) !== ''
+                ? self::data_do_texto((string) $item['data'])
+                : $diapadrao;
             if ($data <= 0) {
-                throw new \moodle_exception('erro_rotina_registro_data', 'local_gestaoacademica', '', $numero);
+                // Sem data no registro e sem dias marcados: o que falta é o dia do diário.
+                throw trim((string) ($item['data'] ?? '')) === ''
+                    ? new \moodle_exception('erro_rotina_sem_dias', 'local_gestaoacademica')
+                    : new \moodle_exception('erro_rotina_registro_data', 'local_gestaoacademica', '', $numero);
             }
             $descricao = trim((string) ($item['descricao'] ?? ''));
             if ($descricao === '') {
                 throw new \moodle_exception('erro_rotina_registro_descricao', 'local_gestaoacademica', '', $numero);
             }
-            $legendaid = (int) ($item['legendaid'] ?? 0);
-            if (!isset($legendas[$legendaid])) {
+            // Uma ou mais legendas de "Registros de rotina" (`legendaid` único ainda vale).
+            $legendaids = array_key_exists('legendaids', $item)
+                ? comum::ids_array($item['legendaids'])
+                : comum::ids_array([(int) ($item['legendaid'] ?? 0)]);
+            if (!$legendaids) {
                 throw new \moodle_exception('erro_rotina_registro_legenda', 'local_gestaoacademica', '', $numero);
             }
+            foreach ($legendaids as $id) {
+                if (!isset($legendas[$id])) {
+                    throw new \moodle_exception('erro_rotina_registro_legenda', 'local_gestaoacademica', '', $numero);
+                }
+            }
+            $legendaid = $legendaids[0];
+            $snapshot = array_map(static fn(int $id): array => [
+                'id' => $id,
+                'title' => \core_text::substr((string) $legendas[$id]['title'], 0, 80),
+                'sigla' => \core_text::substr((string) $legendas[$id]['sigla'], 0, 32),
+            ], $legendaids);
             $turmaid = (int) ($item['turmaid'] ?? 0);
             $subturmaids = comum::ids_array($item['subturmaids'] ?? []);
             $unidadeids = comum::ids_array($item['unidadeids'] ?? []);
@@ -541,6 +584,8 @@ class rotinas {
                 'legendaid' => $legendaid,
                 'legendatitle' => \core_text::substr((string) $legendas[$legendaid]['title'], 0, 80),
                 'legendasigla' => \core_text::substr((string) $legendas[$legendaid]['sigla'], 0, 32),
+                'legendaids' => json_encode($legendaids),
+                'legendas' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
                 'turmaid' => $turmaid,
                 'subturmaids' => json_encode($subturmaids),
                 'unidadeids' => json_encode($unidadeids),
@@ -604,6 +649,9 @@ class rotinas {
                 'legendaid' => (int) $linha->legendaid,
                 'legenda' => (string) $linha->legendatitle,
                 'legendasigla' => (string) $linha->legendasigla,
+                // Todas as legendas do registro (snapshot); o legado tem só a primeira.
+                'legendaids' => array_column(self::legendas_do_registro($linha), 'id'),
+                'legendas' => self::legendas_do_registro($linha),
                 'turmaid' => (int) $linha->turmaid,
                 'turma' => (string) ($turmas[(int) $linha->turmaid] ?? ''),
                 'subturmaids' => $ids,
@@ -613,6 +661,65 @@ class rotinas {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Dias marcados na matriz: `aaaa-mm-dd` válidos, sem repetir e em ordem.
+     *
+     * @param mixed $lista
+     * @return string[]
+     */
+    private static function normalizar_dias($lista): array {
+        $saida = [];
+        foreach (is_array($lista) ? $lista : [] as $texto) {
+            $texto = trim((string) $texto);
+            $data = self::data_do_texto($texto);
+            if ($data <= 0) {
+                throw new \moodle_exception('erro_rotina_dia_invalido', 'local_gestaoacademica', '', $texto);
+            }
+            $saida[date('Y-m-d', $data)] = true;
+        }
+        $saida = array_keys($saida);
+        sort($saida);
+        if (count($saida) > self::MAX_DIAS) {
+            throw new \moodle_exception('erro_rotina_dias_limite', 'local_gestaoacademica', '', self::MAX_DIAS);
+        }
+        return $saida;
+    }
+
+    /**
+     * Dias gravados do diário (`aaaa-mm-dd`).
+     *
+     * @param string|null $json
+     * @return string[]
+     */
+    private static function dias_gravados(?string $json): array {
+        $lista = json_decode((string) $json, true);
+        return is_array($lista)
+            ? array_values(array_filter(array_map('strval', $lista), static fn(string $dia): bool =>
+                (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia)))
+            : [];
+    }
+
+    /**
+     * Legendas do registro pelo snapshot; o registro anterior às várias
+     * legendas cai na legenda única.
+     *
+     * @param \stdClass $linha
+     * @return array<int, array{id: int, title: string, sigla: string}>
+     */
+    private static function legendas_do_registro(\stdClass $linha): array {
+        $lista = json_decode((string) ($linha->legendas ?? ''), true);
+        if (is_array($lista) && $lista) {
+            return array_values(array_map(static fn($item): array => [
+                'id' => (int) ($item['id'] ?? 0),
+                'title' => (string) ($item['title'] ?? ''),
+                'sigla' => (string) ($item['sigla'] ?? ''),
+            ], array_filter($lista, 'is_array')));
+        }
+        return (int) $linha->legendaid > 0
+            ? [['id' => (int) $linha->legendaid, 'title' => (string) $linha->legendatitle, 'sigla' => (string) $linha->legendasigla]]
+            : [];
     }
 
     /**

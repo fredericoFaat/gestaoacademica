@@ -30,6 +30,8 @@
     import { SEM_DATA, dataHora } from '../lib/datas';
     import SeloNovo from '../lib/SeloNovo.svelte';
     import { ehNovo, type VistoAnterior } from '../lib/novidades';
+    import IconeInforme from '../lib/IconeInforme.svelte';
+    import { ClipboardCheckOutline, CloseOutline, FileLinesOutline, RefreshOutline } from 'flowbite-svelte-icons';
 
     /** Dados do registro para o topo do modal, de `caixa_historico` (§11). */
     type DadosRegistro = {
@@ -111,8 +113,6 @@
     let carregandoChecklist = $state(true);
     let erroChecklist = $state('');
 
-    let colunas = $derived([...new Set(campos.map((campo) => campo.coluna ?? ''))]);
-
     // Topo do modal no padrão da Análise: remetente, modalidade, etapa e campos.
     let dados = $state<DadosRegistro | null>(null);
     let erroDados = $state('');
@@ -125,6 +125,39 @@
         .filter((campo) => (campo.responsavel ?? 'encaminhador') === 'encaminhador' && !!campo.preenchidopor));
     let camposAcompanhanteLeitura = $derived((dados?.informecampos ?? [])
         .filter((campo) => campo.responsavel === 'acompanhante'));
+
+    /**
+     * Grade das colunas da modalidade, como no modal de Novo formulário: uma
+     * coluna = um card, com os campos de quem encaminhou (somente leitura) e, em
+     * seguida, os do acompanhante (editáveis para ele, somente leitura para os
+     * demais). A ordem das colunas é a do snapshot.
+     */
+    let gradeCampos = $derived.by(() => {
+        const acpLeitura = podePreencher ? [] : camposAcompanhanteLeitura;
+        const acpEdicao = podePreencher ? campos : [];
+        const chaves: string[] = [];
+        for (const coluna of [
+            ...camposEncaminhador.map((campo) => campo.coluna ?? ''),
+            ...acpLeitura.map((campo) => campo.coluna ?? ''),
+            ...acpEdicao.map((campo) => campo.coluna ?? ''),
+        ]) {
+            if (!chaves.includes(coluna)) chaves.push(coluna);
+        }
+        return chaves.map((coluna, indice) => {
+            const encaminhador = camposEncaminhador.filter((campo) => (campo.coluna ?? '') === coluna);
+            const leitura = acpLeitura.filter((campo) => (campo.coluna ?? '') === coluna);
+            const edicao = acpEdicao.filter((campo) => (campo.coluna ?? '') === coluna);
+            return {
+                coluna,
+                titulo: coluna || (chaves.length > 1 ? `Coluna ${indice + 1}` : 'Campos do formulário'),
+                encaminhador,
+                leitura,
+                edicao,
+                // A coluna só do acompanhante ganha o ícone de retorno, como no Novo.
+                doAcompanhante: encaminhador.length === 0 && (leitura.length + edicao.length) > 0,
+            };
+        });
+    });
 
     async function carregarDados(): Promise<void> {
         const r = await operationApi<DadosRegistro>(config.apiUrl, config.sesskey,
@@ -280,17 +313,84 @@
     </div>
 {/snippet}
 
-{#snippet grupoLeitura(lista: CampoInforme[], prefixo: string)}
-    <!-- Agrupado pelas colunas da modalidade, como no formulário de envio. -->
-    {@const grupos = [...new Set(lista.map((campo) => campo.coluna ?? ''))]}
-    {#each grupos as coluna, indice (coluna)}
-        {#if grupos.length > 1 || coluna}
-            <p class="gs-acesso-fluxo-titulo">{coluna || `Coluna ${indice + 1}`}</p>
+{#snippet campoEdicao(campo: Campo)}
+    <div class="gs-vf-campo">
+    {#if campo.tipo === 'arquivo'}
+        <SeletorAnexo {config} rotulo={campo.nome}
+            dica="PDF, DOC, DOCX, ODT, JPG ou PNG, até 10 MB."
+            bind:draftitemid={drafts[`campo-${campo.ordem}`]}
+            aoErro={(mensagem) => (erroCampos = mensagem)} aoEscolher={() => (erroCampos = '')} />
+        {#if arquivoAtual(campo)}
+            {@const atual = arquivoAtual(campo)!}
+            <p class="gs-arquivo-ok">
+                <span class="sys-etiqueta sys-etiqueta-sucesso">Anexado</span>
+                <a href={atual.url}>{atual.nome}</a>
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
+                    onclick={() => alternarRemocao(campo)}>
+                    {remover.includes(`campo-${campo.ordem}`) ? 'Manter arquivo' : 'Remover'}
+                </button>
+            </p>
         {/if}
-        {#each lista.filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
-            {@render campoLeitura(campo, prefixo)}
+    {:else if campo.tipo === 'curricular'}
+        <SeletorCurricular {config} rotulo={campo.nome} bind:valor={campo.valor} />
+    {:else}
+        <label class="sys-label" for={`gs-vf-campo-${campo.ordem}`}>{campo.nome}</label>
+        {#if campo.tipo === 'texto'}
+            <textarea id={`gs-vf-campo-${campo.ordem}`} class="sys-area-texto" rows="4"
+                bind:value={campo.valor}></textarea>
+        {:else if campo.tipo === 'numero'}
+            <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="number" step="any"
+                bind:value={campo.valor} />
+        {:else if campo.tipo === 'data'}
+            <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="date"
+                bind:value={campo.valor} />
+        {:else if campo.tipo === 'legenda'}
+            {#if legendasDoCampo(campo).length === 0}
+                <p class="sys-muted">Nenhuma legenda nesta modalidade de legenda.</p>
+            {:else}
+                <select id={`gs-vf-campo-${campo.ordem}`} class="sys-selecao" bind:value={campo.valor}>
+                    <option value="" disabled>Selecione a legenda…</option>
+                    {#if campo.valor && !legendasDoCampo(campo).some((legenda) => legenda.title === campo.valor)}
+                        <option value={campo.valor}>{campo.valor}</option>
+                    {/if}
+                    {#each legendasDoCampo(campo) as legenda (legenda.id)}
+                        <option value={legenda.title}>{legenda.title}{legenda.sigla ? ` — ${legenda.sigla}` : ''}</option>
+                    {/each}
+                </select>
+            {/if}
+        {:else}
+            <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="text" maxlength="255"
+                bind:value={campo.valor} />
+        {/if}
+    {/if}
+    </div>
+{/snippet}
+
+{#snippet gradeColunas()}
+    <div class="gs-fm-colunas">
+        {#each gradeCampos as grupo, indice (grupo.coluna)}
+            <section class="gs-fm-coluna" aria-labelledby={`gs-vf-coluna-${indice}`}>
+                <h4 class="gs-fm-coluna-cabecalho" id={`gs-vf-coluna-${indice}`}>
+                    <span class="gs-fm-coluna-icone" aria-hidden="true">
+                        {#if grupo.doAcompanhante}<RefreshOutline />{:else}<FileLinesOutline />{/if}
+                    </span>
+                    {grupo.titulo}
+                </h4>
+                <div class="gs-fm-coluna-corpo">
+                    {#each grupo.encaminhador as campo (campo.ordem)}
+                        {@render campoLeitura(campo, 'enc')}
+                    {/each}
+                    {#each grupo.leitura as campo (campo.ordem)}
+                        <p class="sys-muted">Preenchido pelo usuário que acompanha o fluxo.</p>
+                        {@render campoLeitura(campo, 'acp')}
+                    {/each}
+                    {#each grupo.edicao as campo (campo.ordem)}
+                        {@render campoEdicao(campo)}
+                    {/each}
+                </div>
+            </section>
         {/each}
-    {/each}
+    </div>
 {/snippet}
 
 <dialog bind:this={dialogo} class="sys-caixa-dialogo gs-ver-formulario" aria-labelledby="gs-ver-formulario-titulo"
@@ -301,46 +401,58 @@
     }}>
     <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
-            <!-- Cabeçalho como o da Análise: o Título do registro e, abaixo, a ação. -->
-            <h2 id="gs-ver-formulario-titulo">{nome}</h2>
+            <!-- Cabeçalho do modal de Novo formulário: ícone e o Título do registro. -->
+            <h2 id="gs-ver-formulario-titulo" class="gs-fm-titulo">
+                <span class="gs-fm-icone" aria-hidden="true"><IconeInforme /></span>
+                {nome}
+            </h2>
             <p class="sys-muted gs-vf-subtitulo">{titulo} · Formulário</p>
         </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+            onclick={fechar}>Fechar <CloseOutline /></button>
     </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
+    <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio gs-vf-corpo">
         <!-- Ordem do modal: 1) check-list, 2) pareceres, 3) a troca de informações
-             (Reenvios do formulário), 4) informações do formulário, 5) campos de quem
-             encaminhou e 6) campos do acompanhante (editáveis para ele, somente
-             leitura para os demais). -->
-        <section aria-labelledby="gs-vf-checklist">
-            <h4 id="gs-vf-checklist" class="sys-cartao-titulo">Check-list</h4>
-            {#if carregandoChecklist}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando a check-list…</p>
-            {:else if erroChecklist}
-                <Alerta tom="erro" papel="alert">{erroChecklist}</Alerta>
-            {:else if itens.length === 0}
-                <p class="sys-muted">Este formulário foi encaminhado sem check-list.</p>
-            {:else}
-                {#if !podemarcar}
-                    <Alerta tom="info" papel="status">
-                        A check-list deste formulário está só para consulta.
-                    </Alerta>
-                {/if}
-                <ChecklistInforme {config} enqueteid={formularioid} {itens} podeMarcar={podemarcar} tabela
-                    vistoAnterior={dados?.vistoanterior}
-                    mostrarPapel={false}
-                    aoErro={(mensagem) => (erroChecklist = mensagem)}
-                    aoAtualizar={async (novos) => {
-                        erroChecklist = '';
-                        itens = novos;
-                        await aoAtualizar?.();
-                    }} />
-            {/if}
+             (Reenvios do formulário), 4) informações do formulário e 5) os campos,
+             uma coluna da modalidade por card (os de quem encaminhou em leitura e os
+             do acompanhante editáveis para ele). Seções numeradas como no Novo. -->
+        <section class="gs-fm-secao" aria-labelledby="gs-vf-checklist">
+            <h3 id="gs-vf-checklist" class="gs-fm-secao-titulo">
+                <span class="gs-fm-numero" aria-hidden="true">1</span> Check-list
+            </h3>
+            <div class="gs-fm-checklist">
+                <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                <div class="gs-fm-checklist-texto">
+                    {#if carregandoChecklist}
+                        <p class="sys-muted" role="status" aria-busy="true">Carregando a check-list…</p>
+                    {:else if erroChecklist}
+                        <Alerta tom="erro" papel="alert">{erroChecklist}</Alerta>
+                    {:else if itens.length === 0}
+                        <p class="sys-muted">Este formulário foi encaminhado sem check-list.</p>
+                    {:else}
+                        {#if !podemarcar}
+                            <Alerta tom="info" papel="status">
+                                A check-list deste formulário está só para consulta.
+                            </Alerta>
+                        {/if}
+                        <ChecklistInforme {config} enqueteid={formularioid} {itens} podeMarcar={podemarcar} tabela
+                            vistoAnterior={dados?.vistoanterior}
+                            mostrarPapel={false}
+                            aoErro={(mensagem) => (erroChecklist = mensagem)}
+                            aoAtualizar={async (novos) => {
+                                erroChecklist = '';
+                                itens = novos;
+                                await aoAtualizar?.();
+                            }} />
+                    {/if}
+                </div>
+            </div>
         </section>
-        <!-- Pareceres das análises logo após a check-list (leitura). -->
-        <hr class="gs-vf-divisor" />
-        <section aria-labelledby="gs-vf-pareceres">
-            <h4 id="gs-vf-pareceres" class="sys-cartao-titulo">Pareceres</h4>
+
+        <section class="gs-fm-secao" aria-labelledby="gs-vf-pareceres">
+            <h3 id="gs-vf-pareceres" class="gs-fm-secao-titulo">
+                <span class="gs-fm-numero" aria-hidden="true">2</span> Pareceres
+            </h3>
             {#if carregandoChecklist}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando os pareceres…</p>
             {:else if pareceres.length === 0}
@@ -354,25 +466,26 @@
                 {/each}
             {/if}
         </section>
-        <!-- Reenvios do formulário (troca de informações) depois dos pareceres. Só
-             monta com os dados do registro: a leitura das informações marca o que
-             foi visto, e o selo "Nova" precisa da marca anterior (`caixa_historico`). -->
-        <hr class="gs-vf-divisor" />
-        <!-- Sem título próprio: o bloco já abre com "Reenvios do formulário". -->
-        <section aria-label="Reenvios do formulário">
+
+        <!-- Reenvios do formulário (troca de informações). Só monta com os dados do
+             registro: a leitura das informações marca o que foi visto, e o selo
+             "Nova" precisa da marca anterior (`caixa_historico`). -->
+        <section class="gs-fm-secao" aria-labelledby="gs-vf-reenvios">
+            <h3 id="gs-vf-reenvios" class="gs-fm-secao-titulo">
+                <span class="gs-fm-numero" aria-hidden="true">3</span> Reenvios do formulário
+            </h3>
             {#if dados}
                 <InformacoesInforme {config} informeid={formularioid} aoReenviar={aoReenviar} aoErro={aoErro ?? null}
-                    vistoAnterior={dados.vistoanterior} mostrarTitulo={false} />
+                    vistoAnterior={dados.vistoanterior} mostrarTitulo={false} mostrarCabecalho={false} />
             {:else}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
             {/if}
         </section>
 
-        <hr class="gs-vf-divisor" />
-        <section aria-labelledby="gs-vf-dados">
-            <h4 id="gs-vf-dados" class="sys-cartao-titulo">Informações do formulário</h4>
-            <!-- Dados do registro no topo, como no modal de análise (ConteudoModalFluxo):
-                 remetente e data primeiro, depois modalidade, etapa e campos. -->
+        <section class="gs-fm-secao" aria-labelledby="gs-vf-dados">
+            <h3 id="gs-vf-dados" class="gs-fm-secao-titulo">
+                <span class="gs-fm-numero" aria-hidden="true">4</span> Informações do formulário
+            </h3>
             {#if erroDados}
                 <Alerta tom="erro" papel="alert">{erroDados}</Alerta>
             {:else if !dados}
@@ -399,124 +512,59 @@
                 </dl>
             {/if}
         </section>
-        {#if camposEncaminhador.length > 0}
-            <hr class="gs-vf-divisor" />
-            <section aria-labelledby="gs-vf-encaminhador">
-                <h4 id="gs-vf-encaminhador" class="sys-cartao-titulo">Campos de quem encaminhou</h4>
-                <div class="gs-campos">
-                    {@render grupoLeitura(camposEncaminhador, 'enc')}
-                </div>
-            </section>
-        {/if}
-        <!-- Campos do acompanhante por último, depois dos de quem encaminhou: o que ele
-             lê vem antes do que ele preenche (com o Salvar à direita). -->
-        {#if !podePreencher && camposAcompanhanteLeitura.length > 0}
-            <hr class="gs-vf-divisor" />
-            <section aria-labelledby="gs-vf-acompanhante-leitura">
-                <h4 id="gs-vf-acompanhante-leitura" class="sys-cartao-titulo">Campos do acompanhante</h4>
-                <p class="sys-muted">Preenchidos por quem acompanha o fluxo; somente leitura.</p>
-                <div class="gs-campos">
-                    {@render grupoLeitura(camposAcompanhanteLeitura, 'acp')}
-                </div>
-            </section>
-        {/if}
-        {#if podePreencher}
-            <hr class="gs-vf-divisor" />
-            <section aria-labelledby="gs-vf-campos">
-                <h4 id="gs-vf-campos" class="sys-cartao-titulo">Campos do acompanhante</h4>
-                {#if carregandoCampos}
+
+        {#if gradeCampos.length > 0 || (podePreencher && carregandoCampos)}
+            <section class="gs-fm-secao" aria-labelledby="gs-vf-campos">
+                <h3 id="gs-vf-campos" class="gs-fm-secao-titulo">
+                    <span class="gs-fm-numero" aria-hidden="true">5</span> Campos do formulário
+                </h3>
+                {#if podePreencher && carregandoCampos}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando os campos…</p>
-                {:else}
-                    {#if erroCampos}
-                        <Alerta tom="erro" papel="alert">{erroCampos}</Alerta>
-                    {/if}
-                    <form class="gs-campos" onsubmit={pedirConfirmacao}>
-                        {#each colunas as coluna, indiceColuna (coluna)}
-                            <p class="gs-acesso-fluxo-titulo">{coluna || (colunas.length > 1 ? `Coluna ${indiceColuna + 1}` : 'Campos do formulário')}</p>
-                            {#each campos.filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
-                                {#if campo.tipo === 'arquivo'}
-                                    <SeletorAnexo {config} rotulo={campo.nome}
-                                        dica="PDF, DOC, DOCX, ODT, JPG ou PNG, até 10 MB."
-                                        bind:draftitemid={drafts[`campo-${campo.ordem}`]}
-                                        aoErro={(mensagem) => (erroCampos = mensagem)} aoEscolher={() => (erroCampos = '')} />
-                                    {#if arquivoAtual(campo)}
-                                        {@const atual = arquivoAtual(campo)!}
-                                        <p class="gs-arquivo-ok">
-                                            <span class="sys-etiqueta sys-etiqueta-sucesso">Anexado</span>
-                                            <a href={atual.url}>{atual.nome}</a>
-                                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                                                onclick={() => alternarRemocao(campo)}>
-                                                {remover.includes(`campo-${campo.ordem}`) ? 'Manter arquivo' : 'Remover'}
-                                            </button>
-                                        </p>
-                                    {/if}
-                                {:else if campo.tipo === 'curricular'}
-                                    <SeletorCurricular {config} rotulo={campo.nome} bind:valor={campo.valor} />
-                                {:else}
-                                    <label class="sys-label" for={`gs-vf-campo-${campo.ordem}`}>{campo.nome}</label>
-                                    {#if campo.tipo === 'texto'}
-                                        <textarea id={`gs-vf-campo-${campo.ordem}`} class="sys-area-texto" rows="4"
-                                            bind:value={campo.valor}></textarea>
-                                    {:else if campo.tipo === 'numero'}
-                                        <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="number" step="any"
-                                            bind:value={campo.valor} />
-                                    {:else if campo.tipo === 'data'}
-                                        <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="date"
-                                            bind:value={campo.valor} />
-                                    {:else if campo.tipo === 'legenda'}
-                                        {#if legendasDoCampo(campo).length === 0}
-                                            <p class="sys-muted">Nenhuma legenda nesta modalidade de legenda.</p>
-                                        {:else}
-                                            <select id={`gs-vf-campo-${campo.ordem}`} class="sys-selecao" bind:value={campo.valor}>
-                                                <option value="" disabled>Selecione a legenda…</option>
-                                                {#if campo.valor && !legendasDoCampo(campo).some((legenda) => legenda.title === campo.valor)}
-                                                    <option value={campo.valor}>{campo.valor}</option>
-                                                {/if}
-                                                {#each legendasDoCampo(campo) as legenda (legenda.id)}
-                                                    <option value={legenda.title}>{legenda.title}{legenda.sigla ? ` — ${legenda.sigla}` : ''}</option>
-                                                {/each}
-                                            </select>
-                                        {/if}
-                                    {:else}
-                                        <input id={`gs-vf-campo-${campo.ordem}`} class="sys-campo" type="text" maxlength="255"
-                                            bind:value={campo.valor} />
-                                    {/if}
-                                {/if}
-                            {/each}
-                        {/each}
-
-                        <div class="gs-vf-acoes">
-                            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvandoCampos}
-                                aria-busy={salvandoCampos}>
-                                Salvar campos
-                            </button>
-                        </div>
+                {/if}
+                {#if erroCampos}
+                    <Alerta tom="erro" papel="alert">{erroCampos}</Alerta>
+                {/if}
+                {#if podePreencher}
+                    <!-- O Salvar do rodapé é o submit deste form (atributo `form`). -->
+                    <form id="gs-vf-form" onsubmit={pedirConfirmacao}>
+                        {@render gradeColunas()}
                     </form>
-
-                    <DialogoConfirmacao
-                        aberto={confirmarCampos}
-                        titulo="Salvar campos do formulário"
-                        mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no formulário "${nome}"? A ação será registrada no histórico de auditoria.`}
-                        textoConfirmar="Salvar"
-                        aoConfirmar={salvarCampos}
-                        aoCancelar={() => (confirmarCampos = false)}
-                    />
+                {:else}
+                    {@render gradeColunas()}
                 {/if}
             </section>
         {/if}
 
+        {#if podePreencher}
+            <div class="sys-dialogo-rodape gs-fm-rodape">
+                <button type="submit" form="gs-vf-form" class="sys-botao sys-botao-primario"
+                    disabled={salvandoCampos || carregandoCampos} aria-busy={salvandoCampos}>
+                    Salvar campos
+                </button>
+            </div>
+            <DialogoConfirmacao
+                aberto={confirmarCampos}
+                titulo="Salvar campos do formulário"
+                mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no formulário "${nome}"? A ação será registrada no histórico de auditoria.`}
+                textoConfirmar="Salvar"
+                aoConfirmar={salvarCampos}
+                aoCancelar={() => (confirmarCampos = false)}
+            />
+        {/if}
     </div>
 </dialog>
 
 <style>
     /* Mesmo desenho do modal de análise (gs-modal-analise + gs-modal-analise-cheia):
-       largura de 760px, altura da tela, cabeçalho fixo e só o corpo rolando. */
+       altura da tela, cabeçalho fixo e só o corpo rolando; a largura é 10% maior
+       que a da análise (836px em vez de 760px), porque o Verificar leva a
+       check-list em tabela e os campos dos dois lados. */
     /* `display: flex` só com o diálogo aberto: sem o `[open]` a regra do componente
        vencia o `.sys-caixa-dialogo:not([open]) { display: none }` do tema e o
        <dialog> fechado aparecia na página, fora da top layer — atrás do
        cabeçalho e dos drawers, até o showModal(). */
     .gs-ver-formulario {
-        width: min(760px, calc(100vw - 2rem));
+        width: min(836px, calc(100vw - 2rem));
         height: calc(100vh - 3rem);
         overflow: hidden;
     }
@@ -534,13 +582,9 @@
     .gs-vf-subtitulo {
         margin: 0.15rem 0 0;
     }
-    /* Separador horizontal dos blocos, o mesmo da Análise (gs-analise-divisor). */
-    .gs-vf-divisor {
-        width: 100%;
-        margin: 0.25rem 0;
-        border: 0;
-        border-top: 1px solid var(--color-base-300);
-        opacity: 1;
+    /* Seções numeradas (.gs-fm-secao, do tema) com o mesmo respiro do Novo. */
+    .gs-vf-corpo {
+        gap: 1.25rem;
     }
     .gs-vf-parecer {
         display: grid;
@@ -564,11 +608,5 @@
     .gs-vf-campo :is(input, textarea)[readonly] {
         background: var(--sys-fundo-subtil);
         cursor: default;
-    }
-    .gs-vf-acoes {
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.25rem;
     }
 </style>

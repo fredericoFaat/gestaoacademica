@@ -16,7 +16,14 @@
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { ChevronDownOutline, ClipboardListOutline } from 'flowbite-svelte-icons';
+    import { moverItem, focarMover } from '../lib/ordenavel';
+    import {
+        ArrowDownOutline,
+        ArrowUpOutline,
+        ChevronDownOutline,
+        ClipboardListOutline,
+        DotsVerticalOutline,
+    } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -49,6 +56,10 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Arraste dos itens (o mesmo desenho dos campos da modalidade de formulário).
+    let arrastando = $state<number | null>(null);
+    let alvo = $state<number | null>(null);
+    let anuncio = $state('');
 
     /** Carrega o próximo código Modalidade_de_check-list_ na criação; na edição o código vem do registro. */
     onMount(async () => {
@@ -78,6 +89,39 @@
     /** Remove a linha do item; a numeração é recalculada pela própria lista. */
     function removerItem(indice: number): void {
         itens = itens.filter((_, atual) => atual !== indice);
+    }
+
+    /** Muda o item de posição (arraste e Subir/Descer); a ordem é a da check-list. */
+    async function moverParaPosicao(de: number, para: number, botao?: 'cima' | 'baixo'): Promise<void> {
+        const nova = moverItem(itens, de, para);
+        if (nova === itens) return;
+        itens = nova;
+        anuncio = `Item na posição ${para + 1} de ${itens.length}.`;
+        if (botao) await focarMover(`gs-mc-item-${para}`, botao);
+    }
+
+    function iniciarArraste(evento: DragEvent, indice: number): void {
+        arrastando = indice;
+        evento.dataTransfer?.setData('text/plain', `item:${indice}`);
+        if (evento.dataTransfer) evento.dataTransfer.effectAllowed = 'move';
+    }
+
+    function sobreItem(evento: DragEvent, indice: number): void {
+        if (arrastando === null) return;
+        evento.preventDefault();
+        alvo = indice;
+    }
+
+    function soltarItem(evento: DragEvent, indice: number): void {
+        if (arrastando === null) return;
+        evento.preventDefault();
+        void moverParaPosicao(arrastando, indice);
+        encerrarArraste();
+    }
+
+    function encerrarArraste(): void {
+        arrastando = null;
+        alvo = null;
     }
 
     /** Valida código e itens antes de abrir a confirmação de gravação. */
@@ -182,31 +226,61 @@
                 <textarea id="gs-mc-descricao" class="sys-area-texto" rows="4"
                     bind:value={descricao}></textarea>
 
-                <CampoArquivado id="gs-mc-arquivado" bind:arquivado />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Itens da check-list
                 </legend>
-                {#each itens as texto, indice (indice)}
-                    <div class="gs-item-linha">
-                        <span class="sys-muted gs-item-numero">{indice + 1}.</span>
-                        <input class="sys-campo gs-item-campo" type="text" required maxlength="500"
-                            placeholder="Texto do item"
-                            aria-label={`Texto do item ${indice + 1}`} bind:value={itens[indice]} />
+                <ul class="gs-ordenavel-lista" aria-label="Itens da check-list">
+                {#each itens as _texto, indice (indice)}
+                    <li class="gs-ordenavel-item"
+                        class:gs-ordenavel-arrastando={arrastando === indice}
+                        class:gs-ordenavel-alvo={alvo === indice && arrastando !== indice}
+                        draggable="true"
+                        ondragstart={(evento) => iniciarArraste(evento, indice)}
+                        ondragover={(evento) => sobreItem(evento, indice)}
+                        ondrop={(evento) => soltarItem(evento, indice)}
+                        ondragend={encerrarArraste}>
+                        <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                        <span class="gs-ordenavel-posicao" aria-hidden="true">{indice + 1}</span>
+                        <div class="gs-ordenavel-campo">
+                            <label class="sys-label" for={`gs-mc-item-${indice}`}>Texto do item {indice + 1}</label>
+                            <input id={`gs-mc-item-${indice}`} class="sys-campo" type="text" required maxlength="500"
+                                bind:value={itens[indice]} />
+                        </div>
+                        <div class="gs-ordenavel-mover">
+                            <button type="button" id={`gs-mc-item-${indice}-cima`}
+                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                aria-label={`Subir o item ${indice + 1}`}
+                                disabled={indice === 0}
+                                onclick={() => void moverParaPosicao(indice, indice - 1, 'cima')}>
+                                <ArrowUpOutline />
+                            </button>
+                            <button type="button" id={`gs-mc-item-${indice}-baixo`}
+                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                aria-label={`Descer o item ${indice + 1}`}
+                                disabled={indice === itens.length - 1}
+                                onclick={() => void moverParaPosicao(indice, indice + 1, 'baixo')}>
+                                <ArrowDownOutline />
+                            </button>
+                        </div>
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                             disabled={itens.length <= 1} onclick={() => removerItem(indice)}>
                             Remover<span class="sr-only"> o item {indice + 1}</span>
                         </button>
-                    </div>
+                    </li>
                 {/each}
+                </ul>
+                <p class="sr-only" role="status" aria-live="polite">{anuncio}</p>
                 <div class="gs-acesso-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarItem}>
                         Acrescentar item
                     </button>
                 </div>
             </fieldset>
+
+            <CampoArquivado id="gs-mc-arquivado" bind:arquivado />
 
             <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
@@ -251,18 +325,3 @@
         <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo} />
     {/snippet}
 </DialogoConfirmacao>
-
-<style>
-    .gs-item-linha {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-    }
-    .gs-item-numero {
-        min-width: 1.5rem;
-        text-align: right;
-    }
-    .gs-item-campo {
-        flex: 1 1 auto;
-    }
-</style>

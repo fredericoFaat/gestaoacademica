@@ -429,7 +429,7 @@
                     <dt>Curso acadêmico</dt>
                     <dd>{resultado.rotina?.cursonome || SEM_DATA}</dd>
                 </dl>
-                <RegistrosRotina registros={resultado.rotina?.registros ?? []} />
+                <RegistrosRotina registros={resultado.rotina?.registros ?? []} dias={resultado.rotina?.dias ?? []} />
             </section>
         {:else if ehLista || ehDiario}
             <hr class="gs-detalhe-divisor" />

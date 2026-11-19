@@ -24,7 +24,13 @@
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
-    import { ChevronDownOutline } from 'flowbite-svelte-icons';
+    import {
+        ChevronDownOutline,
+        ClipboardCheckOutline,
+        CloseOutline,
+        FileLinesOutline,
+        RefreshOutline,
+    } from 'flowbite-svelte-icons';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -615,14 +621,17 @@
             <!-- O dialog fica dentro do <form>: o Encaminhar do rodapé continua
                  sendo o submit dele e a validação nativa alcança os campos. -->
             <dialog bind:this={dialogoFormulario} class="sys-caixa-dialogo gs-modal-formulario"
-                aria-labelledby="gs-if-modal-titulo"
+                aria-labelledby="gs-fm-titulo"
                 oncancel={(evento) => { evento.preventDefault(); fecharFormulario(); }}>
             <div class="sys-painel-cabecalho">
                 <div class="sys-faixa-escura">
-                    <h2 id="gs-if-modal-titulo">{registro ? 'Editar formulário' : 'Novo formulário'}</h2>
+                    <h2 id="gs-fm-titulo" class="gs-fm-titulo">
+                        <span class="gs-fm-icone" aria-hidden="true"><IconeInforme /></span>
+                        {registro ? 'Editar formulário' : 'Novo formulário'}
+                    </h2>
                 </div>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                    onclick={fecharFormulario}>Fechar</button>
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                    onclick={fecharFormulario}>Fechar <CloseOutline /></button>
             </div>
             <div class="sys-cartao-corpo sys-dialogo-corpo">
             {#if erro}
@@ -631,25 +640,30 @@
             {/if}
             <!-- Check-list e informações do formulário num card só: os dois
                  descrevem o conteúdo do formulário escolhido. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Informações do formulário
+            <fieldset class="gs-acesso-bloco gs-if-bloco">
+                <legend class="gs-acesso-legenda gs-if-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span>
+                    <span>Informações do formulário</span>
                 </legend>
-                <section class="gs-if-checklist" aria-labelledby="gs-if-checklist-titulo">
-                    <p class="gs-acesso-fluxo-titulo" id="gs-if-checklist-titulo">Check-list</p>
-                    <!-- Herdada da modalidade de formulário: somente leitura (§11). -->
-                    {#if checklistHerdada.itens.length > 0}
-                        <fieldset class="gs-fluxo">
-                            <legend>Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}</legend>
-                            <ul class="gs-fluxo-lista">
+                <!-- Check-list herdada da modalidade de formulário: somente leitura (§11),
+                     num quadro de destaque acima das colunas de campos. -->
+                <section class="gs-fm-checklist" aria-labelledby="gs-if-checklist-titulo">
+                    <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                    <div class="gs-fm-checklist-texto">
+                        {#if checklistHerdada.itens.length > 0}
+                            <h3 id="gs-if-checklist-titulo" class="gs-fm-checklist-titulo">
+                                Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}
+                            </h3>
+                            <ol class="gs-fm-checklist-lista">
                                 {#each checklistHerdada.itens as item (item.ordem)}
-                                    <li>{item.ordem}. {item.texto}</li>
+                                    <li>{item.texto}</li>
                                 {/each}
-                            </ul>
-                        </fieldset>
-                    {:else}
-                        <p class="sys-muted">A modalidade de formulário escolhida não tem check-list.</p>
-                    {/if}
+                            </ol>
+                        {:else}
+                            <h3 id="gs-if-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                            <p class="sys-muted">A modalidade de formulário escolhida não tem check-list.</p>
+                        {/if}
+                    </div>
                 </section>
                 {#if campos.length > 0}
                     <!-- O Título da modalidade já está no seletor acima: aqui só os
@@ -658,15 +672,26 @@
                          (no celular, empilhadas), como na Modalidade de informe. -->
                     <div class="gs-if-linhas">
                     {#each gradeFormulario as linhaGrade (linhaGrade.linha)}
-                    <div class="gs-if-colunas">
+                    <div class="gs-fm-colunas">
                     {#each linhaGrade.colunas as coluna, indiceColuna (coluna)}
-                    <section class="gs-if-coluna" aria-label={coluna || `Coluna ${indiceColuna + 1}`}>
-                        {#if coluna || colunasFormulario.length > 1}
-                            <p class="gs-acesso-fluxo-titulo">{coluna || `Coluna ${indiceColuna + 1}`}</p>
-                        {:else}
-                            <p class="gs-acesso-fluxo-titulo">Campos do formulário</p>
-                        {/if}
-                        {#each campos.filter((campo) => campo.linha === linhaGrade.linha && campo.coluna === coluna) as campo (campo.chave)}
+                    {@const camposColuna = campos.filter((campo) => campo.linha === linhaGrade.linha && campo.coluna === coluna)}
+                    {@const tituloColuna = coluna || (colunasFormulario.length > 1 ? `Coluna ${indiceColuna + 1}` : 'Campos do formulário')}
+                    {@const idColuna = `gs-if-coluna-${linhaGrade.linha}-${indiceColuna}`}
+                    <!-- Cada coluna da modalidade é um card com faixa escura; a coluna só
+                         do acompanhante ganha o ícone de retorno. -->
+                    <section class="gs-fm-coluna" aria-labelledby={idColuna}>
+                        <h3 class="gs-fm-coluna-cabecalho" id={idColuna}>
+                            <span class="gs-fm-coluna-icone" aria-hidden="true">
+                                {#if camposColuna.length > 0 && camposColuna.every((campo) => campo.responsavel === 'acompanhante')}
+                                    <RefreshOutline />
+                                {:else}
+                                    <FileLinesOutline />
+                                {/if}
+                            </span>
+                            {tituloColuna}
+                        </h3>
+                        <div class="gs-fm-coluna-corpo">
+                        {#each camposColuna as campo (campo.chave)}
                             {#if campo.responsavel === 'acompanhante'}
                                 <!-- Campo do acompanhante do fluxo: quem encaminha não preenche. -->
                                 <label class="sys-label" for={`gs-if-area-${campo.chave}`}>{campo.nome}</label>
@@ -694,7 +719,9 @@
                             {:else if campo.tipo === 'curricular'}
                                 <SeletorCurricular {config} rotulo={campo.nome} obrigatorio bind:valor={campo.valor} />
                             {:else}
-                                <label class="sys-label" for={`gs-if-area-${campo.chave}`}>{campo.nome}</label>
+                                <label class="sys-label" for={`gs-if-area-${campo.chave}`}>
+                                    {campo.nome}<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                </label>
                                 {#if campo.tipo === 'texto'}
                                     <textarea id={`gs-if-area-${campo.chave}`} class="sys-area-texto" rows="4" required
                                         bind:value={campo.valor}></textarea>
@@ -730,6 +757,7 @@
                                 {/if}
                             {/if}
                         {/each}
+                        </div>
                     </section>
                     {/each}
                     </div>
@@ -742,7 +770,7 @@
 
             <!-- As ações também dependem da modalidade: sem ela não há o que
                  limpar nem encaminhar. -->
-            <div class="sys-dialogo-rodape">
+            <div class="sys-dialogo-rodape gs-fm-rodape">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno"
                         onclick={() => { fecharFormulario(); aoCancelar(); }}>Cancelar</button>

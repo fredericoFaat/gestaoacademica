@@ -323,13 +323,27 @@ class enquetes {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'title', '*') as $m) {
+        $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'title', '*');
+        // Itens das check-lists herdadas, numa consulta: a nova enquete os mostra.
+        $idschecklist = array_values(array_unique(array_filter(array_map(
+            static fn($m): int => (int) ($m->informemodalidadeid ?? 0),
+            $registros
+        ))));
+        $itenschecklist = [];
+        if ($idschecklist) {
+            foreach ($DB->get_records_list(informes::TABELA_MODALIDADE, 'id', $idschecklist, '', 'id, itens') as $item) {
+                $itenschecklist[(int) $item->id] = tarefas::normalizar_checklist(
+                    json_decode((string) ($item->itens ?? ''), true) ?: []);
+            }
+        }
+        foreach ($registros as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
             // Check-list herdada pela enquete (0 = sem), com o Título para a lista.
             $m->informemodalidadeid = (int) ($m->informemodalidadeid ?? 0);
             $m->checklistnome = informes::nome_modalidade($m->informemodalidadeid);
+            $m->checklistitens = $itenschecklist[$m->informemodalidadeid] ?? [];
             // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
             $m->perfis = comum::perfis_gravados($m->perfis ?? '');
             $saida[] = comum::com_nome($m);
@@ -439,6 +453,10 @@ class enquetes {
                     }
                     return $item;
                 }, $perguntas),
+                // Na escolha, a check-list herdada pela enquete (nome e itens): o modal
+                // da nova enquete a mostra como o Novo formulário.
+                'checklistnome' => $paraescolha ? (string) ($modalidade->checklistnome ?? '') : '',
+                'checklistitens' => $paraescolha ? ($modalidade->checklistitens ?? []) : [],
             ];
         }
 
@@ -662,7 +680,8 @@ class enquetes {
      *
      * Cada modalidade guarda o conteúdo em tabela própria: o aviso no post
      * (`_publicacao_post`), a lista de presença na lista, nos eventos e nos alunos
-     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`).
+     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`);
+     * o informe guarda reenvios e arquivos (`informes::remover_conteudo()`).
      * A rotina é idempotente, então as exclusões por modalidade
      * (`publicacoes::excluir()` e `listas_presenca::excluir_lista()`) podem limpar
      * antes sem conflito.
@@ -673,7 +692,12 @@ class enquetes {
     private static function excluir_satelite(string $modalidade, int $id): void {
         global $DB;
         if ($modalidade === publicacoes::MODALIDADE) {
-            $DB->delete_records(publicacoes::TABELA_POST, ['publicacaoid' => $id]);
+            publicacoes::remover_post($id);
+            return;
+        }
+        if ($modalidade === informes::MODALIDADE) {
+            // Reenvios, marcas de leitura, anexo e uploads dos campos.
+            informes::remover_conteudo($id);
             return;
         }
         if ($modalidade === diarios::MODALIDADE) {
@@ -769,11 +793,12 @@ class enquetes {
         }
         $registro->modalidades = json_encode($modalidades);
         // "Fora do fluxo" (§11): o registro encaminhado com esta modalidade pede o
-        // usuário que acompanha o fluxo. A opção é só dos formulários (modalidade
-        // `informe`): sem ela marcada, grava sempre 0. Sem a chave (payload
+        // usuário que acompanha o fluxo. A opção é só da modalidade de fluxo que
+        // atende **somente** formulários (modalidade `informe`): com qualquer
+        // outra modalidade marcada, grava sempre 0. Sem a chave (payload
         // antigo), a edição preserva o gravado e o cadastro novo nasce com o
         // fluxo normal.
-        if (!in_array(informes::MODALIDADE, $modalidades, true)) {
+        if ($modalidades !== [informes::MODALIDADE]) {
             $registro->forafluxo = 0;
         } else if (array_key_exists('forafluxo', $dados)) {
             $registro->forafluxo = !empty($dados['forafluxo']) ? 1 : 0;

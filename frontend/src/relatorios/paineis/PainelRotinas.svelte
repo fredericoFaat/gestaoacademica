@@ -38,7 +38,11 @@
     let pagina = $state(1);
 
     let cursos = $derived([...new Set(rotinas.map((r) => r.curso).filter(Boolean))].sort());
-    let legendas = $derived([...new Set(rotinas.flatMap((r) => r.registros.map((g) => g.legenda)).filter(Boolean))].sort());
+    /** Títulos das legendas do registro (as antigas têm só a primeira). */
+    function titulosLegendas(g: ResumoRotina['registros'][number]): string[] {
+        return g.legendas?.length ? g.legendas.map((l) => l.title) : (g.legenda ? [g.legenda] : []);
+    }
+    let legendas = $derived([...new Set(rotinas.flatMap((r) => r.registros.flatMap(titulosLegendas)).filter(Boolean))].sort());
 
     function normalizar(texto: string): string {
         return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -48,7 +52,7 @@
         if (situacao === 'ativas' && rotina.arquivada) return false;
         if (situacao === 'arquivadas' && !rotina.arquivada) return false;
         if (curso && rotina.curso !== curso) return false;
-        if (legenda && !rotina.registros.some((g) => g.legenda === legenda)) return false;
+        if (legenda && !rotina.registros.some((g) => titulosLegendas(g).includes(legenda))) return false;
         const termo = normalizar(busca.trim());
         if (!termo) return true;
         return normalizar([rotina.title, rotina.tipo, rotina.curso,
@@ -84,7 +88,7 @@
         const base = selecionados.length ? filtradas.filter((r) => selecionados.includes(r.id)) : filtradas;
         const linhas: string[][] = [[
             'Título', 'Modalidade de fluxo', 'Curso acadêmico', 'Situação', 'Etapa atual', 'Enviado em',
-            'Data do registro', 'Legenda', 'Sigla', 'Descrição', 'Turma', 'Subturmas', 'Unidades didáticas',
+            'Dias do diário', 'Legendas', 'Siglas', 'Descrição', 'Turma', 'Subturmas', 'Unidades didáticas',
         ]];
         for (const rotina of base) {
             const comuns = [rotina.title, rotina.tipo, rotina.curso, rotina.arquivada ? 'Arquivado' : 'Em andamento',
@@ -93,7 +97,12 @@
                 linhas.push([...comuns, '', '', '', '', '', '', '']);
             }
             for (const g of rotina.registros) {
-                linhas.push([...comuns, dataCurta(g.data), g.legenda, g.legendasigla, g.descricao, g.turma,
+                const lista = g.legendas?.length ? g.legendas : [{ title: g.legenda, sigla: g.legendasigla }];
+                const dias = rotina.dias?.length
+                    ? rotina.dias.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`).join('|')
+                    : dataCurta(g.data);
+                linhas.push([...comuns, dias, lista.map((l) => l.title).join('|'),
+                    lista.map((l) => l.sigla).filter(Boolean).join('|'), g.descricao, g.turma,
                     g.subturmas.map((s) => s.nome).join('|'), g.unidades.map((u) => u.nome).join('|')]);
             }
         }
@@ -197,7 +206,7 @@
                                             {rotina.tipo} · enviado em {dataHora(rotina.timecreated)}
                                             {#if rotina.arquivadaem} · arquivado em {dataHora(rotina.arquivadaem)}{/if}
                                         </p>
-                                        <RegistrosRotina registros={rotina.registros}
+                                        <RegistrosRotina registros={rotina.registros} dias={rotina.dias ?? []}
                                             rotulo={`Registros de ${rotina.title}`} />
                                         {#if rotina.pareceres.length > 0}
                                             <h4 class="sys-cartao-titulo">Pareceres</h4>

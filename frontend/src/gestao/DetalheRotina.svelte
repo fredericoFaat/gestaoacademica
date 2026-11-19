@@ -82,7 +82,7 @@
             </dl>
 
             <h3 class="sys-cartao-titulo">Registros ({detalhe.registros.length})</h3>
-            <RegistrosRotina registros={detalhe.registros} />
+            <RegistrosRotina registros={detalhe.registros} dias={detalhe.dias ?? []} />
 
             <h3 class="sys-cartao-titulo">Fluxo</h3>
             {#if (detalhe.etapas ?? []).length === 0}

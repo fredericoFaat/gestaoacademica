@@ -54,8 +54,9 @@
 
     let temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
     // "Fora do fluxo" é só dos formulários (modalidade `informe`): a caixa
-    // aparece e é gravada apenas com Formulário marcado; o servidor reforça.
-    let atendeFormulario = $derived(modalidades.includes('informe'));
+    // aparece e é gravada apenas com **somente** Formulário marcado — com outra
+    // modalidade junto ela some e grava Não; o servidor reforça.
+    let atendeFormulario = $derived(modalidades.length === 1 && modalidades[0] === 'informe');
 
     /** Carrega usuários e, na criação, o próximo código da modalidade de fluxo. */
     onMount(async () => {

@@ -1956,7 +1956,10 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111623: selo "Nova informação" na Caixa — `_enquete.alteradoem` (última
 // alteração no modal Verificar do formulário) e `_informe_reenvio_visto.vistoem`
 // (quando cada usuário viu o formulário).
-$plugin->version = 2026111623;
+// 2026111624: diário de rotina pela matriz agenda × evento — o diário guarda os
+// dias marcados (`_rotina.dias`) e cada registro várias legendas
+// (`_rotina_registro.legendaids` + snapshot `legendas`); backfill dos existentes.
+$plugin->version = 2026111624;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
