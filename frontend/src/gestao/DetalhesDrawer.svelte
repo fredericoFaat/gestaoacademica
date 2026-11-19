@@ -37,6 +37,7 @@
     import { rotuloPerfis } from '../lib/publicacao';
     import { rotulosPerfis } from '../lib/perfis';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { rotuloLegenda } from '../lib/legendas';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
     type Resumo = { id: number; name?: string; usuario?: string };
@@ -660,7 +661,7 @@
                     <dd>{itemListaPresenca.cursonome || SEM_DATA}</dd>
                     <dt>Discentes</dt>
                     <dd>{itemListaPresenca.alunos?.length ?? 0}</dd>
-                    <dt>Observações do docente</dt>
+                    <dt>Observações</dt>
                     <dd>{itemListaPresenca.observacoes || SEM_DATA}</dd>
                 {/if}
                 <dt>Criado em</dt>
@@ -694,8 +695,8 @@
                                 <span class="gs-detalhe-meta">
                                     {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                     <!-- Só a sigla da legenda do motivo de ausência. -->
-                                    {aluno.motivosigla || aluno.motivo
-                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
+                                    {rotuloLegenda(aluno.motivosigla, aluno.motivo)
+                                        ? ` · ${rotuloLegenda(aluno.motivosigla, aluno.motivo)}`
                                         : ''}
                                     {aluno.observacao ? ` — ${aluno.observacao}` : ''}
                                 </span>

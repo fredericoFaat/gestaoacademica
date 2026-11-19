@@ -30,6 +30,8 @@
     import { antesDoCabecalho } from '../lib/portal';
     // Card de Alertas: veio do Dashboard do Relatório para a Caixa.
     import AlertasPainel from './AlertasPainel.svelte';
+    import { rotuloLegenda } from '../lib/legendas';
+    import { Table, TableBodyRow } from 'flowbite-svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -75,10 +77,6 @@
          * Não é tarefa nem resposta — mostra os selos e o Detalhes (§11).
          */
         acompanhamento?: boolean;
-        /** Card de acompanhamento: a etapa atual (com o responsável) e a contagem do fluxo. */
-        etapaatual?: { ordem: number; tipo: string; usuario: string } | null;
-        etapastotal?: number;
-        etapasconcluidas?: number;
         /**
          * O usuário encaminhou o registro e o card da saída é dele: mesmo com
          * Respondida/Tarefa concluída, a linha traz o selo Acompanhamento (§11).
@@ -385,6 +383,11 @@
     // Parecer do docente designado: a etapa dele só assina — não altera presença
     // nem motivo — e o parecer é opcional.
     let parecerDocente = $state('');
+    // Parecer da ciência: gravado antes de encaminhar e reeditável (`parecer_salvar`).
+    let parecerSalvoEm = $state(0);
+    let parecerSalvoTexto = $state('');
+    let salvandoParecer = $state(false);
+    let confirmandoParecer = $state(false);
     let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
     let respostas = $state<string[]>([]);
@@ -703,7 +706,9 @@
                 return;
             }
             listaPresenca = r.registro;
-            parecerDocente = '';
+            parecerDocente = r.registro.parecer_atual?.parecer ?? '';
+            parecerSalvoTexto = parecerDocente;
+            parecerSalvoEm = r.registro.parecer_atual?.timemodified ?? 0;
             somenteAusentes = false;
             enquete = {
                 id: r.registro.enqueteid,
@@ -805,6 +810,26 @@
             return;
         }
         confirmacaoAberta = true;
+    }
+
+    /** Grava o parecer da ciência sem encaminhar a lista; pode ser reeditado depois. */
+    async function salvarParecerDocente(): Promise<void> {
+        confirmandoParecer = false;
+        if (!enquete || parecerDocente.trim() === '') return;
+        erroEnquete = '';
+        salvandoParecer = true;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'parecer_salvar', {
+            enqueteid: enquete.id,
+            parecer: parecerDocente,
+        });
+        salvandoParecer = false;
+        if (!r.ok) {
+            erroEnquete = r.error;
+            return;
+        }
+        parecerSalvoTexto = parecerDocente.trim();
+        parecerSalvoEm = Math.floor(Date.now() / 1000);
+        toasts?.mostrar('success', 'Parecer salvo. Você pode editá-lo antes de encaminhar.');
     }
 
     /** Envia as respostas na ordem das perguntas. O servidor revalida tudo. */
@@ -1311,15 +1336,6 @@
                                 {@render iconeSelo(item.status === 'arquivado' ? 'check' : 'arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
                             </Selo>
                         </span>
-                        <!-- Andamento do fluxo: entre duas análises os selos não mudam; a
-                             etapa atual é o que mostra que o registro andou. -->
-                        {#if item.etapaatual && !acompanhada}
-                            <span class="sys-muted gs-acompanhamento-etapa">
-                                Etapa {item.etapaatual.ordem} de {item.etapastotal ?? item.etapaatual.ordem} ·
-                                {item.etapaatual.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise'}{item.etapaatual.usuario
-                                    ? ` — ${item.etapaatual.usuario}` : ''}
-                            </span>
-                        {/if}
                     {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
                         {#if podeBotao('cx_motivos')}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
@@ -1457,7 +1473,7 @@
                          `caixa_historico` autoriza pela linha da caixa, pela etapa, por quem
                          encaminhou ou acompanha, e tira os nomes de quem só respondeu. -->
                     {#if podeBotao('cx_detalhes')}
-                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
                             Detalhes<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
@@ -1594,11 +1610,21 @@
                             <label class="sys-label" for="gs-lista-parecer">Seu parecer (opcional)</label>
                             <textarea id="gs-lista-parecer" class="sys-area-texto" rows="4"
                                 bind:value={parecerDocente}></textarea>
-                            <p class="sys-muted">
-                                A marcação de presença e os motivos foram definidos na criação da lista e não
-                                são alterados aqui. Ao encaminhar, a lista segue para o responsável pela
-                                primeira tarefa do fluxo e a sua ciência fica registrada.
-                            </p>
+                            <!-- O parecer pode ser salvo e reeditado antes de encaminhar. -->
+                            <div class="gs-ciencia-parecer-acoes">
+                                <span class="sys-muted" role="status">
+                                    {#if parecerSalvoEm > 0}
+                                        Parecer salvo em {dataHora(parecerSalvoEm)}{parecerDocente.trim() !== parecerSalvoTexto
+                                            ? ' · alterações não salvas' : ''}
+                                    {/if}
+                                </span>
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                    disabled={salvandoParecer || enviando || parecerDocente.trim() === ''
+                                        || parecerDocente.trim() === parecerSalvoTexto}
+                                    onclick={() => { erroEnquete = ''; confirmandoParecer = true; }}>
+                                    {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
+                                </button>
+                            </div>
                         </section>
                     {/if}
 
@@ -1606,26 +1632,26 @@
                         <h3 id="gs-ciencia-info" class="gs-fm-secao-titulo">
                             <span class="gs-fm-numero" aria-hidden="true">{secaoInfo}</span> Informações da lista
                         </h3>
-                        <dl class="gs-relatorio-respostas">
-                            <dt>Encaminhada por</dt>
-                            <dd>{listaPresenca.encaminhadornome || SEM_DATA}</dd>
-                            <dt>Projeto pedagógico</dt>
-                            <dd>{listaPresenca.projetonome || SEM_DATA}</dd>
-                            <dt>Curso</dt>
-                            <dd>{listaPresenca.cursonome || SEM_DATA}</dd>
-                            <dt>Docente designado</dt>
-                            <dd>{listaPresenca.docenteausente ? 'Docente ausente' : (listaPresenca.docentenome || SEM_DATA)}</dd>
-                            <dt>Acesso irregular (fora do prazo)</dt>
-                            <dd>{listaPresenca.acessoirregular ? 'Sim' : 'Não'}</dd>
-                            <dt>Presença de turma (sem subturma)</dt>
-                            <dd>{listaPresenca.presencadeturma ? 'Sim' : 'Não'}</dd>
-                            <dt>Reprogramação</dt>
-                            <dd>{listaPresenca.reprogramacao
-                                ? `Sim — ${listaPresenca.unidadereprogramadanome || SEM_DATA}`
-                                : 'Não'}</dd>
-                            <dt>Observações</dt>
-                            <dd class="gs-ciencia-texto">{listaPresenca.observacoes || SEM_DATA}</dd>
-                        </dl>
+                        <!-- Informações da lista em cards (§12), no mesmo desenho do modal de
+                             Analisar a lista. -->
+                        <DetalheCards cards={[
+                            { rotulo: 'Encaminhada por', valor: listaPresenca.encaminhadornome || SEM_DATA },
+                            { rotulo: 'Projeto pedagógico', valor: listaPresenca.projetonome || SEM_DATA },
+                            { rotulo: 'Curso', valor: listaPresenca.cursonome || SEM_DATA },
+                            {
+                                rotulo: 'Docente designado',
+                                valor: listaPresenca.docenteausente ? 'Docente ausente' : (listaPresenca.docentenome || SEM_DATA),
+                            },
+                            { rotulo: 'Acesso irregular (fora do prazo)', valor: listaPresenca.acessoirregular ? 'Sim' : 'Não' },
+                            { rotulo: 'Presença de turma (sem subturma)', valor: listaPresenca.presencadeturma ? 'Sim' : 'Não' },
+                            {
+                                rotulo: 'Reprogramação',
+                                valor: listaPresenca.reprogramacao
+                                    ? `Sim — ${listaPresenca.unidadereprogramadanome || SEM_DATA}`
+                                    : 'Não',
+                            },
+                            { rotulo: 'Observações', valor: listaPresenca.observacoes || SEM_DATA },
+                        ]} />
                     </section>
 
                     <section class="gs-fm-secao" aria-labelledby="gs-ciencia-eventos">
@@ -1653,26 +1679,42 @@
                             <input type="checkbox" bind:checked={somenteAusentes} />
                             Mostrar somente os ausentes
                         </label>
-                        <ul class="gs-lista-alunos">
-                            {#each listaPresenca.alunos.filter((aluno) => !somenteAusentes || aluno.presenca === 'A') as aluno (aluno.id)}
-                                <li class="gs-aluno">
-                                    <div class="gs-aluno-info">
-                                        <strong>{aluno.nome}</strong>
-                                        <span class="sys-muted">{aluno.email}</span>
-                                    </div>
-                                    <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
-                                        {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                    </Selo>
-                                    {#if aluno.presenca === 'A'}
-                                        <!-- Motivo escolhido na criação: o docente não altera (§16). -->
-                                        <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
-                                    {/if}
-                                    {#if aluno.observacao}
-                                        <span class="sys-muted">{aluno.observacao}</span>
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ul>
+                        <!-- Presenças em tabela (§6, Table do kit com .sys-tabela): discente,
+                             presença, motivo da ausência (sigla e título da legenda) e
+                             observação. -->
+                        <div class="gs-lista-tabela gs-presencas-tabela">
+                            <Table striped={true} border={false} class="sys-tabela" aria-label="Presenças da lista">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Discente</th>
+                                        <th scope="col">Presença</th>
+                                        <th scope="col">Motivo da ausência</th>
+                                        <th scope="col">Observações</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {#each listaPresenca.alunos.filter((aluno) => !somenteAusentes || aluno.presenca === 'A') as aluno (aluno.id)}
+                                        <TableBodyRow>
+                                            <td>
+                                                <strong>{aluno.nome}</strong>
+                                                {#if aluno.email}<div class="sys-muted">{aluno.email}</div>{/if}
+                                            </td>
+                                            <td>
+                                                <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
+                                                    {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                                </Selo>
+                                            </td>
+                                            <td>
+                                                {aluno.presenca === 'A'
+                                                    ? (rotuloLegenda(aluno.motivosigla, aluno.motivo) || 'Motivo não informado')
+                                                    : SEM_DATA}
+                                            </td>
+                                            <td class="gs-presenca-obs">{aluno.observacao || SEM_DATA}</td>
+                                        </TableBodyRow>
+                                    {/each}
+                                </tbody>
+                            </Table>
+                        </div>
                     </section>
 
                     {#if listaPresenca.pode_parecer}
@@ -1806,6 +1848,15 @@
 />
 
 <DialogoConfirmacao
+    aberto={confirmandoParecer}
+    titulo="Salvar parecer"
+    mensagem={`Salvar o parecer de "${enquete ? tituloRegistro(enquete) : ''}"? A lista não é encaminhada: o parecer pode ser editado até você registrar a ciência. A ação entra no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={() => void salvarParecerDocente()}
+    aoCancelar={() => (confirmandoParecer = false)}
+/>
+
+<DialogoConfirmacao
     aberto={confirmarDisposicao}
     titulo="Salvar disposição das caixas"
     mensagem={`Salvar ${paineisDa('entrada').length} caixa(s) de entrada e ${paineisDa('saida').length} caixa(s) de saída, com os filtros atuais de cada uma e o filtro do Avisos? A Caixa passa a abrir sempre nesta disposição.`}
@@ -1877,41 +1928,27 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    /* Presenças em tabela: a observação quebra linha; a tabela rola na horizontal. */
+    .gs-presencas-tabela :global(.gs-presenca-obs) {
+        white-space: pre-wrap;
+        min-width: 12rem;
+    }
     .gs-filtro-ausentes {
         display: inline-flex;
         align-items: center;
         gap: 0.4rem;
     }
-    .gs-lista-simples,
-    .gs-lista-alunos {
+    .gs-lista-simples {
         list-style: none;
         margin: 0;
         padding: 0;
         display: grid;
         gap: 0.5rem;
     }
-    .gs-aluno {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.6rem;
-        padding: 0.5rem 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-    }
-    .gs-aluno-info {
-        display: grid;
-        gap: 0.15rem;
-        flex: 1 1 12rem;
-    }
     .gs-etapas {
         display: inline-flex;
         flex-wrap: wrap;
         gap: 0.3rem;
-    }
-    /* Etapa atual do card de acompanhamento, ao lado dos selos. */
-    .gs-acompanhamento-etapa {
-        font-size: 0.8rem;
     }
     /* Selo: badge do daisyUI com o ícone Lucide à esquerda do texto. */
     :global(.sys-etiqueta.gs-selo) {
@@ -2115,6 +2152,16 @@
     .gs-modal-resposta.gs-modal-ciencia {
         width: min(836px, calc(100vw - 2rem));
     }
+    /* Salvar parecer da ciência: estado à esquerda, botão à direita. */
+    .gs-ciencia-parecer-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.4rem;
+        font-size: 0.85rem;
+    }
     .gs-ciencia {
         display: grid;
         gap: 1.25rem;
@@ -2140,9 +2187,6 @@
     .gs-resposta-enunciado {
         margin: 0;
         font-weight: 600;
-    }
-    .gs-ciencia-texto {
-        white-space: pre-wrap;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;

@@ -1296,6 +1296,64 @@ trait csv_exportadores {
     }
 
     /**
+     * Linhas de exportação de rotina_modalidade: a modalidade de fluxo e a
+     * check-list pelo Título, como a importação as resolve.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_rotina_modalidade(string $entidade): array {
+        return self::linhas_modalidade_diario($entidade, rotinas::listar_modalidades());
+    }
+
+    /**
+     * Linhas de exportação de diario_modalidade (o mesmo formato da de rotina).
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_diario_modalidade(string $entidade): array {
+        return self::linhas_modalidade_diario($entidade, diario_modalidades::listar_modalidades());
+    }
+
+    /**
+     * Linhas de exportação de lista_modalidade (o mesmo formato da de rotina).
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_lista_modalidade(string $entidade): array {
+        return self::linhas_modalidade_diario($entidade, lista_modalidades::listar_modalidades());
+    }
+
+    /**
+     * Linhas das modalidades de diário (rotina e instrução): modalidade de fluxo e
+     * check-list pelo Título, como a importação as resolve.
+     *
+     * @param string $entidade
+     * @param array $modalidades
+     * @return array
+     */
+    private static function linhas_modalidade_diario(string $entidade, array $modalidades): array {
+        global $DB;
+        $linhas = [];
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
+        $checklists = $DB->get_records_menu(informes::TABELA_MODALIDADE, null, '', 'id, title');
+        foreach ($modalidades as $modalidade) {
+            $linhas[] = [
+                $entidade,
+                $modalidade['id'],
+                $modalidade['title'],
+                (string) ($modalidade['description'] ?? ''),
+                (string) ($tipos[(int) $modalidade['tipoid']] ?? ''),
+                (string) ($checklists[(int) ($modalidade['informemodalidadeid'] ?? 0)] ?? ''),
+                implode('|', (array) ($modalidade['perfis'] ?? [])),
+            ];
+        }
+        return $linhas;
+    }
+
+    /**
      * Linhas de exportação de competencia_modalidade.
      *
      * @param string $entidade

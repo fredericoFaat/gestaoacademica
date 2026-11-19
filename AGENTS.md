@@ -526,8 +526,42 @@ gestaoacademica/
   sidebar nem nas listas dos apps.
 - **Diário de instrução na Caixa**: o selo da linha é **Diário de instrução**
   (não “Lista de presença”), a partir da modalidade `diario` devolvida por
-  `caixa_listar`. Na **Análise** do diário, os fatos observados de cada estudante
-  aparecem com a **sigla** da legenda (`fatosiglas`, na mesma ordem de `fatos`).
+  `caixa_listar`. Na **Análise**, no **Arquivo** e no **Detalhes** do diário, os fatos
+  observados de cada estudante aparecem com a **sigla e o título** da legenda
+  (“SIGLA — Título”, `fatosiglas` na mesma ordem de `fatos`); no formulário do
+  diário de instrução (`DiarioForm`) o multiselect de cada discente usa o mesmo
+  rótulo. Na **lista de presença**, o motivo da ausência de cada discente sai do
+  mesmo jeito (“SIGLA — Título”) nas presenças dos modais de Análise e Arquivo, no
+  Detalhes, no Registrar ciência e no detalhe da Gestão, e no select do formulário:
+  o helper único é `rotuloLegenda()` (`lib/legendas.ts`). A seção **Fatos observados** do modal de Análise/Arquivo e do Detalhes do
+  diário usa o mesmo rótulo. O snapshot `_diario_fato` (título e sigla de cada legenda)
+  é gravado por `diarios::salvar()` a partir das legendas escolhidas (`$legendas`, lido
+  logo depois da validação): sem ele o diário não mostra fatos nem siglas. As **presenças** do modal de Análise/Arquivo da **lista de presença** seguem o
+  desenho do modal **Registrar ciência**: título “Presenças (N)”, o filtro “Mostrar
+  somente os ausentes” e as presenças numa **tabela** do kit (`Table`/`TableBodyRow`
+  com `.sys-tabela`, em `.gs-lista-tabela`) — nos dois modais — com as colunas
+  **Discente** (nome e e-mail), **Presença** (selo Presente/Ausente), **Motivo da
+  ausência** (“SIGLA — Título”, só nos ausentes) e **Observações** do discente. As **informações do registro** da lista ficam em **cards** (`DetalheCards`)
+  nos dois modais: no Registrar ciência (“Informações da lista”: Encaminhada por,
+  Projeto pedagógico, Curso, Docente designado, Acesso irregular, Presença de turma,
+  Reprogramação, Observações) e no Analisar/Arquivo. No Analisar/Arquivo **todas as
+  modalidades** usam cards nas “Informações do registro” (`cardsRegistro()`, que
+  substituiu a `<dl>`): lista de presença, formulário (remetente, anexo e cada campo,
+  com “Preenchido por” na nota, o selo “Nova” e o botão de abrir nos uploads), aviso
+  (remetente, conteúdo publicado e slots), enquete (remetente, período, modo,
+  resposta), diário de instrução (remetente, curso, assinatura, observações) e diário
+  de rotina (remetente, curso acadêmico), mais a Situação quando há histórico. O
+  `DetalheCards` aceita `href`/`textoLink` (botão de abrir), `novo` (selo “Nova”) e
+  `largo` (card na linha inteira, para texto longo). No modal de Analisar/Arquivo do **diário de instrução** a seção **Fatos
+  observados** (o catálogo das legendas do diário) **saiu** e os **Discentes** ficam
+  numa **tabela** do kit — Discente (nome e e-mail), Fatos observados (“SIGLA —
+  Título”) e Observações. No modal **Registrar ciência** da lista (Caixa, etapa do docente) o parecer
+  pode ser **salvo e reeditado antes de encaminhar**: o botão **Salvar parecer**
+  (confirmação do §8) grava por `parecer_salvar` (a etapa do docente é de análise,
+  auditado), `lista_presenca_obter` devolve `parecer_atual` para o modal reabrir com o
+  texto salvo, e o encaminhamento (`lista_presenca_motivos_salvar` →
+  `concluir_etapa()`) usa o parecer do campo — vazio, o já salvo. O texto de
+  orientação sobre a marcação de presença saiu do modal.
 - Menu, páginas e guardas de rota usam os mesmos helpers
   (`capabilities::can_view()`, `can_analyse()`, `can_archive()`), para que menu
   e página não divirjam.
@@ -1768,11 +1802,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   na posição em que estava, o que saiu do servidor sai e o novo entra na posição do
   servidor, sem trocar a página nem os filtros; com Analisar/Verificar/Arquivar aberto a
   consulta espera. (Até a `2026111647` só os cards de formulário eram trocados, e o card
-  de aviso da saída ficava parado no estado anterior.) O card de **acompanhamento** mostra também a
-  **etapa atual** com o responsável e a contagem (“Etapa 2 de 3 · Análise — Fulano”):
-  `caixa_listar` devolve `etapaatual`/`etapastotal`/`etapasconcluidas` nesses itens
-  (`tarefas::fluxo_por_enquetes()`, uma consulta). Entre duas análises os três selos
-  não mudam, e é a etapa que mostra que o registro andou. **Dentro do modal** (Análise e Verificar) o que é novo ganha o selo laranja
+  de aviso da saída ficava parado no estado anterior.) O card de **acompanhamento** da saída **não** mostra a
+  etapa atual (“Etapa N de M · Análise — Fulano” saiu na `2026111654`): só os três
+  selos do fluxo e o Detalhes, onde está o mapa com as etapas. **Dentro do modal** (Análise e Verificar) o que é novo ganha o selo laranja
   **Nova** (`lib/SeloNovo.svelte` + `lib/novidades.ts`, `ehNovo()`): `caixa_historico` e
   `analise_resultado` devolvem `vistoanterior` (`informes::visto_anterior()`, lido
   **antes** de marcar a leitura: `vistoem` e `ultimoreenvioid`); os campos do snapshot e
@@ -2036,6 +2068,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   a lista exige mudar **os dois lados**; a prévia mostra o que a gravação
   guarda, e `metodologia_salvar` devolve `passos` já filtrado para a tela se
   corrigir depois de salvar.
+- **Detalhe em cards**: o `DetalheMetodologia` mostra Título, Descrição, Sigla,
+  Arquivado, Criado em e Alterado em nos cards de identificação (`DetalheCards`) e o
+  **Passo a passo** (a imagem) num card próprio na largura toda, antes da trilha.
 - **Detalhe somente leitura** (`DetalheMetodologia.svelte`): drawer da direita,
   não modal (§12), aberto pelo **Detalhes** da lista e elevado ao App como o do
   diário — guarda o gatilho e devolve o foco; o Esc em camadas fecha o detalhe
@@ -2263,6 +2298,27 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `_diario_fato` entram em `TABELAS_COM_USUARIO_MODIFICADOR` (não têm `userid`),
   com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
   (é o estudante), com os metadados `observacao`/`fatolegendaids`.
+- **Modalidade de diário de instrução** (atalho **Modalidade de diário de instrução**,
+  `BookOutline`, grupo **Cadastros**, chave `diariomodalidade`; fluxo `diario_modalidade`, na
+  página, com **Novo** — lista embutida e Exportar CSV — e **Upload em massa**): o espelho da
+  modalidade de diário de rotina. Tabela `local_gestaoacademica_diario_modalidade` (passo
+  `2026111671`, `title` `Modalidade_de_diário_de_instrução_` + 4 números), serviço
+  `servicos/diario_modalidades.php` (os mesmos métodos da rotina, sobre a modalidade `diario`;
+  recusa excluir a usada, `erro_modalidade_diario_em_uso`), API `diario_modalidade_*`
+  (`view`/`manage`, auditadas na entidade `diario_modalidade`), CSV `diario_modalidade` (o
+  cabeçalho da de rotina) e exclusão em lote. As duas telas são os mesmos componentes,
+  `gestao/ModalidadeDiarioForm.svelte` e `gestao/ListaModalidadesDiario.svelte`, com
+  `diario="rotina" | "instrucao"` (definições em `gestao/modalidadesDiario.ts`).
+  **O diário de instrução escolhe a modalidade** (1º card do `DiarioForm`, no lugar do dropdown
+  de modalidade de fluxo, com o fluxo herdado; a check-list herdada fica no topo do modal
+  "Diário de instrução", no quadro `gs-fm-checklist`, como no modal do diário de rotina;
+  `diario_cursos` devolve `modalidades` recortadas pelo perfil): `diarios::salvar()` deriva o
+  `tipoid` da modalidade (ignora o do cliente), revalida perfil e arquivado
+  (`erro_modalidade_diario_fora_do_perfil`/`_invalida`) e grava `_enquete.modalidadeid`/
+  `informemodalidadeid` e o snapshot `checklist` (`cumprido: false`, marcado pelo analista;
+  `caixas::enquete_com_checklist()` cobre `diario`). Sem modalidade — o CSV do diário, com
+  `tipocodigo` — o tipo vem do payload, sem check-list. A edição preserva modalidade, fluxo e
+  check-list; `detalhar()` devolve `modalidadeid`/`modalidadenome`.
 A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação/papel** (texto completo na dica; o card da matriz deixa o selo quebrar linha, para não alargar a coluna).
 
 ### Relatórios de fluxo — padrão único (enquetes, formulários, avisos, listas de presença, diários de instrução e de rotina)
@@ -2363,7 +2419,7 @@ internas.
   (desenho `gs-fm-*`): um ou mais **registros**, cada um com **uma ou mais legendas**
   da modalidade de legenda **Registros de rotina** (achada pelo título, sem diferença
   de maiúsculas, acentos ou `_`; sem ela o formulário avisa e o serviço recusa,
-  `erro_rotina_sem_categoria`), a **descrição** (obrigatória) e, opcionalmente, a
+  `erro_rotina_sem_categoria`), a **descrição** (opcional) e, opcionalmente, a
   **turma** do vínculo do curso (`_curso_vinculo.turmaids`), as **subturmas dessa
   turma** e as **unidades didáticas do currículo** dos vínculos do curso que citam a
   turma. Rodapé: **Limpar** (volta a um registro em branco) e **Encaminhar diário**.
@@ -2384,6 +2440,27 @@ internas.
   registros como dias; o CSV aceita `legendas` (lista ou `|`) além de `legenda`. A edição (só `manage`) regrava os
   registros e preserva o fluxo; `enquetes::excluir()` limpa as duas tabelas
   (`rotinas::remover_conteudo()`).
+- **Modalidade de diário de rotina** (atalho **Modalidade de diário de rotina**,
+  `CalendarEditOutline`, grupo **Cadastros**, chave `rotinamodalidade`; fluxo
+  `rotina_modalidade`, etapa única, aberto **na própria página** como as demais modalidades, com **Novo** (lista embutida e **Exportar CSV**) e **Upload em massa**; CSV `rotina_modalidade` = `tipo;id;codigo;descricao;tipocodigo;checklist;perfis` + `arquivado`, com a modalidade de fluxo e a check-list pelo Título): tabela
+  `local_gestaoacademica_rotina_modalidade` (`title` único `Modalidade_de_diário_de_rotina_`
+  + 4 números, `description`, `tipoid` = modalidade de fluxo da modalidade `rotina`,
+  `informemodalidadeid` = check-list opcional, `perfis` JSON vazio = todos, `arquivado`),
+  passo `2026111668`. Telas `gestao/RotinaModalidadeForm.svelte` (modalidade de fluxo com
+  `FluxoTipo`, `SeletorChecklist`, `PerfisModalidade`, `CampoArquivado`) e
+  `gestao/ListaModalidadesRotina.svelte`. Serviço em `rotinas` (`listar_modalidades($paraescolha,
+  $userid)`, `detalhar_modalidade()`, `salvar_modalidade()`, `excluir_modalidade()` — recusa a
+  usada por diário, `erro_modalidade_rotina_em_uso` —, `checklist_da_modalidade()`), espelhando a
+  modalidade de aviso. API `rotina_modalidade_listar`/`_detalhar`/`_proximo_codigo` (`view`) e
+  `_salvar`/`_excluir` (`manage`, auditadas na entidade `rotina_modalidade`; exclusão em lote por
+  `excluir_lote`). **O diário escolhe a modalidade** (1º card do `RotinaForm`, no lugar do
+  dropdown de modalidade de fluxo; `rotina_dados` devolve `modalidades` recortadas pelo perfil):
+  `rotinas::salvar()` deriva o `tipoid` da modalidade (ignora o do cliente), revalida perfil
+  (`erro_modalidade_rotina_fora_do_perfil`) e arquivado (`erro_modalidade_rotina_invalida`),
+  grava `_enquete.modalidadeid`/`informemodalidadeid` e o snapshot `checklist` (`cumprido: false`,
+  marcado pelo analista; `caixas::enquete_com_checklist()` cobre `rotina`). Sem modalidade — o
+  CSV, com `tipocodigo` — o tipo vem do payload, sem check-list. A edição preserva modalidade,
+  fluxo e check-list.
 - **Serviço**: `classes/local/servicos/rotinas.php` — `categoria()`,
   `legendas()`, `cursos()`, `opcoes_da_turma()`, `listar()`, `detalhar()`,
   `resultado()` (a chave `rotina` de `caixa_historico`, `analise_resultado`,
@@ -2836,11 +2913,11 @@ registro usa esse componente; os blocos dele são, nos mesmos componentes:
    `sobre/detalhe` recebe `auditoria` + `carregandoAuditoria`).
 
 **Detalhes no drawer da lista de presença, do formulário, do aviso e da enquete**
-(Caixa, Análise e Arquivo — o `DetalheFluxo` sem `embutido`): mostram **só o
-Mapa do fluxo e a Trilha de auditoria** (`somenteFluxo`); os cards de
-identificação, os dados da modalidade (anexo, campos, texto, eventos,
-presenças), a check-list, as perguntas e respostas e os pareceres saem desse
-drawer — o conteúdo do registro fica nos modais de Análise e de Arquivo. O
+(Caixa, Análise e Arquivo — o `DetalheFluxo` sem `embutido`): mostram os
+**cards de identificação** (Título, Encaminhado por, Tipo, Situação, Arquivada
+por), o **Mapa do fluxo** e a **Trilha de auditoria** (`somenteFluxo`); os dados
+da modalidade (anexo, campos, texto, eventos, presenças), a check-list, as
+perguntas e respostas e os pareceres saem desse drawer — o conteúdo do registro fica nos modais de Análise e de Arquivo. O
 detalhe embutido do Relatório e os dos diários de instrução e de rotina
 continuam completos.
 
@@ -4457,6 +4534,24 @@ formulário, e
 fluxo — importada com `Sim`, nenhuma etapa de docente é criada. O `motivo` de
 cada presença é o **código da legenda** marcada como motivo de ausência (célula
 vazia = ausente sem motivo, como no formulário).
+
+    **Modalidade de lista de presença** (atalho **Modalidade de lista de presença**,
+    `ClipboardCheckOutline`, grupo **Cadastros**, chave `listamodalidade`; fluxo
+    `lista_modalidade`, na página, com **Novo** — lista embutida e Exportar CSV — e **Upload em
+    massa**): o mesmo cadastro das modalidades de diário — tabela
+    `local_gestaoacademica_lista_modalidade` (passo `2026111673`, `title`
+    `Modalidade_de_lista_de_presença_` + 4 números), serviço `servicos/lista_modalidades.php`
+    (subclasse de `servicos/modalidades_registro.php`, a base comum com `diario_modalidades`:
+    tabela, prefixo, modalidade de fluxo e erros por constante), API `lista_modalidade_*`, CSV
+    `lista_modalidade` e exclusão em lote; telas `ModalidadeDiarioForm`/`ListaModalidadesDiario`
+    com `diario="lista"`. **A lista escolhe a modalidade** (card 1 do `ListaPresencaForm`, no
+    lugar do dropdown de modalidade de fluxo, com o fluxo herdado; a check-list herdada fica no
+    topo do modal "Lista de presença"; `lista_presenca_listar` devolve `modalidades` recortadas
+    pelo perfil): `listas_presenca::salvar_lista()` deriva o `tipoid` da modalidade, revalida
+    perfil e arquivado (`erro_modalidade_lista_fora_do_perfil`/`_invalida`) e grava
+    `_enquete.modalidadeid`/`informemodalidadeid` e o snapshot `checklist`, marcado pelo
+    analista (`caixas::enquete_com_checklist()` cobre `lista_presenca`). Sem modalidade — o CSV
+    da lista, com `tipocodigo` — o tipo vem do payload, sem check-list.
 
     **Assinatura do docente**: quem assina a lista é o **docente designado** da
     unidade didática (`docencias` vigente + ocupação `Docente`), escolhido no

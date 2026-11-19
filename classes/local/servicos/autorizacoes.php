@@ -202,6 +202,9 @@ class autorizacoes {
             ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de formulário', 'grupo' => 'Cadastros'],
             ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],
             ['chave' => 'enquetemodalidade', 'rotulo' => 'Modalidade de enquete', 'grupo' => 'Cadastros'],
+            ['chave' => 'rotinamodalidade', 'rotulo' => 'Modalidade de diário de rotina', 'grupo' => 'Cadastros'],
+            ['chave' => 'diariomodalidade', 'rotulo' => 'Modalidade de diário de instrução', 'grupo' => 'Cadastros'],
+            ['chave' => 'listamodalidade', 'rotulo' => 'Modalidade de lista de presença', 'grupo' => 'Cadastros'],
             ['chave' => 'autorizacoes', 'rotulo' => 'Autorizações', 'grupo' => 'Cadastros'],
 
             // Currículo: as unidades, o currículo, os cursos e os itens avaliativos.

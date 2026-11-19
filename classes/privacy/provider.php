@@ -62,6 +62,9 @@ class provider implements
         'local_gestaoacademica_fluxo_tipo',
         'local_gestaoacademica_enquete_modalidade',
         'local_gestaoacademica_publicacao_modalidade',
+        'local_gestaoacademica_rotina_modalidade',
+        'local_gestaoacademica_diario_modalidade',
+        'local_gestaoacademica_lista_modalidade',
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
@@ -287,6 +290,30 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_publicacao_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_rotina_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_rotina_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_diario_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_diario_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_lista_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_lista_modalidade'
         );
 
         $collection->add_database_table(

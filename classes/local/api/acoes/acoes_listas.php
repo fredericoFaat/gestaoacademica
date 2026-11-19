@@ -29,7 +29,9 @@ use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
 use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\curriculos;
+use local_gestaoacademica\local\servicos\diario_modalidades;
 use local_gestaoacademica\local\servicos\diarios;
+use local_gestaoacademica\local\servicos\lista_modalidades;
 use local_gestaoacademica\local\servicos\docencias;
 use local_gestaoacademica\local\servicos\enquetes;
 use local_gestaoacademica\local\servicos\especialidades;
@@ -89,6 +91,9 @@ final class acoes_listas {
                 // alimentam o formulário; as listas encaminhadas são Cadastrados e só
                 // saem para a gestão (`manage`, §15).
                 $dadoslistapresenca = listas_presenca::listar();
+                // Modalidades de lista de presença que o perfil alcança: a lista escolhe
+                // uma e herda dela a modalidade de fluxo e a check-list.
+                $dadoslistapresenca['modalidades'] = lista_modalidades::listar_modalidades(true, (int) $USER->id);
                 if (!capabilities::can_manage()) {
                     $dadoslistapresenca['listas'] = [];
                 }
@@ -273,7 +278,10 @@ final class acoes_listas {
                 // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila
                 // (os fatos observados são as legendas marcadas como fato observado).
                 resposta::enviar(['ok' => true, 'cursos' => diarios::cursos(),
-                'tipos' => diarios::tipos_fluxo()]);
+                'tipos' => diarios::tipos_fluxo(),
+                // Modalidades de diário de instrução que o perfil alcança: o diário
+                // escolhe uma e herda dela a modalidade de fluxo e a check-list.
+                'modalidades' => diario_modalidades::listar_modalidades(true, (int) $USER->id)]);
                 return true;
 
             case 'diario_estudantes':
@@ -383,6 +391,9 @@ final class acoes_listas {
                 resposta::enviar(['ok' => true,
                 'cursos' => rotinas::cursos((int) $USER->id),
                 'tipos' => rotinas::tipos_fluxo(),
+                // Modalidades de diário de rotina que o perfil alcança: o diário escolhe
+                // uma e herda dela a modalidade de fluxo e a check-list.
+                'modalidades' => rotinas::listar_modalidades(true, (int) $USER->id),
                 'legendas' => rotinas::legendas(),
                 'categoria' => $categoriarotina ? (string) $categoriarotina['title'] : '',
                 'restrito' => rotinas::restrito_as_proprias_turmas((int) $USER->id)]);
@@ -403,6 +414,125 @@ final class acoes_listas {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
                 resposta::enviar(['ok' => true] + rotinas::opcoes_da_turma($cursorotina, $turmarotina));
+                return true;
+
+            case 'lista_modalidade_listar':
+                resposta::enviar(['ok' => true, 'modalidades' => lista_modalidades::listar_modalidades()]);
+                return true;
+
+            case 'lista_modalidade_detalhar':
+                resposta::enviar(['ok' => true,
+                    'registro' => lista_modalidades::detalhar_modalidade((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'lista_modalidade_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => lista_modalidades::proximo_codigo_modalidade()]);
+                return true;
+
+            case 'lista_modalidade_salvar':
+                $idmodalidadelista = lista_modalidades::salvar_modalidade($payload, (int) $USER->id);
+                resposta::auditar(
+                    'lista_modalidade_salvar',
+                    'lista_modalidade',
+                    $idmodalidadelista,
+                    ((int) ($payload['id'] ?? 0) > 0 ? 'Modalidade de lista de presença editada: '
+                        : 'Modalidade de lista de presença salva: ')
+                        . (string) $DB->get_field(lista_modalidades::TABELA_MODALIDADE, 'title',
+                            ['id' => $idmodalidadelista]),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idmodalidadelista]);
+                return true;
+
+            case 'lista_modalidade_excluir':
+                $idmodalidadelistaexcluida = (int) ($payload['id'] ?? 0);
+                lista_modalidades::excluir_modalidade($idmodalidadelistaexcluida);
+                resposta::auditar(
+                    'lista_modalidade_excluir',
+                    'lista_modalidade',
+                    $idmodalidadelistaexcluida,
+                    'Exclusão da modalidade de lista de presença #' . $idmodalidadelistaexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'diario_modalidade_listar':
+                resposta::enviar(['ok' => true, 'modalidades' => diario_modalidades::listar_modalidades()]);
+                return true;
+
+            case 'diario_modalidade_detalhar':
+                resposta::enviar(['ok' => true,
+                    'registro' => diario_modalidades::detalhar_modalidade((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'diario_modalidade_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => diario_modalidades::proximo_codigo_modalidade()]);
+                return true;
+
+            case 'diario_modalidade_salvar':
+                $idmodalidadediario = diario_modalidades::salvar_modalidade($payload, (int) $USER->id);
+                resposta::auditar(
+                    'diario_modalidade_salvar',
+                    'diario_modalidade',
+                    $idmodalidadediario,
+                    ((int) ($payload['id'] ?? 0) > 0 ? 'Modalidade de diário de instrução editada: '
+                        : 'Modalidade de diário de instrução salva: ')
+                        . (string) $DB->get_field(diario_modalidades::TABELA_MODALIDADE, 'title',
+                            ['id' => $idmodalidadediario]),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idmodalidadediario]);
+                return true;
+
+            case 'diario_modalidade_excluir':
+                $idmodalidadediarioexcluida = (int) ($payload['id'] ?? 0);
+                diario_modalidades::excluir_modalidade($idmodalidadediarioexcluida);
+                resposta::auditar(
+                    'diario_modalidade_excluir',
+                    'diario_modalidade',
+                    $idmodalidadediarioexcluida,
+                    'Exclusão da modalidade de diário de instrução #' . $idmodalidadediarioexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'rotina_modalidade_listar':
+                resposta::enviar(['ok' => true, 'modalidades' => rotinas::listar_modalidades()]);
+                return true;
+
+            case 'rotina_modalidade_detalhar':
+                resposta::enviar(['ok' => true,
+                    'registro' => rotinas::detalhar_modalidade((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'rotina_modalidade_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => rotinas::proximo_codigo_modalidade()]);
+                return true;
+
+            case 'rotina_modalidade_salvar':
+                $idmodalidaderotina = rotinas::salvar_modalidade($payload, (int) $USER->id);
+                resposta::auditar(
+                    'rotina_modalidade_salvar',
+                    'rotina_modalidade',
+                    $idmodalidaderotina,
+                    ((int) ($payload['id'] ?? 0) > 0 ? 'Modalidade de diário de rotina editada: '
+                        : 'Modalidade de diário de rotina salva: ')
+                        . (string) $DB->get_field(rotinas::TABELA_MODALIDADE, 'title', ['id' => $idmodalidaderotina]),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idmodalidaderotina]);
+                return true;
+
+            case 'rotina_modalidade_excluir':
+                $idmodalidaderotinaexcluida = (int) ($payload['id'] ?? 0);
+                rotinas::excluir_modalidade($idmodalidaderotinaexcluida);
+                resposta::auditar(
+                    'rotina_modalidade_excluir',
+                    'rotina_modalidade',
+                    $idmodalidaderotinaexcluida,
+                    'Exclusão da modalidade de diário de rotina #' . $idmodalidaderotinaexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
                 return true;
 
             case 'rotina_proximo_codigo':

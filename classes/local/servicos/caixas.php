@@ -1123,13 +1123,7 @@ class caixas {
 
         // Acompanhamento do envio: nem resposta nem tarefa — só os selos do fluxo
         // e o Detalhes. As chaves são as mesmas de um item normal, para os filtros
-        // da tela valerem igual. O fluxo (etapa atual e contagem) vai junto, numa
-        // consulta só: entre duas análises os selos não mudam, e é a etapa que mostra
-        // ao card (e à atualização de 30s da Caixa) que o registro andou.
-        $fluxosacompanhamento = tarefas::fluxo_por_enquetes(array_values(array_map(
-            static fn($registro): int => (int) $registro->id,
-            $acompanhamentos
-        )));
+        // da tela valerem igual.
         foreach ($acompanhamentos as $registro) {
             $enqueteid = (int) $registro->id;
             if (isset($vistos[$enqueteid])) {
@@ -1170,20 +1164,6 @@ class caixas {
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'acompanhamento' => true,
-                // Quem acompanha (criador ou acompanhante) vê os nomes no Detalhes:
-                // o card mostra a etapa atual com o responsável.
-                'etapaatual' => isset($fluxosacompanhamento[$enqueteid]['atual'])
-                    ? [
-                        'ordem' => (int) $fluxosacompanhamento[$enqueteid]['atual']['ordem'],
-                        'tipo' => (string) $fluxosacompanhamento[$enqueteid]['atual']['tipo'],
-                        'usuario' => (string) ($fluxosacompanhamento[$enqueteid]['atual']['usuario'] ?? ''),
-                    ]
-                    : null,
-                'etapastotal' => count($fluxosacompanhamento[$enqueteid]['etapas'] ?? []),
-                'etapasconcluidas' => count(array_filter(
-                    $fluxosacompanhamento[$enqueteid]['etapas'] ?? [],
-                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
-                )),
                 'disponivel' => false,
                 // Quem acompanha (o criador ou, sem fluxo, o acompanhante) acrescenta
                 // uma informação ao informe em análise e o reenvia ao analista.
@@ -2055,7 +2035,10 @@ class caixas {
      * @return bool
      */
     private static function enquete_com_checklist(\stdClass $enquete): bool {
-        return (string) ($enquete->modalidade ?? '') === 'enquete'
+        // Enquete, diários de rotina e de instrução e lista de presença herdam a
+        // check-list da modalidade (§11).
+        return in_array((string) ($enquete->modalidade ?? ''),
+            ['enquete', rotinas::MODALIDADE, diarios::MODALIDADE, listas_presenca::MODALIDADE], true)
             && (int) ($enquete->informemodalidadeid ?? 0) > 0;
     }
 }

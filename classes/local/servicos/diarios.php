@@ -353,6 +353,12 @@ class diarios {
         return [
             'id' => $enqueteid,
             'title' => (string) $enquete->title,
+            // Modalidade de diário de instrução escolhida na criação (0 = diário antigo).
+            'modalidadeid' => (int) ($enquete->modalidadeid ?? 0),
+            'modalidadenome' => (int) ($enquete->modalidadeid ?? 0) > 0
+                ? (string) ($DB->get_field(diario_modalidades::TABELA_MODALIDADE, 'title',
+                    ['id' => (int) $enquete->modalidadeid]) ?: '')
+                : '',
             'tipoid' => (int) $diario->tipoid,
             'tiponome' => (string) ($DB->get_field(
                 enquetes::TABELA_TIPO,
@@ -394,13 +400,35 @@ class diarios {
         $enqueteid = (int) ($dados['id'] ?? 0);
         $editando = $enqueteid > 0;
         $diarioexistente = null;
+        // Modalidade de diário de instrução e check-list herdada: só no registro novo
+        // (a edição preserva o que foi copiado no encaminhamento).
+        $modalidadeid = 0;
+        $checklistid = 0;
         // Edição não muda o acompanhamento: ele foi decidido no encaminhamento.
         $acompanhamento = ['semfluxo' => 0, 'acompanhanteid' => 0];
         if ($editando) {
             $diarioexistente = self::diario_do_registro($enqueteid);
             $tipoid = (int) $diarioexistente->tipoid;
         } else {
-            $tipoid = (int) ($dados['tipoid'] ?? 0);
+            // A **modalidade de diário de instrução** escolhida define a modalidade de
+            // fluxo e a check-list (como o diário de rotina, §11): o tipo do cliente é
+            // ignorado. Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem do
+            // payload, sem check-list.
+            $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+            if ($modalidadeid > 0) {
+                $modalidade = $DB->get_record(diario_modalidades::TABELA_MODALIDADE, ['id' => $modalidadeid]);
+                if (!$modalidade || !empty($modalidade->arquivado)) {
+                    throw new \moodle_exception('erro_modalidade_diario_invalida', 'local_gestaoacademica');
+                }
+                // A lista recortada na tela não protege o payload: revalida o perfil.
+                if (!comum::perfil_alcanca(comum::perfis_gravados($modalidade->perfis ?? ''), $userid)) {
+                    throw new \moodle_exception('erro_modalidade_diario_fora_do_perfil', 'local_gestaoacademica');
+                }
+                $tipoid = (int) $modalidade->tipoid;
+                $checklistid = diario_modalidades::checklist_da_modalidade($modalidadeid);
+            } else {
+                $tipoid = (int) ($dados['tipoid'] ?? 0);
+            }
             if ($tipoid <= 0) {
                 throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
             }
@@ -420,6 +448,12 @@ class diarios {
         if (array_diff($legendaids, $legendasvalidas)) {
             throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
         }
+        // Legendas escolhidas: o snapshot do diário (`_diario_fato`) guarda o título e a
+        // sigla de cada uma. Sem esta leitura o laço da gravação percorria uma variável
+        // inexistente e o diário ficava sem fatos — o modal de Análise não mostrava os
+        // fatos nem as siglas, nem os de cada discente.
+        $legendas = $DB->get_records_list(legendas::TABELA_LEGENDA, 'id', $legendaids, 'title ASC, id ASC',
+            'id, title, sigla');
 
         $cursoid = (int) ($dados['cursoid'] ?? 0);
         if ($cursoid <= 0) {
@@ -588,11 +622,18 @@ class diarios {
                     $codigo = self::proximo_titulo($cursoid, $eventoids);
                 }
                 comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
+                // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
+                // analista na Análise (o mesmo das demais modalidades, §11).
+                $itenschecklist = $checklistid > 0
+                    ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+                    : [];
                 $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
                     'name' => $codigo,
                     'title' => $codigo,
                     'tipoid' => $tipoid,
-                    'modalidadeid' => 0,
+                    'modalidadeid' => $modalidadeid,
+                    'informemodalidadeid' => $checklistid,
+                    'checklist' => json_encode($itenschecklist, JSON_UNESCAPED_UNICODE),
                     'groupids' => '[]',
                     'datainicio' => 0,
                     'datafim' => 0,

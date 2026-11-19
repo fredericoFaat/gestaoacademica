@@ -46,7 +46,7 @@ class exclusao {
         'legenda', 'metodologia', 'competencia_modalidade', 'docencia',
         'agenda', 'horario_modalidade', 'programacao',
         'publicacao_modalidade', 'publicacao',
-        'lista_presenca', 'diario', 'rotina',
+        'lista_presenca', 'diario', 'rotina', 'rotina_modalidade', 'diario_modalidade', 'lista_modalidade',
         unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO, unidades::TIPO,
         curriculos::MODULO, curriculos::PERIODO, curriculos::CURRICULO,
         curriculos::VINCULO, curriculos::AVALIACAO_TIPO, curriculos::AVALIACAO,
@@ -131,6 +131,15 @@ class exclusao {
                 return;
             case 'informe':
                 informes::excluir($id);
+                return;
+            case 'rotina_modalidade':
+                rotinas::excluir_modalidade($id);
+                return;
+            case 'diario_modalidade':
+                diario_modalidades::excluir_modalidade($id);
+                return;
+            case 'lista_modalidade':
+                lista_modalidades::excluir_modalidade($id);
                 return;
             case 'legenda':
                 legendas::excluir($id, $userid);

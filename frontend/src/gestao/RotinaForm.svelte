@@ -20,6 +20,7 @@
         BookOpenOutline,
         CalendarEditOutline,
         ChevronDownOutline,
+        ClipboardCheckOutline,
         CloseOutline,
         PlusOutline,
     } from 'flowbite-svelte-icons';
@@ -27,7 +28,7 @@
     import { operationApi } from '../lib/api';
     import { hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { Agenda, DetalheRotina, HorarioModalidade, Opcao, TipoFluxo } from '../lib/types';
+    import type { Agenda, DetalheRotina, HorarioModalidade, ModalidadeRotina, Opcao, TipoFluxo } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
@@ -80,6 +81,10 @@
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
     let tipoid = $state(0);
+    // Modalidade de diário de rotina (§11): o diário herda dela a modalidade de fluxo
+    // e a check-list. A lista é só a que o perfil alcança (`rotina_dados`).
+    let modalidadesRotina = $state<ModalidadeRotina[]>([]);
+    let modalidadeid = $state(0);
     let cursoid = $state(0);
     // Dia da matriz (a semana mostrada) e os dias marcados para o diário.
     let dia = $state(hojeInputData());
@@ -94,7 +99,14 @@
     let botaoAbrir = $state<HTMLButtonElement>();
 
     let editandoId = $derived(registro?.id ?? 0);
-    let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    let modalidadeSelecionada = $derived(
+        modalidadesRotina.find((modalidade) => Number(modalidade.id) === Number(modalidadeid)) ?? null,
+    );
+    // O fluxo mostrado é o da modalidade escolhida; na edição, o gravado no diário.
+    let tipoSelecionado = $derived(modalidadeSelecionada
+        ? { id: modalidadeSelecionada.tipoid, title: modalidadeSelecionada.tiponome,
+            tarefas: modalidadeSelecionada.tarefas } as unknown as TipoFluxo
+        : (tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null));
     let cursoSelecionado = $derived(cursos.find((curso) => curso.id === cursoid) ?? null);
     let opcoesLegenda = $derived(legendas.map((legenda) => ({
         id: legenda.id,
@@ -121,7 +133,7 @@
         const [d, c, p] = await Promise.all([
             operationApi<{
                 cursos: CursoRotina[]; tipos: TipoFluxo[]; legendas: LegendaRotina[];
-                categoria: string; restrito: boolean;
+                modalidades?: ModalidadeRotina[]; categoria: string; restrito: boolean;
             }>(config.apiUrl, config.sesskey, 'rotina_dados'),
             registro
                 ? Promise.resolve(null)
@@ -140,6 +152,7 @@
             turmas: curso.turmas.map((turma) => ({ id: Number(turma.id), nome: turma.nome })),
         }));
         tipos = d.tipos.map((tipo) => ({ ...tipo, id: Number(tipo.id) }));
+        modalidadesRotina = (d.modalidades ?? []).map((modalidade) => ({ ...modalidade, id: Number(modalidade.id) }));
         legendas = d.legendas.map((legenda) => ({ ...legenda, id: Number(legenda.id) }));
         categoria = d.categoria;
         restrito = d.restrito;
@@ -150,6 +163,7 @@
         if (registro) {
             codigo = registro.title;
             tipoid = Number(registro.tipoid);
+            modalidadeid = Number(registro.modalidadeid ?? 0);
             cursoid = Number(registro.cursoid);
             diasMarcados = [...(registro.dias ?? [])];
             if (diasMarcados.length > 0) dia = diasMarcados[0];
@@ -250,8 +264,8 @@
             erro = 'A modalidade de legenda "Registros de rotina" não existe.';
             return;
         }
-        if (!editandoId && !tipoid) {
-            erro = 'Escolha a modalidade de fluxo.';
+        if (!editandoId && !modalidadeid) {
+            erro = 'Escolha a modalidade de diário de rotina.';
             return;
         }
         if (!cursoid) {
@@ -281,7 +295,9 @@
         const r = await operationApi<{ id: number }>(config.apiUrl, config.sesskey, 'rotina_salvar', {
             id: editandoId,
             title: codigo.trim(),
-            tipoid,
+            // O servidor deriva o fluxo e a check-list da modalidade escolhida.
+            modalidadeid,
+            tipoid: modalidadeSelecionada ? Number(modalidadeSelecionada.tipoid) : tipoid,
             cursoid,
             dias: diasMarcados,
             registros: registros.map((item) => ({
@@ -310,6 +326,7 @@
     async function reiniciar(): Promise<void> {
         erro = '';
         tipoid = 0;
+        modalidadeid = 0;
         cursoid = 0;
         diasMarcados = [];
         registros = [novoRegistro()];
@@ -345,10 +362,10 @@
             A modalidade de legenda <strong>Registros de rotina</strong> não existe. Cadastre-a em
             <strong>Modalidade de legenda</strong> (e as legendas dela) antes de montar o diário de rotina.
         </Alerta>
-    {:else if tipos.length === 0}
+    {:else if modalidadesRotina.length === 0 && !editandoId}
         <p class="sys-vazio">
-            Cadastre uma <strong>modalidade de fluxo</strong> marcada para <strong>Diário de rotina</strong>
-            antes de montar o diário.
+            Cadastre uma <strong>modalidade de diário de rotina</strong> (atalho <strong>Modalidade de diário
+            de rotina</strong>, com a modalidade de fluxo e a check-list) antes de montar o diário.
         </p>
     {:else}
         {#if legendas.length === 0}
@@ -360,26 +377,33 @@
         <form class="gs-acesso-form" aria-labelledby="gs-rt-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de diário de rotina
                 </legend>
-                <label class="sys-label" for="gs-rt-tipo">Modalidade de fluxo</label>
-                <select id="gs-rt-tipo" class="sys-selecao" required bind:value={tipoid} disabled={editandoId > 0}>
-                    <option value={0}>Selecione a modalidade de fluxo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={Number(tipo.id)}>{tipo.title}</option>
-                    {/each}
-                </select>
+                <label class="sys-label" for="gs-rt-modalidade">Modalidade de diário de rotina</label>
+                {#if editandoId > 0 && !modalidadeSelecionada}
+                    <!-- Diário anterior às modalidades: só a modalidade de fluxo gravada. -->
+                    <p>{tipoSelecionado?.title ?? 'Modalidade de fluxo gravada'}</p>
+                {:else}
+                    <select id="gs-rt-modalidade" class="sys-selecao" required bind:value={modalidadeid}
+                        disabled={editandoId > 0}>
+                        <option value={0}>Selecione a modalidade de diário de rotina…</option>
+                        {#each modalidadesRotina as modalidade (modalidade.id)}
+                            <option value={Number(modalidade.id)}>{modalidade.title}</option>
+                        {/each}
+                    </select>
+                {/if}
                 {#if editandoId}
-                    <p class="sys-muted">O fluxo já copiado é preservado na edição.</p>
+                    <p class="sys-muted">A modalidade, o fluxo e a check-list já copiados são preservados na edição.</p>
                 {/if}
                 {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+                        rotulo={`Fluxo herdado da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
+                <!-- A check-list herdada fica no modal "Diário de rotina", como no Novo aviso. -->
             </fieldset>
 
-            <!-- Os cards aparecem em sequência: a matriz só depois da modalidade de fluxo. -->
-            {#if tipoid > 0 || editandoId > 0}
+            <!-- Os cards aparecem em sequência: a matriz só depois da modalidade escolhida. -->
+            {#if modalidadeid > 0 || editandoId > 0}
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
@@ -469,6 +493,32 @@
                             <span class="gs-acesso-numero" aria-hidden="true">3</span>
                             <span>Registros ({registros.length})</span>
                         </legend>
+
+                        <!-- Check-list herdada da modalidade de diário de rotina: somente
+                             leitura; copiada no encaminhamento e marcada pelo analista (§11). -->
+                        <section class="gs-fm-checklist" aria-labelledby="gs-rt-checklist-titulo">
+                            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                            <div class="gs-fm-checklist-texto">
+                                {#if editandoId > 0}
+                                    <h3 id="gs-rt-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A check-list já copiada para o diário é preservada na edição.</p>
+                                {:else if modalidadeSelecionada && modalidadeSelecionada.checklistitens.length > 0}
+                                    <h3 id="gs-rt-checklist-titulo" class="gs-fm-checklist-titulo">
+                                        Check-list herdada{modalidadeSelecionada.checklistnome
+                                            ? ` “${modalidadeSelecionada.checklistnome}”` : ''}
+                                    </h3>
+                                    <ol class="gs-fm-checklist-lista">
+                                        {#each modalidadeSelecionada.checklistitens as item (item.ordem)}
+                                            <li>{item.texto}</li>
+                                        {/each}
+                                    </ol>
+                                {:else}
+                                    <h3 id="gs-rt-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A modalidade de diário de rotina escolhida não tem check-list.</p>
+                                {/if}
+                            </div>
+                        </section>
+
                         <ol class="gs-rt-registros">
                             {#each registros as item, indice (item.chave)}
                                 <li class="gs-fm-coluna">
@@ -481,9 +531,9 @@
                                             bind:selecionados={item.legendaids}
                                             textoVazio="Nenhuma legenda cadastrada." />
                                         <label class="sys-label" for={`gs-rt-descricao-${item.chave}`}>
-                                            Descrição<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                                            Descrição (opcional)
                                         </label>
-                                        <textarea id={`gs-rt-descricao-${item.chave}`} class="sys-area-texto" rows="3" required
+                                        <textarea id={`gs-rt-descricao-${item.chave}`} class="sys-area-texto" rows="3"
                                             bind:value={item.descricao}></textarea>
 
                                         <label class="sys-label" for={`gs-rt-turma-${item.chave}`}>Turma (opcional)</label>

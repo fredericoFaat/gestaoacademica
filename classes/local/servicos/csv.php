@@ -64,6 +64,12 @@ class csv {
         // Diário de rotina: o curso acadêmico e os registros (data, descrição,
         // legenda de "Registros de rotina", turma, subturmas e unidades didáticas).
         'rotina',
+        // Modalidade de diário de rotina: modalidade de fluxo, check-list e perfis.
+        'rotina_modalidade',
+        // Modalidade de diário de instrução: o mesmo cadastro da de rotina.
+        'diario_modalidade',
+        // Modalidade de lista de presença: o mesmo cadastro da de rotina.
+        'lista_modalidade',
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
         'metodologia',
@@ -197,6 +203,11 @@ class csv {
         // (aaaa-mm-dd), `descricao`, `legenda` (Título), `turma` (Título),
         // `subturmas` e `unidades` (listas de Títulos).
         'rotina' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso', 'registros'],
+        // Modalidade de diário de rotina: a modalidade de fluxo (`fluxo_tipo` da
+        // modalidade rotina) e a check-list pelo Título; perfis vazio = todos.
+        'rotina_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
+        'diario_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
+        'lista_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
         // Metodologia didática: a imagem do passo a passo é arquivo, não vai no CSV;
         // o código é editável no cadastro, então a coluna carrega o código do registro.
         'metodologia' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
@@ -249,6 +260,9 @@ class csv {
         'fluxo_tipo' => 'local_gestaoacademica_fluxo_tipo',
         'modalidade' => 'local_gestaoacademica_enquete_modalidade',
         'publicacao_modalidade' => 'local_gestaoacademica_publicacao_modalidade',
+        'rotina_modalidade' => 'local_gestaoacademica_rotina_modalidade',
+        'diario_modalidade' => 'local_gestaoacademica_diario_modalidade',
+        'lista_modalidade' => 'local_gestaoacademica_lista_modalidade',
         'informe_modalidade_texto' => 'local_gestaoacademica_informe_modalidade_texto',
         'horario_modalidade' => 'local_gestaoacademica_horario_modalidade',
         'curriculo_modulo_tipo' => 'local_gestaoacademica_curriculo_modulo_tipo',
@@ -305,6 +319,9 @@ class csv {
         'legenda' => 'Legenda_',
         'diario' => diarios::PREFIXO,
         'rotina' => rotinas::PREFIXO,
+        'rotina_modalidade' => rotinas::PREFIXO_MODALIDADE,
+        'diario_modalidade' => diario_modalidades::PREFIXO_MODALIDADE,
+        'lista_modalidade' => lista_modalidades::PREFIXO_MODALIDADE,
         'metodologia' => 'Metodologia_',
         'competencia_modalidade' => competencia_modalidades::PREFIXO,
         'docencia' => docencias::PREFIXO,
@@ -323,7 +340,7 @@ class csv {
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
         'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade',
-        'publicacao',
+        'rotina_modalidade', 'diario_modalidade', 'lista_modalidade', 'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
         'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo', 'curriculo',
@@ -365,6 +382,9 @@ class csv {
         'curso_vinculo' => 'exportar_curso_vinculo',
         'diario' => 'exportar_diario',
         'rotina' => 'exportar_rotina',
+        'rotina_modalidade' => 'exportar_rotina_modalidade',
+        'diario_modalidade' => 'exportar_diario_modalidade',
+        'lista_modalidade' => 'exportar_lista_modalidade',
         'docencia' => 'exportar_docencia',
         'elemento' => 'exportar_elemento',
         'ementa' => 'exportar_ementa',
@@ -552,6 +572,9 @@ class csv {
                     'legenda' => legendas::salvar($linha, $userid),
                     'diario' => diarios::salvar($linha, $userid),
                     'rotina' => rotinas::salvar($linha, $userid),
+                    'rotina_modalidade' => rotinas::salvar_modalidade($linha, $userid),
+                    'diario_modalidade' => diario_modalidades::salvar_modalidade($linha, $userid),
+                    'lista_modalidade' => lista_modalidades::salvar_modalidade($linha, $userid),
                     'metodologia' => metodologias::salvar($linha, $userid),
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
@@ -1189,6 +1212,38 @@ class csv {
                     JSON_UNESCAPED_UNICODE),
             ],
             'rotina' => self::exemplo_rotina($entidade),
+            'rotina_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    rotinas::MODALIDADE),
+                // Check-list opcional: vazio = sem check-list.
+                '',
+                // Perfis que veem a modalidade na escolha: vazio = todos.
+                '',
+            ],
+            'diario_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    diarios::MODALIDADE),
+                '',
+                '',
+            ],
+            'lista_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    listas_presenca::MODALIDADE),
+                '',
+                '',
+            ],
             'metodologia' => [
                 $entidade,
                 '0',
@@ -1581,6 +1636,9 @@ class csv {
             'legenda' => self::preparar_legenda($linha),
             'diario' => self::preparar_diario($linha),
             'rotina' => self::preparar_rotina($linha),
+            'rotina_modalidade' => self::preparar_rotina_modalidade($linha),
+            'diario_modalidade' => self::preparar_rotina_modalidade($linha, diarios::MODALIDADE),
+            'lista_modalidade' => self::preparar_rotina_modalidade($linha, listas_presenca::MODALIDADE),
             'metodologia' => self::preparar_metodologia($linha),
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'docencia' => self::preparar_docencia($linha),
@@ -1782,6 +1840,9 @@ class csv {
             'legenda' => legendas::proximo_codigo(),
             'diario' => diarios::proximo_codigo(),
             'rotina' => rotinas::proximo_codigo(),
+            'rotina_modalidade' => rotinas::proximo_codigo_modalidade(),
+            'diario_modalidade' => diario_modalidades::proximo_codigo_modalidade(),
+            'lista_modalidade' => lista_modalidades::proximo_codigo_modalidade(),
             'docencia' => docencias::proximo_codigo(),
             default => '',
         };

@@ -26,6 +26,12 @@ export type EntidadeCsv =
     | 'legenda' | 'diario'
     // Diário de rotina: curso acadêmico e os registros.
     | 'rotina'
+    // Modalidade de diário de rotina: modalidade de fluxo, check-list e perfis.
+    | 'rotina_modalidade'
+    // Modalidade de diário de instrução: o mesmo cadastro da de rotina.
+    | 'diario_modalidade'
+    // Modalidade de lista de presença: o mesmo cadastro da de rotina.
+    | 'lista_modalidade'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia'
     // Modalidade de competência: cadastro de apoio das competências.
@@ -1180,6 +1186,8 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     pode_motivos?: boolean;
     /** Só no retorno de lista_presenca_obter: docente pode registrar parecer. */
     pode_parecer?: boolean;
+    /** Parecer já salvo pelo docente na etapa dele (reeditável antes de encaminhar). */
+    parecer_atual?: { parecer: string; timemodified: number } | null;
     /** Acesso irregular declarado na criação (fora da janela de 20 minutos). */
     acessoirregular?: number;
     /** 1 = Presença de turma: a lista foi criada por quem não é da subturma do evento. */
@@ -1334,6 +1342,9 @@ export interface DiarioMetodologia {
 /** Diário completo para o detalhe somente leitura. */
 export interface DetalheDiario extends DiarioResumo {
     arquivadaem: number;
+    /** Modalidade de diário de instrução escolhida na criação (0 = diário antigo). */
+    modalidadeid?: number;
+    modalidadenome?: string;
     fatos: DiarioFato[];
     /** Ementas trabalhadas na aula (obrigatórias no envio). */
     ementas: DiarioConteudo[];
@@ -1375,6 +1386,31 @@ export interface RegistroRotina {
     unidades: ItemRotina[];
 }
 
+/**
+ * Modalidade de diário de rotina (§11): a modalidade de fluxo, a check-list e os
+ * perfis que o diário herda ao escolhê-la.
+ */
+/** Modalidade de diário de instrução: o mesmo contrato da de rotina. */
+export type ModalidadeDiario = ModalidadeRotina;
+
+export interface ModalidadeRotina {
+    id: number;
+    name: string;
+    title: string;
+    description: string;
+    tipoid: number;
+    tiponome: string;
+    /** Fila da modalidade de fluxo herdada (prévia do fluxo no formulário do diário). */
+    tarefas: { id?: number; ordem: number; tipo: 'analise' | 'arquivamento'; userid: number; usuario?: string }[];
+    informemodalidadeid: number;
+    checklistnome: string;
+    checklistitens: { ordem: number; texto: string }[];
+    perfis: string[];
+    arquivado: boolean;
+    timecreated: number;
+    timemodified: number;
+}
+
 /** Conteúdo do diário de rotina nas telas de fluxo (Análise, Arquivo, Caixa e Relatório). */
 export interface ConteudoRotina {
     cursonome: string;
@@ -1401,6 +1437,9 @@ export interface RotinaResumo {
 /** Diário de rotina completo (detalhe e edição). */
 export interface DetalheRotina extends Omit<RotinaResumo, 'registros'> {
     arquivadaem: number;
+    /** Modalidade de diário de rotina escolhida na criação (0 = diário antigo). */
+    modalidadeid?: number;
+    modalidadenome?: string;
     /** Dias marcados na matriz agenda × evento (`aaaa-mm-dd`). */
     dias?: string[];
     registros: RegistroRotina[];

@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
-    import { BookOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
+    import { BookOutline, ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Etapa Diário do atalho "Diário de instrução" (§11).
@@ -37,6 +37,7 @@
         DiarioResumo,
         HorarioModalidade,
         ListaPresencaEventoMoodle,
+        ModalidadeDiario,
         Opcao,
         RegistroLegenda,
         TipoFluxo,
@@ -102,6 +103,13 @@
     }
 
     let tipos = $state<TipoFluxo[]>([]);
+    // Modalidades de diário de instrução que o perfil alcança: o diário escolhe uma e
+    // herda dela a modalidade de fluxo e a check-list (como o diário de rotina, §11).
+    let modalidadesDiario = $state<ModalidadeDiario[]>([]);
+    let modalidadeid = $state(0);
+    let modalidadeSelecionada = $derived(
+        modalidadesDiario.find((modalidade) => Number(modalidade.id) === Number(modalidadeid)) ?? null,
+    );
     let legendas = $state<RegistroLegenda[]>([]);
     // Modalidades de legenda: o formulário avisa quando a de fatos observados não existe.
     let categorias = $state<{ id: number; tipo: string }[]>([]);
@@ -192,17 +200,25 @@
 
     // O id do tipo chega cru do banco (texto): compara pelos números.
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // No registro novo a modalidade de fluxo é a da modalidade escolhida: o servidor
+    // também a deriva e ignora o `tipoid` do cliente. A edição preserva o gravado.
+    $effect(() => {
+        if (editandoId) {
+            return;
+        }
+        tipoid = Number(modalidadeSelecionada?.tipoid ?? 0);
+    });
     // Os fatos observados são as legendas marcadas para o serviço **Diário de
     // instrução** no atalho da modalidade de fluxo, check-list, legenda e ações:
     // a tela usa a legenda direto, sem cadastro intermediário.
     let legendasDoTipo = $derived(
         legendas.filter((legenda) => legenda.categoriatipo === 'fatoobservado'),
     );
-    // O fato observado aparece pela **sigla** da legenda; o Título entra só como
-    // reserva quando a sigla está vazia, como nas funções cognitivas do classificador.
+    // O fato observado aparece com a **sigla e o Título** da legenda ("SIGLA — Título");
+    // sem sigla, só o Título.
     let opcoesFato = $derived<Opcao[]>(legendasDoTipo.map((legenda) => ({
         id: legenda.id,
-        nome: legenda.sigla || legenda.title,
+        nome: legenda.sigla ? `${legenda.sigla} — ${legenda.title}` : legenda.title,
     })));
     // Sem dropdown de curso: o curso do diário é o dos eventos escolhidos. A
     // interseção exige que todos os eventos selecionados sejam do mesmo curso.
@@ -348,8 +364,12 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
+        if (!editandoId && !modalidadeid) {
+            erro = 'Selecione a modalidade de diário de instrução.';
+            return;
+        }
         if (!tipoid) {
-            erro = 'Selecione a modalidade de fluxo do diário.';
+            erro = 'A modalidade de diário de instrução escolhida não tem modalidade de fluxo.';
             return;
         }
         if (!categoriaFatoExiste) {
@@ -427,6 +447,7 @@
             id: editandoId || undefined,
             title: codigo.trim(),
             tipoid,
+            modalidadeid,
             legendaids: legendasDoTipo.map((legenda) => legenda.id),
             cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
@@ -471,6 +492,7 @@
     function aplicarRegistro(diario: DetalheDiario): void {
         codigo = diario.title;
         tipoid = diario.tipoid;
+        modalidadeid = Number(diario.modalidadeid ?? 0);
         ementaids = diario.ementas.map((ementa) => ementa.id);
         conteudoids = diario.conteudos.map((conteudo) => conteudo.id);
         metodologiaids = diario.metodologias.map((metodologia) => metodologia.id);
@@ -512,7 +534,8 @@
 
     onMount(async () => {
         const [dados, legendasR, codigoR, progR] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'diario_cursos'),
+            operationApi<{ tipos: TipoFluxo[]; modalidades?: ModalidadeDiario[] }>(config.apiUrl, config.sesskey,
+                'diario_cursos'),
             operationApi<{ registros: RegistroLegenda[]; categorias?: { id: number; tipo: string }[] }>(
                 config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'diario' }),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'diario_proximo_codigo'),
@@ -523,6 +546,9 @@
         codigo = codigoR.ok ? codigoR.codigo : '';
         if (dados.ok) {
             tipos = dados.tipos;
+            modalidadesDiario = (dados.modalidades ?? []).map((modalidade) => ({
+                ...modalidade, id: Number(modalidade.id), tipoid: Number(modalidade.tipoid),
+            }));
         } else {
             erro = dados.error;
         }
@@ -643,29 +669,41 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0}
+    {:else if modalidadesDiario.length === 0 && !editandoId}
         <p class="sys-vazio">
-            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
+            Cadastre uma <strong>Modalidade de diário de instrução</strong> (grupo Cadastros) antes de montar o
+            diário: é dela que o diário herda a modalidade de fluxo e a check-list.
         </p>
     {:else}
         <form class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
-            <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
-            <select id="gs-di-tipo" class="sys-selecao" required bind:value={tipoid}
-                disabled={editandoId > 0}>
-                <option value={0}>Selecione a modalidade de fluxo…</option>
-                {#each tipos as tipo (tipo.id)}
-                    <option value={Number(tipo.id)}>{tipo.title}</option>
-                {/each}
-            </select>
-            {#if editandoId}
-                <p class="sys-muted">O fluxo já copiado é preservado na edição.</p>
+            <label class="sys-label" for="gs-di-modalidade">Modalidade de diário de instrução</label>
+            {#if editandoId > 0 && !modalidadeSelecionada}
+                <!-- Diário anterior às modalidades (ou modalidade fora do perfil): só a
+                     modalidade de fluxo gravada. -->
+                <p>{registro?.modalidadenome || tipoSelecionado?.title || 'Modalidade de fluxo gravada'}</p>
+            {:else}
+                <select id="gs-di-modalidade" class="sys-selecao" required bind:value={modalidadeid}
+                    disabled={editandoId > 0}>
+                    <option value={0}>Selecione a modalidade de diário de instrução…</option>
+                    {#each modalidadesDiario as modalidade (modalidade.id)}
+                        <option value={Number(modalidade.id)}>{modalidade.title}</option>
+                    {/each}
+                </select>
             {/if}
-            {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
+            {#if editandoId}
+                <p class="sys-muted">A modalidade, o fluxo e a check-list já copiados são preservados na edição.</p>
+            {/if}
+            {#if modalidadeSelecionada && !editandoId && modalidadeSelecionada.tarefas.length > 0}
+                <FluxoTipo tarefas={modalidadeSelecionada.tarefas}
+                    rotulo={`Fluxo herdado da modalidade de fluxo “${modalidadeSelecionada.tiponome}”`} />
+            {:else if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
             {/if}
+            <!-- A check-list herdada fica no modal "Diário de instrução", como no Novo
+                 diário de rotina. -->
 
 
             {#if !categoriaFatoExiste}
@@ -797,7 +835,7 @@
                 </fieldset>
 
                 <!-- Os eventos (e a matriz onde são escolhidos) só aparecem depois
-                     da modalidade de fluxo: é ela que define o fluxo do diário. -->
+                     da modalidade do diário: é dela que vem o fluxo. -->
                 {#if tipoid > 0}
                     <fieldset class="gs-acesso-bloco">
                         <legend class="gs-acesso-legenda">
@@ -847,6 +885,31 @@
                         {#if erro}
                             <Alerta tom="erro" papel="alert">{erro}</Alerta>
                         {/if}
+                        <!-- Check-list herdada da modalidade de diário de instrução: somente
+                             leitura; copiada no encaminhamento e marcada pelo analista (§11).
+                             Mesmo quadro do modal do Novo diário de rotina. -->
+                        <section class="gs-fm-checklist" aria-labelledby="gs-di-checklist-titulo">
+                            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                            <div class="gs-fm-checklist-texto">
+                                {#if editandoId > 0}
+                                    <h3 id="gs-di-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A check-list já copiada para o diário é preservada na edição.</p>
+                                {:else if modalidadeSelecionada && modalidadeSelecionada.checklistitens.length > 0}
+                                    <h3 id="gs-di-checklist-titulo" class="gs-fm-checklist-titulo">
+                                        Check-list herdada{modalidadeSelecionada.checklistnome
+                                            ? ` “${modalidadeSelecionada.checklistnome}”` : ''}
+                                    </h3>
+                                    <ol class="gs-fm-checklist-lista">
+                                        {#each modalidadeSelecionada.checklistitens as item (item.ordem)}
+                                            <li>{item.texto}</li>
+                                        {/each}
+                                    </ol>
+                                {:else}
+                                    <h3 id="gs-di-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A modalidade de diário de instrução escolhida não tem check-list.</p>
+                                {/if}
+                            </div>
+                        </section>
                         <fieldset class="gs-selecionados gs-acesso-bloco">
                             <legend>Eventos selecionados</legend>
                             {#if selecionados.length === 0}

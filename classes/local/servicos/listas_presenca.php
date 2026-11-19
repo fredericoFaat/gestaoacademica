@@ -697,6 +697,12 @@ class listas_presenca {
             'title' => (string) $enquete->title,
             'arquivado' => (int) $enquete->arquivadaem > 0,
             'arquivadaem' => (int) $enquete->arquivadaem,
+            // Modalidade de lista de presença escolhida na criação (0 = lista antiga).
+            'modalidadeid' => (int) ($enquete->modalidadeid ?? 0),
+            'modalidadenome' => (int) ($enquete->modalidadeid ?? 0) > 0
+                ? (string) ($DB->get_field(lista_modalidades::TABELA_MODALIDADE, 'title',
+                    ['id' => (int) $enquete->modalidadeid]) ?: '')
+                : '',
             'tipoid' => (int) $lista->tipoid,
             'tiponome' => $tipo['name'],
             'tempolimite' => (int) $lista->tempolimite,
@@ -1620,9 +1626,26 @@ class listas_presenca {
      */
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
-        // O tipo da lista é uma **modalidade de fluxo** (o mesmo dos informes): a etapa
-        // Tipo de lista de presença saiu e a fila vem dele.
-        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        // A **modalidade de lista de presença** escolhida define a modalidade de fluxo
+        // e a check-list (como o diário de rotina, §11): o tipo do cliente é ignorado.
+        // Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem do payload, sem
+        // check-list.
+        $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+        $checklistid = 0;
+        if ($modalidadeid > 0) {
+            $modalidade = $DB->get_record(lista_modalidades::TABELA_MODALIDADE, ['id' => $modalidadeid]);
+            if (!$modalidade || !empty($modalidade->arquivado)) {
+                throw new \moodle_exception('erro_modalidade_lista_invalida', 'local_gestaoacademica');
+            }
+            // A lista recortada na tela não protege o payload: revalida o perfil.
+            if (!comum::perfil_alcanca(comum::perfis_gravados($modalidade->perfis ?? ''), $userid)) {
+                throw new \moodle_exception('erro_modalidade_lista_fora_do_perfil', 'local_gestaoacademica');
+            }
+            $tipoid = (int) $modalidade->tipoid;
+            $checklistid = lista_modalidades::checklist_da_modalidade($modalidadeid);
+        } else {
+            $tipoid = (int) ($dados['tipoid'] ?? 0);
+        }
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_lista_presenca_tipo_obrigatorio', 'local_gestaoacademica');
         }
@@ -1814,10 +1837,17 @@ class listas_presenca {
                 );
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
+            // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
+            // analista na Análise (o mesmo das demais modalidades, §11).
+            $itenschecklist = $checklistid > 0
+                ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+                : [];
             $enquete = (object) [
                 'title' => $codigo,
                 'tipoid' => $tipoid,
-                'modalidadeid' => 0,
+                'modalidadeid' => $modalidadeid,
+                'informemodalidadeid' => $checklistid,
+                'checklist' => json_encode($itenschecklist, JSON_UNESCAPED_UNICODE),
                 'groupids' => '[]',
                 'datainicio' => 0,
                 'datafim' => 0,
@@ -2001,6 +2031,16 @@ class listas_presenca {
         // O docente dono da etapa 1 só **assina**: a marcação P/A e os motivos
         // já vieram prontos da criação e não são alterados por ele.
         $lista['pode_parecer'] = $pode;
+        // Parecer salvo antes de encaminhar (`parecer_salvar`): o modal de ciência o
+        // traz de volta para reedição; ao encaminhar, `concluir_etapa()` o usa.
+        $salvo = $pode ? $DB->get_record('local_gestaoacademica_parecer', [
+            'enqueteid' => $enqueteid,
+            'userid' => $userid,
+            'etapaid' => (int) $primeira->id,
+        ], 'parecer, timemodified') : null;
+        $lista['parecer_atual'] = $salvo
+            ? ['parecer' => (string) $salvo->parecer, 'timemodified' => (int) $salvo->timemodified]
+            : null;
         $lista['pode_motivos'] = false;
         $lista['primeiro_responsavel'] = (int) $primeira->userid;
         $lista['legendas'] = self::legendas_motivo();

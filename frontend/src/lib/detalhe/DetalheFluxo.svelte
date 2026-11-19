@@ -25,6 +25,7 @@
     import PareceresFluxo from './PareceresFluxo.svelte';
     import RegistrosRotina from '../RegistrosRotina.svelte';
     import type { ConteudoRotina } from '../types';
+    import { rotuloLegenda } from '../legendas';
 
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
@@ -209,7 +210,8 @@
     let ehEnquete = $derived(!ehDiario && !ehLista && !ehRotina && modalidade !== 'informe'
         && modalidade !== 'publicacao');
     // Detalhes no drawer (Caixa, Análise e Arquivo) da lista de presença, do
-    // formulário, do aviso e da enquete: só o mapa do fluxo e a trilha de auditoria.
+    // formulário, do aviso e da enquete: os cards de identificação, o mapa do fluxo e
+    // a trilha de auditoria.
     // O detalhe embutido do Relatório e os dos diários seguem completos.
     let somenteFluxo = $derived(!embutido && !ehDiario && !ehRotina
         && (ehLista || ehEnquete || modalidade === 'informe' || modalidade === 'publicacao'));
@@ -292,7 +294,6 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if resultado}
         {@render topo?.()}
-        {#if !somenteFluxo}
         <!-- Identificação no padrão único de todos os detalhes (§12). O criador, a
              data de envio, a etapa atual e os participantes ficam só no mapa do
              fluxo logo abaixo: a lista de usuários e a de participantes repetiam
@@ -323,6 +324,9 @@
         ]} />
         {/if}
 
+        <!-- No drawer da lista, do formulário, do aviso e da enquete ficam só os cards,
+             o mapa do fluxo e a trilha: os dados da modalidade saem (`somenteFluxo`). -->
+        {#if !somenteFluxo}
         {@render extras?.()}
 
         <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. Cada
@@ -551,7 +555,7 @@
                     {:else}
                         <ul class="gs-lista-simples">
                             {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
+                                <li>{rotuloLegenda(fato.sigla, fato.name)}</li>
                             {/each}
                         </ul>
                     {/if}
@@ -570,9 +574,7 @@
                                     {#if (aluno.fatos ?? []).length > 0}
                                         <!-- A sigla da legenda acompanha o fato observado do estudante. -->
                                         <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
-                                            aluno.fatosiglas?.[indice]
-                                                ? `${nome} (${aluno.fatosiglas?.[indice]})`
-                                                : nome).join(', ')}</span>
+                                            rotuloLegenda(aluno.fatosiglas?.[indice], nome)).join(', ')}</span>
                                     {/if}
                                 </li>
                             {/each}
@@ -601,8 +603,8 @@
                                 <li>
                                     {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                     <!-- Só a sigla da legenda do motivo de ausência. -->
-                                    {aluno.motivosigla || aluno.motivo
-                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
+                                    {rotuloLegenda(aluno.motivosigla, aluno.motivo)
+                                        ? ` · ${rotuloLegenda(aluno.motivosigla, aluno.motivo)}`
                                         : ''}
                                     {#if aluno.observacao}
                                         <span class="sys-muted"> — {aluno.observacao}</span>
@@ -620,9 +622,7 @@
 
         <!-- Mapa do fluxo, check-list e trilha de auditoria: cada um no seu
              accordion (AcordeaoDetalhe, fechado), em todos os detalhes. -->
-        {#if !somenteFluxo}
-            <hr class="gs-detalhe-divisor" />
-        {/if}
+        <hr class="gs-detalhe-divisor" />
         <MapaFluxo id="gs-detalhe-mapa" acordeao
             formato="tabela"
             passos={passosDoFluxo({

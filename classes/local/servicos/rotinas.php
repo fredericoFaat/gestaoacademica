@@ -51,6 +51,12 @@ class rotinas {
     /** Prefixo do código do diário de rotina. */
     public const PREFIXO = 'Diário_de_rotina_';
 
+    /** Modalidades de diário de rotina (fluxo, check-list e perfis herdados pelo diário). */
+    public const TABELA_MODALIDADE = 'local_gestaoacademica_rotina_modalidade';
+
+    /** Código das modalidades de diário de rotina. */
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_diário_de_rotina_';
+
     /** Título da modalidade de legenda cujas legendas viram registro. */
     public const CATEGORIA_LEGENDA = 'Registros de rotina';
 
@@ -108,6 +114,205 @@ class rotinas {
      */
     public static function tipos_fluxo(): array {
         return enquetes::listar_tipos(self::MODALIDADE);
+    }
+
+    /**
+     * Próximo código da modalidade de diário de rotina.
+     *
+     * @return string
+     */
+    public static function proximo_codigo_modalidade(): string {
+        return comum::proximo_codigo(self::TABELA_MODALIDADE, self::PREFIXO_MODALIDADE);
+    }
+
+    /**
+     * Modalidades de diário de rotina, com a modalidade de fluxo e a check-list.
+     *
+     * Como a modalidade de aviso (`publicacoes::listar_modalidades()`): com
+     * `$paraescolha`, só as ativas que o perfil do usuário alcança (o gestor vê
+     * todas) — é a lista do formulário do diário; sem ele, todas (Cadastrados).
+     *
+     * @param bool $paraescolha
+     * @param int $userid
+     * @return array
+     */
+    public static function listar_modalidades(bool $paraescolha = false, int $userid = 0): array {
+        global $DB;
+        $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'title ASC, id ASC');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
+        $checklists = self::checklists_das_modalidades($registros);
+        $tarefas = [];
+        foreach (enquetes::listar_tipos(self::MODALIDADE) as $tipo) {
+            $tarefas[(int) $tipo->id] = array_values((array) ($tipo->tarefas ?? []));
+        }
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[] = self::formatar_modalidade($registro, $tipos, $checklists, $tarefas);
+        }
+        if (!$paraescolha) {
+            return $saida;
+        }
+        return array_values(array_filter(
+            $saida,
+            static fn(array $modalidade): bool => !$modalidade['arquivado']
+                && comum::perfil_alcanca($modalidade['perfis'], $userid)
+        ));
+    }
+
+    /**
+     * Uma modalidade de diário de rotina.
+     *
+     * @param int $id
+     * @return array
+     */
+    public static function detalhar_modalidade(int $id): array {
+        global $DB;
+        $registro = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
+        $tarefas = [];
+        foreach (enquetes::listar_tipos(self::MODALIDADE) as $tipo) {
+            $tarefas[(int) $tipo->id] = array_values((array) ($tipo->tarefas ?? []));
+        }
+        return self::formatar_modalidade($registro, $tipos, self::checklists_das_modalidades([$registro]), $tarefas);
+    }
+
+    /**
+     * Grava a modalidade de diário de rotina.
+     *
+     * A modalidade escolhe a **modalidade de fluxo** (da modalidade `rotina`), a
+     * **modalidade de check-list** (opcional) e os **perfis** que a veem na escolha
+     * do diário (vazio = todos), como a modalidade de aviso.
+     *
+     * @param array $dados id, title, description, tipoid, informemodalidadeid, perfis, arquivado
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_modalidade(array $dados, int $userid): int {
+        global $DB;
+        $id = (int) ($dados['id'] ?? 0);
+        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        if ($tipoid <= 0) {
+            throw new \moodle_exception('erro_rotina_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
+        }
+        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
+            throw new \moodle_exception('erro_rotina_tipo_fluxo_invalido', 'local_gestaoacademica');
+        }
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
+        }
+
+        $agora = time();
+        $registro = (object) [
+            'tipoid' => $tipoid,
+            'description' => trim((string) ($dados['description'] ?? '')),
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ];
+        comum::aplicar_arquivado($registro, $dados);
+        if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
+            $registro->informemodalidadeid = $checklistid;
+        }
+        if ($id === 0 || array_key_exists('perfis', $dados)) {
+            $registro->perfis = json_encode(comum::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE);
+        }
+        $codigo = trim((string) ($dados['title'] ?? ''));
+        if ($id > 0) {
+            $atual = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
+            $registro->id = $id;
+            // O Título é editável (§6): o digitado vale; vazio preserva o gravado.
+            $registro->title = $codigo !== '' ? \core_text::substr($codigo, 0, 80) : (string) $atual->title;
+            comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->title, $id);
+            $DB->update_record(self::TABELA_MODALIDADE, $registro);
+            return $id;
+        }
+        $registro->title = $codigo !== '' ? \core_text::substr($codigo, 0, 80) : self::proximo_codigo_modalidade();
+        comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->title);
+        $registro->timecreated = $agora;
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE, $registro);
+    }
+
+    /**
+     * Exclui a modalidade que ainda não foi usada por nenhum diário de rotina.
+     *
+     * @param int $id
+     */
+    public static function excluir_modalidade(int $id): void {
+        global $DB;
+        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE, 'modalidadeid' => $id])) {
+            throw new \moodle_exception('erro_modalidade_rotina_em_uso', 'local_gestaoacademica');
+        }
+        $DB->delete_records(self::TABELA_MODALIDADE, ['id' => $id]);
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de diário de rotina (0 = sem).
+     *
+     * @param int $modalidadeid
+     * @return int
+     */
+    public static function checklist_da_modalidade(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'informemodalidadeid', ['id' => $modalidadeid]);
+        return $checklistid > 0 && $DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])
+            ? $checklistid : 0;
+    }
+
+    /**
+     * Check-lists citadas pelas modalidades, em uma consulta.
+     *
+     * @param \stdClass[] $registros
+     * @return array id => [nome, itens]
+     */
+    private static function checklists_das_modalidades(array $registros): array {
+        global $DB;
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn($registro): int => (int) ($registro->informemodalidadeid ?? 0),
+            $registros
+        ))));
+        if (!$ids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records_list(informes::TABELA_MODALIDADE, 'id', $ids, '', 'id, title, itens') as $item) {
+            $saida[(int) $item->id] = [
+                'nome' => (string) $item->title,
+                'itens' => tarefas::normalizar_checklist(json_decode((string) ($item->itens ?? ''), true) ?: []),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Modalidade no formato da API.
+     *
+     * @param \stdClass $registro
+     * @param array $tipos id => nome das modalidades de fluxo
+     * @param array $checklists id => [nome, itens]
+     * @param array $tarefas tipoid => fila de tarefas (prévia do fluxo herdado)
+     * @return array
+     */
+    private static function formatar_modalidade(\stdClass $registro, array $tipos, array $checklists, array $tarefas): array {
+        $checklist = $checklists[(int) ($registro->informemodalidadeid ?? 0)] ?? null;
+        return [
+            'id' => (int) $registro->id,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
+            'tipoid' => (int) $registro->tipoid,
+            'tiponome' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
+            'tarefas' => $tarefas[(int) $registro->tipoid] ?? [],
+            'informemodalidadeid' => $checklist ? (int) $registro->informemodalidadeid : 0,
+            'checklistnome' => (string) ($checklist['nome'] ?? ''),
+            'checklistitens' => $checklist['itens'] ?? [],
+            'perfis' => comum::perfis_gravados($registro->perfis ?? ''),
+            'timecreated' => (int) $registro->timecreated,
+            'timemodified' => (int) $registro->timemodified,
+            'arquivado' => !empty($registro->arquivado),
+        ];
     }
 
     /**
@@ -285,9 +490,15 @@ class rotinas {
                 $etapaatual = $etapa;
             }
         }
+        $modalidadeid = (int) ($enquete->modalidadeid ?? 0);
         return [
             'id' => $enqueteid,
             'title' => (string) $enquete->title,
+            // Modalidade de diário de rotina escolhida na criação (0 = diário antigo).
+            'modalidadeid' => $modalidadeid,
+            'modalidadenome' => $modalidadeid > 0
+                ? (string) ($DB->get_field(self::TABELA_MODALIDADE, 'title', ['id' => $modalidadeid]) ?: '')
+                : '',
             'tipoid' => (int) $rotina->tipoid,
             'tiponome' => (string) ($DB->get_field(enquetes::TABELA_TIPO, 'title', ['id' => (int) $rotina->tipoid]) ?: ''),
             'cursoid' => (int) $rotina->cursoid,
@@ -344,7 +555,26 @@ class rotinas {
             $existente = self::rotina_do_registro($enqueteid);
             $tipoid = (int) $existente->tipoid;
         } else {
-            $tipoid = (int) ($dados['tipoid'] ?? 0);
+            // A **modalidade de diário de rotina** escolhida define a modalidade de
+            // fluxo e a check-list (como a modalidade de aviso, §11): o tipo do cliente
+            // é ignorado. Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem
+            // do payload, como antes.
+            $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+            if ($modalidadeid > 0) {
+                $modalidade = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $modalidadeid]);
+                if (!$modalidade || !empty($modalidade->arquivado)) {
+                    throw new \moodle_exception('erro_modalidade_rotina_invalida', 'local_gestaoacademica');
+                }
+                // A lista recortada na tela não protege o payload: a escolha é revalidada.
+                if (!comum::perfil_alcanca(comum::perfis_gravados($modalidade->perfis ?? ''), $userid)) {
+                    throw new \moodle_exception('erro_modalidade_rotina_fora_do_perfil', 'local_gestaoacademica');
+                }
+                $tipoid = (int) $modalidade->tipoid;
+                $checklistid = self::checklist_da_modalidade($modalidadeid);
+            } else {
+                $tipoid = (int) ($dados['tipoid'] ?? 0);
+                $checklistid = 0;
+            }
             if ($tipoid <= 0) {
                 throw new \moodle_exception('erro_rotina_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
             }
@@ -420,11 +650,18 @@ class rotinas {
                     $codigo = self::proximo_codigo();
                 }
                 comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
+                // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
+                // analista na Análise (o mesmo das demais modalidades, §11).
+                $itenschecklist = $checklistid > 0
+                    ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+                    : [];
                 $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
                     'name' => $codigo,
                     'title' => \core_text::substr($codigo, 0, 80),
                     'tipoid' => $tipoid,
-                    'modalidadeid' => 0,
+                    'modalidadeid' => $modalidadeid,
+                    'informemodalidadeid' => $checklistid,
+                    'checklist' => json_encode($itenschecklist, JSON_UNESCAPED_UNICODE),
                     'groupids' => '[]',
                     'datainicio' => 0,
                     'datafim' => 0,
@@ -538,10 +775,8 @@ class rotinas {
                     ? new \moodle_exception('erro_rotina_sem_dias', 'local_gestaoacademica')
                     : new \moodle_exception('erro_rotina_registro_data', 'local_gestaoacademica', '', $numero);
             }
+            // A descrição do registro é opcional (na tela, no CSV e na gravação).
             $descricao = trim((string) ($item['descricao'] ?? ''));
-            if ($descricao === '') {
-                throw new \moodle_exception('erro_rotina_registro_descricao', 'local_gestaoacademica', '', $numero);
-            }
             // Uma ou mais legendas de "Registros de rotina" (`legendaid` único ainda vale).
             $legendaids = array_key_exists('legendaids', $item)
                 ? comum::ids_array($item['legendaids'])

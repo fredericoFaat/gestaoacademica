@@ -12,6 +12,7 @@
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import AcordeaoDetalhe from '../lib/detalhe/AcordeaoDetalhe.svelte';
+    import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
     import { dataHora, SEM_DATA } from '../lib/datas';
     import { textoArquivado } from '../lib/arquivado';
     import type { Auditoria, Metodologia } from '../lib/types';
@@ -71,31 +72,31 @@
         {:else if carregando}
             <p class="sys-muted" role="status">Carregando…</p>
         {:else if detalhe}
-            <dl>
-                <dt>Título</dt>
-                <dd>{detalhe.title || SEM_DATA}</dd>
-                <dt>Descrição</dt>
-                <dd>{detalhe.description || SEM_DATA}</dd>
-                <dt>Sigla</dt>
-                <dd>{detalhe.sigla || SEM_DATA}</dd>
-                <dt>Arquivado</dt>
-                <dd>{textoArquivado((detalhe as { arquivado?: unknown }).arquivado)}</dd>
-                <dt>Criado em</dt>
-                <dd>{detalhe.timecreated ? dataHora(detalhe.timecreated) : SEM_DATA}</dd>
-                <dt>Alterado em</dt>
-                <dd>{detalhe.timemodified ? dataHora(detalhe.timemodified) : SEM_DATA}</dd>
-            </dl>
+            <!-- Cadastro em cards, no padrão dos drawers de Detalhes (§12). -->
+            <DetalheCards cards={[
+                { rotulo: 'Título', valor: detalhe.title || SEM_DATA },
+                { rotulo: 'Descrição', valor: detalhe.description || SEM_DATA },
+                { rotulo: 'Sigla', valor: detalhe.sigla || SEM_DATA },
+                { rotulo: 'Arquivado', valor: textoArquivado((detalhe as { arquivado?: unknown }).arquivado) },
+                { rotulo: 'Criado em', valor: detalhe.timecreated ? dataHora(detalhe.timecreated) : SEM_DATA },
+                { rotulo: 'Alterado em', valor: detalhe.timemodified ? dataHora(detalhe.timemodified) : SEM_DATA },
+            ]} />
 
-            <h3 class="sys-cartao-titulo">Passo a passo</h3>
-            {#if detalhe.imagemurl}
-                <figure class="gs-metodologia-imagem">
-                    <img src={detalhe.imagemurl} alt="Passo a passo da metodologia" />
-                </figure>
-            {:else}
-                <p class="sys-vazio">
-                    Sem imagem do passo a passo. Edite o registro para enviar uma.
-                </p>
-            {/if}
+            <!-- Passo a passo: card próprio na largura toda (a imagem precisa da largura). -->
+            <section class="sys-cartao gs-metodologia-passos" aria-labelledby="gs-md-passos-titulo">
+                <div class="sys-cartao-corpo">
+                    <p id="gs-md-passos-titulo" class="gs-metodologia-rotulo">Passo a passo</p>
+                    {#if detalhe.imagemurl}
+                        <figure class="gs-metodologia-imagem">
+                            <img src={detalhe.imagemurl} alt="Passo a passo da metodologia" />
+                        </figure>
+                    {:else}
+                        <p class="sys-vazio">
+                            Sem imagem do passo a passo. Edite o registro para enviar uma.
+                        </p>
+                    {/if}
+                </div>
+            </section>
 
             <AcordeaoDetalhe id="gs-detalhe-auditoria-cadastro" titulo="Trilha de auditoria" nivel={3}>
                 {#if historico.length === 0}
@@ -109,8 +110,19 @@
 </div>
 
 <style>
+    .gs-metodologia-passos {
+        margin: 0.6rem 0 1rem;
+    }
+    /* Mesmo rótulo dos cards de identificação (`DetalheCards`). */
+    .gs-metodologia-rotulo {
+        margin: 0 0 0.35rem;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--sys-muted);
+    }
     .gs-metodologia-imagem {
-        margin: 0 0 1rem;
+        margin: 0;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);

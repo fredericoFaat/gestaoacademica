@@ -1748,6 +1748,50 @@ trait csv_preparadores {
     }
 
     /**
+     * Modalidade de diário (rotina ou instrução): modalidade de fluxo e check-list pelo Título.
+     *
+     * A modalidade de fluxo precisa atender a modalidade do diário; a check-list é
+     * opcional (vazio = sem). Os perfis seguem a regra das demais modalidades.
+     *
+     * @param array $linha
+     * @param string $modalidadefluxo `rotina`, `diario` ou `lista_presenca`
+     * @return array
+     */
+    private static function preparar_rotina_modalidade(array $linha, string $modalidadefluxo = rotinas::MODALIDADE): array {
+        $erros = [];
+        $tipocodigo = trim((string) ($linha['tipocodigo'] ?? ''));
+        $tipoid = self::id_por_codigo(enquetes::TABELA_TIPO, $tipocodigo);
+        if ($tipoid <= 0) {
+            $erros[] = 'Modalidade de fluxo não encontrada: ' . ($tipocodigo !== '' ? $tipocodigo : '(vazio)');
+        } else if (!enquetes::tipo_atende($tipoid, $modalidadefluxo)) {
+            $rotulos = [rotinas::MODALIDADE => 'o diário de rotina', diarios::MODALIDADE => 'o diário de instrução',
+                listas_presenca::MODALIDADE => 'a lista de presença'];
+            $erros[] = 'A modalidade de fluxo ' . $tipocodigo . ' não atende '
+                . ($rotulos[$modalidadefluxo] ?? $modalidadefluxo) . '.';
+        }
+        $checklist = trim((string) ($linha['checklist'] ?? ''));
+        $checklistid = $checklist === '' ? 0 : self::id_por_codigo(informes::TABELA_MODALIDADE, $checklist);
+        if ($checklist !== '' && $checklistid <= 0) {
+            $erros[] = 'Modalidade de check-list não encontrada: ' . $checklist;
+        }
+        $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
+        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
+            $token = trim($token);
+            if ($token !== '' && comum::perfil_por_token($token) === '') {
+                $erros[] = 'Perfil desconhecido em perfis: ' . $token
+                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
+            }
+        }
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'tipoid' => $tipoid,
+            'informemodalidadeid' => $checklistid,
+            'perfis' => $perfis,
+        ], 'erros' => $erros];
+    }
+
+    /**
      * Designação: docente pela username, unidades pelo Título e vigência em dd/mm/aaaa.
      *
      * As datas seguem como texto porque o serviço as converte com a mesma regra

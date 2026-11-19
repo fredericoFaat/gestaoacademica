@@ -2009,7 +2009,41 @@ $plugin->component = 'local_gestaoacademica';
 // fluxo e a trilha de auditoria.
 // 2026111651: Detalhes da Caixa para todos os perfis; card de acompanhamento com a
 // etapa atual (caixa_listar devolve etapaatual/etapastotal/etapasconcluidas).
-$plugin->version = 2026111651;
+// 2026111652: drawer de Detalhes volta com os cards de identificação acima do mapa;
+// detalhe da metodologia didática em cards.
+// 2026111653: diário de instrução — fatos observados com a sigla e o título da legenda.
+// 2026111654: card de acompanhamento da saída sem a linha "Etapa N de M · tipo — usuário".
+// 2026111655: lista de presença — "Observações do docente" vira "Observações" nos modais
+// de Análise/Arquivo e no detalhe da Gestão.
+// 2026111656: lista de presença — motivo da ausência com a sigla e o título da legenda
+// (`lib/legendas.ts`, `rotuloLegenda()`).
+// 2026111657: fix — diarios::salvar() volta a gravar o snapshot dos fatos observados
+// (`$legendas` não era lido); fatos do diário com "SIGLA — Título".
+// 2026111658: modal de Analisar a lista de presença sem a observação do discente nas presenças.
+// 2026111659: modal Registrar ciência da lista de presença sem o texto de orientação.
+// 2026111660: ciência da lista de presença — parecer salvo e reeditável antes de encaminhar.
+// 2026111661: presenças do modal de Analisar a lista no desenho do Registrar ciência,
+// com a observação de cada discente.
+// 2026111662: botão Detalhes da Caixa com contorno (sys-botao-contorno).
+// 2026111663: presenças da lista em tabela nos modais de ciência e de Analisar/Arquivo.
+// 2026111664: informações do registro da lista em cards nos modais de ciência e de Analisar.
+// 2026111665: informações do registro em cards em todas as modalidades do modal de
+// Analisar/Arquivo (`cardsRegistro()`; DetalheCards com link, selo Nova e card largo).
+// 2026111666: modal de Analisar o diário de instrução — sem a seção Fatos observados e
+// discentes em tabela.
+// 2026111667: diário de rotina — a descrição do registro passa a ser opcional.
+// 2026111668: modalidade de diário de rotina (tabela _rotina_modalidade) com modalidade de
+// fluxo, check-list e perfis; o diário de rotina escolhe a modalidade e herda o fluxo e a check-list.
+// 2026111669: modalidade de diário de rotina abre na página da Gestão, com Exportar CSV e
+// Upload em massa (entidade `rotina_modalidade`).
+// 2026111670: Novo diário de rotina — check-list herdada no modal "Diário de rotina" (desenho gs-fm-checklist do Novo aviso).
+// 2026111671: modalidade de diário de instrução (tabela _diario_modalidade) com modalidade de fluxo,
+// check-list e perfis, CSV e upload; o diário de instrução escolhe a modalidade e herda o fluxo e a check-list.
+// 2026111672: Novo diário de instrução — check-list herdada no modal "Diário de instrução" (como no diário de rotina).
+// 2026111673: modalidade de lista de presença (tabela _lista_modalidade) com modalidade de fluxo,
+// check-list e perfis, CSV e upload; a lista escolhe a modalidade e herda o fluxo e a check-list
+// (no modal "Lista de presença"). Serviço base `modalidades_registro` para diário e lista.
+$plugin->version = 2026111673;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

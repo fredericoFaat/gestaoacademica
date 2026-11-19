@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { rotuloLegenda } from '../lib/legendas';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
@@ -16,6 +17,7 @@
         Agenda,
         HorarioModalidade,
         ListaPresencaEventoMoodle,
+        ModalidadeDiario,
         TipoFluxo,
     } from '../lib/types';
 
@@ -37,6 +39,13 @@
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
+    // Modalidades de lista de presença que o perfil alcança: a lista escolhe uma e
+    // herda dela a modalidade de fluxo e a check-list (como o diário de rotina, §11).
+    let modalidadesLista = $state<ModalidadeDiario[]>([]);
+    let modalidadeid = $state(0);
+    let modalidadeSelecionada = $derived(
+        modalidadesLista.find((modalidade) => Number(modalidade.id) === Number(modalidadeid)) ?? null,
+    );
     // Reserva do tempo limite quando o evento não traz o da agenda (o padrão do
     // cadastro). O valor de verdade é o `tempolimite` da agenda de cada evento.
     const TEMPO_LIMITE_PADRAO = 20;
@@ -153,6 +162,11 @@
 
     // O id do tipo chega cru do banco (texto): compara pelos números.
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // A modalidade de fluxo é a da modalidade escolhida: o servidor também a deriva e
+    // ignora o `tipoid` do cliente.
+    $effect(() => {
+        tipoid = Number(modalidadeSelecionada?.tipoid ?? 0);
+    });
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
             ? discentes
@@ -420,8 +434,12 @@
         evento.preventDefault();
         erro = '';
         aviso = '';
+        if (!modalidadeid) {
+            erro = 'Selecione a modalidade de lista de presença.';
+            return;
+        }
         if (!tipoid) {
-            erro = 'Selecione a modalidade de fluxo da lista de presença.';
+            erro = 'A modalidade de lista de presença escolhida não tem modalidade de fluxo.';
             return;
         }
         if (selecionados.length === 0) {
@@ -513,6 +531,7 @@
             title: titulo.trim(),
             name: titulo.trim(),
             tipoid,
+            modalidadeid,
             projetoid,
             docenteid,
             docenteausente: docenteausente ? 1 : 0,
@@ -581,6 +600,7 @@
         const [lista, prog, tituloLista] = await Promise.all([
             operationApi<{
                 tipos: TipoFluxo[];
+                modalidades?: ModalidadeDiario[];
                 legendas: { id: number; name: string; sigla?: string }[];
                 categorias?: { id: number; tipo: string }[];
             }>(
@@ -595,6 +615,9 @@
             erro = lista.error;
         } else {
             tipos = lista.tipos;
+            modalidadesLista = (lista.modalidades ?? []).map((modalidade) => ({
+                ...modalidade, id: Number(modalidade.id), tipoid: Number(modalidade.tipoid),
+            }));
             legendas = lista.legendas ?? [];
             categorias = lista.categorias ?? [];
         }
@@ -663,25 +686,27 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0}
+    {:else if modalidadesLista.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
+            Cadastre uma <strong>Modalidade de lista de presença</strong> (grupo Cadastros) antes de montar a
+            lista: é dela que a lista herda a modalidade de fluxo e a check-list.
         </p>
     {:else}
         <form id="gs-lp-form" class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
-                <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
-                <select id="gs-lp-tipo" class="sys-selecao" required bind:value={tipoid}>
-                    <option value={0}>Selecione a modalidade de fluxo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={Number(tipo.id)}>{tipo.title}</option>
+                <label class="sys-label" for="gs-lp-modalidade">Modalidade de lista de presença</label>
+                <select id="gs-lp-modalidade" class="sys-selecao" required bind:value={modalidadeid}>
+                    <option value={0}>Selecione a modalidade de lista de presença…</option>
+                    {#each modalidadesLista as modalidade (modalidade.id)}
+                        <option value={Number(modalidade.id)}>{modalidade.title}</option>
                     {/each}
                 </select>
-                {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+                {#if modalidadeSelecionada && modalidadeSelecionada.tarefas.length > 0}
+                    <FluxoTipo tarefas={modalidadeSelecionada.tarefas}
+                        rotulo={`Fluxo herdado da modalidade de fluxo “${modalidadeSelecionada.tiponome}”`} />
                 {/if}
+                <!-- A check-list herdada fica no modal "Lista de presença", como nos diários. -->
             {/snippet}
 
             {#snippet blocoEventos()}
@@ -775,7 +800,7 @@
                                                                 <option value={0}>Selecione o motivo…</option>
                                                                 {#each legendas as legenda (legenda.id)}
                                                                     <option value={legenda.id}>
-                                                                        {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
+                                                                        {rotuloLegenda(legenda.sigla, legenda.name)}
                                                                     </option>
                                                                 {/each}
                                                             </select>
@@ -966,6 +991,28 @@
                         {#if erro}
                             <Alerta tom="erro" papel="alert">{erro}</Alerta>
                         {/if}
+                        <!-- Check-list herdada da modalidade de lista de presença: somente
+                             leitura; copiada no encaminhamento e marcada pelo analista (§11).
+                             Mesmo quadro dos modais dos diários de rotina e de instrução. -->
+                        <section class="gs-fm-checklist" aria-labelledby="gs-lp-checklist-titulo">
+                            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                            <div class="gs-fm-checklist-texto">
+                                {#if modalidadeSelecionada && modalidadeSelecionada.checklistitens.length > 0}
+                                    <h3 id="gs-lp-checklist-titulo" class="gs-fm-checklist-titulo">
+                                        Check-list herdada{modalidadeSelecionada.checklistnome
+                                            ? ` “${modalidadeSelecionada.checklistnome}”` : ''}
+                                    </h3>
+                                    <ol class="gs-fm-checklist-lista">
+                                        {#each modalidadeSelecionada.checklistitens as item (item.ordem)}
+                                            <li>{item.texto}</li>
+                                        {/each}
+                                    </ol>
+                                {:else}
+                                    <h3 id="gs-lp-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A modalidade de lista de presença escolhida não tem check-list.</p>
+                                {/if}
+                            </div>
+                        </section>
                         <fieldset class="gs-selecionados gs-acesso-bloco">
                             <legend>Eventos selecionados</legend>
                             {#if selecionados.length === 0}
@@ -1016,7 +1063,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente responsável'}? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista da modalidade "${modalidadeSelecionada?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente responsável'}? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
