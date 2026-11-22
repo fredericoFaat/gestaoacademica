@@ -3185,6 +3185,18 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `erro_sem_perfil`), o roteador da API e o `ajax/upload.php` respondem 403 e o
   `pluginfile` não serve arquivo. Onde este documento diz "qualquer usuário
   logado", leia "qualquer usuário logado **com perfil**".
+- **Discente sem relatórios**: quem tem **só** o perfil discente
+  (`autorizacoes::somente_discente()`) não acessa a seção **Relatórios** —
+  `capabilities::pode_relatorios()` é falso, `page::set_up()` recusa
+  `relatorio.php` (`erro_sem_relatorios`), `page::section_menu()` tira o item
+  "Relatórios" do menu de seções e o roteador da API responde 403 às operações
+  `RELATORIOS_COMUM`/`RELATORIOS_DISCENTE` e a todas as de
+  `autorizacoes::OPERACOES` (as ligadas a chaves `rel_*`). Na matriz, o grupo
+  **Relatórios** está em `GRUPOS_BLOQUEADOS` do discente (sai do padrão, de
+  linha já gravada e fica travado na tela). Quem acumula o discente com outro
+  perfil (docente, técnico, gestor…) segue com os relatórios desse perfil. O
+  acompanhamento do discente é o **Plano de aprendizagem**. Isto substitui o
+  antigo "todo usuário logado vê o Relatório discente e o Explorador".
 - Convenção: `local/gestaoacademica:<ação>`. Hoje existem apenas
   `local/gestaoacademica:view` (leitura e uso) e
   `local/gestaoacademica:manage` (escrita). A Caixa dispensa `view`: é de

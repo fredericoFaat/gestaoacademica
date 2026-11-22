@@ -2057,7 +2057,9 @@ $plugin->component = 'local_gestaoacademica';
 // que também estão no perfil por competências do curso.
 // 2026111679: Plano de aprendizagem — percentual de conclusão de cada competência do perfil
 // pelos conteúdos curriculares concluídos que a têm.
-$plugin->version = 2026111679;
+// 2026111680: discente (só esse perfil) sem acesso aos Relatórios — página, menu de seções e API
+// recusam (erro_sem_relatorios); grupo Relatórios travado na matriz do discente.
+$plugin->version = 2026111680;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

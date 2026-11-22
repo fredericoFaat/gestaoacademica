@@ -198,6 +198,18 @@ final class roteador {
             return;
         }
 
+        // O discente (só esse perfil) não lê relatórios (§15): as operações dos
+        // relatórios por estudante e todas as que a matriz liga a uma chave
+        // `rel_*` recusam, mesmo as abertas a qualquer usuário logado.
+        if (
+            autorizacoes::somente_discente((int) $USER->id)
+                && ($capacidade === capabilities::RELATORIOS_COMUM
+                    || $capacidade === capabilities::RELATORIOS_DISCENTE
+                    || array_key_exists($action, autorizacoes::OPERACOES))
+        ) {
+            resposta::enviar(['ok' => false, 'error' => get_string('erro_sem_relatorios', 'local_gestaoacademica')], 403);
+        }
+
         if ($capacidade === capabilities::RELATORIOS_DISCENTE) {
             if (
                 !capabilities::can_view_relatorios_discente()

@@ -711,3 +711,4 @@ $string['erro_modalidade_lista_invalida'] = 'Choose a valid attendance list moda
 $string['erro_modalidade_lista_fora_do_perfil'] = 'The chosen attendance list modality is not available to your profile.';
 $string['privacy:metadata:local_gestaoacademica_lista_modalidade'] = 'Attendance list modalities: title, description, flow modality, checklist and profiles.';
 $string['erro_sem_perfil'] = 'Your user has no profile in Academic management (management, a current assignment or a class linked to a course).';
+$string['erro_sem_relatorios'] = 'Reports are not available to the student profile. Follow your progress in the Learning plan, under Management.';

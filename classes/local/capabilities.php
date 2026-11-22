@@ -208,6 +208,17 @@ class capabilities {
     }
 
     /**
+     * O usuário pode abrir a seção Relatórios? Precisa de perfil no plugin e de
+     * algum perfil além do discente: o discente não acessa relatórios (§15).
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function pode_relatorios(int $userid = 0): bool {
+        return self::tem_perfil($userid) && !servicos\autorizacoes::somente_discente($userid);
+    }
+
+    /**
      * Guarda de página: encerra a requisição de quem não tem perfil no plugin.
      */
     public static function require_perfil(): void {

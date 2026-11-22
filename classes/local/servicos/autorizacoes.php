@@ -112,8 +112,9 @@ class autorizacoes {
             // O plano de aprendizagem é do próprio discente (um por curso).
             'plano',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
-            // Os dois relatórios que o discente sempre viu.
-            'rel_historico', 'rel_explorador',
+            // Sem relatórios: o discente não acessa a seção Relatórios (o grupo
+            // está travado em GRUPOS_BLOQUEADOS); o acompanhamento dele é o
+            // Plano de aprendizagem.
         ],
     ];
 
@@ -130,7 +131,9 @@ class autorizacoes {
      */
     public const GRUPOS_BLOQUEADOS = [
         self::PERFIL_DOCENTE => ['Cadastros', 'Currículo'],
-        self::PERFIL_DISCENTE => ['Cadastros', 'Currículo'],
+        // O discente também não vê relatórios: a seção inteira fica fechada para
+        // quem só tem esse perfil ({@see self::somente_discente()}).
+        self::PERFIL_DISCENTE => ['Cadastros', 'Currículo', 'Relatórios'],
     ];
 
     /**
@@ -412,6 +415,21 @@ class autorizacoes {
         // lista fica vazia: o usuário não é discente por exclusão e não mexe no
         // plugin (menu, páginas, API e arquivos recusam, `capabilities::tem_perfil()`).
         return $perfis;
+    }
+
+    /**
+     * O usuário tem **só** o perfil discente?
+     *
+     * É quem fica fora da seção Relatórios: a página, o item do menu de seções
+     * e as operações de leitura de relatório recusam. Quem acumula o discente
+     * com outro perfil (docente, técnico, gestor…) continua com os relatórios
+     * pelo outro perfil.
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function somente_discente(int $userid = 0): bool {
+        return self::perfis_do_usuario($userid) === [self::PERFIL_DISCENTE];
     }
 
     /**

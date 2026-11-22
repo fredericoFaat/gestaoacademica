@@ -36,6 +36,10 @@ class page {
         // Sem perfil (gestor, designação em vigor ou turma vinculada) o usuário
         // não mexe no plugin: nem a Caixa abre (§15).
         capabilities::require_perfil();
+        // O discente (só esse perfil) não acessa os relatórios (§15).
+        if ($section === menu::SECTION_RELATORIOS && !capabilities::pode_relatorios()) {
+            throw new \moodle_exception('erro_sem_relatorios', 'local_gestaoacademica');
+        }
         // A Caixa é de qualquer usuário logado: cada um vê só a própria caixa.
         // A Gestão abre para qualquer usuário logado (sem view, só a seção
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
@@ -90,6 +94,10 @@ class page {
         $html = '<nav class="gs-home-menu" aria-label="'
             . s(get_string('home_menu', 'local_gestaoacademica')) . '">';
         foreach (menu::sections() as $item) {
+            // Sem acesso aos relatórios (o discente), o item some do menu.
+            if ($item === menu::SECTION_RELATORIOS && !capabilities::pode_relatorios()) {
+                continue;
+            }
             $ativo = $item === $section;
             $html .= '<a class="gs-home-menu-item' . ($ativo ? ' gs-home-menu-ativo' : '') . '"'
                 . ' href="' . s(menu::url($item)->out(false)) . '"'
