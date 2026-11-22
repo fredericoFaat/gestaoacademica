@@ -583,6 +583,21 @@ final class acoes_relatorios {
                 )]);
                 return true;
 
+            case 'plano_aprendizagem_listar':
+                // O payload não escolhe o discente: o plano é sempre o do usuário
+                // da sessão, então não há guarda por aluno a fazer.
+                resposta::enviar(['ok' => true,
+                    'planos' => \local_gestaoacademica\local\servicos\planos_aprendizagem::planos((int) $USER->id),
+                    'assinatura' => \local_gestaoacademica\local\servicos\planos_aprendizagem::assinatura((int) $USER->id)]);
+                return true;
+
+            case 'plano_aprendizagem_assinatura':
+                // Consulta leve da tela do plano: muda quando o Relatório discente
+                // grava uma situação do usuário da sessão.
+                resposta::enviar(['ok' => true,
+                    'assinatura' => \local_gestaoacademica\local\servicos\planos_aprendizagem::assinatura((int) $USER->id)]);
+                return true;
+
             case 'historico_informes':
                 // Acompanhamento do discente: informes em que ele é criador,
                 // acompanhante, responsável por etapa ou participante da troca de

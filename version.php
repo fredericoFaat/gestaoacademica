@@ -2043,7 +2043,21 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111673: modalidade de lista de presença (tabela _lista_modalidade) com modalidade de fluxo,
 // check-list e perfis, CSV e upload; a lista escolhe a modalidade e herda o fluxo e a check-list
 // (no modal "Lista de presença"). Serviço base `modalidades_registro` para diário e lista.
-$plugin->version = 2026111673;
+// 2026111674: Gestão — Cadastros e Serviços com no máximo 4 atalhos por coluna (os grupos maiores abrem
+// colunas lado a lado). Só frontend.
+// 2026111675: usuário sem perfil (gestor, designação em vigor ou turma vinculada) deixa de ser
+// discente por exclusão e não mexe no plugin: menu, páginas, API, upload e pluginfile recusam
+// (string erro_sem_perfil).
+// 2026111676: serviço Plano de aprendizagem (Gestão → Serviços): um plano por curso vinculado à turma
+// do discente, com perfil por competências, unidades, ementas e conteúdos e a situação do
+// Relatório discente; sem tabela (leitura). Upgrade libera a chave `plano` na linha do discente.
+// 2026111677: Plano de aprendizagem reativo — a tela consulta a assinatura das situações
+// (plano_aprendizagem_assinatura) a cada 10s e relê o plano quando o Relatório discente grava.
+// 2026111678: Plano de aprendizagem — cada conteúdo curricular mostra as competências dele
+// que também estão no perfil por competências do curso.
+// 2026111679: Plano de aprendizagem — percentual de conclusão de cada competência do perfil
+// pelos conteúdos curriculares concluídos que a têm.
+$plugin->version = 2026111679;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

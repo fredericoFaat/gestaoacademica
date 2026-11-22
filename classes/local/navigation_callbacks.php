@@ -27,6 +27,9 @@ use core\hook\navigation\primary_extend;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class navigation_callbacks {
+    /** Chave do nó no menu principal; page::set_up() a marca como aba ativa. */
+    public const CHAVE_MENU = 'gestaoacademica';
+
     /**
      * Adiciona o item "Gestão acadêmica" ao menu principal.
      *
@@ -42,7 +45,8 @@ class navigation_callbacks {
      * @param primary_extend $hook
      */
     public static function add_to_primary_navigation(primary_extend $hook): void {
-        if (!isloggedin() || isguestuser()) {
+        // Sem perfil no plugin o item não aparece: as páginas também recusam.
+        if (!isloggedin() || isguestuser() || !capabilities::tem_perfil()) {
             return;
         }
 
@@ -51,7 +55,7 @@ class navigation_callbacks {
             menu::url(menu::SECTION_CAIXAS),
             \navigation_node::TYPE_CUSTOM,
             null,
-            'gestaoacademica'
+            self::CHAVE_MENU
         );
     }
 }

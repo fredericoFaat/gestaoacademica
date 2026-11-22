@@ -63,10 +63,12 @@ class autorizacoes {
     public const PERFIL_GESTOR_ACADEMICO = 'gestor_academico';
     /**
      * Perfil de quem é discente: usuário de **turma cadastrada e vinculada a um
-     * curso** (o vínculo acadêmico base). Sem nenhum outro perfil, vale como base
-     * de leitura do plugin para qualquer usuário logado — é o antigo perfil Comum.
+     * curso** (o vínculo acadêmico base). Só isso torna alguém discente: o
+     * usuário sem nenhum perfil **não** é discente e não mexe no plugin
+     * ({@see \local_gestaoacademica\local\capabilities::tem_perfil()}).
      */
     public const PERFIL_DISCENTE = 'discente';
+
 
     /**
      * Perfis da matriz, na ordem da tela.
@@ -107,6 +109,8 @@ class autorizacoes {
             // própria Caixa. O diário de rotina também: o discente o monta com as
             // turmas de que faz parte.
             'informe', 'listapresenca', 'rotina',
+            // O plano de aprendizagem é do próprio discente (um por curso).
+            'plano',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Os dois relatórios que o discente sempre viu.
             'rel_historico', 'rel_explorador',
@@ -176,6 +180,7 @@ class autorizacoes {
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
             ['chave' => 'diario', 'rotulo' => 'Diário de instrução', 'grupo' => 'Serviços'],
             ['chave' => 'rotina', 'rotulo' => 'Diário de rotina', 'grupo' => 'Serviços'],
+            ['chave' => 'plano', 'rotulo' => 'Plano de aprendizagem', 'grupo' => 'Serviços'],
 
             // Cadastros: pessoas, estrutura, catálogos e as modalidades.
             ['chave' => 'grupo', 'rotulo' => 'Grupo', 'grupo' => 'Cadastros'],
@@ -368,7 +373,8 @@ class autorizacoes {
      * acadêmico (designação vigente para a ocupação **Técnico acadêmico**),
      * pedagogo e **discente** — quem está em **turma cadastrada e vinculada a um
      * curso** (`_curso_vinculo.turmaids`) —, somados aos demais. As autorizações
-     * dos perfis são somadas em `do_usuario()`.
+     * dos perfis são somadas em `do_usuario()`. Sem nenhum deles a lista sai
+     * **vazia**: o usuário não é discente por exclusão.
      *
      * @param int $userid 0 usa o usuário da sessão
      * @return string[]
@@ -378,7 +384,7 @@ class autorizacoes {
 
         $userid = $userid ?: (int) $USER->id;
         if ($userid <= 0) {
-            return [self::PERFIL_DISCENTE];
+            return [];
         }
         $perfis = [];
         if (is_siteadmin($userid) || capabilities::can_for(capabilities::MANAGE, $userid)) {
@@ -402,20 +408,20 @@ class autorizacoes {
         if (gestor::em_turma_vinculada($userid)) {
             $perfis[] = self::PERFIL_DISCENTE;
         }
-        // Sem nenhum perfil (nem gestor, nem designação, nem turma vinculada) o
-        // usuário logado fica no discente: ele vê o Acesso ao informe e o que a
-        // matriz de Autorizações liberar para o perfil base.
-        return $perfis ?: [self::PERFIL_DISCENTE];
+        // Sem nenhum perfil (nem gestor, nem designação, nem turma vinculada) a
+        // lista fica vazia: o usuário não é discente por exclusão e não mexe no
+        // plugin (menu, páginas, API e arquivos recusam, `capabilities::tem_perfil()`).
+        return $perfis;
     }
 
     /**
      * Perfil principal do usuário (o de maior privilégio).
      *
      * @param int $userid 0 usa o usuário da sessão
-     * @return string
+     * @return string '' quando o usuário não tem perfil
      */
     public static function perfil_do_usuario(int $userid = 0): string {
-        return self::perfis_do_usuario($userid)[0];
+        return self::perfis_do_usuario($userid)[0] ?? '';
     }
 
     /**

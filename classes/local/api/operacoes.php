@@ -388,6 +388,12 @@ final class operacoes {
         // etapa ou troca de informações), com a mesma guarda por aluno do histórico.
         'historico_informes' => capabilities::RELATORIOS_COMUM,
         'historico_status_salvar' => capabilities::MANAGE,
+        // Plano de aprendizagem: o discente lê só os próprios planos (os vínculos
+        // de curso das turmas dele). Sem capability: o alvo é sempre o usuário da
+        // sessão, e quem não tem perfil já é barrado pelo roteador (§15).
+        'plano_aprendizagem_listar' => null,
+        // Assinatura das situações: a consulta leve que deixa o plano reativo.
+        'plano_aprendizagem_assinatura' => null,
         'historico_status_lote' => capabilities::MANAGE,
         // Relatório docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).

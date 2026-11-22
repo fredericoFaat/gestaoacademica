@@ -925,9 +925,28 @@ class historico_discente {
      * @return array
      */
     public static function cursos_academicos(int $userid, array $situacoes = []): array {
+        return self::cursos_das_turmas($userid, self::turmas_do_estudante($userid), $situacoes);
+    }
+
+    /**
+     * Cursos acadêmicos dos vínculos que citam as turmas informadas, com as
+     * unidades, as ementas, os conteúdos e a situação gravada de cada um.
+     *
+     * É a montagem única do curso por estudante: o Relatório discente chega
+     * pelas turmas das subturmas ({@see self::cursos_academicos()}) e o Plano de
+     * aprendizagem pelas turmas do próprio usuário
+     * ({@see planos_aprendizagem::planos()}). As situações são as de
+     * `_historico_status`, então o que a gestão muda no relatório aparece nos dois.
+     *
+     * @param int $userid estudante (situações e notas)
+     * @param int[] $turmas turmas do estudante
+     * @param array $situacoes mapa tiporef → refid → situação
+     * @return array
+     */
+    public static function cursos_das_turmas(int $userid, array $turmas, array $situacoes = []): array {
         global $DB;
 
-        $turmas = self::turmas_do_estudante($userid);
+        $turmas = array_values(array_filter(array_map('intval', $turmas), static fn(int $id): bool => $id > 0));
         if (!$turmas) {
             return [];
         }

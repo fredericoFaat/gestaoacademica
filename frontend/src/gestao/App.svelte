@@ -9,6 +9,7 @@
         BookmarkOutline,
         BookOutline,
         CalendarEditOutline,
+        BookOpenReaderOutline,
         BrainOutline,
         BriefcaseOutline,
         BuildingOutline,
@@ -96,6 +97,7 @@
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     // Diário de instrução: a lista de presença com fatos observados por discente.
     import Autorizacoes from './Autorizacoes.svelte';
+    import PlanoAprendizagem from './PlanoAprendizagem.svelte';
 import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
     import RotinaForm from './RotinaForm.svelte';
@@ -185,7 +187,7 @@ import DiarioForm from './DiarioForm.svelte';
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
     // no tipo escolhido, com uma etapa só (a de cadastro).
-    type Modo = Exclude<Fluxo, 'itens'> | 'autorizacoes' | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
+    type Modo = Exclude<Fluxo, 'itens'> | 'autorizacoes' | 'plano' | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
         | 'setor' | 'ocupacao' | 'contexto' | 'quadro' | 'certificacao'
         | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'categoria' | 'legenda' | 'acao'
         | 'legenda_categoria'
@@ -221,7 +223,7 @@ import DiarioForm from './DiarioForm.svelte';
         'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade', 'rotina_modalidade',
         'diario_modalidade', 'lista_modalidade',
         'tipo', 'checklist', 'legenda', 'legenda_categoria',
-        'metodologia', 'docencia', 'autorizacoes',
+        'metodologia', 'docencia', 'autorizacoes', 'plano',
         'informemodalidade', 'publicacaomodalidade', 'enquetemodalidade',
         'agenda', 'horariomodalidade', 'itens',
         'programacao', 'listapresenca', 'diario', 'rotina',
@@ -403,6 +405,8 @@ import DiarioForm from './DiarioForm.svelte';
     let docenciaAberta = $state(false);
     // Autorizações: matriz de visibilidade dos botões por perfil.
     let autorizacoesAberta = $state(false);
+    // Plano de aprendizagem: leitura dos planos do próprio discente.
+    let planoAberto = $state(false);
     let docenciaEditando = $state<Docencia | null>(null);
     // Metodologia em edição, vinda da lista embutida.
     let metodologiaEditando = $state<Metodologia | null>(null);
@@ -821,6 +825,9 @@ import DiarioForm from './DiarioForm.svelte';
         if (autorizacoesAberta) {
             return 'Autorizações';
         }
+        if (planoAberto) {
+            return 'Plano de aprendizagem';
+        }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
                 // O fluxo tem Novo livro de notas e Upload em massa na sidebar.
@@ -1021,6 +1028,7 @@ import DiarioForm from './DiarioForm.svelte';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
+        planoAberto = modo === 'plano';
         // Unidade didática, Ementa e Conteúdo curricular abrem o fluxo de unidades
         // na etapa única do seu cadastro (o seletor de etapas mostra só ela).
         unidadeSomente = modo === 'unidades';
@@ -1103,6 +1111,7 @@ import DiarioForm from './DiarioForm.svelte';
         listaModalidadeAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
+        planoAberto = false;
         unidadeSomente = false;
         ementaSomente = false;
         conteudoSomente = false;
@@ -1890,6 +1899,10 @@ import DiarioForm from './DiarioForm.svelte';
         if (publicacaoAberta && etapaPublicacao === 'publicacao') {
             return valor === 'novo' || (valor === 'upload' && config.podeGerirPublicacao === true);
         }
+        // Plano de aprendizagem: uma leitura só, sem upload nem lista.
+        if (planoAberto) {
+            return valor === 'novo';
+        }
         // Sem view (ou na gestão restrita) só os serviços de envio abrem, e todos
         // eles pelo Novo.
         if (!podeVer || gestaoRestrita) {
@@ -2022,7 +2035,7 @@ import DiarioForm from './DiarioForm.svelte';
         <!-- Segundo grupo: os cadastros de base (pessoas, estrutura, catálogos). -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-cadastros">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
-        <!-- Colunas de até 6 atalhos, preenchidas de cima para baixo, para os
+        <!-- Colunas de até 4 atalhos, preenchidas de cima para baixo, para os
              quadrados e os rótulos ficarem alinhados na vertical. -->
         <!-- Cadastros em oito grupos de atalhos, cada um em uma coluna e
              separado do seguinte por um divisor vertical. -->
@@ -2342,7 +2355,7 @@ import DiarioForm from './DiarioForm.svelte';
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
         <!-- Serviços: os atalhos têm o quadrado e o rótulo um pouco maiores (os
              nomes são mais longos que os dos cadastros). -->
-        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-8 gs-atalhos-servicos gs-atalhos-icones">
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-4 gs-atalhos-servicos gs-atalhos-icones">
         <!-- Informe: o primeiro serviço da home restrita. -->
         {#if permiteAcesso('informe')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Formulário', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label="Formulário">
@@ -2381,6 +2394,13 @@ import DiarioForm from './DiarioForm.svelte';
              unidades didáticas, no fluxo da modalidade escolhida. -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de rotina', aoAbrir: (elemento) => abrir(elemento, 'rotina') }} aria-label="Diário de rotina">
             <CalendarEditOutline />
+        </button>
+        {/if}
+        {#if permiteAcesso('plano')}
+        <!-- Plano de aprendizagem: um plano por curso vinculado à turma do
+             discente, com unidades, ementas, conteúdos e competências. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Plano de aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'plano') }} aria-label="Plano de aprendizagem">
+            <BookOpenReaderOutline />
         </button>
         {/if}
         </div>
@@ -2643,6 +2663,8 @@ import DiarioForm from './DiarioForm.svelte';
                     {/if}
                 {:else if autorizacoesAberta && secaoAtiva === 'novo'}
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
+                {:else if planoAberto && secaoAtiva === 'novo'}
+                    <PlanoAprendizagem {config} aoErro={erro} />
                 {:else if metodologiaAberta && secaoAtiva === 'novo'}
                     {#key metodologiaEditando?.id ?? 0}
                         <MetodologiaForm {config} aoSalvo={salvoMetodologia} aoErro={erro}
@@ -3032,9 +3054,14 @@ import DiarioForm from './DiarioForm.svelte';
         max-width: 100%;
         padding-bottom: 0.35rem;
     }
+    /* No máximo 4 atalhos por coluna: o grupo com mais itens (as modalidades)
+       continua em colunas lado a lado, preenchidas de cima para baixo, antes
+       do divisor seguinte. */
     .gs-atalhos-grupo-cadastro {
         display: grid;
-        grid-auto-rows: max-content;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(4, max-content);
+        grid-auto-columns: max-content;
         align-content: start;
         justify-items: center;
         gap: 0.5rem;
@@ -3113,9 +3140,9 @@ import DiarioForm from './DiarioForm.svelte';
         min-width: 0;
         max-width: 100%;
     }
-    /* Serviços: no máximo 8 atalhos por coluna. */
-    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-8 {
-        grid-template-rows: repeat(8, auto);
+    /* Serviços: no máximo 4 atalhos por coluna. */
+    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-4 {
+        grid-template-rows: repeat(4, auto);
     }
     /* Em telas estreitas a coluna vira grade de linhas: cada atalho mantém o
        quadrado e o rótulo na mesma linha, sem espremer o texto. */
@@ -3127,7 +3154,7 @@ import DiarioForm from './DiarioForm.svelte';
             display: none;
         }
         .gs-atalhos-grupo.gs-atalhos-colunas,
-        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-8 {
+        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-4 {
             grid-auto-flow: row;
             grid-template-rows: none;
             grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

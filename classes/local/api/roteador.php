@@ -70,6 +70,10 @@ final class roteador {
             resposta::enviar(['ok' => false, 'error' => get_string('api_erro_login', 'local_gestaoacademica')], 403);
         }
         require_login();
+        // Sem perfil no plugin nenhuma operação é aceita, nem as da Caixa (§15).
+        if (!\local_gestaoacademica\local\capabilities::tem_perfil()) {
+            resposta::enviar(['ok' => false, 'error' => get_string('erro_sem_perfil', 'local_gestaoacademica')], 403);
+        }
 
         $corpo = json_decode((string) file_get_contents('php://input'), true);
         if (!is_array($corpo)) {

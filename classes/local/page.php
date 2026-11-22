@@ -33,6 +33,9 @@ class page {
     public static function set_up(string $section): void {
         global $PAGE;
         require_login();
+        // Sem perfil (gestor, designação em vigor ou turma vinculada) o usuário
+        // não mexe no plugin: nem a Caixa abre (§15).
+        capabilities::require_perfil();
         // A Caixa é de qualquer usuário logado: cada um vê só a própria caixa.
         // A Gestão abre para qualquer usuário logado (sem view, só a seção
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
@@ -50,6 +53,11 @@ class page {
         $PAGE->set_title(menu::label($section));
         $PAGE->set_heading(menu::label($section));
         $PAGE->set_pagelayout('standard');
+        // O item "Gestão acadêmica" do menu principal aponta só para a Caixa:
+        // em Gestão e Relatório nenhum nó casa com a URL e o core marcava
+        // "Página inicial" como ativo (fallback de primary::set_active_node()).
+        // A chave é a do nó criado em navigation_callbacks.
+        $PAGE->set_primary_active_tab(navigation_callbacks::CHAVE_MENU);
         $PAGE->requires->css(new \moodle_url('/local/gestaoacademica/styles/page.css'));
     }
 

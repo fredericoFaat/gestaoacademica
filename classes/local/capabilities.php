@@ -194,4 +194,25 @@ class capabilities {
     public static function require_view(): void {
         require_capability(self::VIEW, \context_system::instance());
     }
+
+    /**
+     * O usuário tem algum perfil no plugin (gestor, designação em vigor ou
+     * turma vinculada a um curso)? Quem não tem nenhum **não mexe no plugin**:
+     * sem menu, sem páginas, sem API e sem arquivos (§15).
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function tem_perfil(int $userid = 0): bool {
+        return (bool) servicos\autorizacoes::perfis_do_usuario($userid);
+    }
+
+    /**
+     * Guarda de página: encerra a requisição de quem não tem perfil no plugin.
+     */
+    public static function require_perfil(): void {
+        if (!self::tem_perfil()) {
+            throw new \moodle_exception('erro_sem_perfil', 'local_gestaoacademica');
+        }
+    }
 }

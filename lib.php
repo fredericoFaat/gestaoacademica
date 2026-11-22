@@ -45,6 +45,9 @@ function local_gestaoacademica_pluginfile($course, $cm, $context, $filearea, $ar
         return false;
     }
     require_login();
+    if (!\local_gestaoacademica\local\capabilities::tem_perfil()) {
+        return false;
+    }
     $itemid = (int) array_shift($args);
 
     if ($filearea === \local_gestaoacademica\local\servicos\informes::FILEAREA) {

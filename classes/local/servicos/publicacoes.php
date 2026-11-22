@@ -1376,7 +1376,7 @@ class publicacoes {
      * Perfil do usuário no plugin, na mesma regra das telas (§15).
      *
      * Gestor = administrador ou capability de escrita; docente = designação em
-     * vigor; discente = os demais. É o critério do filtro do Avisos da Caixa.
+     * vigor; discente = turma vinculada a um curso. É o critério do filtro do Avisos da Caixa.
      *
      * @param int $userid
      * @return string

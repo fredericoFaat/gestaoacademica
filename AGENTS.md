@@ -512,7 +512,7 @@ gestaoacademica/
   `AnalisesEnquete`/`ArquivoEnquete` com `naPagina`, no painel da página, sem
   trocar de endereço. Não recriar as seções nem as páginas.
 - A Caixa é seção própria (`caixas.php`, chave `caixas`), liberada para
-  qualquer usuário logado; não existem redirecionamentos de `inbox`/`outbox`.
+  qualquer usuário logado com perfil no plugin (§15); não existem redirecionamentos de `inbox`/`outbox`.
 - **Edição de enquete, informe e aviso**: o **Editar** abre o formulário com
   os mesmos campos do Novo — a modalidade e os destinatários da enquete e a
   modalidade de informe/check-list do informe são dropdowns com o **Título** de
@@ -707,7 +707,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 8 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-8`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cards na largura do card com o sidebar (todas as seções)**: as colunas de
@@ -3176,6 +3176,15 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `can_view()`, `can_manage()`, `can_analyse()`, `can_archive()` e
   `require_view()`). Nunca chamar `has_capability()`
   direto para capabilities do plugin.
+- **Sem perfil, sem plugin**: o usuário precisa de ao menos um perfil
+  (`autorizacoes::perfis_do_usuario()`: gestor, designação em vigor ou turma
+  vinculada a um curso — este último é o único caminho para **discente**). Sem
+  nenhum, a lista sai **vazia** (não há mais o "discente por exclusão") e
+  `capabilities::tem_perfil()` fecha tudo: o item do menu principal some,
+  `page::set_up()` recusa as três páginas (`require_perfil()`,
+  `erro_sem_perfil`), o roteador da API e o `ajax/upload.php` respondem 403 e o
+  `pluginfile` não serve arquivo. Onde este documento diz "qualquer usuário
+  logado", leia "qualquer usuário logado **com perfil**".
 - Convenção: `local/gestaoacademica:<ação>`. Hoje existem apenas
   `local/gestaoacademica:view` (leitura e uso) e
   `local/gestaoacademica:manage` (escrita). A Caixa dispensa `view`: é de
@@ -5558,6 +5567,76 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Privacidade**: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem alterou), com metadados próprios e
   exportação `privacy:export:historico_situacao`.
+
+### Plano de aprendizagem
+
+- **Atalho**: **Plano de aprendizagem** (`BookOpenReaderOutline`), o último do
+  grupo **Serviços** da Gestão; chave `plano` na matriz de Autorizações, no
+  padrão do **discente** (o passo `2026111676` acrescentou a chave à linha já
+  gravada do discente) e em `$fluxosacesso` do `gestao.php`, para a gestão
+  restrita do discente mostrar o atalho. Abre na página, só com **Novo**.
+- **Um plano por curso, sem tabela**: o plano é a **leitura** de cada vínculo de
+  curso (`_curso_vinculo.turmaids`) que cita uma turma do usuário
+  (`gestor::turmas_do_usuario()`, o índice `_turma_usuario`) — a mesma regra que
+  torna alguém discente (§15). O discente "recebe" o plano quando a turma dele é
+  vinculada ao curso e o perde quando o vínculo sai; não gravar planos.
+- **Conteúdo**: o curso, os **perfis por competências** dos vínculos (o
+  `perfilid` herdado do projeto) com as **competências** de cada perfil, e as
+  **unidades didáticas** do currículo, cada uma com as **ementas** e os
+  **conteúdos curriculares** (Te/Pr), mais o resumo "N de M concluídos". Cada
+  conteúdo mostra, em selos "Competências do perfil:", **só** as competências
+  dele (`_unidade_curricular_elemento.competenciaids`, lidas numa consulta só em
+  `planos()`) que **também** estão no perfil por competências do curso; as
+  demais ficam fora do plano e o conteúdo sem nenhuma em comum não mostra a linha.
+- **Conclusão por competência**: cada competência do perfil mostra o percentual
+  concluído (barra `role="progressbar"` + "N% · x de y conteúdos") = conteúdos
+  curriculares **distintos** do plano que têm a competência e estão
+  **concluídos** ÷ todos os conteúdos do plano que a têm (o mesmo conteúdo em
+  duas ementas conta uma vez; "em andamento" não conta como concluído). Sem
+  nenhum conteúdo com a competência o percentual é `null` e a tela mostra "Sem
+  conteúdos curriculares no plano", não 0%. O cálculo é do serviço
+  (`conteudos`/`concluidos`/`percentual` em cada competência), então acompanha o
+  plano reativo e a competência que mudou ganha o destaque.
+- **Situação igual à do Relatório discente**: as unidades, ementas e conteúdos
+  saem de `historico_discente::cursos_das_turmas()` — a montagem única que o
+  Relatório discente também usa (`cursos_academicos()` passa as turmas das
+  subturmas; o plano, as turmas do usuário) —, com a situação de
+  `_historico_status`.
+- **Reativo ao Relatório discente**: com a aba visível, a cada 10s a tela pede
+  só a **assinatura** das situações do discente
+  (`plano_aprendizagem_assinatura` → `planos_aprendizagem::assinatura()`: sha1
+  das linhas de `_historico_status` com tipo, referência, situação e
+  `timemodified` — muda também com duas gravações no mesmo segundo ou com a volta
+  à situação anterior) e relê o plano só quando ela muda, sem o "Carregando…".
+  O selo que mudou ganha o anel `gs-plano-mudou` por 8s e a mudança é anunciada
+  em `role="status"`. Voltar para a aba (`visibilitychange`) também
+  relê — a tela **não tem** botão Atualizar; a releitura automática não dispara toast de erro a cada ciclo.
+- **Layout da tela** (referência `PlanodeAprendizagem.png`, mestre-detalhe, classes
+  `gs-pa-*` locais do componente): à esquerda, o card do **curso** (tile, "Curso:
+  …", link para o perfil e o **Progresso Geral do Curso** = conteúdos concluídos ÷
+  conteúdos do plano), a lista **Unidades Didáticas (N)** com filtro por tipo
+  (chips "Todas/Disciplinas/Estágios/Projetos…", só os tipos presentes), ícone por
+  tipo, percentual, barra e marca de concluída, e o card **Perfil de Competências
+  do Curso** (média dos percentuais das competências). À direita, a trilha
+  "Plano de Aprendizagem › Unidade Didática" e o detalhe: cabeçalho da unidade
+  (tipo, situação, **Conclusão da Unidade**), abas `role="tablist"` (setas,
+  Home/End) **Ementas** (lista "Ementa N" + detalhe com os **Conteúdos
+  Curriculares** numerados "N.M" e as **Competências Vinculadas aos Conteúdos**
+  da ementa), **Competências da Unidade** e **Progresso** (por ementa), e três
+  indicadores em anel (Ementas concluídas pela situação, Conteúdos e
+  Competências a 100% na unidade). Escolher o card do perfil troca o detalhe
+  pelo perfil, com cada competência "C1…" e o percentual do servidor. Os
+  percentuais da unidade/ementa/competência no recorte são calculados na tela
+  sobre os mesmos dados (conteúdos distintos); conteúdo "Em andamento" mostra a
+  barra âmbar pela metade com o texto, sem percentual. Abaixo de 1100px as
+  colunas empilham e abaixo de 760px as grades internas viram uma coluna. A
+  escolha (curso, unidade, ementa, aba e filtro) é guardada por id e sobrevive à
+  releitura reativa.
+- **Serviço/API/tela**: `servicos/planos_aprendizagem.php` (`planos($userid)`),
+  ações `plano_aprendizagem_listar` (que já devolve a `assinatura`) e
+  `plano_aprendizagem_assinatura` (`null` no mapa: sempre o usuário da sessão,
+  sem `userid` no payload) e `gestao/PlanoAprendizagem.svelte`. Somente leitura:
+  nada é gravado nem auditado.
 
 ### Relatório docente
 

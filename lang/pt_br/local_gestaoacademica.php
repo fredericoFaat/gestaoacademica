@@ -710,3 +710,4 @@ $string['erro_modalidade_lista_em_uso'] = 'A modalidade de lista de presença j�
 $string['erro_modalidade_lista_invalida'] = 'Escolha uma modalidade de lista de presença válida.';
 $string['erro_modalidade_lista_fora_do_perfil'] = 'A modalidade de lista de presença escolhida não está liberada para o seu perfil.';
 $string['privacy:metadata:local_gestaoacademica_lista_modalidade'] = 'Modalidades de lista de presença: título, descrição, modalidade de fluxo, check-list e perfis.';
+$string['erro_sem_perfil'] = 'Seu usuário não tem perfil na Gestão acadêmica (gestão, designação em vigor ou turma vinculada a um curso).';
