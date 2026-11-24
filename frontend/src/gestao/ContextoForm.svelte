@@ -235,13 +235,13 @@
                 {
                     titulo: 'Ocupações',
                     itens: opcoesOcupacoes.filter((o) => ocupacaoids.includes(o.id)),
-                    vazio: 'Nenhuma ocupação escolhida: o contexto precisa de ao menos uma.',
+                    vazio: '',
                     aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)),
                 },
                 {
                     titulo: 'Competências',
                     itens: opcoesCompetencias.filter((o) => competenciaids.includes(o.id)),
-                    vazio: 'Nenhuma competência escolhida (opcional).',
+                    vazio: '',
                     aoRemover: (id: number) => (competenciaids = competenciaids.filter((x) => x !== id)),
                 },
             ]}
@@ -254,7 +254,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="ctx-titulo" bind:valor={codigo} prefixo="Contexto_ocupacional_" />
+                <CampoTitulo id="ctx-titulo" bind:valor={codigo} prefixo="Contexto_ocupacional_" ajuda={false} />
                 <label class="sys-label" for="ctx-descricao">Descrição</label>
                 <textarea id="ctx-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>

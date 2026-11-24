@@ -324,9 +324,7 @@
             relacao={ehFuncaoCognitiva ? null : {
                 titulo: ehPerfil ? 'Competências' : 'Modalidades de competência',
                 itens: relacaoEscolhida,
-                vazio: ehPerfil
-                    ? 'Nenhuma competência escolhida: o perfil precisa de ao menos uma.'
-                    : 'Nenhuma modalidade de competência escolhida (opcional).',
+                vazio: '',
                 aoRemover: removerRelacao,
             }}
             seletor={ehFuncaoCognitiva ? undefined : seletorRelacao}
@@ -334,7 +332,7 @@
             usadoPor={ehCompetencia ? {
                 titulo: 'Perfis que usam a competência',
                 itens: usadoPorCompetencia,
-                vazio: editando ? 'Nenhum perfil usa esta competência.' : 'A competência ainda não foi salva.',
+                vazio: editando ? 'Nenhum perfil usa esta competência.' : '',
             } : null}
             indicadores={[
                 ...(ehFuncaoCognitiva ? [] : [{
@@ -348,7 +346,7 @@
             {#snippet dados()}
                 <!-- Competência, perfil e função cognitiva têm o Título no próprio
                      formulário (exceção ao §6), não no modal de confirmação. -->
-                <CampoTitulo id="ped-titulo" bind:valor={codigo} prefixo={PREFIXO[entidade]} />
+                <CampoTitulo id="ped-titulo" bind:valor={codigo} prefixo={PREFIXO[entidade]} ajuda={false} />
                 {#if !ehCompetencia}
                     <label class="sys-label" for="ped-sigla">Sigla</label>
                     <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}

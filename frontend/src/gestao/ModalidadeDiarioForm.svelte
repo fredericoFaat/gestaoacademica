@@ -171,7 +171,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-rm-titulo-campo" bind:valor={codigo} {prefixo} />
+                <CampoTitulo id="gs-rm-titulo-campo" bind:valor={codigo} {prefixo} ajuda={false} />
                 <label class="sys-label" for="gs-rm-tipo">Modalidade de fluxo</label>
                 <select id="gs-rm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -207,8 +207,6 @@
     {#if tipoSelecionado}
         <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
             rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-    {:else}
-        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
     {/if}
     <!-- O diário que escolhe esta modalidade copia os itens no encaminhamento. -->
     <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="rm" ajuda={false}

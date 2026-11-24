@@ -519,7 +519,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-im-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_formulário_" />
+                <CampoTitulo id="gs-im-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_formulário_" ajuda={false} />
                 <label class="sys-label" for="gs-im-tipo">
                     Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
                 </label>
@@ -562,12 +562,6 @@
             que não seja <strong>Motivos de ausência</strong> ou
             <strong>Fatos observados</strong>.
         </Alerta>
-    {:else}
-        <p class="sys-muted">
-            {legendasInforme}
-            {legendasInforme === 1 ? 'legenda de formulário' : 'legendas de formulário'}
-            disponível(is): são as opções do tipo “Legenda (lista suspensa)”.
-        </p>
     {/if}
 
     <!-- Grade da modalidade: as linhas ficam uma embaixo da outra e cada
@@ -749,8 +743,6 @@
     {#if tipoSelecionado && tipoSelecionado.tarefas.length}
         <FluxoTipo tarefas={tipoSelecionado.tarefas}
             rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-    {:else}
-        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
     {/if}
     <!-- O formulário que escolhe esta modalidade copia os itens da check-list no
          encaminhamento e não escolhe outra (§11). -->

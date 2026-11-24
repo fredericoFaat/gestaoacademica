@@ -395,7 +395,7 @@
                     itens: horariosHerdados,
                     vazio: modalidadeSelecionada
                         ? 'A modalidade selecionada não tem horários cadastrados.'
-                        : 'Escolha a modalidade de horário para ver os horários.',
+                        : '',
                 }}
                 indicadores={ehModalidade ? [
                     { rotulo: 'Eventos', texto: `${eventosCompletos} / ${eventos.length} completos`,
@@ -408,7 +408,7 @@
                 {topo} {acoes} aoEnviar={pedirConfirmacao}>
                 {#snippet dados()}
                     <!-- Título no próprio formulário (exceção ao §6). -->
-                    <CampoTitulo id={`gs-${entidade}-titulo-campo`} bind:valor={codigo} prefixo={PREFIXO[entidade]} />
+                    <CampoTitulo id={`gs-${entidade}-titulo-campo`} bind:valor={codigo} prefixo={PREFIXO[entidade]} ajuda={false} />
                     {#if entidade === 'agenda'}
                         <label class="sys-label" for="gs-agenda-descricao">Descrição</label>
                         <textarea id="gs-agenda-descricao" class="sys-area-texto" rows="3"

@@ -245,7 +245,7 @@
             preenchidos={camposPreenchidos} campos={5}
             relacoes={[
                 { titulo: 'Unidades didáticas', itens: escolhidas(unidades, unidadeids),
-                    vazio: 'Nenhuma unidade didática escolhida (opcional).',
+                    vazio: '',
                     aoRemover: (id: number) => (unidadeids = unidadeids.filter((x) => x !== id)) },
                 { titulo: 'Ocupações', itens: escolhidas(ocupacoes, ocupacaoids), vazio: '', ocultarVazia: true,
                     aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)) },
@@ -265,7 +265,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-doc-titulo-campo" bind:valor={codigo} prefixo="Designação_" />
+                <CampoTitulo id="gs-doc-titulo-campo" bind:valor={codigo} prefixo="Designação_" ajuda={false} />
                 <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
                     textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
                 <label class="sys-label" for="gs-doc-inicio">Data de início</label>

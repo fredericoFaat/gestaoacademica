@@ -284,17 +284,12 @@ trait csv_preparadores {
         $sigla = trim((string) ($linha['sigla'] ?? ''));
         // Cor da matriz: chave da paleta, validada pelo serviço.
         $cor = trim((string) ($linha['cor'] ?? ''));
-        // Perfis por competências e certificações: opcionais, por Título (ou
-        // `Título#id`), como as demais relações do arquivo (§16).
-        $perfis = self::resolver_ids((string) ($linha['perfis'] ?? ''),
-            competencias::TABELA_PERFIL, 'title');
-        $certificacoes = self::resolver_ids((string) ($linha['certificacoes'] ?? ''),
-            especialidades::TABELA_CERTIFICACAO, 'title');
-        foreach ($perfis['nao_encontrados'] as $token) {
-            $erros[] = 'Perfil por competências não encontrado: ' . $token;
-        }
-        foreach ($certificacoes['nao_encontrados'] as $token) {
-            $erros[] = 'Certificação não encontrada: ' . $token;
+        // Ocupações: opcionais, por Título (ou `Título#id`), como as demais relações
+        // do arquivo (§16). Perfis e certificações são herdados delas no serviço.
+        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''),
+            estrutura::TABELA_OCUPACAO, 'title');
+        foreach ($ocupacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Ocupação não encontrada: ' . $token;
         }
         $comuns = [
             'title' => $codigo,
@@ -302,8 +297,7 @@ trait csv_preparadores {
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => $sigla,
             'cor' => $cor,
-            'perfilids' => $perfis['ids'],
-            'certificacaoids' => $certificacoes['ids'],
+            'ocupacaoids' => $ocupacoes['ids'],
         ];
         // As quatro categorias fixas criam o tipo na importação, como no formulário;
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).

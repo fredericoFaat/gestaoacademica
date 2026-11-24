@@ -690,6 +690,7 @@ $string['privacy:metadata:local_gestaoacademica:acompanhanteid'] = 'Usuário que
 // Perfis por competências e certificações na certificação e na unidade didática.
 $string['erro_certificacao_perfil_invalido'] = 'Perfil por competências inválido para a certificação.';
 $string['erro_unidade_perfil_invalido'] = 'Perfil por competências inválido para a unidade didática.';
+$string['erro_unidade_ocupacao_invalida'] = 'Ocupação inexistente na unidade didática.';
 $string['erro_unidade_certificacao_invalida'] = 'Certificação inválida para a unidade didática.';
 $string['erro_modalidade_rotina_em_uso'] = 'A modalidade de diário de rotina já foi usada por um diário e não pode ser excluída.';
 $string['erro_modalidade_rotina_invalida'] = 'Escolha uma modalidade de diário de rotina válida.';

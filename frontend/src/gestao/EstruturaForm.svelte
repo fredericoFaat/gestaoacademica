@@ -323,13 +323,13 @@
             {
                 titulo: 'Certificações',
                 itens: opcoesCertificacoes.filter((o) => certificacaoids.includes(o.id)),
-                vazio: 'Nenhuma certificação escolhida (opcional).',
+                vazio: '',
                 aoRemover: (id: number) => (certificacaoids = certificacaoids.filter((x) => x !== id)),
             },
             {
                 titulo: 'Perfis por competências',
                 itens: opcoesPerfis.filter((o) => perfilids.includes(o.id)),
-                vazio: 'Nenhum perfil por competências escolhido (opcional).',
+                vazio: '',
                 aoRemover: (id: number) => (perfilids = perfilids.filter((x) => x !== id)),
             },
         ] : []}
@@ -338,7 +338,7 @@
         usadoPor={item === 'ocupacao' ? {
             titulo: 'Contextos ocupacionais que usam a ocupação',
             itens: contextosDaOcupacao,
-            vazio: editandoItem ? 'Nenhum contexto ocupacional usa esta ocupação.' : 'A ocupação ainda não foi salva.',
+            vazio: editandoItem ? 'Nenhum contexto ocupacional usa esta ocupação.' : '',
         } : null}
         indicadores={[
             ...(item === 'acao' ? [] : [{ rotulo: 'Vínculos', texto: editandoItem ? String(vinculosDoItem) : '0' }]),
@@ -349,7 +349,7 @@
         {topo} {acoes} aoEnviar={pedirConfirmacaoItem}>
         {#snippet dados()}
             <!-- Setor, ocupação e ação têm o Título no próprio formulário (exceção ao §6). -->
-            <CampoTitulo id="est-titulo" bind:valor={codigo} prefixo={prefixo[item]} />
+            <CampoTitulo id="est-titulo" bind:valor={codigo} prefixo={prefixo[item]} ajuda={false} />
             {#if item !== 'acao'}
                 {#if item === 'setor'}
                     <label class="sys-label" for="est-sigla">Sigla</label>

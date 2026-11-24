@@ -287,3 +287,42 @@ export interface ResumoRotina {
     etapasconcluidas: number;
     pareceres: Parecer[];
 }
+
+/** Item da distribuição de uma pergunta no relatório agregado (valor e porcentagem). */
+export interface ItemAgregado {
+    rotulo: string;
+    total: number;
+    /** Porcentagem sobre as respostas da pergunta, com uma casa. */
+    percentual: number;
+    /** Peso do rótulo nas perguntas Likert. */
+    peso?: number;
+}
+
+/** Pergunta somada sobre as enquetes de uma modalidade (`relatorio_enquetes_agregado`). */
+export interface PerguntaAgregada {
+    numero: number;
+    tipo: string;
+    enunciado: string;
+    total: number;
+    distribuicao: ItemAgregado[];
+    media: number | null;
+    /** Respostas abertas (curta/longa), sem o respondente. */
+    textos: string[];
+}
+
+/** Enquetes da mesma modalidade (mesmas perguntas), somadas num grupo. */
+export interface GrupoEnquetesAgregado {
+    modalidadeid: number;
+    modalidade: string;
+    enquetes: {
+        id: number;
+        title: string;
+        datainicio: number;
+        datafim: number;
+        anonima: boolean;
+        enviados: number;
+        respondidos: number;
+    }[];
+    estatisticas: { enviados: number; respondidos: number; pendentes: number; taxa: number };
+    perguntas: PerguntaAgregada[];
+}

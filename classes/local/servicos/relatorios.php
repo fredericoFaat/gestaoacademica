@@ -1391,6 +1391,196 @@ class relatorios {
         ];
     }
 
+    /** Limite de enquetes de um relatório agregado (card Relatórios). */
+    public const MAX_AGREGADO = 200;
+
+    /**
+     * Resultado agregado das enquetes escolhidas, para o PDF do card Relatórios
+     * do relatório de enquetes: as enquetes com a **mesma modalidade** (as mesmas
+     * perguntas) são somadas num grupo só. Cada pergunta traz a distribuição em
+     * valores inteiros e em porcentagem (sobre as respostas da pergunta), a média
+     * das numéricas/escala/Likert recalculada sobre os valores brutos de todas as
+     * enquetes do grupo e, nas abertas, os textos (sem o respondente).
+     *
+     * @param int[] $enqueteids
+     * @return array{grupos: array<int, array>}
+     */
+    public static function agregar_enquetes(array $enqueteids): array {
+        global $DB;
+        $ids = array_slice(comum::ids_array($enqueteids), 0, self::MAX_AGREGADO);
+        if (!$ids) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        [$in, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
+        $params['modalidade'] = 'enquete';
+        $enquetes = $DB->get_records_sql(
+            "SELECT e.id, e.title, e.userids, e.datainicio, e.datafim, e.anonima, e.modalidadeid,
+                    m.title AS modalidadename, m.perguntas
+               FROM {local_gestaoacademica_enquete} e
+               JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
+              WHERE e.id $in AND e.modalidade = :modalidade
+           ORDER BY m.title ASC, e.datainicio ASC, e.id ASC", $params);
+        if (!$enquetes) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        // Respostas de todas as enquetes numa consulta, agrupadas por enquete.
+        [$inr, $paramsr] = $DB->get_in_or_equal(array_keys($enquetes), SQL_PARAMS_NAMED);
+        $respostas = [];
+        foreach ($DB->get_recordset_select('local_gestaoacademica_resposta', "enqueteid $inr", $paramsr,
+                'timecreated ASC, id ASC', 'id, enqueteid, respostas') as $registro) {
+            $respostas[(int) $registro->enqueteid][] = json_decode((string) $registro->respostas, true) ?: [];
+        }
+
+        $grupos = [];
+        foreach ($enquetes as $enquete) {
+            $modalidadeid = (int) $enquete->modalidadeid;
+            if (!isset($grupos[$modalidadeid])) {
+                $grupos[$modalidadeid] = [
+                    'modalidadeid' => $modalidadeid,
+                    'modalidade' => (string) $enquete->modalidadename,
+                    'perguntas' => json_decode((string) $enquete->perguntas, true) ?: [],
+                    'enquetes' => [],
+                    'respostas' => [],
+                    'enviados' => 0,
+                ];
+            }
+            $enviados = count(comum::ids_array($enquete->userids));
+            $lista = $respostas[(int) $enquete->id] ?? [];
+            $grupos[$modalidadeid]['enquetes'][] = [
+                'id' => (int) $enquete->id,
+                'title' => (string) $enquete->title,
+                'datainicio' => (int) $enquete->datainicio,
+                'datafim' => (int) $enquete->datafim,
+                'anonima' => (bool) $enquete->anonima,
+                'enviados' => $enviados,
+                'respondidos' => count($lista),
+            ];
+            $grupos[$modalidadeid]['enviados'] += $enviados;
+            array_push($grupos[$modalidadeid]['respostas'], ...$lista);
+        }
+
+        $saida = [];
+        foreach ($grupos as $grupo) {
+            $respondidos = count($grupo['respostas']);
+            $saida[] = [
+                'modalidadeid' => $grupo['modalidadeid'],
+                'modalidade' => $grupo['modalidade'],
+                'enquetes' => $grupo['enquetes'],
+                'estatisticas' => [
+                    'enviados' => $grupo['enviados'],
+                    'respondidos' => $respondidos,
+                    'pendentes' => max(0, $grupo['enviados'] - $respondidos),
+                    'taxa' => self::percentual($respondidos, $grupo['enviados']),
+                ],
+                'perguntas' => self::agregar_perguntas($grupo['perguntas'], $grupo['respostas']),
+            ];
+        }
+        return ['grupos' => $saida];
+    }
+
+    /**
+     * Distribuição de cada pergunta respondível sobre um conjunto de respostas
+     * (a mesma regra do `detalhar()`: rótulo fica de fora, Likert com peso).
+     *
+     * @param array $perguntas perguntas da modalidade
+     * @param array $respostas lista de respostas (cada uma, lista por índice da pergunta)
+     * @return array
+     */
+    private static function agregar_perguntas(array $perguntas, array $respostas): array {
+        $resultado = [];
+        $numero = 0;
+        foreach (array_values($perguntas) as $indice => $pergunta) {
+            $tipo = (string) ($pergunta['tipo'] ?? '');
+            if ($tipo === 'rotulo') {
+                continue;
+            }
+            $numero++;
+            $valores = [];
+            foreach ($respostas as $resposta) {
+                $valor = self::texto_resposta($resposta[$indice] ?? '');
+                if ($valor !== '') {
+                    $valores[] = $valor;
+                }
+            }
+            $total = count($valores);
+            $aberta = in_array($tipo, ['curta', 'longa'], true);
+            $alternativas = array_map('strval', $pergunta['alternativas'] ?? []);
+            $pesos = $tipo === 'likert5'
+                ? (array) ($pergunta['pesos'] ?? enquetes::PESOS_LIKERT) + enquetes::PESOS_LIKERT
+                : [];
+            $distribuicao = [];
+            $media = null;
+            if (!$aberta) {
+                $contagem = array_count_values($valores);
+                if (in_array($tipo, ['alternativas5', 'escala10', 'likert5'], true) && $alternativas) {
+                    $rotulos = $alternativas;
+                    // Valor fora das alternativas (modalidade editada) ainda conta.
+                    foreach (array_keys($contagem) as $rotulo) {
+                        if (!in_array((string) $rotulo, $rotulos, true)) {
+                            $rotulos[] = (string) $rotulo;
+                        }
+                    }
+                } else {
+                    $rotulos = array_map('strval', array_keys($contagem));
+                    sort($rotulos, SORT_NATURAL);
+                }
+                foreach ($rotulos as $rotulo) {
+                    $quantidade = (int) ($contagem[$rotulo] ?? 0);
+                    $item = [
+                        'rotulo' => (string) $rotulo,
+                        'total' => $quantidade,
+                        'percentual' => self::percentual($quantidade, $total, 1),
+                    ];
+                    if ($pesos) {
+                        $item['peso'] = (int) ($pesos[$rotulo] ?? 0);
+                    }
+                    $distribuicao[] = $item;
+                }
+                if (in_array($tipo, ['numerica', 'escala10'], true)) {
+                    $numeros = array_map('floatval', array_filter($valores, 'is_numeric'));
+                    $media = $numeros ? round(array_sum($numeros) / count($numeros), 1) : null;
+                } else if ($pesos) {
+                    $soma = 0;
+                    $quantidade = 0;
+                    foreach ($contagem as $rotulo => $vezes) {
+                        $peso = (int) ($pesos[$rotulo] ?? 0);
+                        if ($peso > 0) {
+                            $soma += $peso * (int) $vezes;
+                            $quantidade += (int) $vezes;
+                        }
+                    }
+                    $media = $quantidade ? round($soma / $quantidade, 1) : null;
+                }
+            }
+            $resultado[] = [
+                'numero' => $numero,
+                'tipo' => $tipo,
+                'enunciado' => (string) ($pergunta['enunciado'] ?? ''),
+                'total' => $total,
+                'distribuicao' => $distribuicao,
+                'media' => $media,
+                'textos' => $aberta ? $valores : [],
+            ];
+        }
+        return $resultado;
+    }
+
+    /**
+     * Porcentagem de `parte` em `todo` (0 sem total).
+     *
+     * @param int $parte
+     * @param int $todo
+     * @param int $casas casas decimais
+     * @return float|int
+     */
+    private static function percentual(int $parte, int $todo, int $casas = 0) {
+        if ($todo <= 0) {
+            return 0;
+        }
+        $valor = round($parte / $todo * 100, $casas);
+        return $casas === 0 ? (int) $valor : $valor;
+    }
+
     /**
      * Pareceres de uma enquete, do mais antigo para o mais novo (um por etapa).
      *

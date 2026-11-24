@@ -97,7 +97,7 @@ class estrutura {
         // código gravado (§6). O prefixo da tabela vai junto para o Título vazio
         // gerar o próximo código também no servidor — sem ele, um envio sem código
         // (o campo só aparece no diálogo de confirmação) era recusado.
-        return comum::salvar_cadastro($tabela, $dados, $userid, self::prefixo_da_tabela($tabela), [
+        $id = comum::salvar_cadastro($tabela, $dados, $userid, self::prefixo_da_tabela($tabela), [
             'sigla' => true,
             'codigo_do_cliente_na_edicao' => $tabela === self::TABELA_ACAO,
             // Setor, ocupação e ação não pedem nome na tela: o código é o rótulo
@@ -107,6 +107,11 @@ class estrutura {
             // ação não têm relações.
             'extras' => $tabela === self::TABELA_OCUPACAO ? self::extras_ocupacao($dados) : [],
         ]);
+        if ($tabela === self::TABELA_OCUPACAO) {
+            // As unidades didáticas herdam perfis e certificações da ocupação.
+            unidades::sincronizar_ocupacao($id, $userid);
+        }
+        return $id;
     }
 
     /**
@@ -429,6 +434,8 @@ class estrutura {
             if ($entidade === self::OCUPACAO) {
                 // O contexto ocupacional guarda as ocupações escolhidas em JSON.
                 comum::remover_id_json(self::TABELA_CONTEXTO, 'ocupacaoids', $id, $userid);
+                // A unidade didática perde a ocupação e o que herdava dela.
+                unidades::sincronizar_ocupacao($id, $userid, true);
             }
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();

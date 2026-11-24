@@ -213,10 +213,10 @@
         preenchidos={camposPreenchidos} campos={3}
         relacoes={[
             { titulo: 'Quizzes', itens: quizzes.filter((q) => quizids.includes(q.id)),
-                vazio: courseId > 0 ? 'Nenhum quiz escolhido.' : 'Escolha o curso para listar os quizzes.',
+                vazio: courseId > 0 ? 'Nenhum quiz escolhido.' : '',
                 aoRemover: (id: number) => (quizids = quizids.filter((x) => x !== id)) },
             { titulo: 'Lessons', itens: lessons.filter((l) => lessonids.includes(l.id)),
-                vazio: courseId > 0 ? 'Nenhuma lesson escolhida.' : 'Escolha o curso para listar as lessons.',
+                vazio: courseId > 0 ? 'Nenhuma lesson escolhida.' : '',
                 aoRemover: (id: number) => (lessonids = lessonids.filter((x) => x !== id)) },
         ]}
         seletor={atividadesDoCurso} tituloSeletor="Atividades do curso"

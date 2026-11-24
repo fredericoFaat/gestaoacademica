@@ -493,6 +493,7 @@ class autorizacoes {
         // união de todas (GA-06). O `relatorio_registro` confere a modalidade do
         // registro no `switch`; as chaves aqui são só as que ele pode atender.
         'relatorio_detalhar' => ['rel_enquete'],
+        'relatorio_enquetes_agregado' => ['rel_enquete'],
         'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_rotina'],
         'relatorio_respostas' => ['rel_enquete'],

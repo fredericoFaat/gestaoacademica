@@ -213,7 +213,7 @@
                 itens: irmas,
                 vazio: categoriaSelecionada
                     ? 'Nenhuma outra legenda nesta modalidade.'
-                    : 'Escolha a modalidade de legenda para ver as legendas dela.',
+                    : '',
             }}
             indicadores={[
                 { rotulo: 'Uso', texto: usoDaCategoria(categoriaSelecionada) || SEM_DATA },
@@ -222,7 +222,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-lg-titulo-campo" bind:valor={codigo} prefixo="Legenda_" />
+                <CampoTitulo id="gs-lg-titulo-campo" bind:valor={codigo} prefixo="Legenda_" ajuda={false} />
                 <label class="sys-label" for="gs-lg-categoria">Modalidade de legenda</label>
                 <select id="gs-lg-categoria" class="sys-selecao" required bind:value={categoriaid}>
                     <option value={0}>Selecione a modalidade de legenda…</option>

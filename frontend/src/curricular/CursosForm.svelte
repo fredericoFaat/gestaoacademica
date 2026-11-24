@@ -542,10 +542,10 @@
             preenchidos={camposPreenchidos} campos={camposTotal}
             relacoes={entidade === 'curso_tipo' ? [] : [
                 { titulo: 'Turma', itens: opcoesTurmas.filter((o) => turmaids.includes(o.id)),
-                    vazio: 'Nenhuma turma escolhida.',
+                    vazio: '',
                     aoRemover: (id: number) => (turmaids = turmaids.filter((x) => x !== id)) },
                 { titulo: 'Especialidades', itens: opcoesEspecialidades.filter((o) => especialidadeids.includes(o.id)),
-                    vazio: 'Nenhuma especialidade escolhida.',
+                    vazio: '',
                     aoRemover: (id: number) => (especialidadeids = especialidadeids.filter((x) => x !== id)) },
             ]}
             seletor={entidade === 'curso_tipo' ? undefined : vinculoDoCurso}
@@ -553,7 +553,7 @@
             usadoPor={entidade === 'curso_tipo' ? {
                 titulo: 'Cursos da modalidade',
                 itens: cursosDaModalidade,
-                vazio: editando ? 'Nenhum curso usa esta modalidade.' : 'A modalidade ainda não foi salva.',
+                vazio: editando ? 'Nenhum curso usa esta modalidade.' : '',
             } : null}
             indicadores={entidade === 'curso_tipo' ? [
                 { rotulo: 'Cursos', texto: String(cursosDaModalidade.length) },
@@ -566,7 +566,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="crs-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} />
+                <CampoTitulo id="crs-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} ajuda={false} />
                 {#if ehVinculo}
                     <label class="sys-label" for="crs-curso">Curso</label>
                     <select id="crs-curso" class="sys-selecao" required bind:value={cursoid}>

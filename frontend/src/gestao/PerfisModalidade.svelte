@@ -34,10 +34,6 @@
     <legend class="gs-acesso-legenda">
         {#if numero}<span class="gs-acesso-numero" aria-hidden="true">{numero}</span>{/if} Perfis que veem a modalidade
     </legend>
-    <p class="sys-muted">
-        A modalidade só aparece para escolha nos perfis marcados. Nenhum marcado =
-        todos os perfis; o gestor vê todas as modalidades.
-    </p>
     <ul class="gs-perfis">
         {#each PERFIS_MODALIDADE as perfil (perfil.valor)}
             <li>

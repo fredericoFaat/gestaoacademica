@@ -184,14 +184,10 @@ trait csv_exportadores {
                 (string) ($unidade['sigla'] ?? ''),
                 // Cor como chave da paleta (vazia = sem cor).
                 (string) ($unidade['cor'] ?? ''),
-                // Perfis por competências e certificações da unidade (opcionais).
+                // Ocupações da unidade (opcionais); perfis e certificações são herdados delas.
                 implode('|', array_filter(array_map(
-                    static fn(int $id): string => self::token_registro(competencias::TABELA_PERFIL, $id),
-                    $unidade['perfilids'] ?? []
-                ), 'strlen')),
-                implode('|', array_filter(array_map(
-                    static fn(int $id): string => self::token_registro(especialidades::TABELA_CERTIFICACAO, $id),
-                    $unidade['certificacaoids'] ?? []
+                    static fn(int $id): string => self::token_registro(estrutura::TABELA_OCUPACAO, $id),
+                    $unidade['ocupacaoids'] ?? []
                 ), 'strlen')),
                 (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
             ];

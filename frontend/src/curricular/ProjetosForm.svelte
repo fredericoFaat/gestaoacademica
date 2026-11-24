@@ -274,7 +274,7 @@
                 itens: regraNota
                     .filter((item) => Number(item.tipoid) > 0)
                     .map((item) => `${avaliacaotipos.find((t) => t.id === Number(item.tipoid))?.title ?? `#${item.tipoid}`} — peso ${item.peso || '0'}`),
-                vazio: 'Sem regra: a nota da unidade é lançada à mão no livro de notas.',
+                vazio: '',
             }}
             indicadores={[
                 { rotulo: 'Modalidades na regra', texto: String(regraNota.length) },
@@ -284,7 +284,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="ppr-titulo-campo" bind:valor={codigo} prefixo="Projeto_" />
+                <CampoTitulo id="ppr-titulo-campo" bind:valor={codigo} prefixo="Projeto_" ajuda={false} />
                 <label class="sys-label" for="ppr-sigla">Sigla</label>
                 <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
                     placeholder="Até 8 caracteres" />
@@ -350,8 +350,6 @@
                 </div>
             {/each}
         </div>
-    {:else}
-        <p class="sys-muted">Sem regra: a nota da unidade é lançada à mão no livro de notas.</p>
     {/if}
     <div class="gs-acesso-acoes">
         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"

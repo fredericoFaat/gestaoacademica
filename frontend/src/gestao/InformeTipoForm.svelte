@@ -202,7 +202,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-it-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_fluxo_" />
+                <CampoTitulo id="gs-it-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_fluxo_" ajuda={false} />
                 <!-- O tipo é um só, mas só aparece nos fluxos marcados aqui (§11). -->
                 <span class="sys-label">Modalidades atendidas</span>
                 <div class="gs-modalidades" role="group" aria-label="Modalidades atendidas">

@@ -339,9 +339,7 @@
         relacao={ehEspecialidade || ehCertificacao ? {
             titulo: ehEspecialidade ? 'Quadros' : 'Perfis por competências',
             itens: relacaoEscolhida,
-            vazio: ehEspecialidade
-                ? 'Nenhum quadro escolhido: a especialidade precisa de ao menos um.'
-                : 'Nenhum perfil por competências escolhido (opcional).',
+            vazio: '',
             aoRemover: removerRelacao,
         } : null}
         seletor={ehEspecialidade || ehCertificacao ? seletorRelacao : undefined}
@@ -349,7 +347,7 @@
         usadoPor={passo === 'quadro' ? {
             titulo: 'Especialidades que usam o quadro',
             itens: usadoPorQuadro,
-            vazio: editando ? 'Nenhuma especialidade usa este quadro.' : 'O quadro ainda não foi salvo.',
+            vazio: editando ? 'Nenhuma especialidade usa este quadro.' : '',
         } : null}
         indicadores={[
             passo === 'quadro'
@@ -362,7 +360,7 @@
         {#snippet dados()}
             <!-- Quadro, especialidade e certificação têm o Título no próprio
                  formulário (exceção ao §6), não no modal de confirmação. -->
-            <CampoTitulo id="epc-titulo" bind:valor={codigo} prefixo={PREFIXO[passo]} />
+            <CampoTitulo id="epc-titulo" bind:valor={codigo} prefixo={PREFIXO[passo]} ajuda={false} />
             <label class="sys-label" for="epc-sigla">Sigla</label>
             <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />

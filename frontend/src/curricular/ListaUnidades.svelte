@@ -58,13 +58,56 @@
     // Seleção em lote (§16) de unidades e ementas; o conteúdo curricular tem a sua.
     let selecionadosLote = $state<number[]>([]);
     let geracao = 0;
-    // Exclusão em massa dos conteúdos curriculares: confirmada no diálogo do §8.
-    let confirmarExclusaoMassa = $state(false);
-    let excluindoTodos = $state(false);
     // Seleção da lista de conteúdos curriculares, para excluir só os marcados.
     let selecionados = $state<number[]>([]);
     let confirmarExclusaoSelecionados = $state(false);
     let excluindoSelecionados = $state(false);
+    // Exclusão da unidade didática com as ementas e os conteúdos curriculares
+    // que são só dela (a mesma regra de `unidades::excluir_com_conteudo()`).
+    let cascataAlvo = $state<UnidadeCurricular | null>(null);
+    let excluindoCascata = $state(false);
+    let planoCascata = $derived.by(() => {
+        if (!cascataAlvo) return { ementas: 0, conteudos: 0, ementasmantidas: 0, conteudosmantidos: 0 };
+        const id = cascataAlvo.id;
+        const daUnidade = ementas.filter((e) => (e.unidadecurricularids ?? []).map(Number).includes(id));
+        const saem = new Set(daUnidade.filter((e) => e.unidadecurricularids.length === 1).map((e) => e.id));
+        let conteudos = 0;
+        let conteudosmantidos = 0;
+        for (const elemento of elementos) {
+            const ids = (elemento.ementaids ?? []).map(Number);
+            if (!ids.some((x) => saem.has(x))) continue;
+            if (ids.every((x) => saem.has(x))) conteudos++;
+            else conteudosmantidos++;
+        }
+        return { ementas: saem.size, conteudos, ementasmantidas: daUnidade.length - saem.size, conteudosmantidos };
+    });
+    let mensagemCascata = $derived(cascataAlvo
+        ? `Excluir a unidade didática "${cascataAlvo.title}" com ${planoCascata.ementas} ementa(s) e `
+            + `${planoCascata.conteudos} conteúdo(s) curricular(es)?`
+            + (planoCascata.ementasmantidas || planoCascata.conteudosmantidos
+                ? ` Ficam ${planoCascata.ementasmantidas} ementa(s) e ${planoCascata.conteudosmantidos} conteúdo(s) `
+                    + 'compartilhados com outras unidades ou ementas: eles só perdem a ligação com o que sai.'
+                : '')
+            + ' Os vínculos de currículo da unidade e as relações com os itens avaliativos e a gestão de conteúdo'
+            + ' também são removidos. A ação será registrada no histórico de auditoria e não pode ser desfeita.'
+        : '');
+
+    /** Exclui a unidade com as ementas e os conteúdos curriculares dela, depois da confirmação. */
+    async function excluirCascata(): Promise<void> {
+        const alvo = cascataAlvo;
+        cascataAlvo = null;
+        if (!alvo) return;
+        excluindoCascata = true;
+        const r = await operationApi<{ ementas: number; conteudos: number }>(
+            config.apiUrl, config.sesskey, 'unidade_excluir_cascata', { id: alvo.id });
+        excluindoCascata = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso(`Unidade didática excluída com ${r.ementas} ementa(s) e ${r.conteudos} conteúdo(s) curricular(es).`);
+        await carregar();
+    }
     // Filtros por coluna da lista de cada etapa.
     let filtroUnidade = $state({ arquivado: '', id: '', titulo: '', descricao: '', sigla: '', tipo: '' });
     let filtroEmenta = $state({ arquivado: '', id: '', titulo: '', unidades: '', conteudos: '' });
@@ -177,27 +220,6 @@
         await carregar();
     }
 
-    /**
-     * Exclui todos os conteúdos curriculares cadastrados.
-     *
-     * A gravação é uma só no servidor (lote em uma transação, uma linha de auditoria)
-     * e a lista recarrega para mostrar o estado vazio.
-     */
-    async function excluirTodos(): Promise<void> {
-        confirmarExclusaoMassa = false;
-        excluindoTodos = true;
-        const r = await operationApi<{ excluidos: number }>(
-            config.apiUrl, config.sesskey, 'unidade_excluir_elementos', {},
-        );
-        excluindoTodos = false;
-        if (!r.ok) {
-            aoErro(r.error);
-            return;
-        }
-        aoSucesso(`${r.excluidos} conteúdo(s) curricular(es) excluído(s).`);
-        await carregar();
-    }
-
     /** Exclui o registro depois da confirmação; as referências são limpas no serviço. */
     async function excluir(): Promise<void> {
         const alvo = paraExcluir;
@@ -264,10 +286,6 @@
                     Excluir selecionados ({selecionados.length})
                 </button>
             {/if}
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                onclick={() => (confirmarExclusaoMassa = true)} disabled={excluindoTodos || excluindoSelecionados}>
-                Excluir todos os conteúdos curriculares
-            </button>
         </div>
     {/if}
 
@@ -278,15 +296,6 @@
         textoConfirmar="Excluir selecionados"
         aoConfirmar={() => void excluirSelecionados()}
         aoCancelar={() => (confirmarExclusaoSelecionados = false)}
-    />
-
-    <DialogoConfirmacao
-        aberto={confirmarExclusaoMassa}
-        titulo="Excluir todos os conteúdos curriculares"
-        mensagem={`Excluir os ${elementos.length} conteúdo(s) curricular(es) cadastrados? As ementas e as unidades didáticas são mantidas e as relações com as questões dos itens avaliativos também são removidas. A ação será registrada no histórico de auditoria.`}
-        textoConfirmar="Excluir todos"
-        aoConfirmar={() => void excluirTodos()}
-        aoCancelar={() => (confirmarExclusaoMassa = false)}
     />
 
     {#if carregando}
@@ -352,6 +361,12 @@
                                         onclick={() => (paraExcluir = unidade)}>
                                         Excluir<span class="sr-only"> {unidade.title}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                            disabled={excluindoCascata} onclick={() => (cascataAlvo = unidade)}>
+                                            Excluir com ementas e conteúdos<span class="sr-only"> de {unidade.title}</span>
+                                        </button>
+                                    {/if}
                                 </td>
                             </TableBodyRow>
                         {/each}
@@ -522,4 +537,13 @@
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}
+/>
+
+<DialogoConfirmacao
+    aberto={cascataAlvo !== null}
+    titulo="Excluir unidade didática, ementas e conteúdos"
+    mensagem={mensagemCascata}
+    textoConfirmar="Excluir tudo"
+    aoConfirmar={excluirCascata}
+    aoCancelar={() => (cascataAlvo = null)}
 />

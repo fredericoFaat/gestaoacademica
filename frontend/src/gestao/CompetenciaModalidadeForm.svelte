@@ -170,7 +170,7 @@
             usadoPor={{
                 titulo: 'Competências que usam a modalidade',
                 itens: usadoPor,
-                vazio: registro ? 'Nenhuma competência usa esta modalidade.' : 'A modalidade ainda não foi salva.',
+                vazio: registro ? 'Nenhuma competência usa esta modalidade.' : '',
             }}
             indicadores={[
                 { rotulo: 'Competências', texto: String(usadoPor.length) },
@@ -179,7 +179,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-cm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_competência_" />
+                <CampoTitulo id="gs-cm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_competência_" ajuda={false} />
                 <label class="sys-label" for="gs-cm-sigla">Sigla</label>
                 <input id="gs-cm-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />

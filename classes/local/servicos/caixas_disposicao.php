@@ -80,8 +80,8 @@ final class caixas_disposicao {
     }
 
     /**
-     * Descarta o que não for válido e garante ao menos uma caixa de cada tipo,
-     * como a tela (que nunca fica sem entrada ou sem saída).
+     * Descarta o que não for válido e garante ao menos um card em cada coluna,
+     * como a tela (cada card escolhe se mostra a entrada ou a saída).
      *
      * @param array $dados disposição recebida
      * @return array disposição limpa
@@ -98,7 +98,11 @@ final class caixas_disposicao {
             }
             $filtro = (string) ($p['filtro'] ?? '');
             $status = (string) ($p['status'] ?? '');
+            // Coluna do card na tela; o que ele mostra (`cx`) é escolha do usuário.
+            // Disposição antiga, sem coluna, fica na coluna da caixa mostrada.
+            $coluna = (string) ($p['coluna'] ?? $cx);
             $paineis[] = [
+                'coluna' => isset(self::STATUS[$coluna]) ? $coluna : $cx,
                 'cx' => $cx,
                 'filtro' => in_array($filtro, self::FILTROS, true) ? $filtro : 'todas',
                 'status' => in_array($status, self::STATUS[$cx], true) ? $status : 'todos',
@@ -106,8 +110,8 @@ final class caixas_disposicao {
         }
         if ($paineis) {
             foreach (array_keys(self::STATUS) as $cx) {
-                if (!in_array($cx, array_column($paineis, 'cx'), true)) {
-                    $paineis[] = ['cx' => $cx, 'filtro' => 'todas', 'status' => 'todos'];
+                if (!in_array($cx, array_column($paineis, 'coluna'), true)) {
+                    $paineis[] = ['coluna' => $cx, 'cx' => $cx, 'filtro' => 'todas', 'status' => 'todos'];
                 }
             }
         }

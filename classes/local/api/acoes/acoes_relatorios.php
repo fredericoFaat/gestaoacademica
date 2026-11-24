@@ -120,6 +120,17 @@ final class acoes_relatorios {
                 )]);
                 return true;
 
+            case 'relatorio_enquetes_agregado':
+                // PDF do card Relatórios: as enquetes escolhidas, somadas por
+                // modalidade (mesmas perguntas), pela chave do relatório de enquetes.
+                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true] + relatorios::agregar_enquetes(
+                    (array) ($payload['enqueteids'] ?? [])
+                ));
+                return true;
+
             case 'relatorio_respostas':
                 // Exportação das enquetes escolhidas (mesma modalidade): matriz de
                 // perguntas e respostas, pela chave do relatório de enquetes (GA-06).

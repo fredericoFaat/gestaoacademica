@@ -732,7 +732,7 @@
         topo={topoModalidade} acoes={acoesModalidade} aoEnviar={pedirConfirmacaoModalidade}>
         {#snippet dados()}
             <!-- Título no próprio formulário (exceção ao §6). -->
-            <CampoTitulo id="enq-modalidade-titulo-campo" bind:valor={codigoModalidade} prefixo="Modalidade_de_enquete_" />
+            <CampoTitulo id="enq-modalidade-titulo-campo" bind:valor={codigoModalidade} prefixo="Modalidade_de_enquete_" ajuda={false} />
             <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
             <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
                 <option value={0} disabled>Escolha a modalidade de fluxo</option>
@@ -1007,8 +1007,6 @@
         <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
             rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
             nomeUsuario={nomeUsuario} />
-    {:else}
-        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
     {/if}
     <!-- A enquete que escolhe esta modalidade copia os itens da check-list no
          encaminhamento e o analista os marca (§11). -->

@@ -25,7 +25,8 @@
         titulo: string;
         itens: Opcao[];
         vazio: string;
-        aoRemover: (id: number) => void;
+        /** Sem ele a relação é só leitura (ex.: o que a unidade herda das ocupações). */
+        aoRemover?: (id: number) => void;
         /** Relação opcional: o cartão só aparece com itens (evita a coluna cheia de vazios). */
         ocultarVazia?: boolean;
     };
@@ -50,6 +51,7 @@
         topo,
         largo,
         rotuloPreenchimento = 'Preenchimento',
+        ocultarRotuloPreenchimento = false,
         acoes,
         aoEnviar,
     }: {
@@ -81,6 +83,8 @@
         largo?: Snippet;
         /** Rótulo da barra do cartão da esquerda (padrão "Preenchimento"). */
         rotuloPreenchimento?: string;
+        /** Esconde o rótulo da barra na tela (continua como nome acessível dela). */
+        ocultarRotuloPreenchimento?: boolean;
         acoes: Snippet;
         aoEnviar: (evento: SubmitEvent) => void;
     } = $props();
@@ -114,7 +118,7 @@
                 <div class="gs-pa-curso-corpo">
                     <h3 id={idTitulo}>{titulo}</h3>
                     <div class="gs-pa-linha-progresso">
-                        <span>{rotuloPreenchimento}</span>
+                        <span class:sr-only={ocultarRotuloPreenchimento}>{rotuloPreenchimento}</span>
                         <strong>{textoPercentual(percentual)}</strong>
                     </div>
                     {@render barra(percentual, rotuloPreenchimento)}
@@ -131,17 +135,19 @@
                         <LinkOutline /> {item.titulo} ({item.itens.length})
                     </h3>
                     {#if item.itens.length === 0}
-                        <p class="sys-muted">{item.vazio}</p>
+                        {#if item.vazio}<p class="sys-muted">{item.vazio}</p>{/if}
                     {:else}
                         <ul class="gs-pa-unidades" aria-label={item.titulo}>
                             {#each item.itens as opcao (opcao.id)}
                                 <li class="gs-pa-unidade gs-cp-item">
                                     <span class="gs-pa-marca gs-pa-marca-ok" aria-hidden="true"><CheckCircleOutline /></span>
                                     <span class="gs-pa-unidade-nome"><strong>{opcao.nome}</strong></span>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                        onclick={() => item.aoRemover(opcao.id)}>
-                                        Remover<span class="sr-only"> {opcao.nome}</span>
-                                    </button>
+                                    {#if item.aoRemover}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                            onclick={() => item.aoRemover?.(opcao.id)}>
+                                            Remover<span class="sr-only"> {opcao.nome}</span>
+                                        </button>
+                                    {/if}
                                 </li>
                             {/each}
                         </ul>
@@ -199,7 +205,7 @@
                         <span class="sys-muted">{usadoPor.itens.length}</span>
                     </div>
                     {#if usadoPor.itens.length === 0}
-                        <p class="sys-muted">{usadoPor.vazio}</p>
+                        {#if usadoPor.vazio}<p class="sys-muted">{usadoPor.vazio}</p>{/if}
                     {:else}
                         <ul class="gs-pa-linhas" aria-label={usadoPor.titulo}>
                             {#each usadoPor.itens as item, indice (indice)}

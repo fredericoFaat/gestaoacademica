@@ -187,7 +187,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-md-titulo-campo" bind:valor={codigo} prefixo="Metodologia_" />
+                <CampoTitulo id="gs-md-titulo-campo" bind:valor={codigo} prefixo="Metodologia_" ajuda={false} />
                 <label class="sys-label" for="gs-md-sigla">Sigla</label>
                 <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -213,7 +213,7 @@
 
 {#snippet passoAPasso()}
     <SeletorAnexo bind:this={seletor} {config} finalidade="metodologia"
-        rotulo="Imagem do passo a passo"
+        rotulo="Imagem do passo a passo" ocultarRotulo
         dica="PNG, JPG ou WEBP · até 2 MB · mínimo 1200 × 675 px"
         extensoes={['png', 'jpg', 'jpeg', 'webp']} tamanhoMaximo={2 * 1024 * 1024}
         bind:draftitemid bind:enviando={enviandoImagem}
@@ -226,8 +226,6 @@
         <figure class="gs-metodologia-imagem">
             <img src={imagemUrl} alt="Passo a passo da metodologia" />
         </figure>
-    {:else}
-        <p class="sys-vazio">Sem imagem: envie o passo a passo acima para ver a prévia.</p>
     {/if}
 {/snippet}
 

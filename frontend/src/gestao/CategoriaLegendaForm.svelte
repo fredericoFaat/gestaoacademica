@@ -171,7 +171,7 @@
             usadoPor={{
                 titulo: 'Legendas da modalidade',
                 itens: legendasDaModalidade,
-                vazio: registro ? 'Nenhuma legenda nesta modalidade.' : 'A modalidade ainda não foi salva.',
+                vazio: registro ? 'Nenhuma legenda nesta modalidade.' : '',
             }}
             indicadores={[
                 { rotulo: 'Legendas', texto: String(legendasDaModalidade.length) },
@@ -180,7 +180,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-lgc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_legenda_" />
+                <CampoTitulo id="gs-lgc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_legenda_" ajuda={false} />
                 <label class="sys-label" for="gs-lgc-sigla">Sigla</label>
                 <input id="gs-lgc-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />

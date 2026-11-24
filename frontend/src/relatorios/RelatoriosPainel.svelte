@@ -1,7 +1,7 @@
 <script lang="ts">
     import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { ArchiveOutline, UserOutline, FilePdfOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, UserOutline, FilePdfOutline, FileChartBarOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -74,6 +74,7 @@
     import KpisDiarios from './paineis/KpisDiarios.svelte';
     import KpisRotinas from './paineis/KpisRotinas.svelte';
     import RelatorioPdfRotinas from './paineis/RelatorioPdfRotinas.svelte';
+    import RelatorioPdfEnquetes from './paineis/RelatorioPdfEnquetes.svelte';
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
     import Kpi from './paineis/Kpi.svelte';
@@ -673,7 +674,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // cada vez**: clicar num botão abre o card dele e fecha o que estava aberto;
     // clicar de novo no botão marcado fecha o card (§1). O botão do card aberto
     // fica marcado (variante primária + `aria-pressed`).
-    type CardEnquete = 'analise' | 'arquivo' | 'indicadores' | 'cadastrados' | 'pdf';
+    type CardEnquete = 'analise' | 'arquivo' | 'indicadores' | 'cadastrados' | 'pdf' | 'relatorios';
     let cardEnquete = $state<CardEnquete | null>(null);
     let analiseEnqueteAberta = $derived(cardEnquete === 'analise');
     let arquivoEnqueteAberto = $derived(cardEnquete === 'arquivo');
@@ -681,9 +682,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let cadastradosAbertos = $derived(cardEnquete === 'cadastrados');
     // "Relatório em PDF" (lista de presença e diário), depois de Cadastrados.
     let pdfAberto = $derived(cardEnquete === 'pdf');
+    // Card Relatórios do relatório de enquetes: PDF agregado das enquetes escolhidas.
+    let relatoriosEnqueteAbertos = $derived(cardEnquete === 'relatorios');
     // O accordion interno dos indicadores abre junto, para o clique no botão já
     // revelar os filtros, os KPIs e os gráficos.
     let acordeaoIndicadores = $state(false);
+    // Relatório de formulários: o card de Cadastrados também é um accordion,
+    // aberto ao acionar o item Cadastrados da bottom navigation.
+    let acordeaoCadastrados = $state(false);
     // Registro em que a Análise/o Arquivo abrem (0 = lista do app).
     let analiseEnqueteRegistro = $state(0);
     let arquivoEnqueteRegistro = $state(0);
@@ -701,6 +707,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     const MODOS_PADRAO_UI: Modo[] = [...MODOS_PADRAO_AVISO, 'programacao', 'curso'];
     const MODOS_CARDS: Modo[] = ['enquete', 'informe', 'publicacao', 'diario', 'rotina', 'curso', 'lista_presenca', 'programacao'];
     let modoComCards = $derived(MODOS_CARDS.includes(modo));
+    // Relatórios em que o card de Cadastrados fica sempre na página, depois do de
+    // Filtros, indicadores e gráficos (sem o item Cadastrados na bottom navigation).
+    const MODOS_CADASTRADOS_FIXOS: Modo[] = ['informe', 'publicacao', 'enquete', 'programacao', 'lista_presenca',
+        'diario', 'rotina', 'curso'];
+    let cadastradosFixos = $derived(MODOS_CADASTRADOS_FIXOS.includes(modo));
     // Relatórios sem o card do cabeçalho (título da modalidade): só a bottom
     // navigation fica, sem a moldura do card.
     const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'rotina', 'curso', 'programacao', 'publicacao',
@@ -719,15 +730,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     // Colunas da bottom navigation: uma por item visível. Nomes literais para
     // o Tailwind gerar as classes.
-    const COLUNAS_BOTTOM_NAV = ['grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6'];
-    // Enquete, formulário e aviso não têm Análise nem Arquivo na bottom
-    // navigation: só Indicadores e Cadastrados (Analisar/Arquivar na linha).
-    let colunasBottomNav = $derived(
-        COLUNAS_BOTTOM_NAV[MODOS_PADRAO_AVISO.includes(modo)
-            // Indicadores e Cadastrados; lista e diários também com o Relatório em PDF.
-            ? (modo === 'lista_presenca' || modo === 'diario' || modo === 'rotina' ? 1 : 0)
-            : (podeAnalisar ? 1 : 0) + (podeArquivar ? 1 : 0)
-                + (modo === 'lista_presenca' || modo === 'diario' ? 1 : 0)]);
+    const COLUNAS_BOTTOM_NAV = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6'];
+    // Itens de cada barra (sem Análise nem Arquivo: Analisar/Arquivar ficam na
+    // linha dos Cadastrados): Indicadores (o card de Cadastrados fica sempre na
+    // página); Relatórios na enquete, na lista e nos diários.
+    let colunasBottomNav = $derived(COLUNAS_BOTTOM_NAV[
+        (cadastradosFixos ? 1 : 2)
+        + (['enquete', 'lista_presenca', 'diario', 'rotina'].includes(modo) ? 1 : 0) - 1]);
 
     function alternarCardEnquete(card: CardEnquete): void {
         // Enquete, formulário e aviso: qualquer item da bottom navigation fecha o
@@ -737,15 +746,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 || programacaoAbertaId !== null || cursoAbertoId !== null)) {
             fecharDetalhes();
         }
+        // Relatório de formulários: os cards de Indicadores e de Cadastrados ficam
+        // na página juntos, um embaixo do outro (accordions). O item da bottom
+        // navigation abre o card dele e rola a página até ele, sem esconder o outro.
+        if (cadastradosFixos && card === 'indicadores') {
+            cardEnquete = card;
+            acordeaoIndicadores = true;
+            void tick().then(() => document.getElementById('gs-enquete-indicadores')
+                ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+            return;
+        }
         cardEnquete = cardEnquete === card ? null : card;
         if (cardEnquete === 'indicadores') {
             acordeaoIndicadores = true;
+        }
+        if (cardEnquete === 'cadastrados') {
+            acordeaoCadastrados = true;
         }
         if (cardEnquete === 'analise') {
             analiseEnqueteRegistro = 0;
         }
         if (cardEnquete === 'arquivo') {
             arquivoEnqueteRegistro = 0;
+        }
+        // Com Indicadores e Cadastrados fixos, o card de Relatórios abre depois deles:
+        // a página rola até ele.
+        if (cadastradosFixos && (cardEnquete === 'pdf' || cardEnquete === 'relatorios')) {
+            const alvo = modo === 'enquete' ? 'gs-enquete-relatorios'
+                : modo === 'diario' ? 'gs-diario-pdf' : modo === 'rotina' ? 'gs-rotina-pdf' : 'gs-lista-pdf';
+            void tick().then(() => document.getElementById(alvo)
+                ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
         }
     }
 
@@ -761,12 +791,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         alternarCardEnquete('arquivo');
     }
 
-    function alternarCadastrados(): void {
-        alternarCardEnquete('cadastrados');
-    }
-
     function alternarPdf(): void {
         alternarCardEnquete('pdf');
+    }
+
+    function alternarRelatoriosEnquete(): void {
+        alternarCardEnquete('relatorios');
     }
 
     // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
@@ -4551,10 +4581,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         <GridOutline />
                                         <span class="gs-bn-rotulo">Indicadores</span>
                                     </BottomNavItem>
-                                    <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                        aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                        <ListOutline />
-                                        <span class="gs-bn-rotulo">Cadastrados</span>
+                                    <BottomNavItem btnName="Relatórios" active={relatoriosEnqueteAbertos}
+                                        aria-pressed={relatoriosEnqueteAbertos} aria-controls="gs-enquete-relatorios"
+                                        onclick={alternarRelatoriosEnquete}>
+                                        <FileChartBarOutline />
+                                        <span class="gs-bn-rotulo">Relatórios</span>
                                     </BottomNavItem>
                                 </BottomNav>
                             {/if}
@@ -4566,15 +4597,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             aria-label="Ações do relatório de formulários">
                             <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
                                  Analisar/Arquivar ficam na linha dos Cadastrados. -->
+                            <!-- Sem o item Cadastrados: o card dos formulários cadastrados
+                                 fica sempre na página, depois do de Indicadores. -->
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4590,11 +4618,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4612,15 +4635,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                            <BottomNavItem btnName="Relatórios" active={pdfAberto}
                                 aria-pressed={pdfAberto} aria-controls="gs-lista-pdf" onclick={alternarPdf}>
                                 <FilePdfOutline />
-                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                                <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4638,15 +4656,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                            <BottomNavItem btnName="Relatórios" active={pdfAberto}
                                 aria-pressed={pdfAberto} aria-controls="gs-diario-pdf" onclick={alternarPdf}>
                                 <FilePdfOutline />
-                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                                <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4661,15 +4674,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatório em PDF" active={pdfAberto}
+                            <BottomNavItem btnName="Relatórios" active={pdfAberto}
                                 aria-pressed={pdfAberto} aria-controls="gs-rotina-pdf" onclick={alternarPdf}>
                                 <FilePdfOutline />
-                                <span class="gs-bn-rotulo">Relatório em PDF</span>
+                                <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4685,11 +4693,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
-                            </BottomNavItem>
                         </BottomNav>
                     {/if}
                     {#if modo === 'curso'}
@@ -4703,11 +4706,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Cadastrados" active={cadastradosAbertos}
-                                aria-pressed={cadastradosAbertos} onclick={alternarCadastrados}>
-                                <ListOutline />
-                                <span class="gs-bn-rotulo">Cadastrados</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4760,17 +4758,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                     {/if}
 
-                    {#if modoComCards && indicadoresAbertos}
+                    {#if modoComCards && (indicadoresAbertos || cadastradosFixos)}
                         <!-- Filtros, indicadores e gráficos em card próprio, separado
                              do cabeçalho do Relatório de enquetes e mostrado pelo botão
                              Indicadores (§1). -->
-                        <!-- Card simples, sem accordion nem título: o botão Indicadores
-                             já mostra e esconde o conteúdo. -->
+                        <!-- Card em accordion: o item Indicadores da bottom navigation
+                             mostra o card já aberto e o resumo recolhe o conteúdo. -->
                         <section id="gs-enquete-indicadores" class="sys-cartao gs-cartao-filtros"
                             aria-label="Filtros, indicadores e gráficos">
-                            <div class="sys-cartao-corpo gs-acordeao-corpo">
-                                {@render conteudoIndicadores()}
-                            </div>
+                            {@render filtrosIndicadores()}
                         </section>
                     {/if}
 
@@ -5161,12 +5157,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {#if modo === 'enquete'}
                         <!-- A lista de enquetes cadastradas só aparece quando o botão
                              Cadastrados é acionado (§1). -->
-                        {#if cadastradosAbertos}
-                            <!-- Card simples, sem accordion nem título: o botão
-                                 Cadastrados já mostra e esconde a lista. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                            <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
+                             card já aberto e o resumo recolhe a lista. -->
                             <section id="gs-lista-enquetes" class="sys-cartao"
                                 aria-label="Enquetes cadastradas">
-                                <div class="sys-cartao-corpo">
+                                <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                                <summary class="gs-acordeao-resumo">Enquetes cadastradas</summary>
+                                <div class="sys-cartao-corpo gs-acordeao-corpo">
                                 <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
                                     textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
                                     todasMarcadas={todasEnquetesMarcadas}
@@ -5179,6 +5177,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     excluindo={excluindoAvisos}
                                     aoExcluirSelecionadas={config.podeGerir
                                         ? () => pedirExclusao() : null} />
+                                </div>
+                                </details>
+                            </section>
+                        {/if}
+                        {#if relatoriosEnqueteAbertos}
+                            <!-- Relatórios: multiseleção das enquetes e o PDF agregado por
+                                 modalidade (mesmas perguntas), em valores e porcentagens. -->
+                            <section id="gs-enquete-relatorios" class="sys-cartao" aria-label="Relatórios de enquetes">
+                                <div class="sys-cartao-corpo">
+                                    <RelatorioPdfEnquetes {config} enquetes={filtradasEnquetes} />
                                 </div>
                             </section>
                         {/if}
@@ -5194,11 +5202,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 bind:elemento={painelEnqueteDetalhe} />
                         {/if}
                     {:else if modo === 'informe'}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes:
-                             o botão Cadastrados mostra e esconde a lista. -->
+                        <!-- Sempre na página, depois do card de filtros, indicadores e
+                             gráficos (os dois são accordions). -->
+                        <!-- Card em accordion: o item Cadastrados da bottom navigation
+                             mostra o card (já aberto) e o resumo recolhe a lista. -->
                         <section id="gs-lista-informes" class="sys-cartao" aria-label="Formulários cadastrados">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Formulários cadastrados</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                             <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
                                 textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
                                 contagemExportacao={informesDaExportacao.length}
@@ -5211,8 +5222,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoExcluirSelecionadas={config.podeGerir
                                     ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
                         </section>
-                        {/if}
                         {#if informeAbertoId !== null}
                             <!-- O detalhe do formulário abre na própria página (§12), embaixo
                                  da tabela de Cadastrados (padrão do relatório de avisos),
@@ -5254,6 +5265,27 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
                              documento do Imprimir/PDF, com a escolha no cabeçalho. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                        <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Listas de presença cadastradas</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
+                            <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
+                                textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
+                                bind:filtro={filtroColunasListas}
+                                contagemExportacao={listasDaExportacao.length}
+                                aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
+                                aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
+                                aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro}
+                                tarefas={tarefasAviso}
+                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
+                                excluindo={excluindoAvisos}
+                                aoExcluirSelecionadas={config.podeGerir
+                                    ? () => pedirExclusao() : null} />
+                            </div>
+                            </details>
+                        </section>
+                        {/if}
                         {#if pdfAberto}
                         <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
                         <section id="gs-lista-pdf" class="sys-cartao" aria-label="Relatório em PDF">
@@ -5309,24 +5341,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </div>
                         </section>
                         {/if}
-                        {#if cadastradosAbertos}
-                        <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
-                            <div class="sys-cartao-corpo">
-                            <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
-                                textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
-                                bind:filtro={filtroColunasListas}
-                                contagemExportacao={listasDaExportacao.length}
-                                aoAlternarTodas={(ids) => { listasSelecionadas = alternarLote(listasSelecionadas, ids); }}
-                                aoAlternar={(id) => { listasSelecionadas = alternarSelecionado(listasSelecionadas, id); }}
-                                aoExportar={exportarListasCsv} aoDetalhar={abrirRegistro}
-                                tarefas={tarefasAviso}
-                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
-                                excluindo={excluindoAvisos}
-                                aoExcluirSelecionadas={config.podeGerir
-                                    ? () => pedirExclusao() : null} />
-                            </div>
-                        </section>
-                        {/if}
                         <!-- Detalhes da lista: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'diario'}
@@ -5343,21 +5357,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: o mesmo card das listas de presença
                              (curso → unidades → data do evento → diários). -->
-                        {#if pdfAberto}
-                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
-                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
-                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
-                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
-                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
-                            </div>
-                        </section>
-                        {/if}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                        <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
+                             card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Diários de instrução cadastrados</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                             <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
                                 textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
                                 contagemExportacao={diariosDaExportacao.length}
@@ -5370,22 +5376,28 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoExcluirSelecionadas={config.podeGerir
                                     ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
+                        </section>
+                        {/if}
+                        {#if pdfAberto}
+                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
+                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
+                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
+                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
+                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
+                            </div>
                         </section>
                         {/if}
                         <!-- Detalhes do diário: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'rotina'}
-                        {#if pdfAberto}
-                        <!-- Relatório em PDF do diário de rotina: curso → data → diários. -->
-                        <section id="gs-rotina-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                                <RelatorioPdfRotinas {rotinas} />
-                            </div>
-                        </section>
-                        {/if}
-                        {#if cadastradosAbertos}
+                        {#if cadastradosAbertos || cadastradosFixos}
                         <section id="gs-lista-rotinas" class="sys-cartao" aria-label="Diários de rotina cadastrados">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Diários de rotina cadastrados</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                             <PainelRotinas rotinas={filtradasRotinas} abertaId={registroAbertoId}
                                 textoVazio={textoVazioRotinas} selecionadas={rotinasSelecionadas}
                                 contagemExportacao={rotinasDaExportacao.length}
@@ -5398,15 +5410,27 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoExcluirSelecionadas={config.podeGerir
                                     ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
+                        </section>
+                        {/if}
+                        {#if pdfAberto}
+                        <!-- Relatório em PDF do diário de rotina: curso → data → diários. -->
+                        <section id="gs-rotina-pdf" class="sys-cartao" aria-label="Relatório em PDF">
+                            <div class="sys-cartao-corpo">
+                                <RelatorioPdfRotinas {rotinas} />
+                            </div>
                         </section>
                         {/if}
                         <!-- Detalhes do diário de rotina: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'programacao'}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                        <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
+                             card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-programacao" class="sys-cartao" aria-label="Programações cadastradas">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Programações cadastradas</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                             <PainelProgramacao programacoes={filtradasProgramacoes}
                                 abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
                                 textoVazio={textoVazioProgramacao}
@@ -5419,6 +5443,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 excluindo={excluindoAvisos}
                                 aoExcluirSelecionadas={config.podeGerir ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
                         </section>
                         {/if}
                         {#if programacaoAbertaId !== null}
@@ -5581,10 +5606,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                         {/if}
                     {:else if modo === 'curso'}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                        <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
+                             card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-cursos" class="sys-cartao" aria-label="Cursos cadastrados">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Cursos cadastrados</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                                 <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
                                     podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
                                     selecionadas={cursosSelecionados}
@@ -5594,6 +5622,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     excluindo={excluindoAvisos}
                                     aoExcluirSelecionadas={config.podeGerir ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
                         </section>
                         {/if}
                     {#if cursoAbertoId !== null}
@@ -6152,10 +6181,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                     {/if}
                     {:else}
-                        {#if cadastradosAbertos}
-                        <!-- Card simples, sem accordion nem título, como o de enquetes. -->
+                        {#if cadastradosAbertos || cadastradosFixos}
+                        <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
+                             card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-publicacoes" class="sys-cartao" aria-label="Avisos cadastrados">
-                            <div class="sys-cartao-corpo">
+                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+                            <summary class="gs-acordeao-resumo">Avisos cadastrados</summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
                             <PainelPublicacoes publicacoes={filtradasPublicacoes}
                                 abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
                                 selecionadas={publicacoesSelecionadas}
@@ -6169,6 +6201,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoExcluirSelecionadas={config.podeGerir
                                     ? () => pedirExclusao() : null} />
                             </div>
+                            </details>
                         </section>
                         {/if}
                         <!-- Detalhes do aviso: embaixo da tabela de Cadastrados. -->

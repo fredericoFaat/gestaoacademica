@@ -82,11 +82,23 @@
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
     let tiponome = $state('');
-    // Perfis por competências e certificações da unidade didática (opcionais).
-    let perfilids = $state<number[]>([]);
-    let certificacaoids = $state<number[]>([]);
-    let perfis = $state<Opcao[]>([]);
-    let certificacoes = $state<Opcao[]>([]);
+    // Ocupações da unidade didática (opcionais). Os perfis por competências e as
+    // certificações não são escolhidos: vêm das ocupações (o serviço grava a união).
+    type OcupacaoUnidade = Opcao & { perfis: Opcao[]; certificacoes: Opcao[] };
+    let ocupacaoids = $state<number[]>([]);
+    let ocupacoes = $state<OcupacaoUnidade[]>([]);
+    /** União sem repetição, na ordem das ocupações escolhidas. */
+    function herdadosDas(chave: 'perfis' | 'certificacoes'): Opcao[] {
+        const vistos = new Map<number, Opcao>();
+        for (const id of ocupacaoids) {
+            for (const item of ocupacoes.find((o) => o.id === id)?.[chave] ?? []) {
+                if (!vistos.has(item.id)) vistos.set(item.id, item);
+            }
+        }
+        return [...vistos.values()];
+    }
+    let perfisHerdados = $derived(herdadosDas('perfis'));
+    let certificacoesHerdadas = $derived(herdadosDas('certificacoes'));
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
@@ -179,7 +191,7 @@
     let camposTotal = $derived(ehUnidade ? 4 : ehEmenta ? 2 : 5);
     let camposPreenchidos = $derived(
         (ehUnidade
-            ? [tiponome !== '', sigla.trim() !== '', descricao.trim() !== '', perfilids.length + certificacaoids.length > 0]
+            ? [tiponome !== '', sigla.trim() !== '', descricao.trim() !== '', ocupacaoids.length > 0]
             : ehEmenta
                 ? [unidadecurricularids.length > 0, descricao.trim() !== '']
                 : [ementaids.length > 0, competenciaids.length > 0, tipoconteudonome !== '', teoria || pratica,
@@ -201,32 +213,37 @@
         unidades = lista.unidades;
         ementas = lista.ementas;
 
-        // Competências do conteúdo curricular e perfis por competências da unidade
-        // saem da mesma leitura; as certificações vêm do cadastro de especialidades.
-        if (entidade === 'elemento' || entidade === 'unidade') {
-            const listaCompetencias = await operationApi<{
-                competencias: Competencia[];
-                perfis: { id: number; title: string }[];
-            }>(config.apiUrl, config.sesskey, 'competencia_listar');
+        // Competências do conteúdo curricular.
+        if (entidade === 'elemento') {
+            const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar');
             if (!listaCompetencias.ok) {
                 carregando = false;
                 erro = listaCompetencias.error;
                 return;
             }
             competencias = listaCompetencias.competencias ?? [];
-            perfis = (listaCompetencias.perfis ?? [])
-                .map((perfil) => ({ id: perfil.id, nome: perfil.title }));
         }
+        // Ocupações da unidade, com os perfis e as certificações de cada uma (o que
+        // a unidade herda).
         if (entidade === 'unidade') {
-            const listaCertificacoes = await operationApi<{ certificacoes: { id: number; title: string }[] }>(
-                config.apiUrl, config.sesskey, 'especialidade_listar');
-            if (!listaCertificacoes.ok) {
+            type Linha = { id: number; title: string; perfilids?: number[]; perfis?: string[];
+                certificacaoids?: number[]; certificacoes?: string[] };
+            const listaEstrutura = await operationApi<{ ocupacoes: Linha[] }>(
+                config.apiUrl, config.sesskey, 'estrutura_listar');
+            if (!listaEstrutura.ok) {
                 carregando = false;
-                erro = listaCertificacoes.error;
+                erro = listaEstrutura.error;
                 return;
             }
-            certificacoes = (listaCertificacoes.certificacoes ?? [])
-                .map((certificacao) => ({ id: certificacao.id, nome: certificacao.title }));
+            const pares = (ids: number[] = [], nomes: string[] = []): Opcao[] =>
+                ids.map((id, i) => ({ id: Number(id), nome: nomes[i] ?? `#${id}` }));
+            ocupacoes = (listaEstrutura.ocupacoes ?? []).map((o) => ({
+                id: Number(o.id),
+                nome: o.title,
+                perfis: pares(o.perfilids, o.perfis),
+                certificacoes: pares(o.certificacaoids, o.certificacoes),
+            }));
         }
         carregando = false;
 
@@ -241,8 +258,7 @@
                 sigla = registro.sigla ?? '';
                 // A cor chegou depois da listagem: o registro antigo pode não trazer.
                 cor = registro.cor ?? '';
-                perfilids = [...(registro.perfilids ?? [])];
-                certificacaoids = [...(registro.certificacaoids ?? [])];
+                ocupacaoids = [...(registro.ocupacaoids ?? [])];
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -321,8 +337,7 @@
             dados.tiponome = tiponome;
             dados.sigla = sigla;
             dados.cor = cor;
-            dados.perfilids = perfilids;
-            dados.certificacaoids = certificacaoids;
+            dados.ocupacaoids = ocupacaoids;
         }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
@@ -350,8 +365,7 @@
             tiponome = '';
             sigla = '';
             cor = '';
-            perfilids = [];
-            certificacaoids = [];
+            ocupacaoids = [];
             descricao = '';
             arquivado = false;
             unidadecurricularids = [];
@@ -372,8 +386,7 @@
         tiponome = '';
         sigla = '';
         cor = '';
-        perfilids = [];
-        certificacaoids = [];
+        ocupacaoids = [];
         descricao = '';
         arquivado = false;
         unidadecurricularids = [];
@@ -432,35 +445,35 @@
             nota={descricao.trim()}
             preenchidos={camposPreenchidos} campos={camposTotal}
             relacoes={ehUnidade ? [
-                { titulo: 'Perfis por competências', itens: escolhidas(perfis, perfilids),
-                    vazio: 'Nenhum perfil por competências escolhido (opcional).',
-                    aoRemover: (id: number) => (perfilids = perfilids.filter((x) => x !== id)) },
-                { titulo: 'Certificações', itens: escolhidas(certificacoes, certificacaoids),
-                    vazio: 'Nenhuma certificação escolhida (opcional).',
-                    aoRemover: (id: number) => (certificacaoids = certificacaoids.filter((x) => x !== id)) },
+                { titulo: 'Ocupações', itens: escolhidas(ocupacoes, ocupacaoids),
+                    vazio: '',
+                    aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)) },
+                // Herdados das ocupações: só leitura (sem Remover).
+                { titulo: 'Perfis por competências (herdados)', itens: perfisHerdados, vazio: '' },
+                { titulo: 'Certificações (herdadas)', itens: certificacoesHerdadas, vazio: '' },
             ] : ehEmenta ? [
                 { titulo: 'Unidades didáticas', itens: escolhidas(opcoesUnidades, unidadecurricularids),
-                    vazio: 'Nenhuma unidade didática escolhida: a ementa precisa de ao menos uma.',
+                    vazio: '',
                     aoRemover: (id: number) => (unidadecurricularids = unidadecurricularids.filter((x) => x !== id)) },
             ] : [
                 { titulo: 'Ementas', itens: escolhidas(opcoesEmentas, ementaids),
-                    vazio: 'Nenhuma ementa escolhida: o conteúdo precisa de ao menos uma.',
+                    vazio: '',
                     aoRemover: (id: number) => (ementaids = ementaids.filter((x) => x !== id)) },
                 { titulo: 'Competências', itens: competencias.filter((c) => competenciaids.includes(c.id))
                         .map((c) => ({ id: c.id, nome: nomesCompetencias[c.id] ?? c.title })),
-                    vazio: 'Nenhuma competência escolhida (opcional).',
+                    vazio: '',
                     aoRemover: (id: number) => (competenciaids = competenciaids.filter((x) => x !== id)) },
             ]}
             seletor={seletorRelacoes}
-            tituloSeletor={ehUnidade ? 'Perfis e certificações' : ehEmenta ? 'Unidades didáticas da ementa' : 'Ementas e competências'}
+            tituloSeletor={ehUnidade ? 'Ocupações' : ehEmenta ? 'Unidades didáticas da ementa' : 'Ementas e competências'}
             usadoPor={ehUnidade ? {
                 titulo: 'Ementas da unidade didática',
                 itens: usadoPor,
-                vazio: editando ? 'Nenhuma ementa cita esta unidade.' : 'A unidade ainda não foi salva.',
+                vazio: editando ? 'Nenhuma ementa cita esta unidade.' : '',
             } : ehEmenta ? {
                 titulo: 'Conteúdos curriculares da ementa',
                 itens: usadoPor,
-                vazio: editando ? 'Nenhum conteúdo curricular usa esta ementa.' : 'A ementa ainda não foi salva.',
+                vazio: editando ? 'Nenhum conteúdo curricular usa esta ementa.' : '',
             } : null}
             indicadores={[
                 ...(ehUnidade ? [{ rotulo: 'Ementas', texto: String(usadoPor.length) }] : []),
@@ -472,7 +485,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="ucr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} />
+                <CampoTitulo id="ucr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} ajuda={false} />
                 {#if ehUnidade}
                     <fieldset class="gs-tipos-unidade">
                         <legend class="sys-label">Tipo de unidade didática</legend>
@@ -542,10 +555,8 @@
 
 {#snippet seletorRelacoes()}
     {#if ehUnidade}
-        <MultiSelect rotulo="Perfis por competências" opcoes={perfis}
-            bind:selecionados={perfilids} textoVazio="Nenhum perfil por competências cadastrado." />
-        <MultiSelect rotulo="Certificações" opcoes={certificacoes}
-            bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
+        <MultiSelect rotulo="Ocupações" opcoes={ocupacoes}
+            bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
     {:else if ehEmenta}
         <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
             bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />

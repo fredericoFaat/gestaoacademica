@@ -1241,7 +1241,7 @@
                                 </select>
                             {:else}
                                 <!-- Título no próprio formulário (exceção ao §6). -->
-                                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO.curriculo} />
+                                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO.curriculo} ajuda={false} />
                                 <label class="sys-label" for="ccr-data-inicio">Data de início</label>
                                 <input id="ccr-data-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
                                 <label class="sys-label" for="ccr-descricao">Descrição</label>
@@ -1266,12 +1266,7 @@
                                 {/each}
                             </div>
                         {/if}
-                        {#if linhas.length === 0}
-                            <p class="sys-muted">
-                                Nenhuma unidade didática vinculada. O currículo pode ser salvo vazio e receber
-                                as unidades depois.
-                            </p>
-                        {:else}
+                        {#if linhas.length > 0}
                             <ul class="gs-pa-unidades" aria-label="Unidades didáticas vinculadas">
                                 {#each linhasVisiveis as linha (linha.chave)}
                                     {@const faltam = pendencias(linha)}
@@ -1323,10 +1318,6 @@
                                     </li>
                                 {/each}
                             </ul>
-                            <p class="sys-muted gs-pa-nota">
-                                A posição define o nível de complexidade entre as unidades didáticas:
-                                a 1ª posição é o nível 1, a 2ª o nível 2, e assim por diante.
-                            </p>
                             {#if filtroTipo !== '' && linhas.length > 1}
                                 <p class="sys-muted gs-pa-nota">Para reposicionar as unidades, mostre todas (filtro “Todas”).</p>
                             {/if}
@@ -1519,10 +1510,6 @@
                                             <h5><ListOutline /> Ementas da unidade didática</h5>
                                             <span class="sys-muted">Avaliada</span>
                                         </div>
-                                        <p class="sys-muted gs-pa-nota ccr-nivel-regra">
-                                            A posição define o nível de complexidade entre as ementas da unidade e entre
-                                            os conteúdos curriculares de cada ementa (1ª posição, nível 1).
-                                        </p>
                                         {#if linha.unidadecurricularid <= 0}
                                             <p class="sys-muted">Escolha a unidade didática na aba Vínculo para ver as ementas.</p>
                                         {:else if ementas.length === 0}
@@ -1669,12 +1656,6 @@
                                 {@render anel(percentual(ementas.filter((e) => avaliadas.has(e.id)).length, ementas.length), 'Ementas com avaliação')}
                             </div>
                         </div>
-                    {:else}
-                        <section class="gs-pa-cartao">
-                            <p class="sys-muted">
-                                Adicione uma unidade didática para preencher o vínculo, as avaliações e ver as ementas.
-                            </p>
-                        </section>
                     {/if}
                 </div>
             </div>
@@ -1732,7 +1713,7 @@
         relacoes={ehPrerequisito ? [{
             titulo: 'Pré-requisitos escolhidos',
             itens: opcoesPrerequisitos.filter((o) => prerequisitoids.includes(o.id)),
-            vazio: vinculoid ? 'Nenhum pré-requisito escolhido (opcional).' : 'Escolha a unidade didática que recebe os pré-requisitos.',
+            vazio: vinculoid ? 'Nenhum pré-requisito escolhido (opcional).' : '',
             aoRemover: (id: number) => (prerequisitoids = prerequisitoids.filter((x) => x !== id)),
         }] : ehAvaliacao ? [
             { titulo: 'Unidades didáticas', itens: opcoesUnidadesAvaliacao.filter((o) => unidadecurricularids.includes(o.id)),
@@ -1748,11 +1729,11 @@
         usadoPor={ehPrerequisito ? {
             titulo: 'Unidades que exigem esta unidade',
             itens: exigidaPor,
-            vazio: vinculoid ? 'Nenhuma unidade do currículo exige esta.' : 'Escolha a unidade didática.',
+            vazio: vinculoid ? 'Nenhuma unidade do currículo exige esta.' : '',
         } : ehSimples ? {
             titulo: 'Vínculos do currículo que usam o cadastro',
             itens: usadoPorSimples,
-            vazio: editando ? 'Nenhum vínculo de currículo usa este cadastro.' : 'O cadastro ainda não foi salvo.',
+            vazio: editando ? 'Nenhum vínculo de currículo usa este cadastro.' : '',
         } : null}
         indicadores={ehPrerequisito ? [
             { rotulo: 'Pré-requisitos', texto: String(prerequisitoids.length) },
@@ -1769,7 +1750,7 @@
         {#snippet dados()}
             {#if PREFIXO[entidade]}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO[entidade]} />
+                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO[entidade]} ajuda={false} />
             {/if}
             {#if ehPrerequisito}
                 <label class="sys-label" for="ccr-curriculo">Currículo</label>
@@ -1839,8 +1820,6 @@
         <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
             bind:selecionados={prerequisitoids}
             textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
-    {:else}
-        <p class="sys-muted">Escolha o currículo e a unidade didática à esquerda.</p>
     {/if}
 {/snippet}
 
@@ -2000,10 +1979,6 @@
     }
     .ccr-nivel {
         justify-self: start;
-    }
-    .ccr-nivel-regra {
-        margin: 0;
-        padding: 0.5rem 0.8rem 0;
     }
     .ccr-conteudo-mover {
         margin-left: auto;

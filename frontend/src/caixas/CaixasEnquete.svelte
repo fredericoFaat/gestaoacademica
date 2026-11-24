@@ -183,6 +183,9 @@
      */
     interface PainelCaixa {
         id: string;
+        /** Coluna em que o card fica (esquerda = entrada, direita = saída). */
+        coluna: Caixa;
+        /** O que o card mostra: a caixa de entrada ou a de saída (escolha do usuário). */
         cx: Caixa;
         filtro: FiltroModalidade;
         status: FiltroStatus;
@@ -195,7 +198,7 @@
      * enquanto o usuário não salvou a disposição no servidor.
      */
     const CHAVE_PAINEIS = 'local_gestaoacademica_caixas_paineis';
-    type DisposicaoPainel = { cx: Caixa; filtro: FiltroModalidade; status: FiltroStatus };
+    type DisposicaoPainel = { coluna?: Caixa; cx: Caixa; filtro: FiltroModalidade; status: FiltroStatus };
     type Disposicao = { paineis: DisposicaoPainel[]; avisos: string };
     /** Disposição salva no servidor (preferência do usuário), passada pela página. */
     function disposicaoSalvaInicial(): Disposicao | null {
@@ -203,8 +206,9 @@
     }
     let proximoPainel = 1;
 
-    function novoPainel(cx: Caixa, filtro: FiltroModalidade = 'todas', status: FiltroStatus = 'todos'): PainelCaixa {
-        return { id: `p${proximoPainel++}`, cx, filtro, status, pagina: 1 };
+    function novoPainel(cx: Caixa, filtro: FiltroModalidade = 'todas', status: FiltroStatus = 'todos',
+        coluna: Caixa = cx): PainelCaixa {
+        return { id: `p${proximoPainel++}`, coluna, cx, filtro, status, pagina: 1 };
     }
 
     /** Disposição salva: descarta o que não for válido e garante uma caixa de cada. */
@@ -222,13 +226,15 @@
                         p.cx,
                         FILTROS_MODALIDADE.includes(p.filtro) ? p.filtro : 'todas',
                         opcoesStatus[p.cx as Caixa].some((o) => o.valor === p.status) ? p.status : 'todos',
+                        // Disposição antiga não tem coluna: o card fica na coluna do que mostra.
+                        p.coluna === 'entrada' || p.coluna === 'saida' ? p.coluna : p.cx,
                     ));
             }
         } catch {
             salvos = [];
         }
         for (const cx of ['entrada', 'saida'] as const) {
-            if (!salvos.some((p) => p.cx === cx)) {
+            if (!salvos.some((p) => p.coluna === cx)) {
                 salvos.push(novoPainel(cx));
             }
         }
@@ -240,7 +246,7 @@
     /** Disposição atual da tela, no formato que o servidor grava. */
     function disposicaoAtual(): Disposicao {
         return {
-            paineis: paineis.map((p) => ({ cx: p.cx, filtro: p.filtro, status: p.status })),
+            paineis: paineis.map((p) => ({ coluna: p.coluna, cx: p.cx, filtro: p.filtro, status: p.status })),
             avisos: filtroAvisos,
         };
     }
@@ -275,9 +281,26 @@
         toasts?.mostrar('success', 'Disposição das caixas salva. Ela será usada sempre que você abrir a Caixa.');
     }
 
-    /** Painéis de uma caixa, na ordem em que foram criados. */
+    /** Cards que mostram uma caixa, na ordem em que foram criados. */
     function paineisDa(cx: Caixa): PainelCaixa[] {
         return paineis.filter((p) => p.cx === cx);
+    }
+
+    /** Cards de uma coluna da tela, na ordem em que foram criados. */
+    function paineisDaColuna(coluna: Caixa): PainelCaixa[] {
+        return paineis.filter((p) => p.coluna === coluna);
+    }
+
+    /**
+     * Troca o que o card mostra (entrada ⇄ saída). O card fica na mesma coluna;
+     * o status que não existe na outra caixa volta a "Todos" e a página à primeira.
+     */
+    function trocarCaixaDoPainel(p: PainelCaixa, cx: Caixa): void {
+        p.cx = cx;
+        if (!opcoesStatus[cx].some((o) => o.valor === p.status)) {
+            p.status = 'todos';
+        }
+        p.pagina = 1;
     }
 
     /** "Caixa de entrada", "Caixa de entrada 2"... pela ordem do painel na caixa. */
@@ -295,6 +318,8 @@
     let botoesAdicionar: Record<Caixa, HTMLButtonElement | null> = { entrada: null, saida: null };
 
     async function adicionarPainel(cx: Caixa): Promise<void> {
+        // O card novo nasce na coluna do botão, mostrando a caixa dela; o
+        // seletor "Mostrar" troca depois.
         const painel = novoPainel(cx);
         paineis.push(painel);
         await tick();
@@ -304,12 +329,12 @@
 
     /** Remove o painel (é só uma vista: nada é apagado) e devolve o foco ao Adicionar. */
     async function removerPainel(p: PainelCaixa): Promise<void> {
-        if (paineisDa(p.cx).length <= 1) {
+        if (paineisDaColuna(p.coluna).length <= 1) {
             return;
         }
         paineis = paineis.filter((outro) => outro.id !== p.id);
         await tick();
-        botoesAdicionar[p.cx]?.focus();
+        botoesAdicionar[p.coluna]?.focus();
     }
 
     const opcoesStatus: Record<Caixa, { valor: FiltroStatus; rotulo: string }[]> = {
@@ -1183,6 +1208,17 @@
     {@const itens = itensPorCaixa[cx]}
     {@const visiveis = visiveisDoPainel(painel)}
             <div class="gs-filtros">
+                <!-- O usuário escolhe se o card mostra a caixa de entrada ou a de saída;
+                     é só a vista (nada é gravado até Salvar disposição). -->
+                <label class="gs-filtro">
+                    <span>Mostrar</span>
+                    <select class="sys-selecao sys-selecao-sm" value={painel.cx}
+                        onchange={(e) => trocarCaixaDoPainel(painel, e.currentTarget.value as Caixa)}
+                        aria-label={`Escolher a caixa mostrada em ${rotuloPainel(painel)}`}>
+                        <option value="entrada">Caixa de entrada</option>
+                        <option value="saida">Caixa de saída</option>
+                    </select>
+                </label>
                 <label class="gs-filtro">
                     <span>Tipo</span>
                     <select class="sys-selecao sys-selecao-sm" bind:value={painel.filtro}
@@ -1506,11 +1542,10 @@
     <div class="gs-colunas">
     {#each ['entrada', 'saida'] as const as coluna (coluna)}
     <div class="gs-coluna-pilha">
-    {#each paineisDa(coluna) as painel (painel.id)}
-    {@const cx = painel.cx}
+    {#each paineisDaColuna(coluna) as painel (painel.id)}
     {@const visiveis = visiveisDoPainel(painel)}
     {@const nome = rotuloPainel(painel)}
-    {@const extra = paineisDa(cx).length > 1}
+    {@const extra = paineisDaColuna(coluna).length > 1}
     <!-- Cartão em acordeão (aberto, é a área de trabalho); as caixas extras seguem
          o mesmo desenho, com o Remover no topo do corpo — botão dentro do
          <summary> não é permitido. -->
@@ -1542,7 +1577,7 @@
     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm gs-painel-adicionar"
         bind:this={botoesAdicionar[coluna]} onclick={() => void adicionarPainel(coluna)}>
         <PlusOutline />
-        <span>{coluna === 'entrada' ? 'Adicionar caixa de entrada' : 'Adicionar caixa de saída'}</span>
+        <span>Adicionar caixa</span>
     </button>
     </div>
     {/each}

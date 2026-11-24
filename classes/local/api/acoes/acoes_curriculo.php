@@ -352,6 +352,22 @@ final class acoes_curriculo {
                 resposta::enviar(['ok' => true]);
                 return true;
 
+            case 'unidade_excluir_cascata':
+                // Unidade didática com as ementas e os conteúdos curriculares que são
+                // só dela: uma linha de auditoria com as contagens (§10).
+                $idunidadecascata = (int) ($payload['id'] ?? 0);
+                $cascata = unidades::excluir_com_conteudo($idunidadecascata, (int) $USER->id);
+                resposta::auditar(
+                    'unidade_excluir_cascata',
+                    unidades::UNIDADE,
+                    $idunidadecascata,
+                    'Exclusão da unidade #' . $idunidadecascata . ' com ' . $cascata['ementas']
+                        . ' ementa(s) e ' . $cascata['conteudos'] . ' conteúdo(s) curricular(es).',
+                    $cascata
+                );
+                resposta::enviar(['ok' => true] + $cascata);
+                return true;
+
             case 'unidade_excluir_elementos':
                 // Exclusão em lote: a trilha guarda uma linha para o lote, com a
                 // contagem, como na importação de CSV (§10). `ids` vazio exclui todos.

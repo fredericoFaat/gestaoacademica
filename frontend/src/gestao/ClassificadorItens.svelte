@@ -502,9 +502,6 @@
                                             Novas competências, perfis e funções cognitivas.
                                         </p>
                                     {:else}
-                                        <p class="gs-classificador-item-meta">
-                                            Selecione até {maxFuncoes} funções cognitivas.
-                                        </p>
                                         <ul class="gs-classificador-opcoes gs-classificador-opcoes-funcoes">
                                             {#each funcoes as funcao (funcao.id)}
                                                 {@const marcada = funcoesSelecionadas.includes(funcao.id)}
@@ -539,9 +536,6 @@
                                             Nenhum conteúdo curricular cadastrado. Cadastre em Gestão › Conteúdo curricular.
                                         </p>
                                     {:else}
-                                        <p class="gs-classificador-item-meta">
-                                            Selecione até {maxConteudos} conteúdos curriculares.
-                                        </p>
                                         <div class="gs-classificador-filtros" role="group" aria-label="Filtrar conteúdos curriculares">
                                             <div>
                                                 <label class="sys-label" for="gs-classificador-filtro-curso">Curso</label>
@@ -630,12 +624,6 @@
                                 </button>
                             </div>
                         {/if}
-                    {:else}
-                        <p class="sys-vazio">
-                            {categoriaId > 0
-                                ? 'Selecione uma questão para analisar o enunciado, as alternativas e as relações.'
-                                : 'Selecione um banco e uma categoria para ver as questões.'}
-                        </p>
                     {/if}
                 </div>
             </div>

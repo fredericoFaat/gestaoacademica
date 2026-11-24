@@ -154,12 +154,6 @@
         turma: 'Grupos e pessoas',
         subturma: 'Turmas e pessoas',
     };
-    const AJUDA_PESSOAS: Record<TipoCadastro, string> = {
-        grupo: 'Escolha os usuários e as coortes do grupo.',
-        // Turma e subturma não têm texto de apoio no bloco das pessoas.
-        turma: '',
-        subturma: '',
-    };
 
     let nome = $state('');
     let codigo = $state('');
@@ -192,11 +186,6 @@
         grupo: 'Coortes',
         turma: 'Grupos',
         subturma: 'Turmas',
-    };
-    const VAZIO_VINCULO: Record<TipoCadastro, string> = {
-        grupo: 'Nenhuma coorte escolhida.',
-        turma: 'Nenhum grupo escolhido.',
-        subturma: 'Nenhuma turma escolhida.',
     };
 
     /** Opções do vínculo da etapa: coortes (grupo), grupos (turma) ou turmas (subturma). */
@@ -438,10 +427,6 @@
                         <h3 id="gs-cad-titulo">
                             {registro ? `${TITULO_EDICAO[tipoAtivo]}: ${codigo}` : TITULO[tipoAtivo]}
                         </h3>
-                        <div class="gs-pa-linha-progresso">
-                            <span>Pessoas no cadastro</span>
-                            <strong>{userids.length}</strong>
-                        </div>
                         <span class="sys-muted gs-pa-nota">
                             {userids.length} usuários · {idsVinculo.length} {VINCULO[tipoAtivo].toLowerCase()}
                         </span>
@@ -449,7 +434,7 @@
                     <div class="gs-cad-dados">
                         <!-- Grupo, turma e subturma têm o Título no próprio formulário
                              (pedido da gestão), não no modal de confirmação: exceção ao §6. -->
-                        <CampoTitulo id="gs-cad-titulo-campo" bind:valor={codigo} prefixo={`${prefixoCodigo[tipoAtivo]}_`} />
+                        <CampoTitulo id="gs-cad-titulo-campo" bind:valor={codigo} prefixo={`${prefixoCodigo[tipoAtivo]}_`} ajuda={false} />
                         <label class="sys-label" for="gs-cad-descricao">Descrição</label>
                         <textarea id="gs-cad-descricao" class="sys-area-texto" rows="3"
                             bind:value={descricao}></textarea>
@@ -461,9 +446,7 @@
                     <h3 class="gs-pa-cartao-titulo" id="gs-cad-vinculos-titulo">
                         {@render iconeVinculo()} {VINCULO[tipoAtivo]} ({vinculosEscolhidos.length})
                     </h3>
-                    {#if vinculosEscolhidos.length === 0}
-                        <p class="sys-muted">{VAZIO_VINCULO[tipoAtivo]} Escolha na aba {VINCULO[tipoAtivo]}, à direita.</p>
-                    {:else}
+                    {#if vinculosEscolhidos.length > 0}
                         <ul class="gs-pa-unidades" aria-label={`${VINCULO[tipoAtivo]} escolhidos`}>
                             {#each vinculosEscolhidos as item (item.id)}
                                 <li class="gs-pa-unidade gs-cad-vinculo">
@@ -499,14 +482,6 @@
                                     <Selo tom="aviso">{acrescentados} fora d{tipoAtivo === 'turma' ? 'os grupos' : 'as turmas'}</Selo>
                                 {/if}
                             </span>
-                            {#if AJUDA_PESSOAS[tipoAtivo]}
-                                <span class="sys-muted gs-pa-nota">{AJUDA_PESSOAS[tipoAtivo]}</span>
-                            {:else}
-                                <span class="sys-muted gs-pa-nota">
-                                    Escolher {VINCULO[tipoAtivo].toLowerCase()} traz os usuários deles; depois é possível
-                                    retirar ou acrescentar pessoas.
-                                </span>
-                            {/if}
                         </div>
                     </div>
                 </section>

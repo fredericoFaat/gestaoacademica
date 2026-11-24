@@ -688,6 +688,7 @@
         <FIELD NAME="cor" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="Cor da unidade didática na matriz da programação (chave da paleta)"/>
         <FIELD NAME="perfilids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de perfis por competências da unidade didática (snapshot)"/>
         <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de certificações da unidade didática (snapshot)"/>
+        <FIELD NAME="ocupacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das ocupações da unidade didática; perfis e certificações são herdados delas"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

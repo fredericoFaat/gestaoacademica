@@ -220,7 +220,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-mc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_check-list_" />
+                <CampoTitulo id="gs-mc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_check-list_" ajuda={false} />
                 <label class="sys-label" for="gs-mc-descricao">Descrição</label>
                 <textarea id="gs-mc-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>

@@ -44,10 +44,13 @@ export interface UnidadeCurricular {
     tiponome: string;
     /** Sigla opcional da unidade didática (até 8 caracteres). */
     sigla: string;
-    /** Perfis por competências da unidade didática (opcional). */
+    /** Ocupações da unidade didática (opcional): perfis e certificações vêm delas. */
+    ocupacaoids?: number[];
+    ocupacoes?: string[];
+    /** Perfis por competências herdados das ocupações. */
     perfilids?: number[];
     perfis?: string[];
-    /** Certificações da unidade didática (opcional). */
+    /** Certificações herdadas das ocupações. */
     certificacaoids?: number[];
     certificacoes?: string[];
     /** Cor da unidade na matriz da programação (chave da paleta). */

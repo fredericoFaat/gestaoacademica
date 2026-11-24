@@ -199,8 +199,6 @@
                 <div class="sys-cartao-corpo">
                     <h4 id="gs-modelo-identificacao" class="gs-modelo-titulo">{selecionado.title}</h4>
                     <dl class="gs-modelo-dados">
-                        <dt>Descrição (currículo)</dt>
-                        <dd>{selecionado.description || SEM_DATA}</dd>
                         <dt>Data de início</dt>
                         <dd>{selecionado.datainicio ? dataCurta(selecionado.datainicio) : SEM_DATA}</dd>
                         <dt>Unidades didáticas</dt>
@@ -214,10 +212,6 @@
             <section class="sys-cartao gs-modelo-bloco" aria-labelledby="gs-modelo-organizacao">
                 <div class="sys-cartao-corpo">
                     <h4 id="gs-modelo-organizacao" class="gs-modelo-titulo">Organização do currículo</h4>
-                    <p class="sys-muted">
-                        A estrutura é organizada por período e por campo curricular, com a unidade didática,
-                        a carga horária, o módulo e as avaliações de cada unidade.
-                    </p>
                     {#if vinculosDoCurriculo.length === 0}
                         <p class="sys-vazio">Nenhuma unidade didática vinculada a este currículo.</p>
                     {:else}
@@ -271,16 +265,12 @@
                             <dd>{unidade.sigla || SEM_DATA}</dd>
                             <dt>Tipo de unidade didática</dt>
                             <dd>{unidade.tiponome || SEM_DATA}</dd>
-                            <dt>Descrição (unidade didática)</dt>
-                            <dd>{unidade.description || SEM_DATA}</dd>
                         </dl>
 
                         {#if vinculo}
                             {@const listaAvaliacoes = avaliacoesDoVinculo(vinculo)}
                             <h5 class="gs-modelo-subtitulo">Avaliações da unidade didática</h5>
-                            {#if listaAvaliacoes.length === 0}
-                                <p class="sys-vazio">Nenhuma avaliação cadastrada para esta unidade didática.</p>
-                            {:else}
+                            {#if listaAvaliacoes.length > 0}
                                 <div class="gs-modelo-tabela">
                                     <Table hoverable={true} striped={true} border={false}
                                         class="sys-tabela" aria-label={`Avaliações de ${unidade.title}`}>
@@ -314,10 +304,6 @@
                             {#each listaEmentas as ementa (ementa.id)}
                                 <div class="gs-modelo-ementa">
                                     <h5 class="gs-modelo-subtitulo">Ementa: {ementa.title}</h5>
-                                    <dl class="gs-modelo-dados">
-                                        <dt>Descrição (ementa)</dt>
-                                        <dd>{ementa.description || SEM_DATA}</dd>
-                                    </dl>
                                     <h6 class="gs-modelo-subtitulo">Conteúdos curriculares</h6>
                                     {#if conteudosDaEmenta(ementa).length === 0}
                                         <p class="sys-vazio">Nenhum conteúdo curricular nesta ementa.</p>
@@ -328,7 +314,6 @@
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Conteúdo curricular</th>
-                                                        <th scope="col">Descrição (conteúdo curricular)</th>
                                                         <th scope="col">Tipo de conteúdo</th>
                                                         <th scope="col">Natureza do conteúdo</th>
                                                         <th scope="col">Competências relacionadas</th>
@@ -338,7 +323,6 @@
                                                     {#each conteudosDaEmenta(ementa) as conteudo (conteudo.id)}
                                                         <TableBodyRow>
                                                             <td>{conteudo.title}</td>
-                                                            <td>{conteudo.description || SEM_DATA}</td>
                                                             <td>{conteudo.tiposconteudo.length > 0
                                                                 ? conteudo.tiposconteudo.join(', ') : SEM_DATA}</td>
                                                             <td>{natureza(conteudo) || SEM_DATA}</td>

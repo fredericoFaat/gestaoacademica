@@ -602,7 +602,7 @@
     <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). O livro
          não tem Título: é a unidade didática do vínculo do curso. -->
     <CadastroPlano idTitulo="ga-livro-titulo" titulo="Novo livro de notas" raiz="Livro de notas" {icone}
-        rotuloPreenchimento="Cascata do livro"
+        rotuloPreenchimento="Cascata do livro" ocultarRotuloPreenchimento
         selos={[
             unidadeId > 0 ? { texto: nomeDe(opcoesUnidades, unidadeId), tom: 'info' } : { texto: 'Escolha a unidade didática', tom: 'aviso' },
             ...(cursoId > 0 ? [{ texto: nomeDe(opcoesCursos, cursoId), tom: 'neutro' as const }] : []),
@@ -800,7 +800,7 @@
 
 {#snippet largo()}
     {#if unidadeId <= 0}
-        <p class="sys-muted">Escolha curso, projeto, currículo e unidade didática para montar a matriz de notas.</p>
+        <!-- Sem unidade didática escolhida a matriz não aparece (sem texto de apoio). -->
     {:else if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando o livro de notas…</p>
     {:else if !alunos.length}
@@ -816,7 +816,6 @@
             <p class="sys-muted">
                 A nota da unidade é gerada pela regra do projeto pedagógico:
                 {regraNota.map((item) => `${item.nome || `#${item.tipoid}`} (peso ${item.peso})`).join(' · ')}.
-                A coluna acompanha as notas da tela e é gravada ao salvar o livro.
             </p>
         {/if}
         <div class="ga-tabela-rolavel">

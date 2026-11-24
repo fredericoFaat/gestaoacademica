@@ -249,10 +249,12 @@ class unidades {
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
         $perfis = $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title');
         $certificacoes = $DB->get_records_menu(self::TABELA_CERTIFICACAO, null, '', 'id, title');
+        $ocupacoes = $DB->get_records_menu(estrutura::TABELA_OCUPACAO, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_UNIDADE, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::UNIDADE);
             $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
+            $item['ocupacoes'] = comum::nomes($item['ocupacaoids'], $ocupacoes);
             $item['perfis'] = comum::nomes($item['perfilids'], $perfis);
             $item['certificacoes'] = comum::nomes($item['certificacaoids'], $certificacoes);
             $saida[] = $item;
@@ -323,6 +325,8 @@ class unidades {
         $saida = self::formatar($registro, $campo);
         if ($campo === self::UNIDADE) {
             $saida['tiponome'] = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $registro->tipoid], IGNORE_MISSING);
+            $saida['ocupacoes'] = comum::nomes($saida['ocupacaoids'],
+                $DB->get_records_menu(estrutura::TABELA_OCUPACAO, null, '', 'id, title'));
             $saida['perfis'] = comum::nomes($saida['perfilids'],
                 $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title'));
             $saida['certificacoes'] = comum::nomes($saida['certificacaoids'],
@@ -410,22 +414,97 @@ class unidades {
             throw new \moodle_exception('erro_unidade_cor', 'local_gestaoacademica');
         }
         unset($dados['cor']);
-        // Perfis por competências e certificações da unidade: os dois opcionais
-        // (vazio = sem relação), com id existente conferido (§16).
-        $perfilids = comum::ids_array($dados['perfilids'] ?? []);
-        $certificacaoids = comum::ids_array($dados['certificacaoids'] ?? []);
-        comum::validar_ids($perfilids, self::TABELA_PERFIL, 'erro_unidade_perfil_invalido');
-        comum::validar_ids($certificacaoids, self::TABELA_CERTIFICACAO, 'erro_unidade_certificacao_invalida');
-        unset($dados['perfilids'], $dados['certificacaoids']);
+        // Ocupações da unidade (opcionais, id existente conferido, §16). Os perfis por
+        // competências e as certificações não são escolhidos: são herdados das
+        // ocupações e gravados como derivados (`ocupacoes_herdadas()`), para os
+        // leitores da unidade (Relatório docente etc.) continuarem lendo as colunas.
+        // Sem a chave no payload (Design, outra tela) a edição preserva as ocupações.
+        $id = (int) ($dados['id'] ?? 0);
+        if (array_key_exists('ocupacaoids', $dados) || $id <= 0) {
+            $ocupacaoids = comum::ids_array($dados['ocupacaoids'] ?? []);
+            comum::validar_ids($ocupacaoids, estrutura::TABELA_OCUPACAO, 'erro_unidade_ocupacao_invalida');
+        } else {
+            $ocupacaoids = comum::ids_array((string) $DB->get_field(self::TABELA_UNIDADE, 'ocupacaoids', ['id' => $id]));
+        }
+        $herdados = self::herdados_das_ocupacoes($ocupacaoids);
+        unset($dados['ocupacaoids'], $dados['perfilids'], $dados['certificacaoids']);
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'sigla' => true,
             'extras' => [
                 'tipoid' => $tipoid,
                 'cor' => $cor,
-                'perfilids' => json_encode($perfilids),
-                'certificacaoids' => json_encode($certificacaoids),
+                'ocupacaoids' => json_encode($ocupacaoids),
+                'perfilids' => json_encode($herdados['perfilids']),
+                'certificacaoids' => json_encode($herdados['certificacaoids']),
             ],
         ]);
+    }
+
+    /**
+     * Perfis por competências e certificações herdados das ocupações: a união das
+     * listas de cada ocupação, sem repetição, na ordem das ocupações.
+     *
+     * @param int[] $ocupacaoids
+     * @return array{perfilids: int[], certificacaoids: int[]}
+     */
+    public static function herdados_das_ocupacoes(array $ocupacaoids): array {
+        global $DB;
+        $perfis = [];
+        $certificacoes = [];
+        if ($ocupacaoids) {
+            $registros = $DB->get_records_list(estrutura::TABELA_OCUPACAO, 'id', $ocupacaoids, '',
+                'id, perfilids, certificacaoids');
+            foreach ($ocupacaoids as $ocupacaoid) {
+                $ocupacao = $registros[$ocupacaoid] ?? null;
+                if (!$ocupacao) {
+                    continue;
+                }
+                foreach (comum::ids_array($ocupacao->perfilids ?? '[]') as $perfilid) {
+                    $perfis[$perfilid] = $perfilid;
+                }
+                foreach (comum::ids_array($ocupacao->certificacaoids ?? '[]') as $certificacaoid) {
+                    $certificacoes[$certificacaoid] = $certificacaoid;
+                }
+            }
+        }
+        return ['perfilids' => array_values($perfis), 'certificacaoids' => array_values($certificacoes)];
+    }
+
+    /**
+     * Regrava os perfis e as certificações herdados das unidades que citam a
+     * ocupação. Chamado quando a ocupação é salva (as listas dela mudaram) e
+     * quando ela é excluída (depois de sair do `ocupacaoids`).
+     *
+     * @param int $ocupacaoid
+     * @param int $userid
+     * @param bool $remover tira a ocupação da lista antes de recalcular (exclusão)
+     */
+    public static function sincronizar_ocupacao(int $ocupacaoid, int $userid, bool $remover = false): void {
+        global $DB;
+        if ($ocupacaoid <= 0) {
+            return;
+        }
+        $like = $DB->sql_like('ocupacaoids', ':padrao');
+        $registros = $DB->get_records_select(self::TABELA_UNIDADE, $like,
+            ['padrao' => '%' . $DB->sql_like_escape((string) $ocupacaoid) . '%'], '', 'id, ocupacaoids');
+        foreach ($registros as $registro) {
+            $ids = comum::ids_array($registro->ocupacaoids ?? '[]');
+            if (!in_array($ocupacaoid, $ids, true)) {
+                continue;
+            }
+            if ($remover) {
+                $ids = array_values(array_filter($ids, static fn(int $id): bool => $id !== $ocupacaoid));
+            }
+            $herdados = self::herdados_das_ocupacoes($ids);
+            $DB->update_record(self::TABELA_UNIDADE, (object) [
+                'id' => $registro->id,
+                'ocupacaoids' => json_encode($ids),
+                'perfilids' => json_encode($herdados['perfilids']),
+                'certificacaoids' => json_encode($herdados['certificacaoids']),
+                'timemodified' => time(),
+                'usermodified' => $userid,
+            ]);
+        }
     }
 
     /**
@@ -552,6 +631,87 @@ class unidades {
             $transacao->rollback($e);
             throw $e;
         }
+    }
+
+    /**
+     * Exclui a unidade didática com as ementas e os conteúdos curriculares dela.
+     *
+     * Só sai o que é **só** desta unidade: a ementa que também cita outra unidade
+     * fica (perde só a ligação com esta) e o conteúdo curricular que também está
+     * numa ementa mantida fica (perde só as ementas excluídas). Cada registro passa
+     * pelo `excluir()` da sua etapa — com as limpezas de currículo, gestão de
+     * conteúdo e itens avaliativos — numa transação só: ou sai tudo, ou nada.
+     *
+     * @param int $id unidade didática
+     * @param int $userid quem excluiu
+     * @return array{ementas: int, conteudos: int, ementasmantidas: int, conteudosmantidos: int}
+     */
+    public static function excluir_com_conteudo(int $id, int $userid): array {
+        global $DB;
+        if ($id <= 0 || !$DB->record_exists(self::TABELA_UNIDADE, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $plano = self::plano_exclusao_com_conteudo($id);
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($plano['conteudos'] as $conteudoid) {
+                self::excluir(self::ELEMENTO, $conteudoid, $userid);
+            }
+            foreach ($plano['ementas'] as $ementaid) {
+                self::excluir(self::EMENTA, $ementaid, $userid);
+            }
+            self::excluir(self::UNIDADE, $id, $userid);
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return [
+            'ementas' => count($plano['ementas']),
+            'conteudos' => count($plano['conteudos']),
+            'ementasmantidas' => $plano['ementasmantidas'],
+            'conteudosmantidos' => $plano['conteudosmantidos'],
+        ];
+    }
+
+    /**
+     * O que a exclusão em cascata da unidade alcança (a mesma regra da tela).
+     *
+     * @param int $id unidade didática
+     * @return array{ementas: int[], conteudos: int[], ementasmantidas: int, conteudosmantidos: int}
+     */
+    private static function plano_exclusao_com_conteudo(int $id): array {
+        global $DB;
+        $ementas = [];
+        $mantidas = 0;
+        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id ASC', 'id, unidadecurricularids') as $ementa) {
+            $unidadesdaementa = comum::ids_array($ementa->unidadecurricularids ?? '[]');
+            if (!in_array($id, $unidadesdaementa, true)) {
+                continue;
+            }
+            if (count($unidadesdaementa) === 1) {
+                $ementas[] = (int) $ementa->id;
+            } else {
+                $mantidas++;
+            }
+        }
+        $conteudos = [];
+        $conteudosmantidos = 0;
+        if ($ementas) {
+            foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id ASC', 'id, ementaids') as $elemento) {
+                $ementasdoconteudo = comum::ids_array($elemento->ementaids ?? '[]');
+                if (!array_intersect($ementasdoconteudo, $ementas)) {
+                    continue;
+                }
+                if (!array_diff($ementasdoconteudo, $ementas)) {
+                    $conteudos[] = (int) $elemento->id;
+                } else {
+                    $conteudosmantidos++;
+                }
+            }
+        }
+        return ['ementas' => $ementas, 'conteudos' => $conteudos,
+            'ementasmantidas' => $mantidas, 'conteudosmantidos' => $conteudosmantidos];
     }
 
     /**
@@ -726,7 +886,10 @@ class unidades {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             // Cor da unidade na matriz da programação (registro anterior sai sem cor).
             $saida['cor'] = (string) ($registro->cor ?? '');
-            // Perfis por competências e certificações da unidade (opcionais).
+            // Ocupações da unidade (opcionais) e, herdados delas, os perfis por
+            // competências e as certificações.
+            $saida['ocupacaoids'] = comum::ids_array($registro->ocupacaoids ?? '[]');
+            $saida['ocupacoes'] = [];
             $saida['perfilids'] = comum::ids_array($registro->perfilids ?? '[]');
             $saida['perfis'] = [];
             $saida['certificacaoids'] = comum::ids_array($registro->certificacaoids ?? '[]');

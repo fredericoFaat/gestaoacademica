@@ -2066,7 +2066,15 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111682: Nível de complexidade removido do plugin (atalho do grupo Curricular,
 // serviço, API, CSV e chave da matriz de Autorizações); a tabela é arquivada
 // (GA-07) e descartada no passo 2026111682.
-$plugin->version = 2026111682;
+// 2026111683: Caixa — cada card escolhe se mostra a caixa de entrada ou a de saída
+// (seletor "Mostrar"); a disposição salva guarda a coluna e a caixa mostrada.
+// 2026111684: unidade didática escolhe ocupações (`_unidade_curricular.ocupacaoids`,
+// passo 2026111684); perfis por competências e certificações são herdados delas.
+// 2026111685: relatório de enquetes — item Relatórios na bottom navigation, com a
+// multiseleção das enquetes e o PDF agregado por modalidade (relatorio_enquetes_agregado).
+// 2026111686: Unidades didáticas cadastradas — "Excluir com ementas e conteúdos"
+// (unidade_excluir_cascata): sai o que é só da unidade; o compartilhado perde a ligação.
+$plugin->version = 2026111686;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

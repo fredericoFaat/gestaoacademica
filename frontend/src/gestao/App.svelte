@@ -1916,8 +1916,9 @@ import DiarioForm from './DiarioForm.svelte';
                     // curricular fica de fora: é cadastro de apoio e não tem mapa.
                     return !campoCurricularSomente;
                 }
-                // Ementa e conteúdo curricular não têm mapa: o Design é da unidade.
-                return fluxoCurricular === 'unidades' && !ementaSomente && !conteudoSomente;
+                // O Design da unidade didática está oculto do sidebar (pedido da
+                // gestão); ementa e conteúdo curricular nunca tiveram mapa.
+                return false;
             }
             if (valor === 'novo') {
                 return true;

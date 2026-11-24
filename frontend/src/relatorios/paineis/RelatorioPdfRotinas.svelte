@@ -5,12 +5,17 @@
      * acadêmico**, filtro pela **data** (dia marcado do diário ou data de um
      * registro) e a multiseleção dos **diários de rotina**, com Selecionar
      * todas/Limpar. O botão gera só as fichas (`FichaRotinaPdf`), impressas
-     * sozinhas: o bloco vai para o fim do `<body>` (`use:portal`) e a marca
-     * `gs-imprimindo-fichas` tira o resto da página da impressão — a mesma regra
-     * das fichas de presença. A caixa do navegador gera o arquivo ("Salvar como
-     * PDF"); fechada, o bloco é descartado.
+     * sozinhas: o bloco vai para o fim do `<body>` (`use:portal`) e a caixa do
+     * navegador gera o arquivo ("Salvar como PDF").
+     *
+     * Mesma correção do PDF agregado de enquetes: a regra de impressão vale pela
+     * **presença do documento** (`body:has(> .gs-pdf-rotinas-doc)`), não pela marca
+     * `gs-imprimindo-fichas` que o painel do relatório tira no `afterprint`, e o
+     * documento não é apagado nesse evento — a pré-visualização (re)montada depois
+     * dele saía em branco. Ele sai na próxima interação com a página, numa nova
+     * geração ou ao fechar o card.
      */
-    import { onMount, tick } from 'svelte';
+    import { onDestroy, tick, untrack } from 'svelte';
     import { FilePdfOutline } from 'flowbite-svelte-icons';
     import { portal } from '../../lib/portal';
     import { dataHora } from '../../lib/datas';
@@ -40,12 +45,19 @@
     let selecionados = $derived(rotinas.filter((r) => escolhidos.includes(r.id)
         && (!curso || r.curso === curso)));
 
-    // Trocar de curso tira da escolha os diários de outro curso.
+    // Trocar de curso tira da escolha os diários de outro curso. A escolha é lida
+    // em `untrack`: lida e regravada no mesmo efeito, cada marcação disparava o
+    // efeito de novo (`effect_update_depth_exceeded`).
     $effect(() => {
         const atual = curso;
-        escolhidos = escolhidos.filter((id) => {
-            const rotina = rotinas.find((r) => r.id === id);
-            return rotina && (!atual || rotina.curso === atual);
+        untrack(() => {
+            const mantidos = escolhidos.filter((id) => {
+                const rotina = rotinas.find((r) => r.id === id);
+                return rotina && (!atual || rotina.curso === atual);
+            });
+            if (mantidos.length !== escolhidos.length) {
+                escolhidos = mantidos;
+            }
         });
     });
 
@@ -59,21 +71,35 @@
         }
         imprimindo = [...selecionados];
         await tick();
-        document.body.classList.add('gs-imprimindo-fichas');
         window.print();
+        // O documento continua no <body> (escondido na tela) depois da impressão:
+        // a pré-visualização pode ser remontada depois do `afterprint`.
+        aguardarInteracao();
     }
 
-    onMount(() => {
-        const encerrar = (): void => {
+    let descartar: (() => void) | null = null;
+
+    /** Descarta o documento na próxima interação (clique ou tecla) com a página. */
+    function aguardarInteracao(): void {
+        descartar?.();
+        const limpar = (): void => {
             imprimindo = [];
-            document.body.classList.remove('gs-imprimindo-fichas');
+            descartar?.();
         };
-        window.addEventListener('afterprint', encerrar);
-        return () => {
-            window.removeEventListener('afterprint', encerrar);
-            document.body.classList.remove('gs-imprimindo-fichas');
+        // `setTimeout`: o clique que gerou o PDF não conta como a próxima interação.
+        const temporizador = window.setTimeout(() => {
+            document.addEventListener('pointerdown', limpar, true);
+            document.addEventListener('keydown', limpar, true);
+        }, 0);
+        descartar = () => {
+            window.clearTimeout(temporizador);
+            document.removeEventListener('pointerdown', limpar, true);
+            document.removeEventListener('keydown', limpar, true);
+            descartar = null;
         };
-    });
+    }
+
+    onDestroy(() => descartar?.());
 </script>
 
 <div class="gs-pdf-rotinas">
@@ -135,7 +161,7 @@
 </div>
 
 {#if imprimindo.length}
-    <!-- Só as fichas vão para a impressão (`gs-imprimindo-fichas`). -->
+    <!-- Só as fichas vão para a impressão: a regra vale pela presença do documento no <body>. -->
     <section class="gs-relatorio-impressao gs-impressao-fichas gs-pdf-rotinas-doc" use:portal
         aria-label="Diários de rotina para impressão">
         <FichaRotinaPdf rotinas={imprimindo} />
@@ -199,8 +225,21 @@
     /* A impressão do Relatório esconde tudo (`body * { visibility: hidden }`):
        o documento volta a aparecer, com os elementos da ficha (outro componente). */
     @media print {
+        /* Com o documento no <body>, o resto da página sai do fluxo (sem folhas em
+           branco), sem depender da marca `gs-imprimindo-fichas`. */
+        :global(body:has(> .gs-pdf-rotinas-doc) > *:not(.gs-pdf-rotinas-doc)) {
+            display: none !important;
+        }
+        :global(body:has(> .gs-pdf-rotinas-doc)) {
+            margin: 0 !important;
+            padding: 0 !important;
+        }
         .gs-pdf-rotinas-doc {
-            display: block;
+            display: block !important;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
         }
         .gs-pdf-rotinas-doc,
         .gs-pdf-rotinas-doc :global(*) {

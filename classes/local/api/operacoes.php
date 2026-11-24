@@ -147,6 +147,8 @@ final class operacoes {
         'questionarios_relatorio' => capabilities::RELATORIOS_DISCENTE,
         // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
         'relatorio_detalhar' => capabilities::VIEW,
+        // Resultado agregado das enquetes escolhidas (card Relatórios, PDF).
+        'relatorio_enquetes_agregado' => capabilities::VIEW,
         'relatorio_registro' => capabilities::VIEW,
         // Relatório por discente das listas de presença (card Relatório em PDF).
         'relatorio_lista_discentes' => capabilities::VIEW,
@@ -304,6 +306,8 @@ final class operacoes {
         'unidade_excluir' => capabilities::MANAGE,
         // Exclusão em massa dos conteúdos curriculares (lista da etapa, com confirmação).
         'unidade_excluir_elementos' => capabilities::MANAGE,
+        // Unidade didática com as ementas e os conteúdos curriculares que são só dela.
+        'unidade_excluir_cascata' => capabilities::MANAGE,
         // Importação do documento de unidade didática (tela Arquivo da Gestão curricular).
         'unidade_arquivo_importar' => capabilities::MANAGE,
         'livro_listar' => capabilities::VIEW,

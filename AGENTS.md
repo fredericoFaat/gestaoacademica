@@ -1431,12 +1431,20 @@ resposta e de trabalho por tarefas:
   (`details.gs-coluna-acordeao`, abertos). O estado é uma lista de caixas
   (`paineis: PainelCaixa[]`): cada uma é de entrada ou de saída, com filtros de
   tipo e de status e página próprios. As entradas ficam empilhadas na coluna da
-  esquerda e as saídas na da direita; cada coluna termina em **Adicionar caixa
-  de entrada**/**Adicionar caixa de saída**, e a partir da segunda caixa do mesmo
+  esquerda e as saídas na da direita; cada coluna termina em **Adicionar caixa**
+  (o card nasce mostrando a caixa da coluna), e a partir da segunda caixa do mesmo
   tipo o corpo ganha **Remover** no topo (botão dentro do `<summary>` não é
   permitido; fica sempre ao menos uma de cada). A caixa extra é **só uma vista**:
   todas leem a mesma lista do servidor (`itensPorCaixa`), então adicionar ou
-  remover não grava nem audita. A disposição (caixa + filtros) fica no
+  remover não grava nem audita. **Cada card escolhe o que mostra**: o primeiro filtro
+  do corpo, **Mostrar** (Caixa de entrada/Caixa de saída), troca a caixa do card
+  (`trocarCaixaDoPainel()`: o status que não existe na outra caixa volta a
+  “Todos” e a página à primeira). A posição é separada do conteúdo — o painel tem
+  `coluna` (onde fica) e `cx` (o que mostra) —, então o card não muda de coluna ao
+  trocar; o Adicionar cria o card na coluna dele mostrando a caixa dela, o
+  Remover vale a partir do segundo card **da coluna** e a disposição salva
+  (`caixas_disposicao`) guarda `coluna` + `cx` (a antiga, sem `coluna`, fica na
+  coluna da caixa mostrada), com ao menos um card por coluna. A disposição (caixa + filtros) fica no
   `localStorage` (`local_gestaoacademica_caixas_paineis`, com try/catch e
   validação na leitura: sem armazenamento, volta uma de cada) e os rótulos
   numeram as extras ("Caixa de entrada 2", `rotuloPainel()`). O corpo de todas
@@ -2368,6 +2376,32 @@ exemplo, e na enquete e no formulário vale o mesmo com `PainelEnquetes`/
 (`enquetesSelecionadas`/`informesSelecionados`). O `tarefasAviso` é lido da
 modalidade do relatório aberto e o modal abre em `modoTarefa`.
 
+Nos relatórios com bottom navigation (enquete, formulário, aviso, lista de presença,
+diários de instrução e de rotina, programação e curso) os cards de **Indicadores**
+(`filtrosIndicadores`, “Filtros, indicadores e gráficos”) e de **Cadastrados**
+(“… cadastrados”) são **accordions** (`details.gs-acordeao`, estados
+`acordeaoIndicadores`/`acordeaoCadastrados`), abertos quando o item da bottom
+navigation mostra o card. Em **todos** eles (`MODOS_CADASTRADOS_FIXOS`: formulário,
+aviso, enquete, programação, lista de presença, diários de instrução e de rotina e curso) os dois ficam
+sempre na página (Cadastrados depois de Indicadores) e a bottom navigation **não tem
+o item Cadastrados**: Indicadores rola até o card dele e o item **Relatórios** (enquete,
+lista e diários) abre o card de relatórios **depois** do de Cadastrados, rolando até
+ele.
+
+No relatório de **enquetes** a bottom navigation tem um terceiro item, **Relatórios**
+(`FileChartBarOutline`, card `paineis/RelatorioPdfEnquetes.svelte`): multiseleção das
+enquetes (sobre a lista filtrada do relatório, com filtro por modalidade, busca pelo
+Título e Selecionar todas/Limpar) e o botão **Exportar em PDF (N)**. A ação
+`relatorio_enquetes_agregado` (`view` + chave `rel_enquete`, leitura sem auditoria)
+chama `relatorios::agregar_enquetes()` (até `MAX_AGREGADO` = 200 ids), que **soma as
+enquetes da mesma modalidade** (as mesmas perguntas) num grupo: totais (enviados,
+respondidos, pendentes e taxa), a lista das enquetes e, por pergunta respondível, a
+distribuição em **valores inteiros** e em **porcentagem** (uma casa, sobre as respostas
+da pergunta), a média recalculada sobre os valores brutos (numérica, escala e Likert
+pelos pesos) e os textos das abertas **sem o respondente**. O documento é
+`paineis/FichaEnquetesPdf.svelte` (A4 em pé, uma modalidade por página), impresso
+sozinho por `use:portal` + `gs-imprimindo-fichas`, como as fichas.
+
 No relatório de avisos (`modo = publicacao` do `RelatoriosPainel`) **não há**
 Análise nem Arquivo: a bottom navigation tem só **Indicadores** e **Cadastrados**.
 O item **Análise e arquivo**, o card dele e o componente `TarefasAviso.svelte`
@@ -2654,7 +2688,9 @@ internas.
   mesma gravação (`diario_salvar`, que sem `manage` só aceita registro novo).
 - **Sidebar do drawer (fluxos curriculares da Gestão)**: as mesmas regras de ícones.
   O fluxo de **unidades** tem **Novo** (`+`), **Upload em
-  massa** (`upload`), **Design** (`pen-tool`) e **Arquivo** (`archive`). O currículo
+  massa** (`upload`) e **Arquivo** (`archive`); o **Design** (`pen-tool`) da unidade
+  didática está **oculto** do sidebar (`secaoVisivel('design')` falso no fluxo
+  `unidades`; `DesignUnidades.svelte` continua no código). O currículo
   tem **Novo**, **Upload em massa** e **Design**; os atalhos
   de **cursos e projetos pedagógicos** (Modalidade de curso, Novo curso, Projeto
   pedagógico de curso e Vínculo de curso) têm só **Novo** e **Upload em massa** —
@@ -3483,9 +3519,9 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
   também na edição sem trocar os usuários gravados).
 - **Exceção do Título em grupo, turma e subturma**: no **Novo grupo**, na
   **Nova turma** e na **Nova subturma** o campo **Título** fica no próprio
-  formulário (cartão do cadastro, acima da Descrição), com a dica de geração
-  (`Grupo_`/`Turma_`/`Subturma_` + 4 números), e o modal de confirmação não
-  repete o campo. O mesmo vale para **setor**, **ocupação** (`EstruturaForm`)
+  formulário (cartão do cadastro, acima da Descrição), **sem** a dica de geração
+  (`CampoTitulo` com `ajuda={false}`; o bloco das pessoas também não tem texto de
+  apoio), e o modal de confirmação não repete o campo. O mesmo vale para **setor**, **ocupação** (`EstruturaForm`)
   e **contexto ocupacional** (`ContextoForm`), **quadro**, **especialidade** e
   **certificação** (`EspecialidadesForm`) e **competência**, **perfil por
   competências** e **função cognitiva** (`CompetenciasForm`), a **ação**
@@ -3974,7 +4010,8 @@ diário na etapa **Diário de instrução**.
   - setor: `tipo,id,codigo`
   - vínculo: `tipo,id,usuario,ocupacoes,setores` (usuário por username ou id)
   - tipo de unidade didática: `tipo,id,codigo`
-  - unidade didática: `tipo,id,codigo,sigla,tipocodigo,perfis,certificacoes`
+  - unidade didática: `tipo,id,codigo,descricao,sigla,cor,ocupacoes,tipocodigo` (+ `arquivado`; as
+    ocupações por Título ou `Título#id`, separadas por `|`; perfis e certificações são herdados delas)
   - ementa: `tipo,id,codigo,unidades`
   - conteúdo curricular:
     `tipo,codigo,ementas,tepr,competencias,tiposconteudo` — as mesmas colunas da
@@ -4254,8 +4291,8 @@ cria tipos novos. A entidade `tipo_uc` continua aceita pela API de CSV
 **Unidade didática** (etapa Unidade didática):
 
 ```csv
-tipo;id;codigo;sigla;tipocodigo;perfis;certificacoes
-unidade;0;Unidade_didática_9001;CAL;Disciplina;;
+tipo;id;codigo;descricao;sigla;cor;ocupacoes;tipocodigo;arquivado
+unidade;0;Unidade_didática_9001;;CAL;;Ocupação_0001;Disciplina;Não
 ```
 
 `tipocodigo` aceita a **categoria** da unidade — **Disciplina**, **Estágio
@@ -4901,6 +4938,18 @@ viram erro de prévia.
   opcional** (até 8 caracteres, `comum::sigla()`), como os demais cadastros — o
   campo fica no corpo do formulário, ao lado do tipo, e a gravação usa
   `comum::salvar_cadastro()` com `'sigla' => true`.
+- **Ocupações da unidade** (passo `2026111684`): a unidade escolhe as **ocupações**
+  em multiseleção (`_unidade_curricular.ocupacaoids`, opcional, id conferido —
+  `erro_unidade_ocupacao_invalida`) e **herda** delas os **perfis por competências**
+  e as **certificações** (a união das listas das ocupações,
+  `unidades::herdados_das_ocupacoes()`), que a tela mostra só leitura e o serviço
+  grava como derivados em `perfilids`/`certificacaoids` — as colunas que os leitores
+  (Relatório docente, certificações por unidade) já usam. Salvar uma ocupação
+  ressincroniza as unidades que a citam e excluí-la tira a ocupação e o que ela dava
+  (`unidades::sincronizar_ocupacao()`, chamado por `estrutura::salvar_item()`/
+  `excluir()`). Sem a chave `ocupacaoids` no payload (Design, importação do ODT) a
+  edição preserva as ocupações. As unidades anteriores ao passo mantêm os perfis e
+  as certificações gravados até serem salvas de novo.
 - **Códigos**: `unidade_proximo_codigo` gera `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_`
   + 4 dígitos crescentes, pelo maior sufixo já gravado (regra geral na §6).
 - **Conteúdo curricular**: exige ementas e oferece o tipo entre **Conceitual**,
@@ -4916,6 +4965,16 @@ viram erro de prévia.
   `erro_elemento_competencia_invalida`). O tipo de conteúdo **não** é uma etapa
   do fluxo nem tem lista própria: a etapa do conteúdo oferece as três categorias
   fixas em rádio e o cadastro do tipo nasce junto com o conteúdo.
+- **Excluir com ementas e conteúdos** (lista de unidades cadastradas, só `manage`):
+  ao lado do Excluir de cada unidade, apaga a unidade com as **ementas que são só
+  dela** e os **conteúdos curriculares cujas ementas saem todas**; a ementa que
+  também cita outra unidade e o conteúdo que também está numa ementa mantida ficam,
+  só perdendo a ligação. O diálogo de confirmação (§8) mostra as contagens (a tela
+  aplica a mesma regra sobre `unidade_listar`). Ação `unidade_excluir_cascata`
+  (`manage`) → `unidades::excluir_com_conteudo()`: cada registro passa pelo
+  `excluir()` da etapa (currículo, gestão de conteúdo e itens avaliativos), numa
+  transação só, com **uma** linha de auditoria (entidade `unidade`, as contagens em
+  `dados`).
 - **Etapa única do fluxo**: **Unidade didática**. A **Ementa** e o **Conteúdo
   curricular** saíram da UI do assistente (não são mais etapas nem têm step):
   continuam como entidades do currículo, editadas no **Design** e importadas
@@ -4931,11 +4990,11 @@ viram erro de prévia.
 - **Cascata**: excluir uma unidade didática a remove do JSON das ementas; e
   excluir uma ementa a remove do JSON dos conteúdos curriculares.O tipo de unidade em uso é recusado; as categorias de conteúdo não têm exclusão na tela.
   A lista da etapa **Conteúdo de aprendizagem** marca cada linha com uma caixa de seleção
-  e tem **Excluir selecionados** e **Excluir todos os conteúdos curriculares**: os dois
-  botões (só com `manage`) abrem o `DialogoConfirmacao` do §8 e chamam a ação
-  `unidade_excluir_elementos` (com `ids` para os marcados; sem `ids`, apaga o lote
-  inteiro) em uma transação, com **uma** linha de auditoria (entidade `elemento`,
-  itemid 0) e a mesma limpeza das relações do classificador.
+  e tem **Excluir selecionados** (só com `manage`): abre o `DialogoConfirmacao` do §8
+  e chama a ação `unidade_excluir_elementos` com os `ids` marcados, em uma transação,
+  com **uma** linha de auditoria (entidade `elemento`, itemid 0) e a mesma limpeza das
+  relações do classificador. O botão **Excluir todos os conteúdos curriculares** saiu
+  da tela; a ação ainda aceita `ids` vazio (todos), sem uso na interface.
 - Os fluxos são da seção **Gestão** (`gestao.php`), liberados por
   `local/gestaoacademica:view`/`:manage`. A página tem quatro
   atalhos, cada um com o seu fluxo no mesmo drawer (§12): **Nova unidade
@@ -6147,6 +6206,7 @@ verificado.
 | Gestor abre a Análise e recebe “Esta enquete não está em sua caixa de entrada” | `caixa_historico` autorizava só por linha de caixa ou etapa do próprio usuário | `caixa_historico` recebe `vertudo` (`capabilities::can_manage()`), como `analise_listar`/`analise_resultado` (§15) |
 | PDF do relatório sai em branco quando o documento impresso é de outro componente (ex.: fichas do “Relatório em PDF”) | a regra de impressão `.gs-relatorio-impressao *` do `RelatoriosPainel` é escopada (`:where(.svelte-…)`) e só devolve a visibilidade aos elementos do próprio componente; o resto fica no `visibility: hidden` de `body *` | `.gs-relatorio-impressao :global(*)`; e para a página deitada usar `@page` montado só durante a impressão (`<svelte:head>` no componente), não página nomeada (`page:` força quebra e pode abrir com página vazia) |
 | PDF do “Relatório em PDF” com blocos repetidos e páginas em branco | impressão por `visibility`: os outros `.gs-relatorio-impressao` da página também aparecem (sobrepostos, `position: absolute`) e o que fica escondido continua ocupando altura | o documento vai para o fim do `<body>` (`use:portal`, `lib/portal.ts`) e, com a marca `body.gs-imprimindo-fichas` (posta antes do `print()` e tirada no `afterprint`), todo o resto sai com `display: none` — a impressão leva só as fichas |
+| PDF do card **Relatórios** (enquetes) e do **Relatório em PDF** do diário de rotina sai em branco ou com a 1ª folha vazia | a regra de impressão dependia da marca `gs-imprimindo-fichas`, que o `RelatoriosPainel` tira no `afterprint`, e o documento era apagado nesse evento: a pré-visualização montada depois pegava a página sem a marca (o Moodle invisível empurra o documento) ou sem o documento | a regra vale pela presença do documento (`body:has(> .gs-pdf-enquetes-doc)` / `.gs-pdf-rotinas-doc`), ele fica `position: absolute; top: 0` e só é descartado na próxima interação, numa nova exportação ou ao fechar o card |
 | Ao editar, o `<select>` da modalidade de fluxo abre vazio | `fluxo_tipo_listar` devolve `id` em texto (`"197"`) e o formulário guarda o `tipoid` como número: o `bind:value` compara estritamente | `<option value={Number(tipo.id)}>` nos selects de id |
 | Botão do relatório mostra “Detalhes <título>” (e os cabeçalhos “Selecionar”/“Ações” aparecem) | `.gs-oculto` definido no `<style>` do `RelatoriosPainel` sem `:global`: o Svelte escopa a regra e ela não chega aos `paineis/*.svelte` | a regra é `:global(.gs-oculto)` no `RelatoriosPainel`; classe usada em componente filho precisa de `:global` (ou da classe do tema) |
 

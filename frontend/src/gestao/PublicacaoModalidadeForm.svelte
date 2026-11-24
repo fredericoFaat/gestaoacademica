@@ -254,7 +254,7 @@
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
-                <CampoTitulo id="gs-pm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_aviso_" />
+                <CampoTitulo id="gs-pm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_aviso_" ajuda={false} />
                 <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
                 <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -309,9 +309,6 @@
                 </li>
             {/each}
         </ul>
-        <p class="sys-muted">
-            Clique para inserir o slot no template. O texto livre é escrito direto, sem token.
-        </p>
     </div>
 
     {#if slots.length > 0}
@@ -341,8 +338,6 @@
     {#if tipoSelecionado}
         <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
             rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-    {:else}
-        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
     {/if}
     <!-- O aviso que escolhe esta modalidade copia os itens da check-list no
          encaminhamento e não escolhe outra (§11). -->

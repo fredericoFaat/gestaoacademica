@@ -11,22 +11,27 @@
         id,
         valor = $bindable(''),
         prefixo,
+        ajuda = true,
     }: {
         id: string;
         valor?: string;
         /** Prefixo do código automático, com o sublinhado (ex.: `Setor_`). */
         prefixo: string;
+        /** Mostra a dica de geração do código (grupo, turma e subturma não mostram). */
+        ajuda?: boolean;
     } = $props();
 </script>
 
 <label class="sys-label" for={id}>Título</label>
 <input {id} class="sys-campo" type="text" maxlength="80" bind:value={valor}
-    aria-describedby={`${id}-ajuda`} />
+    aria-describedby={ajuda ? `${id}-ajuda` : undefined} />
+{#if ajuda}
 <p class="sys-muted gs-campo-titulo-ajuda" id={`${id}-ajuda`}>
     {valor.trim() === ''
         ? `Deixe em branco para gerar ${prefixo} + 4 números.`
         : `Sugerido como ${prefixo} + 4 números; pode ser editado.`}
 </p>
+{/if}
 
 <style>
     .gs-campo-titulo-ajuda {

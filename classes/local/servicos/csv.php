@@ -109,7 +109,7 @@ class csv {
         // Tipos identificados pelo código: sem coluna `nome` no arquivo.
         'tipo_uc' => ['tipo', 'id', 'codigo'],
         // A unidade didática tem descrição e sigla opcionais (§6), exportadas e importadas.
-        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'cor', 'perfis', 'certificacoes', 'tipocodigo'],
+        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'cor', 'ocupacoes', 'tipocodigo'],
         'ementa' => ['tipo', 'id', 'codigo', 'descricao', 'unidades'],
         // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
@@ -1279,8 +1279,7 @@ class csv {
                 'UD',
                 // Cor e relações opcionais: vazio grava sem elas.
                 '',
-                self::token_ou_exemplo(competencias::TABELA_PERFIL, 'Perfil_de_egresso_9001'),
-                self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001'),
+                self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
                 unidades::TIPOS_UNIDADE[0],
             ],
