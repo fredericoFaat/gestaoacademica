@@ -901,7 +901,6 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Projeto pedagógico de curso | `scroll-text` |
 | Vínculo de curso | `link-2` |
 | Livro de notas | `square-pen` |
-| Nível de complexidade | `sort` (`SortOutline`) |
 | Em análise (menu) | `clock` |
 | Concluída/arquivada (menu) | `check` |
 
@@ -2357,7 +2356,7 @@ os seis de fluxo + `programacao` e `curso`), sem o que depende de fluxo (não
 têm Analisar/Arquivar nem a regra do gestor): **Indicadores** aberto por padrão,
 a bottom navigation (Indicadores, Cadastrados) fecha o detalhe, **Excluir
 selecionados** (gestor; `excluir_lote` com `programacao`/`curso`, que levam os
-dias e eventos / os vínculos e níveis de complexidade), sem a nota do CSV, e o
+dias e eventos / os vínculos), sem a nota do CSV, e o
 **detalhe embaixo da tabela**, sem Exportar CSV nem Imprimir/PDF. O detalhe da
 **programação** saiu do drawer da direita: é um cartão `gs-detalhe-pagina` na
 página (foco em `painelProgramacaoDetalhe`); o drawer da direita ficou só com a
@@ -3472,6 +3471,43 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
   antigas nem ao prefixo sem sublinhado.
 - `usuarios.php` resolve usuários e coortes do Moodle (usado por grupos,
   turmas, subturmas e vínculos).
+- **Tela no padrão do plano de aprendizagem**: o Novo grupo, a Nova turma e a
+  Nova subturma (`FormularioCadastro.svelte`) usam o mestre-detalhe `gs-pa-*`
+  de `gestao/app.css` — à esquerda o cartão do cadastro (contagem de pessoas,
+  Descrição e Arquivado) e a lista dos vínculos escolhidos (coortes, grupos ou
+  turmas, com Remover); à direita a trilha, o cabeçalho das pessoas com os selos
+  e as abas **Usuários** e **Coortes/Grupos/Turmas** (os `MultiSelect`), mais os
+  indicadores. Na turma e na subturma o anel **Mantidos** mostra quantos usuários
+  dos vínculos continuam no cadastro e o selo "fora dos grupos/das turmas" os
+  acrescentados à mão (a origem vem de `usuarios_grupos`/`usuarios_turmas`, lida
+  também na edição sem trocar os usuários gravados).
+- **Exceção do Título em grupo, turma e subturma**: no **Novo grupo**, na
+  **Nova turma** e na **Nova subturma** o campo **Título** fica no próprio
+  formulário (cartão do cadastro, acima da Descrição), com a dica de geração
+  (`Grupo_`/`Turma_`/`Subturma_` + 4 números), e o modal de confirmação não
+  repete o campo. O mesmo vale para **setor**, **ocupação** (`EstruturaForm`)
+  e **contexto ocupacional** (`ContextoForm`), **quadro**, **especialidade** e
+  **certificação** (`EspecialidadesForm`) e **competência**, **perfil por
+  competências** e **função cognitiva** (`CompetenciasForm`), a **ação**
+  (`EstruturaForm`), a **modalidade de competência**
+  (`CompetenciaModalidadeForm`), a **modalidade de check-list**, a **legenda**,
+  a **modalidade de legenda**, a **agenda**, a **modalidade de horário**, a
+  **designação**, a **metodologia didática**, a **modalidade de fluxo** e as
+  modalidades de **formulário**, **aviso**, **diário de rotina**, **diário de
+  instrução**, **lista de presença** e **enquete**, e os curriculares
+  (**módulo**, **período**, **campo curricular**, **currículo**, **modalidade de
+  avaliação**, **unidade didática**, **ementa**, **conteúdo curricular**,
+  **projeto pedagógico**, **modalidade de curso**, **curso** e **vínculo de
+  curso**). Para o Título
+  em branco gerar o próximo código, o serviço precisa passar o **prefixo** a
+  `comum::salvar_cadastro()`/`registro_cadastro()`: `gestor::salvar()` e
+  `especialidades::salvar_quadro/especialidade/certificacao()` passavam `''` e
+  recusavam o Título vazio (`erro_codigo_obrigatorio`), assim como
+  `enquetes::salvar_tipo()` (modalidade de fluxo) e
+  `enquetes::salvar_modalidade()` (modalidade de enquete). O campo é o componente único
+  `lib/CampoTitulo.svelte` (rótulo, `maxlength="80"` e a dica de geração);
+  vazio, o serviço gera o próximo código, então a tela não barra o Título em
+  branco. Os demais cadastros seguem a regra do §6 (Título no modal).
 
 #### Quadros, especialidades e certificações
 
@@ -3497,6 +3533,52 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
 - **Cascata**: excluir um quadro o remove do JSON das especialidades; excluir
   uma especialidade a remove das funções operacionais e dos vínculos de curso.
   A certificação é citada pela ocupação e pela unidade didática: excluí-la retira o id das duas listas JSON.
+- **Tela no padrão do plano de aprendizagem**: quadro, especialidade e
+  certificação (`EspecialidadesForm`), competência, perfil por competências e
+  função cognitiva (`CompetenciasForm`), a modalidade de competência
+  (`CompetenciaModalidadeForm`), setor, ocupação e ação (`EstruturaForm`), o
+  contexto ocupacional (`ContextoForm`), a modalidade de check-list
+  (`ModalidadeChecklistInformeForm`, com a lista ordenável dos itens no quadro
+  da direita), a legenda (`LegendaForm`: o uso derivado da modalidade em selo e
+  as outras legendas da mesma modalidade), a modalidade de legenda
+  (`CategoriaLegendaForm`: as legendas dela em **Usado por**) e a agenda e a
+  modalidade de horário (`ProgramacaoForm`: curso, subturmas, modalidade e tempo
+  limite no quadro da direita, os horários herdados em **Usado por**; a lista
+  ordenável dos eventos da modalidade no quadro), a designação (`DocenciaForm`,
+  com a vigência em selo), a metodologia didática (`MetodologiaForm`, o passo a
+  passo no quadro), as atividades especializadas (`NeuroAtividadesForm`, sem
+  Título próprio), a modalidade de fluxo (`InformeTipoForm`, a fila e a prévia
+  `FluxoTipo` no quadro), as modalidades de formulário (`InformeModalidadeForm`,
+  a grade de colunas e campos no quadro), de aviso (`PublicacaoModalidadeForm`,
+  template e slots no quadro), de diário de rotina, de diário de instrução e de
+  lista de presença (`ModalidadeDiarioForm`) e de enquete (o ramo `modalidade`
+  do `EnquetesForm`; a enquete continua no cartão dela), os cadastros
+  curriculares — módulo, período, campo curricular, modalidade de avaliação e
+  pré-requisito (`CurriculosForm`, com os vínculos do currículo que usam o
+  cadastro e, no pré-requisito, as unidades que exigem a escolhida em **Usado
+  por**), unidade didática, ementa e conteúdo curricular (`UnidadesForm`: as
+  ementas da unidade e os conteúdos da ementa em **Usado por**), projeto
+  pedagógico (`ProjetosForm`: a regra da nota no quadro e a composição em
+  **Usado por**), curso, modalidade de curso e vínculo de curso (`CursosForm`:
+  o vínculo no quadro; os cursos da modalidade em **Usado por**) — e o livro de
+  notas (`AvaliacaoAprendizagem`: a cascata à esquerda e a matriz no bloco
+  `largo`, na largura toda abaixo da grade) montam o formulário pela casca única
+  `gestao/CadastroPlano.svelte` (mestre-detalhe `gs-pa-*` de `gestao/app.css`):
+  à esquerda o cartão do cadastro (barra **Preenchimento**, Sigla, Descrição e
+  Arquivado) e a lista da relação escolhida (quadros, perfis, competências ou
+  modalidades, com Remover); à direita a trilha, o cabeçalho com os selos, o
+  quadro do seletor da relação, o quadro **Usado por** (especialidades do
+  quadro, perfis da competência, competências da modalidade e contextos
+  ocupacionais da ocupação, lidos das listagens que a tela já carrega) e os
+  indicadores. Com duas relações (ocupação: certificações e perfis; contexto:
+  ocupações e competências) a tela passa `relacoes` e ganha um cartão por
+  relação; a relação opcional com `ocultarVazia` só aparece com itens (a
+  designação tem cinco). Bloco grande a mais na direita entra em `quadros`
+  (`{titulo, conteudo}`): nas modalidades com fluxo, o quadro **Fluxo herdado,
+  check-list e perfis** reúne `FluxoTipo`, `SeletorChecklist` e
+  `PerfisModalidade` (que aceita ficar sem `numero` dentro do quadro). Dos vínculos de pessoas (setor e ocupação) sai só a **contagem**: os
+  nomes não vão para essas telas. Cadastro simples novo com
+  esse desenho usa a casca; não recriar o mestre-detalhe na tela.
 
 #### Competências, perfis e funções cognitivas
 
@@ -5019,6 +5101,52 @@ ficam escondidos, como no Design, e o título do drawer é
   exige unidade didática, carga horária somente com números, módulo e
   período; os cursos do Moodle são opcionais e a mesma unidade não pode
   aparecer duas vezes no currículo.
+- **Tela do currículo no padrão do plano de aprendizagem**: o formulário do
+  currículo (`CurriculosForm.svelte`, entidades `curriculo` e `vinculo`) usa o
+  mesmo mestre-detalhe do **Plano de aprendizagem** — à esquerda o cartão do
+  currículo (data de início, descrição, arquivado e a barra "Vínculos
+  completos") e a lista das unidades vinculadas (filtro por tipo, ícone do
+  tipo, módulo · período · carga e a marca de completo/pendente); à direita a
+  trilha "Currículo › Unidade Didática", o cabeçalho da unidade escolhida e as
+  abas **Vínculo** (unidade, carga, campo, módulo, período e cursos),
+  **Avaliações** e **Ementas** (quais já têm avaliação, e sob cada ementa — um
+  `details` aberto — os **conteúdos curriculares** dela numerados "N.M", com
+  Te/Pr, tipo de conteúdo, competências, descrição e a marca de arquivado; os
+  conteúdos vêm de `unidade_listar`, lido uma vez, sem bloquear a tela), mais
+  três indicadores em anel.
+- **Nível de complexidade = posição no currículo** (regra do plugin): o nível
+  de complexidade **entre unidades didáticas**, **entre as ementas** de uma
+  unidade e **entre os conteúdos curriculares** de uma ementa é a **posição**
+  deles definida no currículo (abaixo, Ordem do currículo): a 1ª posição é o
+  nível 1, a 2ª o nível 2, e assim por diante, contando dentro de cada lista
+  (unidades no currículo; ementas na unidade; conteúdos na ementa). Não há
+  cadastro nem campo de nível: reposicionar **é** mudar o nível, e a mesma
+  unidade pode ter nível diferente em outro currículo. Quem precisar do nível
+  lê a posição — `_curriculo_vinculo.sortorder` (unidade) e a ordem de
+  `_curriculo_vinculo.ordemementas` (ementas e conteúdos); item que não está
+  na ordem gravada vem depois, por Título. O formulário do currículo mostra o
+  selo **Nível N** em cada unidade, ementa e conteúdo. O antigo cadastro
+  "Nível de complexidade" saiu (abaixo): não recriar campo ou tabela de nível.
+- **Ordem do currículo**: no formulário do currículo as **unidades didáticas**
+  (lista da esquerda), as **ementas** de cada unidade e os **conteúdos
+  curriculares** de cada ementa (aba Ementas) são reposicionáveis por arraste
+  (alça) e por **Subir/Descer** (teclado, foco acompanhando o item e anúncio em
+  `role="status"`; com o filtro por tipo ativo as unidades não se movem). A
+  ordem é **do currículo**, não do cadastro (a ligação ementa → unidade é
+  global): `_curriculo_vinculo.sortorder` (posição da unidade) e
+  `_curriculo_vinculo.ordemementas` (JSON `[{ementaid, conteudoids}]`, passo
+  `2026111681`; os vínculos antigos ficaram na ordem do `id`). A tela envia
+  `sortorder` e a ordem visível completa em `curriculo_vinculos_salvar`;
+  `curriculos::normalizar_ordem_ementas()` descarta, sem erro, ementa que não é
+  da unidade e conteúdo que não é da ementa. Sem as chaves (Design, CSV) a ordem
+  gravada é preservada e a linha nova entra na posição do envio. A listagem
+  (`curriculo_listar`) sai por `sortorder`, e o **Plano de aprendizagem** e o
+  **Relatório discente** seguem a mesma ordem (`historico_discente::
+  unidades_do_curriculo()` por `sortorder`; ementas e conteúdos por
+  `ordenar_pelos_ids()`; o que não foi ordenado vem depois, por título). O CSV
+  do vínculo do currículo não tem coluna de ordem. A validação abre a unidade e a aba do erro. O CSS `gs-pa-*` saiu do
+  componente do plano e mora em `gestao/app.css`, compartilhado pelas duas
+  telas — não recopiar nas telas.
 - **Pré-requisitos**: são da **unidade didática vinculada**, não do currículo.
   A etapa escolhe o currículo, abre as unidades vinculadas a ele (os vínculos),
   seleciona a unidade que vai **receber** os pré-requisitos e então oferece as
@@ -5046,74 +5174,20 @@ ficam escondidos, como no Design, e o título do drawer é
   (seleciona o currículo e, no caso dos pré-requisitos, a unidade didática,
   recarregando o que já está gravado), não em URL própria.
 
-#### Nível de complexidade
+#### Nível de complexidade (removido)
 
-- **Atalho**: **Nível de complexidade** (`SortOutline`), no grupo **Curricular**
-  da home da Gestão, logo depois do **Pré-requisito**; chave `nivel_complexidade`
-  na matriz de Autorizações. Etapa única, sidebar com **Novo** (com a lista
-  embutida no fim dele, §13) e **Upload em massa**.
-- **Tela** (`curricular/NivelComplexidadeForm.svelte`): escolhido o **curso
-  acadêmico**, lista as unidades didáticas dos currículos do vínculo do curso
-  (curso → `_curso_vinculo.curriculoid` → `_curriculo_vinculo` → unidade), uma
-  embaixo da outra. A ordem muda por **Subir/Descer** (caminho de teclado, com o
-  foco acompanhando a linha e o anúncio em `role="status"`) ou arrastando a
-  linha; cada unidade recebe o nível **1 a 5** em botões `role="radio"` (sem
-  rádio oculto, §21). Todas as unidades precisam de nível para salvar. O
-  **Título** (`Nível_de_complexidade_` + 4 números, editável) fica no modal de
-  confirmação (§6). Na edição, a ordem e os níveis gravados vêm primeiro e as
-  unidades que entraram no curso depois ficam no fim, sem nível.
-- **Ementas e conteúdos**: clicar no nome da unidade (botão com
-  `aria-expanded`) abre, logo abaixo, as **ementas** dela
-  (`_ementa.unidadecurricularids`); clicar numa ementa abre os **conteúdos
-  curriculares** dela (`_elemento.ementaids`). Os dois níveis também são
-  reordenáveis e recebem 1 a 5, mas podem ficar **sem nível** (0) — só a
-  unidade é obrigatória. A linha da unidade mostra os selos **N ementas sem
-  nível** e **N conteúdos sem nível** (somando as ementas dela) e a da ementa,
-  **N conteúdos sem nível**, mesmo fechadas: por isso
-  `nivel_complexidade_unidades` já devolve as ementas e os conteúdos de cada
-  unidade (`ementas_das_unidades()`, uma leitura por tabela), e o `salvar()`
-  valida com essa mesma leitura. Os três níveis usam o mesmo componente,
-  `curricular/ListaOrdenavelNiveis.svelte` (snippets `filho` e `selos`; arraste
-  com `stopPropagation`, para a lista de dentro não mover a linha de fora).
-- **Lista** (`curricular/ListaNiveisComplexidade.svelte`): Título, curso, a
-  ordem com o nível de cada unidade e a data, paginada de 5 em 5, com
-  **Exportar CSV**, Editar e Excluir confirmado, sem Detalhes.
-- **CSV** (entidade `nivel_complexidade` de `csv::ENTIDADES`, cabeçalho
-  `tipo;id;codigo;curso;unidade;ementa;conteudo;nivel`): **formato longo**, uma
-  linha por unidade, ementa ou conteúdo, na ordem gravada. A linha da unidade
-  deixa `ementa`/`conteudo` vazios (nível 1–5) e a da ementa deixa `conteudo`
-  vazio; na ementa e no conteúdo o nível vazio é **sem nível**. Curso, unidade,
-  ementa e conteúdo entram pelo Título (ou id / `Título#id`), conferidos na
-  cadeia curso → unidade → ementa → conteúdo (`niveis_complexidade::preparar_csv()`).
-  As linhas do **mesmo Título** formam um cadastro: o primeiro encontro na
-  importação **substitui** a ordem e os níveis do registro e as seguintes
-  acrescentam na ordem do arquivo (`salvar_linha_csv()`, com
-  `iniciar_importacao()` chamado por `csv::importar()`); a ementa precisa vir
-  depois da unidade e o conteúdo depois da ementa
-  (`erro_nivel_complexidade_csv_ordem`), e o Título não muda de curso no meio
-  do arquivo (`erro_nivel_complexidade_csv_curso`). O `codigo` é obrigatório
-  (agrupa as linhas). O arquivo exportado reimporta igual; o de exemplo
-  (`exemplo_csv()`) traz uma linha de cada nível.
-- **Tabela**: `local_gestaoacademica_nivel_complexidade` (`title` único,
-  `cursoid`, `itens` JSON ordenado
-  `[{unidadeid, nivel, ementas: [{ementaid, nivel, conteudos: [{conteudoid, nivel}]}]}]`,
-  datas e `usermodified`), passo `2026111122`. Ementa ou conteúdo excluído
-  depois sai da leitura (`formatar()`), sem cascata própria.
-- **Serviço** (`servicos/niveis_complexidade.php`): `cursos()`,
-  `unidades_do_curso()` (com as ementas), `ementas_das_unidades()`,
-  `ementas_da_unidade()`, `listar()`, `detalhar()`,
-  `salvar()` (recusa curso inexistente, unidade fora do curso ou repetida, nível
-  da unidade fora de 1–5, ementa fora da unidade ou conteúdo fora da ementa —
-  `erro_nivel_complexidade_ementa`/`_conteudo` — e nível de ementa/conteúdo fora
-  de 0–5) e
-  `excluir()`. **Cascata**: excluir o curso apaga os níveis dele
-  (`remover_curso()`, em `cursos::excluir()`); excluir a unidade a retira da
-  lista (`remover_unidade()`, em `unidades::excluir()`).
-- **API**: `nivel_complexidade_listar`, `_unidades`, `_ementas`, `_detalhar` e
-  `_proximo_codigo` (`view`); `_salvar` e `_excluir` (`manage`), auditados na
-  entidade `nivel_complexidade` (a trilha leva ids e níveis, não nomes).
-- **Privacidade**: a tabela entra em `TABELAS_COM_USUARIO_MODIFICADOR`, com
-  metadados próprios.
+O **Nível de complexidade** saiu do plugin (versão `2026111682`): o atalho do
+grupo **Curricular**, as telas (`NivelComplexidadeForm`,
+`ListaNiveisComplexidade`, `ListaOrdenavelNiveis`), o serviço
+`niveis_complexidade`, as ações `nivel_complexidade_*`, a entidade de CSV, as
+cascatas em `cursos::excluir()`/`unidades::excluir()`, a chave
+`nivel_complexidade` da matriz de Autorizações (tirada também das linhas
+gravadas) e a tabela `local_gestaoacademica_nivel_complexidade`, arquivada em
+`moodledata/local_gestaoacademica/migracao/` antes do descarte (GA-07). As
+linhas antigas da trilha de auditoria com essa entidade ficam como estão (§10).
+O nível de complexidade passou a ser a **posição** das unidades, ementas e
+conteúdos definida no próprio currículo (Nível de complexidade = posição no
+currículo, acima). Não recriar.
 
 #### Projeto pedagógico
 
@@ -5216,6 +5290,18 @@ um curso do Moodle na tela; as **colunas** são as avaliações da unidade
 (`_curriculo_avaliacao.vinculoid`, mais as antigas `vinculoid = 0` que citam a
 unidade).
 
+- **Conteúdos de cada avaliação** (leitura, `avaliacao_aprendizagem::
+  com_conteudos()`, no `avaliacoes[].conteudos` de `avaliacao_aprendizagem_livro`):
+  os conteúdos curriculares das **ementas** escolhidas na avaliação (na ordem do
+  currículo, `ordemementas` do vínculo, e depois por Título com o
+  `core_collator`) e os que o classificador relaciona às **questões dos quizzes**
+  da avaliação (quiz → `quiz_slots` → `question_references` → qualquer versão da
+  questão → `_classificador_relacao` com `tiporelacao = conteudo`; questão
+  aleatória fica de fora). O conteúdo das duas fontes aparece uma vez, com
+  `origem` `ementa`/`quiz`/`ambos`. A tela mostra o quadro **Avaliações e
+  conteúdos curriculares** na coluna da direita (cada avaliação em `details`
+  aberto, com Te/Pr e o selo da origem) e "N conteúdo(s) curricular(es)" no
+  cabeçalho de cada coluna da matriz.
 - **Matriz**: uma linha por discente, a coluna fixa **Nota da unidade** e uma
   coluna por avaliação; cada célula é um campo de nota em
   `local_gestaoacademica_avaliacao_nota` (`unidadecurricularid`, `ementaid = 0`,
@@ -5349,30 +5435,51 @@ unidade).
 ### Itens avaliativos e atividades especializadas
 
 - Tabela: `local_gestaoacademica_classificador_relacao` (`questionid`,
-  `tiporelacao` = `funcao`, `relacaoid`, `usermodified` e as datas), com índice
-  único por `questionid + tiporelacao + relacaoid`. A relação é só com a
-  função cognitiva: a gravação substitui a lista da questão na mesma transação.
+  `tiporelacao`, `relacaoid`, `usermodified` e as datas), com índice único por
+  `questionid + tiporelacao + relacaoid`. A questão se relaciona com até **4
+  funções cognitivas** (`tiporelacao = funcao`, `MAX_FUNCOES`) e com até **4
+  conteúdos curriculares** (`tiporelacao = conteudo`, `MAX_CONTEUDOS`, os
+  elementos da unidade didática). `salvar_relacoes($questao, $funcaoids,
+  $userid, $conteudoids = null)` substitui cada lista **só no seu tipo**, na
+  mesma transação; `conteudoids` nulo (cliente ou CSV sem a coluna) preserva os
+  conteúdos gravados. Os leitores das funções (perfil cognitivo, TRI,
+  diagnóstico) filtram `tiporelacao = funcao` — leitura nova da tabela também
+  precisa filtrar. "Pendente" na lista continua sendo **sem função cognitiva**.
+  Na tela, o cartão **Conteúdos curriculares** tem filtro em cascata — **Curso**
+  (acadêmico) → **Unidade didática** → **Ementa** — e a busca por Título,
+  unidade ou ementa; os conteúdos já marcados ficam sempre na lista.
+  `classificador_funcoes` devolve, além das funções, `conteudos` (com
+  `unidadeids`, `ementaids` e `cursoids`, o curso pela cadeia curso → vínculo do
+  curso → currículo → unidade, sem os arquivados) e `filtrosconteudo`
+  (`classificador::filtros_conteudos()`: só os cursos, unidades e ementas que têm
+  conteúdo).
 - `classes/local/servicos/classificador.php` é a porta de escrita e leitura:
   `categorias()`, `questoes()` (versão atual de cada entrada), `questao()`
   (enunciado/alternativas), `funcoes()`, `relacoes()` e `salvar_relacoes()`
   (até 4, ids existentes, transação delegada).
 - **Cascata**: excluir uma função cognitiva (`competencias::excluir()`) chama
-  `classificador::remover_relacao()` antes de apagar o registro.
+  `classificador::remover_relacao()` antes de apagar o registro; excluir um
+  conteúdo curricular (`unidades::excluir()`, inclusive em lote) chama
+  `classificador::remover_relacao_conteudo()`.
 - **CSV das relações**: a questão e a relação com o banco do Moodle não são
   entidade de `csv::ENTIDADES` — o arquivo é próprio do classificador. O
   **Exportar CSV** da categoria (`classificador_exportar` → `classificador::csv()`,
   pelo `BotaoExportar` com `payload={{ categoriaid }}`) sai com as questões da
   categoria, o **enunciado** e as **alternativas** e as relações:
-  `questao;pergunta;enunciado;alternativas;tipo;situacao;funcoes` (enunciado e
-  alternativas em texto puro, uma linha por questão, sem gabarito; as
-  alternativas vêm separadas por `|`). A importação aceita as duas versões —
-  `CSV_CABECALHO` (5 colunas) e `CSV_EXPORTACAO` (7) — e ignora as colunas de
-  conteúdo, que vêm do banco do Moodle.
+  `questao;pergunta;enunciado;alternativas;tipo;situacao;funcoes;conteudos`
+  (enunciado e alternativas em texto puro, uma linha por questão, sem gabarito;
+  as alternativas, as funções e os conteúdos curriculares vêm separados por
+  `|`). A importação aceita o `CSV_CABECALHO` (5 colunas), o mesmo com a coluna
+  opcional `conteudos` (`CSV_OPCIONAIS`, que é o arquivo de exemplo,
+  `CSV_MODELO`) e o `CSV_EXPORTACAO`, e ignora enunciado/alternativas, que vêm
+  do banco do Moodle. Os conteúdos entram pelo Título (ou `Título#id`, que
+  desambigua Títulos repetidos entre unidades); sem a coluna, os conteúdos já
+  relacionados ficam como estão.
 - **Upload em massa das relações** (seção `upload` do grupo Itens avaliativos,
   `UploadRelacoes.svelte`): importa o **mesmo** arquivo do export, com prévia,
   erros por linha e `DialogoConfirmacao`. A questão é localizada pelo **id**
   (ou pelo nome) na categoria escolhida; funções entram pela sigla, código ou
-  nome (com `Nome#id`). Cada linha substitui a lista da questão
+  nome (com `Nome#id`) e conteúdos pelo Título (até 4 de cada). Cada linha substitui as listas da questão
   (`classificador::importar_csv()` → `salvar_relacoes()`), e a ação
   `classificador_importar` (`manage`) entra na trilha de auditoria.
 - **Privacidade**: a tabela entra em `TABELAS_COM_USUARIO_MODIFICADOR`; na

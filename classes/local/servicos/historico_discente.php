@@ -1007,9 +1007,22 @@ class historico_discente {
                 // A lista plana `conteudos` continua no payload para o resumo.
                 $ementas = [];
                 $conteudos = [];
+                // Ordem do currículo (formulário do currículo): ementas da unidade e
+                // conteúdos de cada ementa; o que não foi ordenado vem por título.
+                $ordem = $unidade['ordemementas'] ?? [];
+                $ordemconteudos = [];
+                foreach ($ordem as $item) {
+                    $ordemconteudos[(int) $item['ementaid']] = $item['conteudoids'];
+                }
+                $ementasdaunidade = [];
                 foreach (self::ementas_por_unidade()[$unidadeid] ?? [] as $ementaid => $ementa) {
+                    $ementasdaunidade[] = ['id' => (int) $ementaid] + $ementa;
+                }
+                foreach (self::ordenar_pelos_ids($ementasdaunidade, array_column($ordem, 'ementaid')) as $ementa) {
+                    $ementaid = (int) $ementa['id'];
                     $itens = [];
-                    foreach (self::elementos_por_ementa()[$ementaid] ?? [] as $conteudo) {
+                    foreach (self::ordenar_pelos_ids(self::elementos_por_ementa()[$ementaid] ?? [],
+                            $ordemconteudos[$ementaid] ?? []) as $conteudo) {
                         $item = [
                             'id' => (int) $conteudo['id'],
                             'nome' => (string) $conteudo['nome'],
@@ -1154,7 +1167,12 @@ class historico_discente {
     }
 
     /**
-     * Unidades didáticas de um currículo, em ordem de nome.
+     * Unidades didáticas de um currículo, na ordem do currículo.
+     *
+     * A posição é a gravada no vínculo (`sortorder`, reposicionada no formulário
+     * do currículo); no empate, o nome. `ordemementas` leva a ordem das ementas e
+     * dos conteúdos da unidade neste currículo. A posição é o nível de
+     * complexidade (1ª posição, nível 1): a lista já sai nessa ordem.
      *
      * @param int $curriculoid
      * @return array lista de ['id','nome','codigo','cargahoraria']
@@ -1168,14 +1186,14 @@ class historico_discente {
 
         $sql = "SELECT u.id, u.title, u.sigla, u.description, t.title AS tipo,
                        v.cargahoraria, mt.title AS modulo, pt.title AS periodo,
-                       v.campo, v.prerequisitoids
+                       v.campo, v.prerequisitoids, v.sortorder, v.ordemementas
                   FROM {local_gestaoacademica_curriculo_vinculo} v
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = v.unidadecurricularid
              LEFT JOIN {local_gestaoacademica_unidade_curricular_tipo} t ON t.id = u.tipoid
              LEFT JOIN {local_gestaoacademica_curriculo_modulo_tipo} mt ON mt.id = v.modulotipoid
              LEFT JOIN {local_gestaoacademica_curriculo_periodo_tipo} pt ON pt.id = v.periodotipoid
                  WHERE v.curriculoid = :curriculoid
-              ORDER BY u.title ASC, u.id ASC";
+              ORDER BY v.sortorder ASC, u.title ASC, u.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, ['curriculoid' => $curriculoid]) as $registro) {
             $saida[] = [
@@ -1189,9 +1207,33 @@ class historico_discente {
                 'campo' => (string) ($registro->campo ?? ''),
                 'prerequisitos' => comum::ids_array($registro->prerequisitoids ?? ''),
                 'cargahoraria' => (float) ($registro->cargahoraria ?? 0),
+                'ordemementas' => curriculos::ordem_ementas_gravada($registro->ordemementas ?? null),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Reordena itens pela lista de ids: os citados primeiro, na ordem dela; os
+     * demais depois, na ordem em que já estavam (por título).
+     *
+     * @param array $itens itens com a chave `id` (a chave do array é descartada)
+     * @param int[] $ids ordem desejada
+     * @return array
+     */
+    private static function ordenar_pelos_ids(array $itens, array $ids): array {
+        if (!$ids) {
+            return array_values($itens);
+        }
+        $posicao = array_flip(array_values($ids));
+        $lista = array_values($itens);
+        $indices = array_keys($lista);
+        usort($indices, static function (int $a, int $b) use ($lista, $posicao): int {
+            $pa = $posicao[(int) $lista[$a]['id']] ?? PHP_INT_MAX;
+            $pb = $posicao[(int) $lista[$b]['id']] ?? PHP_INT_MAX;
+            return $pa <=> $pb ?: $a <=> $b;
+        });
+        return array_map(static fn(int $i) => $lista[$i], $indices);
     }
 
     /**

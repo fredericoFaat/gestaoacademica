@@ -779,11 +779,13 @@ class enquetes {
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
         // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
         // modalidade de informe) e o nome já gravado é preservado na edição.
+        // Com o prefixo, o Título vazio gera o próximo Modalidade_de_fluxo_ (§6):
+        // o campo fica no formulário e pode ser deixado em branco.
         [$registro, $id] = comum::registro_cadastro(
             self::TABELA_TIPO,
             $dados,
             $userid,
-            '',
+            informes::PREFIXO_TIPO,
             ['nome_do_codigo' => true]
         );
         // Um tipo sem modalidade não apareceria em dropdown nenhum.
@@ -845,7 +847,8 @@ class enquetes {
             self::TABELA_MODALIDADE,
             $dados,
             $userid,
-            '',
+            // Com o prefixo, o Título vazio gera o próximo Modalidade_de_enquete_ (§6).
+            self::PREFIXO_MODALIDADE,
             ['nome_do_codigo' => true]
         );
         $registro->tipoid = $tipoid;

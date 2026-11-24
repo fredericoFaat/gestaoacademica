@@ -15,10 +15,11 @@
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
     import type { Metodologia } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
-    import { ChevronDownOutline, LightbulbOutline } from 'flowbite-svelte-icons';
+    import { LightbulbOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
@@ -59,6 +60,9 @@
     let enviandoImagem = $state(false);
     let imagemUrl = $state('');
     let seletor: { limpar: () => void } | null = $state(null);
+    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    let temImagem = $derived(draftitemid > 0 || imagemUrl !== '');
+    let camposPreenchidos = $derived([sigla.trim() !== '', descricao.trim() !== '', temImagem].filter(Boolean).length);
 
     /** Carrega o próximo código quando o cadastro é novo. */
     onMount(async () => {
@@ -86,10 +90,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título da metodologia didática.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         const erroSigla = validarSigla(sigla);
         if (erroSigla) {
             erro = erroSigla;
@@ -158,99 +159,98 @@
     }
 </script>
 
-<div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><LightbulbOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-md-titulo">
-                {registro ? 'Editar metodologia didática' : 'Nova metodologia didática'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+{#snippet icone()}<LightbulbOutline />{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
+<div class="gs-acesso">
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else}
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-md-titulo"
+            titulo={registro ? `Editar metodologia didática: ${codigo}` : 'Nova metodologia didática'}
+            raiz="Metodologia didática" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                { texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' },
+                draftitemid ? { texto: 'Imagem nova enviada', tom: 'info' }
+                    : imagemUrl ? { texto: 'Com imagem', tom: 'sucesso' }
+                        : { texto: 'Sem imagem', tom: 'aviso' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={3}
+            seletor={passoAPasso} tituloSeletor="Passo a passo"
+            indicadores={[
+                { rotulo: 'Imagem', texto: temImagem ? 'Enviada' : 'Pendente' },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-md-titulo-campo" bind:valor={codigo} prefixo="Metodologia_" />
+                <label class="sys-label" for="gs-md-sigla">Sigla</label>
+                <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
+                    bind:value={sigla} placeholder="Até 8 caracteres" />
+                <label class="sys-label" for="gs-md-descricao">Descrição</label>
+                <textarea id="gs-md-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="gs-md-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
+    {/if}
+</div>
+
+{#snippet topo()}
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
-
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
         <AvisoEdicao {registro} />
     {/if}
+{/snippet}
 
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+{#snippet passoAPasso()}
+    <SeletorAnexo bind:this={seletor} {config} finalidade="metodologia"
+        rotulo="Imagem do passo a passo"
+        dica="PNG, JPG ou WEBP · até 2 MB · mínimo 1200 × 675 px"
+        extensoes={['png', 'jpg', 'jpeg', 'webp']} tamanhoMaximo={2 * 1024 * 1024}
+        bind:draftitemid bind:enviando={enviandoImagem}
+        aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
+
+    {#if imagemUrl}
+        <h4 class="gs-passo-subtitulo">
+            {draftitemid ? 'Imagem atual (será substituída)' : 'Imagem atual'}
+        </h4>
+        <figure class="gs-metodologia-imagem">
+            <img src={imagemUrl} alt="Passo a passo da metodologia" />
+        </figure>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-md-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da metodologia
-                </legend>
-                <label class="sys-label" for="gs-md-descricao">Descrição</label>
-                <textarea id="gs-md-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="gs-md-arquivado" bind:arquivado />
-                <label class="sys-label" for="gs-md-sigla">Sigla</label>
-                <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Passo a passo
-                </legend>
-                <SeletorAnexo bind:this={seletor} {config} finalidade="metodologia"
-                    rotulo="Imagem do passo a passo"
-                    dica="PNG, JPG ou WEBP · até 2 MB · mínimo 1200 × 675 px"
-                    extensoes={['png', 'jpg', 'jpeg', 'webp']} tamanhoMaximo={2 * 1024 * 1024}
-                    bind:draftitemid bind:enviando={enviandoImagem}
-                    aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
-
-                {#if imagemUrl}
-                    <h4 class="gs-passo-subtitulo">
-                        {draftitemid ? 'Imagem atual (será substituída)' : 'Imagem atual'}
-                    </h4>
-                    <figure class="gs-metodologia-imagem">
-                        <img src={imagemUrl} alt="Passo a passo da metodologia" />
-                    </figure>
-                {:else}
-                    <p class="sys-vazio">Sem imagem: envie o passo a passo acima para ver a prévia.</p>
-                {/if}
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario"
-                    disabled={salvando || enviandoImagem} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+        <p class="sys-vazio">Sem imagem: envie o passo a passo acima para ver a prévia.</p>
     {/if}
-    </div>
-    </details>
-</div>
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario"
+        disabled={salvando || enviandoImagem} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar metodologia didática"
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || 'Metodologia_ (próximo número)'}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-md-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
     .gs-metodologia-imagem {

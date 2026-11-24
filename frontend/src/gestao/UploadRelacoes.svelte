@@ -221,9 +221,11 @@
     </div>
 
     <p class="sys-muted">
-        Colunas: <code>questao;pergunta;tipo;situacao;funcoes</code> — a questão pelo
-        <strong>id</strong> (ou nome) da categoria e funções pela sigla, código ou nome,
-        separadas por <code>|</code>. Cada linha substitui a lista daquela questão.
+        Colunas: <code>questao;pergunta;tipo;situacao;funcoes;conteudos</code> — a questão pelo
+        <strong>id</strong> (ou nome) da categoria, as funções pela sigla, código ou nome e os
+        conteúdos curriculares pelo Título (ou <code>Título#id</code>), até 4 de cada, separados por
+        <code>|</code>. Cada linha substitui as listas daquela questão; arquivo sem a coluna
+        <code>conteudos</code> mantém os conteúdos já relacionados.
     </p>
 
     {#if erro}

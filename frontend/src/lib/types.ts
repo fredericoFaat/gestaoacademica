@@ -36,8 +36,6 @@ export type EntidadeCsv =
     | 'metodologia'
     // Modalidade de competência: cadastro de apoio das competências.
     | 'competencia_modalidade'
-    // Nível de complexidade: uma linha por unidade, ementa ou conteúdo.
-    | 'nivel_complexidade'
     // Atividades especializadas: unidade didática + curso do Moodle e as
     // atividades escolhidas nele.
     | 'neuro_atividade'

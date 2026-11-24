@@ -155,11 +155,13 @@ class gestor {
         // rotina comum; a unicidade é testada depois dos campos JSON, como antes.
         // Grupo, turma e subturma não pedem nome na tela: o código é o rótulo (o
         // nome já gravado é preservado na edição).
+        // Com o prefixo, o Título vazio gera o próximo Grupo_/Turma_/Subturma_
+        // (§6): o campo fica no formulário e pode ser deixado em branco.
         [$registro, $id] = comum::registro_cadastro(
             $tabela,
             $dados,
             $userid,
-            '',
+            self::PREFIXO[$tipo],
             ['validar_codigo' => false, 'nome_do_codigo' => true]
         );
         // Grupo, turma e subturma não têm mais Sigla na tela (§16): sem o campo no

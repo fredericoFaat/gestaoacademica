@@ -14,7 +14,9 @@
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
     import type { CategoriaLegenda } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
+    import { usoDaCategoria } from '../lib/legendasUso';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCategoriasLegenda from './ListaCategoriasLegenda.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -47,9 +49,32 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Padrão do plano de aprendizagem (CadastroPlano): "Usado por" são as
+    // legendas da modalidade em edição, lidas de `legenda_listar`.
+    let legendasCadastradas = $state<{ title: string; sigla: string; categoriaid: number }[]>([]);
+    let legendasDaModalidade = $derived(
+        registro
+            ? legendasCadastradas
+                .filter((l) => l.categoriaid === Number(registro.id))
+                .map((l) => (l.sigla ? `${l.title} — ${l.sigla}` : l.title))
+            : [],
+    );
+    let camposPreenchidos = $derived([sigla.trim() !== '', descricao.trim() !== ''].filter(Boolean).length);
+
+    /** Lê as legendas para o quadro "Usado por" (falha não bloqueia o cadastro). */
+    async function carregarLegendas(): Promise<void> {
+        const r = await operationApi<{ registros?: { title: string; sigla: string; categoriaid: number }[] }>(
+            config.apiUrl, config.sesskey, 'legenda_listar');
+        if (r.ok) {
+            legendasCadastradas = (r.registros ?? []).map((l) => ({
+                title: l.title, sigla: l.sigla ?? '', categoriaid: Number(l.categoriaid ?? 0),
+            }));
+        }
+    }
 
     /** Carrega o próximo código na criação; na edição o código vem do registro. */
     onMount(async () => {
+        void carregarLegendas();
         if (registro) {
             sigla = registro.sigla ?? '';
             codigo = registro.title;
@@ -71,10 +96,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'O título da categoria ainda não foi gerado. Atualize a página e tente de novo.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         const erroSigla = validarSigla(sigla);
         if (erroSigla) {
             erro = erroSigla;
@@ -128,63 +150,47 @@
     }
 </script>
 
+{#snippet icone()}<FolderOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><FolderOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-lgc-titulo">{registro ? 'Editar modalidade de legenda' : 'Nova modalidade de legenda'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <AvisoEdicao {registro} />
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-lgc-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da categoria
-                </legend>
-                <label class="sys-label" for="gs-lgc-descricao">Descrição</label>
-                <textarea id="gs-lgc-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="gs-lgc-arquivado" bind:arquivado />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-lgc-titulo"
+            titulo={registro ? `Editar modalidade de legenda: ${codigo}` : 'Nova modalidade de legenda'}
+            raiz="Modalidade de legenda" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                ...(registro?.tipo ? [{ texto: 'Modalidade do sistema', tom: 'info' as const }] : []),
+                { texto: `Uso: ${usoDaCategoria(registro ?? { tipo: '', restrita: false })}`, tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={2}
+            usadoPor={{
+                titulo: 'Legendas da modalidade',
+                itens: legendasDaModalidade,
+                vazio: registro ? 'Nenhuma legenda nesta modalidade.' : 'A modalidade ainda não foi salva.',
+            }}
+            indicadores={[
+                { rotulo: 'Legendas', texto: String(legendasDaModalidade.length) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 2`, percentual: Math.round((camposPreenchidos * 100) / 2) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-lgc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_legenda_" />
                 <label class="sys-label" for="gs-lgc-sigla">Sigla</label>
                 <input id="gs-lgc-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} />
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                    bind:value={sigla} placeholder="Até 8 caracteres" />
+                <label class="sys-label" for="gs-lgc-descricao">Descrição</label>
+                <textarea id="gs-lgc-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="gs-lgc-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando}
         <details class="sys-cartao gs-novo-card">
@@ -200,15 +206,31 @@
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de legenda"
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || 'Modalidade_de_legenda_ (próximo número)'}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-lgc-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>

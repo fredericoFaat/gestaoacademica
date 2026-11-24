@@ -290,8 +290,6 @@ class cursos {
         }
         if ($campo === self::CURSO) {
             $DB->delete_records(self::TABELA_VINCULO, ['cursoid' => $id]);
-            // O nível de complexidade é do curso: sem ele, o cadastro fica órfão.
-            niveis_complexidade::remover_curso($id);
         }
         $DB->delete_records($tabela, ['id' => $id]);
     }

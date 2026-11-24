@@ -168,11 +168,13 @@ class especialidades {
         // O código vem do cliente porque a etapa é importável por CSV (§16) e o
         // quadro não pede nome na tela: o código é o rótulo (o nome já gravado é
         // preservado na edição).
+        // Com o prefixo, o Título vazio gera o próximo Quadro_ (§6): o campo
+        // fica no formulário e pode ser deixado em branco.
         return comum::salvar_cadastro(
             self::TABELA_QUADRO,
             $dados,
             $userid,
-            '',
+            self::prefixo('quadro'),
             ['sigla' => true, 'nome_do_codigo' => true]
         );
     }
@@ -191,7 +193,8 @@ class especialidades {
         }
         // Os quadros precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($quadroids, self::TABELA_QUADRO, 'erro_quadro_invalido');
-        return comum::salvar_cadastro(self::TABELA_ESPECIALIDADE, $dados, $userid, '', [
+        // Com o prefixo, o Título vazio gera o próximo Especialidade_ (§6).
+        return comum::salvar_cadastro(self::TABELA_ESPECIALIDADE, $dados, $userid, self::prefixo('especialidade'), [
             'sigla' => true,
             // A especialidade não pede nome na tela: o código é o rótulo (o nome já
             // gravado é preservado na edição).
@@ -215,11 +218,12 @@ class especialidades {
         unset($dados['perfilids']);
         // A certificação não pede nome na tela: o código é o rótulo (o nome já
         // gravado é preservado na edição).
+        // Com o prefixo, o Título vazio gera o próximo Certificação_ (§6).
         return comum::salvar_cadastro(
             self::TABELA_CERTIFICACAO,
             $dados,
             $userid,
-            '',
+            self::prefixo('certificacao'),
             [
                 'sigla' => true,
                 'nome_do_codigo' => true,

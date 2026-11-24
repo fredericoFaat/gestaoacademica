@@ -800,6 +800,8 @@
         <FIELD NAME="periodotipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="courseids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos cursos do Moodle escolhidos, em JSON"/>
         <FIELD NAME="prerequisitoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas pré-requisito desta unidade, em JSON"/>
+        <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Posição da unidade didática no currículo"/>
+        <FIELD NAME="ordemementas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ordem das ementas da unidade e dos conteúdos de cada ementa neste currículo, em JSON [{ementaid, conteudoids}]"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1483,25 +1485,6 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
-        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
-      </INDEXES>
-    </TABLE>
-    <TABLE NAME="local_gestaoacademica_nivel_complexidade" COMMENT="Nível de complexidade (Nível_de_complexidade_): curso e unidades didáticas ordenadas, cada uma com nível de 1 a 5">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false" COMMENT="Título do cadastro"/>
-        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso)"/>
-        <FIELD NAME="itens" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON ordenado [{unidadeid, nivel}] com nível de 1 a 5"/>
-        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
-        <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>

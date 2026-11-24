@@ -7,7 +7,9 @@
     // nota dos quizzes relacionados e o botão grava o livro inteiro
     // (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
-    import { ChevronDownOutline } from 'flowbite-svelte-icons';
+    import { ChevronDownOutline, DrawSquareOutline } from 'flowbite-svelte-icons';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import Selo from '../lib/ui/Selo.svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { Opcao } from '../lib/types';
@@ -32,10 +34,29 @@
         id: number;
         title: string;
         sigla: string;
+        /** Modalidade de avaliação: é ela que a regra do projeto pondera. */
+        avaliacaotipoid: number;
         modalidade: string;
         quizids: number[];
         quizzes: string[];
+        /** Conteúdos curriculares da avaliação: das ementas dela e/ou das questões dos quizzes. */
+        conteudos?: ConteudoAvaliacao[];
     };
+    type ConteudoAvaliacao = {
+        id: number;
+        title: string;
+        teoria: boolean;
+        pratica: boolean;
+        /** De onde o conteúdo vem: ementa da avaliação, questão do quiz ou os dois. */
+        origem: 'ementa' | 'quiz' | 'ambos';
+    };
+    const ORIGEM: Record<ConteudoAvaliacao['origem'], string> = {
+        ementa: 'Ementa',
+        quiz: 'Questão do quiz',
+        ambos: 'Ementa e quiz',
+    };
+    const abordagem = (c: ConteudoAvaliacao): string =>
+        c.teoria && c.pratica ? 'Te/Pr' : c.teoria ? 'Te' : c.pratica ? 'Pr' : '';
     /** Livro já criado: unidade com campos de nota, com o contexto do vínculo. */
     type LivroResumo = {
         id: number;
@@ -110,6 +131,12 @@
         Object.values(notaUnidade).filter((valor) => valor.trim() !== '').length
         + Object.values(valores).filter((valor) => valor.trim() !== '').length,
     );
+    // Padrão do plano de aprendizagem (CadastroPlano): a cascata à esquerda, o
+    // resumo da unidade e os indicadores à direita e a matriz na largura toda.
+    const nomeDe = (opcoes: Opcao[], id: number): string => opcoes.find((o) => o.id === id)?.nome ?? '';
+    const nivelCascata = $derived([cursoId > 0, projetoId > 0, curriculoId > 0, unidadeId > 0].filter(Boolean).length);
+    const celulas = $derived(alunos.length * (avaliacoes.length + 1));
+
     const mensagemVazia = $derived(
         cursoId <= 0
             ? 'Selecione o curso para carregar os projetos pedagógicos do vínculo.'
@@ -125,6 +152,52 @@
     );
 
     const chave = (avaliacaoid: number, userid: number): string => `${avaliacaoid}:${userid}`;
+
+    /** Nota digitada → número (vírgula ou ponto, até duas casas); vazio/inválido = sem nota. */
+    function numeroDaNota(texto: string | undefined): number | null {
+        const limpo = (texto ?? '').trim().replace(',', '.');
+        return /^\d+(\.\d{1,2})?$/.test(limpo) ? Number(limpo) : null;
+    }
+
+    /**
+     * Nota da unidade pela regra do projeto, calculada sobre o que está nas
+     * células agora — inclusive as notas sugeridas pelos quizzes e o que acabou
+     * de ser digitado, ainda não gravados. É o espelho de
+     * `avaliacao_aprendizagem::calcular_nota_unidade()`: média das avaliações de
+     * cada modalidade da regra × peso, dividido pela soma dos pesos das
+     * modalidades em que o discente tem nota; sem nenhuma, fica sem nota. Antes
+     * a coluna mostrava só o cálculo do servidor sobre as notas **gravadas**, e
+     * ficava vazia (ou desatualizada) até salvar o livro.
+     */
+    const notaUnidadeCalculada = $derived.by<Record<string, number | null>>(() => {
+        const saida: Record<string, number | null> = {};
+        if (!notagerada) {
+            return saida;
+        }
+        for (const aluno of alunos) {
+            let soma = 0;
+            let pesos = 0;
+            for (const item of regraNota) {
+                const notas = avaliacoes
+                    .filter((avaliacao) => Number(avaliacao.avaliacaotipoid) === Number(item.tipoid))
+                    .map((avaliacao) => numeroDaNota(valores[chave(avaliacao.id, aluno.id)]))
+                    .filter((nota): nota is number => nota !== null);
+                if (notas.length === 0) {
+                    continue;
+                }
+                const peso = Number(item.peso);
+                soma += (notas.reduce((a, b) => a + b, 0) / notas.length) * peso;
+                pesos += peso;
+            }
+            saida[String(aluno.id)] = pesos > 0 ? Math.round((soma / pesos) * 100) / 100 : null;
+        }
+        return saida;
+    });
+
+    function textoNotaCalculada(userid: number): string {
+        const nota = notaUnidadeCalculada[String(userid)];
+        return nota === null || nota === undefined ? SEM_DATA : nota.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    }
 
     function normalizarMatriz(bruto: unknown): Record<string, Record<string, number | null>> {
         const saida: Record<string, Record<string, number | null>> = {};
@@ -523,139 +596,58 @@
     });
 </script>
 
+{#snippet icone()}<DrawSquareOutline />{/snippet}
+
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">Novo livro de notas</h3>
-
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    <div class="gs-campos ga-campos">
-        <SeletorUnico rotulo="Curso" opcoes={opcoesCursos} bind:selecionado={cursoId}
-            aoEscolher={escolherCurso}
-            placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado." />
-        <SeletorUnico rotulo="Projeto pedagógico" opcoes={opcoesProjetos} bind:selecionado={projetoId}
-            aoEscolher={escolherProjeto}
-            placeholder="Selecione o projeto pedagógico"
-            textoVazio="Nenhum projeto pedagógico no vínculo do curso."
-            desabilitado={cursoId <= 0} />
-        <SeletorUnico rotulo="Currículo" opcoes={opcoesCurriculos} bind:selecionado={curriculoId}
-            aoEscolher={escolherCurriculo}
-            placeholder="Selecione o currículo"
-            textoVazio="Nenhum currículo herdado pelo projeto escolhido."
-            desabilitado={projetoId <= 0} />
-        <SeletorUnico rotulo="Unidade didática" opcoes={opcoesUnidades} bind:selecionado={unidadeId}
-            aoEscolher={escolherUnidade}
-            placeholder="Selecione a unidade"
-            textoVazio="Nenhuma unidade didática herdada pelo currículo escolhido."
-            desabilitado={curriculoId <= 0} />
-    </div>
-
-    {#if unidadeId > 0}
-        {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando o livro de notas…</p>
-        {:else if !alunos.length}
-            <p class="sys-vazio">{mensagemVazia}</p>
-        {:else}
-            <fieldset class="gs-fluxo ga-bloco">
-                <legend>Livro de notas da unidade</legend>
-                <div class="ga-livro-barra">
-                    <p class="sys-muted">
-                        {alunos.length} discente(s) × {avaliacoes.length} avaliação(ões) —
-                        {preenchidas} nota(s) preenchida(s).
-                    </p>
-                </div>
-
-                {#if !avaliacoes.length}
-                    <p class="sys-muted">
-                        Esta unidade didática ainda não tem avaliações; a coluna
-                        <strong>Nota da unidade</strong> continua disponível.
-                    </p>
-                {/if}
-
-                {#if notagerada}
-                    <p class="sys-muted">
-                        A nota da unidade é gerada pela regra do projeto pedagógico:
-                        {regraNota.map((item) => `${item.nome || `#${item.tipoid}`} (peso ${item.peso})`).join(' · ')}.
-                    </p>
-                {/if}
-
-                <div class="ga-tabela-rolavel">
-                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                        <thead>
-                            <tr>
-                                <th scope="col">Discente</th>
-                                <th scope="col">
-                                    <span class="ga-avaliacao-titulo">Nota da unidade</span>
-                                    <span class="sys-muted ga-avaliacao-meta">Nota da própria unidade didática</span>
-                                </th>
-                                {#each avaliacoes as avaliacao (avaliacao.id)}
-                                    <th scope="col">
-                                        <span class="ga-avaliacao-titulo">
-                                            {avaliacao.sigla ? `${avaliacao.sigla} · ${avaliacao.title}` : avaliacao.title}
-                                        </span>
-                                        {#if avaliacao.modalidade}
-                                            <span class="sys-muted ga-avaliacao-meta">{avaliacao.modalidade}</span>
-                                        {/if}
-                                        {#if avaliacao.quizzes.length}
-                                            <span class="sys-muted ga-avaliacao-meta">
-                                                {avaliacao.quizzes.join(' · ')}
-                                            </span>
-                                        {/if}
-                                    </th>
-                                {/each}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {#each alunos as aluno (aluno.id)}
-                                <TableBodyRow>
-                                    <td>
-                                        <span class="ga-discente">{aluno.nome}</span><br />
-                                        <span class="sys-muted">{aluno.email}</span>
-                                    </td>
-                                    <td>
-                                        {#if notagerada}
-                                            <span class="ga-nota-calculada">
-                                                {notaUnidade[String(aluno.id)] || SEM_DATA}
-                                            </span>
-                                        {:else}
-                                            <input class="sys-campo ga-nota" type="text" inputmode="decimal"
-                                                maxlength="8"
-                                                aria-label={`Nota da unidade de ${aluno.nome}`}
-                                                value={notaUnidade[String(aluno.id)] ?? ''}
-                                                oninput={(evento) => definirNotaUnidade(aluno.id, evento)} />
-                                        {/if}
-                                    </td>
-                                    {#each avaliacoes as avaliacao (avaliacao.id)}
-                                        <td>
-                                            <input class="sys-campo ga-nota" type="text" inputmode="decimal"
-                                                maxlength="8"
-                                                aria-label={`Nota de ${aluno.nome} em ${avaliacao.title}`}
-                                                value={valorDe(avaliacao.id, aluno.id)}
-                                                oninput={(evento) => definirValor(avaliacao.id, aluno.id, evento)} />
-                                        </td>
-                                    {/each}
-                                </TableBodyRow>
-                            {/each}
-                        </tbody>
-                    </Table>
-                </div>
-
-                <div class="ga-livro-acoes ga-livro-acoes-fim">
-                    {#if avaliacoes.length > 0}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            onclick={preencherDosQuizzes}>
-                            Preencher com os quizzes
-                        </button>
-                    {/if}
-                    <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                        onclick={pedirSalvar} disabled={salvando}>
-                        Salvar livro de notas
-                    </button>
-                </div>
-            </fieldset>
-        {/if}
-    {/if}
+    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). O livro
+         não tem Título: é a unidade didática do vínculo do curso. -->
+    <CadastroPlano idTitulo="ga-livro-titulo" titulo="Novo livro de notas" raiz="Livro de notas" {icone}
+        rotuloPreenchimento="Cascata do livro"
+        selos={[
+            unidadeId > 0 ? { texto: nomeDe(opcoesUnidades, unidadeId), tom: 'info' } : { texto: 'Escolha a unidade didática', tom: 'aviso' },
+            ...(cursoId > 0 ? [{ texto: nomeDe(opcoesCursos, cursoId), tom: 'neutro' as const }] : []),
+            ...(unidadeId > 0
+                ? [notagerada
+                    ? { texto: 'Nota da unidade pela regra do projeto', tom: 'sucesso' as const }
+                    : { texto: 'Nota da unidade lançada à mão', tom: 'neutro' as const }]
+                : []),
+        ]}
+        nota={notagerada
+            ? `Regra: ${regraNota.map((item) => `${item.nome || `#${item.tipoid}`} (peso ${item.peso})`).join(' · ')}`
+            : ''}
+        preenchidos={nivelCascata} campos={4}
+        quadros={unidadeId > 0 && alunos.length
+            ? [{ titulo: 'Avaliações e conteúdos curriculares', conteudo: conteudosDasAvaliacoes }]
+            : []}
+        indicadores={unidadeId > 0 && alunos.length ? [
+            { rotulo: 'Discentes', texto: String(alunos.length) },
+            { rotulo: 'Avaliações', texto: String(avaliacoes.length) },
+            { rotulo: 'Notas', texto: `${preenchidas} / ${celulas}`,
+                percentual: celulas > 0 ? Math.round((preenchidas * 100) / celulas) : null },
+        ] : []}
+        topo={topoLivro} {largo} acoes={acoesLivro}
+        aoEnviar={(evento) => { evento.preventDefault(); if (unidadeId > 0 && alunos.length) pedirSalvar(); }}>
+        {#snippet dados()}
+            <SeletorUnico rotulo="Curso" opcoes={opcoesCursos} bind:selecionado={cursoId}
+                aoEscolher={escolherCurso}
+                placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado." />
+            <SeletorUnico rotulo="Projeto pedagógico" opcoes={opcoesProjetos} bind:selecionado={projetoId}
+                aoEscolher={escolherProjeto}
+                placeholder="Selecione o projeto pedagógico"
+                textoVazio="Nenhum projeto pedagógico no vínculo do curso."
+                desabilitado={cursoId <= 0} />
+            <SeletorUnico rotulo="Currículo" opcoes={opcoesCurriculos} bind:selecionado={curriculoId}
+                aoEscolher={escolherCurriculo}
+                placeholder="Selecione o currículo"
+                textoVazio="Nenhum currículo herdado pelo projeto escolhido."
+                desabilitado={projetoId <= 0} />
+            <SeletorUnico rotulo="Unidade didática" opcoes={opcoesUnidades} bind:selecionado={unidadeId}
+                aoEscolher={escolherUnidade}
+                placeholder="Selecione a unidade"
+                textoVazio="Nenhuma unidade didática herdada pelo currículo escolhido."
+                desabilitado={curriculoId <= 0} />
+        {/snippet}
+    </CadastroPlano>
 
     <details class="sys-cartao gs-novo-card">
         <summary class="gs-novo-resumo gs-lista-resumo">
@@ -754,6 +746,162 @@
     </details>
 </div>
 
+{#snippet conteudosDasAvaliacoes()}
+    {#if avaliacoes.length === 0}
+        <p class="sys-muted">Esta unidade didática ainda não tem avaliações; a coluna Nota da unidade continua disponível.</p>
+    {:else}
+        <ul class="ga-avaliacoes-conteudos" aria-label="Conteúdos curriculares de cada avaliação">
+            {#each avaliacoes as avaliacao (avaliacao.id)}
+                {@const conteudos = avaliacao.conteudos ?? []}
+                <li>
+                    <!-- Aberto por padrão: é a informação que o pedido quer à vista. -->
+                    <details open>
+                        <summary class="ga-avaliacao-resumo">
+                            <span class="ga-avaliacao-titulo">
+                                {avaliacao.sigla ? `${avaliacao.sigla} · ${avaliacao.title}` : avaliacao.title}
+                            </span>
+                            <span class="sys-muted ga-avaliacao-meta">
+                                {[avaliacao.modalidade, avaliacao.quizzes.join(' · '),
+                                    `${conteudos.length} ${conteudos.length === 1 ? 'conteúdo curricular' : 'conteúdos curriculares'}`]
+                                    .filter(Boolean).join(' — ')}
+                            </span>
+                        </summary>
+                        {#if conteudos.length === 0}
+                            <p class="sys-muted ga-conteudos-vazio">
+                                Sem conteúdos: a avaliação não escolheu ementa e as questões dos quizzes não têm
+                                conteúdo relacionado no classificador.
+                            </p>
+                        {:else}
+                            <ul class="ga-conteudos" aria-label={`Conteúdos curriculares de ${avaliacao.title}`}>
+                                {#each conteudos as conteudo (conteudo.id)}
+                                    <li>
+                                        <span>{conteudo.title}</span>
+                                        <span class="gs-pa-selos">
+                                            {#if abordagem(conteudo)}<Selo tom="info" tamanho="sm">{abordagem(conteudo)}</Selo>{/if}
+                                            <Selo tom={conteudo.origem === 'quiz' ? 'aviso' : conteudo.origem === 'ambos' ? 'sucesso' : 'neutro'}
+                                                tamanho="sm">{ORIGEM[conteudo.origem]}</Selo>
+                                        </span>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </details>
+                </li>
+            {/each}
+        </ul>
+    {/if}
+{/snippet}
+
+{#snippet topoLivro()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+{/snippet}
+
+{#snippet largo()}
+    {#if unidadeId <= 0}
+        <p class="sys-muted">Escolha curso, projeto, currículo e unidade didática para montar a matriz de notas.</p>
+    {:else if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando o livro de notas…</p>
+    {:else if !alunos.length}
+        <p class="sys-vazio">{mensagemVazia}</p>
+    {:else}
+        <div class="gs-pa-quadro-cabecalho ga-matriz-cabecalho">
+            <h5>Livro de notas da unidade</h5>
+            <span class="sys-muted">
+                {alunos.length} discente(s) × {avaliacoes.length} avaliação(ões) — {preenchidas} nota(s) preenchida(s)
+            </span>
+        </div>
+        {#if notagerada}
+            <p class="sys-muted">
+                A nota da unidade é gerada pela regra do projeto pedagógico:
+                {regraNota.map((item) => `${item.nome || `#${item.tipoid}`} (peso ${item.peso})`).join(' · ')}.
+                A coluna acompanha as notas da tela e é gravada ao salvar o livro.
+            </p>
+        {/if}
+        <div class="ga-tabela-rolavel">
+            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                <thead>
+                    <tr>
+                        <th scope="col">Discente</th>
+                        <th scope="col">
+                            <span class="ga-avaliacao-titulo">Nota da unidade</span>
+                            <span class="sys-muted ga-avaliacao-meta">Nota da própria unidade didática</span>
+                        </th>
+                        {#each avaliacoes as avaliacao (avaliacao.id)}
+                            <th scope="col">
+                                <span class="ga-avaliacao-titulo">
+                                    {avaliacao.sigla ? `${avaliacao.sigla} · ${avaliacao.title}` : avaliacao.title}
+                                </span>
+                                {#if avaliacao.modalidade}
+                                    <span class="sys-muted ga-avaliacao-meta">{avaliacao.modalidade}</span>
+                                {/if}
+                                {#if avaliacao.quizzes.length}
+                                    <span class="sys-muted ga-avaliacao-meta">
+                                        {avaliacao.quizzes.join(' · ')}
+                                    </span>
+                                {/if}
+                                {#if (avaliacao.conteudos ?? []).length}
+                                    <span class="sys-muted ga-avaliacao-meta"
+                                        title={(avaliacao.conteudos ?? []).map((c) => c.title).join('\n')}>
+                                        {(avaliacao.conteudos ?? []).length} conteúdo(s) curricular(es)
+                                    </span>
+                                {/if}
+                            </th>
+                        {/each}
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each alunos as aluno (aluno.id)}
+                        <TableBodyRow>
+                            <td>
+                                <span class="ga-discente">{aluno.nome}</span><br />
+                                <span class="sys-muted">{aluno.email}</span>
+                            </td>
+                            <td>
+                                {#if notagerada}
+                                    <span class="ga-nota-calculada">
+                                        {textoNotaCalculada(aluno.id)}
+                                    </span>
+                                {:else}
+                                    <input class="sys-campo ga-nota" type="text" inputmode="decimal"
+                                        maxlength="8"
+                                        aria-label={`Nota da unidade de ${aluno.nome}`}
+                                        value={notaUnidade[String(aluno.id)] ?? ''}
+                                        oninput={(evento) => definirNotaUnidade(aluno.id, evento)} />
+                                {/if}
+                            </td>
+                            {#each avaliacoes as avaliacao (avaliacao.id)}
+                                <td>
+                                    <input class="sys-campo ga-nota" type="text" inputmode="decimal"
+                                        maxlength="8"
+                                        aria-label={`Nota de ${aluno.nome} em ${avaliacao.title}`}
+                                        value={valorDe(avaliacao.id, aluno.id)}
+                                        oninput={(evento) => definirValor(avaliacao.id, aluno.id, evento)} />
+                                </td>
+                            {/each}
+                        </TableBodyRow>
+                    {/each}
+                </tbody>
+            </Table>
+        </div>
+    {/if}
+{/snippet}
+
+{#snippet acoesLivro()}
+    {#if unidadeId > 0 && alunos.length && !carregando}
+        {#if avaliacoes.length > 0}
+            <button type="button" class="sys-botao sys-botao-contorno"
+                onclick={preencherDosQuizzes}>
+                Preencher com os quizzes
+            </button>
+        {/if}
+        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}>
+            Salvar livro de notas
+        </button>
+    {/if}
+{/snippet}
+
 <DialogoConfirmacao aberto={exclusao !== null} titulo="Excluir livro de notas"
     mensagem={exclusao
         ? `Excluir ${exclusao.rotulo}? As notas lançadas serão removidas e a ação será registrada no histórico de auditoria.`
@@ -765,8 +913,42 @@
     textoConfirmar="Salvar livro de notas" aoConfirmar={gravar} aoCancelar={() => (confirmar = false)} />
 
 <style>
-    .ga-campos {
-        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    /* Quadro "Avaliações e conteúdos curriculares" (coluna da direita). */
+    .ga-avaliacoes-conteudos,
+    .ga-conteudos {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.5rem;
+    }
+    .ga-avaliacao-resumo {
+        display: grid;
+        gap: 0.1rem;
+        cursor: pointer;
+    }
+    .ga-avaliacao-resumo:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+    .ga-conteudos {
+        gap: 0.3rem;
+        margin: 0.4rem 0 0 0.75rem;
+    }
+    .ga-conteudos > li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.3rem 0.6rem;
+        padding: 0.35rem 0.55rem;
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+        font-size: 0.9rem;
+    }
+    .ga-conteudos-vazio {
+        margin: 0.35rem 0 0 0.75rem;
+        font-size: 0.88rem;
     }
     .ga-livro-barra {
         display: flex;
@@ -781,10 +963,6 @@
         gap: 0.5rem;
     }
     /* Ações do livro (preencher e salvar) ficam abaixo da matriz, à direita. */
-    .ga-livro-acoes-fim {
-        justify-content: flex-end;
-        margin-top: 0.6rem;
-    }
     .ga-tabela-rolavel {
         overflow-x: auto;
     }

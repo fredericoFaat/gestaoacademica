@@ -10,15 +10,15 @@
      * dois cadastros a tela grava; o resto é o mesmo.
      */
     import { onMount } from 'svelte';
-    import { ChevronDownOutline } from 'flowbite-svelte-icons';
     import { MODALIDADES_DIARIO, type TipoDiario } from './modalidadesDiario';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModalidadeDiario } from '../lib/types';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -59,6 +59,12 @@
 
     let def = $derived(MODALIDADES_DIARIO[diario]);
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // Prefixo do Título: "diário de rotina" → Modalidade_de_diário_de_rotina_.
+    let prefixo = $derived(`Modalidade_de_${def.nome.replace(/ /g, '_')}_`);
+    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    let camposPreenchidos = $derived(
+        [Number(tipoid) > 0, descricao.trim() !== '', Number(informemodalidadeid) > 0].filter(Boolean).length,
+    );
 
     onMount(async () => {
         // As modalidades de fluxo do diário vêm do mesmo catálogo do formulário do
@@ -90,10 +96,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = `Preencha o título da modalidade de ${def.nome}.`;
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (Number(tipoid) <= 0) {
             erro = 'Selecione a modalidade de fluxo.';
             return;
@@ -140,34 +143,35 @@
     }
 </script>
 
+{#snippet icone()}<def.icone />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><def.icone /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-rm-titulo">
-                {registro ? `Editar modalidade de ${def.nome}` : `Nova modalidade de ${def.nome}`}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-    {#if registro}
-        <AvisoEdicao {registro} />
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-rm-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-rm-titulo"
+            titulo={registro ? `Editar modalidade de ${def.nome}: ${codigo}` : `Nova modalidade de ${def.nome}`}
+            raiz={`Modalidade de ${def.nome}`} {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                tipoSelecionado ? { texto: tipoSelecionado.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
+                { texto: Number(informemodalidadeid) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
+                { texto: perfis.length > 0 ? `${perfis.length} perfil(is)` : 'Todos os perfis', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={3}
+            seletor={fluxoChecklistPerfis} tituloSeletor="Fluxo herdado, check-list e perfis"
+            indicadores={[
+                { rotulo: 'Tarefas do fluxo', texto: String(tipoSelecionado?.tarefas?.length ?? 0) },
+                { rotulo: 'Perfis', texto: perfis.length > 0 ? String(perfis.length) : 'Todos' },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-rm-titulo-campo" bind:valor={codigo} {prefixo} />
                 <label class="sys-label" for="gs-rm-tipo">Modalidade de fluxo</label>
                 <select id="gs-rm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -182,52 +186,52 @@
                         tarefas do fluxo.
                     </p>
                 {/if}
-                {#if tipoSelecionado}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-                {/if}
                 <label class="sys-label" for="gs-rm-descricao">Descrição (opcional)</label>
                 <textarea id="gs-rm-descricao" class="sys-area-texto" rows="3" bind:value={descricao}></textarea>
-            </fieldset>
-
-            <!-- O diário que escolhe esta modalidade copia os itens no encaminhamento. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list
-                </legend>
-                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="rm" ajuda={false}
-                    aoErro={(mensagem) => (erro = mensagem)} />
-            </fieldset>
-
-            <PerfisModalidade idBase="gs-rm-perfil" numero={3} bind:perfis />
-
-            <CampoArquivado id="gs-rm-arquivado" bind:arquivado />
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void limpar()}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <CampoArquivado id="gs-rm-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet fluxoChecklistPerfis()}
+    {#if tipoSelecionado}
+        <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+            rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+    {:else}
+        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
+    {/if}
+    <!-- O diário que escolhe esta modalidade copia os itens no encaminhamento. -->
+    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="rm" ajuda={false}
+        aoErro={(mensagem) => (erro = mensagem)} />
+    <PerfisModalidade idBase="gs-rm-perfil" bind:perfis />
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void limpar()}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={`Salvar modalidade de ${def.nome}`}
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || `${prefixo} (próximo número)`}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-rm-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>

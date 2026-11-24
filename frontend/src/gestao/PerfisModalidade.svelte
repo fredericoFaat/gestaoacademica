@@ -12,8 +12,12 @@
         idBase = 'gs-perfis',
     }: {
         perfis?: string[];
-        /** Número do bloco no formulário (os campos vêm antes e depois dele). */
-        numero: number;
+        /**
+         * Número do bloco no formulário (os campos vêm antes e depois dele). Sem
+         * número (formulários no padrão do plano, CadastroPlano) a legenda sai só
+         * com o texto.
+         */
+        numero?: number;
         /** Prefixo dos ids, diferente em cada formulário. */
         idBase?: string;
     } = $props();
@@ -28,7 +32,7 @@
 
 <fieldset class="gs-acesso-bloco">
     <legend class="gs-acesso-legenda">
-        <span class="gs-acesso-numero" aria-hidden="true">{numero}</span> Perfis que veem a modalidade
+        {#if numero}<span class="gs-acesso-numero" aria-hidden="true">{numero}</span>{/if} Perfis que veem a modalidade
     </legend>
     <p class="sys-muted">
         A modalidade só aparece para escolha nos perfis marcados. Nenhum marcado =

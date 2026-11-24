@@ -105,8 +105,15 @@ final class acoes_classificador {
                 return true;
 
             case 'classificador_funcoes':
+                // As funções e os conteúdos curriculares (com unidade e ementa)
+                // alimentam os dois cartões de relação da questão.
+                $conteudosclassificador = classificador::conteudos();
                 resposta::enviar(['ok' => true, 'funcoes' => classificador::funcoes(),
-                'max' => classificador::MAX_FUNCOES]);
+                'max' => classificador::MAX_FUNCOES,
+                'conteudos' => $conteudosclassificador,
+                'maxconteudos' => classificador::MAX_CONTEUDOS,
+                // Curso → unidade didática → ementa: o filtro em cascata dos conteúdos.
+                'filtrosconteudo' => classificador::filtros_conteudos($conteudosclassificador)]);
                 return true;
 
             case 'classificador_relacoes':
@@ -167,7 +174,9 @@ final class acoes_classificador {
                 $relacoesclassificadas = classificador::salvar_relacoes(
                     $questaoclassificada,
                     is_array($payload['funcaoids'] ?? null) ? $payload['funcaoids'] : [],
-                    (int) $USER->id
+                    (int) $USER->id,
+                    // Sem a chave (cliente antigo) os conteúdos gravados ficam.
+                    is_array($payload['conteudoids'] ?? null) ? $payload['conteudoids'] : null
                 );
                 resposta::auditar(
                     'classificador_relacionar',
@@ -177,6 +186,7 @@ final class acoes_classificador {
                     [
                     'questionid' => $questaoclassificada,
                     'funcaoids' => $relacoesclassificadas['funcaoids'],
+                    'conteudoids' => $relacoesclassificadas['conteudoids'],
                     ]
                 );
                 resposta::enviar(['ok' => true] + $relacoesclassificadas);

@@ -186,6 +186,10 @@ export interface AvaliacaoVinculo {
 export interface VinculoCurriculo {
     id: number;
     entidade: 'vinculo';
+    /** Posição da unidade didática no currículo (reposicionada no formulário). */
+    sortorder?: number;
+    /** Ordem das ementas da unidade e dos conteúdos de cada ementa neste currículo. */
+    ordemementas?: OrdemEmenta[];
     curriculoid: number;
     curriculonome: string;
     unidadecurricularid: number;
@@ -600,59 +604,8 @@ export const CSV_CURSOS: Record<EntidadeCursoAcademico, EntidadeCsv> = {
     curso_vinculo: 'curso_vinculo',
 };
 
-/** Unidade didática do curso no Nível de complexidade. */
-export interface NivelUnidade {
-    id: number;
-    title: string;
-    sigla: string;
-    /** Ementas da unidade com os conteúdos (vêm junto de `nivel_complexidade_unidades`). */
-    ementas?: NivelEmentaOpcao[];
-}
-
-/** Conteúdo curricular da ementa, como vem de `nivel_complexidade_ementas`. */
-export interface NivelConteudoOpcao {
-    id: number;
-    title: string;
-}
-
-/** Ementa da unidade, com os conteúdos curriculares dela. */
-export interface NivelEmentaOpcao {
-    id: number;
-    title: string;
-    conteudos: NivelConteudoOpcao[];
-}
-
-/** Conteúdo gravado na ementa: posição + nível (0 = sem nível). */
-export interface NivelConteudoItem {
-    conteudoid: number;
-    nivel: number;
-    title: string;
-}
-
-/** Ementa gravada na unidade: posição, nível (0 = sem nível) e conteúdos. */
-export interface NivelEmentaItem {
+/** Ordem de uma ementa no vínculo do currículo e dos conteúdos curriculares dela. */
+export interface OrdemEmenta {
     ementaid: number;
-    nivel: number;
-    title: string;
-    conteudos: NivelConteudoItem[];
-}
-
-/** Item gravado: unidade na posição da lista, com o nível de 1 a 5 e as ementas. */
-export interface NivelItem {
-    unidadeid: number;
-    nivel: number;
-    title: string;
-    sigla: string;
-    ementas: NivelEmentaItem[];
-}
-
-/** Cadastro do Nível de complexidade (Nível_de_complexidade_). */
-export interface NivelComplexidade {
-    id: number;
-    title: string;
-    cursoid: number;
-    curso: string;
-    itens: NivelItem[];
-    timecreated: number;
-    timemodified: number;
+    conteudoids: number[];
 }

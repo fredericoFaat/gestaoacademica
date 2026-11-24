@@ -14,10 +14,11 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { CategoriaLegenda, ModalidadeInforme, RegistroLegenda, TarefaEnquete, TipoCampoInforme } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
@@ -26,7 +27,6 @@
         ArrowLeftOutline,
         ArrowRightOutline,
         ArrowUpOutline,
-        ChevronDownOutline,
         DotsVerticalOutline,
         FilePenOutline,
     } from 'flowbite-svelte-icons';
@@ -126,6 +126,11 @@
     // modalidade não pode ser salva (o servidor recusa pela mesma regra).
     let temCampoLegenda = $derived(colunas.some((coluna) => coluna.campos.some((campo) => campo.tipo === 'legenda')));
     let faltaLegenda = $derived(temCampoLegenda && legendasInforme === 0);
+    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    let camposPreenchidos = $derived(
+        [Boolean(tipoid), totalCampos > 0 && colunas.every((c) => c.campos.every((campo) => campo.rotulo.trim() !== '')),
+            Number(informemodalidadeid) > 0].filter(Boolean).length,
+    );
     // "Fora do fluxo" é da modalidade de fluxo: só com ela o campo pode ser de
     // responsabilidade do acompanhante (§11). O `forafluxo` chega como 0/1.
     let foraDoFluxo = $derived(!!tipoSelecionado && Number(tipoSelecionado.forafluxo ?? 0) === 1);
@@ -405,10 +410,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'O título da modalidade de formulário ainda não foi gerada. Atualize a página e tente de novo.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (!tipoid) {
             erro = 'Escolha a modalidade de fluxo.';
             return;
@@ -489,35 +491,35 @@
     }
 </script>
 
+{#snippet icone()}<FilePenOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><FilePenOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-im-titulo">{registro ? 'Editar modalidade de formulário' : 'Nova modalidade de formulário'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <AvisoEdicao {registro} />
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-im-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-im-titulo"
+            titulo={registro ? `Editar modalidade de formulário: ${codigo}` : 'Nova modalidade de formulário'}
+            raiz="Modalidade de formulário" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                tipoSelecionado ? { texto: tipoSelecionado.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
+                ...(foraDoFluxo ? [{ texto: 'Fora do fluxo', tom: 'aviso' as const }] : []),
+                { texto: Number(informemodalidadeid) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            preenchidos={camposPreenchidos} campos={3}
+            seletor={gradeDoFormulario} tituloSeletor="Colunas e campos do formulário"
+            quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis }]}
+            indicadores={[
+                { rotulo: 'Linhas', texto: String(linhas.length) },
+                { rotulo: 'Colunas', texto: String(colunas.length) },
+                { rotulo: 'Campos', texto: String(totalCampos) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-im-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_formulário_" />
                 <label class="sys-label" for="gs-im-tipo">
                     Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
                 </label>
@@ -530,263 +532,261 @@
                 {#if tipos.length === 0}
                     <p class="sys-muted">
                         Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
-                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
+                        <strong>Modalidade de fluxo, check-list e legenda</strong> para poder salvar a modalidade.
                     </p>
                 {/if}
-                {#if tipoSelecionado && tipoSelecionado.tarefas.length}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-                {/if}
-            </fieldset>
+                <CampoArquivado id="gs-im-arquivado" bind:arquivado={arquivado} />
+            {/snippet}
+        </CadastroPlano>
+    {/if}
+</div>
 
-            <!-- Check-list em card próprio: o formulário que escolhe esta modalidade
-                 copia os itens dela no encaminhamento e não escolhe outra (§11). -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list
-                </legend>
-                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="im" ajuda={false}
-                    aoErro={(mensagem) => (erro = mensagem)} />
-            </fieldset>
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
 
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Colunas e campos do formulário
-                </legend>
+{#snippet gradeDoFormulario()}
+    <!-- Quantas legendas o tipo "Legenda (lista suspensa)" vai oferecer. -->
+    {#if legendasInforme === 0}
+        <Alerta tom="aviso" papel="status">
+            Nenhuma legenda de modalidade de legenda do formulário está cadastrada:
+            o tipo “Legenda (lista suspensa)” fica sem opções e a modalidade
+            não pode ser salva com ele até haver uma legenda em uma modalidade de legenda
+            que não seja <strong>Motivos de ausência</strong> ou
+            <strong>Fatos observados</strong>.
+        </Alerta>
+    {:else}
+        <p class="sys-muted">
+            {legendasInforme}
+            {legendasInforme === 1 ? 'legenda de formulário' : 'legendas de formulário'}
+            disponível(is): são as opções do tipo “Legenda (lista suspensa)”.
+        </p>
+    {/if}
 
-                <!-- Quantas legendas o tipo "Legenda (lista suspensa)" vai oferecer. -->
-                {#if legendasInforme === 0}
-                    <Alerta tom="aviso" papel="status">
-                        Nenhuma legenda de modalidade de legenda do formulário está cadastrada:
-                        o tipo “Legenda (lista suspensa)” fica sem opções e a modalidade
-                        não pode ser salva com ele até haver uma legenda em uma modalidade de legenda
-                        que não seja <strong>Motivos de ausência</strong> ou
-                        <strong>Fatos observados</strong>.
-                    </Alerta>
-                {:else}
-                    <p class="sys-muted">
-                        {legendasInforme}
-                        {legendasInforme === 1 ? 'legenda de formulário' : 'legendas de formulário'}
-                        disponível(is): são as opções do tipo “Legenda (lista suspensa)”.
-                    </p>
-                {/if}
+    <!-- Grade da modalidade: as linhas ficam uma embaixo da outra e cada
+         linha reúne as suas colunas lado a lado; cada coluna tem os campos. -->
+    <div class="gs-im-linhas">
+    {#each linhas as linha, linhaIndice (linha)}
+    {@const daLinha = colunasDaLinha(linha)}
+    <section class="gs-im-linha" aria-labelledby={`gs-im-linha-${linha}`}>
+        <div class="gs-im-linha-topo">
+            <h4 id={`gs-im-linha-${linha}`} class="gs-acesso-fluxo-titulo">Linha {linhaIndice + 1}</h4>
+            {#if linhas.length > 1}
+                <button type="button"
+                    class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                    onclick={() => void removerLinha(linha)}>
+                    Remover linha<span class="sr-only"> {linhaIndice + 1}</span>
+                </button>
+            {/if}
+        </div>
+    <ol class="gs-im-colunas">
+    {#each daLinha as { coluna, indice: colunaIndice }, posicao (colunaIndice)}
+        <li class="gs-im-coluna-item"
+            class:gs-ordenavel-arrastando={arrastandoColuna === colunaIndice}
+            class:gs-ordenavel-alvo={alvoColuna === colunaIndice && arrastandoColuna !== colunaIndice}
+            draggable="true"
+            ondragstart={(evento) => iniciarArrasteColuna(evento, colunaIndice)}
+            ondragover={(evento) => sobreColuna(evento, colunaIndice)}
+            ondrop={(evento) => soltarColuna(evento, colunaIndice)}
+            ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
+        <fieldset class="gs-im-coluna">
+            <legend>Coluna {posicao + 1}</legend>
 
-                <!-- Grade da modalidade: as linhas ficam uma embaixo da outra e cada
-                     linha reúne as suas colunas lado a lado; cada coluna tem os campos. -->
-                <div class="gs-im-linhas">
-                {#each linhas as linha, linhaIndice (linha)}
-                {@const daLinha = colunasDaLinha(linha)}
-                <section class="gs-im-linha" aria-labelledby={`gs-im-linha-${linha}`}>
-                    <div class="gs-im-linha-topo">
-                        <h4 id={`gs-im-linha-${linha}`} class="gs-acesso-fluxo-titulo">Linha {linhaIndice + 1}</h4>
-                        {#if linhas.length > 1}
-                            <button type="button"
-                                class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                onclick={() => void removerLinha(linha)}>
-                                Remover linha<span class="sr-only"> {linhaIndice + 1}</span>
-                            </button>
-                        {/if}
-                    </div>
-                <ol class="gs-im-colunas">
-                {#each daLinha as { coluna, indice: colunaIndice }, posicao (colunaIndice)}
-                    <li class="gs-im-coluna-item"
-                        class:gs-ordenavel-arrastando={arrastandoColuna === colunaIndice}
-                        class:gs-ordenavel-alvo={alvoColuna === colunaIndice && arrastandoColuna !== colunaIndice}
-                        draggable="true"
-                        ondragstart={(evento) => iniciarArrasteColuna(evento, colunaIndice)}
-                        ondragover={(evento) => sobreColuna(evento, colunaIndice)}
-                        ondrop={(evento) => soltarColuna(evento, colunaIndice)}
-                        ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
-                    <fieldset class="gs-im-coluna">
-                        <legend>Coluna {posicao + 1}</legend>
-
-                        <!-- A alça arrasta a coluna; os botões são o caminho de teclado. -->
-                        <div class="gs-im-arraste">
-                            <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
-                            <span class="sys-muted">Arraste a coluna para ordenar</span>
-                            <div class="gs-ordenavel-mover">
-                                <button type="button" id={`gs-im-coluna-${colunaIndice}-cima`}
-                                    class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a esquerda`}
-                                    disabled={posicao === 0}
-                                    onclick={() => void moverColuna(colunaIndice, daLinha[posicao - 1].indice, 'cima')}>
-                                    <ArrowLeftOutline />
-                                </button>
-                                <button type="button" id={`gs-im-coluna-${colunaIndice}-baixo`}
-                                    class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a direita`}
-                                    disabled={posicao === daLinha.length - 1}
-                                    onclick={() => void moverColuna(colunaIndice, daLinha[posicao + 1].indice, 'baixo')}>
-                                    <ArrowRightOutline />
-                                </button>
-                            </div>
-                        </div>
-
-                        <label class="sys-label" for={`gs-im-coluna-${colunaIndice}`}>
-                            Título da coluna
-                        </label>
-                        <input id={`gs-im-coluna-${colunaIndice}`} class="sys-campo" type="text"
-                            required maxlength="80" bind:value={coluna.titulo} />
-
-                        <ul class="gs-ordenavel-lista">
-                            {#each coluna.campos as campo, campoIndice (campoIndice)}
-                                <li class="gs-ordenavel-item"
-                                    class:gs-ordenavel-arrastando={campoArrastando(colunaIndice, campoIndice)}
-                                    class:gs-ordenavel-alvo={campoAlvo(colunaIndice, campoIndice)}
-                                    draggable="true"
-                                    ondragstart={(evento) => iniciarArrasteCampo(evento, colunaIndice, campoIndice)}
-                                    ondragover={(evento) => sobreCampo(evento, colunaIndice, campoIndice)}
-                                    ondrop={(evento) => soltarCampo(evento, colunaIndice, campoIndice)}
-                                    ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
-                                    <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
-                                    <span class="gs-ordenavel-posicao" aria-hidden="true">{campoIndice + 1}</span>
-                                    <div class="gs-ordenavel-campo">
-                                        <label class="sys-label" for={`gs-im-campo-${colunaIndice}-${campoIndice}`}>
-                                            Rótulo do campo {campoIndice + 1}
-                                        </label>
-                                        <input id={`gs-im-campo-${colunaIndice}-${campoIndice}`}
-                                            class="sys-campo" type="text" required maxlength="100"
-                                            bind:value={campo.rotulo} />
-                                    </div>
-                                    <div class="gs-ordenavel-campo-curto">
-                                        <label class="sys-label" for={`gs-im-tipo-${colunaIndice}-${campoIndice}`}>
-                                            Tipo
-                                        </label>
-                                        <select id={`gs-im-tipo-${colunaIndice}-${campoIndice}`}
-                                            class="sys-selecao" bind:value={campo.tipo}>
-                                            {#each TIPOS as opcao (opcao.valor)}
-                                                <option value={opcao.valor}>{opcao.rotulo}</option>
-                                            {/each}
-                                        </select>
-                                    </div>
-                                    {#if campo.tipo === 'legenda'}
-                                        <div class="gs-ordenavel-campo-curto">
-                                            <label class="sys-label" for={`gs-im-cat-${colunaIndice}-${campoIndice}`}>
-                                                Modalidade da legenda
-                                            </label>
-                                            <select id={`gs-im-cat-${colunaIndice}-${campoIndice}`}
-                                                class="sys-selecao" bind:value={campo.categoriaid}>
-                                                <option value={0}>Todas as modalidades de legenda do formulário</option>
-                                                {#each categoriasInforme as categoria (categoria.id)}
-                                                    <option value={categoria.id}>{categoria.title}{categoria.restrita ? ' (restrita)' : ''}</option>
-                                                {/each}
-                                            </select>
-                                        </div>
-                                    {/if}
-                                    {#if foraDoFluxo}
-                                        <div class="gs-ordenavel-campo-curto">
-                                            <label class="sys-label" for={`gs-im-resp-${colunaIndice}-${campoIndice}`}>
-                                                Quem preenche
-                                            </label>
-                                            <select id={`gs-im-resp-${colunaIndice}-${campoIndice}`}
-                                                class="sys-selecao" bind:value={campo.responsavel}>
-                                                <option value="encaminhador">Quem encaminha o formulário</option>
-                                                <option value="acompanhante">Usuário fora do fluxo</option>
-                                            </select>
-                                        </div>
-                                    {/if}
-                                    <div class="gs-ordenavel-mover">
-                                        <button type="button" id={`gs-im-campo-${colunaIndice}-${campoIndice}-cima`}
-                                            class="sys-botao sys-botao-contorno sys-botao-xs"
-                                            aria-label={`Subir o campo ${campoIndice + 1}`}
-                                            disabled={campoIndice === 0}
-                                            onclick={() => void moverCampo(colunaIndice, campoIndice, campoIndice - 1, 'cima')}>
-                                            <ArrowUpOutline />
-                                        </button>
-                                        <button type="button" id={`gs-im-campo-${colunaIndice}-${campoIndice}-baixo`}
-                                            class="sys-botao sys-botao-contorno sys-botao-xs"
-                                            aria-label={`Descer o campo ${campoIndice + 1}`}
-                                            disabled={campoIndice === coluna.campos.length - 1}
-                                            onclick={() => void moverCampo(colunaIndice, campoIndice, campoIndice + 1, 'baixo')}>
-                                            <ArrowDownOutline />
-                                        </button>
-                                    </div>
-                                    <button type="button"
-                                        class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                                        disabled={coluna.campos.length <= 1}
-                                        onclick={() => removerCampo(colunaIndice, campoIndice)}>
-                                        Remover<span class="sr-only"> o campo {campoIndice + 1} da coluna {colunaIndice + 1}</span>
-                                    </button>
-                                </li>
-                            {/each}
-                        </ul>
-
-                        <div class="gs-acesso-acoes">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                onclick={() => adicionarCampo(colunaIndice)}>
-                                Acrescentar campo
-                            </button>
-                            <button type="button"
-                                class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                                disabled={colunas.length <= 1}
-                                onclick={() => removerColuna(colunaIndice)}>
-                                Remover<span class="sr-only"> a coluna {posicao + 1} da linha {linhaIndice + 1}</span>
-                            </button>
-                        </div>
-                    </fieldset>
-                    </li>
-                {/each}
-                </ol>
-                    <div class="gs-acesso-acoes">
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            onclick={() => void adicionarColuna(linha)}>
-                            Acrescentar coluna<span class="sr-only"> na linha {linhaIndice + 1}</span>
-                        </button>
-                    </div>
-                </section>
-                {/each}
-                </div>
-                <p class="sr-only" role="status" aria-live="polite">{anuncio}</p>
-
-                <div class="gs-acesso-acoes">
-                    <button type="button" id="gs-im-adicionar-linha" class="sys-botao sys-botao-contorno sys-botao-sm"
-                        onclick={() => void adicionarLinha()}>
-                        Acrescentar linha
+            <!-- A alça arrasta a coluna; os botões são o caminho de teclado. -->
+            <div class="gs-im-arraste">
+                <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                <span class="sys-muted">Arraste a coluna para ordenar</span>
+                <div class="gs-ordenavel-mover">
+                    <button type="button" id={`gs-im-coluna-${colunaIndice}-cima`}
+                        class="sys-botao sys-botao-contorno sys-botao-xs"
+                        aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a esquerda`}
+                        disabled={posicao === 0}
+                        onclick={() => void moverColuna(colunaIndice, daLinha[posicao - 1].indice, 'cima')}>
+                        <ArrowLeftOutline />
+                    </button>
+                    <button type="button" id={`gs-im-coluna-${colunaIndice}-baixo`}
+                        class="sys-botao sys-botao-contorno sys-botao-xs"
+                        aria-label={`Mover a coluna ${posicao + 1} da linha ${linhaIndice + 1} para a direita`}
+                        disabled={posicao === daLinha.length - 1}
+                        onclick={() => void moverColuna(colunaIndice, daLinha[posicao + 1].indice, 'baixo')}>
+                        <ArrowRightOutline />
                     </button>
                 </div>
-            </fieldset>
+            </div>
 
-            <PerfisModalidade idBase="gs-im-perfil" numero={3} bind:perfis />
-            {#if temCampoRestrito}
-                <Alerta tom="aviso" papel="status">
-                    Um campo usa uma modalidade de legenda restrita (Acontecimentos pessoais ou profissionais):
-                    marque só os perfis <strong>Pedagogo</strong>, <strong>Psicopedagogo</strong> e/ou
-                    <strong>Gestor acadêmico</strong>, e use uma modalidade de fluxo cujos responsáveis tenham um
-                    desses perfis. A gravação recusa o que não seguir a regra.
-                </Alerta>
-            {/if}
+            <label class="sys-label" for={`gs-im-coluna-${colunaIndice}`}>
+                Título da coluna
+            </label>
+            <input id={`gs-im-coluna-${colunaIndice}`} class="sys-campo" type="text"
+                required maxlength="80" bind:value={coluna.titulo} />
 
-            <CampoArquivado id="gs-im-arquivado" bind:arquivado={arquivado} />
+            <ul class="gs-ordenavel-lista">
+                {#each coluna.campos as campo, campoIndice (campoIndice)}
+                    <li class="gs-ordenavel-item"
+                        class:gs-ordenavel-arrastando={campoArrastando(colunaIndice, campoIndice)}
+                        class:gs-ordenavel-alvo={campoAlvo(colunaIndice, campoIndice)}
+                        draggable="true"
+                        ondragstart={(evento) => iniciarArrasteCampo(evento, colunaIndice, campoIndice)}
+                        ondragover={(evento) => sobreCampo(evento, colunaIndice, campoIndice)}
+                        ondrop={(evento) => soltarCampo(evento, colunaIndice, campoIndice)}
+                        ondragend={(evento) => { evento.stopPropagation(); encerrarArraste(); }}>
+                        <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                        <span class="gs-ordenavel-posicao" aria-hidden="true">{campoIndice + 1}</span>
+                        <div class="gs-ordenavel-campo">
+                            <label class="sys-label" for={`gs-im-campo-${colunaIndice}-${campoIndice}`}>
+                                Rótulo do campo {campoIndice + 1}
+                            </label>
+                            <input id={`gs-im-campo-${colunaIndice}-${campoIndice}`}
+                                class="sys-campo" type="text" required maxlength="100"
+                                bind:value={campo.rotulo} />
+                        </div>
+                        <div class="gs-ordenavel-campo-curto">
+                            <label class="sys-label" for={`gs-im-tipo-${colunaIndice}-${campoIndice}`}>
+                                Tipo
+                            </label>
+                            <select id={`gs-im-tipo-${colunaIndice}-${campoIndice}`}
+                                class="sys-selecao" bind:value={campo.tipo}>
+                                {#each TIPOS as opcao (opcao.valor)}
+                                    <option value={opcao.valor}>{opcao.rotulo}</option>
+                                {/each}
+                            </select>
+                        </div>
+                        {#if campo.tipo === 'legenda'}
+                            <div class="gs-ordenavel-campo-curto">
+                                <label class="sys-label" for={`gs-im-cat-${colunaIndice}-${campoIndice}`}>
+                                    Modalidade da legenda
+                                </label>
+                                <select id={`gs-im-cat-${colunaIndice}-${campoIndice}`}
+                                    class="sys-selecao" bind:value={campo.categoriaid}>
+                                    <option value={0}>Todas as modalidades de legenda do formulário</option>
+                                    {#each categoriasInforme as categoria (categoria.id)}
+                                        <option value={categoria.id}>{categoria.title}{categoria.restrita ? ' (restrita)' : ''}</option>
+                                    {/each}
+                                </select>
+                            </div>
+                        {/if}
+                        {#if foraDoFluxo}
+                            <div class="gs-ordenavel-campo-curto">
+                                <label class="sys-label" for={`gs-im-resp-${colunaIndice}-${campoIndice}`}>
+                                    Quem preenche
+                                </label>
+                                <select id={`gs-im-resp-${colunaIndice}-${campoIndice}`}
+                                    class="sys-selecao" bind:value={campo.responsavel}>
+                                    <option value="encaminhador">Quem encaminha o formulário</option>
+                                    <option value="acompanhante">Usuário fora do fluxo</option>
+                                </select>
+                            </div>
+                        {/if}
+                        <div class="gs-ordenavel-mover">
+                            <button type="button" id={`gs-im-campo-${colunaIndice}-${campoIndice}-cima`}
+                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                aria-label={`Subir o campo ${campoIndice + 1}`}
+                                disabled={campoIndice === 0}
+                                onclick={() => void moverCampo(colunaIndice, campoIndice, campoIndice - 1, 'cima')}>
+                                <ArrowUpOutline />
+                            </button>
+                            <button type="button" id={`gs-im-campo-${colunaIndice}-${campoIndice}-baixo`}
+                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                aria-label={`Descer o campo ${campoIndice + 1}`}
+                                disabled={campoIndice === coluna.campos.length - 1}
+                                onclick={() => void moverCampo(colunaIndice, campoIndice, campoIndice + 1, 'baixo')}>
+                                <ArrowDownOutline />
+                            </button>
+                        </div>
+                        <button type="button"
+                            class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
+                            disabled={coluna.campos.length <= 1}
+                            onclick={() => removerCampo(colunaIndice, campoIndice)}>
+                            Remover<span class="sr-only"> o campo {campoIndice + 1} da coluna {colunaIndice + 1}</span>
+                        </button>
+                    </li>
+                {/each}
+            </ul>
 
             <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario"
-                    disabled={salvando || !tipoid || faltaLegenda} aria-busy={salvando}>
-                    Salvar
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                    onclick={() => adicionarCampo(colunaIndice)}>
+                    Acrescentar campo
+                </button>
+                <button type="button"
+                    class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
+                    disabled={colunas.length <= 1}
+                    onclick={() => removerColuna(colunaIndice)}>
+                    Remover<span class="sr-only"> a coluna {posicao + 1} da linha {linhaIndice + 1}</span>
                 </button>
             </div>
-        </form>
-    {/if}
+        </fieldset>
+        </li>
+    {/each}
+    </ol>
+        <div class="gs-acesso-acoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                onclick={() => void adicionarColuna(linha)}>
+                Acrescentar coluna<span class="sr-only"> na linha {linhaIndice + 1}</span>
+            </button>
+        </div>
+    </section>
+    {/each}
     </div>
-    </details>
-</div>
+    <p class="sr-only" role="status" aria-live="polite">{anuncio}</p>
+
+    <div class="gs-acesso-acoes">
+        <button type="button" id="gs-im-adicionar-linha" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={() => void adicionarLinha()}>
+            Acrescentar linha
+        </button>
+    </div>
+{/snippet}
+
+{#snippet fluxoChecklistPerfis()}
+    {#if tipoSelecionado && tipoSelecionado.tarefas.length}
+        <FluxoTipo tarefas={tipoSelecionado.tarefas}
+            rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+    {:else}
+        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
+    {/if}
+    <!-- O formulário que escolhe esta modalidade copia os itens da check-list no
+         encaminhamento e não escolhe outra (§11). -->
+    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="im" ajuda={false}
+        aoErro={(mensagem) => (erro = mensagem)} />
+    <PerfisModalidade idBase="gs-im-perfil" bind:perfis />
+    {#if temCampoRestrito}
+        <Alerta tom="aviso" papel="status">
+            Um campo usa uma modalidade de legenda restrita (Acontecimentos pessoais ou profissionais):
+            marque só os perfis <strong>Pedagogo</strong>, <strong>Psicopedagogo</strong> e/ou
+            <strong>Gestor acadêmico</strong>, e use uma modalidade de fluxo cujos responsáveis tenham um
+            desses perfis. A gravação recusa o que não seguir a regra.
+        </Alerta>
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario"
+        disabled={salvando || !tipoid || faltaLegenda} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de formulário"
-    mensagem={`Salvar a modalidade "${codigo.trim()}" com ${colunas.length} coluna(s) e ${totalCampos} campo(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar a modalidade "${codigo.trim() || 'Modalidade_de_formulário_ (próximo número)'}" com ${colunas.length} coluna(s) e ${totalCampos} campo(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-im-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
     /* As linhas de campo usam o desenho compartilhado `.gs-ordenavel-*`

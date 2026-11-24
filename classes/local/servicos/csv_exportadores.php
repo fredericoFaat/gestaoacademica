@@ -39,17 +39,6 @@ trait csv_exportadores {
     }
 
     /**
-     * Linhas de exportação de nivel_complexidade.
-     *
-     * @param string $entidade
-     * @return array
-     */
-    private static function exportar_nivel_complexidade(string $entidade): array {
-        // Formato longo (unidade → ementa → conteúdo, na ordem gravada), pelo serviço.
-        return niveis_complexidade::linhas_csv();
-    }
-
-    /**
      * Linhas de exportação de neuro_atividade.
      *
      * @param string $entidade

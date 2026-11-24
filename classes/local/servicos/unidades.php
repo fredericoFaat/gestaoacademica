@@ -521,6 +521,8 @@ class unidades {
             // A gestão de conteúdo relaciona capítulos a conteúdos curriculares; sem
             // esta limpeza a relação ficaria apontando para um id inexistente.
             livro_digital::remover_conteudo($id);
+            // A questão do banco deixa de citar o conteúdo excluído.
+            classificador::remover_relacao_conteudo($id);
             $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
@@ -532,8 +534,6 @@ class unidades {
                 // O currículo da gestão curricular aponta para a mesma unidade:
                 // sem esta limpeza sobram vínculos e pré-requisitos órfãos (§16).
                 curriculos::remover_unidade($id, $userid);
-                // O nível de complexidade lista a unidade com o nível dela.
-                niveis_complexidade::remover_unidade($id, $userid);
                 // A gestão de conteúdo relaciona capítulos à unidade didática.
                 livro_digital::remover_unidade($id);
                 // A escolha de unidade saiu da modalidade de enquete (o upgrade

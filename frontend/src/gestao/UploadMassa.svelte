@@ -73,7 +73,6 @@
         docencia: 'Designação',
         neuro_atividade: 'Atividade especializada',
         livro_notas: 'Livro de notas',
-        nivel_complexidade: 'Nível de complexidade',
     };
 
     type Erro = { linha: number; erro: string };

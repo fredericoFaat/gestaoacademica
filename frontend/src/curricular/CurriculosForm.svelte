@@ -1,16 +1,39 @@
 <script lang="ts">
-    import { onMount, untrack } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { paraInputData } from '../lib/datas';
+    import { SEM_DATA, paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import ListaCurriculos from './ListaCurriculos.svelte';
-    import { BookOpenOutline, ChevronDownOutline, ClipboardCheckOutline, ClockOutline, DrawSquareOutline, LayersOutline, LinkOutline } from 'flowbite-svelte-icons';
+    import {
+        BadgeCheckOutline,
+        BookOpenOutline,
+        CheckCircleOutline,
+        ChevronDownOutline,
+        ChevronRightOutline,
+        ClipboardCheckOutline,
+        ClockOutline,
+        CogOutline,
+        DrawSquareOutline,
+        HomeOutline,
+        LayersOutline,
+        LinkOutline,
+        ListOutline,
+        ArrowDownOutline,
+        ArrowUpOutline,
+        DotsVerticalOutline,
+        PlusOutline,
+        StarOutline,
+        UserOutline,
+    } from 'flowbite-svelte-icons';
+    import Selo from '../lib/ui/Selo.svelte';
+    import { focarMover, moverItem } from '../lib/ordenavel';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -18,7 +41,9 @@
         CampoCurricular,
         Curriculo,
         CursoMoodle,
+        ElementoCurricular,
         EntidadeCurriculo,
+        OrdemEmenta,
         QuizMoodle,
         RegistroCurriculo,
         TipoAvaliacaoCurriculo,
@@ -122,6 +147,8 @@
         periodotipoid: number;
         courseids: number[];
         avaliacoes: LinhaAvaliacao[];
+        /** Ordem das ementas da unidade e dos conteúdos de cada ementa (só deste currículo). */
+        ordemementas: OrdemEmenta[];
     };
 
     let nome = $state('');
@@ -168,6 +195,33 @@
     let proximaChave = 1;
     let geracaoQuizzes = 0;
     let geracaoEmentas = 0;
+
+    // Editor de vínculos no padrão do plano de aprendizagem (mestre-detalhe):
+    // à esquerda o currículo e a lista das unidades vinculadas; à direita o
+    // detalhe da unidade escolhida, em abas. A escolha é guardada pela `chave`
+    // da linha, então sobrevive a acrescentar/remover outras linhas.
+    type AbaVinculo = 'vinculo' | 'avaliacoes' | 'ementas';
+    const ABAS_VINCULO: { valor: AbaVinculo; rotulo: string }[] = [
+        { valor: 'vinculo', rotulo: 'Vínculo' },
+        { valor: 'avaliacoes', rotulo: 'Avaliações' },
+        { valor: 'ementas', rotulo: 'Ementas' },
+    ];
+    /** Rótulo plural do filtro por tipo de unidade (as categorias fixas do cadastro). */
+    const PLURAIS: Record<string, string> = {
+        Disciplina: 'Disciplinas',
+        'Estágio supervisionado': 'Estágios',
+        'Atividade complementar': 'Atividades complementares',
+        'Projeto didático': 'Projetos',
+    };
+    let linhaAtivaChave = $state(0);
+    // Conteúdos curriculares de cada ementa, mostrados na aba Ementas do
+    // currículo (título, Te/Pr, tipo, competências e descrição). Vêm de
+    // `unidade_listar`, lido uma vez só nas telas de currículo/vínculo.
+    let elementos = $state<ElementoCurricular[]>([]);
+    let carregandoConteudos = $state(false);
+    let abaVinculo = $state<AbaVinculo>('vinculo');
+    let filtroTipo = $state('');
+    let botoesAba: HTMLButtonElement[] = $state([]);
 
     let ehSimples = $derived(
         entidade === 'modulo' || entidade === 'periodo' || entidade === 'campo_curricular'
@@ -232,6 +286,69 @@
             .map((vinculo) => ({ id: vinculo.unidadecurricularid, nome: vinculo.unidadecurricularnome })),
     );
 
+    let unidadesPorId = $derived(new Map(unidades.map((unidade) => [unidade.id, unidade])));
+    let conteudosPorEmenta = $derived.by(() => {
+        const mapa = new Map<number, ElementoCurricular[]>();
+        for (const elemento of elementos) {
+            for (const ementaid of elemento.ementaids ?? []) {
+                const lista = mapa.get(Number(ementaid)) ?? [];
+                lista.push(elemento);
+                mapa.set(Number(ementaid), lista);
+            }
+        }
+        for (const lista of mapa.values()) {
+            lista.sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, 'pt-BR'));
+        }
+        return mapa;
+    });
+    let linhaAtiva = $derived(linhas.find((linha) => linha.chave === linhaAtivaChave) ?? linhas[0] ?? null);
+    let tiposLinhas = $derived.by(() => {
+        const contagem = new Map<string, number>();
+        for (const linha of linhas) {
+            const tipo = tipoDaLinha(linha);
+            contagem.set(tipo, (contagem.get(tipo) ?? 0) + 1);
+        }
+        return [...contagem.entries()];
+    });
+    let linhasVisiveis = $derived(linhas.filter((linha) => filtroTipo === '' || tipoDaLinha(linha) === filtroTipo));
+    let cargaTotal = $derived(linhas.reduce((soma, linha) => soma + (Number(linha.cargahoraria) || 0), 0));
+    let linhasCompletas = $derived(linhas.filter((linha) => pendencias(linha).length === 0).length);
+    let progressoVinculos = $derived(percentual(linhasCompletas, linhas.length));
+    let avaliacoesTotal = $derived(linhas.reduce((soma, linha) => soma + linha.avaliacoes.length, 0));
+
+    // Cadastros simples e pré-requisito no padrão do plano (CadastroPlano):
+    // "Usado por" = vínculos do currículo que citam o registro em edição.
+    let idEditado = $derived(editando && registro ? Number(registro.id) : 0);
+    let usadoPorSimples = $derived.by<string[]>(() => {
+        if (idEditado <= 0) return [];
+        const rotulo = (v: VinculoCurriculo) => `${v.curriculonome} — ${v.unidadecurricularnome}`;
+        if (entidade === 'modulo') return vinculos.filter((v) => v.modulotipoid === idEditado).map(rotulo);
+        if (entidade === 'periodo') return vinculos.filter((v) => v.periodotipoid === idEditado).map(rotulo);
+        if (entidade === 'campo_curricular') return vinculos.filter((v) => v.campoid === idEditado).map(rotulo);
+        if (entidade === 'avaliacao_tipo') {
+            return vinculos.flatMap((v) => (v.avaliacoes ?? [])
+                .filter((a) => a.avaliacaotipoid === idEditado)
+                .map((a) => `${rotulo(v)} — ${a.sigla || a.title}`));
+        }
+        return [];
+    });
+    // Unidades do mesmo currículo que exigem a unidade escolhida no pré-requisito.
+    let exigidaPor = $derived.by<string[]>(() => {
+        const vinculo = vinculosDoCurriculo.find((v) => v.id === vinculoid);
+        if (!vinculo) return [];
+        return vinculosDoCurriculo
+            .filter((v) => v.id !== vinculo.id && v.prerequisitoids.includes(vinculo.unidadecurricularid))
+            .map((v) => v.unidadecurricularnome);
+    });
+    let camposSimples = $derived(
+        ehPrerequisito
+            ? [curriculoid > 0, vinculoid > 0, prerequisitoids.length > 0].filter(Boolean).length
+            : ehAvaliacao
+                ? [sigla.trim() !== '', avaliacaotipoids.length > 0, unidadecurricularids.length > 0].filter(Boolean).length
+                : (descricao.trim() !== '' ? 1 : 0),
+    );
+    let totalSimples = $derived(ehPrerequisito || ehAvaliacao ? 3 : 1);
+
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
         (ehVinculo && (curriculos.length === 0 || unidades.length === 0 || modulos.length === 0
@@ -259,6 +376,9 @@
             return;
         }
         modulos = lista.modulos;
+        if (entidade === 'curriculo' || entidade === 'vinculo') {
+            void carregarConteudos();
+        }
         periodos = lista.periodos;
         campos = lista.campos;
         curriculos = lista.curriculos;
@@ -438,6 +558,10 @@
                 modulotipoid: vinculo.modulotipoid,
                 periodotipoid: vinculo.periodotipoid,
                 courseids: [...vinculo.courseids],
+                ordemementas: (vinculo.ordemementas ?? []).map((item) => ({
+                    ementaid: Number(item.ementaid),
+                    conteudoids: (item.conteudoids ?? []).map(Number),
+                })),
                 avaliacoes: (vinculo.avaliacoes ?? []).map((avaliacao) => ({
                     chave: proximaChave++,
                     id: avaliacao.id,
@@ -452,9 +576,147 @@
         }
     }
 
+    /** Lê os conteúdos curriculares para a aba Ementas (falha não bloqueia o currículo). */
+    async function carregarConteudos(): Promise<void> {
+        carregandoConteudos = true;
+        const r = await operationApi<{ elementos: ElementoCurricular[] }>(
+            config.apiUrl, config.sesskey, 'unidade_listar');
+        carregandoConteudos = false;
+        if (r.ok) {
+            elementos = r.elementos ?? [];
+        }
+    }
+
+    /** Reordena pela lista de ids: os citados primeiro, os demais na ordem que já tinham. */
+    function ordenarPelos<T extends { id: number }>(itens: T[], ids: number[]): T[] {
+        if (ids.length === 0) return itens;
+        const posicao = new Map(ids.map((id, indice) => [id, indice]));
+        return itens
+            .map((item, indice) => ({ item, indice }))
+            .sort((a, b) => (posicao.get(a.item.id) ?? Infinity) - (posicao.get(b.item.id) ?? Infinity)
+                || a.indice - b.indice)
+            .map(({ item }) => item);
+    }
+
+    /** Ementas da unidade da linha na ordem do currículo. */
+    function ementasOrdenadas(linha: LinhaVinculo): Opcao[] {
+        return ordenarPelos(opcoesEmentasDaLinha(linha), linha.ordemementas.map((item) => item.ementaid));
+    }
+
+    /** Conteúdos curriculares de uma ementa na ordem do currículo. */
+    function conteudosOrdenados(linha: LinhaVinculo, ementaid: number): ElementoCurricular[] {
+        const ordem = linha.ordemementas.find((item) => item.ementaid === ementaid)?.conteudoids ?? [];
+        return ordenarPelos(conteudosPorEmenta.get(ementaid) ?? [], ordem);
+    }
+
+    // Reposicionar (Subir/Descer e arraste): a mesma troca serve às três listas;
+    // o anúncio vai para o `role="status"` e o foco segue o item movido.
+    let anuncioOrdem = $state('');
+    type Arraste = { tipo: 'unidade' } | { tipo: 'ementa'; linha: number } | { tipo: 'conteudo'; linha: number; ementa: number };
+    let arraste = $state<(Arraste & { de: number }) | null>(null);
+    let alvoArraste = $state<string>('');
+
+    async function moverUnidade(de: number, para: number, botao?: 'cima' | 'baixo'): Promise<void> {
+        const nova = moverItem(linhas, de, para);
+        if (nova === linhas) return;
+        linhas = nova;
+        anuncioOrdem = `${nomeDaLinha(linhas[para])}: posição ${para + 1} de ${linhas.length} no currículo.`;
+        if (botao) await focarMover(`ccr-mover-u-${linhas[para].chave}`, botao);
+    }
+
+    async function moverEmenta(linha: LinhaVinculo, de: number, para: number, botao?: 'cima' | 'baixo'): Promise<void> {
+        const atual = ementasOrdenadas(linha);
+        const nova = moverItem(atual, de, para);
+        if (nova === atual) return;
+        linha.ordemementas = nova.map((ementa) => ({
+            ementaid: ementa.id,
+            conteudoids: conteudosOrdenados(linha, ementa.id).map((conteudo) => conteudo.id),
+        }));
+        anuncioOrdem = `${nova[para].nome}: posição ${para + 1} de ${nova.length} na unidade.`;
+        if (botao) await focarMover(`ccr-mover-e-${linha.chave}-${nova[para].id}`, botao);
+    }
+
+    async function moverConteudo(linha: LinhaVinculo, ementaid: number, de: number, para: number,
+        botao?: 'cima' | 'baixo'): Promise<void> {
+        const atual = conteudosOrdenados(linha, ementaid);
+        const nova = moverItem(atual, de, para);
+        if (nova === atual) return;
+        const ementas = ementasOrdenadas(linha);
+        linha.ordemementas = ementas.map((ementa) => ({
+            ementaid: ementa.id,
+            conteudoids: ementa.id === ementaid
+                ? nova.map((conteudo) => conteudo.id)
+                : conteudosOrdenados(linha, ementa.id).map((conteudo) => conteudo.id),
+        }));
+        anuncioOrdem = `${nova[para].title || nova[para].name}: posição ${para + 1} de ${nova.length} na ementa.`;
+        if (botao) await focarMover(`ccr-mover-c-${linha.chave}-${ementaid}-${nova[para].id}`, botao);
+    }
+
+    /** Chave do item sob o ponteiro durante o arraste (realce do alvo). */
+    function chaveArraste(alvo: Arraste, indice: number): string {
+        return alvo.tipo === 'unidade' ? `u:${indice}`
+            : alvo.tipo === 'ementa' ? `e:${alvo.linha}:${indice}` : `c:${alvo.linha}:${alvo.ementa}:${indice}`;
+    }
+
+    function mesmoGrupo(a: Arraste, b: Arraste): boolean {
+        if (a.tipo !== b.tipo) return false;
+        if (a.tipo === 'unidade') return true;
+        if (a.tipo === 'ementa' && b.tipo === 'ementa') return a.linha === b.linha;
+        return a.tipo === 'conteudo' && b.tipo === 'conteudo' && a.linha === b.linha && a.ementa === b.ementa;
+    }
+
+    function iniciarArraste(evento: DragEvent, alvo: Arraste, indice: number): void {
+        // A lista de dentro não move a de fora (conteúdo dentro de ementa).
+        evento.stopPropagation();
+        arraste = { ...alvo, de: indice };
+        evento.dataTransfer?.setData('text/plain', chaveArraste(alvo, indice));
+        if (evento.dataTransfer) evento.dataTransfer.effectAllowed = 'move';
+    }
+
+    function sobreArraste(evento: DragEvent, alvo: Arraste, indice: number): void {
+        if (!arraste || !mesmoGrupo(arraste, alvo)) return;
+        evento.preventDefault();
+        evento.stopPropagation();
+        alvoArraste = chaveArraste(alvo, indice);
+    }
+
+    function soltarArraste(evento: DragEvent, alvo: Arraste, indice: number): void {
+        if (!arraste || !mesmoGrupo(arraste, alvo)) return;
+        evento.preventDefault();
+        evento.stopPropagation();
+        const de = arraste.de;
+        encerrarArraste();
+        if (alvo.tipo === 'unidade') {
+            void moverUnidade(de, indice);
+            return;
+        }
+        const linha = linhas.find((item) => item.chave === alvo.linha);
+        if (!linha) return;
+        if (alvo.tipo === 'ementa') {
+            void moverEmenta(linha, de, indice);
+        } else {
+            void moverConteudo(linha, alvo.ementa, de, indice);
+        }
+    }
+
+    function encerrarArraste(): void {
+        arraste = null;
+        alvoArraste = '';
+    }
+
+    /** Abordagem do conteúdo: Te, Pr, Te/Pr ou vazio. */
+    function abordagem(elemento: ElementoCurricular): string {
+        return elemento.teoria && elemento.pratica ? 'Te/Pr' : elemento.teoria ? 'Te' : elemento.pratica ? 'Pr' : '';
+    }
+
     function adicionarLinha(): void {
+        const chave = proximaChave++;
+        // Filtro ativo esconderia a linha nova (ainda sem tipo): volta a "Todas".
+        filtroTipo = '';
+        linhaAtivaChave = chave;
+        abaVinculo = 'vinculo';
         linhas = [...linhas, {
-            chave: proximaChave++,
+            chave,
             unidadecurricularid: 0,
             cargahoraria: '',
             campoid: 0,
@@ -462,11 +724,94 @@
             periodotipoid: 0,
             courseids: [],
             avaliacoes: [],
+            ordemementas: [],
         }];
     }
 
     function removerLinha(chave: number): void {
+        const indice = linhas.findIndex((linha) => linha.chave === chave);
         linhas = linhas.filter((linha) => linha.chave !== chave);
+        // A seleção passa para a vizinha, para o detalhe não ficar vazio.
+        linhaAtivaChave = linhas[Math.min(indice, linhas.length - 1)]?.chave ?? 0;
+    }
+
+    function escolherLinha(chave: number): void {
+        linhaAtivaChave = chave;
+    }
+
+    /** Tipo da unidade didática da linha (categoria fixa do cadastro). */
+    function tipoDaLinha(linha: LinhaVinculo): string {
+        return unidadesPorId.get(linha.unidadecurricularid)?.tiponome ?? '';
+    }
+
+    /** Rótulo da unidade: "SIGLA – Título" quando a sigla é própria. */
+    function nomeDaLinha(linha: LinhaVinculo): string {
+        const unidade = unidadesPorId.get(linha.unidadecurricularid);
+        if (!unidade) {
+            return 'Unidade didática não escolhida';
+        }
+        return unidade.sigla && unidade.sigla !== unidade.title ? `${unidade.sigla} – ${unidade.title}` : unidade.title;
+    }
+
+    function nomeDe(lista: { id: number; title: string; name?: string }[], id: number): string {
+        const item = lista.find((registro) => registro.id === id);
+        return item ? item.title || item.name || '' : '';
+    }
+
+    /** Resumo da linha: módulo · período · carga horária. */
+    function resumoDaLinha(linha: LinhaVinculo): string {
+        return [
+            nomeDe(modulos, linha.modulotipoid),
+            nomeDe(periodos, linha.periodotipoid),
+            linha.cargahoraria ? `${Number(linha.cargahoraria).toLocaleString('pt-BR')} h` : '',
+        ].filter(Boolean).join(' · ');
+    }
+
+    /** O que falta na linha para gravar — a mesma regra de `pedirConfirmacao()`. */
+    function pendencias(linha: LinhaVinculo): string[] {
+        const faltam: string[] = [];
+        if (!linha.unidadecurricularid) faltam.push('unidade didática');
+        if (!/^\d+$/.test(linha.cargahoraria)) faltam.push('carga horária');
+        if (!linha.campoid) faltam.push('campo curricular');
+        if (!linha.modulotipoid) faltam.push('módulo');
+        if (!linha.periodotipoid) faltam.push('período');
+        if (linha.avaliacoes.some((avaliacao) => !avaliacao.avaliacaotipoid)) faltam.push('modalidade de avaliação');
+        return faltam;
+    }
+
+    /** Campos obrigatórios do vínculo preenchidos (os cinco da aba Vínculo). */
+    function camposPreenchidos(linha: LinhaVinculo): number {
+        return [linha.unidadecurricularid > 0, /^\d+$/.test(linha.cargahoraria), linha.campoid > 0,
+            linha.modulotipoid > 0, linha.periodotipoid > 0].filter(Boolean).length;
+    }
+
+    /** Ementas da unidade cobertas por ao menos uma avaliação da linha. */
+    function ementasAvaliadas(linha: LinhaVinculo): Set<number> {
+        return new Set(linha.avaliacoes.flatMap((avaliacao) => avaliacao.ementaids));
+    }
+
+    function percentual(parte: number, total: number): number | null {
+        return total > 0 ? Math.round((parte * 100) / total) : null;
+    }
+
+    function textoPercentual(valor: number | null): string {
+        return valor === null ? SEM_DATA : `${valor}%`;
+    }
+
+    /** Abas com setas, Home e End (padrão WAI-ARIA de tabs, como no plano). */
+    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
+        const total = ABAS_VINCULO.length;
+        const destino = evento.key === 'ArrowRight' ? (indice + 1) % total
+            : evento.key === 'ArrowLeft' ? (indice - 1 + total) % total
+                : evento.key === 'Home' ? 0
+                    : evento.key === 'End' ? total - 1 : -1;
+        if (destino < 0) {
+            return;
+        }
+        evento.preventDefault();
+        abaVinculo = ABAS_VINCULO[destino].valor;
+        await tick();
+        botoesAba[destino]?.focus();
     }
 
     /** Carrega as ementas e os quizzes de uma unidade didática, uma vez só. */
@@ -525,6 +870,8 @@
     /** Trocar a unidade recarrega as opções e mantém só o que ainda pertence a ela. */
     function trocarUnidadeLinha(linha: LinhaVinculo): void {
         void garantirOpcoes(linha.unidadecurricularid);
+        // A ordem é das ementas da unidade: trocar a unidade recomeça a ordem.
+        linha.ordemementas = [];
         const ementas = new Set((ementasUnidade[linha.unidadecurricularid] ?? []).map((ementa) => ementa.id));
         const quizzes = new Set((quizzesUnidade[linha.unidadecurricularid] ?? []).map((quiz) => quiz.id));
         for (const avaliacao of linha.avaliacoes) {
@@ -535,8 +882,16 @@
 
     /** Linhas no contrato de `curriculo_vinculos_salvar`, com as avaliações da unidade. */
     function payloadLinhas(): Record<string, unknown>[] {
-        return linhas.map((linha) => ({
+        return linhas.map((linha, posicao) => ({
             id: linha.id ?? 0,
+            // Posição da unidade no currículo e a ordem visível das ementas e dos
+            // conteúdos (inclui os que nunca foram movidos, para a ordem gravada
+            // ser a que a tela mostra).
+            sortorder: posicao,
+            ordemementas: ementasOrdenadas(linha).map((ementa) => ({
+                ementaid: ementa.id,
+                conteudoids: conteudosOrdenados(linha, ementa.id).map((conteudo) => conteudo.id),
+            })),
             unidadecurricularid: linha.unidadecurricularid,
             cargahoraria: linha.cargahoraria,
             campoid: linha.campoid,
@@ -592,12 +947,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (ehSimples || ehAvaliacao) {
-            if (!codigo.trim()) {
-                erro = 'Preencha o título.';
-                return;
-            }
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (ehCurriculo && !datainicio) {
             erro = 'Selecione a data de início.';
             return;
@@ -620,34 +970,47 @@
                 return;
             }
             const vistas = new Set<number>();
+            // Cada erro abre a unidade e a aba em que ele está.
+            const apontar = (linha: LinhaVinculo, aba: AbaVinculo): void => {
+                filtroTipo = '';
+                linhaAtivaChave = linha.chave;
+                abaVinculo = aba;
+            };
             for (const linha of linhas) {
                 if (!linha.unidadecurricularid) {
+                    apontar(linha, 'vinculo');
                     erro = 'Selecione a unidade didática de cada vínculo.';
                     return;
                 }
                 if (vistas.has(linha.unidadecurricularid)) {
+                    apontar(linha, 'vinculo');
                     erro = 'A mesma unidade didática não pode ser vinculada duas vezes.';
                     return;
                 }
                 vistas.add(linha.unidadecurricularid);
                 if (!/^\d+$/.test(linha.cargahoraria)) {
+                    apontar(linha, 'vinculo');
                     erro = 'Informe a carga horária de cada vínculo, somente com números.';
                     return;
                 }
                 if (!linha.campoid) {
+                    apontar(linha, 'vinculo');
                     erro = 'Selecione o campo curricular de cada vínculo.';
                     return;
                 }
                 if (!linha.modulotipoid) {
+                    apontar(linha, 'vinculo');
                     erro = 'Selecione o módulo de cada vínculo.';
                     return;
                 }
                 if (!linha.periodotipoid) {
+                    apontar(linha, 'vinculo');
                     erro = 'Selecione o tipo de período de cada vínculo.';
                     return;
                 }
                 for (const avaliacao of linha.avaliacoes) {
                     if (!avaliacao.avaliacaotipoid) {
+                        apontar(linha, 'avaliacoes');
                         erro = 'Selecione a modalidade de avaliação de cada avaliação da unidade.';
                         return;
                     }
@@ -798,272 +1161,528 @@
     }
 </script>
 
-<div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if entidade === 'modulo'}
-                <LayersOutline />
-            {:else if entidade === 'periodo'}
-                <ClockOutline />
-            {:else if entidade === 'vinculo'}
-                <LinkOutline />
-            {:else if entidade === 'prerequisito'}
-                <ClipboardCheckOutline />
-            {:else if entidade === 'avaliacao'}
-                <DrawSquareOutline />
-            {:else if entidade === 'avaliacao_tipo'}
-                <DrawSquareOutline />
-            {:else}
-                <BookOpenOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="ccr-titulo">
-                {editando
-                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
-                    : entidade === 'avaliacao'
-                        ? 'Nova avaliação da aprendizagem'
-                        : entidade === 'avaliacao_tipo'
-                            ? 'Nova modalidade de avaliação'
-                            : entidade === 'vinculo'
-                                ? 'Vínculos do currículo'
-                                : entidade === 'prerequisito'
-                                    ? 'Pré-requisitos do currículo'
-                                    : `Novo ${ROTULO[entidade].toLowerCase()}`}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+{#snippet barra(valor: number | null, rotulo: string)}
+    <span class="gs-pa-trilho" role="progressbar" aria-label={rotulo}
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow={valor ?? undefined}
+        aria-valuetext={textoPercentual(valor)}>
+        <span class="gs-pa-barra" style:width={`${valor ?? 0}%`}></span>
+    </span>
+{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
+{#snippet anel(valor: number | null, rotulo: string)}
+    <span class="gs-pa-anel" role="img" aria-label={`${rotulo}: ${textoPercentual(valor)}`}
+        style:--gs-pa-valor={`${valor ?? 0}`}>
+        <span aria-hidden="true">{textoPercentual(valor)}</span>
+    </span>
+{/snippet}
 
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <AvisoEdicao {registro} />
-    {/if}
-
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if semBase}
-        <p class="sys-vazio">
-            {#if ehVinculo}
-                Cadastre um módulo, um tipo de período, um currículo e uma unidade didática
-                para poder criar vínculos.
-            {:else if ehPrerequisito}
-                Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
-            {:else}
-                Cadastre uma unidade didática e uma modalidade de avaliação para poder criar uma avaliação.
-            {/if}
-        </p>
+{#snippet iconeTipo(tipo: string)}
+    {#if tipo.startsWith('Estágio')}
+        <UserOutline />
+    {:else if tipo.startsWith('Projeto')}
+        <CogOutline />
+    {:else if tipo.startsWith('Atividade')}
+        <StarOutline />
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="ccr-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span>
-                    {ehCurriculo ? 'Dados do currículo' : ehPrerequisito ? 'Currículo e unidade didática' : ehVinculo ? 'Vínculos do currículo' : ehAvaliacao ? 'Dados da avaliação' : 'Dados do cadastro'}
-                </legend>
-            {#if ehVinculo || ehPrerequisito}
-                <label class="sys-label" for="ccr-curriculo">Currículo</label>
-                <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
-                    onchange={trocarCurriculo}>
-                    <option value={0}>Selecione o currículo…</option>
-                    {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.title}</option>
-                    {/each}
-                </select>
-            {/if}
+        <BookOpenOutline />
+    {/if}
+{/snippet}
 
-            {#if ehSimples || ehAvaliacao}
-                <label class="sys-label" for="ccr-descricao">Descrição</label>
-                <textarea id="ccr-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-            {/if}
+<div class="gs-acesso">
+{#if ehCurriculo || ehVinculo}
+    <!-- Currículo no padrão do plano de aprendizagem (gs-pa-*, gestao/app.css):
+         à esquerda o currículo e as unidades vinculadas, à direita o detalhe
+         da unidade escolhida em abas, com os indicadores em anel. -->
+    <form class="gs-pa" aria-labelledby="ccr-titulo" onsubmit={pedirConfirmacao}>
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
+        {#if registro}
+            <AvisoEdicao {registro} />
+        {/if}
 
-            {#if ehCurriculo}
-                <label class="sys-label" for="ccr-data-inicio">Data de início</label>
-                <input id="ccr-data-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
-            {/if}
+        {#if carregando}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+        {:else if semBase}
+            <p class="sys-vazio">
+                Cadastre um módulo, um tipo de período, um campo curricular, um currículo e uma
+                unidade didática para poder criar vínculos.
+            </p>
+        {:else}
+            <div class="gs-pa-grade">
+                <div class="gs-pa-coluna">
+                    <section class="gs-pa-cartao gs-pa-curso" aria-labelledby="ccr-titulo">
+                        <span class="gs-pa-tile gs-pa-tile-grande" aria-hidden="true">
+                            {#if ehVinculo}<LinkOutline />{:else}<BookOpenOutline />{/if}
+                        </span>
+                        <div class="gs-pa-curso-corpo">
+                            <h3 id="ccr-titulo">
+                                {ehVinculo ? 'Vínculos do currículo' : editando ? `Currículo: ${codigo}` : 'Novo currículo'}
+                            </h3>
+                            <div class="gs-pa-linha-progresso">
+                                <span>Vínculos completos</span>
+                                <strong>{textoPercentual(progressoVinculos)}</strong>
+                            </div>
+                            {@render barra(progressoVinculos, 'Vínculos completos do currículo')}
+                            <span class="sys-muted gs-pa-nota">
+                                {linhasCompletas} de {linhas.length} unidades didáticas prontas para gravar
+                                · {cargaTotal.toLocaleString('pt-BR')} h no total
+                            </span>
+                        </div>
+                        <div class="ccr-dados">
+                            {#if ehVinculo}
+                                <label class="sys-label" for="ccr-curriculo">Currículo</label>
+                                <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
+                                    onchange={trocarCurriculo}>
+                                    <option value={0}>Selecione o currículo…</option>
+                                    {#each curriculos as curriculo (curriculo.id)}
+                                        <option value={curriculo.id}>{curriculo.title}</option>
+                                    {/each}
+                                </select>
+                            {:else}
+                                <!-- Título no próprio formulário (exceção ao §6). -->
+                                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO.curriculo} />
+                                <label class="sys-label" for="ccr-data-inicio">Data de início</label>
+                                <input id="ccr-data-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
+                                <label class="sys-label" for="ccr-descricao">Descrição</label>
+                                <textarea id="ccr-descricao" class="sys-area-texto" rows="3"
+                                    bind:value={descricao}></textarea>
+                                <CampoArquivado id="ccr-arquivado" bind:arquivado />
+                            {/if}
+                        </div>
+                    </section>
 
-            {#if ehSimples}
-                <!-- Módulo, período, campo curricular, modalidade de avaliação e currículo. -->
-                <CampoArquivado id="ccr-arquivado" bind:arquivado />
-            {/if}
-
-            {#if ehAvaliacao}
-                <label class="sys-label" for="ccr-sigla">Sigla</label>
-                <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
-
-                <MultiSelect rotulo="Modalidades de avaliação" opcoes={opcoesAvaliacaoTipos}
-                    bind:selecionados={avaliacaotipoids} textoVazio="Nenhuma modalidade de avaliação cadastrada." />
-
-                <SeletorUnico rotulo="Projeto pedagógico" opcoes={opcoesProjetosAvaliacao}
-                    bind:selecionado={projetoAvaliacaoId} aoEscolher={trocarProjetoAvaliacao}
-                    placeholder="Selecione o projeto pedagógico"
-                    textoVazio="Nenhum projeto pedagógico com currículo no vínculo do curso." />
-                <SeletorUnico rotulo="Currículo" opcoes={opcoesCurriculosAvaliacao}
-                    bind:selecionado={curriculoAvaliacaoId} aoEscolher={trocarCurriculoAvaliacao}
-                    placeholder="Selecione o currículo"
-                    textoVazio="Nenhum currículo herdado pelo projeto escolhido."
-                    desabilitado={projetoAvaliacaoId <= 0} />
-
-                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidadesAvaliacao}
-                    bind:selecionados={unidadecurricularids}
-                    desabilitado={curriculoAvaliacaoId <= 0}
-                    textoVazio={curriculoAvaliacaoId <= 0
-                        ? 'Selecione o projeto e o currículo para listar as unidades didáticas herdadas.'
-                        : 'Nenhuma unidade didática vinculada a este currículo.'} />
-                <MultiSelect rotulo="Ementas" opcoes={opcoesEmentasAvaliacao}
-                    bind:selecionados={ementaids}
-                    textoVazio="Nenhuma ementa cadastrada para as unidades escolhidas."
-                    desabilitado={unidadecurricularids.length === 0} />
-                <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
-                    bind:selecionados={quizids}
-                    textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
-            {/if}
-
-            {#if ehPrerequisito}
-                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade didática</label>
-                <select id="ccr-prerequisito-unidade" class="sys-selecao" required
-                    bind:value={vinculoid} onchange={trocarVinculo}>
-                    <option value={0}>Selecione a unidade didática…</option>
-                    {#each vinculosDoCurriculo as vinculo (vinculo.id)}
-                        <option value={vinculo.id}>{vinculo.unidadecurricularnome}</option>
-                    {/each}
-                </select>
-
-                {#if curriculoid && vinculosDoCurriculo.length === 0}
-                    <p class="sys-vazio">Este currículo ainda não tem unidades didáticas vinculadas.</p>
-                {:else if vinculoid}
-                    <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
-                        bind:selecionados={prerequisitoids}
-                        textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
-                {/if}
-            {/if}
-
-            {#if ehVinculo || ehCurriculo}
-                <div class="gs-vinculos-cabecalho">
-                    <span class="sys-label">Unidades didáticas vinculadas</span>
-                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
-                        Adicionar unidade didática
-                    </button>
+                    <section class="gs-pa-cartao" aria-labelledby="ccr-unidades-titulo">
+                        <h3 class="gs-pa-cartao-titulo" id="ccr-unidades-titulo">
+                            <ListOutline /> Unidades Didáticas ({linhas.length})
+                        </h3>
+                        {#if tiposLinhas.length > 1}
+                            <div class="gs-pa-filtros" role="group" aria-label="Filtrar unidades didáticas por tipo">
+                                <button type="button" class="gs-pa-chip" aria-pressed={filtroTipo === ''}
+                                    onclick={() => (filtroTipo = '')}>Todas ({linhas.length})</button>
+                                {#each tiposLinhas as [tipo, total] (tipo)}
+                                    <button type="button" class="gs-pa-chip" aria-pressed={filtroTipo === tipo}
+                                        onclick={() => (filtroTipo = tipo)}>{PLURAIS[tipo] ?? (tipo || 'Sem unidade')} ({total})</button>
+                                {/each}
+                            </div>
+                        {/if}
+                        {#if linhas.length === 0}
+                            <p class="sys-muted">
+                                Nenhuma unidade didática vinculada. O currículo pode ser salvo vazio e receber
+                                as unidades depois.
+                            </p>
+                        {:else}
+                            <ul class="gs-pa-unidades" aria-label="Unidades didáticas vinculadas">
+                                {#each linhasVisiveis as linha (linha.chave)}
+                                    {@const faltam = pendencias(linha)}
+                                    {@const ativa = linhaAtiva?.chave === linha.chave}
+                                    {@const posicao = linhas.indexOf(linha)}
+                                    <!-- Reposicionar: arraste pela alça ou Subir/Descer (teclado). Com o
+                                         filtro por tipo a ordem fica travada: a posição é na lista inteira. -->
+                                    <li class="ccr-unidade-item"
+                                        class:gs-ordenavel-arrastando={arraste?.tipo === 'unidade' && arraste.de === posicao}
+                                        class:gs-ordenavel-alvo={alvoArraste === `u:${posicao}`}
+                                        draggable={filtroTipo === ''}
+                                        ondragstart={(evento) => iniciarArraste(evento, { tipo: 'unidade' }, posicao)}
+                                        ondragover={(evento) => sobreArraste(evento, { tipo: 'unidade' }, posicao)}
+                                        ondrop={(evento) => soltarArraste(evento, { tipo: 'unidade' }, posicao)}
+                                        ondragend={encerrarArraste}>
+                                        <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                                        <button type="button" class="gs-pa-unidade ccr-unidade" class:gs-pa-unidade-ativa={ativa}
+                                            aria-current={ativa ? 'true' : undefined} onclick={() => escolherLinha(linha.chave)}>
+                                            <span class="gs-pa-icone-tipo" aria-hidden="true">{@render iconeTipo(tipoDaLinha(linha))}</span>
+                                            <span class="gs-pa-unidade-nome">
+                                                <strong>{nomeDaLinha(linha)}</strong>
+                                                <span class="sys-muted">{resumoDaLinha(linha) || tipoDaLinha(linha) || 'Vínculo a preencher'}</span>
+                                                <!-- A posição no currículo é o nível de complexidade (§16). -->
+                                                <span class="ccr-nivel"><Selo tom="info" tamanho="sm">Nível {posicao + 1}</Selo></span>
+                                            </span>
+                                            {#if faltam.length === 0}
+                                                <span class="gs-pa-marca gs-pa-marca-ok" title="Vínculo completo"><CheckCircleOutline /></span>
+                                            {:else}
+                                                <span class="gs-pa-marca gs-pa-marca-andamento" title={`Falta: ${faltam.join(', ')}`}><ClockOutline /></span>
+                                            {/if}
+                                            <span class="gs-pa-seta" aria-hidden="true"><ChevronRightOutline /></span>
+                                        </button>
+                                        <span class="gs-ordenavel-mover ccr-mover">
+                                            <button type="button" id={`ccr-mover-u-${linha.chave}-cima`}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-label={`Subir ${nomeDaLinha(linha)} no currículo`}
+                                                disabled={filtroTipo !== '' || posicao === 0}
+                                                onclick={() => void moverUnidade(posicao, posicao - 1, 'cima')}>
+                                                <ArrowUpOutline />
+                                            </button>
+                                            <button type="button" id={`ccr-mover-u-${linha.chave}-baixo`}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-label={`Descer ${nomeDaLinha(linha)} no currículo`}
+                                                disabled={filtroTipo !== '' || posicao === linhas.length - 1}
+                                                onclick={() => void moverUnidade(posicao, posicao + 1, 'baixo')}>
+                                                <ArrowDownOutline />
+                                            </button>
+                                        </span>
+                                    </li>
+                                {/each}
+                            </ul>
+                            <p class="sys-muted gs-pa-nota">
+                                A posição define o nível de complexidade entre as unidades didáticas:
+                                a 1ª posição é o nível 1, a 2ª o nível 2, e assim por diante.
+                            </p>
+                            {#if filtroTipo !== '' && linhas.length > 1}
+                                <p class="sys-muted gs-pa-nota">Para reposicionar as unidades, mostre todas (filtro “Todas”).</p>
+                            {/if}
+                        {/if}
+                        <p class="sr-only" role="status" aria-live="polite">{anuncioOrdem}</p>
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm ccr-adicionar" onclick={adicionarLinha}>
+                            <PlusOutline /> Adicionar unidade didática
+                        </button>
+                    </section>
                 </div>
 
-                {#if linhas.length === 0}
-                    <p class="sys-vazio">Nenhuma unidade didática vinculada. Use o botão acima para adicionar.</p>
-                {/if}
+                <div class="gs-pa-coluna gs-pa-detalhe">
+                    <nav class="gs-pa-trilha" aria-label="Você está em">
+                        <span class="gs-pa-trilha-raiz"><HomeOutline /> Currículo</span>
+                        <span aria-hidden="true"><ChevronRightOutline /></span>
+                        <span aria-current="page">Unidade Didática</span>
+                    </nav>
 
-                {#each linhas as linha (linha.chave)}
-                    <fieldset class="gs-vinculo">
-                        <legend class="sys-muted">Vínculo {linhas.indexOf(linha) + 1}</legend>
-
-                        <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade didática</label>
-                        <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.unidadecurricularid} onchange={() => trocarUnidadeLinha(linha)}>
-                            <option value={0}>Selecione a unidade didática…</option>
-                            {#each unidades as unidade (unidade.id)}
-                                <option value={unidade.id}>{unidade.title}</option>
-                            {/each}
-                        </select>
-
-                        <label class="sys-label" for={`ccr-vinculo-carga-${linha.chave}`}>Carga horária</label>
-                        <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-campo" type="text"
-                            inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
-                            oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
-
-                        <label class="sys-label" for={`ccr-vinculo-campo-${linha.chave}`}>Campo curricular</label>
-                        <select id={`ccr-vinculo-campo-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.campoid}>
-                            <option value={0}>Selecione o campo curricular…</option>
-                            {#each campos as campo (campo.id)}
-                                <option value={campo.id}>{campo.title}</option>
-                            {/each}
-                        </select>
-
-                        <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
-                        <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.modulotipoid}>
-                            <option value={0}>Selecione o módulo…</option>
-                            {#each modulos as modulo (modulo.id)}
-                                <option value={modulo.id}>{modulo.title || modulo.name}</option>
-                            {/each}
-                        </select>
-
-                        <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Período</label>
-                        <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.periodotipoid}>
-                            <option value={0}>Selecione o período…</option>
-                            {#each periodos as periodo (periodo.id)}
-                                <option value={periodo.id}>{periodo.title || periodo.name}</option>
-                            {/each}
-                        </select>
-
-                        <MultiSelect rotulo="Cursos do Moodle (opcional)" opcoes={opcoesCursos}
-                            bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
-
-                        <div class="gs-vinculo-avaliacoes">
-                            <div class="gs-vinculos-cabecalho">
-                                <span class="sys-label">Avaliações da unidade didática</span>
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    onclick={() => adicionarAvaliacao(linha)}
-                                    disabled={linha.unidadecurricularid <= 0}>
-                                    Adicionar avaliação
-                                </button>
+                    {#if linhaAtiva}
+                        {@const linha = linhaAtiva}
+                        {@const faltam = pendencias(linha)}
+                        {@const ementas = opcoesEmentasDaLinha(linha)}
+                        {@const avaliadas = ementasAvaliadas(linha)}
+                        <section class="gs-pa-cartao" aria-labelledby="ccr-unidade-titulo">
+                            <div class="gs-pa-cabecalho">
+                                <span class="gs-pa-tile" aria-hidden="true">{@render iconeTipo(tipoDaLinha(linha))}</span>
+                                <div class="gs-pa-cabecalho-texto">
+                                    <h3 id="ccr-unidade-titulo">{nomeDaLinha(linha)}</h3>
+                                    <span class="gs-pa-selos">
+                                        {#if tipoDaLinha(linha)}<Selo tom="info">{tipoDaLinha(linha)}</Selo>{/if}
+                                        {#if faltam.length === 0}
+                                            <Selo tom="sucesso">Completo</Selo>
+                                        {:else}
+                                            <Selo tom="aviso">Falta: {faltam.join(', ')}</Selo>
+                                        {/if}
+                                    </span>
+                                    {#if resumoDaLinha(linha)}
+                                        <span class="sys-muted gs-pa-nota">{resumoDaLinha(linha)}</span>
+                                    {/if}
+                                </div>
+                                <div class="gs-pa-cabecalho-progresso">
+                                    <span class="gs-pa-linha-progresso">
+                                        <span>Vínculo preenchido</span>
+                                        <strong>{textoPercentual(percentual(camposPreenchidos(linha), 5))}</strong>
+                                    </span>
+                                    {@render barra(percentual(camposPreenchidos(linha), 5), 'Campos do vínculo preenchidos')}
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs ccr-remover"
+                                        onclick={() => removerLinha(linha.chave)}>
+                                        Remover<span class="sr-only"> vínculo de {nomeDaLinha(linha)}</span>
+                                    </button>
+                                </div>
                             </div>
-                            {#if linha.avaliacoes.length === 0}
-                                <p class="sys-muted">Nenhuma avaliação nesta unidade didática.</p>
-                            {/if}
-                            {#each linha.avaliacoes as avaliacao, indice (avaliacao.chave)}
-                                <fieldset class="gs-avaliacao">
-                                    <legend class="sys-muted">Avaliação {indice + 1}</legend>
+                        </section>
 
-                                    <label class="sys-label" for={`ccr-avaliacao-tipo-${avaliacao.chave}`}>Modalidade de avaliação</label>
-                                    <select id={`ccr-avaliacao-tipo-${avaliacao.chave}`} class="sys-selecao" required
-                                        bind:value={avaliacao.avaliacaotipoid}>
-                                        <option value={0}>Selecione a modalidade…</option>
-                                        {#each avaliacaotipos as tipo (tipo.id)}
-                                            <option value={tipo.id}>{tipo.title || tipo.name}</option>
-                                        {/each}
-                                    </select>
+                        <section class="gs-pa-cartao gs-pa-abas-cartao">
+                            <div class="gs-pa-abas" role="tablist" aria-label="Detalhes da unidade didática vinculada">
+                                {#each ABAS_VINCULO as item, indice (item.valor)}
+                                    <button type="button" role="tab" id={`ccr-aba-${item.valor}`}
+                                        aria-controls={`ccr-painel-${item.valor}`} aria-selected={abaVinculo === item.valor}
+                                        tabindex={abaVinculo === item.valor ? 0 : -1} class="gs-pa-aba"
+                                        bind:this={botoesAba[indice]}
+                                        onclick={() => (abaVinculo = item.valor)} onkeydown={(evento) => teclarAba(evento, indice)}>
+                                        {#if item.valor === 'vinculo'}<LinkOutline />
+                                        {:else if item.valor === 'avaliacoes'}<DrawSquareOutline />
+                                        {:else}<BookOpenOutline />{/if}
+                                        {item.rotulo}{#if item.valor === 'avaliacoes'} ({linha.avaliacoes.length}){:else if item.valor === 'ementas'} ({ementas.length}){/if}
+                                    </button>
+                                {/each}
+                            </div>
 
-                                    <label class="sys-label" for={`ccr-avaliacao-sigla-${avaliacao.chave}`}>Sigla</label>
-                                    <input id={`ccr-avaliacao-sigla-${avaliacao.chave}`} class="sys-campo" type="text"
-                                        maxlength="8" bind:value={avaliacao.sigla} />
-
-                                    <MultiSelect rotulo="Ementas da unidade" opcoes={opcoesEmentasDaLinha(linha)}
-                                        bind:selecionados={avaliacao.ementaids}
-                                        textoVazio="Nenhuma ementa cadastrada para esta unidade didática." />
-                                    <MultiSelect rotulo="Quizzes do Moodle" opcoes={opcoesQuizzesDaLinha(linha)}
-                                        bind:selecionados={avaliacao.quizids}
-                                        textoVazio="Nenhum quiz nos cursos do Moodle deste vínculo." />
-
-                                    <div class="gs-vinculo-acoes">
-                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                            onclick={() => removerAvaliacao(linha, avaliacao.chave)}>
-                                            Remover<span class="sr-only"> avaliação {indice + 1}</span>
-                                        </button>
+                            <div class="gs-pa-painel" role="tabpanel" id={`ccr-painel-${abaVinculo}`} aria-labelledby={`ccr-aba-${abaVinculo}`}>
+                                {#if abaVinculo === 'vinculo'}
+                                    <div class="ccr-campos">
+                                        <div class="ccr-campo-largo">
+                                            <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade didática</label>
+                                            <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-selecao" required
+                                                bind:value={linha.unidadecurricularid} onchange={() => trocarUnidadeLinha(linha)}>
+                                                <option value={0}>Selecione a unidade didática…</option>
+                                                {#each unidades as unidade (unidade.id)}
+                                                    <option value={unidade.id}>{unidade.title}</option>
+                                                {/each}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="sys-label" for={`ccr-vinculo-carga-${linha.chave}`}>Carga horária</label>
+                                            <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-campo" type="text"
+                                                inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
+                                                oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
+                                        </div>
+                                        <div>
+                                            <label class="sys-label" for={`ccr-vinculo-campo-${linha.chave}`}>Campo curricular</label>
+                                            <select id={`ccr-vinculo-campo-${linha.chave}`} class="sys-selecao" required
+                                                bind:value={linha.campoid}>
+                                                <option value={0}>Selecione o campo curricular…</option>
+                                                {#each campos as campo (campo.id)}
+                                                    <option value={campo.id}>{campo.title}</option>
+                                                {/each}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
+                                            <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-selecao" required
+                                                bind:value={linha.modulotipoid}>
+                                                <option value={0}>Selecione o módulo…</option>
+                                                {#each modulos as modulo (modulo.id)}
+                                                    <option value={modulo.id}>{modulo.title || modulo.name}</option>
+                                                {/each}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Período</label>
+                                            <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-selecao" required
+                                                bind:value={linha.periodotipoid}>
+                                                <option value={0}>Selecione o período…</option>
+                                                {#each periodos as periodo (periodo.id)}
+                                                    <option value={periodo.id}>{periodo.title || periodo.name}</option>
+                                                {/each}
+                                            </select>
+                                        </div>
+                                        <div class="ccr-campo-largo">
+                                            <MultiSelect rotulo="Cursos do Moodle (opcional)" opcoes={opcoesCursos}
+                                                bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
+                                        </div>
                                     </div>
-                                </fieldset>
-                            {/each}
-                        </div>
+                                {:else if abaVinculo === 'avaliacoes'}
+                                    <div class="gs-pa-quadro">
+                                        <div class="gs-pa-quadro-cabecalho">
+                                            <h5><DrawSquareOutline /> Avaliações da unidade didática</h5>
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                onclick={() => adicionarAvaliacao(linha)}
+                                                disabled={linha.unidadecurricularid <= 0}>
+                                                Adicionar avaliação
+                                            </button>
+                                        </div>
+                                        {#if linha.unidadecurricularid <= 0}
+                                            <p class="sys-muted">Escolha a unidade didática na aba Vínculo para acrescentar avaliações.</p>
+                                        {:else if linha.avaliacoes.length === 0}
+                                            <p class="sys-muted">Nenhuma avaliação nesta unidade didática.</p>
+                                        {:else}
+                                            <ul class="ccr-avaliacoes" aria-label="Avaliações da unidade didática">
+                                                {#each linha.avaliacoes as avaliacao, indice (avaliacao.chave)}
+                                                    <li class="ccr-avaliacao">
+                                                        <div class="ccr-avaliacao-topo">
+                                                            <strong>Avaliação {indice + 1}</strong>
+                                                            {#if avaliacao.avaliacaotipoid}
+                                                                <Selo tom="info">{nomeDe(avaliacaotipos, avaliacao.avaliacaotipoid)}</Selo>
+                                                            {:else}
+                                                                <Selo tom="aviso">Sem modalidade</Selo>
+                                                            {/if}
+                                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                                                onclick={() => removerAvaliacao(linha, avaliacao.chave)}>
+                                                                Remover<span class="sr-only"> avaliação {indice + 1}</span>
+                                                            </button>
+                                                        </div>
+                                                        <div class="ccr-campos">
+                                                            <div>
+                                                                <label class="sys-label" for={`ccr-avaliacao-tipo-${avaliacao.chave}`}>Modalidade de avaliação</label>
+                                                                <select id={`ccr-avaliacao-tipo-${avaliacao.chave}`} class="sys-selecao" required
+                                                                    bind:value={avaliacao.avaliacaotipoid}>
+                                                                    <option value={0}>Selecione a modalidade…</option>
+                                                                    {#each avaliacaotipos as tipo (tipo.id)}
+                                                                        <option value={tipo.id}>{tipo.title || tipo.name}</option>
+                                                                    {/each}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label class="sys-label" for={`ccr-avaliacao-sigla-${avaliacao.chave}`}>Sigla</label>
+                                                                <input id={`ccr-avaliacao-sigla-${avaliacao.chave}`} class="sys-campo" type="text"
+                                                                    maxlength="8" bind:value={avaliacao.sigla} />
+                                                            </div>
+                                                            <div class="ccr-campo-largo">
+                                                                <MultiSelect rotulo="Ementas da unidade" opcoes={ementas}
+                                                                    bind:selecionados={avaliacao.ementaids}
+                                                                    textoVazio="Nenhuma ementa cadastrada para esta unidade didática." />
+                                                            </div>
+                                                            <div class="ccr-campo-largo">
+                                                                <MultiSelect rotulo="Quizzes do Moodle" opcoes={opcoesQuizzesDaLinha(linha)}
+                                                                    bind:selecionados={avaliacao.quizids}
+                                                                    textoVazio="Nenhum quiz nos cursos do Moodle deste vínculo." />
+                                                            </div>
+                                                        </div>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        {/if}
+                                    </div>
+                                {:else}
+                                    <div class="gs-pa-quadro">
+                                        <div class="gs-pa-quadro-cabecalho">
+                                            <h5><ListOutline /> Ementas da unidade didática</h5>
+                                            <span class="sys-muted">Avaliada</span>
+                                        </div>
+                                        <p class="sys-muted gs-pa-nota ccr-nivel-regra">
+                                            A posição define o nível de complexidade entre as ementas da unidade e entre
+                                            os conteúdos curriculares de cada ementa (1ª posição, nível 1).
+                                        </p>
+                                        {#if linha.unidadecurricularid <= 0}
+                                            <p class="sys-muted">Escolha a unidade didática na aba Vínculo para ver as ementas.</p>
+                                        {:else if ementas.length === 0}
+                                            <p class="sys-muted">Nenhuma ementa cadastrada para esta unidade didática.</p>
+                                        {:else}
+                                            <ul class="ccr-ementas" aria-label="Ementas da unidade didática">
+                                                {#each ementasOrdenadas(linha) as item, indice (item.id)}
+                                                    {@const conteudos = conteudosOrdenados(linha, item.id)}
+                                                    {@const totalEmentas = ementas.length}
+                                                    <li class="ccr-ementa"
+                                                        class:gs-ordenavel-arrastando={arraste?.tipo === 'ementa' && arraste.linha === linha.chave && arraste.de === indice}
+                                                        class:gs-ordenavel-alvo={alvoArraste === `e:${linha.chave}:${indice}`}
+                                                        draggable="true"
+                                                        ondragstart={(evento) => iniciarArraste(evento, { tipo: 'ementa', linha: linha.chave }, indice)}
+                                                        ondragover={(evento) => sobreArraste(evento, { tipo: 'ementa', linha: linha.chave }, indice)}
+                                                        ondrop={(evento) => soltarArraste(evento, { tipo: 'ementa', linha: linha.chave }, indice)}
+                                                        ondragend={encerrarArraste}>
+                                                        <!-- Os botões de posição ficam fora do <summary> (controle
+                                                             dentro dele não é permitido). -->
+                                                        <span class="ccr-ementa-controles">
+                                                            <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                                                            <span class="gs-ordenavel-mover">
+                                                                <button type="button" id={`ccr-mover-e-${linha.chave}-${item.id}-cima`}
+                                                                    class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                                    aria-label={`Subir a ementa ${item.nome}`}
+                                                                    disabled={indice === 0}
+                                                                    onclick={() => void moverEmenta(linha, indice, indice - 1, 'cima')}>
+                                                                    <ArrowUpOutline />
+                                                                </button>
+                                                                <button type="button" id={`ccr-mover-e-${linha.chave}-${item.id}-baixo`}
+                                                                    class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                                    aria-label={`Descer a ementa ${item.nome}`}
+                                                                    disabled={indice === totalEmentas - 1}
+                                                                    onclick={() => void moverEmenta(linha, indice, indice + 1, 'baixo')}>
+                                                                    <ArrowDownOutline />
+                                                                </button>
+                                                            </span>
+                                                        </span>
+                                                        <!-- Cada ementa abre os seus conteúdos curriculares (aberta por padrão). -->
+                                                        <details open>
+                                                            <summary class="ccr-ementa-resumo">
+                                                                {#if avaliadas.has(item.id)}
+                                                                    <span class="gs-pa-marca gs-pa-marca-ok" title="Ementa com avaliação"><CheckCircleOutline /></span>
+                                                                {:else}
+                                                                    <span class="gs-pa-marca gs-pa-marca-vazia" title="Ementa sem avaliação"></span>
+                                                                {/if}
+                                                                <span class="gs-pa-linha-texto">
+                                                                    <span><strong>Ementa {indice + 1}</strong> – {item.nome}</span>
+                                                                    <span class="sys-muted gs-pa-nota">
+                                                                        Nível {indice + 1} ·
+                                                                        {conteudos.length} {conteudos.length === 1 ? 'conteúdo curricular' : 'conteúdos curriculares'}
+                                                                        · {avaliadas.has(item.id) ? 'com avaliação' : 'sem avaliação'}
+                                                                    </span>
+                                                                </span>
+                                                                <span class="ccr-ementa-seta" aria-hidden="true"><ChevronDownOutline /></span>
+                                                            </summary>
+                                                            {#if carregandoConteudos}
+                                                                <p class="sys-muted ccr-conteudos-vazio" role="status" aria-busy="true">Carregando os conteúdos curriculares…</p>
+                                                            {:else if conteudos.length === 0}
+                                                                <p class="sys-muted ccr-conteudos-vazio">Nenhum conteúdo curricular nesta ementa.</p>
+                                                            {:else}
+                                                                <ol class="ccr-conteudos" aria-label={`Conteúdos curriculares de ${item.nome}`}>
+                                                                    {#each conteudos as conteudo, posicao (conteudo.id)}
+                                                                        <li class="ccr-conteudo"
+                                                                            class:gs-ordenavel-arrastando={arraste?.tipo === 'conteudo' && arraste.linha === linha.chave && arraste.ementa === item.id && arraste.de === posicao}
+                                                                            class:gs-ordenavel-alvo={alvoArraste === `c:${linha.chave}:${item.id}:${posicao}`}
+                                                                            draggable="true"
+                                                                            ondragstart={(evento) => iniciarArraste(evento, { tipo: 'conteudo', linha: linha.chave, ementa: item.id }, posicao)}
+                                                                            ondragover={(evento) => sobreArraste(evento, { tipo: 'conteudo', linha: linha.chave, ementa: item.id }, posicao)}
+                                                                            ondrop={(evento) => soltarArraste(evento, { tipo: 'conteudo', linha: linha.chave, ementa: item.id }, posicao)}
+                                                                            ondragend={encerrarArraste}>
+                                                                            <div class="ccr-conteudo-topo">
+                                                                                <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+                                                                                <span class="ccr-conteudo-numero" aria-hidden="true">{indice + 1}.{posicao + 1}</span>
+                                                                                <strong>{conteudo.title || conteudo.name}</strong>
+                                                                                <span class="gs-pa-selos">
+                                                                                    <Selo tom="neutro" tamanho="sm">Nível {posicao + 1}</Selo>
+                                                                                    {#if abordagem(conteudo)}<Selo tom="info" tamanho="sm">{abordagem(conteudo)}</Selo>{/if}
+                                                                                    {#each conteudo.tiposconteudo ?? [] as tipo (tipo)}
+                                                                                        <Selo tom="neutro" tamanho="sm">{tipo}</Selo>
+                                                                                    {/each}
+                                                                                    {#if estaArquivado(conteudo.arquivado)}<Selo tom="aviso" tamanho="sm">Arquivado</Selo>{/if}
+                                                                                </span>
+                                                                                <span class="gs-ordenavel-mover ccr-conteudo-mover">
+                                                                                    <button type="button" id={`ccr-mover-c-${linha.chave}-${item.id}-${conteudo.id}-cima`}
+                                                                                        class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                                                        aria-label={`Subir o conteúdo ${conteudo.title || conteudo.name}`}
+                                                                                        disabled={posicao === 0}
+                                                                                        onclick={() => void moverConteudo(linha, item.id, posicao, posicao - 1, 'cima')}>
+                                                                                        <ArrowUpOutline />
+                                                                                    </button>
+                                                                                    <button type="button" id={`ccr-mover-c-${linha.chave}-${item.id}-${conteudo.id}-baixo`}
+                                                                                        class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                                                        aria-label={`Descer o conteúdo ${conteudo.title || conteudo.name}`}
+                                                                                        disabled={posicao === conteudos.length - 1}
+                                                                                        onclick={() => void moverConteudo(linha, item.id, posicao, posicao + 1, 'baixo')}>
+                                                                                        <ArrowDownOutline />
+                                                                                    </button>
+                                                                                </span>
+                                                                            </div>
+                                                                            {#if conteudo.description}
+                                                                                <p class="sys-muted ccr-conteudo-descricao">{conteudo.description}</p>
+                                                                            {/if}
+                                                                            <p class="ccr-conteudo-competencias">
+                                                                                <span class="sys-muted">Competências:</span>
+                                                                                {#if (conteudo.competencias ?? []).length === 0}
+                                                                                    <span class="sys-muted">{SEM_DATA}</span>
+                                                                                {:else}
+                                                                                    {#each conteudo.competencias as competencia (competencia)}
+                                                                                        <Selo tom="sucesso" tamanho="sm">{competencia}</Selo>
+                                                                                    {/each}
+                                                                                {/if}
+                                                                            </p>
+                                                                        </li>
+                                                                    {/each}
+                                                                </ol>
+                                                            {/if}
+                                                        </details>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        {/if}
+                                    </div>
+                                {/if}
+                            </div>
+                        </section>
 
-                        <div class="gs-vinculo-acoes">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                onclick={() => removerLinha(linha.chave)}>
-                                Remover<span class="sr-only"> vínculo {linhas.indexOf(linha) + 1}</span>
-                            </button>
+                        <div class="gs-pa-indicadores">
+                            <div class="gs-pa-cartao gs-pa-indicador">
+                                <span class="gs-pa-indicador-icone" aria-hidden="true"><LinkOutline /></span>
+                                <span class="gs-pa-indicador-texto"><strong>Vínculo</strong> {camposPreenchidos(linha)} / 5 campos</span>
+                                {@render anel(percentual(camposPreenchidos(linha), 5), 'Campos do vínculo preenchidos')}
+                            </div>
+                            <div class="gs-pa-cartao gs-pa-indicador">
+                                <span class="gs-pa-indicador-icone" aria-hidden="true"><DrawSquareOutline /></span>
+                                <span class="gs-pa-indicador-texto"><strong>Avaliações</strong>
+                                    {linha.avaliacoes.filter((a) => a.avaliacaotipoid > 0).length} / {linha.avaliacoes.length} com modalidade</span>
+                                {@render anel(percentual(linha.avaliacoes.filter((a) => a.avaliacaotipoid > 0).length, linha.avaliacoes.length), 'Avaliações com modalidade')}
+                            </div>
+                            <div class="gs-pa-cartao gs-pa-indicador">
+                                <span class="gs-pa-indicador-icone" aria-hidden="true"><BadgeCheckOutline /></span>
+                                <span class="gs-pa-indicador-texto"><strong>Ementas</strong>
+                                    {ementas.filter((e) => avaliadas.has(e.id)).length} / {ementas.length} avaliadas</span>
+                                {@render anel(percentual(ementas.filter((e) => avaliadas.has(e.id)).length, ementas.length), 'Ementas com avaliação')}
+                            </div>
                         </div>
-                    </fieldset>
-                {/each}
-            {/if}
-
-            </fieldset>
+                    {:else}
+                        <section class="gs-pa-cartao">
+                            <p class="sys-muted">
+                                Adicione uma unidade didática para preencher o vínculo, as avaliações e ver as ementas.
+                            </p>
+                        </section>
+                    {/if}
+                </div>
+            </div>
 
             <div class="gs-acesso-acoes">
+                <span class="sys-muted gs-pa-nota ccr-total">
+                    {linhas.length} unidades · {avaliacoesTotal} avaliações · {cargaTotal.toLocaleString('pt-BR')} h
+                </span>
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {:else}
@@ -1073,10 +1692,195 @@
                     Salvar
                 </button>
             </div>
-        </form>
+        {/if}
+    </form>
+{:else if carregando}
+    <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+{:else if semBase}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
-    </div>
-    </details>
+    <p class="sys-vazio">
+        {#if ehPrerequisito}
+            Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
+        {:else}
+            Cadastre uma unidade didática e uma modalidade de avaliação para poder criar uma avaliação.
+        {/if}
+    </p>
+{:else}
+    <!-- Módulo, período, campo curricular, modalidade de avaliação, pré-requisito
+         e avaliação no padrão do plano de aprendizagem: casca CadastroPlano. -->
+    <CadastroPlano idTitulo="ccr-titulo"
+        titulo={editando
+            ? `Editar ${ROTULO[entidade].toLowerCase()}${PREFIXO[entidade] ? `: ${codigo}` : ''}`
+            : entidade === 'avaliacao'
+                ? 'Nova avaliação da aprendizagem'
+                : entidade === 'avaliacao_tipo'
+                    ? 'Nova modalidade de avaliação'
+                    : entidade === 'prerequisito'
+                        ? 'Pré-requisitos do currículo'
+                        : `Novo ${ROTULO[entidade].toLowerCase()}`}
+        raiz={ROTULO[entidade]} icone={iconeEtapa}
+        selos={[
+            { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+            ...(ehPrerequisito
+                ? [{ texto: `${prerequisitoids.length} pré-requisito(s)`, tom: 'neutro' as const }]
+                : [{ texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' as const : 'sucesso' as const }]),
+        ]}
+        nota={ehPrerequisito ? '' : descricao.trim()}
+        preenchidos={camposSimples} campos={totalSimples}
+        relacoes={ehPrerequisito ? [{
+            titulo: 'Pré-requisitos escolhidos',
+            itens: opcoesPrerequisitos.filter((o) => prerequisitoids.includes(o.id)),
+            vazio: vinculoid ? 'Nenhum pré-requisito escolhido (opcional).' : 'Escolha a unidade didática que recebe os pré-requisitos.',
+            aoRemover: (id: number) => (prerequisitoids = prerequisitoids.filter((x) => x !== id)),
+        }] : ehAvaliacao ? [
+            { titulo: 'Unidades didáticas', itens: opcoesUnidadesAvaliacao.filter((o) => unidadecurricularids.includes(o.id)),
+                vazio: 'Nenhuma unidade didática escolhida.',
+                aoRemover: (id: number) => (unidadecurricularids = unidadecurricularids.filter((x) => x !== id)) },
+            { titulo: 'Ementas', itens: opcoesEmentasAvaliacao.filter((o) => ementaids.includes(o.id)), vazio: '', ocultarVazia: true,
+                aoRemover: (id: number) => (ementaids = ementaids.filter((x) => x !== id)) },
+            { titulo: 'Quizzes', itens: opcoesQuizzes.filter((o) => quizids.includes(o.id)), vazio: '', ocultarVazia: true,
+                aoRemover: (id: number) => (quizids = quizids.filter((x) => x !== id)) },
+        ] : []}
+        seletor={ehPrerequisito ? seletorPrerequisito : ehAvaliacao ? seletorAvaliacao : undefined}
+        tituloSeletor={ehPrerequisito ? 'Pré-requisitos da unidade didática' : 'Modalidades, unidades, ementas e quizzes'}
+        usadoPor={ehPrerequisito ? {
+            titulo: 'Unidades que exigem esta unidade',
+            itens: exigidaPor,
+            vazio: vinculoid ? 'Nenhuma unidade do currículo exige esta.' : 'Escolha a unidade didática.',
+        } : ehSimples ? {
+            titulo: 'Vínculos do currículo que usam o cadastro',
+            itens: usadoPorSimples,
+            vazio: editando ? 'Nenhum vínculo de currículo usa este cadastro.' : 'O cadastro ainda não foi salvo.',
+        } : null}
+        indicadores={ehPrerequisito ? [
+            { rotulo: 'Pré-requisitos', texto: String(prerequisitoids.length) },
+            { rotulo: 'Exigida por', texto: String(exigidaPor.length) },
+        ] : ehAvaliacao ? [
+            { rotulo: 'Unidades', texto: String(unidadecurricularids.length) },
+            { rotulo: 'Quizzes', texto: String(quizids.length) },
+        ] : [
+            { rotulo: 'Vínculos', texto: String(usadoPorSimples.length) },
+            { rotulo: 'Campos', texto: `${camposSimples} / ${totalSimples}`,
+                percentual: Math.round((camposSimples * 100) / totalSimples) },
+        ]}
+        topo={topoSimples} acoes={acoesSimples} aoEnviar={pedirConfirmacao}>
+        {#snippet dados()}
+            {#if PREFIXO[entidade]}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO[entidade]} />
+            {/if}
+            {#if ehPrerequisito}
+                <label class="sys-label" for="ccr-curriculo">Currículo</label>
+                <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
+                    onchange={trocarCurriculo}>
+                    <option value={0}>Selecione o currículo…</option>
+                    {#each curriculos as curriculo (curriculo.id)}
+                        <option value={curriculo.id}>{curriculo.title}</option>
+                    {/each}
+                </select>
+                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade didática</label>
+                <select id="ccr-prerequisito-unidade" class="sys-selecao" required
+                    bind:value={vinculoid} onchange={trocarVinculo}>
+                    <option value={0}>Selecione a unidade didática…</option>
+                    {#each vinculosDoCurriculo as vinculo (vinculo.id)}
+                        <option value={vinculo.id}>{vinculo.unidadecurricularnome}</option>
+                    {/each}
+                </select>
+                {#if curriculoid && vinculosDoCurriculo.length === 0}
+                    <p class="sys-vazio">Este currículo ainda não tem unidades didáticas vinculadas.</p>
+                {/if}
+            {:else}
+                {#if ehAvaliacao}
+                    <label class="sys-label" for="ccr-sigla">Sigla</label>
+                    <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
+                        placeholder="Até 8 caracteres" />
+                {/if}
+                <label class="sys-label" for="ccr-descricao">Descrição</label>
+                <textarea id="ccr-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                {#if ehSimples}
+                    <!-- Módulo, período, campo curricular e modalidade de avaliação. -->
+                    <CampoArquivado id="ccr-arquivado" bind:arquivado />
+                {/if}
+            {/if}
+        {/snippet}
+    </CadastroPlano>
+{/if}
+
+{#snippet iconeEtapa()}
+    {#if entidade === 'modulo'}
+        <LayersOutline />
+    {:else if entidade === 'periodo'}
+        <ClockOutline />
+    {:else if entidade === 'prerequisito'}
+        <ClipboardCheckOutline />
+    {:else if entidade === 'avaliacao' || entidade === 'avaliacao_tipo'}
+        <DrawSquareOutline />
+    {:else}
+        <BookOpenOutline />
+    {/if}
+{/snippet}
+
+{#snippet topoSimples()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorPrerequisito()}
+    {#if vinculoid}
+        <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
+            bind:selecionados={prerequisitoids}
+            textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
+    {:else}
+        <p class="sys-muted">Escolha o currículo e a unidade didática à esquerda.</p>
+    {/if}
+{/snippet}
+
+{#snippet seletorAvaliacao()}
+    <MultiSelect rotulo="Modalidades de avaliação" opcoes={opcoesAvaliacaoTipos}
+        bind:selecionados={avaliacaotipoids} textoVazio="Nenhuma modalidade de avaliação cadastrada." />
+    <SeletorUnico rotulo="Projeto pedagógico" opcoes={opcoesProjetosAvaliacao}
+        bind:selecionado={projetoAvaliacaoId} aoEscolher={trocarProjetoAvaliacao}
+        placeholder="Selecione o projeto pedagógico"
+        textoVazio="Nenhum projeto pedagógico com currículo no vínculo do curso." />
+    <SeletorUnico rotulo="Currículo" opcoes={opcoesCurriculosAvaliacao}
+        bind:selecionado={curriculoAvaliacaoId} aoEscolher={trocarCurriculoAvaliacao}
+        placeholder="Selecione o currículo"
+        textoVazio="Nenhum currículo herdado pelo projeto escolhido."
+        desabilitado={projetoAvaliacaoId <= 0} />
+    <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidadesAvaliacao}
+        bind:selecionados={unidadecurricularids}
+        desabilitado={curriculoAvaliacaoId <= 0}
+        textoVazio={curriculoAvaliacaoId <= 0
+            ? 'Selecione o projeto e o currículo para listar as unidades didáticas herdadas.'
+            : 'Nenhuma unidade didática vinculada a este currículo.'} />
+    <MultiSelect rotulo="Ementas" opcoes={opcoesEmentasAvaliacao}
+        bind:selecionados={ementaids}
+        textoVazio="Nenhuma ementa cadastrada para as unidades escolhidas."
+        desabilitado={unidadecurricularids.length === 0} />
+    <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
+        bind:selecionados={quizids}
+        textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
+{/snippet}
+
+{#snippet acoesSimples()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
     <!-- Atalhos de etapa única: a lista da etapa fica no fim do próprio
          formulário, como no Novo grupo (§13), em card com accordion. -->
@@ -1100,48 +1904,187 @@
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
     mensagem={editando
         ? 'Confirmar as alterações? A gravação será registrada no histórico de auditoria.'
-        : `Confirmar o cadastro de ${ARTIGO[entidade]}? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ARTIGO[entidade]}${PREFIXO[entidade] ? ` "${codigo.trim() || `${PREFIXO[entidade]} (próximo número)`}"` : ''}? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        {#if PREFIXO[entidade]}
-            <CodigoConfirmacao id="ccr-codigo-confirmacao" bind:valor={codigo} />
-        {/if}
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
-    .gs-vinculos-cabecalho {
+    /* Só o que é desta tela; o padrão gs-pa-* vem de gestao/app.css. */
+    .ccr-dados {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.4rem;
+    }
+    .ccr-unidade {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+    .ccr-adicionar {
+        justify-self: start;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .ccr-remover {
+        justify-self: end;
+    }
+    .ccr-campos {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem 0.9rem;
+    }
+    .ccr-campos > div {
+        display: grid;
+        gap: 0.3rem;
+        min-width: 0;
+    }
+    .ccr-campo-largo {
+        grid-column: 1 / -1;
+    }
+    .ccr-avaliacoes {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .ccr-avaliacao {
+        display: grid;
+        gap: 0.6rem;
+        padding: 0.8rem;
+        border-top: 1px solid var(--color-base-300);
+    }
+    .ccr-avaliacao:first-child {
+        border-top: 0;
+    }
+    .ccr-avaliacao-topo {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.6rem;
+        gap: 0.5rem;
     }
-    .gs-vinculo {
+    .ccr-avaliacao-topo > :last-child {
+        margin-left: auto;
+    }
+    /* Aba Ementas: cada ementa abre os seus conteúdos curriculares. */
+    .ccr-ementas,
+    .ccr-conteudos {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .ccr-ementa {
         display: grid;
-        gap: 0.4rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.8rem;
-        background: var(--sys-superficie);
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: start;
+        gap: 0 0.25rem;
+        padding-left: 0.4rem;
+        border-top: 1px solid var(--color-base-300);
     }
-    .gs-vinculo-acoes {
+    /* Alça + Subir/Descer da ementa, ao lado do resumo dela. */
+    .ccr-ementa-controles {
         display: flex;
-        justify-content: flex-end;
+        align-items: center;
+        gap: 0.2rem;
+        padding-top: 0.55rem;
     }
-    .gs-vinculo-avaliacoes {
+    /* Unidade: alça, o botão da unidade e Subir/Descer na mesma linha. */
+    .ccr-unidade-item {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.35rem;
+        border-radius: var(--sys-raio);
+    }
+    .ccr-mover {
+        flex-direction: column;
+    }
+    .ccr-nivel {
+        justify-self: start;
+    }
+    .ccr-nivel-regra {
+        margin: 0;
+        padding: 0.5rem 0.8rem 0;
+    }
+    .ccr-conteudo-mover {
+        margin-left: auto;
+    }
+    .ccr-ementa:first-child {
+        border-top: 0;
+    }
+    .ccr-ementa-resumo {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.6rem 0.8rem;
+        cursor: pointer;
+        list-style: none;
+    }
+    .ccr-ementa-resumo::-webkit-details-marker {
+        display: none;
+    }
+    .ccr-ementa-resumo:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: -2px;
+    }
+    .ccr-ementa-seta {
+        color: var(--sys-muted);
+        transition: transform 0.18s ease;
+    }
+    details[open] > .ccr-ementa-resumo .ccr-ementa-seta {
+        transform: rotate(180deg);
+    }
+    .ccr-conteudos-vazio {
+        margin: 0;
+        padding: 0 0.8rem 0.7rem 1.5rem;
+    }
+    .ccr-conteudos {
         display: grid;
         gap: 0.5rem;
-        margin-top: 0.4rem;
+        padding: 0 0.8rem 0.8rem 1.5rem;
     }
-    .gs-avaliacao {
+    .ccr-conteudo {
         display: grid;
-        gap: 0.4rem;
-        border: 1px dashed var(--color-base-300);
+        gap: 0.3rem;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid color-mix(in srgb, var(--sys-acento) 35%, transparent);
         border-radius: var(--sys-raio);
-        padding: 0.6rem;
+        background: var(--sys-fundo-subtil);
+    }
+    .ccr-conteudo-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 0.6rem;
+    }
+    .ccr-conteudo-numero {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--sys-brand);
+    }
+    .ccr-conteudo-descricao,
+    .ccr-conteudo-competencias {
+        margin: 0;
+        font-size: 0.88rem;
+    }
+    .ccr-conteudo-competencias {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .ccr-ementa-seta {
+            transition: none;
+        }
+    }
+    .ccr-total {
+        margin-right: auto;
+        align-self: center;
+    }
+    @media (max-width: 760px) {
+        .ccr-campos {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 </style>

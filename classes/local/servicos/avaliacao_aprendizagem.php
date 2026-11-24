@@ -790,8 +790,10 @@ class avaliacao_aprendizagem {
                 'modalidade' => $tipos[(int) ($tipoids[0] ?? 0)] ?? '',
                 'quizids' => $quizids,
                 'quizzes' => self::nomes_quizzes($quizids),
+                'ementaids' => comum::ids_array($registro->ementaids ?? ''),
             ];
         }
+        $avaliacoes = self::com_conteudos($avaliacoes, $vinculo);
 
         $alunos = self::alunos_do_vinculo($cursoid, $projetoid, $curriculoid);
         $avaliacaoids = array_column($avaliacoes, 'id');
@@ -1335,13 +1337,16 @@ class avaliacao_aprendizagem {
         [$insql, $params] = $DB->get_in_or_equal($avaliacaoids, SQL_PARAMS_NAMED, 'avl');
         $params['unidadeid'] = $unidadeid;
         $saida = [];
+        // O `id` vai primeiro: get_records_select() indexa pela primeira coluna,
+        // e com `avaliacaoid` ali sobrava uma nota por avaliação (a do último
+        // discente) — a nota da unidade gerada pela regra saía só para ele.
         foreach (
             $DB->get_records_select(
                 self::TABELA,
                 "unidadecurricularid = :unidadeid AND avaliacaoid $insql",
                 $params,
                 'avaliacaoid ASC, ementaid ASC, id ASC',
-                'avaliacaoid, ementaid, userid, nota'
+                'id, avaliacaoid, ementaid, userid, nota'
             ) as $registro
         ) {
             $avaliacaoid = (int) $registro->avaliacaoid;
@@ -1378,7 +1383,7 @@ class avaliacao_aprendizagem {
                 "unidadecurricularid = :unidadeid AND avaliacaoid = 0 AND userid $insql",
                 $params,
                 'ementaid ASC, id ASC',
-                'userid, ementaid, nota'
+                'id, userid, ementaid, nota'
             ) as $registro
         ) {
             $userid = (int) $registro->userid;
@@ -1579,6 +1584,133 @@ class avaliacao_aprendizagem {
             }
         }
         return $saida;
+    }
+
+    /**
+     * Conteúdos curriculares de cada avaliação do livro, por duas fontes.
+     *
+     * - **ementa**: os conteúdos das ementas escolhidas na avaliação, na ordem do
+     *   currículo (`_curriculo_vinculo.ordemementas`) e, no resto, por Título;
+     * - **quiz**: os conteúdos que o classificador relaciona às questões dos
+     *   quizzes da avaliação (`_classificador_relacao`, `tiporelacao =
+     *   conteudo`), por qualquer versão da questão no quiz.
+     *
+     * O conteúdo que vem pelas duas fontes aparece uma vez, com `origem = ambos`.
+     * Somente leitura: nada aqui é gravado.
+     *
+     * @param array $avaliacoes avaliações do livro (com `ementaids` e `quizids`)
+     * @param \stdClass $vinculo vínculo do currículo da unidade
+     * @return array as avaliações com `conteudos` [{id, title, teoria, pratica, origem}]
+     */
+    private static function com_conteudos(array $avaliacoes, \stdClass $vinculo): array {
+        global $DB;
+        if (!$avaliacoes) {
+            return [];
+        }
+        $elementos = [];
+        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC',
+                'id, title, ementaids, teoria, pratica') as $registro) {
+            $elementos[(int) $registro->id] = $registro;
+        }
+        // Conteúdos de cada ementa, na ordem do currículo e depois por Título.
+        $ordem = [];
+        foreach (curriculos::ordem_ementas_gravada($vinculo->ordemementas ?? null) as $item) {
+            $ordem[(int) $item['ementaid']] = array_flip($item['conteudoids']);
+        }
+        $porementa = [];
+        foreach ($elementos as $id => $registro) {
+            foreach (comum::ids_array($registro->ementaids) as $ementaid) {
+                $porementa[$ementaid][] = $id;
+            }
+        }
+        // Desempate por Título com o collator do Moodle: a collation do banco (e
+        // o strcmp) compara bytes e põe "Cálculo" depois de "Continuidade".
+        $titulos = array_map(static fn(\stdClass $registro): string => (string) $registro->title, $elementos);
+        \core_collator::asort($titulos, \core_collator::SORT_NATURAL);
+        $alfabetica = array_flip(array_keys($titulos));
+        foreach ($porementa as $ementaid => $ids) {
+            $posicao = $ordem[$ementaid] ?? [];
+            usort($ids, static fn(int $a, int $b): int =>
+                (($posicao[$a] ?? PHP_INT_MAX) <=> ($posicao[$b] ?? PHP_INT_MAX))
+                ?: ($alfabetica[$a] <=> $alfabetica[$b]));
+            $porementa[$ementaid] = $ids;
+        }
+        $porquiz = self::conteudos_dos_quizzes(array_merge(...array_column($avaliacoes, 'quizids')));
+
+        foreach ($avaliacoes as $indice => $avaliacao) {
+            $origens = [];
+            // Ementas na ordem do currículo, quando a avaliação as escolheu.
+            $posicaoementa = array_flip(array_map(static fn(array $item): int => (int) $item['ementaid'],
+                curriculos::ordem_ementas_gravada($vinculo->ordemementas ?? null)));
+            $ementas = $avaliacao['ementaids'];
+            usort($ementas, static fn(int $a, int $b): int =>
+                ($posicaoementa[$a] ?? PHP_INT_MAX) <=> ($posicaoementa[$b] ?? PHP_INT_MAX) ?: $a <=> $b);
+            foreach ($ementas as $ementaid) {
+                foreach ($porementa[$ementaid] ?? [] as $id) {
+                    $origens[$id] ??= 'ementa';
+                }
+            }
+            foreach ($avaliacao['quizids'] as $quizid) {
+                foreach ($porquiz[$quizid] ?? [] as $id) {
+                    if (!isset($elementos[$id])) {
+                        continue;
+                    }
+                    $origens[$id] = isset($origens[$id]) && $origens[$id] !== 'quiz' ? 'ambos' : 'quiz';
+                }
+            }
+            $conteudos = [];
+            foreach ($origens as $id => $origem) {
+                $registro = $elementos[$id];
+                $conteudos[] = [
+                    'id' => (int) $id,
+                    'title' => (string) $registro->title,
+                    'teoria' => !empty($registro->teoria),
+                    'pratica' => !empty($registro->pratica),
+                    'origem' => $origem,
+                ];
+            }
+            $avaliacoes[$indice]['conteudos'] = $conteudos;
+        }
+        return $avaliacoes;
+    }
+
+    /**
+     * Conteúdos curriculares relacionados às questões de cada quiz.
+     *
+     * Quiz → slots → `question_references` → todas as versões da entrada do
+     * banco → relação do classificador. Questão aleatória (sem referência fixa)
+     * fica de fora: não há uma questão para classificar.
+     *
+     * @param int[] $quizids
+     * @return array<int, int[]> quizid => ids dos conteúdos, sem repetição
+     */
+    private static function conteudos_dos_quizzes(array $quizids): array {
+        global $DB;
+        $quizids = comum::ids_array($quizids);
+        if (!$quizids || !$DB->get_manager()->table_exists('quiz_slots')) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($quizids, SQL_PARAMS_NAMED, 'qzc');
+        $params['componente'] = 'mod_quiz';
+        $params['area'] = 'slot';
+        $params['tiporelacao'] = classificador::CONTEUDO;
+        $sql = "SELECT DISTINCT qs.quizid, r.relacaoid
+                  FROM {quiz_slots} qs
+                  JOIN {question_references} qr ON qr.itemid = qs.id
+                       AND qr.component = :componente AND qr.questionarea = :area
+                  JOIN {question_versions} qv ON qv.questionbankentryid = qr.questionbankentryid
+                  JOIN {" . classificador::TABELA . "} r ON r.questionid = qv.questionid
+                       AND r.tiporelacao = :tiporelacao
+                 WHERE qs.quizid $insql";
+        $saida = [];
+        // Recordset: o par (quiz, conteúdo) repete o quiz, e get_records_sql
+        // indexaria pela primeira coluna.
+        $registros = $DB->get_recordset_sql($sql, $params);
+        foreach ($registros as $registro) {
+            $saida[(int) $registro->quizid][(int) $registro->relacaoid] = (int) $registro->relacaoid;
+        }
+        $registros->close();
+        return array_map('array_values', $saida);
     }
 
     /**

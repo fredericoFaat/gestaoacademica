@@ -14,6 +14,8 @@
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import {
         BookOpenOutline,
         CalendarWeekOutline,
@@ -547,6 +549,13 @@
     }
 
     /** Abre a confirmação da modalidade antes de gravar. */
+    // Modalidade no padrão do plano de aprendizagem (CadastroPlano): números da
+    // barra e dos indicadores.
+    let camposModalidade = $derived(
+        [Number(tipoFluxoModalidadeId) > 0, contarPerguntas(perguntas) > 0, Number(checklistModalidadeId) > 0]
+            .filter(Boolean).length,
+    );
+
     function pedirConfirmacaoModalidade(evento: SubmitEvent): void {
         evento.preventDefault();
         if (salvando) return;
@@ -696,22 +705,57 @@
 
 </script>
 
+{#snippet iconeModalidade()}<OrderedListOutline />{/snippet}
+
 <div class="gs-acesso">
+{#if entidade === 'modalidade'}
+    <!-- Modalidade de enquete no padrão do plano de aprendizagem: casca
+         CadastroPlano (gs-pa-*). A enquete continua no cartão abaixo. -->
+    <CadastroPlano idTitulo="gs-enq-modalidade-titulo"
+        titulo={registro ? `Editar modalidade de enquete: ${codigoModalidade}` : 'Nova modalidade de enquete'}
+        raiz="Modalidade de enquete" icone={iconeModalidade}
+        selos={[
+            { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+            tipoFluxoDoModalidade ? { texto: tipoFluxoDoModalidade.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
+            { texto: `${totalPaginas} página(s) · ${contarPerguntas(perguntas)} pergunta(s)`, tom: contarPerguntas(perguntas) > 0 ? 'neutro' : 'aviso' },
+            { texto: Number(checklistModalidadeId) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
+            { texto: arquivadoModalidade ? 'Arquivado' : 'Ativo', tom: arquivadoModalidade ? 'neutro' : 'sucesso' },
+        ]}
+        preenchidos={camposModalidade} campos={3}
+        seletor={perguntasModalidade} tituloSeletor="Perguntas da modalidade"
+        quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis }]}
+        indicadores={[
+            { rotulo: 'Páginas', texto: String(totalPaginas) },
+            { rotulo: 'Perguntas', texto: String(contarPerguntas(perguntas)) },
+            { rotulo: 'Campos', texto: `${camposModalidade} / 3`, percentual: Math.round((camposModalidade * 100) / 3) },
+        ]}
+        topo={topoModalidade} acoes={acoesModalidade} aoEnviar={pedirConfirmacaoModalidade}>
+        {#snippet dados()}
+            <!-- Título no próprio formulário (exceção ao §6). -->
+            <CampoTitulo id="enq-modalidade-titulo-campo" bind:valor={codigoModalidade} prefixo="Modalidade_de_enquete_" />
+            <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
+            <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
+                <option value={0} disabled>Escolha a modalidade de fluxo</option>
+                {#each tiposModalidade as tipo (tipo.id)}
+                    <option value={tipo.id}>{tipo.title}</option>
+                {/each}
+            </select>
+            {#if tiposModalidade.length === 0}
+                <p class="sys-vazio">
+                    Nenhuma modalidade de fluxo marcada para Enquete (fora as marcadas “Fora do fluxo”). Cadastre uma em
+                    <strong>Modalidade de fluxo, check-list e legenda</strong>.
+                </p>
+            {/if}
+            <CampoArquivado id="enq-modalidade-arquivado" bind:arquivado={arquivadoModalidade} />
+        {/snippet}
+    </CadastroPlano>
+{:else}
     <details class="sys-cartao gs-novo-card" open>
     <summary class="gs-acesso-hero gs-novo-resumo">
-    {#if entidade === 'modalidade'}
-        <span class="gs-acesso-icone" aria-hidden="true"><OrderedListOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-enq-modalidade-titulo">
-                {registro ? 'Editar modalidade de enquete' : 'Nova modalidade de enquete'}
-            </h3>
-        </div>
-    {:else}
         <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-enq-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h3>
         </div>
-    {/if}
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
     </summary>
 
@@ -927,78 +971,60 @@
         </form>
     {/if}
 
-    {#if entidade === 'modalidade'}
-        <form class="gs-acesso-form" aria-labelledby="gs-enq-modalidade-titulo" onsubmit={pedirConfirmacaoModalidade}>
-            <!-- A modalidade não pede nome: o código gerado é o rótulo. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
-                </legend>
-                <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
-                <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
-                    <option value={0} disabled>Escolha a modalidade de fluxo</option>
-                    {#each tiposModalidade as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
-                    {/each}
-                </select>
-                {#if tiposModalidade.length === 0}
-                    <p class="sys-vazio">
-                        Nenhuma modalidade de fluxo marcada para Enquete (fora as marcadas “Fora do fluxo”). Cadastre uma em
-                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
-                    </p>
-                {/if}
-                {#if tipoFluxoDoModalidade}
-                    <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
-                        nomeUsuario={nomeUsuario} />
-                {/if}
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Perguntas da modalidade
-                </legend>
-                <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
-                    <!-- Sem páginas o resumo não aparece: o botão ao lado já traz a ação. -->
-                    {#if totalPaginas > 0}
-                        <p class="sys-muted">
-                            {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
-                            {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
-                        </p>
-                    {/if}
-                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
-                        {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
-                    </button>
-                </section>
-            </fieldset>
-
-            <!-- Check-list em card próprio: a enquete que escolhe esta modalidade copia
-                 os itens dela no encaminhamento e o analista os marca (§11). -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list
-                </legend>
-                <SeletorChecklist {config} bind:modalidadeId={checklistModalidadeId} sufixoId="enq"
-                    ajuda={false} aoErro={(mensagem) => (erro = mensagem)} />
-            </fieldset>
-
-            <PerfisModalidade idBase="enq-modalidade-perfil" numero={4} bind:perfis={perfisModalidade} />
-
-            <CampoArquivado id="enq-modalidade-arquivado" bind:arquivado={arquivadoModalidade} />
-
-            <div class="gs-acesso-acoes">
-                {#if registro}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limparModalidade}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
-            </div>
-        </form>
-    {/if}
     </div>
     </details>
+{/if}
 </div>
+
+{#snippet topoModalidade()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet perguntasModalidade()}
+    <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
+        <!-- Sem páginas o resumo não aparece: o botão ao lado já traz a ação. -->
+        {#if totalPaginas > 0}
+            <p class="sys-muted">
+                {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
+                {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
+            </p>
+        {/if}
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
+            {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
+        </button>
+    </section>
+{/snippet}
+
+{#snippet fluxoChecklistPerfis()}
+    {#if tipoFluxoDoModalidade}
+        <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
+            rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
+            nomeUsuario={nomeUsuario} />
+    {:else}
+        <p class="sys-muted">Escolha a modalidade de fluxo para ver as tarefas herdadas.</p>
+    {/if}
+    <!-- A enquete que escolhe esta modalidade copia os itens da check-list no
+         encaminhamento e o analista os marca (§11). -->
+    <SeletorChecklist {config} bind:modalidadeId={checklistModalidadeId} sufixoId="enq"
+        ajuda={false} aoErro={(mensagem) => (erro = mensagem)} />
+    <PerfisModalidade idBase="enq-modalidade-perfil" bind:perfis={perfisModalidade} />
+{/snippet}
+
+{#snippet acoesModalidade()}
+    {#if registro}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limparModalidade}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
+{/snippet}
 
 <!-- Perguntas da modalidade em modal central: a página é criada primeiro e as
      perguntas entram nela; Voltar/Próximo percorrem as páginas do questionário. -->
@@ -1116,18 +1142,14 @@
 <DialogoConfirmacao
     aberto={confirmacaoModalidade}
     titulo="Salvar modalidade"
-    mensagem={`Confirmar o cadastro da modalidade ${codigoModalidade}? A gravação será registrada no histórico de auditoria.`}
+    mensagem={`Confirmar o cadastro da modalidade ${codigoModalidade.trim() || 'Modalidade_de_enquete_ (próximo número)'}? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoModalidade = false;
         void salvarModalidade();
     }}
     aoCancelar={() => (confirmacaoModalidade = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="enq-modalidade-codigo-confirmacao" bind:valor={codigoModalidade} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
     /* Resumo das perguntas no formulário: o trabalho acontece no modal. */

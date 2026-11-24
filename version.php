@@ -2059,7 +2059,14 @@ $plugin->component = 'local_gestaoacademica';
 // pelos conteúdos curriculares concluídos que a têm.
 // 2026111680: discente (só esse perfil) sem acesso aos Relatórios — página, menu de seções e API
 // recusam (erro_sem_relatorios); grupo Relatórios travado na matriz do discente.
-$plugin->version = 2026111680;
+// 2026111681: ordem do currículo — posição da unidade didática no currículo e ordem das
+// ementas e dos conteúdos curriculares de cada unidade, reposicionáveis no
+// formulário do currículo (`_curriculo_vinculo.sortorder`/`ordemementas`,
+// passo 2026111681).
+// 2026111682: Nível de complexidade removido do plugin (atalho do grupo Curricular,
+// serviço, API, CSV e chave da matriz de Autorizações); a tabela é arquivada
+// (GA-07) e descartada no passo 2026111682.
+$plugin->version = 2026111682;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

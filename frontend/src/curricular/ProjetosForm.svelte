@@ -4,12 +4,13 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
     import type { OpcaoVinculo, RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { ChevronDownOutline, FileDocOutline } from 'flowbite-svelte-icons';
+    import { FileDocOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -54,6 +55,15 @@
     let regraNota = $state<{ tipoid: number; peso: string }[]>([]);
 
     let editando = $derived(registro !== null);
+    // Padrão do plano de aprendizagem (CadastroPlano): rótulos escolhidos, a
+    // soma dos pesos da regra e os números da barra.
+    let curriculoNome = $derived(curriculos.find((c) => c.id === curriculoid)?.title ?? '');
+    let perfilNome = $derived(perfis.find((p) => p.id === perfilid)?.title ?? '');
+    let somaPesos = $derived(regraNota.reduce((soma, item) => soma + (Number(String(item.peso).replace(',', '.')) || 0), 0));
+    let camposPreenchidos = $derived(
+        [curriculoid > 0, perfilid > 0, frequencia !== '' && Number(frequencia) > 0, regraNota.length > 0,
+            descricao.trim() !== ''].filter(Boolean).length,
+    );
 
     onMount(async () => {
         // O currículo e o perfil são as opções que o vínculo do curso herda.
@@ -149,10 +159,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (!curriculoid) {
             erro = 'Selecione o currículo do projeto pedagógico.';
             return;
@@ -242,53 +249,45 @@
     }
 </script>
 
+{#snippet icone()}<FileDocOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><FileDocOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="ppr-titulo">
-                {editando ? `Editar ${ROTULO.toLowerCase()}` : `Novo ${ROTULO.toLowerCase()}`}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <AvisoEdicao {registro} />
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="ppr-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Identificação
-                </legend>
-
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="ppr-titulo"
+            titulo={editando ? `Editar ${ROTULO.toLowerCase()}: ${codigo}` : `Novo ${ROTULO.toLowerCase()}`}
+            raiz={ROTULO} {icone}
+            selos={[
+                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+                curriculoNome ? { texto: curriculoNome, tom: 'info' } : { texto: 'Sem currículo', tom: 'aviso' },
+                perfilNome ? { texto: perfilNome, tom: 'info' } : { texto: 'Sem perfil por competências', tom: 'aviso' },
+                { texto: frequencia !== '' && Number(frequencia) > 0 ? `Frequência ${frequencia}%` : 'Sem regra de frequência', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={5}
+            seletor={regraDaNota} tituloSeletor="Regra para nota da unidade didática"
+            usadoPor={{
+                titulo: 'Composição da nota da unidade',
+                itens: regraNota
+                    .filter((item) => Number(item.tipoid) > 0)
+                    .map((item) => `${avaliacaotipos.find((t) => t.id === Number(item.tipoid))?.title ?? `#${item.tipoid}`} — peso ${item.peso || '0'}`),
+                vazio: 'Sem regra: a nota da unidade é lançada à mão no livro de notas.',
+            }}
+            indicadores={[
+                { rotulo: 'Modalidades na regra', texto: String(regraNota.length) },
+                { rotulo: 'Soma dos pesos', texto: somaPesos.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 5`, percentual: Math.round((camposPreenchidos * 100) / 5) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="ppr-titulo-campo" bind:valor={codigo} prefixo="Projeto_" />
                 <label class="sys-label" for="ppr-sigla">Sigla</label>
-                <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
-
-                <label class="sys-label" for="ppr-descricao">Descrição</label>
-                <textarea id="ppr-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="ppr-arquivado" bind:arquivado />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Currículo e perfil por competências
-                </legend>
-
+                <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
+                    placeholder="Até 8 caracteres" />
                 <label class="sys-label" for="ppr-curriculo">Currículo</label>
                 <select id="ppr-curriculo" class="sys-selecao" required bind:value={curriculoid}>
                     <option value={0}>Selecione o currículo…</option>
@@ -296,7 +295,6 @@
                         <option value={curriculo.id}>{curriculo.title}</option>
                     {/each}
                 </select>
-
                 <label class="sys-label" for="ppr-perfil">Perfil por competências</label>
                 <select id="ppr-perfil" class="sys-selecao" required bind:value={perfilid}>
                     <option value={0}>Selecione o perfil por competências…</option>
@@ -304,80 +302,84 @@
                         <option value={perfil.id}>{perfil.title}</option>
                     {/each}
                 </select>
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Frequência em instruções
-                </legend>
-                <label class="sys-label" for="ppr-frequencia">Regra de frequência</label>
+                <label class="sys-label" for="ppr-frequencia">Regra de frequência em instruções (%)</label>
                 <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"
                     step="1" inputmode="numeric" bind:value={frequencia} />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Regra para nota da unidade didática
-                </legend>
-                {#if regraNota.length}
-                    <div class="gs-regranota-linhas">
-                        {#each regraNota as item, indice (indice)}
-                            <div class="gs-regranota-linha">
-                                <div class="gs-regranota-campo">
-                                    <label class="sys-label" for={`ppr-regra-tipo-${indice}`}>Modalidade de avaliação</label>
-                                    <select id={`ppr-regra-tipo-${indice}`} class="sys-selecao"
-                                        bind:value={item.tipoid}>
-                                        <option value={0}>Selecione a modalidade…</option>
-                                        {#each avaliacaotipos as tipo (tipo.id)}
-                                            <option value={tipo.id}>{tipo.title}</option>
-                                        {/each}
-                                    </select>
-                                </div>
-                                <div class="gs-regranota-campo">
-                                    <label class="sys-label" for={`ppr-regra-peso-${indice}`}>Peso</label>
-                                    <input id={`ppr-regra-peso-${indice}`} class="sys-campo" type="text"
-                                        inputmode="decimal" maxlength="6" bind:value={item.peso} />
-                                </div>
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={() => removerRegra(indice)}>Remover</button>
-                            </div>
-                        {/each}
-                    </div>
-                {/if}
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    onclick={adicionarRegra}>Adicionar modalidade</button>
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if editando}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <label class="sys-label" for="ppr-descricao">Descrição</label>
+                <textarea id="ppr-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="ppr-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet regraDaNota()}
+    {#if regraNota.length}
+        <div class="gs-regranota-linhas">
+            {#each regraNota as item, indice (indice)}
+                <div class="gs-regranota-linha">
+                    <div class="gs-regranota-campo">
+                        <label class="sys-label" for={`ppr-regra-tipo-${indice}`}>Modalidade de avaliação</label>
+                        <select id={`ppr-regra-tipo-${indice}`} class="sys-selecao"
+                            bind:value={item.tipoid}>
+                            <option value={0}>Selecione a modalidade…</option>
+                            {#each avaliacaotipos as tipo (tipo.id)}
+                                <option value={tipo.id}>{tipo.title}</option>
+                            {/each}
+                        </select>
+                    </div>
+                    <div class="gs-regranota-campo">
+                        <label class="sys-label" for={`ppr-regra-peso-${indice}`}>Peso</label>
+                        <input id={`ppr-regra-peso-${indice}`} class="sys-campo" type="text"
+                            inputmode="decimal" maxlength="6" bind:value={item.peso} />
+                    </div>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                        onclick={() => removerRegra(indice)}>Remover</button>
+                </div>
+            {/each}
+        </div>
+    {:else}
+        <p class="sys-muted">Sem regra: a nota da unidade é lançada à mão no livro de notas.</p>
+    {/if}
+    <div class="gs-acesso-acoes">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={adicionarRegra}>Adicionar modalidade</button>
+    </div>
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO.toLowerCase()}`}
     mensagem={editando
         ? 'Confirmar as alterações? A gravação será registrada no histórico de auditoria.'
-        : `Confirmar o cadastro de ${ROTULO.toLowerCase()}? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO.toLowerCase()} "${codigo.trim() || 'Projeto_ (próximo número)'}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="ppr-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
     /* Regra da nota: modalidade e peso lado a lado; no mobile empilha. */

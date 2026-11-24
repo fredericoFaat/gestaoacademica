@@ -1,14 +1,15 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaContextos from './ListaContextos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -64,6 +65,11 @@
     let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.title}` })));
     // Sem ocupação cadastrada não há como criar o contexto.
     let semBase = $derived(ocupacoes.length === 0);
+    // Padrão do plano de aprendizagem (CadastroPlano): descrição, ocupações
+    // (obrigatórias) e competências contam no preenchimento.
+    let camposPreenchidos = $derived(
+        [descricao.trim() !== '', ocupacaoids.length > 0, competenciaids.length > 0].filter(Boolean).length,
+    );
 
     /** Carrega ocupações e competências para os multiselects e prepara o código. */
     onMount(async () => {
@@ -123,10 +129,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título.';
-            return;
-        }
+        // Título vazio é aceito: o serviço gera o próximo Contexto_ocupacional_ (§6).
         if (ocupacaoids.length === 0) {
             erro = 'Selecione ao menos uma ocupação.';
             return;
@@ -204,76 +207,61 @@
     }
 </script>
 
+{#snippet icone()}<MapPinAltOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><MapPinAltOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-ctx-titulo">
-                {editando ? TITULO_EDICAO : TITULO}
-            </h3>
-            {#if editando}
-                <p class="sys-muted">Ajuste os dados de “{nome || codigo}”.</p>
-            {/if}
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <AvisoEdicao {registro} />
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
         <p class="sys-vazio">
             Nenhuma ocupação cadastrada. Cadastre uma ocupação na etapa
             <strong>Ocupação</strong> para poder criar um contexto ocupacional.
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-ctx-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do contexto
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-ctx-titulo"
+            titulo={editando ? `${TITULO_EDICAO}: ${codigo}` : TITULO}
+            raiz={ROTULO} {icone}
+            selos={[
+                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={3}
+            relacoes={[
+                {
+                    titulo: 'Ocupações',
+                    itens: opcoesOcupacoes.filter((o) => ocupacaoids.includes(o.id)),
+                    vazio: 'Nenhuma ocupação escolhida: o contexto precisa de ao menos uma.',
+                    aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)),
+                },
+                {
+                    titulo: 'Competências',
+                    itens: opcoesCompetencias.filter((o) => competenciaids.includes(o.id)),
+                    vazio: 'Nenhuma competência escolhida (opcional).',
+                    aoRemover: (id: number) => (competenciaids = competenciaids.filter((x) => x !== id)),
+                },
+            ]}
+            seletor={seletorRelacoes} tituloSeletor="Ocupações e competências do contexto"
+            indicadores={[
+                { rotulo: 'Ocupações', texto: String(ocupacaoids.length) },
+                { rotulo: 'Competências', texto: String(competenciaids.length) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="ctx-titulo" bind:valor={codigo} prefixo="Contexto_ocupacional_" />
                 <label class="sys-label" for="ctx-descricao">Descrição</label>
-                <textarea id="ctx-descricao" class="sys-area-texto" rows="4"
+                <textarea id="ctx-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>
-
                 <CampoArquivado id="ctx-arquivado" bind:arquivado />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Ocupações e competências
-                </legend>
-                <MultiSelect rotulo="Ocupações" opcoes={opcoesOcupacoes}
-                    bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
-                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if editando}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando && !semBase}
         <!-- Contextos cadastrados: a tabela da antiga seção Cadastrados, no fim do
@@ -291,17 +279,42 @@
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorRelacoes()}
+    <MultiSelect rotulo="Ocupações" opcoes={opcoesOcupacoes}
+        bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
+    <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+        bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO.toLowerCase()}`}
     mensagem={editando
         ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO.toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO.toLowerCase()} "${nome || codigo.trim() || 'Contexto_ocupacional_ (próximo número)'}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="ctx-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>

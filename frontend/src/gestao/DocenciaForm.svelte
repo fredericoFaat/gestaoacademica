@@ -17,11 +17,12 @@
     import type { ConfigApp } from '../lib/mount';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
-    import { ChevronDownOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { UserGraduateOutline } from 'flowbite-svelte-icons';
     import type { Docencia, Opcao } from '../lib/types';
 
     let {
@@ -67,6 +68,22 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+
+    // Padrão do plano de aprendizagem (CadastroPlano): vigência, contagens e as
+    // relações escolhidas (as opcionais só aparecem à esquerda quando têm itens).
+    const hoje = new Date().toISOString().slice(0, 10);
+    let vigencia = $derived<{ texto: string; tom: 'sucesso' | 'info' | 'neutro' | 'aviso' }>(
+        !datainicio || !datafim ? { texto: 'Vigência a definir', tom: 'aviso' }
+            : hoje < datainicio ? { texto: 'Vigência futura', tom: 'info' }
+                : hoje > datafim ? { texto: 'Vigência encerrada', tom: 'neutro' }
+                    : { texto: 'Em vigor', tom: 'sucesso' },
+    );
+    let docente = $derived(usuarios.find((u) => u.id === usuarioId)?.nome ?? '');
+    let camposPreenchidos = $derived(
+        [usuarioId > 0, datainicio !== '', datafim !== '', unidadeids.length > 0, descricao.trim() !== '']
+            .filter(Boolean).length,
+    );
+    const escolhidas = (opcoes: Opcao[], ids: number[]): Opcao[] => opcoes.filter((o) => ids.includes(o.id));
 
     /** Limpa o preenchimento e busca o próximo Título. */
     async function limpar(): Promise<void> {
@@ -157,10 +174,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título da designação.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (usuarioId <= 0) {
             erro = 'Selecione o usuário docente.';
             return;
@@ -211,102 +225,103 @@
 
 </script>
 
-<div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><UserGraduateOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-doc-titulo">{registro ? 'Editar designação' : 'Nova designação'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+{#snippet icone()}<UserGraduateOutline />{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
+<div class="gs-acesso">
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else}
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-doc-titulo"
+            titulo={registro ? `Editar designação: ${codigo}` : 'Nova designação'}
+            raiz="Designação" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                docente ? { texto: docente, tom: 'info' } : { texto: 'Sem docente', tom: 'aviso' },
+                vigencia,
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={5}
+            relacoes={[
+                { titulo: 'Unidades didáticas', itens: escolhidas(unidades, unidadeids),
+                    vazio: 'Nenhuma unidade didática escolhida (opcional).',
+                    aoRemover: (id: number) => (unidadeids = unidadeids.filter((x) => x !== id)) },
+                { titulo: 'Ocupações', itens: escolhidas(ocupacoes, ocupacaoids), vazio: '', ocultarVazia: true,
+                    aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)) },
+                { titulo: 'Setores', itens: escolhidas(setores, setorids), vazio: '', ocultarVazia: true,
+                    aoRemover: (id: number) => (setorids = setorids.filter((x) => x !== id)) },
+                { titulo: 'Certificações', itens: escolhidas(certificacoes, certificacaoids), vazio: '', ocultarVazia: true,
+                    aoRemover: (id: number) => (certificacaoids = certificacaoids.filter((x) => x !== id)) },
+                { titulo: 'Perfis por competências', itens: escolhidas(perfis, perfilids), vazio: '', ocultarVazia: true,
+                    aoRemover: (id: number) => (perfilids = perfilids.filter((x) => x !== id)) },
+            ]}
+            seletor={seletorRelacoes} tituloSeletor="Unidades, ocupações, setores, certificações e perfis"
+            indicadores={[
+                { rotulo: 'Unidades', texto: String(unidadeids.length) },
+                { rotulo: 'Relações', texto: String(ocupacaoids.length + setorids.length + certificacaoids.length + perfilids.length) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 5`, percentual: Math.round((camposPreenchidos * 100) / 5) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-doc-titulo-campo" bind:valor={codigo} prefixo="Designação_" />
+                <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
+                    textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
+                <label class="sys-label" for="gs-doc-inicio">Data de início</label>
+                <input id="gs-doc-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
+                <label class="sys-label" for="gs-doc-fim">Data de término</label>
+                <input id="gs-doc-fim" class="sys-campo" type="date" required bind:value={datafim} />
+                <label class="sys-label" for="gs-doc-descricao">Descrição</label>
+                <textarea id="gs-doc-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="gs-doc-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
+    {/if}
+</div>
+
+{#snippet topo()}
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
-
     {#if registro}
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
         <AvisoEdicao {registro} />
     {/if}
+{/snippet}
 
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+{#snippet seletorRelacoes()}
+    <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
+        textoVazio="Nenhuma unidade didática cadastrada." />
+    <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
+        textoVazio="Nenhuma ocupação cadastrada." />
+    <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
+        textoVazio="Nenhum setor cadastrado." />
+    <MultiSelect rotulo="Certificações" opcoes={certificacoes} bind:selecionados={certificacaoids}
+        textoVazio="Nenhuma certificação cadastrada." />
+    <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
+        textoVazio="Nenhum perfil por competências cadastrado." />
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-doc-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da designação
-                </legend>
-                <label class="sys-label" for="gs-doc-descricao">Descrição</label>
-                <textarea id="gs-doc-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="gs-doc-arquivado" bind:arquivado />
-                <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
-                    textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidades didáticas
-                </legend>
-                <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
-                    textoVazio="Nenhuma unidade didática cadastrada." />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Ocupações, setores e certificações
-                </legend>
-                <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
-                    textoVazio="Nenhuma ocupação cadastrada." />
-                <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
-                    textoVazio="Nenhum setor cadastrado." />
-                <MultiSelect rotulo="Certificações" opcoes={certificacoes} bind:selecionados={certificacaoids}
-                    textoVazio="Nenhuma certificação cadastrada." />
-                <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
-                    textoVazio="Nenhum perfil por competências cadastrado." />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Vigência
-                </legend>
-                <label class="sys-label" for="gs-doc-inicio">Data de início</label>
-                <input id="gs-doc-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
-                <label class="sys-label" for="gs-doc-fim">Data de término</label>
-                <input id="gs-doc-fim" class="sys-campo" type="date" required bind:value={datafim} />
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
     {/if}
-    </div>
-    </details>
-</div>
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar designação"
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || 'Designação_ (próximo número)'}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-doc-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 

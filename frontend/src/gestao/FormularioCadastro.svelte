@@ -1,17 +1,28 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import { buscadorUsuarios } from '../lib/usuarios';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { ChevronDownOutline, UsersOutline } from 'flowbite-svelte-icons';
+    import {
+        ChevronDownOutline,
+        ChevronRightOutline,
+        HomeOutline,
+        LayersOutline,
+        UserAddOutline,
+        UserOutline,
+        UsersGroupOutline,
+        UsersOutline,
+    } from 'flowbite-svelte-icons';
+    import { SEM_DATA } from '../lib/datas';
+    import Selo from '../lib/ui/Selo.svelte';
     import type {
         Coorte,
         DadosDetalhe,
@@ -84,6 +95,13 @@
         // Os usuários gravados são a verdade na edição: a carga reativa dos
         // vínculos não sobrescreve o que veio do registro.
         vinculosProcessados = chaveDosVinculos(d.groupids ?? [], d.turmaids ?? []);
+        // A origem dos usuários alimenta o indicador "mantidos" sem trocar os
+        // usuários gravados (só a leitura, sem sobrescrever `userids`).
+        if (tipoAtivo === 'turma') {
+            void carregarUsuariosDeVinculos(groupids, 'grupo', false);
+        } else if (tipoAtivo === 'subturma') {
+            void carregarUsuariosDeVinculos(turmaids, 'turma', false);
+        }
     }
 
     /** Chave dos vínculos para não recarregar usuários quando nada mudou. */
@@ -161,6 +179,69 @@
     let groupids = $state<number[]>([]);
     let turmaids = $state<number[]>([]);
 
+    // Layout no padrão do plano de aprendizagem (gs-pa-*, gestao/app.css):
+    // à esquerda o cadastro e os vínculos escolhidos; à direita as pessoas, em
+    // abas, com os indicadores.
+    type Aba = 'usuarios' | 'vinculos';
+    /** Usuários que vieram dos grupos (turma) ou das turmas (subturma) escolhidos. */
+    let usuariosDaOrigem = $state<number[]>([]);
+    let aba = $state<Aba>('usuarios');
+    let botoesAba: HTMLButtonElement[] = $state([]);
+
+    const VINCULO: Record<TipoCadastro, string> = {
+        grupo: 'Coortes',
+        turma: 'Grupos',
+        subturma: 'Turmas',
+    };
+    const VAZIO_VINCULO: Record<TipoCadastro, string> = {
+        grupo: 'Nenhuma coorte escolhida.',
+        turma: 'Nenhum grupo escolhido.',
+        subturma: 'Nenhuma turma escolhida.',
+    };
+
+    /** Opções do vínculo da etapa: coortes (grupo), grupos (turma) ou turmas (subturma). */
+    let opcoesVinculo = $derived<Opcao[]>(
+        tipoAtivo === 'grupo' ? coortes.map((c) => ({ id: c.id, nome: c.nome }))
+            : tipoAtivo === 'turma' ? grupos : turmas,
+    );
+    let idsVinculo = $derived(tipoAtivo === 'grupo' ? cohortids : tipoAtivo === 'turma' ? groupids : turmaids);
+    let vinculosEscolhidos = $derived(opcoesVinculo.filter((opcao) => idsVinculo.includes(opcao.id)));
+    let opcoesUsuarios = $derived<Opcao[]>(usuarios.map((u) => ({ id: Number(u.id), nome: u.nome })));
+    let origem = $derived(new Set(usuariosDaOrigem));
+    let mantidos = $derived(userids.filter((id) => origem.has(Number(id))).length);
+    let acrescentados = $derived(userids.length - mantidos);
+    let percentualMantidos = $derived(
+        usuariosDaOrigem.length > 0 ? Math.round((mantidos * 100) / usuariosDaOrigem.length) : null,
+    );
+    const ABAS: { valor: Aba; rotulo: () => string }[] = [
+        { valor: 'usuarios', rotulo: () => `Usuários (${userids.length})` },
+        { valor: 'vinculos', rotulo: () => `${VINCULO[tipoAtivo]} (${idsVinculo.length})` },
+    ];
+
+    function removerVinculo(id: number): void {
+        if (tipoAtivo === 'grupo') cohortids = cohortids.filter((item) => item !== id);
+        else if (tipoAtivo === 'turma') groupids = groupids.filter((item) => item !== id);
+        else turmaids = turmaids.filter((item) => item !== id);
+    }
+
+    function textoPercentual(valor: number | null): string {
+        return valor === null ? SEM_DATA : `${valor}%`;
+    }
+
+    /** Abas com setas, Home e End (padrão WAI-ARIA de tabs, como no plano). */
+    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
+        const total = ABAS.length;
+        const destino = evento.key === 'ArrowRight' ? (indice + 1) % total
+            : evento.key === 'ArrowLeft' ? (indice - 1 + total) % total
+                : evento.key === 'Home' ? 0
+                    : evento.key === 'End' ? total - 1 : -1;
+        if (destino < 0) return;
+        evento.preventDefault();
+        aba = ABAS[destino].valor;
+        await tick();
+        botoesAba[destino]?.focus();
+    }
+
     let erro = $state('');
     let salvando = $state(false);
     // Confirmação do Salvar (§8): o formulário não grava antes do aceite.
@@ -175,6 +256,8 @@
         erro = '';
         descricao = '';
         arquivado = false;
+        usuariosDaOrigem = [];
+        aba = 'usuarios';
         void atualizarCodigo();
     });
 
@@ -232,9 +315,14 @@
      * Usuários da turma vêm dos grupos escolhidos; da subturma, das turmas.
      * A carga é reativa (sem botão): escolher o vínculo já traz os usuários.
      */
-    async function carregarUsuariosDeVinculos(ids: number[], origem: 'grupo' | 'turma'): Promise<void> {
+    async function carregarUsuariosDeVinculos(
+        ids: number[],
+        origem: 'grupo' | 'turma',
+        aplicar = true,
+    ): Promise<void> {
         if (ids.length === 0) {
-            userids = [];
+            usuariosDaOrigem = [];
+            if (aplicar) userids = [];
             return;
         }
         const r = await operationApi<{ userids: number[] }>(
@@ -244,7 +332,8 @@
             { ids },
         );
         if (r.ok) {
-            userids = r.userids;
+            usuariosDaOrigem = r.userids.map(Number);
+            if (aplicar) userids = r.userids;
         } else {
             erro = r.error;
         }
@@ -317,76 +406,163 @@
         cohortids = [];
         groupids = [];
         turmaids = [];
+        usuariosDaOrigem = [];
         void atualizarCodigo();
     }
 </script>
 
+{#snippet iconeVinculo()}
+    {#if tipoAtivo === 'grupo'}<UsersGroupOutline />{:else if tipoAtivo === 'turma'}<UsersOutline />{:else}<LayersOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><UsersOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-cad-titulo">
-                {registro ? TITULO_EDICAO[tipoAtivo] : TITULO[tipoAtivo]}
-            </h3>
-            {#if registro}
-                <p class="sys-muted">Ajuste os dados de “{registro.name || registro.title}”.</p>
-            {:else if AJUDA[tipoAtivo]}
-                <p class="sys-muted">{AJUDA[tipoAtivo]}</p>
-            {/if}
+    <!-- Grupo, turma e subturma no padrão do plano de aprendizagem (gs-pa-*,
+         gestao/app.css): à esquerda o cadastro e os vínculos; à direita as
+         pessoas em abas e os indicadores. -->
+    <form class="gs-pa" aria-labelledby="gs-cad-titulo" onsubmit={pedirConfirmacao}>
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
+        {#if registro}
+            <!-- O formulário do Novo e o de edição são o mesmo, e o Salvar substitui
+                 o cadastro: a sinalização em vermelho avisa que o registro está em edição. -->
+            <AvisoEdicao {registro} rotulo={TITULO_EDICAO[tipoAtivo]}
+                texto="As alterações substituem o cadastro atual." />
+        {/if}
+
+        <div class="gs-pa-grade">
+            <div class="gs-pa-coluna">
+                <section class="gs-pa-cartao gs-pa-curso" aria-labelledby="gs-cad-titulo">
+                    <span class="gs-pa-tile gs-pa-tile-grande" aria-hidden="true"><UsersOutline /></span>
+                    <div class="gs-pa-curso-corpo">
+                        <h3 id="gs-cad-titulo">
+                            {registro ? `${TITULO_EDICAO[tipoAtivo]}: ${codigo}` : TITULO[tipoAtivo]}
+                        </h3>
+                        <div class="gs-pa-linha-progresso">
+                            <span>Pessoas no cadastro</span>
+                            <strong>{userids.length}</strong>
+                        </div>
+                        <span class="sys-muted gs-pa-nota">
+                            {userids.length} usuários · {idsVinculo.length} {VINCULO[tipoAtivo].toLowerCase()}
+                        </span>
+                    </div>
+                    <div class="gs-cad-dados">
+                        <!-- Grupo, turma e subturma têm o Título no próprio formulário
+                             (pedido da gestão), não no modal de confirmação: exceção ao §6. -->
+                        <CampoTitulo id="gs-cad-titulo-campo" bind:valor={codigo} prefixo={`${prefixoCodigo[tipoAtivo]}_`} />
+                        <label class="sys-label" for="gs-cad-descricao">Descrição</label>
+                        <textarea id="gs-cad-descricao" class="sys-area-texto" rows="3"
+                            bind:value={descricao}></textarea>
+                        <CampoArquivado id="gs-cad-arquivado" bind:arquivado />
+                    </div>
+                </section>
+
+                <section class="gs-pa-cartao" aria-labelledby="gs-cad-vinculos-titulo">
+                    <h3 class="gs-pa-cartao-titulo" id="gs-cad-vinculos-titulo">
+                        {@render iconeVinculo()} {VINCULO[tipoAtivo]} ({vinculosEscolhidos.length})
+                    </h3>
+                    {#if vinculosEscolhidos.length === 0}
+                        <p class="sys-muted">{VAZIO_VINCULO[tipoAtivo]} Escolha na aba {VINCULO[tipoAtivo]}, à direita.</p>
+                    {:else}
+                        <ul class="gs-pa-unidades" aria-label={`${VINCULO[tipoAtivo]} escolhidos`}>
+                            {#each vinculosEscolhidos as item (item.id)}
+                                <li class="gs-pa-unidade gs-cad-vinculo">
+                                    <span class="gs-pa-icone-tipo" aria-hidden="true">{@render iconeVinculo()}</span>
+                                    <span class="gs-pa-unidade-nome"><strong>{item.nome}</strong></span>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                        onclick={() => removerVinculo(item.id)}>
+                                        Remover<span class="sr-only"> {item.nome}</span>
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </section>
+            </div>
+
+            <div class="gs-pa-coluna gs-pa-detalhe">
+                <nav class="gs-pa-trilha" aria-label="Você está em">
+                    <span class="gs-pa-trilha-raiz"><HomeOutline /> {rotulosTipo[tipoAtivo]}</span>
+                    <span aria-hidden="true"><ChevronRightOutline /></span>
+                    <span aria-current="page">{BLOCO_PESSOAS[tipoAtivo]}</span>
+                </nav>
+
+                <section class="gs-pa-cartao" aria-labelledby="gs-cad-pessoas-titulo">
+                    <div class="gs-pa-cabecalho gs-cad-cabecalho">
+                        <span class="gs-pa-tile" aria-hidden="true"><UserOutline /></span>
+                        <div class="gs-pa-cabecalho-texto">
+                            <h3 id="gs-cad-pessoas-titulo">{BLOCO_PESSOAS[tipoAtivo]}</h3>
+                            <span class="gs-pa-selos">
+                                <Selo tom="info">{userids.length} usuários</Selo>
+                                <Selo tom="neutro">{idsVinculo.length} {VINCULO[tipoAtivo].toLowerCase()}</Selo>
+                                {#if tipoAtivo !== 'grupo' && acrescentados > 0}
+                                    <Selo tom="aviso">{acrescentados} fora d{tipoAtivo === 'turma' ? 'os grupos' : 'as turmas'}</Selo>
+                                {/if}
+                            </span>
+                            {#if AJUDA_PESSOAS[tipoAtivo]}
+                                <span class="sys-muted gs-pa-nota">{AJUDA_PESSOAS[tipoAtivo]}</span>
+                            {:else}
+                                <span class="sys-muted gs-pa-nota">
+                                    Escolher {VINCULO[tipoAtivo].toLowerCase()} traz os usuários deles; depois é possível
+                                    retirar ou acrescentar pessoas.
+                                </span>
+                            {/if}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="gs-pa-cartao gs-pa-abas-cartao">
+                    <div class="gs-pa-abas" role="tablist" aria-label={BLOCO_PESSOAS[tipoAtivo]}>
+                        {#each ABAS as item, indice (item.valor)}
+                            <button type="button" role="tab" id={`gs-cad-aba-${item.valor}`}
+                                aria-controls={`gs-cad-painel-${item.valor}`} aria-selected={aba === item.valor}
+                                tabindex={aba === item.valor ? 0 : -1} class="gs-pa-aba"
+                                bind:this={botoesAba[indice]}
+                                onclick={() => (aba = item.valor)} onkeydown={(evento) => teclarAba(evento, indice)}>
+                                {#if item.valor === 'usuarios'}<UserAddOutline />{:else}{@render iconeVinculo()}{/if}
+                                {item.rotulo()}
+                            </button>
+                        {/each}
+                    </div>
+                    <div class="gs-pa-painel" role="tabpanel" id={`gs-cad-painel-${aba}`} aria-labelledby={`gs-cad-aba-${aba}`}>
+                        {#if aba === 'usuarios'}
+                            <MultiSelect rotulo={tipoAtivo === 'grupo' ? 'Usuários' : tipoAtivo === 'turma' ? 'Usuários dos grupos' : 'Usuários das turmas'}
+                                opcoes={opcoesUsuarios} aoBuscar={buscarUsuarios} bind:selecionados={userids} />
+                        {:else if tipoAtivo === 'grupo'}
+                            <MultiSelect rotulo="Coortes" opcoes={opcoesVinculo} bind:selecionados={cohortids} />
+                        {:else if tipoAtivo === 'turma'}
+                            <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
+                                textoVazio="Nenhum grupo cadastrado." />
+                        {:else}
+                            <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
+                                textoVazio="Nenhuma turma cadastrada." />
+                        {/if}
+                    </div>
+                </section>
+
+                <div class="gs-pa-indicadores">
+                    <div class="gs-pa-cartao gs-pa-indicador">
+                        <span class="gs-pa-indicador-icone" aria-hidden="true"><UserOutline /></span>
+                        <span class="gs-pa-indicador-texto"><strong>Usuários</strong> {userids.length}</span>
+                    </div>
+                    <div class="gs-pa-cartao gs-pa-indicador">
+                        <span class="gs-pa-indicador-icone" aria-hidden="true">{@render iconeVinculo()}</span>
+                        <span class="gs-pa-indicador-texto"><strong>{VINCULO[tipoAtivo]}</strong> {idsVinculo.length}</span>
+                    </div>
+                    {#if tipoAtivo !== 'grupo'}
+                        <div class="gs-pa-cartao gs-pa-indicador">
+                            <span class="gs-pa-indicador-icone" aria-hidden="true"><UsersOutline /></span>
+                            <span class="gs-pa-indicador-texto"><strong>Mantidos</strong> {mantidos} / {usuariosDaOrigem.length}</span>
+                            <span class="gs-pa-anel" role="img"
+                                aria-label={`Usuários d${tipoAtivo === 'turma' ? 'os grupos' : 'as turmas'} mantidos: ${textoPercentual(percentualMantidos)}`}
+                                style:--gs-pa-valor={`${percentualMantidos ?? 0}`}>
+                                <span aria-hidden="true">{textoPercentual(percentualMantidos)}</span>
+                            </span>
+                        </div>
+                    {/if}
+                </div>
+            </div>
         </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo, e o Salvar substitui
-             o cadastro: a sinalização em vermelho avisa que o registro está em edição. -->
-        <AvisoEdicao {registro} rotulo={TITULO_EDICAO[tipoAtivo]}
-            texto="As alterações substituem o cadastro atual." />
-    {/if}
-
-    <form class="gs-acesso-form" aria-labelledby="gs-cad-titulo" onsubmit={pedirConfirmacao}>
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[tipoAtivo]}
-            </legend>
-            <label class="sys-label" for="gs-cad-descricao">Descrição</label>
-            <textarea id="gs-cad-descricao" class="sys-area-texto" rows="4"
-                bind:value={descricao}></textarea>
-
-            <CampoArquivado id="gs-cad-arquivado" bind:arquivado />
-        </fieldset>
-
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">2</span> {BLOCO_PESSOAS[tipoAtivo]}
-            </legend>
-            {#if AJUDA_PESSOAS[tipoAtivo]}
-                <p class="sys-muted">{AJUDA_PESSOAS[tipoAtivo]}</p>
-            {/if}
-
-            {#if tipoAtivo === 'grupo'}
-                <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-                <MultiSelect rotulo="Coortes" opcoes={coortes.map((c) => ({ id: c.id, nome: c.nome }))}
-                    bind:selecionados={cohortids} />
-            {:else if tipoAtivo === 'turma'}
-                <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
-                    textoVazio="Nenhum grupo cadastrado." />
-                <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-            {:else}
-                <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
-                    textoVazio="Nenhuma turma cadastrada." />
-                <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-            {/if}
-        </fieldset>
 
         <!-- Ações do kit (§13): secundário e depois primário, alinhados à direita. -->
         <div class="gs-acesso-acoes">
@@ -400,8 +576,6 @@
             </button>
         </div>
     </form>
-    </div>
-    </details>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica em um
          card próprio, fora do card do Novo, com exportação, edição, detalhe e
@@ -423,20 +597,29 @@
     titulo={registro ? 'Salvar alterações' : 'Salvar cadastro'}
     mensagem={registro
         ? `Confirmar as alterações em "${registro.name || registro.title}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome || codigo.trim() || `${prefixoCodigo[tipoAtivo]}_ (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoAberta = false;
         void salvar();
     }}
     aoCancelar={() => (confirmacaoAberta = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${prefixoCodigo[tipoAtivo]} + 4 números.`} />
-    {/snippet}</DialogoConfirmacao>
+/>
 
 <style>
+    /* Só o que é desta tela; o padrão gs-pa-* vem de gestao/app.css. */
+    .gs-cad-dados {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.4rem;
+    }
+    .gs-cad-vinculo {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        cursor: default;
+    }
+    .gs-cad-cabecalho {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
     .gs-novo-card {
         overflow: clip;
     }
@@ -452,10 +635,6 @@
     }
     .gs-novo-resumo::marker {
         content: '';
-    }
-    .gs-novo-resumo .gs-acesso-chamada {
-        flex: 1;
-        min-width: 0;
     }
     .gs-novo-seta {
         display: grid;
@@ -475,9 +654,6 @@
     }
     .gs-novo-card[open] .gs-novo-seta :global(svg) {
         transform: rotate(180deg);
-    }
-    .gs-novo-corpo {
-        padding-top: 1rem;
     }
     .gs-lista-resumo {
         display: flex;

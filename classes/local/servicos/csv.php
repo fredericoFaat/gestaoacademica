@@ -83,9 +83,6 @@ class csv {
         // Livro de notas: uma linha por nota (contexto, discente, avaliação e nota),
         // o mesmo arquivo da lista de livros cadastrados e do upload em massa.
         'livro_notas',
-        // Nível de complexidade: formato longo, uma linha por unidade, ementa ou
-        // conteúdo; as linhas do mesmo Título formam um cadastro, na ordem do arquivo.
-        'nivel_complexidade',
     ];
 
     /** Cabeçalho de cada entidade (nomes normalizados: sem acento, espaço ou sublinhado). */
@@ -225,9 +222,6 @@ class csv {
         // linhas apontam a avaliação da unidade. O `id` é só referência.
         'livro_notas' => ['tipo', 'id', 'curso', 'projeto', 'curriculo', 'unidade', 'discente',
             'avaliacao', 'nota'],
-        // Nível de complexidade: a linha da unidade deixa ementa e conteúdo vazios e
-        // a da ementa deixa o conteúdo vazio. O `id` é só referência.
-        'nivel_complexidade' => ['tipo', 'id', 'codigo', 'curso', 'unidade', 'ementa', 'conteudo', 'nivel'],
     ];
 
     /**
@@ -403,7 +397,6 @@ class csv {
         'metodologia' => 'exportar_metodologia',
         'modalidade' => 'exportar_modalidade',
         'neuro_atividade' => 'exportar_neuro_atividade',
-        'nivel_complexidade' => 'exportar_nivel_complexidade',
         'ocupacao' => 'exportar_ocupacao',
         'perfil' => 'exportar_perfil',
         'programacao' => 'exportar_programacao',
@@ -509,9 +502,6 @@ class csv {
      */
     public static function importar(string $conteudo, string $entidade, int $userid, array $mapeamentos = []): array {
         $analise = self::analisar($conteudo, $entidade, $mapeamentos);
-        if ($entidade === 'nivel_complexidade') {
-            niveis_complexidade::iniciar_importacao();
-        }
         $importados = 0;
         $criados = [];
         $erros = $analise['erros'];
@@ -580,7 +570,6 @@ class csv {
                     'docencia' => docencias::salvar($linha, $userid),
                     'neuro_atividade' => neuro_atividades::salvar($linha, $userid),
                     'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
-                    'nivel_complexidade' => niveis_complexidade::salvar_linha_csv($linha, $userid),
                 };
                 // Informe: a API audita uma linha por informe criado (§10), para o
                 // histórico de cada registro mostrar a criação pela importação.
@@ -876,14 +865,6 @@ class csv {
             if ($atuais) {
                 return self::montar(self::cabecalho($entidade), $atuais);
             }
-        }
-        // Nível de complexidade: o exemplo precisa de uma linha por nível (unidade,
-        // ementa e conteúdo) para mostrar o formato longo.
-        if ($entidade === 'nivel_complexidade') {
-            return self::montar(self::cabecalho($entidade), array_map(
-                static fn(array $linha): array => array_merge([$entidade, '0'], $linha),
-                niveis_complexidade::exemplo_csv()
-            ));
         }
         $exemplo = array_values(self::linha_exemplo($entidade, $userid));
         if (isset(self::ARQUIVAVEIS[$entidade])) {
@@ -1644,7 +1625,6 @@ class csv {
             'docencia' => self::preparar_docencia($linha),
             'neuro_atividade' => self::preparar_neuro_atividade($linha),
             'livro_notas' => self::preparar_livro_notas($linha),
-            'nivel_complexidade' => niveis_complexidade::preparar_csv($linha),
             default => $entidade === 'programacao'
                 ? self::preparar_programacao($linha)
                 : self::preparar_vinculo($linha),

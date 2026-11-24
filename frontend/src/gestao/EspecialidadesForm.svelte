@@ -1,13 +1,14 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { AwardOutline, BadgeCheckOutline, ChevronDownOutline, LayersOutline } from 'flowbite-svelte-icons';
@@ -73,11 +74,6 @@
         especialidade: 'Editar especialidade',
         certificacao: 'Editar certificação',
     };
-    const BLOCO_DADOS: Record<EntidadeEspecialidade, string> = {
-        quadro: 'Dados do quadro',
-        especialidade: 'Dados da especialidade',
-        certificacao: 'Dados da certificação',
-    };
 
     let nome = $state('');
     let codigo = $state('');
@@ -90,6 +86,8 @@
     // Quadros da especialidade: multisseleção com consulta (MultiSelect).
     let quadroids = $state<number[]>([]);
     let quadros = $state<Opcao[]>([]);
+    // Especialidades com os quadros delas: o "Usado por" do quadro em edição.
+    let especialidadesCadastradas = $state<{ title: string; quadroids: number[] }[]>([]);
     let carregandoQuadros = $state(true);
     // Perfis por competências da certificação: multisseleção opcional.
     let perfilids = $state<number[]>([]);
@@ -108,7 +106,10 @@
 
     /** Carrega os quadros cadastrados para a multisseleção da especialidade. */
     async function carregarQuadros(): Promise<void> {
-        const r = await operationApi<{ quadros: { id: number; name: string }[] }>(
+        const r = await operationApi<{
+            quadros: { id: number; name: string }[];
+            especialidades?: { title: string; quadroids: number[] }[];
+        }>(
             config.apiUrl,
             config.sesskey,
             'especialidade_listar',
@@ -116,6 +117,10 @@
         carregandoQuadros = false;
         if (r.ok) {
             quadros = r.quadros.map((quadro) => ({ id: Number(quadro.id), nome: quadro.name }));
+            especialidadesCadastradas = (r.especialidades ?? []).map((item) => ({
+                title: item.title,
+                quadroids: (item.quadroids ?? []).map(Number),
+            }));
         } else {
             erro = r.error;
         }
@@ -134,6 +139,26 @@
         } else {
             erro = r.error;
         }
+    }
+
+    // Padrão do plano de aprendizagem (CadastroPlano): relação escolhida à
+    // esquerda, seletor e "Usado por" à direita.
+    let idEditado = $derived(editando && registro ? Number(registro.item.id) : 0);
+    let relacaoIds = $derived(ehEspecialidade ? quadroids : ehCertificacao ? perfilids : []);
+    let relacaoOpcoes = $derived(ehEspecialidade ? quadros : ehCertificacao ? perfis : []);
+    let relacaoEscolhida = $derived(relacaoOpcoes.filter((opcao) => relacaoIds.includes(opcao.id)));
+    let usadoPorQuadro = $derived(
+        idEditado > 0 ? especialidadesCadastradas.filter((e) => e.quadroids.includes(idEditado)).map((e) => e.title) : [],
+    );
+    let camposTotal = $derived(passo === 'quadro' ? 2 : 3);
+    let camposPreenchidos = $derived(
+        [descricao.trim() !== '', sigla.trim() !== '', ...(passo === 'quadro' ? [] : [relacaoIds.length > 0])]
+            .filter(Boolean).length,
+    );
+
+    function removerRelacao(id: number): void {
+        if (ehEspecialidade) quadroids = quadroids.filter((item) => item !== id);
+        else perfilids = perfilids.filter((item) => item !== id);
     }
 
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
@@ -215,10 +240,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (ehEspecialidade && quadroids.length === 0) {
             erro = 'Selecione ao menos um quadro para a especialidade.';
             return;
@@ -299,104 +321,57 @@
     }
 </script>
 
+{#snippet iconeEtapa()}
+    {#if passo === 'quadro'}<LayersOutline />{:else if passo === 'especialidade'}<AwardOutline />{:else}<BadgeCheckOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if passo === 'quadro'}
-                <LayersOutline />
-            {:else if passo === 'especialidade'}
-                <AwardOutline />
-            {:else}
-                <BadgeCheckOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-epc-titulo">
-                {editando ? TITULO_EDICAO[passo] : TITULO[passo]}
-            </h3>
-            {#if editando}
-                <p class="sys-muted">Ajuste os dados de “{nome || codigo}”.</p>
-            {/if}
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <AvisoEdicao {registro} />
-    {/if}
-
-    <form class="gs-acesso-form" aria-labelledby="gs-epc-titulo" onsubmit={pedirConfirmacao}>
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[passo]}
-            </legend>
-            {#if temDescricao}
-                <label class="sys-label" for="epc-descricao">Descrição</label>
-                <textarea id="epc-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="epc-arquivado" bind:arquivado />
-            {/if}
-        </fieldset>
-
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
-            </legend>
+    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+    <CadastroPlano idTitulo="gs-epc-titulo" titulo={editando ? `${TITULO_EDICAO[passo]}: ${codigo}` : TITULO[passo]}
+        raiz={ROTULO[passo]} icone={iconeEtapa}
+        selos={[
+            { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+            { texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' },
+            { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+        ]}
+        nota={descricao.trim()}
+        preenchidos={camposPreenchidos} campos={camposTotal}
+        relacao={ehEspecialidade || ehCertificacao ? {
+            titulo: ehEspecialidade ? 'Quadros' : 'Perfis por competências',
+            itens: relacaoEscolhida,
+            vazio: ehEspecialidade
+                ? 'Nenhum quadro escolhido: a especialidade precisa de ao menos um.'
+                : 'Nenhum perfil por competências escolhido (opcional).',
+            aoRemover: removerRelacao,
+        } : null}
+        seletor={ehEspecialidade || ehCertificacao ? seletorRelacao : undefined}
+        tituloSeletor={ehEspecialidade ? 'Quadros da especialidade' : 'Perfis por competências da certificação'}
+        usadoPor={passo === 'quadro' ? {
+            titulo: 'Especialidades que usam o quadro',
+            itens: usadoPorQuadro,
+            vazio: editando ? 'Nenhuma especialidade usa este quadro.' : 'O quadro ainda não foi salvo.',
+        } : null}
+        indicadores={[
+            passo === 'quadro'
+                ? { rotulo: 'Especialidades', texto: String(usadoPorQuadro.length) }
+                : { rotulo: ehEspecialidade ? 'Quadros' : 'Perfis', texto: String(relacaoIds.length) },
+            { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
+                percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
+        ]}
+        {topo} {acoes} aoEnviar={pedirConfirmacao}>
+        {#snippet dados()}
+            <!-- Quadro, especialidade e certificação têm o Título no próprio
+                 formulário (exceção ao §6), não no modal de confirmação. -->
+            <CampoTitulo id="epc-titulo" bind:valor={codigo} prefixo={PREFIXO[passo]} />
             <label class="sys-label" for="epc-sigla">Sigla</label>
             <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
-        </fieldset>
-
-        {#if ehCertificacao}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Perfis por competências
-                </legend>
-                {#if carregandoPerfis}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando perfis…</p>
-                {:else}
-                    <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
-                        textoVazio="Nenhum perfil por competências cadastrado. Cadastre um perfil no atalho de competências." />
-                {/if}
-            </fieldset>
-        {/if}
-
-        {#if ehEspecialidade}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Quadros
-                </legend>
-                {#if carregandoQuadros}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando quadros…</p>
-                {:else}
-                    <MultiSelect rotulo="Quadros" opcoes={quadros} bind:selecionados={quadroids}
-                        textoVazio="Nenhum quadro cadastrado. Cadastre um quadro na etapa anterior." />
-                {/if}
-            </fieldset>
-        {/if}
-
-        <div class="gs-acesso-acoes">
-            {#if editando}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-            {:else}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-            {/if}
-            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                Salvar
-            </button>
-        </div>
-    </form>
-    </div>
-    </details>
+            <label class="sys-label" for="epc-descricao">Descrição</label>
+            <textarea id="epc-descricao" class="sys-area-texto" rows="3"
+                bind:value={descricao}></textarea>
+            <CampoArquivado id="epc-arquivado" bind:arquivado />
+        {/snippet}
+    </CadastroPlano>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
          do próprio formulário, com exportação, edição, detalhe e exclusão. -->
@@ -412,19 +387,52 @@
     </details>
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorRelacao()}
+    {#if ehEspecialidade}
+        {#if carregandoQuadros}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando quadros…</p>
+        {:else}
+            <MultiSelect rotulo="Quadros" opcoes={quadros} bind:selecionados={quadroids}
+                textoVazio="Nenhum quadro cadastrado. Cadastre um quadro no atalho Quadro." />
+        {/if}
+    {:else if carregandoPerfis}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando perfis…</p>
+    {:else}
+        <MultiSelect rotulo="Perfis por competências" opcoes={perfis} bind:selecionados={perfilids}
+            textoVazio="Nenhum perfil por competências cadastrado. Cadastre um perfil no atalho de competências." />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[passo].toLowerCase()}`}
     mensagem={editando
         ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO[passo].toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO[passo].toLowerCase()} "${nome || codigo.trim() || `${PREFIXO[passo]} (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="epc-codigo-confirmacao" bind:valor={codigo}
- />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
