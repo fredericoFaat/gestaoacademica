@@ -602,6 +602,8 @@ class unidades {
             livro_digital::remover_conteudo($id);
             // A questão do banco deixa de citar o conteúdo excluído.
             classificador::remover_relacao_conteudo($id);
+            // Metadado da modalidade de enquete.
+            enquetes::remover_metadado('conteudoids', $id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
@@ -620,9 +622,12 @@ class unidades {
                 // inexistente quebrava a exclusão. A unidade hoje é escolha única
                 // da enquete, em `unidadeid`.
                 $DB->set_field_select(enquetes::TABELA_ENQUETE, 'unidadeid', 0, 'unidadeid = ?', [$id]);
+                // Metadado da modalidade de enquete.
+                enquetes::remover_metadado('unidadeids', $id, $userid);
             } else {
                 // A ementa também pode estar relacionada a um capítulo.
                 livro_digital::remover_ementa($id);
+                enquetes::remover_metadado('ementaids', $id, $userid);
                 self::remover_da_elemento($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);

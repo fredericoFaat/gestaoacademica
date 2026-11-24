@@ -2074,7 +2074,9 @@ $plugin->component = 'local_gestaoacademica';
 // multiseleção das enquetes e o PDF agregado por modalidade (relatorio_enquetes_agregado).
 // 2026111686: Unidades didáticas cadastradas — "Excluir com ementas e conteúdos"
 // (unidade_excluir_cascata): sai o que é só da unidade; o compartilhado perde a ligação.
-$plugin->version = 2026111686;
+// 2026111687: modalidade de enquete com metadados curriculares opcionais — cursos,
+// unidades didáticas, ementas e conteúdos curriculares (passo 2026111687).
+$plugin->version = 2026111687;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

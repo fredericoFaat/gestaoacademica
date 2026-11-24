@@ -706,3 +706,7 @@ $string['erro_modalidade_lista_fora_do_perfil'] = 'The chosen attendance list mo
 $string['privacy:metadata:local_gestaoacademica_lista_modalidade'] = 'Attendance list modalities: title, description, flow modality, checklist and profiles.';
 $string['erro_sem_perfil'] = 'Your user has no profile in Academic management (management, a current assignment or a class linked to a course).';
 $string['erro_sem_relatorios'] = 'Reports are not available to the student profile. Follow your progress in the Learning plan, under Management.';
+$string['erro_modalidade_enquete_curso_invalido'] = 'Unknown academic course in the survey modality metadata.';
+$string['erro_modalidade_enquete_unidade_invalida'] = 'Unknown teaching unit in the survey modality metadata.';
+$string['erro_modalidade_enquete_ementa_invalida'] = 'Unknown syllabus in the survey modality metadata.';
+$string['erro_modalidade_enquete_conteudo_invalido'] = 'Unknown curricular content in the survey modality metadata.';

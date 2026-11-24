@@ -150,7 +150,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   sidebar das seções à esquerda, com o divisor do Dashboard entre os blocos, nesta
   ordem: **Dashboard** — divisor — **Formulários**, **Avisos**, **Enquetes**,
   **Programação**, **Listas de presença**, **Diários de instrução**, **Diários de
-  rotina** — divisor — **Cursos**, **Relatório discente**, **Relatório docente** —
+  rotina**, **Cursos** — divisor — **Relatório discente**, **Relatório docente** —
   divisor — **Explorador de formação** e **Perfil cognitivo** (leitura estado ×
   traço por função, §16). A fonte é `SIDEBAR_RELATORIO` no `RelatoriosPainel`
   (`separador` = divisor antes do item); quando o perfil não vê o item que abre um
@@ -1541,8 +1541,13 @@ resposta e de trabalho por tarefas:
   encaminhadas fica em `_enquete_etapa`, nunca lido de volta do tipo.
 - **Nova enquete em modal**: no `EnquetesForm` o card **Modalidade e fluxo**
   termina no botão **Abrir enquete** (canto direito, só com modalidade
-  escolhida), que abre o `<dialog>` com o card **Unidade didática, destinatários
-  e período** e os botões **Limpar**/**Encaminhar** (Cancelar/Salvar na edição).
+  escolhida), que abre o `<dialog>` com o card **Metadados, destinatários e
+  período** e os botões **Limpar**/**Encaminhar** (Cancelar/Salvar na edição).
+  A enquete **não escolhe unidade didática**: o card **Metadados curriculares**
+  mostra, somente leitura, os cursos, unidades, ementas e conteúdos herdados da
+  modalidade (`enquete_catalogo` com `escolha` devolve `cursos`/`unidades`/
+  `ementas`/`conteudos`). `salvar_enquete()` só regrava `_enquete.unidadeid` quando
+  a chave vem no payload (o CSV ainda a aceita); a edição pela tela preserva a gravada.
   O diálogo fica dentro do `<form>`: o Encaminhar continua sendo o submit, com a
   validação nativa, e o erro aparece no `Alerta` dentro do modal (§7).
   O modal mostra antes, somente leitura, as **páginas e perguntas** da
@@ -1561,12 +1566,22 @@ resposta e de trabalho por tarefas:
   continua na lista na edição). `enquetes::salvar_modalidade()` recusa a escolha
   nova — cadastro novo, troca na edição ou CSV — com
   `erro_modalidade_enquete_fora_do_fluxo`.
-- **Modalidade de enquete com unidades didáticas**: o formulário da modalidade
-  tem o dropdown **Unidades didáticas (opcional)** (`MultiSelect`, do cadastro
-  `unidade_listar`), gravado em `_enquete_modalidade.unidadeids` (JSON). A lista
-  de Cadastrados mostra os Títulos na coluna **Unidades didáticas**, o detalhe
-  somente leitura tem o bloco próprio e o CSV da etapa leva a coluna `unidades`
-  (§16). A relação é da modalidade, não da enquete encaminhada. A modalidade escolhe
+- **Modalidade de enquete com metadados curriculares** (passo `2026111687`): o
+  quadro **Metadados curriculares** do formulário (`lib/MetadadosCurriculares.svelte`)
+  escolhe, todos opcionais e em multiseleção, **cursos** acadêmicos, **unidades
+  didáticas**, **ementas** e **conteúdos curriculares** (`curso_listar` +
+  `unidade_listar`; as ementas oferecidas são as das unidades escolhidas e os
+  conteúdos, os das ementas escolhidas — sem escolha acima, a lista é completa),
+  gravados em `_enquete_modalidade.cursoids`/`unidadeids`/`ementaids`/`conteudoids`
+  (JSON). São **metadados**: o serviço só confere se cada id existe
+  (`enquetes::METADADOS_MODALIDADE`, erros `erro_modalidade_enquete_*_invalido(a)`),
+  sem regra de cascata, e a edição sem a chave preserva o gravado. A lista de
+  Cadastrados tem a coluna **Metadados curriculares** (com filtro), o detalhe mostra
+  as quatro listas, o CSV `modalidade` leva as colunas `cursos;unidades;ementas;conteudos`
+  (Título ou `Título#id`, por `|`) e excluir um curso, unidade, ementa ou conteúdo
+  retira o id (`enquetes::remover_metadado()`, chamado por `cursos::excluir()` e
+  `unidades::excluir()`). A unidade didática da **enquete encaminhada** continua
+  sendo a escolha única `_enquete.unidadeid`. A modalidade escolhe
   também os **perfis que a veem na escolha** (`perfis` JSON, vazio = todos):
   `enquete_listar`/`enquete_catalogo` com `escolha` recortam a lista por
   `enquetes::listar_modalidades(true, $userid)` (o gestor vê todas), enquanto a
@@ -2167,7 +2182,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher o curso e uma ou mais agendas** (multiseleção “Agendas da programação”, como na lista de presença):
   ela mostra os eventos da programação delas na semana do dia escolhido (o curso do diário vem dos eventos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
-- **Título**: `<sigla do projeto pedagógico>_<título da unidade didática>_<data do
+- **Título**: `<sigla do projeto pedagógico>_<sigla da unidade didática (o Título quando não tem sigla)>_<data do
   evento>_<título do evento>_` + 4 números crescentes desde `0000`, pelo mesmo
   gerador da lista de presença (`listas_presenca::titulo_automatico()`, com o
   sufixo contado na modalidade `diario`). O diário não escolhe projeto: ele vem
@@ -2361,7 +2376,7 @@ diário de rotina não registra eventos da programação.
 
 **Programação e cursos** seguem o mesmo padrão **de UI** (`MODOS_PADRAO_UI` =
 os seis de fluxo + `programacao` e `curso`), sem o que depende de fluxo (não
-têm Analisar/Arquivar nem a regra do gestor): **Indicadores** aberto por padrão,
+têm Analisar/Arquivar nem a regra do gestor): card **Indicadores** na página com o accordion **fechado** por padrão,
 a bottom navigation (Indicadores, Cadastrados) fecha o detalhe, **Excluir
 selecionados** (gestor; `excluir_lote` com `programacao`/`curso`, que levam os
 dias e eventos / os vínculos), sem a nota do CSV, e o
@@ -2380,8 +2395,12 @@ Nos relatórios com bottom navigation (enquete, formulário, aviso, lista de pre
 diários de instrução e de rotina, programação e curso) os cards de **Indicadores**
 (`filtrosIndicadores`, “Filtros, indicadores e gráficos”) e de **Cadastrados**
 (“… cadastrados”) são **accordions** (`details.gs-acordeao`, estados
-`acordeaoIndicadores`/`acordeaoCadastrados`), abertos quando o item da bottom
-navigation mostra o card. Em **todos** eles (`MODOS_CADASTRADOS_FIXOS`: formulário,
+`acordeaoIndicadores`/`acordeaoCadastrados`). O de **Filtros, indicadores e
+gráficos** fica **sempre fechado** até o usuário abrir o resumo: nem a troca de
+relatório nem o item **Indicadores** da bottom navigation o abrem (o item só rola
+até o card). O item **Relatórios** (enquete) / **Relatório em PDF** (lista e
+diários) mostra **só** o card dele: Indicadores e Cadastrados saem da página
+(`listasFixasVisiveis`) e voltam ao clicar de novo no item ou em Indicadores. Em **todos** eles (`MODOS_CADASTRADOS_FIXOS`: formulário,
 aviso, enquete, programação, lista de presença, diários de instrução e de rotina e curso) os dois ficam
 sempre na página (Cadastrados depois de Indicadores) e a bottom navigation **não tem
 o item Cadastrados**: Indicadores rola até o card dele e o item **Relatórios** (enquete,
@@ -2400,7 +2419,18 @@ distribuição em **valores inteiros** e em **porcentagem** (uma casa, sobre as 
 da pergunta), a média recalculada sobre os valores brutos (numérica, escala e Likert
 pelos pesos) e os textos das abertas **sem o respondente**. O documento é
 `paineis/FichaEnquetesPdf.svelte` (A4 em pé, uma modalidade por página), impresso
-sozinho por `use:portal` + `gs-imprimindo-fichas`, como as fichas.
+sozinho por `use:portal` + `gs-imprimindo-fichas`, como as fichas. O desenho segue o
+modelo `RelatorioEnquete.pdf`: parte 1 com o cabeçalho (ACADEMIA DA FORÇA AÉREA /
+DIVISÃO DE ENSINO / RELATÓRIO AGREGADO DE ENQUETES — VISUALIZAÇÃO GRÁFICA), os
+quatro totais, a **Identificação da enquete** (Título — ou a relação das enquetes,
+quando há mais de uma —, Período, Modalidade e Data de geração) e o gráfico de
+**Participação** (Respondidos × Pendentes) com a frase da taxa; parte 2 (página nova)
+**RESULTADOS POR PERGUNTA**: barras horizontais em % nas perguntas de escolha com a
+**Leitura dos resultados**, colunas em % nas notas (escala de 1 a 10 sempre com as
+dez colunas) com a média, as abertas entre aspas e a nota de **Fonte** no fim. Os
+gráficos desse documento são **barras de HTML/CSS**, exceção ao ECharts (§6): o
+documento fica com `display: none` até a impressão e o canvas nasceria com tamanho
+zero.
 
 No relatório de avisos (`modo = publicacao` do `RelatoriosPainel`) **não há**
 Análise nem Arquivo: a bottom navigation tem só **Indicadores** e **Cadastrados**.
@@ -2419,9 +2449,10 @@ nem as ações do registro (**Exportar CSV** e **Imprimir/PDF**: o `DetalheFluxo
 do aviso recebe `acoes` vazio; lista de presença e diário mantêm os dois). Clicar
 em qualquer item da bottom navigation (Indicadores, Cadastrados) **fecha** o
 detalhe do aviso aberto (`alternarCardEnquete` chama `fecharDetalhes()` no modo
-`publicacao`). Ao abrir o relatório de avisos, o item **Indicadores** já vem
-aberto (o `$effect` da troca de modo põe `cardEnquete = 'indicadores'` no modo
-`publicacao`; as demais modalidades abrem sem card). O card **Detalhes do aviso**
+`publicacao`). Ao abrir o relatório de avisos, o card **Indicadores** já vem
+na página, com o accordion fechado (o `$effect` da troca de modo põe
+`cardEnquete = 'indicadores'` e `acordeaoIndicadores = false` nos modos de
+`MODOS_PADRAO_UI`; os demais abrem sem card). O card **Detalhes do aviso**
 abre **embaixo da tabela de Cadastrados** (snippet `detalheRegistroPagina`,
 renderizado depois do `PainelPublicacoes` no modo `publicacao`; lista de presença
 e diário seguem com o detalhe acima da lista), e o foco vai para ele. Não recriar.
@@ -4002,8 +4033,8 @@ diário na etapa **Diário de instrução**.
   - grupo: `tipo,id,codigo,descricao,usuarios,coortes`
   - turma: `tipo,id,codigo,descricao,usuarios,grupos`
   - subturma: `tipo,id,codigo,descricao,usuarios,turmas`
-  - modalidade: `tipo,id,codigo,tipocodigo,perguntas,perfis` (JSON com `tipo`,
-    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete; `unidades` são as unidades didáticas do dropdown, por Título ou `Título#id`, separadas por `|`)
+  - modalidade: `tipo,id,codigo,tipocodigo,perguntas,perfis,cursos,unidades,ementas,conteudos` (JSON com `tipo`,
+    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete; `cursos`, `unidades`, `ementas` e `conteudos` são os metadados curriculares opcionais, por Título ou `Título#id`, separados por `|`)
   - enquete: `tipo,id,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
     (o `codigo` é gerado pelo sistema e serve só de referência na exportação; a modalidade de fluxo vem da **modalidade**, por isso não há coluna de tipo aqui)
   - ocupação: `tipo,id,codigo,certificacoes,perfis` (as duas listas por `|`)
@@ -4837,7 +4868,7 @@ gravação (`Lista_de_presença_` + 4 números) e a coluna serve só de referên
 demais etapas com código automático.
 
 A lista de presença tem **Título** (input de texto no formulário e no Acesso):
-nasce no formato `<sigla do projeto pedagógico>_<título da unidade didática>_<data
+nasce no formato `<sigla do projeto pedagógico>_<sigla da unidade didática (o Título quando não tem sigla)>_<data
 do evento>_<título do evento>_` + 4 números crescentes começando em **0000**
 (`listas_presenca::proximo_titulo($projetoid, $eventoids)`, sempre a partir do
 primeiro evento escolhido em ordem cronológica e da primeira unidade didática

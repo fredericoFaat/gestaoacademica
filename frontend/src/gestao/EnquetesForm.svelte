@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { paraInputData } from '../lib/datas';
+    import { SEM_DATA, paraInputData } from '../lib/datas';
     import { contarPerguntas, ehRotulo, numerosDasPerguntas } from '../lib/enquetes';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from '../lib/types';
@@ -16,6 +16,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
     import CadastroPlano from './CadastroPlano.svelte';
+    import MetadadosCurriculares from '../lib/MetadadosCurriculares.svelte';
     import {
         BookOpenOutline,
         CalendarWeekOutline,
@@ -127,9 +128,21 @@
     let perfisModalidade = $state<string[]>([]);
     // Modalidade de check-list herdada pela enquete encaminhada (0 = sem, §11).
     let checklistModalidadeId = $state(0);
-    /** Unidade didática da enquete (opcional), escolhida no dropdown único. */
-    let unidadeEnqueteId = $state(0);
-    let unidadesOpcoes = $state<{ id: number; nome: string }[]>([]);
+    // Metadados curriculares opcionais da modalidade (cursos, unidades, ementas e conteúdos).
+    let metaCursoIds = $state<number[]>([]);
+    let metaUnidadeIds = $state<number[]>([]);
+    let metaEmentaIds = $state<number[]>([]);
+    let metaConteudoIds = $state<number[]>([]);
+    let totalMetadados = $derived(metaCursoIds.length + metaUnidadeIds.length + metaEmentaIds.length
+        + metaConteudoIds.length);
+
+    /** Zera os metadados curriculares da modalidade (novo cadastro, cancelar, depois de salvar). */
+    function limparMetadados(): void {
+        metaCursoIds = [];
+        metaUnidadeIds = [];
+        metaEmentaIds = [];
+        metaConteudoIds = [];
+    }
 
     // Enquete: modalidade (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
     let tiposLista = $state<{ id: number; name: string; title: string; tarefas: Tarefa[]; forafluxo: boolean }[]>([]);
@@ -140,7 +153,9 @@
     let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number;
         perguntas: PerguntaLeitura[];
         /** Check-list herdada pela enquete (nome e itens), mostrada no modal da nova enquete. */
-        checklistnome: string; checklistitens: { ordem: number; texto: string }[] }[]>([]);
+        checklistnome: string; checklistitens: { ordem: number; texto: string }[];
+        /** Metadados curriculares herdados da modalidade (títulos). */
+        cursos: string[]; unidades: string[]; ementas: string[]; conteudos: string[] }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modalidadeId = $state(0);
@@ -172,18 +187,9 @@
         }
         await atualizarCodigoModalidade();
         await atualizarCodigoEnquete();
-        await carregarUnidades();
         await carregarDropdownsEnquete();
     });
 
-    /** Unidades didáticas do cadastro curricular, para o dropdown da modalidade. */
-    async function carregarUnidades(): Promise<void> {
-        const r = await operationApi<{ unidades: { id: number; title?: string; name?: string }[] }>(
-            config.apiUrl, config.sesskey, 'unidade_listar',
-        );
-        if (!r.ok) return;
-        unidadesOpcoes = r.unidades.map((u) => ({ id: Number(u.id), nome: u.title ?? u.name ?? `#${u.id}` }));
-    }
 
     /**
      * Tipos, modalidades e subturmas para os dropdowns da enquete.
@@ -199,7 +205,8 @@
                 tipos: { id: number; name: string; title: string; forafluxo?: boolean | number | string; tarefas?: { tipo: string; userid: number; usuario?: string }[] }[];
                 modalidades: { id: number; name: string; title: string; tipoid: number;
                     perguntas?: { tipo: string; pagina?: number; enunciado?: string; alternativas?: string[] }[];
-                    checklistnome?: string; checklistitens?: { ordem?: number; texto: string }[] }[];
+                    checklistnome?: string; checklistitens?: { ordem?: number; texto: string }[];
+                    cursos?: string[]; unidades?: string[]; ementas?: string[]; conteudos?: string[] }[];
             }>(
                 config.apiUrl, config.sesskey,
                 config.podeGerirEnquete === true ? 'enquete_listar' : 'enquete_catalogo',
@@ -242,6 +249,10 @@
                     ordem: Number(item.ordem ?? indice + 1),
                     texto: String(item.texto ?? ''),
                 })),
+                cursos: (m.cursos ?? []).map(String),
+                unidades: (m.unidades ?? []).map(String),
+                ementas: (m.ementas ?? []).map(String),
+                conteudos: (m.conteudos ?? []).map(String),
             }));
         }
         if (sub.ok) {
@@ -310,6 +321,11 @@
             tipoGravadoModalidade = tipoFluxoModalidadeId;
             perfisModalidade = [...(r.perfis ?? [])];
             checklistModalidadeId = Number(r.informemodalidadeid ?? 0);
+            const meta = r as { cursoids?: unknown[]; unidadeids?: unknown[]; ementaids?: unknown[]; conteudoids?: unknown[] };
+            metaCursoIds = (meta.cursoids ?? []).map(Number);
+            metaUnidadeIds = (meta.unidadeids ?? []).map(Number);
+            metaEmentaIds = (meta.ementaids ?? []).map(Number);
+            metaConteudoIds = (meta.conteudoids ?? []).map(Number);
             arquivadoModalidade = estaArquivado((r as { arquivado?: unknown }).arquivado);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
@@ -326,7 +342,6 @@
         geracaoCodigoEnquete++;
         codigoEnquete = r.title ?? '';
         modalidadeId = Number(r.modalidadeid ?? 0);
-        unidadeEnqueteId = Number(r.unidadeid ?? 0);
         subturmaids = (r.subturmaids ?? []).map(Number);
         // O gravado é a lista final: a diferença para os usuários da subturma
         // reconstrói o que foi removido e o que foi acrescentado.
@@ -352,7 +367,6 @@
     /** Limpa a etapa da enquete para encaminhar outra. */
     function limparEnquete(): void {
         modalidadeId = 0;
-        unidadeEnqueteId = 0;
         subturmaids = [];
         removidos = [];
         adicionados = [];
@@ -373,6 +387,7 @@
             tipoGravadoModalidade = 0;
             perfisModalidade = [];
             checklistModalidadeId = 0;
+            limparMetadados();
             arquivadoModalidade = false;
             perguntas = [];
             totalPaginas = 0;
@@ -381,7 +396,6 @@
             void atualizarCodigoModalidade();
         } else {
             modalidadeId = 0;
-            unidadeEnqueteId = 0;
             subturmaids = [];
             removidos = [];
             adicionados = [];
@@ -400,6 +414,7 @@
         tipoGravadoModalidade = 0;
         perfisModalidade = [];
         checklistModalidadeId = 0;
+        limparMetadados();
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
@@ -599,6 +614,10 @@
             arquivado: arquivadoModalidade,
             perfis: perfisModalidade,
             informemodalidadeid: checklistModalidadeId,
+            cursoids: metaCursoIds,
+            unidadeids: metaUnidadeIds,
+            ementaids: metaEmentaIds,
+            conteudoids: metaConteudoIds,
             perguntas,
         });
         salvando = false;
@@ -613,6 +632,7 @@
         tipoGravadoModalidade = 0;
         perfisModalidade = [];
         checklistModalidadeId = 0;
+        limparMetadados();
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
@@ -639,7 +659,6 @@
             ...(editando ? { id: registro!.id } : {}),
             title: codigoEnquete,
             modalidadeid: modalidadeId,
-            unidadeid: unidadeEnqueteId,
             subturmaids,
             removidos,
             adicionados,
@@ -655,7 +674,6 @@
         versaoListas++;
         enqueteAberta = false;
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
-        unidadeEnqueteId = 0;
         subturmaids = [];
         removidos = [];
         adicionados = [];
@@ -719,11 +737,13 @@
             tipoFluxoDoModalidade ? { texto: tipoFluxoDoModalidade.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
             { texto: `${totalPaginas} página(s) · ${contarPerguntas(perguntas)} pergunta(s)`, tom: contarPerguntas(perguntas) > 0 ? 'neutro' : 'aviso' },
             { texto: Number(checklistModalidadeId) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
+            { texto: totalMetadados > 0 ? `${totalMetadados} metadado(s) curricular(es)` : 'Sem metadados curriculares', tom: 'neutro' },
             { texto: arquivadoModalidade ? 'Arquivado' : 'Ativo', tom: arquivadoModalidade ? 'neutro' : 'sucesso' },
         ]}
         preenchidos={camposModalidade} campos={3}
         seletor={perguntasModalidade} tituloSeletor="Perguntas da modalidade"
-        quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis }]}
+        quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis },
+            { titulo: 'Metadados curriculares', conteudo: metadadosModalidade }]}
         indicadores={[
             { rotulo: 'Páginas', texto: String(totalPaginas) },
             { rotulo: 'Perguntas', texto: String(contarPerguntas(perguntas)) },
@@ -789,11 +809,6 @@
                         nomeUsuario={nomeUsuario} />
                 {/if}
 
-                {#if registro}
-                    <p class="sys-muted">
-                        O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
-                    </p>
-                {/if}
                 {#if modalidadeId > 0}
                     <!-- O resto da enquete abre num modal, no canto direito do card. -->
                     <div class="gs-abrir-enquete">
@@ -902,23 +917,27 @@
                     <fieldset class="gs-acesso-bloco gs-if-bloco">
                         <legend class="gs-acesso-legenda gs-if-legenda">
                             <span class="gs-acesso-numero" aria-hidden="true">3</span>
-                            <span>Unidade didática, destinatários e período</span>
+                            <span>Metadados, destinatários e período</span>
                         </legend>
                         <div class="gs-fm-colunas">
-                            <section class="gs-fm-coluna" aria-labelledby="enq-secao-unidade">
-                                <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-unidade">
+                            <section class="gs-fm-coluna" aria-labelledby="enq-secao-metadados">
+                                <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-metadados">
                                     <span class="gs-fm-coluna-icone" aria-hidden="true"><BookOpenOutline /></span>
-                                    Unidade didática
+                                    Metadados curriculares
                                 </h3>
-                                <div class="gs-fm-coluna-corpo">
-                                    <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
-                                    <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
-                                        <option value={0}>Sem unidade didática</option>
-                                        {#each unidadesOpcoes as unidade (unidade.id)}
-                                            <option value={unidade.id}>{unidade.nome}</option>
-                                        {/each}
-                                    </select>
-                                </div>
+                                <!-- Herdados da modalidade de enquete, somente leitura: a enquete
+                                     não escolhe curso, unidade, ementa nem conteúdo. -->
+                                <dl class="gs-fm-coluna-corpo gs-enq-metadados">
+                                    {#each [
+                                        ['Cursos', modalidadeSelecionado?.cursos ?? []],
+                                        ['Unidades didáticas', modalidadeSelecionado?.unidades ?? []],
+                                        ['Ementas', modalidadeSelecionado?.ementas ?? []],
+                                        ['Conteúdos curriculares', modalidadeSelecionado?.conteudos ?? []],
+                                    ] as [rotulo, lista] (rotulo)}
+                                        <dt class="sys-label">{rotulo}</dt>
+                                        <dd>{(lista as string[]).join(', ') || SEM_DATA}</dd>
+                                    {/each}
+                                </dl>
                             </section>
                             <section class="gs-fm-coluna" aria-labelledby="enq-secao-periodo">
                                 <h3 class="gs-fm-coluna-cabecalho" id="enq-secao-periodo">
@@ -1013,6 +1032,11 @@
     <SeletorChecklist {config} bind:modalidadeId={checklistModalidadeId} sufixoId="enq"
         ajuda={false} aoErro={(mensagem) => (erro = mensagem)} />
     <PerfisModalidade idBase="enq-modalidade-perfil" bind:perfis={perfisModalidade} />
+{/snippet}
+
+{#snippet metadadosModalidade()}
+    <MetadadosCurriculares {config} bind:cursoids={metaCursoIds} bind:unidadeids={metaUnidadeIds}
+        bind:ementaids={metaEmentaIds} bind:conteudoids={metaConteudoIds} aoErro={(mensagem) => (erro = mensagem)} />
 {/snippet}
 
 {#snippet acoesModalidade()}

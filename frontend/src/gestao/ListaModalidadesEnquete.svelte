@@ -44,7 +44,20 @@
         /** Perfis que veem a modalidade na escolha; vazio = todos (§11). */
         perfis?: string[];
         perguntas: PerguntaModalidade[];
+        /** Metadados curriculares (títulos), opcionais. */
+        cursos?: string[];
+        unidades?: string[];
+        ementas?: string[];
+        conteudos?: string[];
     };
+
+    /** Texto da coluna Metadados: as quatro listas, só as preenchidas. */
+    function textoMetadados(m: Linha): string {
+        return [
+            ['Cursos', m.cursos], ['Unidades', m.unidades], ['Ementas', m.ementas], ['Conteúdos', m.conteudos],
+        ].filter(([, lista]) => (lista as string[] | undefined)?.length)
+            .map(([rotulo, lista]) => `${rotulo}: ${(lista as string[]).join(', ')}`).join(' · ');
+    }
     let modalidades = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
@@ -60,13 +73,15 @@
     let filtroPerguntas = $state('');
     let filtroChecklist = $state('');
     let filtroPerfis = $state('');
+    let filtroMetadados = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
         && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
         && casaFiltro(modalidade.perguntas.map((pergunta) => pergunta.enunciado).join(' · '), filtroPerguntas)
-        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
+        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)
+        && casaFiltro(textoMetadados(modalidade), filtroMetadados)));
     let paginas = $derived(Math.max(1, totalPaginas(filtrados)));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let visiveis = $derived(paginar(filtrados, pagina));
@@ -122,6 +137,7 @@
                         <th scope="col">Check-list</th>
                         <th scope="col">Perguntas</th>
                         <th scope="col">Perfis</th>
+                        <th scope="col">Metadados curriculares</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -133,6 +149,7 @@
                         <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
                         <FiltroColuna rotulo="Perguntas" bind:valor={filtroPerguntas} />
                         <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
+                        <FiltroColuna rotulo="Metadados curriculares" bind:valor={filtroMetadados} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -140,7 +157,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -154,6 +171,7 @@
                             <td>{m.checklistnome || SEM_DATA}</td>
                             <td>{contarPerguntas(m.perguntas)}</td>
                             <td>{rotulosPerfis(m.perfis)}</td>
+                            <td>{textoMetadados(m) || SEM_DATA}</td>
                             <td>{textoArquivado(m.arquivado)}</td>
                             <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

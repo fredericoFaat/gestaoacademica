@@ -706,3 +706,7 @@ $string['erro_modalidade_lista_fora_do_perfil'] = 'A modalidade de lista de pres
 $string['privacy:metadata:local_gestaoacademica_lista_modalidade'] = 'Modalidades de lista de presença: título, descrição, modalidade de fluxo, check-list e perfis.';
 $string['erro_sem_perfil'] = 'Seu usuário não tem perfil na Gestão acadêmica (gestão, designação em vigor ou turma vinculada a um curso).';
 $string['erro_sem_relatorios'] = 'Os relatórios não estão disponíveis para o perfil discente. Acompanhe a sua formação pelo Plano de aprendizagem, na Gestão.';
+$string['erro_modalidade_enquete_curso_invalido'] = 'Curso acadêmico inexistente nos metadados da modalidade de enquete.';
+$string['erro_modalidade_enquete_unidade_invalida'] = 'Unidade didática inexistente nos metadados da modalidade de enquete.';
+$string['erro_modalidade_enquete_ementa_invalida'] = 'Ementa inexistente nos metadados da modalidade de enquete.';
+$string['erro_modalidade_enquete_conteudo_invalido'] = 'Conteúdo curricular inexistente nos metadados da modalidade de enquete.';

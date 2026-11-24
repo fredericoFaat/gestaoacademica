@@ -116,12 +116,23 @@ trait csv_preparadores {
                     . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
             }
         }
-        return ['dados' => [
+        // Metadados curriculares (opcionais): Título, `Título#id` ou id, por `|`.
+        $dados = [
             'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'perguntas' => $perguntas,
             'perfis' => $perfis,
-        ], 'erros' => $erros];
+        ];
+        $rotulos = ['cursoids' => 'Curso acadêmico', 'unidadeids' => 'Unidade didática', 'ementaids' => 'Ementa',
+            'conteudoids' => 'Conteúdo curricular'];
+        foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            $resolvidos = self::resolver_ids((string) ($linha[enquetes::NOMES_METADADOS[$coluna]] ?? ''), $tabela, 'title');
+            foreach ($resolvidos['nao_encontrados'] as $token) {
+                $erros[] = $rotulos[$coluna] . ' não encontrado(a): ' . $token;
+            }
+            $dados[$coluna] = $resolvidos['ids'];
+        }
+        return ['dados' => $dados, 'erros' => $erros];
     }
 
     /**

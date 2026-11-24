@@ -102,6 +102,10 @@
         <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pela enquete; 0 = sem check-list"/>
         <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem a modalidade na escolha da enquete; vazio = todos"/>
         <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas com tipo, enunciado e alternativas"/>
+        <FIELD NAME="cursoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: cursos acadêmicos da modalidade (metadado opcional)"/>
+        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: unidades didáticas da modalidade (metadado opcional)"/>
+        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ementas da modalidade (metadado opcional)"/>
+        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: conteúdos curriculares da modalidade (metadado opcional)"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

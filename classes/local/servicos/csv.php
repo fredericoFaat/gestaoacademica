@@ -92,9 +92,11 @@ class csv {
         'subturma' => ['tipo', 'id', 'codigo', 'descricao', 'usuarios', 'turmas'],
         // Enquete: a **modalidade** escolhe a modalidade de fluxo (`tipocodigo`) e a enquete
         // tem o tipo derivado dele — a etapa Tipo de enquete saiu e não há entidade.
-        // Modalidade de enquete: a modalidade de fluxo e as perguntas. A unidade
-        // didática não é da modalidade — ela é da enquete (`unidadecodigo`).
-        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas', 'perfis'],
+        // Modalidade de enquete: a modalidade de fluxo, as perguntas e os metadados
+        // curriculares opcionais (cursos, unidades, ementas e conteúdos, por `|`). A
+        // unidade didática da enquete encaminhada continua em `unidadecodigo`.
+        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas', 'perfis', 'cursos', 'unidades', 'ementas',
+            'conteudos'],
         'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'unidadecodigo', 'datainicio', 'datafim', 'anonima'],
         // Ocupação: além do código, as certificações e os perfis por competências dela
         // (campos do cadastro, como os quadros da especialidade).
@@ -1064,6 +1066,11 @@ class csv {
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'enquete'),
                 json_encode([['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento?']], JSON_UNESCAPED_UNICODE),
                 // Perfis que veem a modalidade na escolha: vazio = todos.
+                '',
+                // Metadados curriculares (cursos, unidades, ementas e conteúdos): opcionais.
+                '',
+                '',
+                '',
                 '',
             ],
             'enquete' => [

@@ -104,6 +104,13 @@ trait csv_exportadores {
                 json_encode($modalidade->perguntas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 implode('|', (array) ($modalidade->perfis ?? [])),
             ];
+            // Metadados curriculares: Título (ou Título#id quando se repete), por `|`.
+            foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+                $linhas[count($linhas) - 1][] = implode('|', array_filter(array_map(
+                    static fn(int $id): string => self::token_registro($tabela, $id),
+                    (array) ($modalidade->{$coluna} ?? [])
+                )));
+            }
         }
         return $linhas;
     }

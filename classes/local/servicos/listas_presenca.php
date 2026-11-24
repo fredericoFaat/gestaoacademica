@@ -257,7 +257,7 @@ class listas_presenca {
      * Título automático de uma modalidade a partir do projeto e dos eventos.
      *
      * Usado pela lista de presença e pelo diário de instrução: a base é a mesma
-     * (`<sigla do projeto>_<unidade>_<data>_<evento>_`) e o sufixo de 4 números
+     * (`<sigla do projeto>_<sigla da unidade>_<data>_<evento>_`) e o sufixo de 4 números
      * conta os Títulos já gravados com a mesma base, porque o Título é único
      * na `_enquete` — a lista e o diário do mesmo evento não podem colidir.
      *
@@ -317,13 +317,19 @@ class listas_presenca {
         }
 
         // Unidade didática: a da reprogramação, quando houver; senão a primeira do
-        // evento que ainda existe no cadastro.
+        // evento que ainda existe no cadastro. Entra a **sigla** da unidade (o
+        // Título só quando ela não tem sigla): com o nome inteiro, a base passava
+        // dos 76 caracteres e o nome do evento saía cortado.
         $unidade = '';
         $candidatas = $unidadeid > 0 ? [$unidadeid] : comum::ids_array($evento->unidadeids);
         foreach ($candidatas as $candidata) {
-            $titulo = $DB->get_field('local_gestaoacademica_unidade_curricular', 'title', ['id' => $candidata]);
-            if ($titulo !== false && trim((string) $titulo) !== '') {
-                $unidade = (string) $titulo;
+            $registro = $DB->get_record('local_gestaoacademica_unidade_curricular', ['id' => $candidata], 'id, title, sigla');
+            if (!$registro) {
+                continue;
+            }
+            $rotulo = trim((string) ($registro->sigla ?? '')) ?: trim((string) $registro->title);
+            if ($rotulo !== '') {
+                $unidade = $rotulo;
                 break;
             }
         }
@@ -1827,7 +1833,7 @@ class listas_presenca {
         try {
             // O Título é o rótulo da lista e continua editável no modal de
             // confirmação (§6). Vazio, o servidor monta o automático:
-            // `<sigla do projeto>_<unidade>_<data do evento>_<evento>_` + 4 números.
+            // `<sigla do projeto>_<sigla da unidade>_<data do evento>_<evento>_` + 4 números.
             $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
                 $codigo = self::proximo_titulo(

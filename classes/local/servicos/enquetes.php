@@ -51,6 +51,26 @@ class enquetes {
     public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
     /** Tabela de modalidades. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_enquete_modalidade';
+
+    /**
+     * Metadados curriculares da modalidade de enquete (opcionais): coluna JSON →
+     * [tabela referenciada, erro de id inexistente]. Só descrevem a modalidade;
+     * não mudam destinatários nem o fluxo da enquete.
+     */
+    public const METADADOS_MODALIDADE = [
+        'cursoids' => ['local_gestaoacademica_curso', 'erro_modalidade_enquete_curso_invalido'],
+        'unidadeids' => ['local_gestaoacademica_unidade_curricular', 'erro_modalidade_enquete_unidade_invalida'],
+        'ementaids' => ['local_gestaoacademica_unidade_curricular_ementa', 'erro_modalidade_enquete_ementa_invalida'],
+        'conteudoids' => ['local_gestaoacademica_unidade_curricular_elemento', 'erro_modalidade_enquete_conteudo_invalido'],
+    ];
+
+    /** Nome de cada lista de metadados no JSON da tela (ids → títulos). */
+    public const NOMES_METADADOS = [
+        'cursoids' => 'cursos',
+        'unidadeids' => 'unidades',
+        'ementaids' => 'ementas',
+        'conteudoids' => 'conteudos',
+    ];
     /** Tabela de enquetes. */
     public const TABELA_ENQUETE = 'local_gestaoacademica_enquete';
     /** Tabela de respostas (usada ao sincronizar as caixas de análise). */
@@ -336,6 +356,7 @@ class enquetes {
                     json_decode((string) ($item->itens ?? ''), true) ?: []);
             }
         }
+        $titulos = self::titulos_metadados($registros);
         foreach ($registros as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
@@ -346,6 +367,7 @@ class enquetes {
             $m->checklistitens = $itenschecklist[$m->informemodalidadeid] ?? [];
             // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
             $m->perfis = comum::perfis_gravados($m->perfis ?? '');
+            self::com_metadados($m, $titulos);
             $saida[] = comum::com_nome($m);
         }
         if (!$paraescolha) {
@@ -457,6 +479,12 @@ class enquetes {
                 // da nova enquete a mostra como o Novo formulário.
                 'checklistnome' => $paraescolha ? (string) ($modalidade->checklistnome ?? '') : '',
                 'checklistitens' => $paraescolha ? ($modalidade->checklistitens ?? []) : [],
+                // Metadados curriculares herdados (títulos), mostrados somente leitura
+                // no modal da nova enquete.
+                'cursos' => $paraescolha ? array_values((array) ($modalidade->cursos ?? [])) : [],
+                'unidades' => $paraescolha ? array_values((array) ($modalidade->unidades ?? [])) : [],
+                'ementas' => $paraescolha ? array_values((array) ($modalidade->ementas ?? [])) : [],
+                'conteudos' => $paraescolha ? array_values((array) ($modalidade->conteudos ?? [])) : [],
             ];
         }
 
@@ -589,6 +617,10 @@ class enquetes {
             // Check-list herdada pela enquete (0 = sem), com o Título.
             $saida['informemodalidadeid'] = (int) ($registro->informemodalidadeid ?? 0);
             $saida['checklistnome'] = informes::nome_modalidade($saida['informemodalidadeid']);
+            // Metadados curriculares (ids + títulos), no detalhe somente leitura.
+            $metadados = (object) array_intersect_key((array) $registro, self::METADADOS_MODALIDADE);
+            self::com_metadados($metadados, self::titulos_metadados([$registro]));
+            $saida = array_merge($saida, (array) $metadados);
             $saida['tiponome'] = (string) ($DB->get_field(
                 self::TABELA_TIPO,
                 'title',
@@ -821,6 +853,58 @@ class enquetes {
     }
 
     /**
+     * Títulos dos metadados citados pelas modalidades, uma consulta por tabela.
+     *
+     * @param array $registros modalidades (com as colunas JSON cruas)
+     * @return array coluna => [id => título]
+     */
+    private static function titulos_metadados(array $registros): array {
+        global $DB;
+        $titulos = [];
+        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            $ids = [];
+            foreach ($registros as $registro) {
+                $ids = array_merge($ids, comum::ids_array($registro->{$coluna} ?? ''));
+            }
+            $ids = array_values(array_unique($ids));
+            $titulos[$coluna] = $ids ? $DB->get_records_list($tabela, 'id', $ids, '', 'id, title') : [];
+            $titulos[$coluna] = array_map(static fn($r): string => (string) $r->title, $titulos[$coluna]);
+        }
+        return $titulos;
+    }
+
+    /**
+     * Decodifica os metadados da modalidade: cada coluna vira a lista de ids e
+     * ganha a lista de títulos (`cursos`, `unidades`, `ementas`, `conteudos`).
+     *
+     * @param \stdClass $modalidade
+     * @param array $titulos de `titulos_metadados()`
+     */
+    private static function com_metadados(\stdClass $modalidade, array $titulos): void {
+        foreach (self::NOMES_METADADOS as $coluna => $nome) {
+            $ids = comum::ids_array($modalidade->{$coluna} ?? '');
+            // Id que sumiu do cadastro fica de fora da leitura.
+            $ids = array_values(array_filter($ids, static fn(int $i): bool => isset($titulos[$coluna][$i])));
+            $modalidade->{$coluna} = $ids;
+            $modalidade->{$nome} = array_map(static fn(int $i): string => $titulos[$coluna][$i], $ids);
+        }
+    }
+
+    /**
+     * Cascata da exclusão de um curso, unidade, ementa ou conteúdo curricular:
+     * retira o id dos metadados das modalidades de enquete (§16).
+     *
+     * @param string $coluna cursoids, unidadeids, ementaids ou conteudoids
+     * @param int $id registro excluído
+     * @param int $userid quem exclui
+     */
+    public static function remover_metadado(string $coluna, int $id, int $userid = 0): void {
+        if (isset(self::METADADOS_MODALIDADE[$coluna])) {
+            comum::remover_id_json(self::TABELA_MODALIDADE, $coluna, $id, $userid);
+        }
+    }
+
+    /**
      * Valida e grava uma modalidade com a modalidade de fluxo e as perguntas.
      *
      * A modalidade escolhe uma **modalidade de fluxo** (o mesmo dos informes): é dele a fila
@@ -869,6 +953,15 @@ class enquetes {
                 comum::normalizar_perfis($dados['perfis'] ?? []),
                 JSON_UNESCAPED_UNICODE
             );
+        }
+        // Metadados curriculares (opcionais): só regravados quando a chave vem — o
+        // CSV antigo e as outras telas preservam o que está gravado.
+        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela, $erro]) {
+            if ($id === 0 || array_key_exists($coluna, $dados)) {
+                $ids = comum::ids_array($dados[$coluna] ?? []);
+                comum::validar_ids($ids, $tabela, $erro);
+                $registro->{$coluna} = json_encode($ids);
+            }
         }
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
@@ -1037,7 +1130,12 @@ class enquetes {
                 }
             }
             // Unidade didática da enquete (opcional): a edição pode trocar ou limpar.
-            $registro->unidadeid = self::validar_unidade($dados['unidadeid'] ?? 0);
+            // A tela não escolhe mais a unidade: os metadados curriculares vêm da
+            // modalidade. Sem a chave (formulário atual) a edição preserva a gravada;
+            // o CSV ainda pode mandá-la.
+            if (array_key_exists('unidadeid', $dados)) {
+                $registro->unidadeid = self::validar_unidade($dados['unidadeid']);
+            }
             self::$ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
             $novos = [];
             $retirados = [];

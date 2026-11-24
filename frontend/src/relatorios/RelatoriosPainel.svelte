@@ -684,8 +684,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let pdfAberto = $derived(cardEnquete === 'pdf');
     // Card Relatórios do relatório de enquetes: PDF agregado das enquetes escolhidas.
     let relatoriosEnqueteAbertos = $derived(cardEnquete === 'relatorios');
-    // O accordion interno dos indicadores abre junto, para o clique no botão já
-    // revelar os filtros, os KPIs e os gráficos.
+    // O accordion interno dos indicadores fica fechado: o item Indicadores da
+    // bottom navigation só mostra o card, e quem abre o accordion é o usuário.
     let acordeaoIndicadores = $state(false);
     // Relatório de formulários: o card de Cadastrados também é um accordion,
     // aberto ao acionar o item Cadastrados da bottom navigation.
@@ -712,6 +712,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     const MODOS_CADASTRADOS_FIXOS: Modo[] = ['informe', 'publicacao', 'enquete', 'programacao', 'lista_presenca',
         'diario', 'rotina', 'curso'];
     let cadastradosFixos = $derived(MODOS_CADASTRADOS_FIXOS.includes(modo));
+    // O item Relatórios/Relatório em PDF da bottom navigation mostra só o card
+    // dele: os cards fixos de Indicadores e de Cadastrados saem da página.
+    let listasFixasVisiveis = $derived(cadastradosFixos && !pdfAberto && !relatoriosEnqueteAbertos);
     // Relatórios sem o card do cabeçalho (título da modalidade): só a bottom
     // navigation fica, sem a moldura do card.
     const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'rotina', 'curso', 'programacao', 'publicacao',
@@ -720,11 +723,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     $effect(() => {
         void modo;
         untrack(() => {
-            // Enquete, formulário e aviso abrem com Indicadores aberto; os demais, sem card.
+            // Os relatórios do padrão mostram o card de Indicadores, mas o accordion
+            // "Filtros, indicadores e gráficos" abre fechado; os demais, sem card.
             cardEnquete = MODOS_PADRAO_UI.includes(modo) ? 'indicadores' : null;
-            if (cardEnquete === 'indicadores') {
-                acordeaoIndicadores = true;
-            }
+            acordeaoIndicadores = false;
         });
     });
 
@@ -750,16 +752,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // na página juntos, um embaixo do outro (accordions). O item da bottom
         // navigation abre o card dele e rola a página até ele, sem esconder o outro.
         if (cadastradosFixos && card === 'indicadores') {
+            // O accordion continua como está (fechado por padrão): o item só
+            // mostra o card e rola até ele.
             cardEnquete = card;
-            acordeaoIndicadores = true;
             void tick().then(() => document.getElementById('gs-enquete-indicadores')
                 ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
             return;
         }
         cardEnquete = cardEnquete === card ? null : card;
-        if (cardEnquete === 'indicadores') {
-            acordeaoIndicadores = true;
-        }
         if (cardEnquete === 'cadastrados') {
             acordeaoCadastrados = true;
         }
@@ -892,8 +892,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
         { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
         { modo: 'rotina', rotulo: 'Relatório de diários de rotina' },
-        { modo: 'curso', rotulo: 'Relatório de cursos', separador: true },
-        { secao: 'historico', rotulo: 'Relatório discente' },
+        { modo: 'curso', rotulo: 'Relatório de cursos' },
+        { secao: 'historico', rotulo: 'Relatório discente', separador: true },
         { secao: 'docente', rotulo: 'Relatório docente' },
         { secao: 'explorador', rotulo: 'Explorador de formação', separador: true },
         { secao: 'neuro', rotulo: 'Perfil cognitivo' },
@@ -4758,12 +4758,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                     {/if}
 
-                    {#if modoComCards && (indicadoresAbertos || cadastradosFixos)}
+                    {#if modoComCards && (indicadoresAbertos || listasFixasVisiveis)}
                         <!-- Filtros, indicadores e gráficos em card próprio, separado
                              do cabeçalho do Relatório de enquetes e mostrado pelo botão
                              Indicadores (§1). -->
                         <!-- Card em accordion: o item Indicadores da bottom navigation
-                             mostra o card já aberto e o resumo recolhe o conteúdo. -->
+                             mostra o card com o accordion fechado; o resumo o abre. -->
                         <section id="gs-enquete-indicadores" class="sys-cartao gs-cartao-filtros"
                             aria-label="Filtros, indicadores e gráficos">
                             {@render filtrosIndicadores()}
@@ -5157,7 +5157,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {#if modo === 'enquete'}
                         <!-- A lista de enquetes cadastradas só aparece quando o botão
                              Cadastrados é acionado (§1). -->
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                             <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
                              card já aberto e o resumo recolhe a lista. -->
                             <section id="gs-lista-enquetes" class="sys-cartao"
@@ -5265,7 +5265,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
                              documento do Imprimir/PDF, com a escolha no cabeçalho. -->
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
                             <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
                             <summary class="gs-acordeao-resumo">Listas de presença cadastradas</summary>
@@ -5357,7 +5357,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {/if}
                         <!-- Relatório em PDF: o mesmo card das listas de presença
                              (curso → unidades → data do evento → diários). -->
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
                              card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
@@ -5393,7 +5393,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Detalhes do diário: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'rotina'}
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <section id="gs-lista-rotinas" class="sys-cartao" aria-label="Diários de rotina cadastrados">
                             <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
                             <summary class="gs-acordeao-resumo">Diários de rotina cadastrados</summary>
@@ -5424,7 +5424,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Detalhes do diário de rotina: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'programacao'}
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
                              card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-programacao" class="sys-cartao" aria-label="Programações cadastradas">
@@ -5606,7 +5606,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                         {/if}
                     {:else if modo === 'curso'}
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
                              card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-cursos" class="sys-cartao" aria-label="Cursos cadastrados">
@@ -6181,7 +6181,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
                     {/if}
                     {:else}
-                        {#if cadastradosAbertos || cadastradosFixos}
+                        {#if cadastradosAbertos || listasFixasVisiveis}
                         <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
                              card já aberto e o resumo recolhe a lista. -->
                         <section id="gs-lista-publicacoes" class="sys-cartao" aria-label="Avisos cadastrados">

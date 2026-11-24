@@ -576,7 +576,7 @@
     let geracaoCodigo = 0;
 
     /**
-     * Título automático do diário: `<sigla do projeto>_<unidade didática>_<data do
+     * Título automático do diário: `<sigla do projeto>_<sigla da unidade didática>_<data do
      * evento>_<evento>_` + 4 números (§6). A base é montada no servidor a partir do
      * curso dos eventos e dos eventos escolhidos.
      */

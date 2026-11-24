@@ -307,6 +307,15 @@
                     <dd>{rotulosPerfis(itemEnquete.perfis)}</dd>
                     <dt>Check-list</dt>
                     <dd>{itemEnquete.checklistnome || SEM_DATA}</dd>
+                    {@const meta = itemEnquete as { cursos?: string[]; unidades?: string[]; ementas?: string[]; conteudos?: string[] }}
+                    <dt>Cursos</dt>
+                    <dd>{(meta.cursos ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Unidades didáticas</dt>
+                    <dd>{(meta.unidades ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Ementas</dt>
+                    <dd>{(meta.ementas ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Conteúdos curriculares</dt>
+                    <dd>{(meta.conteudos ?? []).join(', ') || SEM_DATA}</dd>
                 {/if}
                 
                 {#if itemEnquete.entidade === 'enquete'}

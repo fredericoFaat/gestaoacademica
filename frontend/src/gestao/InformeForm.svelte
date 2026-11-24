@@ -543,11 +543,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de formulário
                 </legend>
-                {#if registro}
-                    <p class="sys-muted">
-                        O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
-                    </p>
-                {/if}
                 <label class="sys-label" for="gs-if-modalidade">Modalidade de formulário</label>
                 <select id="gs-if-modalidade" class="sys-selecao" required
                     value={informemodalidadetextoid}
