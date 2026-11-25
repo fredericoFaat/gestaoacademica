@@ -27,8 +27,11 @@
         aoAlternarTodas,
         aoAlternar,        aoExportar,
         aoDetalhar,
-        aoAnalisar,
-        aoArquivar,
+        tarefas = {},
+        aoAnalisar = null,
+        aoArquivar = null,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }:{
         enquetes: ResumoEnquete[];
         abertaId: number | null;
@@ -45,10 +48,13 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
-        /** Linha com a análise pendente do usuário: abre a Análise no registro. */
-        aoAnalisar: (id: number, evento: MouseEvent) => void;
-        /** Linha com o arquivamento pendente do usuário: abre o Arquivo. */
-        aoArquivar: (id: number, evento: MouseEvent) => void;
+        /** Etapas do usuário por registro: Analisar e Arquivar aparecem só onde há tarefa. */
+        tarefas?: Record<number, { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean }>;
+        aoAnalisar?: ((id: number, evento: MouseEvent) => void) | null;
+        aoArquivar?: ((id: number, evento: MouseEvent) => void) | null;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 </script>
 
@@ -61,11 +67,13 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <p class="sys-muted gs-lista-nota">
-            O CSV sai com uma coluna por pergunta e uma linha por resposta. A seleção
-            aceita apenas enquetes da mesma modalidade; sem seleção, exporta a lista filtrada.
-        </p>
     </div>
 {/if}
 {#if !enquetes.length}
@@ -176,24 +184,26 @@
                             </Selo>
                         </td>
                         <td class="gs-lista-acoes-celula">
-                            <!-- Linha destacada: a tarefa pendente abre o app direto nela. -->
-                            {#if enquete.minhaetapa === 'analise'}
-                                <button type="button" class="sys-botao sys-botao-primario sys-botao-xs"
-                                    onclick={(evento) => aoAnalisar(enquete.id, evento)}>
-                                    Analisar<span class="gs-oculto"> {enquete.name}</span>
-                                </button>
-                            {:else if enquete.minhaetapa === 'arquivamento'}
-                                <button type="button" class="sys-botao sys-botao-primario sys-botao-xs"
-                                    onclick={(evento) => aoArquivar(enquete.id, evento)}>
-                                    Arquivar<span class="gs-oculto"> {enquete.name}</span>
-                                </button>
-                            {/if}
                             <!-- Detalhes é leitura: aparece para todo mundo que vê o relatório. -->
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(enquete.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {enquete.name}</span>
                             </button>
+                            {#if aoAnalisar && tarefas[enquete.id]?.analise}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoAnalisar?.(enquete.id, evento)}>
+                                    {tarefas[enquete.id]?.analisada ? 'Ver análise' : 'Analisar'}<span class="gs-oculto"> {enquete.name}</span>
+                                </button>
+                            {/if}
+                            {#if aoArquivar && tarefas[enquete.id]?.arquivo}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoArquivar?.(enquete.id, evento)}>
+                                    {tarefas[enquete.id]?.arquivada ? 'Ver arquivo' : 'Arquivar'}<span class="gs-oculto"> {enquete.name}</span>
+                                </button>
+                            {/if}
                         </td>
                     </TableBodyRow>
                 {/each}

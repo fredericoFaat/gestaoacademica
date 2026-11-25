@@ -11,11 +11,20 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModalidadeChecklistInforme } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import { ChevronDownOutline, ClipboardListOutline } from 'flowbite-svelte-icons';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
+    import { moverItem, focarMover } from '../lib/ordenavel';
+    import {
+        ArrowDownOutline,
+        ArrowUpOutline,
+        ChevronDownOutline,
+        ClipboardListOutline,
+        DotsVerticalOutline,
+    } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -48,6 +57,15 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Arraste dos itens (o mesmo desenho dos campos da modalidade de formulário).
+    let arrastando = $state<number | null>(null);
+    let alvo = $state<number | null>(null);
+    let anuncio = $state('');
+
+    // Padrão do plano de aprendizagem (CadastroPlano): os itens ficam no quadro
+    // da direita e os números alimentam a barra e os indicadores.
+    let itensPreenchidos = $derived(itens.filter((texto) => texto.trim() !== '').length);
+    let camposPreenchidos = $derived([descricao.trim() !== '', itensPreenchidos > 0].filter(Boolean).length);
 
     /** Carrega o próximo código Modalidade_de_check-list_ na criação; na edição o código vem do registro. */
     onMount(async () => {
@@ -79,14 +97,44 @@
         itens = itens.filter((_, atual) => atual !== indice);
     }
 
+    /** Muda o item de posição (arraste e Subir/Descer); a ordem é a da check-list. */
+    async function moverParaPosicao(de: number, para: number, botao?: 'cima' | 'baixo'): Promise<void> {
+        const nova = moverItem(itens, de, para);
+        if (nova === itens) return;
+        itens = nova;
+        anuncio = `Item na posição ${para + 1} de ${itens.length}.`;
+        if (botao) await focarMover(`gs-mc-item-${para}`, botao);
+    }
+
+    function iniciarArraste(evento: DragEvent, indice: number): void {
+        arrastando = indice;
+        evento.dataTransfer?.setData('text/plain', `item:${indice}`);
+        if (evento.dataTransfer) evento.dataTransfer.effectAllowed = 'move';
+    }
+
+    function sobreItem(evento: DragEvent, indice: number): void {
+        if (arrastando === null) return;
+        evento.preventDefault();
+        alvo = indice;
+    }
+
+    function soltarItem(evento: DragEvent, indice: number): void {
+        if (arrastando === null) return;
+        evento.preventDefault();
+        void moverParaPosicao(arrastando, indice);
+        encerrarArraste();
+    }
+
+    function encerrarArraste(): void {
+        arrastando = null;
+        alvo = null;
+    }
+
     /** Valida código e itens antes de abrir a confirmação de gravação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'O título da modalidade de check-list ainda não foi gerada. Atualize a página e tente de novo.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (!itens.some((texto) => texto.trim() !== '')) {
             erro = 'Cadastre ao menos um item na check-list.';
             return;
@@ -146,83 +194,40 @@
     }
 </script>
 
+{#snippet icone()}<ClipboardListOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-mc-titulo">
-                {registro ? 'Editar modalidade de check-list' : 'Nova modalidade de check-list'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-mc-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-mc-titulo"
+            titulo={registro ? `Editar modalidade de check-list: ${codigo}` : 'Nova modalidade de check-list'}
+            raiz="Modalidade de check-list" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                { texto: `${itensPreenchidos} ${itensPreenchidos === 1 ? 'item' : 'itens'}`, tom: itensPreenchidos > 0 ? 'neutro' : 'aviso' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={2}
+            seletor={editorItens} tituloSeletor="Itens da check-list"
+            indicadores={[
+                { rotulo: 'Itens', texto: `${itensPreenchidos} / ${itens.length}`,
+                    percentual: itens.length > 0 ? Math.round((itensPreenchidos * 100) / itens.length) : null },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 2`, percentual: Math.round((camposPreenchidos * 100) / 2) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-mc-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_check-list_" ajuda={false} />
                 <label class="sys-label" for="gs-mc-descricao">Descrição</label>
-                <textarea id="gs-mc-descricao" class="sys-area-texto" rows="4"
+                <textarea id="gs-mc-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>
-
                 <CampoArquivado id="gs-mc-arquivado" bind:arquivado />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Itens da check-list
-                </legend>
-                {#each itens as texto, indice (indice)}
-                    <div class="gs-item-linha">
-                        <span class="sys-muted gs-item-numero">{indice + 1}.</span>
-                        <input class="sys-campo gs-item-campo" type="text" required maxlength="500"
-                            placeholder="Texto do item"
-                            aria-label={`Texto do item ${indice + 1}`} bind:value={itens[indice]} />
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                            disabled={itens.length <= 1} onclick={() => removerItem(indice)}>
-                            Remover<span class="sr-only"> o item {indice + 1}</span>
-                        </button>
-                    </div>
-                {/each}
-                <div class="gs-acesso-acoes">
-                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarItem}>
-                        Acrescentar item
-                    </button>
-                </div>
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando}
         <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
@@ -240,30 +245,82 @@
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet editorItens()}
+    <ul class="gs-ordenavel-lista" aria-label="Itens da check-list">
+    {#each itens as _texto, indice (indice)}
+        <li class="gs-ordenavel-item"
+            class:gs-ordenavel-arrastando={arrastando === indice}
+            class:gs-ordenavel-alvo={alvo === indice && arrastando !== indice}
+            draggable="true"
+            ondragstart={(evento) => iniciarArraste(evento, indice)}
+            ondragover={(evento) => sobreItem(evento, indice)}
+            ondrop={(evento) => soltarItem(evento, indice)}
+            ondragend={encerrarArraste}>
+            <span class="gs-ordenavel-alca" aria-hidden="true"><DotsVerticalOutline /></span>
+            <span class="gs-ordenavel-posicao" aria-hidden="true">{indice + 1}</span>
+            <div class="gs-ordenavel-campo">
+                <label class="sys-label" for={`gs-mc-item-${indice}`}>Texto do item {indice + 1}</label>
+                <input id={`gs-mc-item-${indice}`} class="sys-campo" type="text" required maxlength="500"
+                    bind:value={itens[indice]} />
+            </div>
+            <div class="gs-ordenavel-mover">
+                <button type="button" id={`gs-mc-item-${indice}-cima`}
+                    class="sys-botao sys-botao-contorno sys-botao-xs"
+                    aria-label={`Subir o item ${indice + 1}`}
+                    disabled={indice === 0}
+                    onclick={() => void moverParaPosicao(indice, indice - 1, 'cima')}>
+                    <ArrowUpOutline />
+                </button>
+                <button type="button" id={`gs-mc-item-${indice}-baixo`}
+                    class="sys-botao sys-botao-contorno sys-botao-xs"
+                    aria-label={`Descer o item ${indice + 1}`}
+                    disabled={indice === itens.length - 1}
+                    onclick={() => void moverParaPosicao(indice, indice + 1, 'baixo')}>
+                    <ArrowDownOutline />
+                </button>
+            </div>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
+                disabled={itens.length <= 1} onclick={() => removerItem(indice)}>
+                Remover<span class="sr-only"> o item {indice + 1}</span>
+            </button>
+        </li>
+    {/each}
+    </ul>
+    <p class="sr-only" role="status" aria-live="polite">{anuncio}</p>
+    <div class="gs-acesso-acoes">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarItem}>
+            Acrescentar item
+        </button>
+    </div>
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de check-list"
-    mensagem={`Salvar a modalidade de check-list "${codigo.trim()}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar a modalidade de check-list "${codigo.trim() || 'Modalidade_de_check-list_ (próximo número)'}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
-
-<style>
-    .gs-item-linha {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-    }
-    .gs-item-numero {
-        min-width: 1.5rem;
-        text-align: right;
-    }
-    .gs-item-campo {
-        flex: 1 1 auto;
-    }
-</style>
+/>

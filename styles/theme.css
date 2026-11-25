@@ -42,6 +42,9 @@
     --color-success-content: #ffffff;
     --color-warning: #a8834c;
     --color-warning-content: #ffffff;
+    /* Laranja de destaque (selo Nova informação da Caixa); branco sobre ele tem contraste AA. */
+    --sys-laranja: #c2410c;
+    --sys-laranja-content: #ffffff;
     --color-info: #80a4e8;
     --color-info-content: #22343a;
     --radius-selector: 0.5rem;
@@ -90,9 +93,16 @@
     border-radius: 999px;
     background: var(--sys-superficie);
     color: var(--sys-texto);
+    /* Tipografia única dos selos (tamanho, família, peso e altura de linha): a
+       família vem da página (o tema do Moodle) também no selo que é <button>,
+       que senão usaria a fonte do sistema; o tamanho não muda por variante. */
+    font-family: inherit;
     font-size: 0.8125rem;
     font-weight: 600;
+    font-style: normal;
     line-height: 1.2;
+    letter-spacing: normal;
+    text-transform: none;
     white-space: nowrap;
     vertical-align: middle;
 }
@@ -126,10 +136,19 @@
     color: var(--color-error-content);
 }
 
+/* Selo "Nova informação" (Caixa e lista de formulários): fundo laranja, para se
+   destacar dos demais selos de aviso. */
+.sys-etiqueta.gs-selo-nova-informacao {
+    background: var(--sys-laranja);
+    border-color: var(--sys-laranja);
+    color: var(--sys-laranja-content);
+}
+
+/* Selo compacto: só o espaçamento diminui; a fonte é a mesma dos demais
+   selos, para a tipografia não variar entre telas. */
 .sys-etiqueta-sm {
     min-height: 1.25rem;
     padding: 0.125rem 0.375rem;
-    font-size: 0.75rem;
 }
 
 /* Cabeçalho de tela: uma única faixa (AGENTS.md §6). */
@@ -798,6 +817,27 @@
     color: var(--sys-muted);
 }
 
+/* Cards na largura do card com o sidebar (todas as seções). As colunas de
+   conteúdo ao lado do sidebar — o `.gs-conteudo` da Gestão, da Análise, do
+   Arquivo e dos relatórios por estudante, o corpo do Relatório detalhado e os
+   empilhamentos `.gs-acesso`/`.gs-relatorio`/`.gs-na-pagina` — são grades com a
+   coluna implícita `auto`: um card (item de grade com `min-width: auto`)
+   alargava a coluna até o conteúdo mínimo (uma tabela larga, um texto sem
+   quebra) e passava da borda do card com o sidebar. Com a coluna em
+   `minmax(0, 1fr)` e `min-width: 0` nos itens, o card fica na largura
+   disponível e o que não cabe rola no próprio contêiner (`.gs-lista-tabela`,
+   `.gs-pub-rolagem`...). O `:where()` zera a especificidade: qualquer regra
+   própria de uma tela (outra grade, outra largura mínima) continua valendo. */
+:where(.gs-conteudo, .gs-relatorio, .gs-na-pagina, .gs-acesso, .gs-detalhado-corpo,
+    .gs-painel-relatorio) {
+    grid-template-columns: minmax(0, 1fr);
+}
+:where(.gs-conteudo, .gs-relatorio, .gs-na-pagina, .gs-acesso, .gs-detalhado-corpo,
+    .gs-painel-relatorio) > *,
+:where(.gs-novo-card, .gs-novo-corpo, .gs-lista-corpo) {
+    min-width: 0;
+}
+
 /* Resultado consolidado (Análise, Arquivo e Relatórios). */
 .gs-relatorio {
     display: grid;
@@ -1284,6 +1324,174 @@
     justify-content: flex-end;
     gap: 0.6rem;
     margin-top: 0.25rem;
+}
+
+/* Modais de formulário — Novo formulário (Gestão) e Verificar/Ver formulário
+   (Caixa), desenho de FormulárioIntuitivo.png: ícone no título, Fechar com X,
+   seções numeradas com a linha até a borda, check-list num quadro azul-claro
+   com ícone, uma coluna da modalidade por card com faixa azul-marinho, asterisco
+   nos obrigatórios e linha acima do rodapé. Fica no tema porque os dois modais
+   estão em bundles diferentes. */
+.gs-fm-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+.gs-fm-icone {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+}
+.gs-fm-icone svg {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+.gs-fm-fechar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.gs-fm-fechar svg {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+.gs-fm-secao {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+}
+.gs-fm-secao-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+    color: var(--sys-texto);
+}
+.gs-fm-secao-titulo::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-left: 0.5rem;
+    background: var(--color-base-300);
+}
+.gs-fm-numero {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--sys-dark);
+    color: var(--color-primary-content);
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+.gs-fm-checklist {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid color-mix(in srgb, var(--sys-acento) 60%, var(--sys-superficie));
+    border-radius: var(--sys-raio-card);
+    background: color-mix(in srgb, var(--sys-acento) 14%, var(--sys-superficie));
+}
+.gs-fm-checklist-icone {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    color: var(--sys-dark);
+    background: color-mix(in srgb, var(--sys-acento) 30%, var(--sys-superficie));
+}
+.gs-fm-checklist-icone svg {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+.gs-fm-checklist-texto {
+    display: grid;
+    gap: 0.35rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.gs-fm-checklist-titulo {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--sys-texto);
+    overflow-wrap: anywhere;
+}
+.gs-fm-checklist-lista {
+    margin: 0;
+    padding-left: 1.4rem;
+    display: grid;
+    gap: 0.15rem;
+}
+/* As colunas ficam lado a lado (uma coluna da modalidade = um card), rolando
+   na horizontal quando não cabem; no celular voltam a empilhar. */
+.gs-fm-colunas {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(18rem, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+}
+.gs-fm-coluna {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    background: var(--sys-superficie);
+}
+.gs-fm-coluna-cabecalho {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.7rem 1rem;
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--color-primary-content);
+    background: var(--sys-dark);
+}
+.gs-fm-coluna-icone {
+    display: grid;
+    place-items: center;
+}
+.gs-fm-coluna-icone svg {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+.gs-fm-coluna-corpo {
+    display: grid;
+    gap: 0.4rem;
+    align-content: start;
+    padding: 1rem;
+}
+.gs-fm-obrigatorio {
+    color: var(--color-error);
+}
+.gs-fm-rodape {
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-base-300);
+}
+@media (max-width: 600px) {
+    .gs-fm-checklist {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .gs-fm-colunas {
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+        overflow-x: visible;
+    }
 }
 
 /* Avisos (AGENTS.md §7): camada mais alta do plugin, acima do fundo do drawer

@@ -212,12 +212,123 @@ class curriculos {
      */
     public static function salvar_curriculo(array $dados, int $userid): int {
         $extras = ['datainicio' => self::data_timestamp((string) ($dados['datainicio'] ?? ''))];
+        // Ocupações são de cada unidade didática no currículo (o vínculo), não do
+        // currículo: o que vier no payload é descartado.
+        unset($dados['ocupacaoids'], $dados['perfilids'], $dados['certificacaoids']);
         return comum::salvar_cadastro(self::TABELA_CURRICULO, $dados, $userid, self::PREFIXO_CURRICULO, [
             // Sem campo Nome na tela: o Título (Currículo_) é o rótulo; na edição o
             // nome gravado é preservado.
             'nome_do_codigo' => true,
             'extras' => $extras,
         ]);
+    }
+
+    /**
+     * Perfis por competências e certificações herdados das ocupações: a união das
+     * listas de cada ocupação, sem repetição, na ordem das ocupações.
+     *
+     * @param int[] $ocupacaoids
+     * @return array{perfilids: int[], certificacaoids: int[]}
+     */
+    public static function herdados_das_ocupacoes(array $ocupacaoids): array {
+        global $DB;
+        $perfis = [];
+        $certificacoes = [];
+        if ($ocupacaoids) {
+            $registros = $DB->get_records_list(estrutura::TABELA_OCUPACAO, 'id', $ocupacaoids, '',
+                'id, perfilids, certificacaoids');
+            foreach ($ocupacaoids as $ocupacaoid) {
+                $ocupacao = $registros[$ocupacaoid] ?? null;
+                if (!$ocupacao) {
+                    continue;
+                }
+                foreach (comum::ids_array($ocupacao->perfilids ?? '[]') as $perfilid) {
+                    $perfis[$perfilid] = $perfilid;
+                }
+                foreach (comum::ids_array($ocupacao->certificacaoids ?? '[]') as $certificacaoid) {
+                    $certificacoes[$certificacaoid] = $certificacaoid;
+                }
+            }
+        }
+        return ['perfilids' => array_values($perfis), 'certificacaoids' => array_values($certificacoes)];
+    }
+
+    /**
+     * Regrava os perfis e as certificações herdados dos vínculos que citam a
+     * ocupação. Chamado quando a ocupação é salva (as listas dela mudaram) e
+     * quando ela é excluída (depois de sair do `ocupacaoids`).
+     *
+     * @param int $ocupacaoid
+     * @param int $userid
+     * @param bool $remover tira a ocupação da lista antes de recalcular (exclusão)
+     */
+    public static function sincronizar_ocupacao(int $ocupacaoid, int $userid, bool $remover = false): void {
+        global $DB;
+        if ($ocupacaoid <= 0) {
+            return;
+        }
+        $like = $DB->sql_like('ocupacaoids', ':padrao');
+        $registros = $DB->get_records_select(self::TABELA_VINCULO, $like,
+            ['padrao' => '%' . $DB->sql_like_escape((string) $ocupacaoid) . '%'], '', 'id, ocupacaoids');
+        foreach ($registros as $registro) {
+            $ids = comum::ids_array($registro->ocupacaoids ?? '[]');
+            if (!in_array($ocupacaoid, $ids, true)) {
+                continue;
+            }
+            if ($remover) {
+                $ids = array_values(array_filter($ids, static fn(int $id): bool => $id !== $ocupacaoid));
+            }
+            $herdados = self::herdados_das_ocupacoes($ids);
+            $DB->update_record(self::TABELA_VINCULO, (object) [
+                'id' => $registro->id,
+                'ocupacaoids' => json_encode($ids),
+                'perfilids' => json_encode($herdados['perfilids']),
+                'certificacaoids' => json_encode($herdados['certificacaoids']),
+                'timemodified' => time(),
+                'usermodified' => $userid,
+            ]);
+        }
+    }
+
+    /**
+     * Remove um perfil por competências dos herdados dos vínculos do currículo.
+     *
+     * Chamado por `competencias::excluir()` para não deixar referência órfã.
+     *
+     * @param int $perfilid
+     * @param int $userid
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        comum::remover_id_json(self::TABELA_VINCULO, 'perfilids', $perfilid, $userid);
+    }
+
+    /**
+     * Remove uma certificação dos herdados dos vínculos do currículo.
+     *
+     * Chamado por `especialidades::excluir()` (etapa Certificação).
+     *
+     * @param int $certificacaoid
+     * @param int $userid
+     */
+    public static function remover_certificacao(int $certificacaoid, int $userid): void {
+        comum::remover_id_json(self::TABELA_VINCULO, 'certificacaoids', $certificacaoid, $userid);
+    }
+
+    /**
+     * Certificações de cada unidade didática: a união das certificações herdadas
+     * pelas ocupações da unidade em cada currículo em que ela está vinculada.
+     *
+     * @return array<int, int[]> unidade => certificações
+     */
+    public static function certificacoes_por_unidade(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id ASC', 'id, unidadecurricularid, certificacaoids') as $vinculo) {
+            foreach (comum::ids_array($vinculo->certificacaoids ?? null) as $certificacaoid) {
+                $saida[(int) $vinculo->unidadecurricularid][$certificacaoid] = $certificacaoid;
+            }
+        }
+        return array_map('array_values', $saida);
     }
 
     /**
@@ -330,6 +441,11 @@ class curriculos {
      * são criadas e as que sumiram da lista são excluídas. É o que permite
      * editar os vínculos e acrescentar mais unidades didáticas (§16).
      *
+     * **Nível de complexidade = posição**: `sortorder` (posição da unidade no
+     * currículo) e a ordem de `ordemementas` (ementas na unidade, conteúdos na
+     * ementa) são o nível de complexidade deles neste currículo — 1ª posição,
+     * nível 1. Não existe outro campo de nível.
+     *
      * @param int $curriculoid
      * @param array $linhas cada linha com id?, unidadecurricularid, cargahoraria, modulotipoid, periodotipoid, courseids
      * @param int $userid
@@ -348,7 +464,10 @@ class curriculos {
         $mantidos = [];
         $unidadesvistas = [];
         $normalizadas = [];
-        foreach ($linhas as $linha) {
+        // Ementas de cada unidade e conteúdos de cada ementa: base da validação da
+        // ordem enviada pela tela (lida uma vez, não por linha).
+        $estrutura = null;
+        foreach (array_values($linhas) as $posicao => $linha) {
             $unidadeid = (int) ($linha['unidadecurricularid'] ?? 0);
             if ($unidadeid <= 0) {
                 throw new \moodle_exception('erro_curriculo_vinculo_obrigatorio', 'local_gestaoacademica');
@@ -383,6 +502,30 @@ class curriculos {
                 'modulotipoid' => $moduloid,
                 'periodotipoid' => $periodoid,
                 'courseids' => comum::ids_array($linha['courseids'] ?? []),
+                // Posição e ordem das ementas/conteúdos só vêm do formulário do
+                // currículo; sem a chave (Design, CSV) a gravada é preservada e a
+                // linha nova vai para o fim.
+                'sortorder' => array_key_exists('sortorder', $linha) ? max(0, (int) $linha['sortorder']) : null,
+                'posicao' => $posicao,
+                'ordemementas' => array_key_exists('ordemementas', $linha)
+                    ? self::normalizar_ordem_ementas(
+                        $linha['ordemementas'],
+                        $unidadeid,
+                        $estrutura ??= self::estrutura_das_ementas()
+                    )
+                    : null,
+                // Ocupações da unidade neste currículo (opcionais); os herdados são
+                // calculados na gravação. Sem a chave (Design, CSV) a gravada fica.
+                'ocupacaoids' => array_key_exists('ocupacaoids', $linha)
+                    ? comum::ids_array($linha['ocupacaoids'])
+                    : null,
+                // Pré-requisitos da unidade neste currículo (outras unidades do
+                // mesmo envio, ids de unidade didática). Só o formulário do
+                // currículo manda a chave; sem ela (Design, CSV) a gravada fica.
+                'prerequisitoids' => array_key_exists('prerequisitoids', $linha)
+                    ? array_values(array_filter(comum::ids_array($linha['prerequisitoids']),
+                        static fn(int $id): bool => $id !== $unidadeid))
+                    : null,
                 // A chave só existe no formulário do currículo: o Design envia a
                 // linha sem avaliações e as já gravadas são preservadas.
                 'avaliacoes' => array_key_exists('avaliacoes', $linha)
@@ -396,6 +539,14 @@ class curriculos {
         }
 
         comum::validar_ids(array_keys($unidadesvistas), unidades::TABELA_UNIDADE, 'erro_curriculo_unidade_invalida');
+        self::validar_prerequisitos_das_linhas($normalizadas, $unidadesvistas, $existentes);
+        $todasocupacoes = [];
+        foreach ($normalizadas as $linha) {
+            foreach ($linha['ocupacaoids'] ?? [] as $ocupacaoid) {
+                $todasocupacoes[$ocupacaoid] = $ocupacaoid;
+            }
+        }
+        comum::validar_ids(array_values($todasocupacoes), estrutura::TABELA_OCUPACAO, 'erro_curriculo_ocupacao_invalida');
         comum::validar_ids(array_column($normalizadas, 'modulotipoid'), self::TABELA_MODULO, 'erro_curriculo_modulo_invalido');
         comum::validar_ids(array_column($normalizadas, 'periodotipoid'), self::TABELA_PERIODO, 'erro_curriculo_periodo_invalido');
         comum::validar_ids(array_column($normalizadas, 'campoid'), self::TABELA_CAMPO, 'erro_curriculo_campo_invalido');
@@ -437,7 +588,7 @@ class curriculos {
                     // O índice único (curriculoid, unidadecurricularid) fecha a
                     // corrida entre duas gravações simultâneas (§16).
                     try {
-                        $DB->update_record(self::TABELA_VINCULO, (object) [
+                        $DB->update_record(self::TABELA_VINCULO, (object) ([
                             'id' => $linha['id'],
                             'curriculoid' => $curriculoid,
                             'unidadecurricularid' => $linha['unidadecurricularid'],
@@ -448,7 +599,10 @@ class curriculos {
                             'courseids' => json_encode($linha['courseids']),
                             'timemodified' => time(),
                             'usermodified' => $userid,
-                        ]);
+                        ] + self::campos_de_ordem($linha)
+                          + ($linha['prerequisitoids'] !== null
+                            ? ['prerequisitoids' => json_encode($linha['prerequisitoids'])] : [])
+                          + self::campos_de_ocupacao($linha['ocupacaoids'])));
                     } catch (\dml_write_exception $e) {
                         throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
                     }
@@ -463,7 +617,7 @@ class curriculos {
                     continue;
                 }
                 try {
-                    $idvinculonovo = (int) $DB->insert_record(self::TABELA_VINCULO, (object) [
+                    $idvinculonovo = (int) $DB->insert_record(self::TABELA_VINCULO, (object) ([
                         'curriculoid' => $curriculoid,
                         'unidadecurricularid' => $linha['unidadecurricularid'],
                         'cargahoraria' => $linha['cargahoraria'],
@@ -473,10 +627,15 @@ class curriculos {
                         'modulotipoid' => $linha['modulotipoid'],
                         'periodotipoid' => $linha['periodotipoid'],
                         'courseids' => json_encode($linha['courseids']),
+                        // Linha nova sem posição explícita: a sua posição no envio.
+                        'sortorder' => $linha['sortorder'] ?? $linha['posicao'],
+                        'ordemementas' => json_encode($linha['ordemementas'] ?? []),
+                        'prerequisitoids' => json_encode($linha['prerequisitoids'] ?? []),
+                    ] + self::campos_de_ocupacao($linha['ocupacaoids'] ?? []) + [
                         'timecreated' => time(),
                         'timemodified' => time(),
                         'usermodified' => $userid,
-                    ]);
+                    ]));
                 } catch (\dml_write_exception $e) {
                     throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
                 }
@@ -498,6 +657,183 @@ class curriculos {
         }
 
         return count($normalizadas);
+    }
+
+    /**
+     * Pré-requisitos das unidades do currículo: só unidades do mesmo envio e sem
+     * ciclo entre elas (A exige B que exige A).
+     *
+     * @param array $linhas linhas normalizadas de `salvar_vinculos()`
+     * @param array $unidadesvistas unidade => true, das linhas enviadas
+     * @param array $existentes vínculos gravados do currículo, por id
+     */
+    private static function validar_prerequisitos_das_linhas(array $linhas, array $unidadesvistas,
+            array $existentes): void {
+        // Grafo do currículo depois da gravação: unidade => pré-requisitos (o
+        // enviado ou, sem a chave, o já gravado no vínculo).
+        $porid = [];
+        foreach ($existentes as $registro) {
+            $porid[(int) $registro->id] = comum::ids_array($registro->prerequisitoids ?? null);
+        }
+        $grafo = [];
+        foreach ($linhas as $linha) {
+            $ids = $linha['prerequisitoids'] ?? ($porid[$linha['id']] ?? []);
+            if ($linha['prerequisitoids'] !== null) {
+                foreach ($ids as $id) {
+                    if (!isset($unidadesvistas[$id])) {
+                        throw new \moodle_exception('erro_curriculo_prerequisito_invalido', 'local_gestaoacademica');
+                    }
+                }
+            }
+            $grafo[$linha['unidadecurricularid']] = array_values(array_filter($ids,
+                static fn(int $id): bool => isset($unidadesvistas[$id])));
+        }
+        // Ciclo (A exige B que exige A): busca em profundidade com três estados.
+        $estado = [];
+        $visitar = static function (int $no) use (&$visitar, &$estado, $grafo): void {
+            $estado[$no] = 1;
+            foreach ($grafo[$no] ?? [] as $proximo) {
+                if (($estado[$proximo] ?? 0) === 1) {
+                    throw new \moodle_exception('erro_curriculo_prerequisito_ciclo', 'local_gestaoacademica');
+                }
+                if (($estado[$proximo] ?? 0) === 0) {
+                    $visitar($proximo);
+                }
+            }
+            $estado[$no] = 2;
+        };
+        foreach (array_keys($grafo) as $no) {
+            if (($estado[$no] ?? 0) === 0) {
+                $visitar($no);
+            }
+        }
+    }
+
+    /**
+     * Ocupações do vínculo e os herdados delas, prontos para a gravação; nulo
+     * (a linha não mandou a chave) não grava nada e preserva o que existe.
+     *
+     * @param int[]|null $ocupacaoids
+     * @return array
+     */
+    private static function campos_de_ocupacao(?array $ocupacaoids): array {
+        if ($ocupacaoids === null) {
+            return [];
+        }
+        $herdados = self::herdados_das_ocupacoes($ocupacaoids);
+        return [
+            'ocupacaoids' => json_encode($ocupacaoids),
+            'perfilids' => json_encode($herdados['perfilids']),
+            'certificacaoids' => json_encode($herdados['certificacaoids']),
+        ];
+    }
+
+    /**
+     * Campos de ordem que entram na gravação do vínculo: só os que vieram no envio.
+     *
+     * @param array $linha linha normalizada de `salvar_vinculos()`
+     * @return array
+     */
+    private static function campos_de_ordem(array $linha): array {
+        $campos = [];
+        if ($linha['sortorder'] !== null) {
+            $campos['sortorder'] = $linha['sortorder'];
+        }
+        if ($linha['ordemementas'] !== null) {
+            $campos['ordemementas'] = json_encode($linha['ordemementas']);
+        }
+        return $campos;
+    }
+
+    /**
+     * Ementas de cada unidade didática e conteúdos curriculares de cada ementa.
+     *
+     * A ementa guarda as unidades e o conteúdo guarda as ementas em JSON: a
+     * inversão é feita em PHP, uma vez por gravação.
+     *
+     * @return array{ementas: array<int, array<int, true>>, conteudos: array<int, array<int, true>>}
+     */
+    private static function estrutura_das_ementas(): array {
+        global $DB;
+        $ementas = [];
+        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, '', 'id, unidadecurricularids') as $ementa) {
+            foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
+                $ementas[$unidadeid][(int) $ementa->id] = true;
+            }
+        }
+        $conteudos = [];
+        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, '', 'id, ementaids') as $elemento) {
+            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
+                $conteudos[$ementaid][(int) $elemento->id] = true;
+            }
+        }
+        return ['ementas' => $ementas, 'conteudos' => $conteudos];
+    }
+
+    /**
+     * Ordem das ementas da unidade e dos conteúdos de cada ementa, neste currículo.
+     *
+     * A posição é o nível de complexidade (1ª posição, nível 1) entre as ementas
+     * da unidade e entre os conteúdos de cada ementa.
+     *
+     * É só ordem: ementa que não é da unidade e conteúdo que não é da ementa são
+     * descartados (sem erro) e ids repetidos ficam uma vez. O que não vier na
+     * lista continua aparecendo depois dos ordenados, por título.
+     *
+     * @param mixed $valor lista de {ementaid, conteudoids}
+     * @param int $unidadeid
+     * @param array $estrutura de `estrutura_das_ementas()`
+     * @return array lista de {ementaid, conteudoids}
+     */
+    public static function normalizar_ordem_ementas($valor, int $unidadeid, array $estrutura): array {
+        if (is_string($valor)) {
+            $valor = json_decode($valor, true);
+        }
+        if (!is_array($valor)) {
+            return [];
+        }
+        $daunidade = $estrutura['ementas'][$unidadeid] ?? [];
+        $saida = [];
+        $vistas = [];
+        foreach ($valor as $item) {
+            $ementaid = (int) (is_array($item) ? ($item['ementaid'] ?? 0) : 0);
+            if ($ementaid <= 0 || isset($vistas[$ementaid]) || !isset($daunidade[$ementaid])) {
+                continue;
+            }
+            $vistas[$ementaid] = true;
+            $daementa = $estrutura['conteudos'][$ementaid] ?? [];
+            $conteudoids = [];
+            foreach (comum::ids_lista($item['conteudoids'] ?? []) as $conteudoid) {
+                if (isset($daementa[$conteudoid]) && !in_array($conteudoid, $conteudoids, true)) {
+                    $conteudoids[] = $conteudoid;
+                }
+            }
+            $saida[] = ['ementaid' => $ementaid, 'conteudoids' => $conteudoids];
+        }
+        return $saida;
+    }
+
+    /**
+     * Ordem gravada no vínculo, decodificada (vazia quando não há).
+     *
+     * @param mixed $json
+     * @return array lista de {ementaid, conteudoids}
+     */
+    public static function ordem_ementas_gravada($json): array {
+        $valor = json_decode((string) ($json ?? ''), true);
+        if (!is_array($valor)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($valor as $item) {
+            if (is_array($item) && (int) ($item['ementaid'] ?? 0) > 0) {
+                $saida[] = [
+                    'ementaid' => (int) $item['ementaid'],
+                    'conteudoids' => comum::ids_lista($item['conteudoids'] ?? []),
+                ];
+            }
+        }
+        return $saida;
     }
 
     /**
@@ -828,7 +1164,8 @@ class curriculos {
         // Mapas carregados uma vez: listar vínculos não pode consultar por linha.
         $mapas = self::mapas_do_vinculo();
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'curriculoid ASC, id ASC') as $registro) {
+        // Na ordem do currículo: a posição gravada e, no empate, a criação.
+        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'curriculoid ASC, sortorder ASC, id ASC') as $registro) {
             $saida[] = self::formatar_vinculo($registro, $mapas);
         }
         return $saida;
@@ -1109,6 +1446,9 @@ class curriculos {
             'campos' => $DB->get_records_menu(self::TABELA_CAMPO, null, '', 'id, title'),
             'cursos' => self::nomes_cursos(),
             'avaliacoes' => self::avaliacoes_por_vinculo(),
+            'ocupacoes' => $DB->get_records_menu(estrutura::TABELA_OCUPACAO, null, '', 'id, title'),
+            'perfis' => $DB->get_records_menu(unidades::TABELA_PERFIL, null, '', 'id, title'),
+            'certificacoes' => $DB->get_records_menu(unidades::TABELA_CERTIFICACAO, null, '', 'id, title'),
         ];
     }
 
@@ -1122,6 +1462,9 @@ class curriculos {
     private static function formatar_vinculo(\stdClass $registro, array $mapas): array {
         $courseids = comum::ids_array($registro->courseids);
         $prerequisitoids = comum::ids_array($registro->prerequisitoids ?? null);
+        $ocupacaoids = comum::ids_array($registro->ocupacaoids ?? null);
+        $perfilids = comum::ids_array($registro->perfilids ?? null);
+        $certificacaoids = comum::ids_array($registro->certificacaoids ?? null);
         return [
             'id' => (int) $registro->id,
             'entidade' => self::VINCULO,
@@ -1148,7 +1491,16 @@ class curriculos {
             'cursos' => comum::nomes($courseids, $mapas['cursos']),
             'prerequisitoids' => $prerequisitoids,
             'prerequisitos' => comum::nomes($prerequisitoids, $mapas['unidades']),
+            // Ocupações da unidade neste currículo e, herdados delas, perfis e certificações.
+            'ocupacaoids' => $ocupacaoids,
+            'ocupacoes' => comum::nomes($ocupacaoids, $mapas['ocupacoes']),
+            'perfilids' => $perfilids,
+            'perfis' => comum::nomes($perfilids, $mapas['perfis']),
+            'certificacaoids' => $certificacaoids,
+            'certificacoes' => comum::nomes($certificacaoids, $mapas['certificacoes']),
             'avaliacoes' => $mapas['avaliacoes'][(int) $registro->id] ?? [],
+            'sortorder' => (int) ($registro->sortorder ?? 0),
+            'ordemementas' => self::ordem_ementas_gravada($registro->ordemementas ?? null),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

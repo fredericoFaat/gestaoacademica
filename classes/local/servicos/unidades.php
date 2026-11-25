@@ -42,6 +42,10 @@ class unidades {
     public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
     /** Tabela de tipos de conteúdo curricular. */
     public const TABELA_TIPO_CONTEUDO = 'local_gestaoacademica_conteudo_aprendizagem_tipo';
+    /** Tabela dos perfis por competências (Perfil_de_egresso_), escolhidos pela unidade. */
+    public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
+    /** Tabela das certificações, escolhidas pela unidade didática. */
+    public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
 
     /** Prefixo do código automático do tipo. */
     public const PREFIXO_TIPO = 'Tipo_de_unidade_';
@@ -398,9 +402,15 @@ class unidades {
             throw new \moodle_exception('erro_unidade_cor', 'local_gestaoacademica');
         }
         unset($dados['cor']);
+        // Ocupações (e os perfis e certificações herdados delas) são do currículo,
+        // não da unidade: o que vier no payload é descartado.
+        unset($dados['ocupacaoids'], $dados['perfilids'], $dados['certificacaoids']);
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'sigla' => true,
-            'extras' => ['tipoid' => $tipoid, 'cor' => $cor],
+            'extras' => [
+                'tipoid' => $tipoid,
+                'cor' => $cor,
+            ],
         ]);
     }
 
@@ -497,6 +507,10 @@ class unidades {
             // A gestão de conteúdo relaciona capítulos a conteúdos curriculares; sem
             // esta limpeza a relação ficaria apontando para um id inexistente.
             livro_digital::remover_conteudo($id);
+            // A questão do banco deixa de citar o conteúdo excluído.
+            classificador::remover_relacao_conteudo($id);
+            // Metadado da modalidade de enquete.
+            enquetes::remover_metadado('conteudoids', $id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
@@ -515,9 +529,12 @@ class unidades {
                 // inexistente quebrava a exclusão. A unidade hoje é escolha única
                 // da enquete, em `unidadeid`.
                 $DB->set_field_select(enquetes::TABELA_ENQUETE, 'unidadeid', 0, 'unidadeid = ?', [$id]);
+                // Metadado da modalidade de enquete.
+                enquetes::remover_metadado('unidadeids', $id, $userid);
             } else {
                 // A ementa também pode estar relacionada a um capítulo.
                 livro_digital::remover_ementa($id);
+                enquetes::remover_metadado('ementaids', $id, $userid);
                 self::remover_da_elemento($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);
@@ -526,6 +543,87 @@ class unidades {
             $transacao->rollback($e);
             throw $e;
         }
+    }
+
+    /**
+     * Exclui a unidade didática com as ementas e os conteúdos curriculares dela.
+     *
+     * Só sai o que é **só** desta unidade: a ementa que também cita outra unidade
+     * fica (perde só a ligação com esta) e o conteúdo curricular que também está
+     * numa ementa mantida fica (perde só as ementas excluídas). Cada registro passa
+     * pelo `excluir()` da sua etapa — com as limpezas de currículo, gestão de
+     * conteúdo e itens avaliativos — numa transação só: ou sai tudo, ou nada.
+     *
+     * @param int $id unidade didática
+     * @param int $userid quem excluiu
+     * @return array{ementas: int, conteudos: int, ementasmantidas: int, conteudosmantidos: int}
+     */
+    public static function excluir_com_conteudo(int $id, int $userid): array {
+        global $DB;
+        if ($id <= 0 || !$DB->record_exists(self::TABELA_UNIDADE, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $plano = self::plano_exclusao_com_conteudo($id);
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($plano['conteudos'] as $conteudoid) {
+                self::excluir(self::ELEMENTO, $conteudoid, $userid);
+            }
+            foreach ($plano['ementas'] as $ementaid) {
+                self::excluir(self::EMENTA, $ementaid, $userid);
+            }
+            self::excluir(self::UNIDADE, $id, $userid);
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return [
+            'ementas' => count($plano['ementas']),
+            'conteudos' => count($plano['conteudos']),
+            'ementasmantidas' => $plano['ementasmantidas'],
+            'conteudosmantidos' => $plano['conteudosmantidos'],
+        ];
+    }
+
+    /**
+     * O que a exclusão em cascata da unidade alcança (a mesma regra da tela).
+     *
+     * @param int $id unidade didática
+     * @return array{ementas: int[], conteudos: int[], ementasmantidas: int, conteudosmantidos: int}
+     */
+    private static function plano_exclusao_com_conteudo(int $id): array {
+        global $DB;
+        $ementas = [];
+        $mantidas = 0;
+        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id ASC', 'id, unidadecurricularids') as $ementa) {
+            $unidadesdaementa = comum::ids_array($ementa->unidadecurricularids ?? '[]');
+            if (!in_array($id, $unidadesdaementa, true)) {
+                continue;
+            }
+            if (count($unidadesdaementa) === 1) {
+                $ementas[] = (int) $ementa->id;
+            } else {
+                $mantidas++;
+            }
+        }
+        $conteudos = [];
+        $conteudosmantidos = 0;
+        if ($ementas) {
+            foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id ASC', 'id, ementaids') as $elemento) {
+                $ementasdoconteudo = comum::ids_array($elemento->ementaids ?? '[]');
+                if (!array_intersect($ementasdoconteudo, $ementas)) {
+                    continue;
+                }
+                if (!array_diff($ementasdoconteudo, $ementas)) {
+                    $conteudos[] = (int) $elemento->id;
+                } else {
+                    $conteudosmantidos++;
+                }
+            }
+        }
+        return ['ementas' => $ementas, 'conteudos' => $conteudos,
+            'ementasmantidas' => $mantidas, 'conteudosmantidos' => $conteudosmantidos];
     }
 
     /**

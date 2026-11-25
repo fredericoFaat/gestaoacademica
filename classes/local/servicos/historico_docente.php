@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 use local_gestaoacademica\local\capabilities;
 
 /**
- * Histórico acadêmico docente (relatório por docente do Relatório).
+ * Relatório docente (relatório por docente do Relatório).
  *
  * O docente é quem tem **designação** cadastrada (`_docencia`), a mesma base que
  * habilita os eventos da lista de presença e do diário de instrução (§1). Dele
@@ -111,6 +111,206 @@ class historico_docente {
     }
 
     /**
+     * Informes a que o docente se relaciona (Acompanhamento).
+     *
+     * O vínculo é a **participação** no registro — criador, acompanhante do fluxo,
+     * responsável por etapa ou autor/destinatário da troca de informações —, não o
+     * papel de docente: a regra é a mesma do Acompanhamento do discente
+     * (`historico_discente::informes()`), e a autorização por docente continua em
+     * `pode_ver()`.
+     *
+     * @param int $userid docente
+     * @return array
+     */
+    public static function informes(int $userid): array {
+        return historico_discente::informes($userid);
+    }
+
+    /**
+     * Indicação do docente: as certificações da designação e as unidades
+     * didáticas que se relacionam com cada uma.
+     *
+     * A certificação é do cadastro da **designação** (`_docencia`), o mesmo
+     * registro que cita as unidades didáticas (`unidadeids`) — é essa a única
+     * relação entre certificação e unidade no schema: a certificação não é
+     * citada por unidade, currículo nem vínculo de curso. Por isso a unidade
+     * relacionada é a do mesmo registro de designação que traz a certificação;
+     * uma certificação repetida em mais de uma designação reúne as unidades de
+     * todas elas, com a vigência acumulada.
+     *
+     * @param int $userid docente
+     * @param int|null $agora instante de referência (testes); nulo usa o atual
+     * @return array ['usuario' => ['id','nome','username'], 'certificacoes' => lista]
+     */
+    public static function indicacao(int $userid, ?int $agora = null): array {
+        global $DB;
+
+        $agora = $agora ?? time();
+        $campos = 'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username';
+        $usuario = $userid > 0 ? $DB->get_record('user', ['id' => $userid, 'deleted' => 0], $campos) : false;
+        if (!$usuario) {
+            throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
+        }
+
+        $designacoes = $DB->get_records(docencias::TABELA, ['userid' => $userid], 'datainicio DESC, id DESC');
+
+        // Títulos das unidades e das certificações em duas consultas, como em
+        // `designacoes()`.
+        $unidadeids = [];
+        $certificacaoids = [];
+        foreach ($designacoes as $designacao) {
+            foreach (comum::ids_array($designacao->unidadeids) as $unidadeid) {
+                $unidadeids[$unidadeid] = true;
+            }
+            foreach (comum::ids_array($designacao->certificacaoids) as $certificacaoid) {
+                $certificacaoids[$certificacaoid] = true;
+            }
+        }
+        $unidades = $unidadeids
+            ? $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id', array_keys($unidadeids), '', 'id, title')
+            : [];
+        $certificacoes = $certificacaoids
+            ? $DB->get_records_list(especialidades::TABELA_CERTIFICACAO, 'id', array_keys($certificacaoids), '', 'id, title, sigla')
+            : [];
+
+        $mapa = [];
+        foreach ($designacoes as $designacao) {
+            $inicio = (int) $designacao->datainicio;
+            $fim = (int) $designacao->datafim;
+            $emvigor = self::em_vigor($inicio, $fim, $agora);
+            $dasunidades = array_values(array_filter(
+                comum::ids_array($designacao->unidadeids),
+                static fn(int $unidadeid): bool => isset($unidades[$unidadeid])
+            ));
+
+            foreach (comum::ids_array($designacao->certificacaoids) as $certificacaoid) {
+                if (!isset($certificacoes[$certificacaoid])) {
+                    continue;
+                }
+                $mapa[$certificacaoid] ??= [
+                    'id' => (int) $certificacaoid,
+                    'nome' => (string) $certificacoes[$certificacaoid]->title,
+                    'sigla' => (string) $certificacoes[$certificacaoid]->sigla,
+                    'emvigor' => false,
+                    'designacoes' => [],
+                    'unidades' => [],
+                ];
+                $mapa[$certificacaoid]['emvigor'] = $mapa[$certificacaoid]['emvigor'] || $emvigor;
+                $mapa[$certificacaoid]['designacoes'][(string) $designacao->title] = (string) $designacao->title;
+                foreach ($dasunidades as $unidadeid) {
+                    $mapa[$certificacaoid]['unidades'][$unidadeid] ??= [
+                        'id' => (int) $unidadeid,
+                        'nome' => (string) $unidades[$unidadeid]->title,
+                        'emvigor' => false,
+                    ];
+                    $mapa[$certificacaoid]['unidades'][$unidadeid]['emvigor'] =
+                        $mapa[$certificacaoid]['unidades'][$unidadeid]['emvigor'] || $emvigor;
+                }
+            }
+        }
+
+        $saida = [];
+        foreach ($mapa as $item) {
+            $item['designacoes'] = array_values($item['designacoes']);
+            $item['unidades'] = array_values($item['unidades']);
+            usort($item['unidades'], static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+            $saida[] = $item;
+        }
+        usort($saida, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+
+        return [
+            'usuario' => [
+                'id' => (int) $usuario->id,
+                'nome' => fullname($usuario),
+                'username' => (string) $usuario->username,
+            ],
+            'certificacoes' => $saida,
+        ];
+    }
+
+    /**
+     * Unidades didáticas cadastradas, com as certificações de cada uma separadas
+     * pelo que o docente possui.
+     *
+     * As certificações do docente são as registradas nas **designações** dele
+     * (`_docencia.certificacaoids`), a mesma fonte da Indicação. Cada unidade traz
+     * as suas certificações — as herdadas pelos currículos em que ela está
+     * vinculada (`curriculos::certificacoes_por_unidade()`) — em dois
+     * grupos: `possui` (a unidade tem e o docente também) e `faltam` (a unidade
+     * tem e o docente não). A lista sai completa, inclusive as unidades sem
+     * certificação e as arquivadas (§6), que aparecem com o selo próprio.
+     *
+     * @param int $userid docente
+     * @return array lista de ['id','nome','sigla','arquivado','possui','faltam']
+     */
+    public static function certificacoes_por_unidade(int $userid): array {
+        global $DB;
+
+        $unidades = $DB->get_records(
+            'local_gestaoacademica_unidade_curricular',
+            null,
+            'title ASC, id ASC',
+            'id, title, sigla, arquivado'
+        );
+        $daunidade = curriculos::certificacoes_por_unidade();
+        if (!$unidades) {
+            return [];
+        }
+
+        // Certificações que o docente possui: união das designações dele.
+        $docente = [];
+        if ($userid > 0) {
+            $designacoes = $DB->get_records(docencias::TABELA, ['userid' => $userid], 'id ASC', 'id, certificacaoids');
+            foreach ($designacoes as $designacao) {
+                foreach (comum::ids_array($designacao->certificacaoids) as $certificacaoid) {
+                    $docente[$certificacaoid] = true;
+                }
+            }
+        }
+
+        // Títulos e siglas de todas as certificações citadas, em uma consulta.
+        $todas = [];
+        foreach ($unidades as $unidade) {
+            foreach (($daunidade[(int) $unidade->id] ?? []) as $certificacaoid) {
+                $todas[$certificacaoid] = $certificacaoid;
+            }
+        }
+        $certificacoes = $todas
+            ? $DB->get_records_list(especialidades::TABELA_CERTIFICACAO, 'id', array_values($todas), '', 'id, title, sigla')
+            : [];
+
+        $saida = [];
+        foreach ($unidades as $unidade) {
+            $possui = [];
+            $faltam = [];
+            foreach (($daunidade[(int) $unidade->id] ?? []) as $certificacaoid) {
+                if (!isset($certificacoes[$certificacaoid])) {
+                    continue;
+                }
+                $item = [
+                    'id' => (int) $certificacaoid,
+                    'nome' => (string) $certificacoes[$certificacaoid]->title,
+                    'sigla' => (string) $certificacoes[$certificacaoid]->sigla,
+                ];
+                if (isset($docente[$certificacaoid])) {
+                    $possui[] = $item;
+                } else {
+                    $faltam[] = $item;
+                }
+            }
+            $saida[] = [
+                'id' => (int) $unidade->id,
+                'nome' => (string) $unidade->title,
+                'sigla' => (string) ($unidade->sigla ?? ''),
+                'arquivado' => !empty($unidade->arquivado),
+                'possui' => $possui,
+                'faltam' => $faltam,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Visão completa do docente: unidades, eventos e participação nos fluxos.
      *
      * @param int $userid docente
@@ -178,6 +378,7 @@ class historico_docente {
             ],
             'unidades' => $unidades,
             'designacoes' => self::designacoes($userid),
+            'certificacoes_unidades' => self::certificacoes_por_unidade($userid),
             'eventos' => self::eventos($unidadeids),
             'enquetes' => $fluxos[enquetes::MODALIDADES[0]] ?? null,
             'informes' => $fluxos[informes::MODALIDADE] ?? null,

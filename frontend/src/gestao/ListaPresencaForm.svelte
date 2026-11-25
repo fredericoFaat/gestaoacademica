@@ -1,10 +1,11 @@
 <script lang="ts">
+    import { rotuloLegenda } from '../lib/legendas';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { SEM_DATA } from '../lib/datas';
+    import { SEM_DATA, dataCurta } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -16,6 +17,7 @@
         Agenda,
         HorarioModalidade,
         ListaPresencaEventoMoodle,
+        ModalidadeDiario,
         TipoFluxo,
     } from '../lib/types';
 
@@ -37,6 +39,13 @@
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
+    // Modalidades de lista de presença que o perfil alcança: a lista escolhe uma e
+    // herda dela a modalidade de fluxo e a check-list (como o diário de rotina, §11).
+    let modalidadesLista = $state<ModalidadeDiario[]>([]);
+    let modalidadeid = $state(0);
+    let modalidadeSelecionada = $derived(
+        modalidadesLista.find((modalidade) => Number(modalidade.id) === Number(modalidadeid)) ?? null,
+    );
     // Reserva do tempo limite quando o evento não traz o da agenda (o padrão do
     // cadastro). O valor de verdade é o `tempolimite` da agenda de cada evento.
     const TEMPO_LIMITE_PADRAO = 20;
@@ -45,6 +54,11 @@
     let modalidades = $state<HorarioModalidade[]>([]);
     // Legendas marcadas como motivo de ausência: escolhidas já na criação da lista.
     let legendas = $state<{ id: number; name: string; sigla?: string }[]>([]);
+    // Modalidades de legenda: o formulário avisa quando a de motivos de ausência
+    // não existe (as legendas do motivo saem dela, não da marcação de serviço).
+    let categorias = $state<{ id: number; tipo: string }[]>([]);
+    let categoriaMotivoExiste = $derived(categorias.some(
+        (categoria) => categoria.tipo === 'motivoausencia'));
     // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
     let titulo = $state('');
     let tipoid = $state(0);
@@ -138,12 +152,21 @@
     let erro = $state('');
     let aviso = $state('');
     let confirmar = $state(false);
+    // Modal "Abrir lista de presença": eventos escolhidos e ações de envio.
+    let listaAberta = $state(false);
+    let dialogoLista = $state<HTMLDialogElement | null>(null);
     // Muda depois de encaminhar: a matriz relê os eventos (contagem de listas).
     let versaoEventos = $state(0);
     /** Evita que uma resposta atrasada do Título sobrescreva a seleção atual. */
     let requisicaoTitulo = 0;
 
-    let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
+    // O id do tipo chega cru do banco (texto): compara pelos números.
+    let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // A modalidade de fluxo é a da modalidade escolhida: o servidor também a deriva e
+    // ignora o `tipoid` do cliente.
+    $effect(() => {
+        tipoid = Number(modalidadeSelecionada?.tipoid ?? 0);
+    });
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
             ? discentes
@@ -411,8 +434,12 @@
         evento.preventDefault();
         erro = '';
         aviso = '';
+        if (!modalidadeid) {
+            erro = 'Selecione a modalidade de lista de presença.';
+            return;
+        }
         if (!tipoid) {
-            erro = 'Selecione a modalidade de fluxo da lista de presença.';
+            erro = 'A modalidade de lista de presença escolhida não tem modalidade de fluxo.';
             return;
         }
         if (selecionados.length === 0) {
@@ -449,13 +476,39 @@
             return;
         }
         if (!docenteausente && !docenteid) {
-            erro = 'Selecione o docente designado que recebe a lista ou marque “Docente ausente”.';
+            erro = 'Selecione o docente responsável que recebe a lista ou marque “Docente ausente”.';
             return;
         }
         // O Título mora no modal de confirmação (§6): não bloqueia aqui. Vazio, o
         // servidor gera o próximo na criação; preenchido, grava o valor digitado.
+        listaAberta = false;
         confirmar = true;
     }
+
+    /** Abre o modal com os eventos escolhidos; só faz sentido com seleção. */
+    function abrirLista(): void {
+        erro = '';
+        if (selecionados.length === 0) {
+            erro = 'Selecione ao menos um evento na matriz agenda × evento.';
+            return;
+        }
+        listaAberta = true;
+    }
+
+    /** Fecha o modal sem alterar a seleção. */
+    function fecharLista(): void {
+        listaAberta = false;
+    }
+
+    // O <dialog> nativo segue o estado, como os demais modais do plugin.
+    $effect(() => {
+        if (!dialogoLista) return;
+        if (listaAberta && !dialogoLista.open) {
+            dialogoLista.showModal();
+        } else if (!listaAberta && dialogoLista.open) {
+            dialogoLista.close();
+        }
+    });
 
     $effect(() => {
         // O Título automático depende do projeto e do primeiro evento: refaz a
@@ -473,8 +526,12 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
             entidade: 'lista',
+            // O servidor lê o Título em `title` (§6): só `name` fazia o valor
+            // digitado ser trocado pelo automático.
+            title: titulo.trim(),
             name: titulo.trim(),
             tipoid,
+            modalidadeid,
             projetoid,
             docenteid,
             docenteausente: docenteausente ? 1 : 0,
@@ -498,11 +555,12 @@
         }
         aoSalvo(docenteausente
             ? 'Lista de presença encaminhada direto para a primeira tarefa do fluxo (docente ausente).'
-            : 'Lista de presença encaminhada ao docente designado.');
+            : 'Lista de presença encaminhada ao docente responsável.');
         void reiniciar();
     }
 
     async function reiniciar(): Promise<void> {
+        listaAberta = false;
         titulo = '';
         observacoes = '';
         selecionados = [];
@@ -540,7 +598,12 @@
 
     onMount(async () => {
         const [lista, prog, tituloLista] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[]; legendas: { id: number; name: string; sigla?: string }[] }>(
+            operationApi<{
+                tipos: TipoFluxo[];
+                modalidades?: ModalidadeDiario[];
+                legendas: { id: number; name: string; sigla?: string }[];
+                categorias?: { id: number; tipo: string }[];
+            }>(
                 config.apiUrl, config.sesskey, 'lista_presenca_listar'),
             operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(config.apiUrl, config.sesskey,
                 'programacao_listar'),
@@ -552,7 +615,11 @@
             erro = lista.error;
         } else {
             tipos = lista.tipos;
+            modalidadesLista = (lista.modalidades ?? []).map((modalidade) => ({
+                ...modalidade, id: Number(modalidade.id), tipoid: Number(modalidade.tipoid),
+            }));
             legendas = lista.legendas ?? [];
+            categorias = lista.categorias ?? [];
         }
         if (prog.ok) {
             agendas = prog.agendas;
@@ -610,28 +677,36 @@
     {#if aviso}
         <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
     {/if}
+    {#if !carregando && !categoriaMotivoExiste}
+        <Alerta tom="aviso" papel="status">
+            A modalidade de legenda <strong>Motivos de ausência</strong> não existe.
+            Cadastre-a em <strong>Modalidade de legenda</strong> para escolher os motivos das ausências.
+        </Alerta>
+    {/if}
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0}
+    {:else if modalidadesLista.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
+            Cadastre uma <strong>Modalidade de lista de presença</strong> (grupo Cadastros) antes de montar a
+            lista: é dela que a lista herda a modalidade de fluxo e a check-list.
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
+        <form id="gs-lp-form" class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
-                <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
-                <select id="gs-lp-tipo" class="sys-selecao" required bind:value={tipoid}>
-                    <option value={0}>Selecione a modalidade de fluxo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                <label class="sys-label" for="gs-lp-modalidade">Modalidade de lista de presença</label>
+                <select id="gs-lp-modalidade" class="sys-selecao" required bind:value={modalidadeid}>
+                    <option value={0}>Selecione a modalidade de lista de presença…</option>
+                    {#each modalidadesLista as modalidade (modalidade.id)}
+                        <option value={Number(modalidade.id)}>{modalidade.title}</option>
                     {/each}
                 </select>
-                {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+                {#if modalidadeSelecionada && modalidadeSelecionada.tarefas.length > 0}
+                    <FluxoTipo tarefas={modalidadeSelecionada.tarefas}
+                        rotulo={`Fluxo herdado da modalidade de fluxo “${modalidadeSelecionada.tiponome}”`} />
                 {/if}
+                <!-- A check-list herdada fica no modal "Lista de presença", como nos diários. -->
             {/snippet}
 
             {#snippet blocoEventos()}
@@ -656,17 +731,13 @@
                 <!-- Projeto herdado dos eventos: só leitura, sem dropdown. -->
                 <span class="sys-label">Projeto pedagógico</span>
                 <p>{projetoHerdado?.title ?? SEM_DATA}</p>
-                <p class="sys-muted">
-                    O projeto pedagógico vem dos eventos escolhidos: a unidade didática do evento chega ao
-                    currículo e o vínculo do curso traz o projeto. Não há projeto a escolher.
-                </p>
                 {#if motivoSemProjeto}
                     <Alerta tom="aviso" papel="status">{motivoSemProjeto}</Alerta>
                 {/if}
 
                 {#if projetoid > 0}
-                    <fieldset class="gs-discentes">
-                        <legend>Discentes das subturmas dos eventos</legend>
+                    <div class="gs-discentes">
+                        <h5 class="sys-label">Discentes das subturmas dos eventos</h5>
                         <label class="sys-label" for="gs-lp-filtro-presenca">Filtrar por presença</label>
                         <select id="gs-lp-filtro-presenca" class="sys-selecao" bind:value={filtroPresenca}>
                             <option value="todos">Presentes e ausentes</option>
@@ -729,7 +800,7 @@
                                                                 <option value={0}>Selecione o motivo…</option>
                                                                 {#each legendas as legenda (legenda.id)}
                                                                     <option value={legenda.id}>
-                                                                        {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
+                                                                        {rotuloLegenda(legenda.sigla, legenda.name)}
                                                                     </option>
                                                                 {/each}
                                                             </select>
@@ -751,10 +822,10 @@
                                 </Table>
                             </div>
                         {/if}
-                    </fieldset>
+                    </div>
                 {/if}
 
-                <label class="sys-label" for="gs-lp-docente">Docente designado</label>
+                <label class="sys-label" for="gs-lp-docente">Docente responsável</label>
                 <select id="gs-lp-docente" class="sys-selecao" bind:value={docenteid}
                     disabled={docenteausente || docentes.length === 0}>
                     <option value={0}>
@@ -770,12 +841,6 @@
                     <input type="checkbox" bind:checked={docenteausente} />
                     Docente ausente
                 </label>
-                <p class="sys-muted">
-                    O docente escolhido recebe a lista com as marcacoes e os motivos já registrados:
-                    ele não altera presença nem motivo, registra o parecer (ou não) e encaminha para o
-                    responsável pela primeira tarefa do fluxo. Com <strong>docente ausente</strong> a
-                    lista vai direto para essa primeira tarefa.
-                </p>
             {/snippet}
 
             {#snippet blocoObservacoes()}
@@ -806,7 +871,7 @@
                     <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
                          outro), com o card de seleção da lista. -->
                     <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
-                        versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
+                        mostrarSelecionados={false} versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
                         aoErro={(mensagem) => (erro = mensagem)}>
                         {#snippet selos(evento, marcado)}
                             <!-- Quantas listas de presença já registram este evento. -->
@@ -878,38 +943,117 @@
                                 <strong>O prazo de um dos eventos escolhidos terminou; marque “Acesso irregular” ou remova-o.</strong>
                             </p>
                         {/if}
+                        <div class="gs-lp-abrir">
+                            <button type="button" class="sys-botao sys-botao-primario"
+                                onclick={abrirLista} disabled={selecionados.length === 0}>
+                                Abrir lista de presença
+                            </button>
+                        </div>
+
                     </MatrizSelecaoEventos>
                     {/if}
                 {/if}
 
-                <!-- Discentes, presença e observações só depois de escolher um
-                     evento: os discentes saem das subturmas dos eventos selecionados. -->
-                {#if selecionados.length > 0}
-                    <fieldset class="gs-acesso-bloco">
-                        <legend class="gs-acesso-legenda">
-                            <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes e presença
-                        </legend>
-                        {@render blocoEstudantes()}
-                    </fieldset>
+            {#snippet listaEventosSelecionados()}
+                <ul class="gs-eventos-lista">
+                    {#each selecionados as evento (evento.id)}
+                        <li class="gs-evento-item">
+                            <span class="gs-evento-info">
+                                <strong>{evento.name}</strong>
+                                <!-- A lista pode juntar eventos de agendas diferentes: cada
+                                     linha diz de qual agenda o evento veio. -->
+                                <span class="gs-evento-agenda">Agenda: {evento.agendanome || SEM_DATA}</span>
+                                <span class="sys-muted">
+                                    {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                    {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                                </span>
+                            </span>
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                onclick={() => void alternarEvento(evento)}>
+                                Remover<span class="sr-only"> {evento.name}</span>
+                            </button>
+                        </li>
+                    {/each}
+                </ul>
+            {/snippet}
 
-                    <fieldset class="gs-acesso-bloco">
-                        <legend class="gs-acesso-legenda">
-                            <span class="gs-acesso-numero" aria-hidden="true">4</span> Observações
-                        </legend>
-                        {@render blocoObservacoes()}
-                    </fieldset>
-
-                    <!-- Limpar e Encaminhar só aparecem junto do card Observações: antes
-                         de escolher um evento não há lista a encaminhar. -->
-                    <div class="gs-acesso-acoes">
-                        <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
-                            Limpar
-                        </button>
-                        <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                            Encaminhar lista
-                        </button>
+                <dialog bind:this={dialogoLista} class="sys-caixa-dialogo gs-modal-lista"
+                    aria-labelledby="gs-lp-lista-titulo"
+                    oncancel={(evento) => { evento.preventDefault(); fecharLista(); }}>
+                    <div class="sys-painel-cabecalho">
+                        <div class="sys-faixa-escura">
+                            <h2 id="gs-lp-lista-titulo">Lista de presença</h2>
+                            <p class="sys-muted">Confira os eventos escolhidos, registre a presença de cada discente e encaminhe a lista.</p>
+                        </div>
+                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharLista}>Fechar</button>
                     </div>
-                {/if}
+                    <div class="sys-cartao-corpo sys-dialogo-corpo">
+                        {#if erro}
+                            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                        {/if}
+                        <!-- Check-list herdada da modalidade de lista de presença: somente
+                             leitura; copiada no encaminhamento e marcada pelo analista (§11).
+                             Mesmo quadro dos modais dos diários de rotina e de instrução. -->
+                        <section class="gs-fm-checklist" aria-labelledby="gs-lp-checklist-titulo">
+                            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                            <div class="gs-fm-checklist-texto">
+                                {#if modalidadeSelecionada && modalidadeSelecionada.checklistitens.length > 0}
+                                    <h3 id="gs-lp-checklist-titulo" class="gs-fm-checklist-titulo">
+                                        Check-list herdada{modalidadeSelecionada.checklistnome
+                                            ? ` “${modalidadeSelecionada.checklistnome}”` : ''}
+                                    </h3>
+                                    <ol class="gs-fm-checklist-lista">
+                                        {#each modalidadeSelecionada.checklistitens as item (item.ordem)}
+                                            <li>{item.texto}</li>
+                                        {/each}
+                                    </ol>
+                                {:else}
+                                    <h3 id="gs-lp-checklist-titulo" class="gs-fm-checklist-titulo">Check-list</h3>
+                                    <p class="sys-muted">A modalidade de lista de presença escolhida não tem check-list.</p>
+                                {/if}
+                            </div>
+                        </section>
+                        <fieldset class="gs-selecionados gs-acesso-bloco">
+                            <legend>Eventos selecionados</legend>
+                            {#if selecionados.length === 0}
+                                <p class="sys-vazio">Nenhum evento selecionado.</p>
+                            {:else}
+                                {@render listaEventosSelecionados()}
+                            {/if}
+                        </fieldset>
+                        <!-- Discentes, presença e observações: o card "Lista de presença" mora no
+                             modal, junto dos eventos escolhidos, porque a marcação é feita aqui.
+                             Os discentes saem das subturmas dos eventos selecionados. -->
+                        {#if selecionados.length > 0}
+                            <fieldset class="gs-acesso-bloco">
+                                <legend class="gs-acesso-legenda">Lista de presença</legend>
+                                <section class="gs-selecao-secao" aria-labelledby="gs-lp-discentes-titulo">
+                                    <h4 class="gs-acesso-legenda" id="gs-lp-discentes-titulo">
+                                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes e presença
+                                    </h4>
+                                    {@render blocoEstudantes()}
+                                </section>
+                                <section class="gs-selecao-secao" aria-labelledby="gs-lp-observacoes-titulo">
+                                    <h4 class="gs-acesso-legenda" id="gs-lp-observacoes-titulo">
+                                        <span class="gs-acesso-numero" aria-hidden="true">4</span> Observações
+                                    </h4>
+                                    {@render blocoObservacoes()}
+                                </section>
+                            </fieldset>
+                        {/if}
+                        <div class="sys-dialogo-rodape">
+                            <button type="button" class="sys-botao sys-botao-contorno"
+                                onclick={() => { listaAberta = false; void reiniciar(); }}>
+                                Limpar
+                            </button>
+                            <button type="submit" form="gs-lp-form" class="sys-botao sys-botao-primario"
+                                disabled={salvando || selecionados.length === 0} aria-busy={salvando}>
+                                Encaminhar lista
+                            </button>
+                        </div>
+                    </div>
+                </dialog>
+
         </form>
     {/if}
     </div>
@@ -919,7 +1063,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente designado'}? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista da modalidade "${modalidadeSelecionada?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente responsável'}? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
@@ -946,6 +1090,11 @@
         display: grid;
         gap: 0.25rem;
         max-width: 32rem;
+    }
+    /* O botão que abre o modal fica no fim do card da matriz, depois das opções. */
+    .gs-lp-abrir {
+        display: flex;
+        justify-content: flex-end;
     }
     .gs-presenca {
         display: inline-flex;

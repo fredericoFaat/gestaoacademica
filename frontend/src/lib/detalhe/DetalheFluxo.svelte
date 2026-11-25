@@ -19,12 +19,15 @@
     import type { ConfigApp } from '../mount';
     import { linhaSecundaria } from '../registros';
     import AuditoriaLista from '../AuditoriaLista.svelte';
-    import HistoricoMovimentos from '../HistoricoMovimentos.svelte';
     import MapaFluxo from '../MapaFluxo.svelte';
+    import AcordeaoDetalhe from './AcordeaoDetalhe.svelte';
     import DetalheCards from './DetalheCards.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
+    import RegistrosRotina from '../RegistrosRotina.svelte';
+    import type { ConteudoRotina } from '../types';
+    import { rotuloLegenda } from '../legendas';
 
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
     /** Estatística de uma pergunta: distribuição, textos e média (Relatório de enquetes). */
     type Pergunta = {
@@ -60,6 +63,9 @@
             arquivadapor?: string;
             timecreated?: number;
             criadopor?: string;
+            /** Registro "Fora do fluxo" (§11): origem + acompanhante. */
+            semfluxo?: boolean;
+            acompanhante?: string;
         };
         arquivadapor?: string;
         anonima?: boolean;
@@ -67,13 +73,26 @@
         perguntas?: Pergunta[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
         checklist?: ItemChecklistInforme[];
-        informecampos?: { ordem: number; nome: string; valor: string }[];
+        informecampos?: {
+            ordem: number;
+            coluna?: string;
+            nome: string;
+            tipo?: string;
+            valor: string;
+            /** Sigla da legenda escolhida no campo do tipo `legenda`. */
+            sigla?: string;
+            /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
+            preenchidopor?: string;
+            arquivo?: { nome: string; tamanho: number; url: string } | null;
+        }[];
         /** Informe: quantas informações foram acrescentadas durante a análise. */
         informacoes?: number;
         /** Informe: quantos reenvios foram endereçados a quem está vendo o detalhe. */
         recebidas?: number;
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
+        /** Diário de rotina: curso acadêmico e registros. */
+        rotina?: ConteudoRotina | null;
         lista?: {
             lista: {
                 tempo_limite: number;
@@ -184,14 +203,21 @@
     let modalidade = $derived<Modalidade>((resultado?.enquete.modalidade ?? 'enquete') as Modalidade);
     let ehDiario = $derived(modalidade === 'diario' || resultado?.lista?.lista?.diario === true);
     let ehLista = $derived(modalidade === 'lista_presenca');
+    let ehRotina = $derived(modalidade === 'rotina');
     // O Relatório de enquetes (`relatorio_detalhar`) manda o **nome** da
     // modalidade de enquete, não o slug do fluxo: o que não é informe, aviso,
     // lista nem diário continua sendo enquete e mostra perguntas e respostas.
-    let ehEnquete = $derived(!ehDiario && !ehLista && modalidade !== 'informe'
+    let ehEnquete = $derived(!ehDiario && !ehLista && !ehRotina && modalidade !== 'informe'
         && modalidade !== 'publicacao');
-    let rotuloTipo = $derived(ehDiario ? 'Diário de instrução'
+    // Detalhes no drawer (Caixa, Análise e Arquivo) da lista de presença, do
+    // formulário, do aviso e da enquete: os cards de identificação, o mapa do fluxo e
+    // a trilha de auditoria.
+    // O detalhe embutido do Relatório e os dos diários seguem completos.
+    let somenteFluxo = $derived(!embutido && !ehDiario && !ehRotina
+        && (ehLista || ehEnquete || modalidade === 'informe' || modalidade === 'publicacao'));
+    let rotuloTipo = $derived(ehRotina ? 'Diário de rotina' : ehDiario ? 'Diário de instrução'
         : ehLista ? 'Lista de presença'
-            : modalidade === 'informe' ? 'Informe'
+            : modalidade === 'informe' ? 'Formulário'
                 : modalidade === 'publicacao' ? 'Aviso' : 'Enquete');
     let titulo = $derived(tituloCustom || historico?.enquete.name || resultado?.enquete.name || 'Detalhes');
     /** Título do registro como as telas o mostram (o mesmo do cabeçalho). */
@@ -277,6 +303,15 @@
             ...(mostrarTituloCard
                 ? [{ rotulo: 'Título', valor: tituloRegistro }]
                 : []),
+            // Remetente num card, com a data do envio na nota. Na Caixa
+            // (`nomesvisiveis` falso) quem só respondeu não vê o nome.
+            ...(nomesvisiveis
+                ? [{
+                    rotulo: 'Encaminhado por',
+                    valor: resultado.enquete.criadopor || SEM_DATA,
+                    nota: resultado.enquete.timecreated ? dataHora(resultado.enquete.timecreated) : SEM_DATA,
+                }]
+                : []),
             { rotulo: 'Tipo', valor: rotuloTipo },
             { rotulo: 'Situação', valor: situacao || SEM_DATA },
             ...(resultado.enquete.arquivadaem
@@ -289,20 +324,44 @@
         ]} />
         {/if}
 
+        <!-- No drawer da lista, do formulário, do aviso e da enquete ficam só os cards,
+             o mapa do fluxo e a trilha: os dados da modalidade saem (`somenteFluxo`). -->
+        {#if !somenteFluxo}
         {@render extras?.()}
 
-        <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. -->
+        <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. Cada
+             bloco abaixo tem o divisor acima, no desenho do modal (§12). -->
+        {#if resultado.enquete.semfluxo}
+            <!-- Fora do fluxo (§11, marcação da modalidade de fluxo): quem
+                 encaminhou é a origem e o acompanhante recebe o registro na caixa
+                 de saída; a fila de análise segue normal. Vale para as cinco
+                 modalidades. -->
+            <hr class="gs-detalhe-divisor" />
+            <section aria-labelledby="gs-detalhe-forafluxo-titulo">
+                <h4 id="gs-detalhe-forafluxo-titulo" class="sys-cartao-titulo">Acompanhamento</h4>
+                <dl class="gs-relatorio-respostas">
+                    <dt>Encaminhamento</dt>
+                    <dd>Fora do fluxo (acompanhamento transferido)</dd>
+                    <dt>Origem</dt>
+                    <dd>{resultado.enquete.criadopor || SEM_DATA}</dd>
+                    <dt>Acompanhado por</dt>
+                    <dd>{resultado.enquete.acompanhante || SEM_DATA}</dd>
+                </dl>
+            </section>
+        {/if}
         {#if modalidade === 'informe'}
-            <section aria-labelledby="gs-detalhe-anexo-titulo">
-                <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Informe</h4>
+            <!-- Formulário: sem título de bloco nem "Sem anexo" — o bloco só aparece
+                 com anexo, reenvio ou campos preenchidos. -->
+            {#if resultado.arquivo || (resultado.informacoes ?? 0) > 0 || (resultado.recebidas ?? 0) > 0
+                || (resultado.informecampos ?? []).length > 0}
+            <hr class="gs-detalhe-divisor" />
+            <section aria-label="Campos do formulário">
                 {#if resultado.arquivo}
                     <p>
                         <a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>
                             Abrir {resultado.arquivo.nome}
                         </a>
                     </p>
-                {:else}
-                    <p class="sys-muted">Sem anexo.</p>
                 {/if}
                 {#if (resultado.informacoes ?? 0) > 0}
                     <p class="sys-muted">
@@ -317,34 +376,73 @@
                     </p>
                 {/if}
                 {#if (resultado.informecampos ?? []).length > 0}
-                    <dl class="gs-relatorio-respostas">
-                        {#each resultado.informecampos ?? [] as campo (campo.ordem)}
-                            <dt>{campo.nome}</dt>
-                            <dd>{campo.valor || SEM_DATA}</dd>
-                        {/each}
-                    </dl>
+                    <!-- As colunas da modalidade com os valores preenchidos: o upload
+                         vira link para o pluginfile e a data sai em dd/mm/aaaa. -->
+                    {#each [...new Set((resultado.informecampos ?? []).map((campo) => campo.coluna ?? ''))] as coluna (coluna)}
+                        {#if coluna}
+                            <h5>{coluna}</h5>
+                        {/if}
+                        <dl class="gs-relatorio-respostas">
+                            {#each (resultado.informecampos ?? []).filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
+                                <dt>{campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
+                                <dd>
+                                    {#if campo.tipo === 'arquivo'}
+                                        {#if campo.arquivo}
+                                            <a class="sys-botao sys-botao-contorno sys-botao-sm" href={campo.arquivo.url}>
+                                                Abrir {campo.arquivo.nome}
+                                            </a>
+                                        {:else}
+                                            {SEM_DATA}
+                                        {/if}
+                                    {:else if campo.tipo === 'data' && campo.valor}
+                                        {campo.valor.slice(8, 10)}/{campo.valor.slice(5, 7)}/{campo.valor.slice(0, 4)}
+                                    {:else}
+                                        {campo.valor
+                                            ? `${campo.valor}${campo.sigla ? ` — ${campo.sigla}` : ''}`
+                                            : SEM_DATA}
+                                    {/if}
+                                </dd>
+                            {/each}
+                        </dl>
+                    {/each}
                 {/if}
             </section>
+            {/if}
         {:else if modalidade === 'publicacao'}
-            <section aria-labelledby="gs-detalhe-conteudo-titulo">
-                <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
-                {#if resultado.texto}
-                    <p class="gs-relatorio-texto">{resultado.texto}</p>
-                {/if}
-                {#if (resultado.campos ?? []).length === 0}
-                    <p class="sys-muted">Nenhum slot preenchido.</p>
-                {:else}
-                    <dl class="gs-relatorio-respostas">
-                        {#each resultado.campos ?? [] as campo (campo.indice)}
-                            <dt>{campo.rotulo}</dt>
-                            <dd>{campo.valor || SEM_DATA}</dd>
-                        {/each}
-                    </dl>
-                {/if}
-            </section>
+            <!-- Aviso: o bloco só aparece com texto ou slot preenchido; sem
+                 conteúdo não há título nem mensagem de vazio. -->
+            {#if resultado.texto || (resultado.campos ?? []).length > 0}
+                <hr class="gs-detalhe-divisor" />
+                <section aria-labelledby="gs-detalhe-conteudo-titulo">
+                    <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
+                    {#if resultado.texto}
+                        <p class="gs-relatorio-texto">{resultado.texto}</p>
+                    {/if}
+                    {#if (resultado.campos ?? []).length > 0}
+                        <dl class="gs-relatorio-respostas">
+                            {#each resultado.campos ?? [] as campo (campo.indice)}
+                                <dt>{campo.rotulo}</dt>
+                                <dd>{campo.valor || SEM_DATA}</dd>
+                            {/each}
+                        </dl>
+                    {/if}
+                </section>
+            {/if}
         {:else if resumoNoTopo}
             <!-- Identificação, eventos e presenças já estão no bloco do topo. -->
+        {:else if ehRotina}
+            <!-- Diário de rotina: curso acadêmico e os registros (§11). -->
+            <hr class="gs-detalhe-divisor" />
+            <section aria-labelledby="gs-detalhe-rotina-titulo">
+                <h4 id="gs-detalhe-rotina-titulo" class="sys-cartao-titulo">Diário de rotina</h4>
+                <dl class="gs-relatorio-respostas">
+                    <dt>Curso acadêmico</dt>
+                    <dd>{resultado.rotina?.cursonome || SEM_DATA}</dd>
+                </dl>
+                <RegistrosRotina registros={resultado.rotina?.registros ?? []} dias={resultado.rotina?.dias ?? []} />
+            </section>
         {:else if ehLista || ehDiario}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-lista-titulo">
                 <!-- Diário de instrução: mesma modalidade da lista, com fatos
                      observados e a observação de cada estudante. -->
@@ -402,7 +500,8 @@
                         {/if}
                     </dl>
                 {/if}
-                <h5>Eventos</h5>
+                <hr class="gs-detalhe-divisor" />
+                <h4 class="sys-cartao-titulo">Eventos</h4>
                 {#if (resultado.lista?.eventos ?? []).length === 0}
                     <p class="sys-muted">Nenhum evento vinculado.</p>
                 {:else}
@@ -416,7 +515,8 @@
                 {#if ehDiario}
                     <!-- O diário registra ementas, conteúdos curriculares e
                          metodologias didáticas, além dos fatos observados. -->
-                    <h5>Ementas</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Ementas</h4>
                     {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
                         <p class="sys-muted">Nenhuma ementa registrada.</p>
                     {:else}
@@ -426,7 +526,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Conteúdos curriculares</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
                     {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
                         <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
                     {:else}
@@ -436,7 +537,8 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Metodologias didáticas</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Metodologias didáticas</h4>
                     {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
                         <p class="sys-muted">Nenhuma metodologia registrada.</p>
                     {:else}
@@ -446,17 +548,19 @@
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Fatos observados</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Fatos observados</h4>
                     {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
                         <p class="sys-muted">Nenhum fato observado registrado.</p>
                     {:else}
                         <ul class="gs-lista-simples">
                             {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
+                                <li>{rotuloLegenda(fato.sigla, fato.name)}</li>
                             {/each}
                         </ul>
                     {/if}
-                    <h5>Discentes</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Discentes</h4>
                     {#if (resultado.lista?.alunos ?? []).length === 0}
                         <p class="sys-muted">Nenhum discente.</p>
                     {:else}
@@ -470,9 +574,7 @@
                                     {#if (aluno.fatos ?? []).length > 0}
                                         <!-- A sigla da legenda acompanha o fato observado do estudante. -->
                                         <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
-                                            aluno.fatosiglas?.[indice]
-                                                ? `${nome} (${aluno.fatosiglas?.[indice]})`
-                                                : nome).join(', ')}</span>
+                                            rotuloLegenda(aluno.fatosiglas?.[indice], nome)).join(', ')}</span>
                                     {/if}
                                 </li>
                             {/each}
@@ -482,7 +584,8 @@
                     {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
                         (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
                     )}
-                    <h5>Presenças</h5>
+                    <hr class="gs-detalhe-divisor" />
+                    <h4 class="sys-cartao-titulo">Presenças</h4>
                     <label class="sys-label" for="gs-detalhe-filtro-presenca">Filtrar por presença</label>
                     <select id="gs-detalhe-filtro-presenca" class="sys-selecao sys-selecao-sm"
                         bind:value={filtroPresencaLista}>
@@ -500,8 +603,8 @@
                                 <li>
                                     {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                     <!-- Só a sigla da legenda do motivo de ausência. -->
-                                    {aluno.motivosigla || aluno.motivo
-                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
+                                    {rotuloLegenda(aluno.motivosigla, aluno.motivo)
+                                        ? ` · ${rotuloLegenda(aluno.motivosigla, aluno.motivo)}`
                                         : ''}
                                     {#if aluno.observacao}
                                         <span class="sys-muted"> — {aluno.observacao}</span>
@@ -513,24 +616,15 @@
                 {/if}
             </section>
         {:else}
-            <section aria-labelledby="gs-detalhe-periodo-titulo">
-                <h4 id="gs-detalhe-periodo-titulo" class="sys-cartao-titulo">Enquete</h4>
-                <dl class="gs-relatorio-respostas">
-                    <dt>Período</dt>
-                    <dd>{data(resultado.enquete.datainicio ?? historico?.enquete.datainicio ?? 0)} a
-                        {data(resultado.enquete.datafim ?? historico?.enquete.datafim ?? 0)}</dd>
-                    <dt>Modo</dt>
-                    <dd>{anonima ? 'Anônima' : 'Identificada'}</dd>
-                    {#if resultado.enquete.respondida !== undefined || historico?.enquete.respondida !== undefined}
-                        <dt>Resposta</dt>
-                        <dd>{(resultado.enquete.respondida ?? historico?.enquete.respondida)
-                            ? 'Respondida' : 'Não respondida'}</dd>
-                    {/if}
-                </dl>
-            </section>
+            <!-- Enquete: sem o bloco de período, modo e resposta no detalhe. -->
+        {/if}
         {/if}
 
-        <MapaFluxo id="gs-detalhe-mapa"
+        <!-- Mapa do fluxo, check-list e trilha de auditoria: cada um no seu
+             accordion (AcordeaoDetalhe, fechado), em todos os detalhes. -->
+        <hr class="gs-detalhe-divisor" />
+        <MapaFluxo id="gs-detalhe-mapa" acordeao
+            formato="tabela"
             passos={passosDoFluxo({
                 timecreated: resultado.enquete.timecreated ?? 0,
                 criadopor: resultado.enquete.criadopor ?? '',
@@ -542,18 +636,19 @@
             vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
 
         <!-- Conteúdo da modalidade que o fluxo carrega junto do registro. -->
-        {#if modalidade === 'informe' || modalidade === 'publicacao'}
-            <section aria-labelledby="gs-detalhe-checklist-titulo">
+        {#if !somenteFluxo && (modalidade === 'informe' || modalidade === 'publicacao')}
+            <hr class="gs-detalhe-divisor" />
+            <AcordeaoDetalhe id="gs-detalhe-checklist" titulo="Check-list">
                 <!-- A check-list fecha na análise: aqui ela é somente leitura (§11). -->
-                <h4 id="gs-detalhe-checklist-titulo" class="sys-cartao-titulo">Check-list</h4>
                 <ChecklistInforme {config} enqueteid={resultado.enquete.id}
                     itens={resultado.checklist ?? []} podeMarcar={false}
                     aoErro={(mensagem) => aoErro?.(mensagem)}
                     aoAtualizar={() => {}} />
-            </section>
+            </AcordeaoDetalhe>
         {/if}
 
-        {#if ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
+        {#if !somenteFluxo && ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-perguntas-titulo">
                 <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
                 {#each resultado.perguntas ?? [] as pergunta, indice (pergunta.ordem)}
@@ -605,7 +700,8 @@
             </section>
         {/if}
 
-        {#if ehEnquete && resultado.respostas}
+        {#if !somenteFluxo && ehEnquete && resultado.respostas}
+            <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-respostas-titulo">
                 <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
                 {#if anonima}
@@ -637,17 +733,17 @@
 
         <!-- Com `resumoNoTopo` os pareceres já estão no bloco do topo (Relatório de
              lista de presença): o bloco não se repete aqui. -->
-        {#if mostrarPareceres && !resumoNoTopo}
+        {#if mostrarPareceres && !resumoNoTopo && !somenteFluxo}
+            <hr class="gs-detalhe-divisor" />
             <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
         {/if}
 
-        {#if historico}
-            <HistoricoMovimentos id="gs-detalhe-historico" movimentos={historico.movimentos} />
-        {/if}
+        <!-- Sem histórico de movimentações em nenhuma modalidade: o fluxo já está
+             no mapa/tabela do fluxo acima, e a trilha de auditoria fica abaixo. -->
 
         {#if auditoria !== null}
-            <section aria-labelledby="gs-detalhe-auditoria-titulo">
-                <h4 id="gs-detalhe-auditoria-titulo" class="sys-cartao-titulo">Trilha de auditoria</h4>
+            <hr class="gs-detalhe-divisor" />
+            <AcordeaoDetalhe id="gs-detalhe-auditoria" titulo="Trilha de auditoria">
                 {#if carregandoAuditoria}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando histórico…</p>
                 {:else if auditoria.length === 0}
@@ -656,7 +752,7 @@
                     <AuditoriaLista registros={auditoria} />
                 {/if}
                 <p class="sys-muted">Cada registro é encadeado ao anterior por SHA-256.</p>
-            </section>
+            </AcordeaoDetalhe>
         {/if}
 
         {@render rodape?.()}
@@ -682,6 +778,14 @@
 {/if}
 
 <style>
+    /* Separador dos blocos: o mesmo do modal de Análise e de Arquivo. */
+    .gs-detalhe-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
+    }
     .gs-lista-simples {
         list-style: none;
         margin: 0 0 0.6rem;

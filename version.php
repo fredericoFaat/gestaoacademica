@@ -26,6 +26,18 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Categoria de legenda: o cadastro Categoria_de_legenda_ agrupa as legendas e
+// cada legenda passa a ter uma categoria. As categorias de sistema "Motivos de
+// ausência" e "Fatos observados" alimentam a lista de presença e o diário de
+// instrução; a instalação e o upgrade criam as duas e levam as legendas
+// existentes para a categoria da marcação que já tinham.
+// Modalidade de informe: escolha dos perfis que veem a modalidade para ser
+// escolhida (`perfis` em `_informe_modalidade_texto`, vazio = todos); a escolha
+// do informe filtra a lista e o CSV da etapa leva a coluna `perfis`.
+// Modalidade de enquete e de aviso: a mesma escolha de perfis (`perfis` em
+// `_enquete_modalidade`/`_publicacao_modalidade`, vazio = todos), com a lista de
+// escolha filtrada e a coluna `perfis` nos dois CSVs. O envio de informe recusa
+// modalidade fora do perfil de quem encaminha (`erro_modalidade_informe_fora_do_perfil`).
 // Modalidade de competência (Modalidade_de_competência_): novo cadastro do grupo
 // Cadastros, com Título editável, sigla/descrição opcionais, CSV e exclusão em lote.
 // A competência passa a escolher as suas modalidades no próprio cadastro.
@@ -1801,7 +1813,279 @@ $plugin->component = 'local_gestaoacademica';
 // (explorador_tudo), arraste liberado e tela cheia.
 // Explorador de formação: saem as Atividades integradoras (tela, bottom
 // navigation e a ação explorador_integradoras) e a busca da tela.
-$plugin->version   = 2026111118;
+// Perfil cognitivo refeito como leitura estado × traço por função
+// (perfil_cognitivo): dificuldade prolongada, momentânea, inconclusiva ou sem
+// dificuldade, sobre a régua da TRI, com episódio por teste exato e condições
+// da aula; sai o Painel cognitivo e a leitura antiga de neuro::relatorio().
+// Grade curricular do curso: sai a coluna Módulo; cada unidade didática leva o
+// selo e a cor de fundo do seu módulo (paleta --gs-cor-* pela ordem do id).
+// Explorador de formação: os nove filtros (ocupação → conteúdo curricular)
+// viram multisseleção — itens do mesmo filtro somam caminhos, filtros se cruzam.
+// Nível de complexidade (atalho do grupo Currículo, depois do Pré-requisito):
+// curso, unidades didáticas ordenadas e nível de 1 a 5 por unidade, na tabela
+// `_nivel_complexidade` (passo 2026111122).
+// Nível de complexidade: clicar na unidade abre as ementas dela e clicar na
+// ementa abre os conteúdos curriculares, os dois também ordenáveis e com nível
+// de 1 a 5 (0 = sem nível), aninhados no JSON `itens` (sem mudança de schema;
+// ação nova `nivel_complexidade_ementas`).
+// Nível de complexidade: a unidade mostra quantas ementas e quantos conteúdos
+// estão sem nível e a ementa, quantos conteúdos; as ementas chegam junto das
+// unidades (ementas_das_unidades(), em lote).
+// Nível de complexidade: Exportar CSV e Upload em massa (entidade
+// `nivel_complexidade`, formato longo: uma linha por unidade, ementa ou conteúdo).
+// Caixa: a caixa de entrada passa a um DraggablePane (svelte-widgets 1.10.0),
+// arrastável e redimensionável, com o Esc preservado para modais e drawers.
+// Caixa: botão Reiniciar no cabeçalho da caixa de entrada, que devolve o
+// DraggablePane à posição e ao tamanho iniciais.
+// Caixa: a caixa de saída também passa a um DraggablePane (svelte-widgets),
+// com Reiniciar, painel da frente e reserva de altura no lugar inicial.
+// Caixa: adicionar e remover caixas de entrada e de saída (painéis com filtros
+// próprios sobre a mesma lista), com a disposição guardada no navegador.
+// Caixa: o card Alertas passa a ficar ao lado do card Avisos, na mesma linha.
+// Caixa: a caixa de saída sai do DraggablePane e volta ao cartão em acordeão
+// (as saídas extras também); a entrada continua no painel arrastável.
+// Caixa: a caixa de entrada também volta ao cartão em acordeão; sai o
+// DraggablePane e a dependência svelte-widgets (as caixas extras continuam).
+// Informe: opção "Fora do fluxo" — sem etapas, com um acompanhante que
+// recebe o informe na caixa de saída (`_enquete.semfluxo`/`acompanhanteid`,
+// passo 2026111310); quem encaminhou fica como origem e não o recebe.
+// Modalidade de fluxo: a opção "Fora do fluxo" sai do informe e passa a ser
+// do cadastro (`_fluxo_tipo.forafluxo`, passo 2026111320). Informe, aviso,
+// enquete, lista de presença e diário encaminhados com uma modalidade assim
+// pedem o usuário que acompanha o fluxo.
+// Modalidade de ficha de acompanhamento (atalho novo do grupo Cadastros, logo
+// abaixo de Modalidade de enquete): colunas com campos de área de texto, texto,
+// número, upload e data, cada um com rótulo, na tabela `_ficha_modalidade`
+// (passo 2026111401).
+// Modalidade de informe com colunas: cada coluna tem título e campos rotulados
+// (área de texto, texto livre, número, upload e data), gravados em `colunas`; a
+// lista `areas` continua derivada delas. Uploads de campo na filearea `informecampo`.
+// Remoção do serviço de ficha de acompanhamento e do cadastro de modalidade de
+// ficha de acompanhamento: atalhos, telas, API, entidades da trilha e strings
+// saíram. O upgrade arquiva as tabelas `_ficha` e `_ficha_modalidade` em
+// moodledata antes de apagá-las (GA-07).
+// Legenda com dois usos novos: acompanhamento discente e acompanhamento
+// docente, ao lado de motivo de ausência e fato observado (passo 2026111405).
+// Legenda com o serviço Informe e a modalidade de informe com o campo do tipo
+// `legenda` (lista suspensa das legendas marcadas para informe, passo 2026111406).
+// Perfil `comum` passa a se chamar `discente`, e o perfil discente passa a exigir
+// turma cadastrada e vinculada a um curso (`_curso_vinculo.turmaids`). A matriz de
+// Autorizações e as listas de perfis das modalidades e dos avisos são migradas
+// (passo 2026111409); a leitura antiga de `comum` continua aceita.
+// Projeto pedagógico: certificações por unidade didática do currículo
+// (`unidadecertificacoes` em JSON no projeto, passo 2026111410), relacionadas no
+// formulário, listadas no detalhe e exportadas no CSV.
+// Lista de presença: o card "Lista de presença" (discentes, presença, motivo e
+// observações) passa para dentro do modal aberto por "Abrir lista de presença",
+// que fica mais largo para caber a tabela. Diário de instrução: o card de
+// ementas, conteúdos e metodologias também vai para o modal do diário, que passa
+// a ter o dobro da largura do modal largo.
+// Projeto pedagógico: a relação de certificações por unidade didática sai do
+// projeto (a coluna `unidadecertificacoes` é arquivada em moodledata e descartada
+// pelo passo 2026111502), com a tela, a lista, o detalhe, o CSV e as cascatas de
+// exclusão da certificação e da unidade.
+// 2026111503: perfis por competências na certificação e perfis/certificações na
+// unidade didática (colunas JSON opcionais; o passo 2026111503 as cria).
+// 2026111504: certificações por unidade didática no Histórico acadêmico docente.
+// 2026111505: perfis por competências na designação (passo 2026111505).
+// 2026111600: botão Salvar disposição na Caixa — quantidade de caixas e filtros
+// (e o filtro do Avisos) gravados na preferência do usuário e restaurados ao
+// abrir a página (strings e preferência na privacidade; sem schema novo).
+// 2026111601: lista de presença — o card "Eventos selecionados" do modal mostra
+// a agenda de cada evento (só frontend).
+// 2026111602: "categoria de legenda" passa a se chamar "modalidade de legenda"
+// nas telas, mensagens, strings e trilha; o código automático passa a
+// Modalidade_de_legenda_ (tabela, colunas, chaves de API e do CSV mantidas).
+// 2026111603: "Histórico acadêmico discente" passa a se chamar "Relatório
+// discente" na sidebar, no cabeçalho da seção, na matriz de Autorizações e na
+// documentação (chaves `historico`/`rel_historico` e serviços mantidos).
+// 2026111604: Modalidade de informe — as colunas ficam lado a lado (grade em
+// fluxo de coluna, com rolagem horizontal) e são reordenadas por esquerda/direita.
+// 2026111605: "Histórico acadêmico docente" passa a se chamar "Relatório
+// docente" na sidebar, na seção, na matriz de Autorizações e na documentação
+// (chaves `docente`/`rel_docente` e serviços mantidos).
+// 2026111606: Informe — no bloco "Informações do informe" as colunas da
+// modalidade ficam lado a lado (grade em fluxo de coluna, empilhada no celular).
+// 2026111607: Modalidade de informe em grade — "Acrescentar linha" e, em cada
+// linha, "Acrescentar coluna" com os campos. A linha fica em cada coluna do
+// JSON `colunas` (e em `areas`, no snapshot do informe e no CSV), sem schema
+// novo: as modalidades anteriores são uma linha só.
+// 2026111608: importação de informes por CSV audita uma linha por informe
+// criado (entidade `informe`, id do registro), no lugar da linha-resumo.
+// 2026111609: Diário de instrução — o Exportar CSV sai sempre com todas as
+// legendas; o seletor de legenda da exportação saiu da lista (só frontend).
+// 2026111610: Informe — o Exportar CSV sai sempre com todas as legendas; as
+// caixas "Legenda no CSV" saíram da lista (só frontend).
+// 2026111611: Lista de presença — o Exportar CSV sai sempre com todas as
+// legendas; o seletor saiu da lista e o `SeletorLegendaCsv` foi removido.
+// 2026111612: Informe fora do fluxo — "Usuários de uma subturma": escolhe as
+// subturmas, retira quem não recebe e cria um informe por usuário mantido (cada um
+// como acompanhante do seu), numa transação só (`informe_salvar_lote`, uma linha
+// de auditoria por informe; sem schema novo).
+// 2026111613: Diário de rotina — modalidade `rotina` duplicada do diário de
+// instrução, sem eventos nem discentes: curso acadêmico + registros (data,
+// descrição, legenda da modalidade "Registros de rotina", turma, subturmas e
+// unidades didáticas do currículo da turma). Tabelas `_rotina` e
+// `_rotina_registro` (passo 2026111613), fluxo completo (Caixa, Análise,
+// Arquivo, Relatório, CSV) e chaves `rotina`/`rel_rotina` nas Autorizações.
+// 2026111614: Relatório de diários de rotina na sidebar do Relatório detalhado
+// (painel próprio com Análise/Arquivo, filtros, registros e CSV; só frontend).
+// 2026111615: "Informe" passa a se chamar "Formulário" no texto visível
+// (strings, telas e o prefixo dos novos títulos, Formulário_); identificadores,
+// tabelas, ações da API e a modalidade `informe` não mudam.
+// 2026111616: campo `curricular` na modalidade de formulário (unidades didáticas,
+// ementas e conteúdos curriculares em cascata) e o perfil Psicopedagogo
+// (designação em vigor com a ocupação Psicopedagogo) na matriz de Autorizações.
+// 2026111617: perfil Gestor acadêmico (designação em vigor com a ocupação
+// Gestor acadêmico) na matriz de Autorizações, distinto do Gestor do plugin.
+// 2026111618: modalidades de legenda fixas e restritas — Acontecimentos pessoais
+// e Acontecimentos profissionais (passo 2026111618, adota as já cadastradas):
+// só em modalidade de formulário de perfis e fluxo restritos (Pedagogo,
+// Psicopedagogo e Gestor acadêmico) e fora do "todas as modalidades".
+// 2026111619: a modalidade de formulário escolhe a modalidade de check-list
+// (`_informe_modalidade_texto.informemodalidadeid`); o formulário a herda e
+// deixa de escolher a check-list.
+// 2026111620: o mesmo para o aviso — a modalidade de aviso escolhe a modalidade
+// de check-list (`_publicacao_modalidade.informemodalidadeid`) e o aviso a herda.
+// 2026111621: "Fora do fluxo" só para formulários — a opção da modalidade de
+// fluxo aparece e é gravada apenas com a modalidade Formulário marcada; o
+// passo zera as já gravadas sem ela.
+// 2026111622: a modalidade de enquete escolhe a modalidade de check-list
+// (`_enquete_modalidade.informemodalidadeid`); a enquete encaminhada copia os
+// itens (snapshot) e o analista os marca na Análise.
+// 2026111623: selo "Nova informação" na Caixa — `_enquete.alteradoem` (última
+// alteração no modal Verificar do formulário) e `_informe_reenvio_visto.vistoem`
+// (quando cada usuário viu o formulário).
+// 2026111624: diário de rotina pela matriz agenda × evento — o diário guarda os
+// dias marcados (`_rotina.dias`) e cada registro várias legendas
+// (`_rotina_registro.legendaids` + snapshot `legendas`); backfill dos existentes.
+// 2026111625: o discente não faz cadastro — os grupos Cadastros e Currículo da
+// matriz de Autorizações ficam travados para ele (`GRUPOS_BLOQUEADOS`), sem schema.
+// 2026111626: o docente também não faz cadastro — grupo Cadastros travado para ele.
+// 2026111627: o docente também não mexe no currículo — grupo Currículo travado para ele.
+// 2026111628: relatório de avisos — a tabela Análise e arquivo perde o filtro de
+// situação e mostra sempre todas.
+// 2026111629: modal de Análise/Arquivo do formulário — a check-list esconde o
+// papel ao lado do nome ("(Acompanha)", "(Analista, você)").
+// 2026111630: relatório de avisos sem o item "Análise e arquivo" e o card dele
+// (`TarefasAviso.svelte` removido); a análise e o arquivo do aviso ficam na Caixa.
+// 2026111631: relatório de avisos — Analisar e Arquivar na coluna de ações dos
+// Cadastrados (modal da Caixa).
+// 2026111632: o gestor do Moodle analisa e arquiva qualquer aviso pelo Relatório
+// de avisos (`tarefas::gestor_atua_no_aviso()` em `pode_concluir()`).
+// 2026111633: relatório de avisos — Excluir selecionados nos Cadastrados (excluir_lote).
+// 2026111634: Gestão → Aviso — os cards Novo aviso e Avisos cadastrados ficam na
+// largura do card com o sidebar (`gs-conteudo-contido`).
+// 2026111635: a correção de largura dos cards vale para todas as seções
+// (theme.css, `:where()` nas colunas de conteúdo com sidebar).
+// 2026111636: detalhe do aviso no Relatório sem o bloco "Aviso para impressão"
+// e sem o Imprimir/PDF (que sairia em branco).
+// 2026111637: detalhe do aviso sem Exportar CSV/Imprimir e fechado pela bottom navigation.
+// 2026111638: relatório de avisos abre com Indicadores aberto.
+// 2026111639: detalhe do aviso abre embaixo da tabela de Cadastrados.
+// 2026111640: Cadastrados do relatório de avisos sem a nota do CSV.
+// 2026111641: relatórios de enquetes e de formulários no padrão do relatório de
+// avisos (Indicadores por padrão, Analisar/Arquivar e Excluir selecionados na linha,
+// detalhe embaixo da tabela sem impressão nem CSV) e o gestor do Moodle atuando nas
+// etapas de enquete e formulário (`tarefas::gestor_atua_no_fluxo()`).
+// 2026111642: relatórios de lista de presença, diário de instrução e diário de rotina
+// no padrão do relatório de avisos; Relatório em PDF mantido na lista e no diário de
+// instrução e criado no diário de rotina; gestor atuando nas três modalidades.
+// 2026111643: relatórios de programação e de cursos no padrão de UI do relatório de
+// avisos (Indicadores por padrão, detalhe na página embaixo da tabela sem CSV/impressão,
+// Excluir selecionados; cursos com seleção e paginação).
+// 2026111644: indicadores do relatório de diários de rotina com os recursos do diário de
+// instrução (filtros, KPIs, comparação de períodos, gráficos, alertas e gargalos).
+// 2026111645: nova ordem da sidebar do Relatório (serviços — cursos e históricos —
+// explorador e perfil cognitivo).
+// 2026111646: perfil cognitivo — as legendas dos registros do diário de rotina entram
+// nas condições da aula, junto dos fatos e metodologias do diário de instrução.
+// 2026111647: Caixa reativa em todas as modalidades — a atualização de 30s troca
+// os cards de aviso, enquete, lista e diários, não só os de formulário.
+// 2026111648: modal Registrar ciência da lista de presença — "Observações do docente" vira "Observações".
+// 2026111649: Detalhes da lista de presença (drawer da Caixa, Análise e Arquivo) só com
+// o mapa do fluxo e a trilha de auditoria.
+// 2026111650: Detalhes de formulário, aviso e enquete (drawer) também só com o mapa do
+// fluxo e a trilha de auditoria.
+// 2026111651: Detalhes da Caixa para todos os perfis; card de acompanhamento com a
+// etapa atual (caixa_listar devolve etapaatual/etapastotal/etapasconcluidas).
+// 2026111652: drawer de Detalhes volta com os cards de identificação acima do mapa;
+// detalhe da metodologia didática em cards.
+// 2026111653: diário de instrução — fatos observados com a sigla e o título da legenda.
+// 2026111654: card de acompanhamento da saída sem a linha "Etapa N de M · tipo — usuário".
+// 2026111655: lista de presença — "Observações do docente" vira "Observações" nos modais
+// de Análise/Arquivo e no detalhe da Gestão.
+// 2026111656: lista de presença — motivo da ausência com a sigla e o título da legenda
+// (`lib/legendas.ts`, `rotuloLegenda()`).
+// 2026111657: fix — diarios::salvar() volta a gravar o snapshot dos fatos observados
+// (`$legendas` não era lido); fatos do diário com "SIGLA — Título".
+// 2026111658: modal de Analisar a lista de presença sem a observação do discente nas presenças.
+// 2026111659: modal Registrar ciência da lista de presença sem o texto de orientação.
+// 2026111660: ciência da lista de presença — parecer salvo e reeditável antes de encaminhar.
+// 2026111661: presenças do modal de Analisar a lista no desenho do Registrar ciência,
+// com a observação de cada discente.
+// 2026111662: botão Detalhes da Caixa com contorno (sys-botao-contorno).
+// 2026111663: presenças da lista em tabela nos modais de ciência e de Analisar/Arquivo.
+// 2026111664: informações do registro da lista em cards nos modais de ciência e de Analisar.
+// 2026111665: informações do registro em cards em todas as modalidades do modal de
+// Analisar/Arquivo (`cardsRegistro()`; DetalheCards com link, selo Nova e card largo).
+// 2026111666: modal de Analisar o diário de instrução — sem a seção Fatos observados e
+// discentes em tabela.
+// 2026111667: diário de rotina — a descrição do registro passa a ser opcional.
+// 2026111668: modalidade de diário de rotina (tabela _rotina_modalidade) com modalidade de
+// fluxo, check-list e perfis; o diário de rotina escolhe a modalidade e herda o fluxo e a check-list.
+// 2026111669: modalidade de diário de rotina abre na página da Gestão, com Exportar CSV e
+// Upload em massa (entidade `rotina_modalidade`).
+// 2026111670: Novo diário de rotina — check-list herdada no modal "Diário de rotina" (desenho gs-fm-checklist do Novo aviso).
+// 2026111671: modalidade de diário de instrução (tabela _diario_modalidade) com modalidade de fluxo,
+// check-list e perfis, CSV e upload; o diário de instrução escolhe a modalidade e herda o fluxo e a check-list.
+// 2026111672: Novo diário de instrução — check-list herdada no modal "Diário de instrução" (como no diário de rotina).
+// 2026111673: modalidade de lista de presença (tabela _lista_modalidade) com modalidade de fluxo,
+// check-list e perfis, CSV e upload; a lista escolhe a modalidade e herda o fluxo e a check-list
+// (no modal "Lista de presença"). Serviço base `modalidades_registro` para diário e lista.
+// 2026111674: Gestão — Cadastros e Serviços com no máximo 4 atalhos por coluna (os grupos maiores abrem
+// colunas lado a lado). Só frontend.
+// 2026111675: usuário sem perfil (gestor, designação em vigor ou turma vinculada) deixa de ser
+// discente por exclusão e não mexe no plugin: menu, páginas, API, upload e pluginfile recusam
+// (string erro_sem_perfil).
+// 2026111676: serviço Plano de aprendizagem (Gestão → Serviços): um plano por curso vinculado à turma
+// do discente, com perfil por competências, unidades, ementas e conteúdos e a situação do
+// Relatório discente; sem tabela (leitura). Upgrade libera a chave `plano` na linha do discente.
+// 2026111677: Plano de aprendizagem reativo — a tela consulta a assinatura das situações
+// (plano_aprendizagem_assinatura) a cada 10s e relê o plano quando o Relatório discente grava.
+// 2026111678: Plano de aprendizagem — cada conteúdo curricular mostra as competências dele
+// que também estão no perfil por competências do curso.
+// 2026111679: Plano de aprendizagem — percentual de conclusão de cada competência do perfil
+// pelos conteúdos curriculares concluídos que a têm.
+// 2026111680: discente (só esse perfil) sem acesso aos Relatórios — página, menu de seções e API
+// recusam (erro_sem_relatorios); grupo Relatórios travado na matriz do discente.
+// 2026111681: ordem do currículo — posição da unidade didática no currículo e ordem das
+// ementas e dos conteúdos curriculares de cada unidade, reposicionáveis no
+// formulário do currículo (`_curriculo_vinculo.sortorder`/`ordemementas`,
+// passo 2026111681).
+// 2026111682: Nível de complexidade removido do plugin (atalho do grupo Curricular,
+// serviço, API, CSV e chave da matriz de Autorizações); a tabela é arquivada
+// (GA-07) e descartada no passo 2026111682.
+// 2026111683: Caixa — cada card escolhe se mostra a caixa de entrada ou a de saída
+// (seletor "Mostrar"); a disposição salva guarda a coluna e a caixa mostrada.
+// 2026111684: unidade didática escolhe ocupações (`_unidade_curricular.ocupacaoids`,
+// passo 2026111684); perfis por competências e certificações são herdados delas.
+// 2026111685: relatório de enquetes — item Relatórios na bottom navigation, com a
+// multiseleção das enquetes e o PDF agregado por modalidade (relatorio_enquetes_agregado).
+// 2026111686: Unidades didáticas cadastradas — "Excluir com ementas e conteúdos"
+// (unidade_excluir_cascata): sai o que é só da unidade; o compartilhado perde a ligação.
+// 2026111687: modalidade de enquete com metadados curriculares opcionais — cursos,
+// unidades didáticas, ementas e conteúdos curriculares (passo 2026111687).
+// 2026111689: pré-requisitos no formulário do currículo — cada unidade vinculada
+// escolhe, na aba Vínculo, as outras unidades do currículo que exige
+// (`_curriculo_vinculo.prerequisitoids`, sem ciclo); a coluna provisória
+// `_unidade_curricular.prerequisitoids` sai (passo 2026111689, arquivada).
+// 2026111690: ocupações (com perfis por competências e certificações herdados)
+// saem da unidade didática e vão para a unidade no currículo
+// (`_curriculo_vinculo.ocupacaoids`, passo 2026111690, com arquivo do descarte).
+// 2026111691: as colunas provisórias de ocupação no próprio currículo saem
+// (copiadas para os vínculos, arquivadas e descartadas).
+$plugin->version = 2026111691;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

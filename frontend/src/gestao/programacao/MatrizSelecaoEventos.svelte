@@ -48,6 +48,11 @@
         descricao,
         selos,
         children,
+        selecaoAbaixo = false,
+        selecaoConteudo,
+        mostrarSelecionados = true,
+        selecaoDias = false,
+        diasMarcados = $bindable([]),
     }: {
         config: ConfigApp;
         id: string;
@@ -71,6 +76,25 @@
         selos?: Snippet<[ListaPresencaEventoMoodle, boolean]>;
         /** Conteúdo ao fim do bloco da matriz (opções do formulário). */
         children?: Snippet;
+        /**
+         * Move o card **Eventos selecionados** para baixo da matriz, junto do
+         * conteúdo de `selecaoConteudo` (lista de presença e diário).
+         */
+        selecaoAbaixo?: boolean;
+        /** Conteúdo dentro do card unificado, depois da lista de eventos. */
+        selecaoConteudo?: Snippet;
+        /**
+         * Mostra o card de eventos selecionados. A lista de presença o exibe no
+         * modal "Abrir lista de presença" e o esconde aqui.
+         */
+        mostrarSelecionados?: boolean;
+        /**
+         * Diário de rotina: marca **dias** (a caixa de cada dia da semana) em vez de
+         * eventos — os cards ficam só para leitura e `diasMarcados` guarda os dias.
+         */
+        selecaoDias?: boolean;
+        /** Dias marcados (`aaaa-mm-dd`) no modo `selecaoDias`. */
+        diasMarcados?: string[];
     } = $props();
 
     // Eventos da **semana** do dia (segunda a domingo): uma leitura só dá a
@@ -307,30 +331,42 @@
         {@render cartaoSelecao(eventoMatriz)}
     {/snippet}
 
-    {#if selecionados.length > 0}
+    {#if mostrarSelecionados && !selecaoAbaixo && selecionados.length > 0}
         <fieldset class="gs-selecionados">
             <legend>Eventos selecionados</legend>
-            <ul class="gs-eventos-lista">
-                {#each selecionados as evento (evento.id)}
-                    <li class="gs-evento-item">
-                        <span class="gs-evento-info">
-                            <strong>{evento.name}</strong>
-                            <span class="sys-muted">
-                                {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
-                                {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
-                            </span>
-                        </span>
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                            onclick={() => void alternar(evento)}>
-                            Remover<span class="sr-only"> {evento.name}</span>
-                        </button>
-                    </li>
-                {/each}
-            </ul>
+            {@render listaSelecionados()}
         </fieldset>
     {/if}
     {@render children?.()}
 </MatrizAgendaEvento>
+
+{#if mostrarSelecionados && selecaoAbaixo && selecionados.length > 0}
+    <fieldset class="gs-selecionados gs-acesso-bloco gs-selecao-unificada">
+        <legend>Eventos selecionados</legend>
+        {@render listaSelecionados()}
+        {@render selecaoConteudo?.()}
+    </fieldset>
+{/if}
+
+{#snippet listaSelecionados()}
+    <ul class="gs-eventos-lista">
+        {#each selecionados as evento (evento.id)}
+            <li class="gs-evento-item">
+                <span class="gs-evento-info">
+                    <strong>{evento.name}</strong>
+                    <span class="sys-muted">
+                        {dataCurta(diaDoEvento(evento))} · {evento.starttime}–{evento.endtime}
+                        {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                    </span>
+                </span>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                    onclick={() => void alternar(evento)}>
+                    Remover<span class="sr-only"> {evento.name}</span>
+                </button>
+            </li>
+        {/each}
+    </ul>
+{/snippet}
 
 {#snippet selosDoEvento(evento: ListaPresencaEventoMoodle, marcado: boolean)}
     {@render selos?.(evento, marcado)}
@@ -342,7 +378,8 @@
 {#snippet conteudoSemana()}
     <GradeSemana bind:dia dias={diasDaSemana} {carregando}
         aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
-        tituloDia="Escolher este dia na matriz">
+        tituloDia="Escolher este dia na matriz"
+        marcavel={selecaoDias} bind:marcados={diasMarcados} motivoMarca="no diário">
         {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
             {@render cartaoSelecao(eventoMatriz)}
         {/snippet}
@@ -352,7 +389,11 @@
 <!-- Card da lista de presença/diário: só marca ou desmarca o evento já criado. -->
 {#snippet cartaoSelecao(eventoMatriz: EventoMatriz)}
     {@const evento = eventoPorId.get(eventoMatriz.id)}
-    {#if evento}
+    {#if evento && selecaoDias}
+        <!-- Seleção por dia: o card só mostra o evento (sem caixa). -->
+        <CartaoMatriz evento={eventoMatriz}
+            titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`} />
+    {:else if evento}
         {@const marcado = idsSelecionados.has(evento.id)}
         <CartaoMatriz evento={eventoMatriz}
             titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`}

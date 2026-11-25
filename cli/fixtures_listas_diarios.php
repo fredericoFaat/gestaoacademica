@@ -472,14 +472,12 @@ $tipo = enquetes::salvar_tipo([
 $legendamotivo = legendas::salvar([
     'title' => GFLD_PREFIXO . 'Legenda de motivo de ausência',
     'sigla' => 'AUS',
-    'motivoausencia' => 1,
-    'fatoobservado' => 0,
+    'servicos' => [legendas::SERVICO_LISTA_PRESENCA],
 ], $autor);
 $legendafato = legendas::salvar([
     'title' => GFLD_PREFIXO . 'Legenda de fato observado',
     'sigla' => 'FAT',
-    'motivoausencia' => 0,
-    'fatoobservado' => 1,
+    'servicos' => [legendas::SERVICO_DIARIO],
 ], $autor);
 // Inserção direta: o cadastro novo exige a imagem do passo a passo, que o
 // fixture não monta. As listas e os diários usam só o id da metodologia.

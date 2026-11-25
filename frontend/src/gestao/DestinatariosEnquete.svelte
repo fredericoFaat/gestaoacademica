@@ -2,9 +2,11 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import type { SubturmaOpcao, Usuario } from '../lib/types';
 
-    // Destinatários da enquete: a subturma traz os usuários e a tela permite
-    // retirar quem veio dela e acrescentar outras pessoas. O resultado é a lista
-    // final enviada em `userids` — o backend reaplica a mesma regra.
+    // Usuários a partir de subturmas: a subturma traz os usuários e a tela permite
+    // retirar quem veio dela e, na enquete, acrescentar outras pessoas. O
+    // resultado é a lista final enviada em `userids` — o backend reaplica a mesma
+    // regra. Também é o seletor do informe por subturma (fora do fluxo, §11), sem
+    // o "Acrescentar usuário": ali só valem os membros das subturmas.
     let {
         subturmas = [],
         usuarios = [],
@@ -12,6 +14,10 @@
         removidos = $bindable([]),
         adicionados = $bindable([]),
         desabilitado = false,
+        titulo = 'Destinatários',
+        rotuloPainel = 'Destinatários da enquete',
+        acrescentar = true,
+        idPrefixo = 'gs-dest',
     }: {
         subturmas: SubturmaOpcao[];
         usuarios: Usuario[];
@@ -19,8 +25,16 @@
         /** Usuários da subturma retirados manualmente. */
         removidos: number[];
         /** Usuários acrescentados além dos da subturma. */
-        adicionados: number[];
+        adicionados?: number[];
         desabilitado?: boolean;
+        /** Título da lista ("Destinatários (N)"). */
+        titulo?: string;
+        /** Nome acessível do painel da lista. */
+        rotuloPainel?: string;
+        /** Mostra o "Acrescentar usuário" (pessoas de fora das subturmas). */
+        acrescentar?: boolean;
+        /** Prefixo dos ids, para duas instâncias não colidirem na página. */
+        idPrefixo?: string;
     } = $props();
 
     let paraAdicionar = $state(0);
@@ -80,8 +94,8 @@
         textoVazio="Nenhuma subturma cadastrada." {desabilitado} />
 
     {#if subturmaids.length > 0}
-        <section class="gs-dest-painel" aria-label="Destinatários da enquete">
-            <p class="sys-label gs-dest-titulo">Destinatários ({destinatarios.length})</p>
+        <section class="gs-dest-painel" aria-label={rotuloPainel}>
+            <p class="sys-label gs-dest-titulo">{titulo} ({destinatarios.length})</p>
             {#if destinatarios.length === 0}
                 <p class="gs-dest-vazio">Todos os usuários da subturma foram removidos.</p>
             {:else}
@@ -92,7 +106,7 @@
                             <span class="gs-dest-origem sys-muted">{origem(uid)}</span>
                             <button type="button" class="sys-botao sys-botao-xs sys-botao-contorno sys-botao-perigo"
                                 onclick={() => remover(uid)} disabled={desabilitado}
-                                aria-label={`Remover ${nomeUsuario(uid)} dos destinatários`}>
+                                aria-label={`Remover ${nomeUsuario(uid)} da lista ${titulo.toLowerCase()}`}>
                                 Remover
                             </button>
                         </li>
@@ -100,9 +114,10 @@
                 </ul>
             {/if}
 
+            {#if acrescentar}
             <div class="gs-dest-acrescentar">
-                <label class="sys-label" for="gs-dest-novo">Acrescentar usuário</label>
-                <select id="gs-dest-novo" class="sys-selecao" bind:value={paraAdicionar} disabled={desabilitado}>
+                <label class="sys-label" for={`${idPrefixo}-novo`}>Acrescentar usuário</label>
+                <select id={`${idPrefixo}-novo`} class="sys-selecao" bind:value={paraAdicionar} disabled={desabilitado}>
                     <option value={0}>Escolha um usuário…</option>
                     {#each disponiveis as usuario (usuario.id)}
                         <option value={usuario.id}>{usuario.nome}</option>
@@ -113,6 +128,7 @@
                     Adicionar
                 </button>
             </div>
+            {/if}
         </section>
     {/if}
 </div>

@@ -4,12 +4,14 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import { BookOpenOutline, ChevronDownOutline, FileDocOutline, ListOutline } from 'flowbite-svelte-icons';
+    import { BookOpenOutline, FileDocOutline, ListOutline } from 'flowbite-svelte-icons';
     import type { Competencia, Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
         Ementa,
         EntidadeUnidade,
@@ -99,6 +101,14 @@
     let confirmar = $state(false);
 
     let editando = $derived(registro?.entidade === entidade);
+    // Padrão do plano de aprendizagem (CadastroPlano): prefixo do Título, "Usado
+    // por" (ementas da unidade; conteúdos da ementa) e os números da barra.
+    const PREFIXO_ETAPA: Record<string, string> = {
+        unidade: 'Unidade_didática_',
+        ementa: 'Ementa_',
+        elemento: 'Conteúdo_curricular_',
+    };
+    let idEditado = $derived(editando && registro ? Number((registro as { id: number }).id) : 0);
     let ehUnidade = $derived(entidade === 'unidade');
     let ehEmenta = $derived(entidade === 'ementa');
     let ehElemento = $derived(entidade === 'elemento');
@@ -155,6 +165,23 @@
         || (ehElemento && ementas.length === 0),
     );
 
+    let usadoPor = $derived.by<string[]>(() => {
+        if (idEditado <= 0) return [];
+        if (ehUnidade) return ementas.filter((e) => e.unidadecurricularids.includes(idEditado)).map((e) => e.title || e.name);
+        if (ehEmenta) return ementas.find((e) => e.id === idEditado)?.elementos ?? [];
+        return [];
+    });
+    let camposTotal = $derived(ehUnidade ? 3 : ehEmenta ? 2 : 5);
+    let camposPreenchidos = $derived(
+        (ehUnidade
+            ? [tiponome !== '', sigla.trim() !== '', descricao.trim() !== '']
+            : ehEmenta
+                ? [unidadecurricularids.length > 0, descricao.trim() !== '']
+                : [ementaids.length > 0, competenciaids.length > 0, tipoconteudonome !== '', teoria || pratica,
+                    descricao.trim() !== '']).filter(Boolean).length,
+    );
+    const escolhidas = (opcoes: Opcao[], ids: number[]): Opcao[] => opcoes.filter((o) => ids.includes(o.id));
+
     /** Carrega o currículo e, no elemento, também as competências. */
     onMount(async () => {
         const lista = await operationApi<{
@@ -169,16 +196,16 @@
         unidades = lista.unidades;
         ementas = lista.ementas;
 
+        // Competências do conteúdo curricular.
         if (entidade === 'elemento') {
             const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
-                config.apiUrl, config.sesskey, 'competencia_listar',
-            );
+                config.apiUrl, config.sesskey, 'competencia_listar');
             if (!listaCompetencias.ok) {
                 carregando = false;
                 erro = listaCompetencias.error;
                 return;
             }
-            competencias = listaCompetencias.competencias;
+            competencias = listaCompetencias.competencias ?? [];
         }
         carregando = false;
 
@@ -192,7 +219,7 @@
                 tiponome = registro.tiponome;
                 sigla = registro.sigla ?? '';
                 // A cor chegou depois da listagem: o registro antigo pode não trazer.
-                cor = (registro as unknown as { cor?: string }).cor ?? '';
+                cor = registro.cor ?? '';
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -232,10 +259,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (ehUnidade && !tiponome) {
             erro = 'Selecione o tipo da unidade didática.';
             return;
@@ -341,44 +365,17 @@
     }
 </script>
 
+{#snippet iconeEtapa()}
+    {#if ehUnidade}<BookOpenOutline />{:else if ehEmenta}<FileDocOutline />{:else}<ListOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if ehUnidade}
-                <BookOpenOutline />
-            {:else if ehEmenta}
-                <FileDocOutline />
-            {:else}
-                <ListOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="ucr-titulo">
-                {editando
-                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
-                    : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
         <p class="sys-vazio">
             {#if ehEmenta}
                 Nenhuma unidade didática cadastrada. Cadastre uma unidade na etapa
@@ -388,12 +385,59 @@
             {/if}
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="ucr-titulo" onsubmit={pedirConfirmacao}>
-            {#if ehUnidade}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da unidade didática
-                    </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="ucr-titulo"
+            titulo={editando
+                ? `Editar ${ROTULO[entidade].toLowerCase()}: ${codigo}`
+                : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
+            raiz={ROTULO[entidade]} icone={iconeEtapa}
+            selos={[
+                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+                ...(ehUnidade ? [tiponome ? { texto: tiponome, tom: 'info' as const } : { texto: 'Sem tipo', tom: 'aviso' as const }] : []),
+                ...(ehUnidade && sigla.trim() ? [{ texto: `Sigla ${sigla.trim()}`, tom: 'neutro' as const }] : []),
+                ...(ehElemento && tipoconteudonome ? [{ texto: tipoconteudonome, tom: 'info' as const }] : []),
+                ...(ehElemento && (teoria || pratica)
+                    ? [{ texto: teoria && pratica ? 'Te/Pr' : teoria ? 'Te' : 'Pr', tom: 'neutro' as const }] : []),
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={camposTotal}
+            relacoes={ehUnidade ? [] : ehEmenta ? [
+                { titulo: 'Unidades didáticas', itens: escolhidas(opcoesUnidades, unidadecurricularids),
+                    vazio: '',
+                    aoRemover: (id: number) => (unidadecurricularids = unidadecurricularids.filter((x) => x !== id)) },
+            ] : [
+                { titulo: 'Ementas', itens: escolhidas(opcoesEmentas, ementaids),
+                    vazio: '',
+                    aoRemover: (id: number) => (ementaids = ementaids.filter((x) => x !== id)) },
+                { titulo: 'Competências', itens: competencias.filter((c) => competenciaids.includes(c.id))
+                        .map((c) => ({ id: c.id, nome: nomesCompetencias[c.id] ?? c.title })),
+                    vazio: '',
+                    aoRemover: (id: number) => (competenciaids = competenciaids.filter((x) => x !== id)) },
+            ]}
+            seletor={ehUnidade ? undefined : seletorRelacoes}
+            tituloSeletor={ehUnidade ? '' : ehEmenta ? 'Unidades didáticas da ementa' : 'Ementas e competências'}
+            usadoPor={ehUnidade ? {
+                titulo: 'Ementas da unidade didática',
+                itens: usadoPor,
+                vazio: editando ? 'Nenhuma ementa cita esta unidade.' : '',
+            } : ehEmenta ? {
+                titulo: 'Conteúdos curriculares da ementa',
+                itens: usadoPor,
+                vazio: editando ? 'Nenhum conteúdo curricular usa esta ementa.' : '',
+            } : null}
+            indicadores={[
+                ...(ehUnidade ? [{ rotulo: 'Ementas', texto: String(usadoPor.length) }] : []),
+                ...(ehEmenta ? [{ rotulo: 'Conteúdos', texto: String(usadoPor.length) }] : []),
+                ...(ehElemento ? [{ rotulo: 'Competências', texto: String(competenciaids.length) }] : []),
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
+                    percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="ucr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} ajuda={false} />
+                {#if ehUnidade}
                     <fieldset class="gs-tipos-unidade">
                         <legend class="sys-label">Tipo de unidade didática</legend>
                         {#each opcoesTipoUnidade as tipo (tipo)}
@@ -405,60 +449,18 @@
                             </label>
                         {/each}
                     </fieldset>
-                    <div class="gs-campo">
-                        <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
-                        <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
-                            autocomplete="off" bind:value={sigla} />
-                    </div>
-                    <div class="gs-campo">
-                        <label class="sys-label" for="ucr-cor">Cor na matriz da programação</label>
-                        <select id="ucr-cor" class="sys-selecao" bind:value={cor}>
-                            <option value="">Sem cor</option>
-                            {#each CORES_UNIDADE as opcao (opcao.chave)}
-                                <option value={opcao.chave}>{opcao.rotulo}</option>
-                            {/each}
-                        </select>
-                    </div>
-                </fieldset>
-            {/if}
-
-            {#if ehEmenta}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidades didáticas
-                    </legend>
-                    <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
-                        bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
-                </fieldset>
-            {/if}
-
-            {#if ehElemento}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Ementa e competências
-                    </legend>
-                    <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
-                        bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
-                    <div class="gs-campo">
-                        <label class="sys-label" for="ucr-modalidade-competencia">Modalidade de competência</label>
-                        <select id="ucr-modalidade-competencia" class="sys-selecao" bind:value={modalidadeFiltro}>
-                            <option value={0}>Todas as modalidades</option>
-                            {#each modalidadesCompetencia as modalidade (modalidade.id)}
-                                <option value={modalidade.id}>{modalidade.nome}</option>
-                            {/each}
-                        </select>
-                    </div>
-                    <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                        bind:selecionados={competenciaids} nomes={nomesCompetencias}
-                        textoVazio={modalidadeFiltro === 0
-                            ? 'Nenhuma competência cadastrada.'
-                            : 'Nenhuma competência nesta modalidade.'} />
-                </fieldset>
-
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Classificação
-                    </legend>
+                    <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
+                    <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
+                        autocomplete="off" bind:value={sigla} placeholder="Até 8 caracteres" />
+                    <label class="sys-label" for="ucr-cor">Cor na matriz da programação</label>
+                    <select id="ucr-cor" class="sys-selecao" bind:value={cor}>
+                        <option value="">Sem cor</option>
+                        {#each CORES_UNIDADE as opcao (opcao.chave)}
+                            <option value={opcao.chave}>{opcao.rotulo}</option>
+                        {/each}
+                    </select>
+                {/if}
+                {#if ehElemento}
                     <fieldset class="gs-tipos-unidade">
                         <legend class="sys-label">Tipo de conteúdo curricular (opcional)</legend>
                         {#each opcoesTipoConteudo as tipo (tipo)}
@@ -481,38 +483,59 @@
                             Pr (prática)
                         </label>
                     </fieldset>
-                </fieldset>
-            {/if}
-
-            <!-- As três etapas são identificadas pelo Título (Unidade_didática_/Ementa_/
-                 Conteúdo_curricular_, no modal de confirmação): nenhuma tem Nome no
-                 corpo; a descrição é opcional. -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">{ehElemento ? '3' : '2'}</span> Descrição
-                </legend>
-                <label class="sys-label" for="ucr-descricao">Descrição</label>
-                <textarea id="ucr-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="ucr-arquivado" bind:arquivado />
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if editando}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <label class="sys-label" for="ucr-descricao">Descrição</label>
+                <textarea id="ucr-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="ucr-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorRelacoes()}
+    {#if ehEmenta}
+        <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
+            bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
+    {:else}
+        <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
+            bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
+        <label class="sys-label" for="ucr-modalidade-competencia">Modalidade de competência</label>
+        <select id="ucr-modalidade-competencia" class="sys-selecao" bind:value={modalidadeFiltro}>
+            <option value={0}>Todas as modalidades</option>
+            {#each modalidadesCompetencia as modalidade (modalidade.id)}
+                <option value={modalidade.id}>{modalidade.nome}</option>
+            {/each}
+        </select>
+        <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+            bind:selecionados={competenciaids} nomes={nomesCompetencias}
+            textoVazio={modalidadeFiltro === 0
+                ? 'Nenhuma competência cadastrada.'
+                : 'Nenhuma competência nesta modalidade.'} />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <style>
     /* Te/Pr: duas caixas lado a lado, no mesmo padrão dos demais campos. */
@@ -555,13 +578,9 @@
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
     mensagem={editando
         ? `Confirmar as alterações em "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${rotuloRegistro.trim() || `${PREFIXO_ETAPA[entidade]} (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="ucr-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 

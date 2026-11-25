@@ -4,7 +4,7 @@
      * moldura clara, cabeçalho com título/apoio e conteúdo, sem accordion.
      *
      * O Dashboard (presença, taxa média, fluxos pendentes e cadastros) e o
-     * Histórico acadêmico discente usam este componente para não divergirem.
+     * Relatório discente usam este componente para não divergirem.
      */
     import type { Snippet } from 'svelte';
 

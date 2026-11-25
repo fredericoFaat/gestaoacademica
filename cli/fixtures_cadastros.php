@@ -472,8 +472,9 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $legendas[$i] = legendas::salvar([
         'title' => gfcad_titulo('Legenda', $i),
         'sigla' => 'LG' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
-        'motivoausencia' => $i % 2 === 1,
-        'fatoobservado' => $i % 2 === 0,
+        'servicos' => $i % 2 === 1
+            ? [legendas::SERVICO_LISTA_PRESENCA]
+            : [legendas::SERVICO_DIARIO],
     ], $autor);
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {

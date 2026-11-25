@@ -20,6 +20,7 @@ use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
 use local_gestaoacademica\local\servicos\caixas;
+use local_gestaoacademica\local\servicos\caixas_disposicao;
 use local_gestaoacademica\local\servicos\classificador;
 use local_gestaoacademica\local\servicos\cognitivo;
 use local_gestaoacademica\local\servicos\tentativas;
@@ -97,6 +98,14 @@ final class acoes_fluxo {
                 resposta::enviar(['ok' => true] + caixas::obter((int) ($payload['enqueteid'] ?? 0), (int) $USER->id));
                 return true;
 
+            case 'caixa_disposicao_salvar':
+                // Preferência de tela do próprio usuário (id da sessão): não é dado
+                // de domínio, então não entra na trilha de auditoria (§10), como a
+                // marca de aviso visto.
+                resposta::enviar(['ok' => true,
+                'disposicao' => caixas_disposicao::salvar((int) $USER->id, $payload)]);
+                return true;
+
             case 'caixa_historico':
                 // Com manage (gestão) o histórico de qualquer registro abre para
                 // leitura (§15): o detalhe da Análise e do Arquivo não depende de o
@@ -116,7 +125,8 @@ final class acoes_fluxo {
                 'enquetes' => caixas::arquivadas(
                     (int) $USER->id,
                     capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null
+                    isset($payload['diario']) ? (bool) $payload['diario'] : null,
+                    (string) ($payload['modalidade'] ?? '')
                 )]);
                 return true;
 
@@ -125,7 +135,8 @@ final class acoes_fluxo {
                 'enquetes' => caixas::analise_listar(
                     (int) $USER->id,
                     capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null
+                    isset($payload['diario']) ? (bool) $payload['diario'] : null,
+                    (string) ($payload['modalidade'] ?? '')
                 )]);
                 return true;
 

@@ -14,10 +14,11 @@ export interface ModalidadeFluxo {
 
 export const MODALIDADES: ModalidadeFluxo[] = [
     { valor: 'enquete', rotulo: 'Enquete' },
-    { valor: 'informe', rotulo: 'Informe' },
+    { valor: 'informe', rotulo: 'Formulário' },
     { valor: 'publicacao', rotulo: 'Aviso' },
     { valor: 'lista_presenca', rotulo: 'Lista de presença' },
     { valor: 'diario', rotulo: 'Diário de instrução' },
+    { valor: 'rotina', rotulo: 'Diário de rotina' },
 ];
 
 /**

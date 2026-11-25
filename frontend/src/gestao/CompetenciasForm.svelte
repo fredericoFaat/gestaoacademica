@@ -1,15 +1,17 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCompetencias from './ListaCompetencias.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { BadgeCheckOutline, BrainOutline, ChevronDownOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     import type {
         Competencia,
@@ -73,11 +75,6 @@
         perfil: 'Editar perfil por competências',
         funcao_cognitiva: 'Editar função cognitiva',
     };
-    const BLOCO_DADOS: Record<EntidadeCompetencia, string> = {
-        competencia: 'Dados da competência',
-        perfil: 'Dados do perfil',
-        funcao_cognitiva: 'Dados da função cognitiva',
-    };
 
     let codigo = $state('');
     // Sigla opcional (até 8 caracteres): no perfil e na função cognitiva. A
@@ -115,10 +112,37 @@
     // Sem a base da etapa não há como cadastrar: o perfil exige competência.
     let semBase = $derived(ehPerfil && competencias.length === 0);
 
+    // Perfis com as competências deles: o "Usado por" da competência em edição.
+    let perfisCadastrados = $state<{ title: string; competenciaids: number[] }[]>([]);
+    // Padrão do plano de aprendizagem (CadastroPlano): relação escolhida à
+    // esquerda, seletor e "Usado por" à direita.
+    let idEditado = $derived(editando && registro ? Number(registro.id) : 0);
+    let relacaoIds = $derived(ehPerfil ? competenciaids : ehCompetencia ? modalidadeids : []);
+    let relacaoOpcoes = $derived(ehPerfil ? opcoesCompetencias : ehCompetencia ? opcoesModalidades : []);
+    let relacaoEscolhida = $derived(relacaoOpcoes.filter((opcao) => relacaoIds.includes(opcao.id)));
+    let usadoPorCompetencia = $derived(
+        idEditado > 0
+            ? perfisCadastrados.filter((p) => p.competenciaids.includes(idEditado)).map((p) => p.title)
+            : [],
+    );
+    // Campos opcionais que a etapa pede: descrição, sigla (perfil e função) e a relação.
+    let camposTotal = $derived(ehFuncaoCognitiva ? 2 : ehPerfil ? 3 : 2);
+    let camposPreenchidos = $derived(
+        [descricao.trim() !== '',
+            ...(ehCompetencia ? [] : [sigla.trim() !== '']),
+            ...(ehFuncaoCognitiva ? [] : [relacaoIds.length > 0])].filter(Boolean).length,
+    );
+
+    function removerRelacao(id: number): void {
+        if (ehPerfil) competenciaids = competenciaids.filter((item) => item !== id);
+        else modalidadeids = modalidadeids.filter((item) => item !== id);
+    }
+
     /** Carrega as competências do perfil e prepara o código do registro. */
     onMount(async () => {
         const [lista, listaModalidades] = await Promise.all([
-            operationApi<{ competencias: Competencia[] }>(config.apiUrl, config.sesskey, 'competencia_listar'),
+            operationApi<{ competencias: Competencia[]; perfis?: { title: string; competenciaids: number[] }[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar'),
             operationApi<{ registros: CompetenciaModalidade[] }>(config.apiUrl, config.sesskey,
                 'competencia_modalidade_listar'),
         ]);
@@ -128,6 +152,10 @@
             return;
         }
         competencias = lista.competencias;
+        perfisCadastrados = (lista.perfis ?? []).map((perfil) => ({
+            title: perfil.title,
+            competenciaids: (perfil.competenciaids ?? []).map(Number),
+        }));
         if (listaModalidades.ok) {
             modalidades = listaModalidades.registros;
         }
@@ -180,10 +208,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (ehPerfil && competenciaids.length === 0) {
             erro = 'Selecione ao menos uma competência para o perfil.';
             return;
@@ -269,109 +294,71 @@
     }
 </script>
 
+{#snippet iconeEtapa()}
+    {#if ehCompetencia}<BadgeCheckOutline />{:else if ehPerfil}<UserGraduateOutline />{:else}<BrainOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if ehCompetencia}
-                <BadgeCheckOutline />
-            {:else if ehPerfil}
-                <UserGraduateOutline />
-            {:else}
-                <BrainOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-ped-titulo">
-                {editando ? TITULO_EDICAO[entidade] : TITULO[entidade]}
-            </h3>
-            {#if editando}
-                <p class="sys-muted">Ajuste os dados de “{rotuloRegistro}”.</p>
-            {/if}
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
         <p class="sys-vazio">
             Nenhuma competência cadastrada. Cadastre uma competência na etapa
             <strong>Competência</strong> para poder criar um perfil.
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-ped-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[entidade]}
-                </legend>
-                {#if temDescricao}
-                    <label class="sys-label" for="ped-descricao">Descrição</label>
-                    <textarea id="ped-descricao" class="sys-area-texto" rows="4"
-                        bind:value={descricao}></textarea>
-
-                    <CampoArquivado id="ped-arquivado" bind:arquivado />
-                {/if}
-            </fieldset>
-
-            {#if !ehCompetencia}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
-                    </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-ped-titulo"
+            titulo={editando ? `${TITULO_EDICAO[entidade]}: ${codigo}` : TITULO[entidade]}
+            raiz={ROTULO[entidade]} icone={iconeEtapa}
+            selos={[
+                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+                ...(ehCompetencia ? [] : [{ texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' as const }]),
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={camposTotal}
+            relacao={ehFuncaoCognitiva ? null : {
+                titulo: ehPerfil ? 'Competências' : 'Modalidades de competência',
+                itens: relacaoEscolhida,
+                vazio: '',
+                aoRemover: removerRelacao,
+            }}
+            seletor={ehFuncaoCognitiva ? undefined : seletorRelacao}
+            tituloSeletor={ehPerfil ? 'Competências do perfil' : 'Modalidades da competência'}
+            usadoPor={ehCompetencia ? {
+                titulo: 'Perfis que usam a competência',
+                itens: usadoPorCompetencia,
+                vazio: editando ? 'Nenhum perfil usa esta competência.' : '',
+            } : null}
+            indicadores={[
+                ...(ehFuncaoCognitiva ? [] : [{
+                    rotulo: ehPerfil ? 'Competências' : 'Modalidades', texto: String(relacaoIds.length),
+                }]),
+                ...(ehCompetencia ? [{ rotulo: 'Perfis', texto: String(usadoPorCompetencia.length) }] : []),
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
+                    percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Competência, perfil e função cognitiva têm o Título no próprio
+                     formulário (exceção ao §6), não no modal de confirmação. -->
+                <CampoTitulo id="ped-titulo" bind:valor={codigo} prefixo={PREFIXO[entidade]} ajuda={false} />
+                {#if !ehCompetencia}
                     <label class="sys-label" for="ped-sigla">Sigla</label>
                     <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                         bind:value={sigla} placeholder="Até 8 caracteres" />
-                </fieldset>
-            {/if}
-
-            {#if ehPerfil}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Competências
-                    </legend>
-                    <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                        bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-                </fieldset>
-            {:else if ehCompetencia}
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Modalidades de competência
-                    </legend>
-                    <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
-                    <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
-                        bind:selecionados={modalidadeids}
-                        textoVazio="Nenhuma modalidade de competência cadastrada." />
-                </fieldset>
-            {/if}
-
-            <div class="gs-acesso-acoes">
-                {#if editando}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <label class="sys-label" for="ped-descricao">Descrição</label>
+                <textarea id="ped-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="ped-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando && !semBase}
         <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
@@ -389,19 +376,48 @@
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorRelacao()}
+    {#if ehPerfil}
+        <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+            bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+    {:else}
+        <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
+        <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
+            bind:selecionados={modalidadeids}
+            textoVazio="Nenhuma modalidade de competência cadastrada." />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
     mensagem={editando
         ? `Confirmar as alterações em "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${rotuloRegistro.trim() || `${PREFIXO[entidade]} (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="ped-codigo-confirmacao" bind:valor={codigo}
- />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 

@@ -56,14 +56,17 @@ use mod_quiz\quiz_attempt;
 use mod_quiz\quiz_settings;
 
 [$opcoes, $sobras] = cli_get_params(
-    ['tentativas' => 1, 'quizzes' => '', 'datas' => '', 'limpar' => false, 'help' => false],
+    ['tentativas' => 1, 'quizzes' => '', 'datas' => '', 'periodo' => '', 'limpar' => false, 'help' => false],
     ['h' => 'help']
 );
 if ($opcoes['help']) {
     echo "Cria novas tentativas finalizadas nos quizzes dos discentes de teste.\n\n"
         . "  --tentativas=N  tentativas novas por discente e quiz (padrão 1, até 10)\n"
-        . "  --quizzes=ids   ids dos quizzes, separados por vírgula (padrão: todos com tentativa de teste)\n"
+        . "  --quizzes=ids   ids dos quizzes, separados por vírgula (padrão: os com tentativa de teste ou,\n"
+        . "                  sem nenhuma, os dos cursos em que os discentes de teste estão inscritos)\n"
         . "  --datas=d/m/a,… uma tentativa por data (às 10h, um minuto entre discentes); substitui --tentativas\n"
+        . "  --periodo=d/m/a,d/m/a  cada dia do período vai para um quiz, em rodízio (um quiz por dia);\n"
+        . "                  cada discente faz o quiz em cada dia dele. Substitui --datas e --tentativas\n"
         . "  --limpar        apaga as tentativas 2+ dos discentes de teste nesses quizzes\n";
     exit(0);
 }
@@ -97,7 +100,19 @@ if (!$quizids) {
     );
 }
 if (!$quizids) {
-    cli_error('Nenhum quiz com tentativa dos discentes de teste.');
+    // Sem tentativa nenhuma: os quizzes dos cursos em que algum discente de teste está inscrito.
+    foreach ($DB->get_records('quiz', null, 'id', 'id, course') as $quiz) {
+        $contexto = context_course::instance((int) $quiz->course);
+        foreach ($discentes as $discente) {
+            if (is_enrolled($contexto, $discente, '', true)) {
+                $quizids[] = (int) $quiz->id;
+                break;
+            }
+        }
+    }
+}
+if (!$quizids) {
+    cli_error('Nenhum quiz com discente de teste.');
 }
 sort($quizids);
 
@@ -135,6 +150,34 @@ sort($datas);
 if ($datas) {
     $novas = count($datas);
 }
+
+// Período: cada dia vai para um quiz, em rodízio, para os quizzes caírem em
+// dias diferentes. As datas do quiz substituem --datas e --tentativas.
+$datasporquiz = [];
+if ($opcoes['periodo'] !== '') {
+    $limites = array_map('trim', explode(',', (string) $opcoes['periodo']));
+    $dias = [];
+    foreach ($limites as $texto) {
+        $partes = explode('/', $texto);
+        if (count($limites) !== 2 || count($partes) !== 3 || !checkdate((int) $partes[1], (int) $partes[0], (int) $partes[2])) {
+            cli_error("Período inválido: {$opcoes['periodo']} (use dd/mm/aaaa,dd/mm/aaaa).");
+        }
+        $dias[] = [(int) $partes[2], (int) $partes[1], (int) $partes[0]];
+    }
+    $dia = make_timestamp($dias[0][0], $dias[0][1], $dias[0][2], 10, 0, 0);
+    $fim = make_timestamp($dias[1][0], $dias[1][1], $dias[1][2], 10, 0, 0);
+    if ($fim < $dia) {
+        cli_error('O fim do período é anterior ao início.');
+    }
+    $indice = 0;
+    while ($dia <= $fim) {
+        $datasporquiz[$quizids[$indice % count($quizids)]][] = $dia;
+        $indice++;
+        // Dia seguinte pelo calendário (não por 86400 s, por causa do horário de verão).
+        $partes = usergetdate($dia);
+        $dia = make_timestamp($partes['year'], $partes['mon'], $partes['mday'] + 1, 10, 0, 0);
+    }
+}
 $agora = time();
 $criadas = 0;
 
@@ -158,24 +201,32 @@ foreach ($quizids as $quizid) {
             1
         );
         $ultima = $ultima ? reset($ultima) : null;
-        if (!$ultima) {
-            continue; // Só quem já fez o quiz recebe tentativas novas.
+        $datasdoquiz = $datasporquiz ? ($datasporquiz[$quizid] ?? []) : $datas;
+        if ($datasporquiz && !$datasdoquiz) {
+            continue; // O período tem menos dias que quizzes: este ficou sem dia.
         }
-        if ($ultima->state !== quiz_attempt::FINISHED) {
+        if (!$ultima) {
+            // Sem tentativa: só com data marcada e se o discente está inscrito no curso.
+            $curso = (int) $DB->get_field('quiz', 'course', ['id' => $quizid]);
+            if (!$datasdoquiz || !is_enrolled(context_course::instance($curso), $discente, '', true)) {
+                continue;
+            }
+        } else if ($ultima->state !== quiz_attempt::FINISHED) {
             mtrace("  {$discente->username}: tentativa {$ultima->attempt} em aberto, ignorado.");
             continue;
         }
 
         \core\session\manager::set_user($discente);
         $quizobj = quiz_settings::create($quizid, $discente->id);
-        $base = (int) ($ultima->timefinish ?: $ultima->timestart);
+        $base = $ultima ? (int) ($ultima->timefinish ?: $ultima->timestart) : $agora;
+        $quantas = $datasdoquiz ? count($datasdoquiz) : $novas;
 
         // Posição do discente na lista (os ids vêm como texto do banco).
         $posicao = (int) array_search((int) $discente->id, array_map('intval', array_keys($discentes)), true);
-        for ($n = 1; $n <= $novas; $n++) {
-            $numero = (int) $ultima->attempt + 1;
-            $quando = $datas
-                ? min($agora - 300, $datas[$n - 1] + 60 * (int) $posicao)
+        for ($n = 1; $n <= $quantas; $n++) {
+            $numero = $ultima ? (int) $ultima->attempt + 1 : 1;
+            $quando = $datasdoquiz
+                ? min($agora - 300, $datasdoquiz[$n - 1] + 60 * (int) $posicao)
                 : min($agora - 60, $base + $n * GFT_INTERVALO);
             $acertos = gft_tentativa($quizobj, $discente, $numero, $ultima, $quando, $habilidade[$discente->id]);
             $ultima = $DB->get_record(
@@ -210,7 +261,7 @@ mtrace("Tentativas criadas: $criadas.");
  * @param quiz_settings $quizobj
  * @param stdClass $discente
  * @param int $numero número da nova tentativa
- * @param stdClass $anterior tentativa anterior (para "cada tentativa parte da anterior")
+ * @param stdClass|null $anterior tentativa anterior (null na primeira)
  * @param int $quando horário da tentativa
  * @param float $habilidade
  * @return int acertos
@@ -219,7 +270,7 @@ function gft_tentativa(
     quiz_settings $quizobj,
     stdClass $discente,
     int $numero,
-    stdClass $anterior,
+    ?stdClass $anterior,
     int $quando,
     float $habilidade
 ): int {

@@ -44,6 +44,9 @@ class docencias {
     /** Entidade da trilha de auditoria (§10). */
     public const ENTIDADE = 'docencia';
 
+    /** Tabela do perfil por competências (Perfil_de_egresso_). */
+    public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
+
     /** Ocupação da designação que atribui o perfil de acesso **Docente** (§15). */
     public const OCUPACAO_DOCENTE = 'Docente';
 
@@ -52,6 +55,10 @@ class docencias {
 
     /** Ocupação da designação que atribui o perfil **Pedagogo** (§15). */
     public const OCUPACAO_PEDAGOGO = 'Pedagogo';
+    /** Ocupação da designação que atribui o perfil **Psicopedagogo** (§15). */
+    public const OCUPACAO_PSICOPEDAGOGO = 'Psicopedagogo';
+    /** Ocupação da designação que atribui o perfil **Gestor acadêmico** (§15). */
+    public const OCUPACAO_GESTOR_ACADEMICO = 'Gestor acadêmico';
 
     /**
      * Próximo Título: Designação_ + 4 dígitos crescentes.
@@ -78,6 +85,7 @@ class docencias {
         $ocupacaoids = [];
         $setorids = [];
         $certificacaoids = [];
+        $perfilids = [];
         foreach ($registros as $registro) {
             $userids[(int) $registro->userid] = (int) $registro->userid;
             foreach (self::ids_do_registro($registro, 'unidadeids') as $unidadeid) {
@@ -92,6 +100,9 @@ class docencias {
             foreach (self::ids_do_registro($registro, 'certificacaoids') as $certificacaoid) {
                 $certificacaoids[$certificacaoid] = $certificacaoid;
             }
+            foreach (self::ids_do_registro($registro, 'perfilids') as $perfilid) {
+                $perfilids[$perfilid] = $perfilid;
+            }
         }
         // Resolve nomes de usuários, unidades, ocupações e setores em uma
         // consulta por tabela, não uma por registro.
@@ -100,10 +111,11 @@ class docencias {
         $ocupacoes = self::nomes_cadastro(estrutura::TABELA_OCUPACAO, array_values($ocupacaoids));
         $setores = self::nomes_cadastro(estrutura::TABELA_SETOR, array_values($setorids));
         $certificacoes = self::nomes_cadastro(especialidades::TABELA_CERTIFICACAO, array_values($certificacaoids));
+        $perfis = self::nomes_cadastro(self::TABELA_PERFIL, array_values($perfilids));
         return array_values(array_map(
             static fn(\stdClass $registro): array => self::com_vigencia(
                 $registro,
-                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores, $certificacoes)
+                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores, $certificacoes, $perfis)
             ),
             $registros
         ));
@@ -131,7 +143,8 @@ class docencias {
             self::nomes_cadastro(
                 especialidades::TABELA_CERTIFICACAO,
                 self::ids_do_registro($registro, 'certificacaoids')
-            )
+            ),
+            self::nomes_cadastro(self::TABELA_PERFIL, self::ids_do_registro($registro, 'perfilids'))
         ));
     }
 
@@ -184,6 +197,12 @@ class docencias {
                 'erro_docencia_certificacao_invalida'
             );
         }
+        // Perfis por competências do docente: multisseleção opcional do cadastro
+        // de perfis, ao lado das certificações.
+        $perfilids = self::ids_do_payload($dados, 'perfilids', $id);
+        if ($perfilids) {
+            comum::validar_ids($perfilids, self::TABELA_PERFIL, 'erro_docencia_perfil_invalido');
+        }
         $inicio = self::timestamp_data($dados['datainicio'] ?? '');
         $fim = self::timestamp_data($dados['datafim'] ?? '');
         if ($inicio <= 0 || $fim <= 0) {
@@ -211,6 +230,7 @@ class docencias {
             'ocupacaoids' => comum::ids_json($ocupacaoids),
             'setorids' => comum::ids_json($setorids),
             'certificacaoids' => comum::ids_json($certificacaoids),
+            'perfilids' => comum::ids_json($perfilids),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'timemodified' => $agora,
@@ -240,6 +260,16 @@ class docencias {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA, ['id' => $id]);
+    }
+
+    /**
+     * Retira um perfil por competências das designações (exclusão do perfil).
+     *
+     * @param int $perfilid
+     * @param int $userid quem executou a exclusão
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        comum::remover_id_json(self::TABELA, 'perfilids', $perfilid, $userid);
     }
 
     /**
@@ -414,7 +444,7 @@ class docencias {
     }
 
     /**
-     * Ocupações de perfil (Docente, Técnico acadêmico e Pedagogo) que não existem no cadastro.
+     * Ocupações de perfil (Docente, Técnico acadêmico, Pedagogo e Psicopedagogo) que não existem no cadastro.
      *
      * Sem a ocupação, nenhuma designação consegue atribuir o perfil: a tela de
      * Autorizações avisa a gestão (§15). A comparação é a mesma de `tem_ocupacao()`.
@@ -429,7 +459,8 @@ class docencias {
             $existentes[self::normalizar_ocupacao((string) $titulo)] = true;
         }
         $ausentes = [];
-        foreach ([self::OCUPACAO_DOCENTE, self::OCUPACAO_TECNICO, self::OCUPACAO_PEDAGOGO] as $ocupacao) {
+        foreach ([self::OCUPACAO_DOCENTE, self::OCUPACAO_TECNICO, self::OCUPACAO_PEDAGOGO,
+                self::OCUPACAO_PSICOPEDAGOGO, self::OCUPACAO_GESTOR_ACADEMICO] as $ocupacao) {
             if (empty($existentes[self::normalizar_ocupacao($ocupacao)])) {
                 $ausentes[] = $ocupacao;
             }
@@ -455,7 +486,7 @@ class docencias {
      * Ids de uma coluna JSON do registro (lista vazia quando ainda não existe).
      *
      * @param \stdClass $registro
-     * @param string $campo unidadeids, ocupacaoids, setorids ou certificacaoids
+     * @param string $campo unidadeids, ocupacaoids, setorids, certificacaoids ou perfilids
      * @return int[]
      */
     private static function ids_do_registro(\stdClass $registro, string $campo): array {
@@ -558,13 +589,15 @@ class docencias {
         array $unidades,
         array $ocupacoes = [],
         array $setores = [],
-        array $certificacoes = []
+        array $certificacoes = [],
+        array $perfis = []
     ): array {
         $userid = (int) $registro->userid;
         $unidadeids = self::ids_do_registro($registro, 'unidadeids');
         $ocupacaoids = self::ids_do_registro($registro, 'ocupacaoids');
         $setorids = self::ids_do_registro($registro, 'setorids');
         $certificacaoids = self::ids_do_registro($registro, 'certificacaoids');
+        $perfilids = self::ids_do_registro($registro, 'perfilids');
         $inicio = (int) $registro->datainicio;
         $fim = (int) $registro->datafim;
         return [
@@ -594,6 +627,11 @@ class docencias {
             'certificacoes' => array_values(array_map(
                 static fn(int $id): string => (string) ($certificacoes[$id] ?? ('#' . $id)),
                 $certificacaoids
+            )),
+            'perfilids' => $perfilids,
+            'perfis' => array_values(array_map(
+                static fn(int $id): string => (string) ($perfis[$id] ?? ('#' . $id)),
+                $perfilids
             )),
             'datainicio' => $inicio,
             'datafim' => $fim,

@@ -23,6 +23,7 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\transform;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use local_gestaoacademica\local\servicos\caixas_disposicao;
 use local_gestaoacademica\local\servicos\comum;
 use local_gestaoacademica\local\servicos\publicacoes;
 use local_gestaoacademica\local\servicos\tarefas;
@@ -50,7 +51,8 @@ use local_gestaoacademica\local\servicos\tarefas;
 class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\core_userlist_provider,
-    \core_privacy\local\request\plugin\provider {
+    \core_privacy\local\request\plugin\provider,
+    \core_privacy\local\request\user_preference_provider {
     /** Tabelas com a coluna usermodified (quem criou ou alterou o registro). */
     private const TABELAS_COM_USUARIO_MODIFICADOR = [
     'local_gestaoacademica_autorizacao',
@@ -60,9 +62,13 @@ class provider implements
         'local_gestaoacademica_fluxo_tipo',
         'local_gestaoacademica_enquete_modalidade',
         'local_gestaoacademica_publicacao_modalidade',
+        'local_gestaoacademica_rotina_modalidade',
+        'local_gestaoacademica_diario_modalidade',
+        'local_gestaoacademica_lista_modalidade',
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
+        'local_gestaoacademica_legenda_categoria',
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_competencia_modalidade',
         'local_gestaoacademica_docencia',
@@ -114,6 +120,8 @@ class provider implements
         'local_gestaoacademica_diario_evento',
         'local_gestaoacademica_diario_aluno',
         'local_gestaoacademica_diario_fato',
+        'local_gestaoacademica_rotina',
+        'local_gestaoacademica_rotina_registro',
         'local_gestaoacademica_classificador_relacao',
         'local_gestaoacademica_neuro_parecer',
         'local_gestaoacademica_cognitivo_parecer',
@@ -284,6 +292,30 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_rotina_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_rotina_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_diario_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_diario_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_lista_modalidade',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_lista_modalidade'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_informe_modalidade',
             [
                 'itens' => 'privacy:metadata:local_gestaoacademica_informe_modalidade:itens',
@@ -299,6 +331,15 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_legenda'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_legenda_categoria',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_legenda_categoria',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_legenda_categoria'
         );
 
         $collection->add_database_table(
@@ -520,6 +561,7 @@ class provider implements
                 'groupids' => 'privacy:metadata:local_gestaoacademica:groupids',
                 'subturmaids' => 'privacy:metadata:local_gestaoacademica:subturmaids',
                 'userids' => 'privacy:metadata:local_gestaoacademica:userids',
+                'acompanhanteid' => 'privacy:metadata:local_gestaoacademica:acompanhanteid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_enquete'
@@ -955,6 +997,23 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_rotina',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_rotina'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_rotina_registro',
+            [
+                'descricao' => 'privacy:metadata:local_gestaoacademica:descricao_rotina',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_rotina_registro'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_aviso_visto',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
@@ -973,7 +1032,30 @@ class provider implements
             'privacy:metadata:local_gestaoacademica_informe_reenvio_visto'
         );
 
+        // Disposição dos cards da Caixa: preferência de tela do próprio usuário.
+        $collection->add_user_preference(
+            caixas_disposicao::PREFERENCIA,
+            'privacy:metadata:preference:caixas_disposicao'
+        );
+
         return $collection;
+    }
+
+    /**
+     * Exporta as preferências do plugin do usuário (disposição da Caixa).
+     *
+     * @param int $userid usuário
+     */
+    public static function export_user_preferences(int $userid): void {
+        $valor = get_user_preferences(caixas_disposicao::PREFERENCIA, null, $userid);
+        if ($valor !== null && $valor !== '') {
+            writer::export_user_preference(
+                'local_gestaoacademica',
+                caixas_disposicao::PREFERENCIA,
+                (string) $valor,
+                get_string('privacy:metadata:preference:caixas_disposicao', 'local_gestaoacademica')
+            );
+        }
     }
 
     /**
@@ -1013,6 +1095,9 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $userlist->add_from_sql('usermodified', "SELECT usermodified FROM {{$tabela}}", []);
         }
+        // Acompanhante do informe fora do fluxo (§11).
+        $userlist->add_from_sql('acompanhanteid',
+            'SELECT acompanhanteid FROM {local_gestaoacademica_enquete} WHERE acompanhanteid > 0', []);
 
         $ids = publicacoes::usuarios_citados();
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
@@ -1380,6 +1465,12 @@ class provider implements
 
         // Registros criados ou alterados pelo usuário (apenas tabela e id).
         $alterados = [];
+        foreach ($DB->get_records('local_gestaoacademica_enquete', ['acompanhanteid' => $userid], 'id', 'id')
+                as $registro) {
+            // Informe sem fluxo que o usuário acompanha (§11).
+            $alterados[] = (object) ['tabela' => 'local_gestaoacademica_enquete', 'id' => (int) $registro->id,
+                'papel' => 'acompanhante'];
+        }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             foreach ($DB->get_records($tabela, ['usermodified' => $userid], 'id', 'id') as $registro) {
                 $alterados[] = (object) ['tabela' => $tabela, 'id' => (int) $registro->id];
@@ -1645,6 +1736,7 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0);
         }
+        $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0);
     }
 
     /**
@@ -1702,6 +1794,7 @@ class provider implements
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0, ['usermodified' => $userid]);
         }
+        $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0, ['acompanhanteid' => $userid]);
 
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
             foreach ($campos as $campo) {
@@ -1821,6 +1914,9 @@ class provider implements
             }
         }
 
+        if ($DB->record_exists('local_gestaoacademica_enquete', ['acompanhanteid' => $userid])) {
+            return true;
+        }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             if ($DB->record_exists($tabela, ['usermodified' => $userid])) {
                 return true;

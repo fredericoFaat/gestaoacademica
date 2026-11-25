@@ -87,7 +87,9 @@ final class acoes_publicacoes {
                 // Só o que os formulários precisam: nenhum aviso, texto ou perfil.
                 resposta::enviar(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
-                'modalidades' => publicacoes::listar_modalidades()]);
+                // `escolha` filtra as modalidades pelo perfil de quem envia o aviso;
+                // a lista de Cadastrados (sem a chave) continua com todas.
+                'modalidades' => publicacoes::listar_modalidades((bool) ($payload['escolha'] ?? false), (int) $USER->id)]);
                 return true;
 
             case 'publicacao_listar':

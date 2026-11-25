@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
-    import { CheckOutline, InboxOutline } from 'flowbite-svelte-icons';
+    import { CheckOutline, CloseOutline, InboxOutline } from 'flowbite-svelte-icons';
+    import IconeModalidade from '../lib/detalhe/IconeModalidade.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -10,9 +11,10 @@
     import ToastStack from '../lib/ToastStack.svelte';
     import { linhaSecundaria } from '../lib/registros';
     import { rotuloSituacao, rotuloTipoEtapa, type Situacao } from '../lib/fluxo';
-    import type { Auditoria, ItemChecklistInforme } from '../lib/types';
+    import type { Auditoria } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import ConteudoModalFluxo, { type ResultadoModalFluxo } from '../lib/detalhe/ConteudoModalFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { dataCurta as data, dataHora } from '../lib/datas';
@@ -24,9 +26,9 @@
      * `modoInicial`; ao fechar o drawer, avisa o anfitrião por `aoFechar` em vez
      * de devolver o foco a um botão daqui (não existe).
      */
-    let { config, embutido = false, naPagina = false, modoInicial = null, diario = false,
+    let { config, embutido = false, naPagina = false, modoInicial = null, diario = false, rotina = false,
         registroInicial = 0, semCabecalho = false, aoFechar = null, aoAtualizar = null,
-        aoAbrirRelatorio = null }: {
+        aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /** Sem a faixa escura do título (card do Relatório de enquetes). */
@@ -43,6 +45,8 @@
         registroInicial?: number;
         /** Diário de instrução: usa a modalidade da lista, com a tela de arquivo própria. */
         diario?: boolean;
+        /** Diário de rotina: como o diário, com a lista na modalidade `rotina`. */
+        rotina?: boolean;
         aoFechar?: (() => void) | null;
         /**
          * Embutido na Caixa: avisa o anfitrião depois de arquivar, para ele
@@ -56,7 +60,33 @@
          * ação (na Caixa ele não aparece).
          */
         aoAbrirRelatorio?: (() => void) | null;
+        /**
+         * Toasts do anfitrião: no informe embutido só o modal existe e o app é
+         * desmontado ao fechar, levando junto o próprio ToastStack.
+         */
+        aoAviso?: ((tipo: 'success' | 'error', texto: string) => void) | null;
     } = $props();
+
+    /**
+     * Enquete, informe, aviso e lista de presença embutidos (Caixa): o Arquivar abre **só o
+     * modal** de confirmação do arquivamento, sem o drawer da lista — o
+     * relatório da modalidade já traz o que a lista mostrava. Registro já
+     * arquivado (selo Arquivada) abre o detalhe do fluxo, somente leitura.
+     * Fechar devolve a página ao anfitrião (`aoFechar`). Vale também para o
+     * diário de instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     */
+    let somenteModal = $derived(embutido && !naPagina
+        && (modoInicial === 'enquete' || modoInicial === 'informe' || modoInicial === 'lista_presenca'
+            || modoInicial === 'publicacao'));
+
+    /** Toast do anfitrião quando só o modal existe; senão, o da própria tela. */
+    function avisar(tipo: 'success' | 'error', texto: string): void {
+        if (somenteModal && aoAviso) {
+            aoAviso(tipo, texto);
+            return;
+        }
+        toasts?.mostrar(tipo, texto);
+    }
 
     type Etapa = {
         id: number;
@@ -74,7 +104,7 @@
         enqueteid: number;
         name: string;
         title: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
         description?: string;
         datainicio: number;
         datafim: number;
@@ -89,49 +119,9 @@
         etapasconcluidas: number;
         etapastotal: number;
     };
-    type Resultado = {
-        enquete: {
-            id: number;
-            name: string;
-            title: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
-            description?: string;
-            datainicio: number;
-            datafim: number;
-            anonima: boolean;
-            arquivadaem: number;
-            situacao: Situacao;
-            timecreated: number;
-            criadopor: string;
-        };
+    /** `arquivo_resultado`: o conteúdo comum do modal mais o estado do arquivamento. */
+    type Resultado = ResultadoModalFluxo & {
         arquivadapor: string;
-        arquivo?: { nome: string; tamanho: number; url: string } | null;
-        /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
-        checklist?: ItemChecklistInforme[];
-        podechecklist?: boolean;
-        /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
-        texto?: string;
-        campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
-        /** Lista de presença: eventos e presenças (não há respostas). */
-        lista?: {
-            lista: {
-                tempo_limite: number;
-                projetonome: string;
-                cursonome: string;
-                observacoes: string;
-                /** Diário de instrução: a mesma modalidade da lista, sem presença. */
-                diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
-            } | null;
-            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
-            alunos: {
-                id: number; nome: string; presenca: 'P' | 'A'; motivo: string;
-                /** Diário: observação do docente e fatos observados do discente. */
-                observacao?: string;
-                fatolegendaids?: number[];
-                fatos?: string[];
-            }[];
-        };
         etapas: Etapa[];
         etapaatual: Etapa | null;
         podearquivar: boolean;
@@ -160,9 +150,29 @@
     /** Entidade da trilha por modalidade (o diário tem a sua própria). */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
-        lista_presenca: 'lista_presenca', diario: 'diario',
+        lista_presenca: 'lista_presenca', diario: 'diario', rotina: 'rotina',
     };
     let detalheGatilho: HTMLElement | null = null;
+    /**
+     * Modal central do arquivamento (§11/§17): o mesmo desenho do modal de análise
+     * (`ConteudoModalFluxo`), com o Concluir arquivamento no canto direito.
+     */
+    let modalAberto = $state(false);
+    let modalResultado = $state<Resultado | null>(null);
+    let modalHistorico = $state<Historico | null>(null);
+    let modalItem = $state<Arquivada | null>(null);
+    let modalGatilho: HTMLElement | null = null;
+    let dialogoArquivo: HTMLDialogElement | undefined = $state();
+    const NOME_MODALIDADE: Record<string, string> = {
+        informe: 'Formulário', publicacao: 'Aviso', lista_presenca: 'Lista de presença',
+        diario: 'Diário de instrução', rotina: 'Diário de rotina',
+    };
+    let rotuloModalidade = $derived(!modalResultado ? ''
+        : (modalResultado.enquete.modalidade ?? 'enquete') === 'enquete'
+            ? (modalResultado.enquete.anonima ? 'Anônima' : 'Identificada')
+            : modalResultado.lista?.lista?.diario === true
+                ? 'Diário de instrução'
+                : NOME_MODALIDADE[modalResultado.enquete.modalidade ?? ''] ?? '');
     /** O registro pedido pelo anfitrião já foi aberto (só uma vez por montagem). */
     let abriuRegistroInicial = false;
     let painelDetalhe: HTMLElement | null = $state(null);
@@ -179,7 +189,7 @@
     // O diário tem modalidade própria (`diario`): a tela dele filtra pela
     // modalidade do registro, e não pela modalidade do atalho.
     let itensDoModo = $derived(arquivadas.filter((item) =>
-        (item.modalidade ?? 'enquete') === (diario ? 'diario' : modo)));
+        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : diario ? 'diario' : modo)));
     /** Itens que ainda aguardam arquivamento. */
     let pendentes = $derived(itensDoModo.filter((item) => item.status === 'pendente'));
     /** Itens já arquivados. */
@@ -195,6 +205,7 @@
         secaoAtiva;
         modo;
         diario;
+        rotina;
         pagina = 1;
     });
     let ehInforme = $derived(modo === 'informe');
@@ -203,28 +214,37 @@
     // Diário de instrução: usa a mesma lista por dentro, mas os rótulos da tela
     // são os do diário — nunca "lista de presença" (§1).
     let ehDiario = $derived(diario === true);
+    // Diário de rotina: a mesma forma do diário, com os rótulos próprios.
+    let ehRotina = $derived(rotina === true);
     /** Rótulo do botão que volta ao relatório da modalidade (um por modalidade). */
-    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de informes'
+    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de formulários'
         : ehPublicacao ? 'Relatório de avisos'
+        : ehRotina ? 'Relatório de diários de rotina'
         : ehDiario ? 'Relatório de diários de instrução'
         : ehListaPresenca ? 'Relatório de listas de presença'
         : 'Relatório de enquetes');
     /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
     let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'avisos'
+        : ehRotina ? 'diários de rotina'
         : ehDiario ? 'diários de instrução'
             : ehListaPresenca ? 'listas de presença' : 'enquetes');
     /** Concordância dos rótulos com o plural da modalidade (informe e diário são masculinos). */
-    let rotuloConcluido = $derived(ehInforme || ehDiario ? 'arquivados' : 'arquivadas');
+    let rotuloConcluido = $derived(ehInforme || ehDiario || ehRotina ? 'arquivados' : 'arquivadas');
     let rotuloTabela = $derived(
         `${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ` +
         (secaoAtiva === 'pendentes' ? 'pendentes de arquivamento' : rotuloConcluido),
     );
     let textoVazioSecao = $derived.by(() => {
         if (ehInforme) {
-            return secaoAtiva === 'pendentes' ? 'Nenhum informe aguardando arquivamento.' : 'Nenhum informe arquivado ainda.';
+            return secaoAtiva === 'pendentes' ? 'Nenhum formulário aguardando arquivamento.' : 'Nenhum formulário arquivado ainda.';
         }
         if (ehPublicacao) {
             return secaoAtiva === 'pendentes' ? 'Nenhumo aviso aguardando arquivamento.' : 'Nenhumo aviso arquivado ainda.';
+        }
+        if (ehRotina) {
+            return secaoAtiva === 'pendentes'
+                ? 'Nenhum diário de rotina aguardando arquivamento.'
+                : 'Nenhum diário de rotina arquivado ainda.';
         }
         if (ehDiario) {
             return secaoAtiva === 'pendentes'
@@ -247,14 +267,17 @@
      * Cabeçalho da faixa escura (§12): o drawer e a seção da página mostram o
      * mesmo título e a mesma descrição, como os relatórios de modalidade (§1).
      */
-    let tituloSecao = $derived(ehInforme ? 'Arquivo de informe'
+    let tituloSecao = $derived(ehInforme ? 'Arquivo de formulário'
         : ehPublicacao ? 'Arquivo de aviso'
+            : ehRotina ? 'Arquivo de diário de rotina'
             : ehDiario ? 'Arquivo de diário de instrução'
                 : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete');
     let descricaoSecao = $derived(ehInforme
-        ? 'Informes pendentes de arquivamento e já arquivados.'
+        ? 'Formulários pendentes de arquivamento e já arquivados.'
         : ehPublicacao
             ? 'Avisos pendentes de arquivamento e já arquivados.'
+            : ehRotina
+                ? 'Diários de rotina pendentes de arquivamento e já arquivados.'
             : ehDiario
                 ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
                 : ehListaPresenca
@@ -267,13 +290,13 @@
         const r = await operationApi<{ enquetes: Arquivada[] }>(config.apiUrl, config.sesskey,
             // Só o diário manda o filtro: `false` fazia o backend filtrar a lista de
             // presença e descartar as demais modalidades (§14).
-            'arquivo_listar', diario ? { diario: true } : {});
+            'arquivo_listar', rotina ? { modalidade: 'rotina' } : diario ? { diario: true } : {});
         carregando = false;
         if (r.ok) {
             arquivadas = r.enquetes;
             // Aberto pela linha do relatório: cai direto no registro pedido, com o
             // detalhe do fluxo na tela (o botão Arquivar fica nele).
-            if (registroInicial > 0 && !abriuRegistroInicial) {
+            if (registroInicial > 0 && !abriuRegistroInicial && !somenteModal) {
                 abriuRegistroInicial = true;
                 const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
                 if (item) {
@@ -319,8 +342,9 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
-        // O <dialog> de confirmação tem o próprio Esc: não fecha as camadas por trás.
-        if (confirmando) return;
+        // Os <dialog> (modal do arquivamento e confirmação) estão na top layer e têm
+        // o próprio Esc/foco: não fecham as camadas por trás.
+        if (confirmando || document.querySelector('dialog[open]')) return;
         // Na página não há camada para prender nem para fechar com Esc: só o
         // detalhe da direita, quando estiver aberto.
         if (aberto && !naPagina && evento.key === 'Tab') {
@@ -356,12 +380,11 @@
         ]);
         carregandoHistorico = false;
         auditoriaDetalhe = trilha.ok ? trilha.registros : [];
-        if (!r.ok) {
-            toasts?.mostrar('error', r.error);
-            return;
-        }
-        if (!res.ok) {
-            toasts?.mostrar('error', res.error);
+        if (!r.ok || !res.ok) {
+            avisar('error', !r.ok ? r.error : (!res.ok ? res.error : ''));
+            if (somenteModal) {
+                aoFechar?.();
+            }
             return;
         }
         historico = r;
@@ -376,7 +399,63 @@
         historico = null;
         resultado = null;
         await tick();
+        if (somenteModal) {
+            aoFechar?.();
+            return;
+        }
         alvo?.focus();
+    }
+
+    /**
+     * Botão Arquivar: abre o modal central com o conteúdo do registro, os pareceres
+     * e o Concluir arquivamento — o mesmo desenho do modal de análise.
+     */
+    async function abrirModal(evento: MouseEvent | null, item: Arquivada): Promise<void> {
+        modalGatilho = evento ? evento.currentTarget as HTMLElement : null;
+        carregandoHistorico = true;
+        const [res, hist] = await Promise.all([
+            operationApi<Resultado>(config.apiUrl, config.sesskey, 'arquivo_resultado', { enqueteid: item.enqueteid }),
+            // Na enquete o modal mostra período, modo e situação: vêm do histórico da caixa.
+            (item.modalidade ?? 'enquete') === 'enquete'
+                ? operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', { enqueteid: item.enqueteid })
+                : Promise.resolve(null),
+        ]);
+        carregandoHistorico = false;
+        if (!res.ok || (hist && !hist.ok)) {
+            avisar('error', !res.ok ? res.error : (hist && !hist.ok ? hist.error : ''));
+            if (somenteModal) {
+                aoFechar?.();
+            }
+            return;
+        }
+        modalResultado = res;
+        modalHistorico = hist;
+        modalItem = item;
+        modalAberto = true;
+        await tick();
+        if (dialogoArquivo && !dialogoArquivo.open) {
+            dialogoArquivo.showModal();
+        }
+        dialogoArquivo?.focus();
+    }
+
+    /** Fecha o modal do arquivamento e devolve o foco ao botão que o abriu. */
+    async function fecharModal(): Promise<void> {
+        const destino = modalGatilho?.isConnected ? modalGatilho : gatilho;
+        if (dialogoArquivo?.open) {
+            dialogoArquivo.close();
+        }
+        modalAberto = false;
+        modalResultado = null;
+        modalHistorico = null;
+        modalItem = null;
+        await tick();
+        if (somenteModal) {
+            // Sem o drawer por trás: fechar o modal encerra o arquivamento na Caixa.
+            aoFechar?.();
+            return;
+        }
+        destino?.focus();
     }
 
     /** Abre a confirmação antes de arquivar definitivamente. */
@@ -388,6 +467,8 @@
     function cancelarFinalizacao(): void {
         confirmando = false;
         alvo = null;
+        // Cancelar volta ao modal do arquivamento, que continua aberto.
+        dialogoArquivo?.focus();
     }
 
     /** Confirma o arquivamento e atualiza a linha na lista. */
@@ -399,6 +480,27 @@
         finalizando = item.enqueteid;
         const r = await operationApi(config.apiUrl, config.sesskey, 'etapa_concluir', { enqueteid: item.enqueteid });
         finalizando = null;
+        if (r.ok && modalAberto) {
+            // Arquivado: o modal sai junto (na Caixa, `fecharModal` devolve a página a ela).
+            if (somenteModal) {
+                avisar('success', 'Registro arquivado.');
+                aoAtualizar?.();
+                await fecharModal();
+                return;
+            }
+            await fecharModal();
+        }
+        if (somenteModal) {
+            // Só o modal existia: avisa e atualiza a Caixa, e devolve a página a ela.
+            if (r.ok) {
+                avisar('success', 'Registro arquivado.');
+                aoAtualizar?.();
+            } else {
+                avisar('error', r.error);
+            }
+            aoFechar?.();
+            return;
+        }
         if (r.ok) {
             // Recarrega: a etapa atual e o fluxo mudam ao arquivar.
             await carregar();
@@ -415,6 +517,33 @@
 
     // Embutido na Caixa: abre o drawer da modalidade pedida, sem os atalhos.
     onMount(async () => {
+        if (somenteModal && modoInicial) {
+            // Todas as modalidades: sem o drawer da lista, direto no
+            // modal do arquivamento do registro.
+            modo = modoInicial;
+            await carregar();
+            const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
+            // Arquivar e o selo "Arquivada" abrem o mesmo modal, em todas as
+            // modalidades: já arquivado ele sai sem o Concluir arquivamento
+            // (podearquivar falso), só leitura.
+            if (item) {
+                await abrirModal(null, item);
+            } else {
+                avisar('error', modoInicial === 'enquete'
+                    ? 'Esta enquete não está mais no seu arquivamento.'
+                    : modoInicial === 'informe'
+                    ? 'Este formulário não está mais no seu arquivamento.'
+                    : modoInicial === 'publicacao'
+                        ? 'Este aviso não está mais no seu arquivamento.'
+                    : rotina
+                        ? 'Este diário de rotina não está mais no seu arquivamento.'
+                    : diario
+                        ? 'Este diário de instrução não está mais no seu arquivamento.'
+                        : 'Esta lista de presença não está mais no seu arquivamento.');
+                aoFechar?.();
+            }
+            return;
+        }
         if (embutido && modoInicial) {
             await abrir(null, modoInicial);
         }
@@ -438,9 +567,9 @@
 
     // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
     // alternar entre elas.
-    let diarioCarregado: boolean | null = null;
+    let diarioCarregado: string | null = null;
     $effect(() => {
-        const alvo = diario;
+        const alvo = rotina ? 'rotina' : diario ? 'diario' : 'lista';
         if (!naPagina) {
             return;
         }
@@ -455,6 +584,7 @@
         diarioCarregado = alvo;
         void carregar();
     });
+
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
@@ -553,13 +683,15 @@
                                     <TableBodyRow>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                                            {#if item.modalidade === 'rotina'}
+                                                <Selo tom="info">Diário de rotina</Selo>
+                                            {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
                                                 <Selo tom="info">{item.diario
                                                     ? 'Diário de instrução'
                                                     : 'Lista de presença'}</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
-                                                <Selo tom="info">Informe</Selo>
+                                                <Selo tom="info">Formulário</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
                                                 <Selo tom="info">Aviso</Selo>
@@ -606,8 +738,8 @@
                                                 <button
                                                     type="button"
                                                     class="sys-botao sys-botao-primario sys-botao-xs"
-                                                    disabled={finalizando === item.enqueteid}
-                                                    onclick={() => pedirFinalizacao(item)}
+                                                    disabled={finalizando === item.enqueteid || carregandoHistorico}
+                                                    onclick={(evento) => abrirModal(evento, item)}
                                                 >
                                                     Arquivar<span class="sr-only"> {item.name}</span>
                                                 </button>
@@ -624,6 +756,58 @@
             </div>
         </div>
     </div>
+{/if}
+
+<!-- Arquivamento em modal central (§17): o mesmo desenho do modal de análise —
+     dados do registro, blocos separados por divisor, pareceres (só leitura) e o
+     Concluir arquivamento no canto direito, com a confirmação do §8. -->
+{#if modalAberto && modalResultado}
+    <dialog class="sys-caixa-dialogo gs-modal-arquivo"
+        aria-labelledby="gs-arquivo-modal-titulo" tabindex="-1"
+        bind:this={dialogoArquivo}
+        oncancel={(evento) => {
+            evento.preventDefault();
+            // Com a confirmação aberta, o Esc é dela.
+            if (!confirmando) void fecharModal();
+        }}>
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <!-- Desenho do modal de Análise do formulário: ícone da modalidade. -->
+                <h2 id="gs-arquivo-modal-titulo" class="gs-fm-titulo">
+                    <span class="gs-fm-icone" aria-hidden="true">
+                        <IconeModalidade modalidade={modalResultado.enquete.modalidade}
+                            diario={modalResultado.lista?.lista?.diario === true} />
+                    </span>
+                    {modalResultado.enquete.name}
+                </h2>
+                <p class="sys-muted gs-modal-subtitulo">
+                    {linhaSecundaria(modalResultado.enquete.name, modalResultado.enquete.title, rotuloModalidade)}
+                </p>
+            </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                onclick={fecharModal}>Fechar <CloseOutline /></button>
+        </div>
+        <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
+            <ConteudoModalFluxo {config} resultado={modalResultado} historico={modalHistorico}
+                aoErro={(mensagem) => avisar('error', mensagem)}>
+                {#snippet conclusao()}
+                    {#if modalResultado?.podearquivar && modalItem}
+                        <!-- O arquivamento não tem parecer: é a última etapa do fluxo (§11).
+                             O Concluir fica no fim do modal, depois de todas as informações,
+                             com o separador horizontal logo acima (só junto do botão). -->
+                        <hr class="gs-conclusao-divisor" />
+                        <div class="gs-arquivo-acoes">
+                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                disabled={finalizando === modalItem.enqueteid}
+                                onclick={() => modalItem && pedirFinalizacao(modalItem)}>
+                                Concluir arquivamento
+                            </button>
+                        </div>
+                    {/if}
+                {/snippet}
+            </ConteudoModalFluxo>
+        </div>
+    </dialog>
 {/if}
 
 <!-- Detalhes do fluxo: o MESMO drawer da direita usado pela Análise (§12). -->
@@ -645,6 +829,47 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    /* Separador acima do Concluir arquivamento: o mesmo desenho dos divisores do
+       modal (gs-analise-divisor, do ConteudoModalFluxo). */
+    .gs-conclusao-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
+    }
+    /* Modal do arquivamento: as mesmas medidas do modal de análise (836px em
+       todas as modalidades), com o cabeçalho fixo e só o corpo rolando (§6/§17). */
+    .gs-modal-arquivo {
+        width: min(836px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 3rem);
+        overflow: hidden;
+    }
+    .gs-modal-arquivo > .sys-cartao-corpo {
+        box-sizing: border-box;
+        width: 100%;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    .gs-modal-subtitulo {
+        margin: 0.15rem 0 0;
+    }
+    /* Respiro das seções numeradas (gs-fm-secao), como no modal de análise. */
+    .gs-modal-arquivo > .sys-cartao-corpo {
+        gap: 1.25rem;
+    }
+    /* Concluir arquivamento no canto direito, como o Concluir análise. */
+    .gs-arquivo-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        justify-self: stretch;
+    }
 
     .gs-relatorio-tabela {
         overflow-x: auto;

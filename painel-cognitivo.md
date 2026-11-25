@@ -19,7 +19,7 @@ neuroaprendizagem), **dificuldade dos itens** (TRI/Rasch) e **condições da aul
 - É uma **seção própria da página do Relatório detalhado** (`relatorio.php`),
   aberta pelo item **Painel cognitivo** da sidebar — entre **Diagnóstico
   discente** e **Explorador de formação**, no bloco dos relatórios por estudante
-  (Histórico acadêmico discente → Histórico acadêmico docente → Diagnóstico
+  (Relatório discente → Relatório docente → Diagnóstico
   discente → **Painel cognitivo** → Explorador de formação).
 - Abre **no painel da página** (`naPagina`), sem drawer, sem URL própria e sem
   trocar de endereço. O componente é
@@ -41,7 +41,7 @@ neuroaprendizagem), **dificuldade dos itens** (TRI/Rasch) e **condições da aul
 
 | O que o painel mostra | De onde vem |
 |---|---|
-| Estudantes do seletor | `cognitivo::usuarios()` → `historico_discente::usuarios()`: quem está em **subturma** (`_subturma.userids`), a mesma população do Histórico acadêmico discente e do Diagnóstico discente |
+| Estudantes do seletor | `cognitivo::usuarios()` → `historico_discente::usuarios()`: quem está em **subturma** (`_subturma.userids`), a mesma população do Relatório discente e do Diagnóstico discente |
 | Catálogo de funções cognitivas, inclusive as sem dado | `classificador::funcoes()` (`local_gestaoacademica_funcao_cognitiva`) |
 | Questão → função cognitiva | `classificador::funcoes_por_questao()` sobre `local_gestaoacademica_classificador_relacao` (`tiporelacao = 'funcao'`) |
 | Tentativas, questões, notas e tempo | `{quiz_attempts}` (`state = finished`) + `{question_attempts}` pela leitura única de `tentativas::lote()` / `tentativas::questoes()` |

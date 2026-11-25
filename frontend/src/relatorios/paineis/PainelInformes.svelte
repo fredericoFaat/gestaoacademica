@@ -27,6 +27,11 @@
         aoAlternar,
         aoExportar,
         aoDetalhar,
+        tarefas = {},
+        aoAnalisar = null,
+        aoArquivar = null,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         informes: ResumoInforme[];
         abertaId: number | null;
@@ -39,6 +44,13 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Etapas do usuário por registro: Analisar e Arquivar aparecem só onde há tarefa. */
+        tarefas?: Record<number, { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean }>;
+        aoAnalisar?: ((id: number, evento: MouseEvent) => void) | null;
+        aoArquivar?: ((id: number, evento: MouseEvent) => void) | null;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 
     // Cinco informes por página, como nas listas de Cadastrados e na lista de
@@ -72,11 +84,13 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <p class="sys-muted gs-lista-nota">
-            O CSV sai com o cabeçalho da modalidade e uma linha por informe. Sem seleção,
-            exporta a lista filtrada.
-        </p>
     </div>
 {/if}
 {#if !informes.length}
@@ -87,7 +101,7 @@
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
-                    <th scope="col">Informe</th>
+                    <th scope="col">Formulário</th>
                     <th scope="col">Recebido em</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col" class="gs-numero">Check-list</th>
@@ -113,7 +127,7 @@
                             <div class="gs-lista-meta">
                                 <Selo tom="neutro" tamanho="sm">{informe.tipo}</Selo>
                                 {#if informe.modalidade}
-                                    <span>Modalidade de informe: {informe.modalidade}</span>
+                                    <span>Modalidade de formulário: {informe.modalidade}</span>
                                 {/if}
                                 {#if informe.checklistmodalidade}
                                     <span>Check-list: {informe.checklistmodalidade}</span>
@@ -191,13 +205,27 @@
                                 onclick={(evento) => aoDetalhar(informe.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {informe.name}</span>
                             </button>
+                            {#if aoAnalisar && tarefas[informe.id]?.analise}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoAnalisar?.(informe.id, evento)}>
+                                    {tarefas[informe.id]?.analisada ? 'Ver análise' : 'Analisar'}<span class="gs-oculto"> {informe.name}</span>
+                                </button>
+                            {/if}
+                            {#if aoArquivar && tarefas[informe.id]?.arquivo}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoArquivar?.(informe.id, evento)}>
+                                    {tarefas[informe.id]?.arquivada ? 'Ver arquivo' : 'Arquivar'}<span class="gs-oculto"> {informe.name}</span>
+                                </button>
+                            {/if}
                         </td>
                     </TableBodyRow>
                 {/each}
             </tbody>
         </Table>
     </div>
-    <Paginacao pagina={atual} paginas={total} rotulo="informes cadastrados"
+    <Paginacao pagina={atual} paginas={total} rotulo="formulários cadastrados"
         aoMudar={(nova) => (pagina = nova)} />
 {/if}
 

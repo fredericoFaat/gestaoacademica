@@ -38,7 +38,6 @@
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de listas de presença.
     let filtro = $state({ id: '', titulo: '', projeto: '', curso: '', discentes: '', situacao: '', etapa: '' });
-
     /** Texto da coluna Situação, o mesmo selo da célula. */
     function situacao(lista: ListaPresencaResumo): string {
         return lista.arquivado ? 'Arquivada' : 'Em andamento';
@@ -105,6 +104,8 @@
 </script>
 
 <div aria-busy={carregando}>
+    <!-- O CSV sai com todas as listas e todas as legendas (motivos de ausência):
+         a exportação não tem recorte por legenda. -->
     <BotaoExportar {config} entidade="lista_presenca" {aoErro} />
     <SelecaoLote {config} entidade="lista_presenca" itens={visiveisSelecao} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}

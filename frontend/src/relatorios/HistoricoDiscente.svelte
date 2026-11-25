@@ -1,8 +1,10 @@
 <script lang="ts">
-    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
+    import { BookOpenOutline, FileLinesOutline } from 'flowbite-svelte-icons';
+    import AcompanhamentoInformes from './AcompanhamentoInformes.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
+     * Relatório discente (atalho do cartão de Relatório, §1), no drawer
      * do assistente — o mesmo das telas de neuroaprendizagem e de questionários.
      *
      * A tela mostra a **situação acadêmica**: curso acadêmico, unidade didática
@@ -22,14 +24,28 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import Kpi from './paineis/Kpi.svelte';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
+    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import PainelFrequenciaDiscente from './paineis/PainelFrequenciaDiscente.svelte';
     import type { FrequenciaUnidade, PresencaDiscente, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
 
-    let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
+    let {
+        config,
+        podeGerir,
+        naPagina = false,
+        aoFechar = () => {},
+        mostrarDiagnostico = false,
+    }: {
         config: ConfigApp;
         podeGerir: boolean;
+        /**
+         * Mostra o Diagnóstico discente no fim do
+         * histórico. A leitura segue a chave do Perfil cognitivo (`rel_neuro`,
+         * `diagnostico_*`/`questionarios_*`/`cognitivo_*`): quem vê só o
+         * histórico não recebe o bloco, em vez de ver um erro de permissão.
+         */
+        mostrarDiagnostico?: boolean;
         /**
          * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
          * preso — a navegação da página continua disponível.
@@ -223,6 +239,11 @@
     let erro = $state('');
     let aviso = $state('');
 
+    // Bottom navigation do histórico: a situação acadêmica atual e o
+    // Acompanhamento (informes ligados ao discente escolhido).
+    let aba = $state<'historico' | 'acompanhamento'>('historico');
+
+
     /** Alteração pendente de confirmação (§9): sem senha, só o diálogo. */
     let pendente = $state<{ tiporef: TipoRef; refid: number; status: Situacao; nome: string } | null>(null);
     let salvando = $state(false);
@@ -300,6 +321,8 @@
     let nomeCursoFiltro = $derived(
         (relatorio?.cursos ?? []).find((curso) => curso.id === cursoFiltro)?.nome ?? '',
     );
+    /** Nome do discente escolhido, para o texto do Acompanhamento. */
+    let nomeUsuario = $derived(usuarios.find((item) => item.id === usuarioId)?.nome ?? '');
 
     /** Colunas do cartão: as avaliações da unidade (linha sem recorte de ementa). */
     let colunasAvaliacao = $derived.by(() => {
@@ -365,6 +388,7 @@
         }
     });
 
+
     let totalListas = $derived(totalPaginas(listasFiltradas));
     let paginaAtualListas = $derived(paginaEfetiva(paginaListas, totalListas));
     let listasVisiveis = $derived(paginar(listasFiltradas, paginaAtualListas));
@@ -408,6 +432,7 @@
         }
         relatorio = resposta.relatorio;
     }
+
 
     function escolherUsuario(evento: Event): void {
         usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
@@ -609,24 +634,26 @@
             <label class="gs-filtro">
                 <span>Discente</span>
                 <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
-                    disabled={carregandoUsuarios || carregando} aria-label="Discente do histórico acadêmico">
+                    disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
                     <option value={0}>Selecione um discente</option>
                     {#each usuarios as usuario (usuario.id)}
                         <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
                     {/each}
                 </select>
             </label>
-            <label class="gs-filtro">
-                <span>Curso acadêmico</span>
-                <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
-                    disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
-                    aria-label="Curso acadêmico do discente">
-                    <option value={0}>Todos os cursos</option>
-                    {#each relatorio?.cursos ?? [] as curso (curso.id)}
-                        <option value={curso.id}>{curso.nome}</option>
-                    {/each}
-                </select>
-            </label>
+            {#if aba === 'historico'}
+                <label class="gs-filtro">
+                    <span>Curso acadêmico</span>
+                    <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
+                        disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
+                        aria-label="Curso acadêmico do discente">
+                        <option value={0}>Todos os cursos</option>
+                        {#each relatorio?.cursos ?? [] as curso (curso.id)}
+                            <option value={curso.id}>{curso.nome}</option>
+                        {/each}
+                    </select>
+                </label>
+            {/if}
         </div>
 
         {#if carregandoUsuarios}
@@ -635,6 +662,7 @@
             <p class="sys-vazio">Nenhum discente cadastrado em subturma.</p>
         {/if}
 
+        {#if aba === 'historico'}
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -1134,13 +1162,43 @@
                 {/if}
             </CartaoPainel>
         {/if}
+
+        <!-- Diagnóstico discente (movido do Perfil cognitivo): eventos, presença,
+             metodologias, fatos observados, acerto por unidade e o bloco
+             Questionários do mesmo discente, sem seletor próprio. -->
+        {#if mostrarDiagnostico && usuarioId > 0}
+            {#key usuarioId}
+                <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido />
+            {/key}
+        {/if}
+        {:else}
+            <AcompanhamentoInformes {config} userid={usuarioId} nomeUsuario={nomeUsuario} />
+        {/if}
+
+        {#if naPagina}
+            <!-- Bottom navigation do Relatório (Flowbite Svelte, §6): o histórico
+                 acadêmico atual e o Acompanhamento por discente, um de cada vez. -->
+            <BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-2' }}
+                aria-label="Seções do relatório discente">
+                <BottomNavItem btnName="Histórico" active={aba === 'historico'}
+                    aria-pressed={aba === 'historico'} onclick={() => (aba = 'historico')}>
+                    <BookOpenOutline />
+                    <span class="gs-bn-rotulo">Histórico</span>
+                </BottomNavItem>
+                <BottomNavItem btnName="Acompanhamento" active={aba === 'acompanhamento'}
+                    aria-pressed={aba === 'acompanhamento'} onclick={() => (aba = 'acompanhamento')}>
+                    <FileLinesOutline />
+                    <span class="gs-bn-rotulo">Acompanhamento</span>
+                </BottomNavItem>
+            </BottomNav>
+        {/if}
 {/snippet}
 
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o histórico abre no painel da página, sem
          drawer e sem camada (§1). -->
     <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
-    <section class="gs-painel-relatorio" aria-label="Histórico acadêmico discente">
+    <section class="gs-painel-relatorio" aria-label="Relatório discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
         </div>
@@ -1151,7 +1209,7 @@
         bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
+                <h2 id="gs-historico-titulo">Relatório discente</h2>
                 <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
@@ -1391,4 +1449,5 @@
     .gs-historico-observacao {
         white-space: pre-line;
     }
+
 </style>

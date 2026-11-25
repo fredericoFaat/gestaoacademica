@@ -5,15 +5,16 @@
     // é uma linha por par unidade + curso (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
-    import Alerta from '../lib/ui/Alerta.svelte';
+        import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type { ConfigApp } from '../lib/mount';
     import type { Opcao, CursoMoodleNeuro, RegistroNeuroAtividade } from '../lib/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
-    import { BrainOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
+    import { BrainOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -67,6 +68,12 @@
     const opcoesCursos = $derived<Opcao[]>(cursos.map((curso) => ({ id: curso.id, nome: curso.fullname })));
     const unidadeSelecionada = $derived(unidades.find((u) => u.id === unidadeId)?.nome ?? '');
     const cursoSelecionado = $derived(cursos.find((c) => c.id === courseId)?.fullname ?? '');
+    // Padrão do plano de aprendizagem (CadastroPlano): área, contagens e as
+    // atividades escolhidas à esquerda.
+    const rotuloArea = $derived(AREAS.find((item) => item.valor === area)?.rotulo ?? area);
+    const camposPreenchidos = $derived(
+        [unidadeId > 0, courseId > 0, quizids.length + lessonids.length > 0].filter(Boolean).length,
+    );
 
     async function carregarUnidades(): Promise<void> {
         const r = await operationApi<{ unidades: Unidade[] }>(config.apiUrl, config.sesskey, 'neuro_unidades');
@@ -188,33 +195,38 @@
     });
 </script>
 
+{#snippet icone()}<BrainOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><BrainOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="neuro-titulo">
-                {registro ? 'Editar atividades especializadas' : 'Novas atividades especializadas'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
-    <form class="gs-acesso-form" aria-labelledby="neuro-titulo"
-        onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidade e curso
-            </legend>
+    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). O
+         registro é o par unidade + curso, sem Título próprio. -->
+    <CadastroPlano idTitulo="neuro-titulo"
+        titulo={registro ? 'Editar atividades especializadas' : 'Novas atividades especializadas'}
+        raiz="Atividades especializadas" {icone}
+        selos={[
+            { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+            { texto: rotuloArea, tom: 'info' },
+            unidadeSelecionada ? { texto: unidadeSelecionada, tom: 'neutro' } : { texto: 'Sem unidade', tom: 'aviso' },
+            cursoSelecionado ? { texto: cursoSelecionado, tom: 'neutro' } : { texto: 'Sem curso', tom: 'aviso' },
+            { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+        ]}
+        preenchidos={camposPreenchidos} campos={3}
+        relacoes={[
+            { titulo: 'Quizzes', itens: quizzes.filter((q) => quizids.includes(q.id)),
+                vazio: courseId > 0 ? 'Nenhum quiz escolhido.' : '',
+                aoRemover: (id: number) => (quizids = quizids.filter((x) => x !== id)) },
+            { titulo: 'Lessons', itens: lessons.filter((l) => lessonids.includes(l.id)),
+                vazio: courseId > 0 ? 'Nenhuma lesson escolhida.' : '',
+                aoRemover: (id: number) => (lessonids = lessonids.filter((x) => x !== id)) },
+        ]}
+        seletor={atividadesDoCurso} tituloSeletor="Atividades do curso"
+        indicadores={[
+            { rotulo: 'Quizzes', texto: `${quizids.length} / ${quizzes.length}` },
+            { rotulo: 'Lessons', texto: `${lessonids.length} / ${lessons.length}` },
+            { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+        ]}
+        {topo} {acoes} aoEnviar={(evento) => { evento.preventDefault(); confirmar = true; }}>
+        {#snippet dados()}
             <div class="na-campo">
                 <label class="sys-label" for="neuro-area">Área</label>
                 <select id="neuro-area" class="sys-selecao" bind:value={area}>
@@ -223,44 +235,43 @@
                     {/each}
                 </select>
             </div>
-
             <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
                 placeholder="Selecione a unidade didática"
                 textoVazio="Nenhuma unidade didática cadastrada." />
-
             <SeletorUnico rotulo="Curso do Moodle vinculado" opcoes={opcoesCursos} bind:selecionado={courseId}
                 placeholder="Selecione o curso do Moodle"
                 textoVazio="Nenhum curso do Moodle vinculado à unidade didática." />
-        </fieldset>
-
-        <fieldset class="gs-acesso-bloco">
-            <legend class="gs-acesso-legenda">
-                <span class="gs-acesso-numero" aria-hidden="true">2</span> Atividades do curso
-            </legend>
-            <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
-                textoVazio="Nenhum quiz neste curso do Moodle." />
-            <MultiSelect rotulo="Lessons do curso" opcoes={lessons} bind:selecionados={lessonids}
-                textoVazio="Nenhuma lesson neste curso do Moodle." />
-
-            {#if carregando}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando as listas do curso…</p>
-            {/if}
-        </fieldset>
-
-        <CampoArquivado id="neuro-arquivado" bind:arquivado={arquivado} />
-
-        <div class="gs-acesso-acoes">
-            {#if registro}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-            {:else}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-            {/if}
-            <button type="submit" class="sys-botao sys-botao-primario" disabled={carregando}>Salvar</button>
-        </div>
-    </form>
-    </div>
-    </details>
+            <CampoArquivado id="neuro-arquivado" bind:arquivado={arquivado} />
+        {/snippet}
+    </CadastroPlano>
 </div>
+
+{#snippet topo()}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet atividadesDoCurso()}
+    <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
+        textoVazio="Nenhum quiz neste curso do Moodle." />
+    <MultiSelect rotulo="Lessons do curso" opcoes={lessons} bind:selecionados={lessonids}
+        textoVazio="Nenhuma lesson neste curso do Moodle." />
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando as listas do curso…</p>
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={carregando}>Salvar</button>
+{/snippet}
 
 <DialogoConfirmacao aberto={confirmar}
     titulo="Salvar atividades especializadas"

@@ -2,17 +2,19 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from '../gestao/CadastroPlano.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
-    import { ChevronDownOutline, GraduationCapOutline, LinkOutline, SchoolOutline } from 'flowbite-svelte-icons';
+    import { GraduationCapOutline, LinkOutline, SchoolOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
         CursoAcademico,
         EntidadeCursoAcademico,
@@ -179,6 +181,29 @@
         especialidades.length === 0 ? 'uma especialidade' : '',
     ].filter((item) => item !== ''));
     let semBase = $derived(ehVinculo && faltantes.length > 0);
+
+    // Padrão do plano de aprendizagem (CadastroPlano): prefixo do Título, "Usado
+    // por" (cursos da modalidade) e os números da barra.
+    const PREFIXO_ETAPA: Record<string, string> = {
+        curso_tipo: 'Modalidade_de_curso_',
+        curso: 'Curso_',
+        curso_vinculo: 'Vínculo_de_curso_',
+    };
+    let idEditado = $derived(editando && registro ? Number((registro as { id: number }).id) : 0);
+    let cursosDaModalidade = $derived(
+        entidade === 'curso_tipo' && idEditado > 0
+            ? cursos.filter((c) => Number(c.tipoid) === idEditado).map((c) => c.title)
+            : [],
+    );
+    let tipoNome = $derived(tipos.find((t) => t.id === tipoid)?.title ?? '');
+    let camposTotal = $derived(entidade === 'curso_tipo' ? 1 : ehCurso ? 5 : 4);
+    let camposPreenchidos = $derived(
+        (entidade === 'curso_tipo'
+            ? [descricao.trim() !== '']
+            : ehCurso
+                ? [sigla.trim() !== '', tipoid > 0, datainicio !== '' && datafim !== '', projetoid > 0, turmaids.length > 0]
+                : [cursoid > 0, projetoid > 0, turmaids.length > 0, especialidadeids.length > 0]).filter(Boolean).length,
+    );
 
     /** Carrega os tipos, os cursos e as opções dos campos de vínculo. */
     onMount(async () => {            const lista = await operationApi<{
@@ -481,166 +506,142 @@
     {/if}
 {/snippet}
 
+{#snippet iconeEtapa()}
+    {#if entidade === 'curso_tipo'}<SchoolOutline />{:else if entidade === 'curso'}<GraduationCapOutline />{:else}<LinkOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if entidade === 'curso_tipo'}
-                <SchoolOutline />
-            {:else if entidade === 'curso'}
-                <GraduationCapOutline />
-            {:else}
-                <LinkOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="crs-titulo">
-                {editando
-                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
-                    : entidade === 'curso_tipo'
-                        ? 'Nova modalidade de curso'
-                        : entidade === 'curso'
-                            ? 'Novo curso'
-                            : entidade === 'curso_vinculo'
-                                ? 'Novo vínculo de curso'
-                                : 'Novo cadastro'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {/if}
         <p class="sys-vazio">
             Para criar o vínculo, cadastre antes: {faltantes.join(', ')}.
         </p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="crs-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span>
-                    {entidade === 'curso_tipo' ? 'Dados da modalidade' : entidade === 'curso' ? 'Dados do curso e vínculo' : 'Dados do vínculo'}
-                </legend>
-            {#if ehVinculo}
-                <label class="sys-label" for="crs-curso">Curso</label>
-                <select id="crs-curso" class="sys-selecao" required bind:value={cursoid}>
-                    <option value={0}>Selecione o curso…</option>
-                    {#each cursos as curso (curso.id)}
-                        <option value={curso.id}>{curso.title}</option>
-                    {/each}
-                </select>
-
-                <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
-                <select id="crs-projeto" class="sys-selecao" required bind:value={projetoid}>
-                    <option value={0}>Selecione o projeto pedagógico…</option>
-                    {#each projetos as projeto (projeto.id)}
-                        <option value={projeto.id}>{projeto.title}</option>
-                    {/each}
-                </select>
-
-                <label class="sys-label" for="crs-curriculo-vinculo">Currículo (herdado do projeto)</label>
-                <input id="crs-curriculo-vinculo" class="sys-campo" type="text" readonly
-                    value={textoCurriculoHerdado} />
-
-                <label class="sys-label" for="crs-perfil-vinculo">Perfil por competências (herdado do projeto)</label>
-                <input id="crs-perfil-vinculo" class="sys-campo" type="text" readonly
-                    value={textoPerfilHerdado} />
-
-                {@render campoTurma()}
-                <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
-                    bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
-            {:else}
-                {#if entidade === 'curso'}
-                    <label class="sys-label" for="crs-sigla">Sigla</label>
-                    <input id="crs-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
-                {/if}
-
-                {#if entidade === 'curso'}
-                    <label class="sys-label" for="crs-tipo">Modalidade de curso</label>
-                    <select id="crs-tipo" class="sys-selecao" bind:value={tipoid}>
-                        <option value={0}>Sem modalidade definida</option>
-                        {#each tipos as tipo (tipo.id)}
-                            <option value={tipo.id}>{tipo.title || tipo.name}</option>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="crs-titulo"
+            titulo={editando
+                ? `Editar ${ROTULO[entidade].toLowerCase()}: ${codigo}`
+                : entidade === 'curso_tipo'
+                    ? 'Nova modalidade de curso'
+                    : entidade === 'curso' ? 'Novo curso' : 'Novo vínculo de curso'}
+            raiz={ROTULO[entidade]} icone={iconeEtapa}
+            selos={[
+                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
+                ...(ehCurso ? [tipoNome ? { texto: tipoNome, tom: 'info' as const } : { texto: 'Sem modalidade', tom: 'neutro' as const }] : []),
+                ...(ehCurso && sigla.trim() ? [{ texto: `Sigla ${sigla.trim()}`, tom: 'neutro' as const }] : []),
+                ...(entidade !== 'curso_tipo'
+                    ? [projetoSelecionado ? { texto: projetoSelecionado.title, tom: 'info' as const } : { texto: 'Sem projeto pedagógico', tom: 'aviso' as const }]
+                    : []),
+                ...(ehVinculo ? [] : [{ texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' as const : 'sucesso' as const }]),
+            ]}
+            nota={ehVinculo ? '' : descricao.trim()}
+            preenchidos={camposPreenchidos} campos={camposTotal}
+            relacoes={entidade === 'curso_tipo' ? [] : [
+                { titulo: 'Turma', itens: opcoesTurmas.filter((o) => turmaids.includes(o.id)),
+                    vazio: '',
+                    aoRemover: (id: number) => (turmaids = turmaids.filter((x) => x !== id)) },
+                { titulo: 'Especialidades', itens: opcoesEspecialidades.filter((o) => especialidadeids.includes(o.id)),
+                    vazio: '',
+                    aoRemover: (id: number) => (especialidadeids = especialidadeids.filter((x) => x !== id)) },
+            ]}
+            seletor={entidade === 'curso_tipo' ? undefined : vinculoDoCurso}
+            tituloSeletor="Vínculo do curso"
+            usadoPor={entidade === 'curso_tipo' ? {
+                titulo: 'Cursos da modalidade',
+                itens: cursosDaModalidade,
+                vazio: editando ? 'Nenhum curso usa esta modalidade.' : '',
+            } : null}
+            indicadores={entidade === 'curso_tipo' ? [
+                { rotulo: 'Cursos', texto: String(cursosDaModalidade.length) },
+            ] : [
+                { rotulo: 'Especialidades', texto: String(especialidadeids.length) },
+                { rotulo: 'Estudantes da turma', texto: turmaids.length > 0 ? String(usuariosTurma.length) : '0' },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
+                    percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="crs-titulo-campo" bind:valor={codigo} prefixo={PREFIXO_ETAPA[entidade]} ajuda={false} />
+                {#if ehVinculo}
+                    <label class="sys-label" for="crs-curso">Curso</label>
+                    <select id="crs-curso" class="sys-selecao" required bind:value={cursoid}>
+                        <option value={0}>Selecione o curso…</option>
+                        {#each cursos as curso (curso.id)}
+                            <option value={curso.id}>{curso.title}</option>
                         {/each}
                     </select>
-                {/if}
-
-                {#if entidade === 'curso'}
-                    <label class="sys-label" for="crs-inicio">Início em</label>
-                    <input id="crs-inicio" class="sys-campo" type="date" bind:value={datainicio} />
-
-                    <label class="sys-label" for="crs-fim">Término em</label>
-                    <input id="crs-fim" class="sys-campo" type="date" bind:value={datafim} />
-                {/if}
-
-                <label class="sys-label" for="crs-descricao">Descrição</label>
-                <textarea id="crs-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="crs-arquivado" bind:arquivado />
-            {/if}
-
-            </fieldset>
-
-            {#if ehCurso}
-                <!-- Vínculo do curso no próprio cadastro, novo e em edição: o curso
-                     é o que está sendo gravado, então não há dropdown de curso (§16). -->
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Vínculo do curso
-                    </legend>
-
-                <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
-                <select id="crs-projeto" class="sys-selecao" bind:value={projetoid}>
-                    <option value={0}>Selecione o projeto pedagógico…</option>
-                    {#each projetos as projeto (projeto.id)}
-                        <option value={projeto.id}>{projeto.title}</option>
-                    {/each}
-                </select>
-
-                <label class="sys-label" for="crs-curriculo-curso">Currículo (herdado do projeto)</label>
-                <input id="crs-curriculo-curso" class="sys-campo" type="text" readonly
-                    value={textoCurriculoHerdado} />
-
-                <label class="sys-label" for="crs-perfil-curso">Perfil por competências (herdado do projeto)</label>
-                <input id="crs-perfil-curso" class="sys-campo" type="text" readonly
-                    value={textoPerfilHerdado} />
-
-                {@render campoTurma()}
-                    <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
-                        bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
-                </fieldset>
-            {/if}
-
-            <div class="gs-acesso-acoes">
-                {#if editando}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+                    {#if ehCurso}
+                        <label class="sys-label" for="crs-sigla">Sigla</label>
+                        <input id="crs-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
+                            placeholder="Até 8 caracteres" />
+                        <label class="sys-label" for="crs-tipo">Modalidade de curso</label>
+                        <select id="crs-tipo" class="sys-selecao" bind:value={tipoid}>
+                            <option value={0}>Sem modalidade definida</option>
+                            {#each tipos as tipo (tipo.id)}
+                                <option value={tipo.id}>{tipo.title || tipo.name}</option>
+                            {/each}
+                        </select>
+                        <label class="sys-label" for="crs-inicio">Início em</label>
+                        <input id="crs-inicio" class="sys-campo" type="date" bind:value={datainicio} />
+                        <label class="sys-label" for="crs-fim">Término em</label>
+                        <input id="crs-fim" class="sys-campo" type="date" bind:value={datafim} />
+                    {/if}
+                    <label class="sys-label" for="crs-descricao">Descrição</label>
+                    <textarea id="crs-descricao" class="sys-area-texto" rows="3"
+                        bind:value={descricao}></textarea>
+                    <CampoArquivado id="crs-arquivado" bind:arquivado />
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet vinculoDoCurso()}
+    <!-- No curso o vínculo é do próprio cadastro (novo e em edição), sem dropdown
+         de curso (§16); na etapa de vínculo o curso fica à esquerda. -->
+    <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
+    <select id="crs-projeto" class="sys-selecao" required={ehVinculo} bind:value={projetoid}>
+        <option value={0}>Selecione o projeto pedagógico…</option>
+        {#each projetos as projeto (projeto.id)}
+            <option value={projeto.id}>{projeto.title}</option>
+        {/each}
+    </select>
+    <label class="sys-label" for="crs-curriculo-herdado">Currículo (herdado do projeto)</label>
+    <input id="crs-curriculo-herdado" class="sys-campo" type="text" readonly value={textoCurriculoHerdado} />
+    <label class="sys-label" for="crs-perfil-herdado">Perfil por competências (herdado do projeto)</label>
+    <input id="crs-perfil-herdado" class="sys-campo" type="text" readonly value={textoPerfilHerdado} />
+    {@render campoTurma()}
+    <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
+        bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
+{/snippet}
+
+{#snippet acoes()}
+    {#if editando}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <style>
     .gs-turma-usuarios {
@@ -663,13 +664,9 @@
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
     mensagem={editando
         ? 'Confirmar as alterações? A gravação será registrada no histórico de auditoria.'
-        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()}? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${codigo.trim() || `${PREFIXO_ETAPA[entidade]} (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="crs-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 

@@ -45,7 +45,7 @@
      * motivo e a tabela por unidade com a situação frente à regra.
      *
      * Compartilhado pelo "Relatório por discente" das listas de presença e pelo
-     * Histórico acadêmico discente (§6: componente de 2+ telas não se copia).
+     * Relatório discente (§6: componente de 2+ telas não se copia).
      * Somente leitura; os dados vêm de `relatorios::presencas_do_discente()`.
      */
     import { Table, TableBodyRow } from 'flowbite-svelte';

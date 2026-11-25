@@ -1,17 +1,19 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaAcoes from './ListaAcoes.svelte';
     import ListaOcupacoes from './ListaOcupacoes.svelte';
     import ListaSetores from './ListaSetores.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { BriefcaseOutline, BuildingOutline, ChevronDownOutline, TagOutline } from 'flowbite-svelte-icons';
 
     // O passo fica no App (bindable) e define a etapa do formulário e a lista.
@@ -80,11 +82,6 @@
         ocupacao: '',
         acao: 'Cadastre a ação usada na composição dos avisos.',
     };
-    const BLOCO_DADOS: Record<Item, string> = {
-        setor: 'Dados do setor',
-        ocupacao: 'Dados da ocupação',
-        acao: 'Dados da ação',
-    };
 
     let nome = $state('');
     let codigo = $state('');
@@ -101,6 +98,33 @@
     let perfis = $state<{ id: number; title: string }[]>([]);
     let opcoesCertificacoes = $derived(certificacoes.map((c) => ({ id: c.id, nome: c.title })));
     let opcoesPerfis = $derived(perfis.map((p) => ({ id: p.id, nome: p.title })));
+    // "Usado por" (padrão do plano de aprendizagem): contextos ocupacionais que
+    // citam a ocupação e quantos vínculos de pessoas citam o setor/a ocupação.
+    // Dos vínculos só a contagem: os nomes das pessoas não vêm para esta tela.
+    let contextosCadastrados = $state<{ title: string; ocupacaoids: number[] }[]>([]);
+    let vinculosCadastrados = $state<{ ocupacaoids: number[]; setorids: number[] }[]>([]);
+    let editandoItem = $derived(registro?.entidade === item);
+    let idEditado = $derived(editandoItem && registro ? Number(registro.item.id) : 0);
+    let contextosDaOcupacao = $derived(
+        item === 'ocupacao' && idEditado > 0
+            ? contextosCadastrados.filter((c) => c.ocupacaoids.includes(idEditado)).map((c) => c.title)
+            : [],
+    );
+    let vinculosDoItem = $derived(
+        idEditado > 0
+            ? vinculosCadastrados.filter((v) =>
+                item === 'setor' ? v.setorids.includes(idEditado) : v.ocupacaoids.includes(idEditado)).length
+            : 0,
+    );
+    let camposTotal = $derived(item === 'setor' ? 2 : item === 'ocupacao' ? 3 : 1);
+    let camposPreenchidos = $derived(
+        item === 'acao'
+            ? (codigo.trim() ? 1 : 0)
+            : [descricao.trim() !== '',
+                ...(item === 'setor' ? [sigla.trim() !== ''] : [certificacaoids.length > 0]),
+                ...(item === 'ocupacao' ? [perfilids.length > 0] : [])].filter(Boolean).length,
+    );
+
     let erro = $state('');
     let salvando = $state(false);
     // Confirmação do Salvar (§8): o item só grava depois do aceite.
@@ -158,14 +182,28 @@
      * etapa no drawer não precisa de nova consulta.
      */
     async function carregarRelacoes(): Promise<void> {
-        const [listaEspecialidades, listaCompetencias] = await Promise.all([
+        const [listaEspecialidades, listaCompetencias, listaEstrutura] = await Promise.all([
             operationApi<{ certificacoes: { id: number; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'especialidade_listar',
             ),
             operationApi<{ perfis: { id: number; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'competencia_listar',
             ),
+            operationApi<{
+                contextos?: { title: string; ocupacaoids: number[] }[];
+                vinculos?: { ocupacaoids: number[]; setorids: number[] }[];
+            }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
         ]);
+        if (listaEstrutura.ok) {
+            contextosCadastrados = (listaEstrutura.contextos ?? []).map((c) => ({
+                title: c.title,
+                ocupacaoids: (c.ocupacaoids ?? []).map(Number),
+            }));
+            vinculosCadastrados = (listaEstrutura.vinculos ?? []).map((v) => ({
+                ocupacaoids: (v.ocupacaoids ?? []).map(Number),
+                setorids: (v.setorids ?? []).map(Number),
+            }));
+        }
         if (listaEspecialidades.ok) {
             certificacoes = listaEspecialidades.certificacoes;
         }
@@ -265,97 +303,66 @@
     }
 </script>
 
+{#snippet iconeItem()}
+    {#if item === 'setor'}<BuildingOutline />{:else if item === 'ocupacao'}<BriefcaseOutline />{:else}<TagOutline />{/if}
+{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            {#if item === 'setor'}
-                <BuildingOutline />
-            {:else if item === 'ocupacao'}
-                <BriefcaseOutline />
-            {:else}
-                <TagOutline />
-            {/if}
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-est-titulo">
-                {registro?.entidade === item ? TITULO_EDICAO[item] : TITULO[item]}
-            </h3>
-            {#if registro?.entidade === item}
-                <p class="sys-muted">Ajuste os dados de “{registro.item.title || registro.item.name}”.</p>
-            {:else if AJUDA[item]}
-                <p class="sys-muted">{AJUDA[item]}</p>
-            {/if}
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
-    <form class="gs-acesso-form" aria-labelledby="gs-est-titulo" onsubmit={pedirConfirmacaoItem}>
-        {#if item === 'acao'}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[item]}
-                </legend>
-                <p class="sys-muted">A ação é identificada pelo Título, definido na confirmação da gravação.</p>
-            </fieldset>
-        {:else}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[item]}
-                </legend>
+    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+    <CadastroPlano idTitulo="gs-est-titulo"
+        titulo={editandoItem ? `${TITULO_EDICAO[item]}: ${codigo}` : TITULO[item]}
+        raiz={rotulo[item]} icone={iconeItem}
+        selos={[
+            { texto: editandoItem ? 'Em edição' : 'Novo cadastro', tom: editandoItem ? 'aviso' : 'info' },
+            ...(item === 'setor' ? [{ texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' as const }] : []),
+            ...(item === 'acao' ? [] : [{ texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' as const : 'sucesso' as const }]),
+        ]}
+        nota={item === 'acao' ? AJUDA.acao : descricao.trim()}
+        preenchidos={camposPreenchidos} campos={camposTotal}
+        relacoes={item === 'ocupacao' ? [
+            {
+                titulo: 'Certificações',
+                itens: opcoesCertificacoes.filter((o) => certificacaoids.includes(o.id)),
+                vazio: '',
+                aoRemover: (id: number) => (certificacaoids = certificacaoids.filter((x) => x !== id)),
+            },
+            {
+                titulo: 'Perfis por competências',
+                itens: opcoesPerfis.filter((o) => perfilids.includes(o.id)),
+                vazio: '',
+                aoRemover: (id: number) => (perfilids = perfilids.filter((x) => x !== id)),
+            },
+        ] : []}
+        seletor={item === 'ocupacao' ? seletorOcupacao : undefined}
+        tituloSeletor="Certificações e perfis da ocupação"
+        usadoPor={item === 'ocupacao' ? {
+            titulo: 'Contextos ocupacionais que usam a ocupação',
+            itens: contextosDaOcupacao,
+            vazio: editandoItem ? 'Nenhum contexto ocupacional usa esta ocupação.' : '',
+        } : null}
+        indicadores={[
+            ...(item === 'acao' ? [] : [{ rotulo: 'Vínculos', texto: editandoItem ? String(vinculosDoItem) : '0' }]),
+            ...(item === 'ocupacao' ? [{ rotulo: 'Contextos', texto: String(contextosDaOcupacao.length) }] : []),
+            { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
+                percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
+        ]}
+        {topo} {acoes} aoEnviar={pedirConfirmacaoItem}>
+        {#snippet dados()}
+            <!-- Setor, ocupação e ação têm o Título no próprio formulário (exceção ao §6). -->
+            <CampoTitulo id="est-titulo" bind:valor={codigo} prefixo={prefixo[item]} ajuda={false} />
+            {#if item !== 'acao'}
+                {#if item === 'setor'}
+                    <label class="sys-label" for="est-sigla">Sigla</label>
+                    <input id="est-sigla" class="sys-campo" type="text" maxlength="8"
+                        bind:value={sigla} placeholder="Até 8 caracteres" />
+                {/if}
                 <label class="sys-label" for="est-descricao">Descrição</label>
-                <textarea id="est-descricao" class="sys-area-texto" rows="4"
+                <textarea id="est-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>
-
                 <CampoArquivado id="est-arquivado" bind:arquivado />
-            </fieldset>
-        {/if}
-
-        {#if item === 'setor'}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
-                </legend>
-                <label class="sys-label" for="est-sigla">Sigla</label>
-                <input id="est-sigla" class="sys-campo" type="text" maxlength="8"
-                    bind:value={sigla} placeholder="Até 8 caracteres" />
-            </fieldset>
-        {:else if item === 'ocupacao'}
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Certificações e perfis
-                </legend>
-                <MultiSelect rotulo="Certificações (opcional)" opcoes={opcoesCertificacoes}
-                    bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
-                <MultiSelect rotulo="Perfis por competências (opcional)" opcoes={opcoesPerfis}
-                    bind:selecionados={perfilids} textoVazio="Nenhum perfil por competências cadastrado." />
-            </fieldset>
-        {/if}
-
-        <div class="gs-acesso-acoes">
-            {#if registro?.entidade === item}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
-            {:else}
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
             {/if}
-            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>Salvar</button>
-        </div>
-    </form>
-    </div>
-    </details>
+        {/snippet}
+    </CadastroPlano>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
          do próprio formulário, com exportação, edição, detalhe e exclusão. -->
@@ -379,22 +386,43 @@
     </details>
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet seletorOcupacao()}
+    <MultiSelect rotulo="Certificações (opcional)" opcoes={opcoesCertificacoes}
+        bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
+    <MultiSelect rotulo="Perfis por competências (opcional)" opcoes={opcoesPerfis}
+        bind:selecionados={perfilids} textoVazio="Nenhum perfil por competências cadastrado." />
+{/snippet}
+
+{#snippet acoes()}
+    {#if editandoItem}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>Salvar</button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmacaoItem}
     titulo={registro?.entidade === item ? 'Salvar alterações' : 'Salvar cadastro'}
     mensagem={registro?.entidade === item
         ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
+        : `Confirmar o cadastro "${nome || codigo.trim() || `${prefixo[item]} (próximo número)`}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoItem = false;
         void salvar();
     }}
     aoCancelar={() => (confirmacaoItem = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="est-codigo-confirmacao" bind:valor={codigo}
-            ajuda={item === 'ocupacao' ? '' : codigo.trim() === ''
-                ? `Preencha o Título ou deixe em branco para gerar ${prefixo[item]} + 4 números.`
-                : `Gerado automaticamente como ${prefixo[item]} + 4 números; pode ser editado.`} />
-    {/snippet}</DialogoConfirmacao>
+/>

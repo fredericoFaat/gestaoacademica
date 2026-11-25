@@ -70,6 +70,12 @@
                 <dd>{registro.cursos.length > 0 ? registro.cursos.join(', ') : SEM_DATA}</dd>
                 <dt>Pré-requisitos</dt>
                 <dd>{registro.prerequisitos.length > 0 ? registro.prerequisitos.join(', ') : SEM_DATA}</dd>
+                <dt>Ocupações</dt>
+                <dd>{(registro.ocupacoes ?? []).length > 0 ? (registro.ocupacoes ?? []).join(', ') : SEM_DATA}</dd>
+                <dt>Perfis por competências (herdados)</dt>
+                <dd>{(registro.perfis ?? []).length > 0 ? (registro.perfis ?? []).join(', ') : SEM_DATA}</dd>
+                <dt>Certificações (herdadas)</dt>
+                <dd>{(registro.certificacoes ?? []).length > 0 ? (registro.certificacoes ?? []).join(', ') : SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'avaliacao'}
                 <dt>Sigla</dt>

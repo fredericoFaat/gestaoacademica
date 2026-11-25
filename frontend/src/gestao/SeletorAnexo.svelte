@@ -17,6 +17,7 @@
         draftitemid = $bindable(0),
         enviando = $bindable(false),
         desabilitado = false,
+        ocultarRotulo = false,
         aoErro,
         aoEscolher,
     }: {
@@ -36,6 +37,8 @@
         /** Upload em andamento: o formulário desabilita o envio enquanto for true. */
         enviando?: boolean;
         desabilitado?: boolean;
+        /** Esconde o rótulo da tela, mantendo-o como nome acessível do campo. */
+        ocultarRotulo?: boolean;
         aoErro?: (mensagem: string) => void;
         /** Chamado ao escolher um arquivo, antes da validação: limpa o aviso anterior. */
         aoEscolher?: () => void;
@@ -177,7 +180,7 @@
 
 <div class="gs-anexo" class:gs-anexo-arrastando={arrastando} role="group"
     ondragover={sobreArrasto} ondragleave={sairArrasto} ondrop={soltarArrasto}>
-    <span class="sys-label" id={`gs-anexo-${uid}-rotulo`}>{rotulo}</span>
+    <span class={ocultarRotulo ? 'sr-only' : 'sys-label'} id={`gs-anexo-${uid}-rotulo`}>{rotulo}</span>
     <input id={`gs-anexo-${uid}-campo`} class="gs-anexo-campo" type="file" bind:this={entradaArquivo}
         accept={extensoes.map((e) => `.${e}`).join(',')} onchange={enviarArquivo} disabled={desabilitado}
         aria-labelledby={`gs-anexo-${uid}-rotulo`} aria-describedby={`gs-anexo-${uid}-dica`} />

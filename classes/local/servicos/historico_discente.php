@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 use local_gestaoacademica\local\capabilities;
 
 /**
- * Histórico acadêmico discente (relatório por estudante do Relatório).
+ * Relatório discente (relatório por estudante do Relatório).
  *
  * Consolida duas situações que **não** se misturam na tela:
  *
@@ -84,6 +84,9 @@ class historico_discente {
 
     /** Teto de estudantes listados no seletor, como nos demais relatórios. */
     public const LIMITE_USUARIOS = 500;
+
+    /** Teto de informes listados no Acompanhamento do discente. */
+    public const LIMITE_INFORMES = 100;
 
     /**
      * Estudantes com matrícula acadêmica: membros de alguma subturma.
@@ -360,6 +363,111 @@ class historico_discente {
             'frequencia' => self::frequencia($userid, $cursos),
             'diarios' => $diarios,
         ];
+    }
+
+    /**
+     * Informes a que o discente se relaciona (Acompanhamento do histórico).
+     *
+     * O informe não tem destinatários: o vínculo de um discente com o registro é a
+     * **participação** nele — criador (`usermodified`), acompanhante do fluxo
+     * (`acompanhanteid`, §11), responsável por uma etapa (`_enquete_etapa`) ou
+     * autor/destinatário da troca de informações (`_informe_reenvio`). Cada item é
+     * o detalhe do informe (`informes::detalhar()`), com os rótulos da relação que
+     * liga o estudante ao registro.
+     *
+     * @param int $userid discente
+     * @return array
+     */
+    public static function informes(int $userid): array {
+        global $DB;
+
+        if ($userid <= 0) {
+            return [];
+        }
+
+        $params = [
+            'modalidade' => informes::MODALIDADE,
+            'criador' => $userid,
+            'acompanhante' => $userid,
+            'etapa' => $userid,
+            'autor' => $userid,
+            'destinatario' => $userid,
+        ];
+        $sql = "SELECT e.id, e.timecreated
+                  FROM {local_gestaoacademica_enquete} e
+             LEFT JOIN {local_gestaoacademica_enquete_etapa} t ON t.enqueteid = e.id
+             LEFT JOIN {" . informes::TABELA_REENVIO . "} r ON r.informeid = e.id
+                 WHERE e.modalidade = :modalidade
+                   AND (e.usermodified = :criador
+                        OR e.acompanhanteid = :acompanhante
+                        OR t.userid = :etapa
+                        OR r.userid = :autor
+                        OR r.destinatarioid = :destinatario)
+              GROUP BY e.id, e.timecreated
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $ids = $DB->get_fieldset_sql($sql, $params, 0, self::LIMITE_INFORMES);
+        if (!$ids) {
+            return [];
+        }
+
+        // Relações do discente com cada informe, uma consulta por tabela (nunca
+        // uma por registro).
+        [$insql, $inparams] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'inf');
+        $registros = $DB->get_records_select(
+            enquetes::TABELA_ENQUETE,
+            "id $insql",
+            $inparams,
+            '',
+            'id, usermodified, acompanhanteid'
+        );
+        $etapas = $DB->get_records_select(
+            'local_gestaoacademica_enquete_etapa',
+            "enqueteid $insql AND userid = :etapa",
+            $inparams + ['etapa' => $userid],
+            '',
+            'id, enqueteid, tipo'
+        );
+        $reenvios = $DB->get_records_select(
+            informes::TABELA_REENVIO,
+            "informeid $insql AND (userid = :autor OR destinatarioid = :destinatario)",
+            $inparams + ['autor' => $userid, 'destinatario' => $userid],
+            '',
+            'id, informeid, userid, destinatarioid'
+        );
+
+        $relacoes = [];
+        foreach ($registros as $registro) {
+            $id = (int) $registro->id;
+            if ((int) $registro->usermodified === $userid) {
+                $relacoes[$id][] = 'Criou o formulário';
+            }
+            if ((int) $registro->acompanhanteid === $userid) {
+                $relacoes[$id][] = 'Acompanha o fluxo';
+            }
+        }
+        foreach ($etapas as $etapa) {
+            $relacoes[(int) $etapa->enqueteid][] = (string) $etapa->tipo === 'arquivamento'
+                ? 'Responsável pelo arquivamento'
+                : 'Responsável pela análise';
+        }
+        foreach ($reenvios as $reenvio) {
+            if ((int) $reenvio->userid === $userid) {
+                $relacoes[(int) $reenvio->informeid][] = 'Acrescentou informação';
+            }
+            if ((int) $reenvio->destinatarioid === $userid) {
+                $relacoes[(int) $reenvio->informeid][] = 'Recebeu informação';
+            }
+        }
+
+        $saida = [];
+        foreach ($ids as $id) {
+            $item = informes::detalhar((int) $id, $userid);
+            // O mesmo estudante pode ter duas etapas (análise e arquivamento):
+            // o rótulo repetido sai uma vez só.
+            $item['relacoes'] = array_values(array_unique($relacoes[(int) $id] ?? []));
+            $saida[] = $item;
+        }
+        return $saida;
     }
 
     /**
@@ -817,9 +925,28 @@ class historico_discente {
      * @return array
      */
     public static function cursos_academicos(int $userid, array $situacoes = []): array {
+        return self::cursos_das_turmas($userid, self::turmas_do_estudante($userid), $situacoes);
+    }
+
+    /**
+     * Cursos acadêmicos dos vínculos que citam as turmas informadas, com as
+     * unidades, as ementas, os conteúdos e a situação gravada de cada um.
+     *
+     * É a montagem única do curso por estudante: o Relatório discente chega
+     * pelas turmas das subturmas ({@see self::cursos_academicos()}) e o Plano de
+     * aprendizagem pelas turmas do próprio usuário
+     * ({@see planos_aprendizagem::planos()}). As situações são as de
+     * `_historico_status`, então o que a gestão muda no relatório aparece nos dois.
+     *
+     * @param int $userid estudante (situações e notas)
+     * @param int[] $turmas turmas do estudante
+     * @param array $situacoes mapa tiporef → refid → situação
+     * @return array
+     */
+    public static function cursos_das_turmas(int $userid, array $turmas, array $situacoes = []): array {
         global $DB;
 
-        $turmas = self::turmas_do_estudante($userid);
+        $turmas = array_values(array_filter(array_map('intval', $turmas), static fn(int $id): bool => $id > 0));
         if (!$turmas) {
             return [];
         }
@@ -880,9 +1007,22 @@ class historico_discente {
                 // A lista plana `conteudos` continua no payload para o resumo.
                 $ementas = [];
                 $conteudos = [];
+                // Ordem do currículo (formulário do currículo): ementas da unidade e
+                // conteúdos de cada ementa; o que não foi ordenado vem por título.
+                $ordem = $unidade['ordemementas'] ?? [];
+                $ordemconteudos = [];
+                foreach ($ordem as $item) {
+                    $ordemconteudos[(int) $item['ementaid']] = $item['conteudoids'];
+                }
+                $ementasdaunidade = [];
                 foreach (self::ementas_por_unidade()[$unidadeid] ?? [] as $ementaid => $ementa) {
+                    $ementasdaunidade[] = ['id' => (int) $ementaid] + $ementa;
+                }
+                foreach (self::ordenar_pelos_ids($ementasdaunidade, array_column($ordem, 'ementaid')) as $ementa) {
+                    $ementaid = (int) $ementa['id'];
                     $itens = [];
-                    foreach (self::elementos_por_ementa()[$ementaid] ?? [] as $conteudo) {
+                    foreach (self::ordenar_pelos_ids(self::elementos_por_ementa()[$ementaid] ?? [],
+                            $ordemconteudos[$ementaid] ?? []) as $conteudo) {
                         $item = [
                             'id' => (int) $conteudo['id'],
                             'nome' => (string) $conteudo['nome'],
@@ -1027,7 +1167,12 @@ class historico_discente {
     }
 
     /**
-     * Unidades didáticas de um currículo, em ordem de nome.
+     * Unidades didáticas de um currículo, na ordem do currículo.
+     *
+     * A posição é a gravada no vínculo (`sortorder`, reposicionada no formulário
+     * do currículo); no empate, o nome. `ordemementas` leva a ordem das ementas e
+     * dos conteúdos da unidade neste currículo. A posição é o nível de
+     * complexidade (1ª posição, nível 1): a lista já sai nessa ordem.
      *
      * @param int $curriculoid
      * @return array lista de ['id','nome','codigo','cargahoraria']
@@ -1041,14 +1186,14 @@ class historico_discente {
 
         $sql = "SELECT u.id, u.title, u.sigla, u.description, t.title AS tipo,
                        v.cargahoraria, mt.title AS modulo, pt.title AS periodo,
-                       v.campo, v.prerequisitoids
+                       v.campo, v.prerequisitoids, v.sortorder, v.ordemementas
                   FROM {local_gestaoacademica_curriculo_vinculo} v
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = v.unidadecurricularid
              LEFT JOIN {local_gestaoacademica_unidade_curricular_tipo} t ON t.id = u.tipoid
              LEFT JOIN {local_gestaoacademica_curriculo_modulo_tipo} mt ON mt.id = v.modulotipoid
              LEFT JOIN {local_gestaoacademica_curriculo_periodo_tipo} pt ON pt.id = v.periodotipoid
                  WHERE v.curriculoid = :curriculoid
-              ORDER BY u.title ASC, u.id ASC";
+              ORDER BY v.sortorder ASC, u.title ASC, u.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, ['curriculoid' => $curriculoid]) as $registro) {
             $saida[] = [
@@ -1062,9 +1207,33 @@ class historico_discente {
                 'campo' => (string) ($registro->campo ?? ''),
                 'prerequisitos' => comum::ids_array($registro->prerequisitoids ?? ''),
                 'cargahoraria' => (float) ($registro->cargahoraria ?? 0),
+                'ordemementas' => curriculos::ordem_ementas_gravada($registro->ordemementas ?? null),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Reordena itens pela lista de ids: os citados primeiro, na ordem dela; os
+     * demais depois, na ordem em que já estavam (por título).
+     *
+     * @param array $itens itens com a chave `id` (a chave do array é descartada)
+     * @param int[] $ids ordem desejada
+     * @return array
+     */
+    private static function ordenar_pelos_ids(array $itens, array $ids): array {
+        if (!$ids) {
+            return array_values($itens);
+        }
+        $posicao = array_flip(array_values($ids));
+        $lista = array_values($itens);
+        $indices = array_keys($lista);
+        usort($indices, static function (int $a, int $b) use ($lista, $posicao): int {
+            $pa = $posicao[(int) $lista[$a]['id']] ?? PHP_INT_MAX;
+            $pb = $posicao[(int) $lista[$b]['id']] ?? PHP_INT_MAX;
+            return $pa <=> $pb ?: $a <=> $b;
+        });
+        return array_map(static fn(int $i) => $lista[$i], $indices);
     }
 
     /**

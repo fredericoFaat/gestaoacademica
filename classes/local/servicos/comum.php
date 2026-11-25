@@ -498,4 +498,84 @@ class comum {
             throw new \moodle_exception($erro, 'local_gestaoacademica');
         }
     }
+
+    /**
+     * Chave do perfil a partir de um token (chave ou rótulo), sem diferenciar caixa.
+     *
+     * Os perfis marcáveis são os de `autorizacoes::PERFIS`: o gestor fica de fora
+     * porque vê todas as modalidades (§11).
+     *
+     * @param string $token
+     * @return string chave do perfil; '' quando o token não é um perfil marcável
+     */
+    public static function perfil_por_token(string $token): string {
+        $token = \core_text::strtolower(trim($token));
+        foreach (autorizacoes::PERFIS as $perfil) {
+            $rotulo = \core_text::strtolower(autorizacoes::ROTULOS[$perfil] ?? $perfil);
+            if ($token === $perfil || $token === $rotulo) {
+                return $perfil;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Normaliza a lista de perfis de uma modalidade (array ou texto com | , ;).
+     *
+     * Sem perfis marcados a modalidade aparece para todos os perfis (§11).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function normalizar_perfis($valor): array {
+        $tokens = is_array($valor) ? $valor : preg_split('/[|,;]+/', (string) $valor);
+        $saida = [];
+        foreach ($tokens ?: [] as $token) {
+            // O perfil `comum` passou a se chamar `discente` (valor antigo gravado
+            // nas modalidades continua valendo como discente).
+            if (mb_strtolower(trim((string) $token)) === 'comum') {
+                $token = 'discente';
+            }
+            $perfil = self::perfil_por_token((string) $token);
+            if ($perfil !== '') {
+                $saida[$perfil] = $perfil;
+            }
+        }
+        return array_values($saida);
+    }
+
+    /**
+     * Perfis gravados na modalidade (JSON em coluna de texto).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function perfis_gravados($valor): array {
+        if (is_array($valor)) {
+            return self::normalizar_perfis($valor);
+        }
+        $decodificado = json_decode((string) $valor, true);
+        return self::normalizar_perfis(is_array($decodificado) ? $decodificado : []);
+    }
+
+    /**
+     * A modalidade aparece para o usuário na escolha?
+     *
+     * O gestor vê todas; sem perfis marcados a modalidade é de todos; com perfis,
+     * é de quem tem ao menos um deles.
+     *
+     * @param string[] $perfis
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function perfil_alcanca(array $perfis, int $userid = 0): bool {
+        if (!$perfis) {
+            return true;
+        }
+        $doUsuario = autorizacoes::perfis_do_usuario($userid);
+        if (in_array(autorizacoes::PERFIL_GESTOR, $doUsuario, true)) {
+            return true;
+        }
+        return (bool) array_intersect($perfis, $doUsuario);
+    }
 }

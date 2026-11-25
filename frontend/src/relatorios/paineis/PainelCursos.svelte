@@ -9,6 +9,8 @@
      */
     import { SEM_DATA, dataCurta } from '../../lib/datas';
     import { rotuloVinculo, tomVinculo } from '../comum';
+    import Paginacao from '../../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../../lib/paginar';
     import type { ResumoCurso } from '../tipos';
 
     let {
@@ -16,32 +18,76 @@
         abertaId,
         podeGerir,
         textoVazio,
+        selecionadas = [],
+        aoAlternarTodas,
+        aoAlternar,
         aoExportar,
         aoDetalhar,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         cursos: ResumoCurso[];
         abertaId: number | null;
         podeGerir: boolean;
         textoVazio: string;
+        /** Linhas marcadas: o CSV leva só elas; sem seleção, a lista filtrada. */
+        selecionadas?: number[];
+        /** Recebe os ids da página visível: a seleção em lote marca só o que está à vista. */
+        aoAlternarTodas: (ids: number[]) => void;
+        aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
+
+    // Cinco cursos por página, como nas listas de Cadastrados (§6); a página volta
+    // à primeira quando o filtro muda a lista.
+    let pagina = $state(1);
+    let assinaturaAnterior = '';
+    $effect(() => {
+        const assinatura = cursos.map((item) => item.id).join(',');
+        if (assinatura !== assinaturaAnterior) {
+            assinaturaAnterior = assinatura;
+            pagina = 1;
+        }
+    });
+    let total = $derived(totalPaginas(cursos));
+    let atual = $derived(paginaEfetiva(pagina, total));
+    let visiveis = $derived(paginar(cursos, atual));
+    let todasMarcadas = $derived(visiveis.length > 0 && visiveis.every((item) => selecionadas.includes(item.id)));
+    let contagemExportacao = $derived(selecionadas.length || cursos.length);
 </script>
 
 {#if cursos.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({cursos.length})
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                onclick={() => aoAlternarTodas(visiveis.map((item) => item.id))}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${visiveis.length})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
+        </div>
     </div>
 {/if}
 {#if !cursos.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela gs-cadastrados-tabela"
+            aria-label="Relatório de cursos">
             <thead>
                 <tr>
+                    <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                     <th scope="col">Curso acadêmico</th>
                     <th scope="col">Projeto pedagógico</th>
                     <th scope="col">Currículo</th>
@@ -53,8 +99,14 @@
                 </tr>
             </thead>
             <tbody>
-                {#each cursos as curso (curso.id)}
+                {#each visiveis as curso (curso.id)}
                     <TableBodyRow class={abertaId === curso.id ? 'gs-linha-ativa' : ''}>
+                        <td>
+                            <input type="checkbox" class="sys-caixa-selecao"
+                                checked={selecionadas.includes(curso.id)}
+                                aria-label={`Selecionar ${curso.name}`}
+                                onchange={() => aoAlternar(curso.id)} />
+                        </td>
                         <td>
                             <strong>{curso.name}</strong>
                             <div class="gs-relatorio-meta">
@@ -119,4 +171,6 @@
             </tbody>
         </Table>
     </div>
+    <Paginacao pagina={atual} paginas={total} rotulo="cursos cadastrados"
+        aoMudar={(nova) => (pagina = nova)} />
 {/if}

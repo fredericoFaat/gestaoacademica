@@ -61,6 +61,15 @@ class csv {
         // como fato observado no atalho da modalidade de fluxo, check-list, legenda
         // e ações).
         'legenda', 'diario',
+        // Diário de rotina: o curso acadêmico e os registros (data, descrição,
+        // legenda de "Registros de rotina", turma, subturmas e unidades didáticas).
+        'rotina',
+        // Modalidade de diário de rotina: modalidade de fluxo, check-list e perfis.
+        'rotina_modalidade',
+        // Modalidade de diário de instrução: o mesmo cadastro da de rotina.
+        'diario_modalidade',
+        // Modalidade de lista de presença: o mesmo cadastro da de rotina.
+        'lista_modalidade',
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
         'metodologia',
@@ -83,9 +92,11 @@ class csv {
         'subturma' => ['tipo', 'id', 'codigo', 'descricao', 'usuarios', 'turmas'],
         // Enquete: a **modalidade** escolhe a modalidade de fluxo (`tipocodigo`) e a enquete
         // tem o tipo derivado dele — a etapa Tipo de enquete saiu e não há entidade.
-        // Modalidade de enquete: a modalidade de fluxo e as perguntas. A unidade
-        // didática não é da modalidade — ela é da enquete (`unidadecodigo`).
-        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas'],
+        // Modalidade de enquete: a modalidade de fluxo, as perguntas e os metadados
+        // curriculares opcionais (cursos, unidades, ementas e conteúdos, por `|`). A
+        // unidade didática da enquete encaminhada continua em `unidadecodigo`.
+        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas', 'perfis', 'cursos', 'unidades', 'ementas',
+            'conteudos'],
         'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'unidadecodigo', 'datainicio', 'datafim', 'anonima'],
         // Ocupação: além do código, as certificações e os perfis por competências dela
         // (campos do cadastro, como os quadros da especialidade).
@@ -110,18 +121,19 @@ class csv {
         'elemento' => ['tipo', 'id', 'codigo', 'descricao', 'ementas', 'tepr', 'competencias', 'tiposconteudo'],
         // Informes: o informe não tem nome próprio; a descrição é obrigatória. O
         // modalidade de check-list é opcional e o snapshot dos itens vai em `checklist`.
-        'fluxo_tipo' => ['tipo', 'id', 'codigo', 'modalidades', 'tarefas'],
+        'fluxo_tipo' => ['tipo', 'id', 'codigo', 'modalidades', 'forafluxo', 'tarefas'],
         'informe_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'itens'],
         // Modalidade de informe (MINF): a modalidade de fluxo vem em `tipocodigo` e os campos
         // do formulário vão em `campos`, um JSON de lista com `nome` e `tipo`
         // (`texto` = textarea, `input` = linha única).
-        'informe_modalidade_texto' => ['tipo', 'id', 'codigo', 'tipocodigo', 'campos'],
-        'informe' => ['tipo', 'id', 'codigo', 'tipocodigo', 'modalidadecodigo', 'checklist'],
+        // `perfis` lista os perfis que veem a modalidade na escolha (vazio = todos).
+        'informe_modalidade_texto' => ['tipo', 'id', 'codigo', 'tipocodigo', 'campos', 'perfis'],
+        'informe' => ['tipo', 'id', 'codigo', 'tipocodigo', 'modalidadecodigo', 'checklist', 'legendas'],
         // Especialidades, competências, funções e programação.
         'quadro' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
         'especialidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'quadros'],
         // Certificação leva a sigla, como a ação: é campo do cadastro.
-        'certificacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
+        'certificacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'perfis'],
         // A competência não tem mais tipo: o próprio código a identifica.
         'competencia' => ['tipo', 'id', 'codigo', 'descricao'],
         'perfil' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'competencias'],
@@ -141,7 +153,7 @@ class csv {
         // Avisos: a modalidade escolhe a modalidade de fluxo e tem os campos; o aviso
         // tem os valores preenchidos na ordem dos campos da modalidade. Não há etapa de
         // tipo de aviso: o `tipocodigo` é o código de uma modalidade de fluxo (`fluxo_tipo`).
-        'publicacao_modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'template', 'slots'],
+        'publicacao_modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'template', 'slots', 'perfis'],
         'publicacao' => ['tipo', 'id', 'modalidadecodigo', 'perfis', 'valores'],
         // Currículo: o código de cada etapa é automático (Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_)
         // e serve só de referência; o vínculo e o pré-requisito apontam para os
@@ -152,7 +164,7 @@ class csv {
         'curriculo_campo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo' => ['tipo', 'id', 'codigo', 'descricao', 'datainicio'],
         'curriculo_vinculo' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'cargahoraria',
-            'campo', 'modulocodigo', 'periodocodigo', 'cursos'],
+            'campo', 'modulocodigo', 'periodocodigo', 'cursos', 'ocupacoes'],
         'curriculo_prerequisito' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
         'curriculo_avaliacao_tipo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo_avaliacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ementas', 'unidades',
@@ -172,17 +184,29 @@ class csv {
         // números e o código da coluna é só referência.
         'lista_presenca' => ['tipo', 'id', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
             'acessoirregular', 'docenteausente', 'observacoes', 'eventos', 'presencas'],
-        // Legenda: as duas marcações de uso definem onde ela aparece (motivo de
-        // ausência na lista de presença e fato observado no diário).
+        // Legenda: a categoria define onde ela aparece (motivos de ausência na
+        // lista de presença e fatos observados no diário); informe e os dois
+        // acompanhamentos continuam pelas marcações de serviço.
         // A legenda não pede Nome: o código Legenda_ é o rótulo, com descrição
         // opcional e os campos da etapa.
-        'legenda' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'motivoausencia', 'fatoobservado'],
+        'legenda' => ['tipo', 'id', 'codigo', 'categoria', 'descricao', 'sigla', 'lista_presenca',
+            'diario', 'informe', 'acompanhamento_discente', 'acompanhamento_docente'],
         // Diário de instrução: também não tem nome (o código Diário_de_instrução_ é o rótulo).
         // `eventos` é o JSON dos eventos da programação escolhidos no calendário e
         // `alunos` um JSON com `usuario`, `observacao` e `fatos` (códigos das
         // legendas marcadas no estudante), como as presenças da lista.
         'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
             'eventos', 'ementas', 'conteudos', 'metodologias', 'alunos'],
+        // Diário de rotina: o código Diário_de_rotina_ é o rótulo; `curso` é o
+        // Título do curso acadêmico e `registros` um JSON de lista com `data`
+        // (aaaa-mm-dd), `descricao`, `legenda` (Título), `turma` (Título),
+        // `subturmas` e `unidades` (listas de Títulos).
+        'rotina' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso', 'registros'],
+        // Modalidade de diário de rotina: a modalidade de fluxo (`fluxo_tipo` da
+        // modalidade rotina) e a check-list pelo Título; perfis vazio = todos.
+        'rotina_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
+        'diario_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
+        'lista_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
         // Metodologia didática: a imagem do passo a passo é arquivo, não vai no CSV;
         // o código é editável no cadastro, então a coluna carrega o código do registro.
         'metodologia' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
@@ -195,7 +219,7 @@ class csv {
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'descricao', 'docente', 'unidades', 'unidadesemvigor',
-            'ocupacoes', 'setores', 'certificacoes', 'datainicio', 'datafim'],
+            'ocupacoes', 'setores', 'certificacoes', 'datainicio', 'datafim', 'perfis'],
         // Livro de notas: a nota da unidade vai com `avaliacao` vazia; as demais
         // linhas apontam a avaliação da unidade. O `id` é só referência.
         'livro_notas' => ['tipo', 'id', 'curso', 'projeto', 'curriculo', 'unidade', 'discente',
@@ -232,6 +256,9 @@ class csv {
         'fluxo_tipo' => 'local_gestaoacademica_fluxo_tipo',
         'modalidade' => 'local_gestaoacademica_enquete_modalidade',
         'publicacao_modalidade' => 'local_gestaoacademica_publicacao_modalidade',
+        'rotina_modalidade' => 'local_gestaoacademica_rotina_modalidade',
+        'diario_modalidade' => 'local_gestaoacademica_diario_modalidade',
+        'lista_modalidade' => 'local_gestaoacademica_lista_modalidade',
         'informe_modalidade_texto' => 'local_gestaoacademica_informe_modalidade_texto',
         'horario_modalidade' => 'local_gestaoacademica_horario_modalidade',
         'curriculo_modulo_tipo' => 'local_gestaoacademica_curriculo_modulo_tipo',
@@ -264,7 +291,7 @@ class csv {
         'fluxo_tipo' => 'Modalidade_de_fluxo_',
         'informe_modalidade' => 'Modalidade_de_check-list_',
         'informe_modalidade_texto' => 'MINF',
-        'informe' => 'Informe_',
+        'informe' => 'Formulário_',
         'quadro' => 'Quadro_',
         'especialidade' => 'Especialidade_',
         'certificacao' => 'Certificação_',
@@ -287,10 +314,20 @@ class csv {
         'lista_presenca' => listas_presenca::PREFIXO_LISTA,
         'legenda' => 'Legenda_',
         'diario' => diarios::PREFIXO,
+        'rotina' => rotinas::PREFIXO,
+        'rotina_modalidade' => rotinas::PREFIXO_MODALIDADE,
+        'diario_modalidade' => diario_modalidades::PREFIXO_MODALIDADE,
+        'lista_modalidade' => lista_modalidades::PREFIXO_MODALIDADE,
         'metodologia' => 'Metodologia_',
         'competencia_modalidade' => competencia_modalidades::PREFIXO,
         'docencia' => docencias::PREFIXO,
     ];
+
+    /**
+     * Entidades cuja importação audita uma linha por registro criado (§10), e não
+     * só a linha-resumo: o histórico de cada informe precisa mostrar a criação.
+     */
+    public const AUDITORIA_POR_REGISTRO = ['informe'];
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
     private const CODIGO_AUTOMATICO = [
@@ -299,7 +336,7 @@ class csv {
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
         'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade',
-        'publicacao',
+        'rotina_modalidade', 'diario_modalidade', 'lista_modalidade', 'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
         'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo', 'curriculo',
@@ -308,7 +345,7 @@ class csv {
         'lista_presenca',
         // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
-        'legenda', 'diario',
+        'legenda', 'diario', 'rotina',
         // Designação: o Título é editável na tela, mas o arquivo o traz como
         // referência — vazio, o serviço gera o próximo Designação_.
         'docencia',
@@ -340,6 +377,10 @@ class csv {
         'curso_tipo' => 'exportar_curso_tipo',
         'curso_vinculo' => 'exportar_curso_vinculo',
         'diario' => 'exportar_diario',
+        'rotina' => 'exportar_rotina',
+        'rotina_modalidade' => 'exportar_rotina_modalidade',
+        'diario_modalidade' => 'exportar_diario_modalidade',
+        'lista_modalidade' => 'exportar_lista_modalidade',
         'docencia' => 'exportar_docencia',
         'elemento' => 'exportar_elemento',
         'ementa' => 'exportar_ementa',
@@ -458,11 +499,13 @@ class csv {
      * @param string $entidade
      * @param int $userid
      * @param array $mapeamentos escolhas da prévia (programação: agendas e unidades didáticas)
-     * @return array ['importados' => int, 'erros' => array]
+     * @return array ['importados' => int, 'erros' => array, 'criados' => [{id, title}]]
+     *               (`criados` só nas entidades de AUDITORIA_POR_REGISTRO)
      */
     public static function importar(string $conteudo, string $entidade, int $userid, array $mapeamentos = []): array {
         $analise = self::analisar($conteudo, $entidade, $mapeamentos);
         $importados = 0;
+        $criados = [];
         $erros = $analise['erros'];
         foreach ($analise['validas'] as $linha) {
             try {
@@ -474,7 +517,7 @@ class csv {
                 ) {
                     $linha['title'] = self::codigo_automatico($entidade);
                 }
-                match ($entidade) {
+                $gravado = match ($entidade) {
                     'grupo', 'turma', 'subturma' => gestor::salvar($entidade, $linha, $userid),
                     'modalidade' => enquetes::salvar_modalidade($linha, $userid),
                     'enquete' => enquetes::salvar_enquete($linha, $userid),
@@ -520,19 +563,28 @@ class csv {
                     'lista_presenca' => listas_presenca::salvar_lista($linha, $userid),
                     'legenda' => legendas::salvar($linha, $userid),
                     'diario' => diarios::salvar($linha, $userid),
+                    'rotina' => rotinas::salvar($linha, $userid),
+                    'rotina_modalidade' => rotinas::salvar_modalidade($linha, $userid),
+                    'diario_modalidade' => diario_modalidades::salvar_modalidade($linha, $userid),
+                    'lista_modalidade' => lista_modalidades::salvar_modalidade($linha, $userid),
                     'metodologia' => metodologias::salvar($linha, $userid),
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
                     'neuro_atividade' => neuro_atividades::salvar($linha, $userid),
                     'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
                 };
+                // Informe: a API audita uma linha por informe criado (§10), para o
+                // histórico de cada registro mostrar a criação pela importação.
+                if (in_array($entidade, self::AUDITORIA_POR_REGISTRO, true) && is_int($gravado) && $gravado > 0) {
+                    $criados[] = ['id' => $gravado, 'title' => (string) ($linha['title'] ?? '')];
+                }
                 $importados++;
             } catch (\moodle_exception $e) {
                 // Sem número de linha na análise, o erro ainda precisa apontar a linha do arquivo.
                 $erros[] = ['linha' => (int) ($linha['linha'] ?? 0), 'erro' => $e->getMessage()];
             }
         }
-        return ['importados' => $importados, 'erros' => $erros];
+        return ['importados' => $importados, 'erros' => $erros, 'criados' => $criados];
     }
 
     /**
@@ -565,14 +617,144 @@ class csv {
      * no formato Nome#id, para que o arquivo exportado possa ser reimportado sem ambiguidade.
      *
      * @param string $entidade
+     * @param array $filtros recortes da exportação: `legendas` (lista de siglas —
+     *                       informe, lista de presença e diário) e `servico`
+     *                       (coluna de uso da legenda)
      * @return string CSV com BOM
      */
-    public static function exportar(string $entidade): string {
+    public static function exportar(string $entidade, array $filtros = []): string {
         self::validar_entidade($entidade);
+        $linhas = self::linhas_exportacao($entidade);
+        $siglas = self::filtro_legendas($filtros);
+        if ($siglas) {
+            if ($entidade === 'informe') {
+                $linhas = self::filtrar_por_sigla_coluna($linhas, 'informe', 'legendas', $siglas);
+            } else if ($entidade === 'lista_presenca') {
+                $linhas = self::filtrar_por_sigla_json($linhas, 'lista_presenca', 'presencas', 'motivosigla', $siglas);
+            } else if ($entidade === 'diario') {
+                $linhas = self::filtrar_por_sigla_json($linhas, 'diario', 'alunos', 'fatossiglas', $siglas);
+            }
+        }
+        $servico = trim((string) ($filtros['servico'] ?? ''));
+        if ($entidade === 'legenda' && $servico !== '') {
+            $linhas = self::filtrar_legendas_por_servico($linhas, $servico);
+        }
         return self::montar(
             self::cabecalho($entidade),
-            self::com_coluna_arquivado($entidade, self::linhas_exportacao($entidade))
+            self::com_coluna_arquivado($entidade, $linhas)
         );
+    }
+
+    /**
+     * Siglas escolhidas no filtro da exportação.
+     *
+     * A tela manda `legendas` (lista das escolhas do filtro múltiplo) e as
+     * telas antigas mandavam `legenda` (uma sigla); o arquivo exportado traz a
+     * sigla ou, na legenda sem sigla, o título da mesma forma.
+     *
+     * @param array $filtros
+     * @return string[] siglas em minúsculas, sem repetição
+     */
+    private static function filtro_legendas(array $filtros): array {
+        $valor = $filtros['legendas'] ?? $filtros['legenda'] ?? '';
+        if (is_string($valor)) {
+            $valor = preg_split('/\|/', $valor) ?: [];
+        }
+        $siglas = [];
+        foreach ((array) $valor as $item) {
+            $sigla = trim((string) $item);
+            if ($sigla !== '') {
+                $siglas[\core_text::strtolower($sigla)] = true;
+            }
+        }
+        return array_keys($siglas);
+    }
+
+    /**
+     * Posição da coluna no cabeçalho da entidade (0 é posição válida).
+     *
+     * @param string $entidade
+     * @param string $coluna
+     * @return int|null
+     */
+    private static function posicao_coluna(string $entidade, string $coluna): ?int {
+        $posicao = array_search($coluna, self::CABECALHOS[$entidade] ?? [], true);
+        return $posicao === false ? null : (int) $posicao;
+    }
+
+    /**
+     * Linhas cuja coluna lista as siglas separadas por `|` (o informe).
+     *
+     * Sem nenhuma sigla marcada a linha fica fora do arquivo.
+     *
+     * @param array $linhas
+     * @param string $entidade
+     * @param string $coluna
+     * @param string[] $siglas
+     * @return array
+     */
+    private static function filtrar_por_sigla_coluna(array $linhas, string $entidade, string $coluna, array $siglas): array {
+        $posicao = self::posicao_coluna($entidade, $coluna);
+        if ($posicao === null) {
+            return $linhas;
+        }
+        return array_values(array_filter($linhas, static function(array $linha) use ($posicao, $siglas): bool {
+            $celula = (string) ($linha[$posicao] ?? '');
+            foreach (explode('|', $celula) as $sigla) {
+                if (in_array(\core_text::strtolower(trim($sigla)), $siglas, true)) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+    }
+
+    /**
+     * Linhas cujo JSON de presenças (lista) ou de estudantes (diário) traz uma
+     * das siglas escolhidas — `motivosigla` e `fatossiglas` (string ou lista).
+     *
+     * @param array $linhas
+     * @param string $entidade
+     * @param string $coluna coluna JSON do cabeçalho
+     * @param string $chave chave da sigla em cada item
+     * @param string[] $siglas
+     * @return array
+     */
+    private static function filtrar_por_sigla_json(array $linhas, string $entidade, string $coluna, string $chave, array $siglas): array {
+        $posicao = self::posicao_coluna($entidade, $coluna);
+        if ($posicao === null) {
+            return $linhas;
+        }
+        return array_values(array_filter($linhas, static function(array $linha) use ($posicao, $chave, $siglas): bool {
+            $itens = json_decode((string) ($linha[$posicao] ?? ''), true);
+            foreach (is_array($itens) ? $itens : [] as $item) {
+                $valor = is_array($item) ? ($item[$chave] ?? '') : '';
+                foreach (is_array($valor) ? $valor : [$valor] as $sigla) {
+                    if (in_array(\core_text::strtolower(trim((string) $sigla)), $siglas, true)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }));
+    }
+
+    /**
+     * Legendas marcadas para o serviço escolhido (lista de presença, diário,
+     * informe ou acompanhamento): a coluna leva `Sim`/`Não`.
+     *
+     * @param array $linhas
+     * @param string $servico
+     * @return array
+     */
+    private static function filtrar_legendas_por_servico(array $linhas, string $servico): array {
+        $posicao = self::posicao_coluna('legenda', $servico);
+        if ($posicao === null) {
+            return $linhas;
+        }
+        return array_values(array_filter($linhas, static function(array $linha) use ($posicao): bool {
+            return \core_text::strtolower(trim((string) ($linha[$posicao] ?? ''))) === 'sim';
+        }));
     }
 
     /**
@@ -883,6 +1065,13 @@ class csv {
                 $codigo,
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'enquete'),
                 json_encode([['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento?']], JSON_UNESCAPED_UNICODE),
+                // Perfis que veem a modalidade na escolha: vazio = todos.
+                '',
+                // Metadados curriculares (cursos, unidades, ementas e conteúdos): opcionais.
+                '',
+                '',
+                '',
+                '',
             ],
             'enquete' => [
                 $entidade,
@@ -911,6 +1100,8 @@ class csv {
                     ['token' => 'usuarios', 'tipo' => publicacoes::USUARIOS],
                     ['token' => 'ocupacoes', 'tipo' => publicacoes::OCUPACOES],
                 ], JSON_UNESCAPED_UNICODE),
+                // Perfis que veem a modalidade na escolha: vazio = todos.
+                '',
             ],
             'publicacao' => [
                 $entidade,
@@ -934,6 +1125,9 @@ class csv {
                 self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'Módulo_9001'),
                 self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Período_9001'),
                 '',
+                // Ocupações da unidade no currículo (opcionais); perfis e certificações
+                // são herdados delas.
+                self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
             ],
             'curriculo_prerequisito' => [
                 $entidade,
@@ -967,7 +1161,12 @@ class csv {
             ],
             'projeto' => [$entidade, '0', $codigo, 'Projeto de exemplo', 'PPC', '75',
                 '[{"tipocodigo": "Modalidade_de_avaliação_9001", "peso": 2}, '
-                . '{"tipocodigo": "Modalidade_de_avaliação_9002", "peso": 3}]'],
+                . '{"tipocodigo": "Modalidade_de_avaliação_9002", "peso": 3}]',
+                '[{"unidade": "'
+                . self::codigo_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001')
+                . '", "certificacoes": ["'
+                . self::codigo_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001')
+                . '"]}]'],
             'curso_vinculo' => [
                 $entidade,
                 '0',
@@ -982,10 +1181,12 @@ class csv {
                 $entidade,
                 '0',
                 $codigo,
+                self::codigo_ou_exemplo(legendas::TABELA_CATEGORIA, 'Fatos observados'),
                 'Legenda de exemplo',
                 'FAT',
                 'Não',
                 'Sim',
+                'Não',
             ],
             'diario' => [
                 $entidade,
@@ -1000,6 +1201,39 @@ class csv {
                 '',
                 json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
                     JSON_UNESCAPED_UNICODE),
+            ],
+            'rotina' => self::exemplo_rotina($entidade),
+            'rotina_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    rotinas::MODALIDADE),
+                // Check-list opcional: vazio = sem check-list.
+                '',
+                // Perfis que veem a modalidade na escolha: vazio = todos.
+                '',
+            ],
+            'diario_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    diarios::MODALIDADE),
+                '',
+                '',
+            ],
+            'lista_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'Modalidade de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
+                    listas_presenca::MODALIDADE),
+                '',
+                '',
             ],
             'metodologia' => [
                 $entidade,
@@ -1029,6 +1263,7 @@ class csv {
                 self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação9001'),
                 date('d/m/Y'),
                 date('d/m/Y', time() + 365 * DAYSECS),
+                '',
             ],
             'lista_presenca' => [
                 $entidade,
@@ -1052,6 +1287,8 @@ class csv {
                 'Unidade de exemplo',
                 // Sigla opcional, como no formulário.
                 'UD',
+                // Cor opcional: vazio grava sem cor.
+                '',
                 // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
                 unidades::TIPOS_UNIDADE[0],
             ],
@@ -1073,7 +1310,7 @@ class csv {
                 self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'Conceitual'),
             ],
             'fluxo_tipo' => [$entidade, '0', $codigo,
-                implode('|', enquetes::MODALIDADES), 'analise:' . $eu . '|arquivamento:' . $eu],
+                implode('|', enquetes::MODALIDADES), 'Não', 'analise:' . $eu . '|arquivamento:' . $eu],
             'informe_modalidade' => [
                 $entidade,
                 '0',
@@ -1087,17 +1324,23 @@ class csv {
                 $codigo,
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'informe'),
                 '[{"nome": "Relato", "tipo": "texto"}, {"nome": "Responsável", "tipo": "input"}]',
+                // Vazio = a modalidade aparece para todos os perfis.
+                '',
             ],
             'informe' => [
                 $entidade,
                 '0',
-                'Informe_9001',
+                'Formulário_9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'informe'),
                 '',
                 '',
+                // `legendas` é só leitura na exportação: a importação de informe não
+                // carrega os campos da modalidade (§16).
+                '',
             ],
             'quadro' => [$entidade, '0', $codigo, 'Quadro de exemplo', 'QDR'],
-            'certificacao' => [$entidade, '0', $codigo, 'Certificação de exemplo', 'Certificação_'],
+            'certificacao' => [$entidade, '0', $codigo, 'Certificação de exemplo', 'Certificação_',
+                self::token_ou_exemplo(competencias::TABELA_PERFIL, 'Perfil_de_egresso_9001')],
             'especialidade' => [
                 $entidade,
                 '0',
@@ -1381,6 +1624,10 @@ class csv {
             'lista_presenca' => self::preparar_lista_presenca($linha),
             'legenda' => self::preparar_legenda($linha),
             'diario' => self::preparar_diario($linha),
+            'rotina' => self::preparar_rotina($linha),
+            'rotina_modalidade' => self::preparar_rotina_modalidade($linha),
+            'diario_modalidade' => self::preparar_rotina_modalidade($linha, diarios::MODALIDADE),
+            'lista_modalidade' => self::preparar_rotina_modalidade($linha, listas_presenca::MODALIDADE),
             'metodologia' => self::preparar_metodologia($linha),
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'docencia' => self::preparar_docencia($linha),
@@ -1422,6 +1669,9 @@ class csv {
             'diário' => 'diario',
             'diario de instrucao' => 'diario',
             'diário de instrução' => 'diario',
+            'rotina' => 'rotina',
+            'diario de rotina' => 'rotina',
+            'diário de rotina' => 'rotina',
         ];
         $modalidades = [];
         $erros = [];
@@ -1577,6 +1827,10 @@ class csv {
             'publicacao_modalidade' => publicacoes::proximo_codigo(),
             'legenda' => legendas::proximo_codigo(),
             'diario' => diarios::proximo_codigo(),
+            'rotina' => rotinas::proximo_codigo(),
+            'rotina_modalidade' => rotinas::proximo_codigo_modalidade(),
+            'diario_modalidade' => diario_modalidades::proximo_codigo_modalidade(),
+            'lista_modalidade' => lista_modalidades::proximo_codigo_modalidade(),
             'docencia' => docencias::proximo_codigo(),
             default => '',
         };

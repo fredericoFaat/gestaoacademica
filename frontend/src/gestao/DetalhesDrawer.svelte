@@ -6,6 +6,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
+    import AcordeaoDetalhe from '../lib/detalhe/AcordeaoDetalhe.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     import { rotulosModalidades } from '../lib/modalidades';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
@@ -14,6 +15,7 @@
         Auditoria,
         DetalheCompetencia,
         DetalheEnquete,
+        DetalheModalidadeInforme,
         DetalheEspecialidade,
         DetalheEstrutura,
         DetalheListaPresenca,
@@ -33,7 +35,9 @@
     } from '../lib/types';
     import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
     import { rotuloPerfis } from '../lib/publicacao';
+    import { rotulosPerfis } from '../lib/perfis';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { rotuloLegenda } from '../lib/legendas';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
     type Resumo = { id: number; name?: string; usuario?: string };
@@ -73,15 +77,19 @@
     } = $props();
 
     let painel: HTMLElement | null = $state(null);
-    let detalhe = $state<DetalheRegistro | DetalheEstrutura | DetalheEnquete | DetalheCompetencia
-        | DetalheProgramacao | DetalhePublicacao | DetalheListaPresenca | null>(null);
+    let detalhe = $state<DetalheRegistro | DetalheEstrutura | DetalheEnquete | DetalheModalidadeInforme
+        | DetalheCompetencia | DetalheProgramacao | DetalhePublicacao | DetalheListaPresenca | null>(null);
     let erro = $state('');
     let historico = $state<Auditoria[]>([]);
     let geracao = 0;
 
     // Separa os três formatos para o template não misturar campos de cada entidade.
     let estrutura = $derived(entidade ? (detalhe as DetalheEstrutura | null) : null);
-    let itemEnquete = $derived(enquete || informe ? (detalhe as DetalheEnquete | null) : null);
+    let itemEnquete = $derived(enquete || (informe && informe !== 'modalidade')
+        ? (detalhe as DetalheEnquete | null) : null);
+    // Modalidade de informe (MINF): tabela própria, com colunas, campos e perfis.
+    let itemModalidadeInforme = $derived(informe === 'modalidade'
+        ? (detalhe as DetalheModalidadeInforme | null) : null);
     // Modalidade de fluxo: mora na mesma tabela do tipo de enquete, mas o
     // detalhe dele é a fila de tarefas, não as perguntas da modalidade.
     let itemTipoFluxo = $derived(informe === 'tipo' ? (detalhe as TipoFluxo | null) : null);
@@ -119,7 +127,8 @@
                 : prog ? 'programacao_detalhar'
                 : esp ? 'especialidade_detalhar'
                 : comp ? 'competencia_detalhar'
-                    : (enq || inf) ? 'enquete_detalhar' : ent ? 'estrutura_detalhar' : 'detalhar';
+                    : inf === 'modalidade' ? 'informe_modalidade_texto_detalhar'
+                        : (enq || inf) ? 'enquete_detalhar' : ent ? 'estrutura_detalhar' : 'detalhar';
             // Enquete, tipo e modalidade moram em tabelas diferentes: enviar sempre 'tipo'
             // buscava o registro na tabela do tipo e o detalhe abria outro cadastro ou
             // respondia "Tipo ou modalidade inexistente" para enquetes e modalidades.
@@ -130,7 +139,8 @@
                 : prog ? { entidade: prog, id }
                 : esp ? { entidade: esp, id }
                 : comp ? { entidade: comp, id }
-                    : enq || inf ? { entidade: entidadeEnqueteDetalhe, id }
+                    : inf === 'modalidade' ? { id }
+                        : enq || inf ? { entidade: entidadeEnqueteDetalhe, id }
                         : ent ? { entidade: ent, id } : { tipo: t, id };
             const entidadeAuditoria = entidadeDaTrilha({
                 listapresenca: lp, publicacao: pub, programacao: prog, competencia: comp,
@@ -201,7 +211,7 @@
         // A modalidade de fluxo é da mesma tabela do tipo de enquete; o
         // informe encaminhado (Informe_) grava a entidade 'informe'.
         if (inf) {
-            return inf === 'informe' ? 'informe' : (inf === 'modalidade' ? 'informe_modalidade' : 'fluxo_tipo');
+            return inf === 'informe' ? 'informe' : (inf === 'modalidade' ? 'informe_modalidade_texto' : 'fluxo_tipo');
         }
         // O tipo da enquete é a modalidade de fluxo (mesma tabela dos informes):
         // `enquete_tipo` ficou só nas linhas antigas da trilha.
@@ -210,6 +220,19 @@
         }
         if (ent) return ent;
         return t ?? '';
+    }
+
+    /** Rótulo do tipo do campo da modalidade de informe, no detalhe somente leitura. */
+    function rotuloTipoCampo(tipo: string | undefined): string {
+        const rotulos: Record<string, string> = {
+            texto: 'área de texto',
+            input: 'texto',
+            numero: 'número',
+            arquivo: 'upload',
+            data: 'data',
+            legenda: 'legenda',
+        };
+        return rotulos[tipo ?? ''] ?? 'área de texto';
     }
 
     /**
@@ -279,6 +302,21 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{itemEnquete.title || SEM_DATA}</dd>
+                {#if itemEnquete.entidade === 'modalidade'}
+                    <dt>Perfis</dt>
+                    <dd>{rotulosPerfis(itemEnquete.perfis)}</dd>
+                    <dt>Check-list</dt>
+                    <dd>{itemEnquete.checklistnome || SEM_DATA}</dd>
+                    {@const meta = itemEnquete as { cursos?: string[]; unidades?: string[]; ementas?: string[]; conteudos?: string[] }}
+                    <dt>Cursos</dt>
+                    <dd>{(meta.cursos ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Unidades didáticas</dt>
+                    <dd>{(meta.unidades ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Ementas</dt>
+                    <dd>{(meta.ementas ?? []).join(', ') || SEM_DATA}</dd>
+                    <dt>Conteúdos curriculares</dt>
+                    <dd>{(meta.conteudos ?? []).join(', ') || SEM_DATA}</dd>
+                {/if}
                 
                 {#if itemEnquete.entidade === 'enquete'}
                     <dt>Unidade didática</dt>
@@ -301,7 +339,7 @@
             </dl>
 
             {#if itemEnquete.entidade === 'enquete'}
-                <MapaFluxo id="gs-mapa-fluxo" passos={passosFluxo}
+                <MapaFluxo id="gs-mapa-fluxo" acordeao formato="tabela" passos={passosFluxo}
                     descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
                     vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
             {/if}
@@ -376,10 +414,11 @@
                     </p>
                 {/if}
                 <!-- Informe: check-list do snapshot, somente leitura no detalhe (§12). -->
-                <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadenome || SEM_DATA}</p>
-                <ChecklistInforme {config} enqueteid={itemEnquete.id}
-                    itens={itemEnquete.checklist ?? []} />
+                <AcordeaoDetalhe id="gs-detalhe-checklist-informe" titulo="Check-list" nivel={3}>
+                    <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadenome || SEM_DATA}</p>
+                    <ChecklistInforme {config} enqueteid={itemEnquete.id}
+                        itens={itemEnquete.checklist ?? []} />
+                </AcordeaoDetalhe>
             {/if}
 
             {#if itemEnquete.entidade === 'enquete'}
@@ -404,6 +443,52 @@
                         {/each}
                     </ul>
                 {/if}
+            {/if}
+        {:else if itemModalidadeInforme}
+            <dl>
+                <dt>Título</dt>
+                <dd>{itemModalidadeInforme.title || SEM_DATA}</dd>
+                <dt>Modalidade de fluxo</dt>
+                <dd>{itemModalidadeInforme.tiponome || SEM_DATA}</dd>
+                <dt>Perfis</dt>
+                <dd>{rotulosPerfis(itemModalidadeInforme.perfis)}</dd>
+                <dt>Arquivado</dt>
+                <dd>{textoArquivado(itemModalidadeInforme.arquivado)}</dd>
+                <dt>Criado em</dt>
+                <dd>{data(itemModalidadeInforme.timecreated)}</dd>
+                <dt>Atualizado em</dt>
+                <dd>{data(itemModalidadeInforme.timemodified)}</dd>
+            </dl>
+
+            <h3 class="gs-detalhe-titulo">Colunas e campos do formulário</h3>
+            {#if (itemModalidadeInforme.colunas ?? []).length > 0}
+                <ol class="gs-detalhe-perguntas" aria-label="Colunas e campos da modalidade de formulário">
+                    {#each itemModalidadeInforme.colunas ?? [] as coluna (coluna.ordem)}
+                        <li>
+                            <p class="gs-detalhe-pergunta">{coluna.titulo}</p>
+                            <ul class="gs-detalhe-membros" aria-label={`Campos de ${coluna.titulo}`}>
+                                {#each coluna.campos as campo (campo.ordem)}
+                                    <li>
+                                        {campo.rotulo}
+                                        <span class="gs-detalhe-meta">
+                                            {rotuloTipoCampo(campo.tipo)} ·
+                                            {campo.responsavel === 'acompanhante'
+                                                ? 'usuário fora do fluxo' : 'quem encaminha'}
+                                        </span>
+                                    </li>
+                                {/each}
+                            </ul>
+                        </li>
+                    {/each}
+                </ol>
+            {:else if (itemModalidadeInforme.areas ?? []).length > 0}
+                <ul class="gs-detalhe-membros" aria-label="Campos da modalidade de formulário">
+                    {#each itemModalidadeInforme.areas as area (area.ordem)}
+                        <li>{area.nome} <span class="gs-detalhe-meta">{rotuloTipoCampo(area.tipo)}</span></li>
+                    {/each}
+                </ul>
+            {:else}
+                <p class="gs-detalhe-vazio">Nenhum campo.</p>
             {/if}
         {:else if itemProgramacao}
             <dl>
@@ -490,6 +575,8 @@
                 {#if itemPublicacao.entidade === 'modalidade'}
                     <dt>Modalidade de fluxo</dt>
                     <dd>{itemPublicacao.tiponome || SEM_DATA}</dd>
+                    <dt>Perfis</dt>
+                    <dd>{rotulosPerfis(itemPublicacao.perfis)}</dd>
                 {/if}
                 {#if itemPublicacao.title}
                     <dt>Título</dt>
@@ -564,10 +651,11 @@
                 {/if}
 
                 <!-- Check-list do aviso: mesma modalidade do informe, somente leitura aqui (§11). -->
-                <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
-                <ChecklistInforme {config} enqueteid={itemPublicacao.id}
-                    itens={itemPublicacao.checklist ?? []} />
+                <AcordeaoDetalhe id="gs-detalhe-checklist-aviso" titulo="Check-list" nivel={3}>
+                    <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
+                    <ChecklistInforme {config} enqueteid={itemPublicacao.id}
+                        itens={itemPublicacao.checklist ?? []} />
+                </AcordeaoDetalhe>
             {/if}
         {:else if itemListaPresenca}
             <dl>
@@ -582,7 +670,7 @@
                     <dd>{itemListaPresenca.cursonome || SEM_DATA}</dd>
                     <dt>Discentes</dt>
                     <dd>{itemListaPresenca.alunos?.length ?? 0}</dd>
-                    <dt>Observações do docente</dt>
+                    <dt>Observações</dt>
                     <dd>{itemListaPresenca.observacoes || SEM_DATA}</dd>
                 {/if}
                 <dt>Criado em</dt>
@@ -616,8 +704,8 @@
                                 <span class="gs-detalhe-meta">
                                     {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                     <!-- Só a sigla da legenda do motivo de ausência. -->
-                                    {aluno.motivosigla || aluno.motivo
-                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
+                                    {rotuloLegenda(aluno.motivosigla, aluno.motivo)
+                                        ? ` · ${rotuloLegenda(aluno.motivosigla, aluno.motivo)}`
                                         : ''}
                                     {aluno.observacao ? ` — ${aluno.observacao}` : ''}
                                 </span>
@@ -753,8 +841,9 @@
         {/if}
 
         {#if historico.length > 0}
-            <h3 class="gs-detalhe-titulo">Histórico</h3>
-            <AuditoriaLista registros={historico} />
+            <AcordeaoDetalhe id="gs-detalhe-auditoria-cadastro" titulo="Trilha de auditoria" nivel={3}>
+                <AuditoriaLista registros={historico} />
+            </AcordeaoDetalhe>
         {/if}
     </div>
 </div>

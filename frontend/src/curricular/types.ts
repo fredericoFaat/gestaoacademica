@@ -16,7 +16,6 @@ export type EntidadeCurriculo =
     | 'campo_curricular'
     | 'curriculo'
     | 'vinculo'
-    | 'prerequisito'
     | 'avaliacao_tipo'
     | 'avaliacao';
 
@@ -44,6 +43,8 @@ export interface UnidadeCurricular {
     tiponome: string;
     /** Sigla opcional da unidade didática (até 8 caracteres). */
     sigla: string;
+    /** Cor da unidade na matriz da programação (chave da paleta). */
+    cor?: string;
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;
@@ -178,6 +179,10 @@ export interface AvaliacaoVinculo {
 export interface VinculoCurriculo {
     id: number;
     entidade: 'vinculo';
+    /** Posição da unidade didática no currículo (reposicionada no formulário). */
+    sortorder?: number;
+    /** Ordem das ementas da unidade e dos conteúdos de cada ementa neste currículo. */
+    ordemementas?: OrdemEmenta[];
     curriculoid: number;
     curriculonome: string;
     unidadecurricularid: number;
@@ -197,6 +202,15 @@ export interface VinculoCurriculo {
     cursos: string[];
     prerequisitoids: number[];
     prerequisitos: string[];
+    /** Ocupações da unidade didática neste currículo (opcional): perfis e certificações vêm delas. */
+    ocupacaoids?: number[];
+    ocupacoes?: string[];
+    /** Perfis por competências herdados das ocupações. */
+    perfilids?: number[];
+    perfis?: string[];
+    /** Certificações herdadas das ocupações. */
+    certificacaoids?: number[];
+    certificacoes?: string[];
     /** Avaliações criadas dentro desta unidade didática vinculada. */
     avaliacoes: AvaliacaoVinculo[];
     timecreated: number;
@@ -437,6 +451,8 @@ export interface OpcaoVinculo {
     id: number;
     name: string;
     title: string;
+    /** Sigla opcional, quando a opção é uma certificação. */
+    sigla?: string;
     /** Currículo/perfil herdados, quando a opção é um projeto pedagógico. */
     curriculoid?: number;
     curriculonome?: string;
@@ -577,7 +593,6 @@ export const CSV_CURRICULO: Record<EntidadeCurriculo, EntidadeCsv> = {
     campo_curricular: 'curriculo_campo',
     curriculo: 'curriculo',
     vinculo: 'curriculo_vinculo',
-    prerequisito: 'curriculo_prerequisito',
     avaliacao_tipo: 'curriculo_avaliacao_tipo',
     avaliacao: 'curriculo_avaliacao',
 };
@@ -589,3 +604,9 @@ export const CSV_CURSOS: Record<EntidadeCursoAcademico, EntidadeCsv> = {
     projeto: 'projeto',
     curso_vinculo: 'curso_vinculo',
 };
+
+/** Ordem de uma ementa no vínculo do currículo e dos conteúdos curriculares dela. */
+export interface OrdemEmenta {
+    ementaid: number;
+    conteudoids: number[];
+}

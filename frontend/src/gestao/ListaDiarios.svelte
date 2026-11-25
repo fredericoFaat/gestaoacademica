@@ -44,7 +44,6 @@
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de diários de instrução.
     let filtro = $state({ id: '', titulo: '', curso: '', discentes: '', situacao: '', etapa: '' });
-
     /** Texto da coluna Situação, o mesmo selo da célula. */
     function situacao(diario: DiarioResumo): string {
         return diario.arquivado ? 'Arquivado' : 'Em andamento';
@@ -104,6 +103,8 @@
 </script>
 
 <div aria-busy={carregando}>
+    <!-- O CSV sai com todos os diários e todas as legendas (fatos observados):
+         a exportação não tem recorte por legenda. -->
     <BotaoExportar {config} entidade="diario" {aoErro} />
     <SelecaoLote {config} entidade="diario" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}

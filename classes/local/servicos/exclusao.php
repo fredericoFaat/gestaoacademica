@@ -46,13 +46,10 @@ class exclusao {
         'legenda', 'metodologia', 'competencia_modalidade', 'docencia',
         'agenda', 'horario_modalidade', 'programacao',
         'publicacao_modalidade', 'publicacao',
-        'lista_presenca', 'diario',
+        'lista_presenca', 'diario', 'rotina', 'rotina_modalidade', 'diario_modalidade', 'lista_modalidade',
         unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO, unidades::TIPO,
         curriculos::MODULO, curriculos::PERIODO, curriculos::CURRICULO,
         curriculos::VINCULO, curriculos::AVALIACAO_TIPO, curriculos::AVALIACAO,
-        // O pré-requisito não tem tabela própria: a linha da lista é o vínculo do
-        // currículo e o lote esvazia a lista de pré-requisitos de cada um.
-        'prerequisito',
         cursos::TIPO, cursos::CURSO, cursos::VINCULO,
         projetos::PROJETO,
         'enquete', 'modalidade',
@@ -132,6 +129,15 @@ class exclusao {
             case 'informe':
                 informes::excluir($id);
                 return;
+            case 'rotina_modalidade':
+                rotinas::excluir_modalidade($id);
+                return;
+            case 'diario_modalidade':
+                diario_modalidades::excluir_modalidade($id);
+                return;
+            case 'lista_modalidade':
+                lista_modalidades::excluir_modalidade($id);
+                return;
             case 'legenda':
                 legendas::excluir($id, $userid);
                 return;
@@ -165,6 +171,9 @@ class exclusao {
             case 'diario':
                 diarios::excluir($id);
                 return;
+            case 'rotina':
+                rotinas::excluir($id);
+                return;
             case unidades::UNIDADE:
             case unidades::EMENTA:
             case unidades::ELEMENTO:
@@ -178,10 +187,6 @@ class exclusao {
             case curriculos::AVALIACAO_TIPO:
             case curriculos::AVALIACAO:
                 curriculos::excluir($entidade, $id, $userid);
-                return;
-            case 'prerequisito':
-                // A mesma gravação da etapa: a lista vazia limpa os pré-requisitos do vínculo.
-                curriculos::salvar_prerequisitos($id, [], $userid);
                 return;
             case cursos::TIPO:
             case cursos::CURSO:

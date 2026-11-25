@@ -3,15 +3,18 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import { MODALIDADES } from '../lib/modalidades';
     import { ChevronDownOutline, CodeMergeOutline } from 'flowbite-svelte-icons';
+    import FluxoTipo from './FluxoTipo.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     let {
         config,
@@ -43,12 +46,28 @@
     let tarefas = $state<TarefaFila[]>([]);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
+    // "Fora do fluxo" (§11): informe, aviso, enquete, lista de presença e diário
+    // encaminhados com esta modalidade pedem o usuário que acompanha o fluxo.
+    let forafluxo = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
     let temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
+    // "Fora do fluxo" é só dos formulários (modalidade `informe`): a caixa
+    // aparece e é gravada apenas com **somente** Formulário marcado — com outra
+    // modalidade junto ela some e grava Não; o servidor reforça.
+    // Padrão do plano de aprendizagem (CadastroPlano): contagens da fila e a
+    // prévia do fluxo (o mesmo FluxoTipo dos formulários de envio) em Usado por.
+    let analises = $derived(tarefas.filter((t) => t.tipo === 'analise').length);
+    let responsaveis = $derived(tarefas.filter((t) => Number(t.userid) > 0).length);
+    let camposPreenchidos = $derived([modalidades.length > 0, analises > 0, temArquivamento].filter(Boolean).length);
+    let nomesModalidades = $derived(
+        MODALIDADES.filter((m) => modalidades.includes(m.valor)).map((m) => m.rotulo),
+    );
+
+    let atendeFormulario = $derived(modalidades.length === 1 && modalidades[0] === 'informe');
 
     /** Carrega usuários e, na criação, o próximo código da modalidade de fluxo. */
     onMount(async () => {
@@ -68,6 +87,8 @@
             codigo = registro.title;
             modalidades = [...(registro.modalidades ?? [])];
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
+            // O booleano gravado chega como "0"/"1": "0" é verdadeiro em JS.
+            forafluxo = Number(registro.forafluxo ?? 0) === 1 || registro.forafluxo === true;
             tarefas = (registro.tarefas ?? []).map((tarefa: TarefaEnquete) => ({
                 tipo: tarefa.tipo,
                 userid: Number(tarefa.userid),
@@ -81,10 +102,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'O título da modalidade de fluxo ainda não foi gerada. Atualize a página e tente de novo.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         if (!modalidades.length) {
             erro = 'Marque ao menos uma modalidade: o tipo só aparece nos fluxos marcados.';
             return;
@@ -116,6 +134,7 @@
             
             arquivado,
             modalidades,
+            forafluxo: atendeFormulario && forafluxo,
             tarefas,
         });
         salvando = false;
@@ -130,6 +149,7 @@
         if (!registro) {
             modalidades = [];
             arquivado = false;
+            forafluxo = false;
             tarefas = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'informe_proximo_codigo', { campo: 'tipo' });
@@ -147,44 +167,45 @@
     function limpar(): void {
         modalidades = [];
         arquivado = false;
+        forafluxo = false;
         tarefas = [];
         erro = '';
     }
 </script>
 
+{#snippet icone()}<CodeMergeOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><CodeMergeOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-it-titulo">{registro ? 'Editar modalidade de fluxo' : 'Nova modalidade de fluxo'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-it-titulo" onsubmit={pedirConfirmacao}>
-            <!-- O tipo é um só, mas só aparece nos fluxos marcados aqui (§11). -->
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidades atendidas
-                </legend>
-                <div class="gs-modalidades">
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-it-titulo"
+            titulo={registro ? `Editar modalidade de fluxo: ${codigo}` : 'Nova modalidade de fluxo'}
+            raiz="Modalidade de fluxo" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                ...(nomesModalidades.length > 0
+                    ? nomesModalidades.map((nome) => ({ texto: nome, tom: 'info' as const }))
+                    : [{ texto: 'Sem modalidade marcada', tom: 'aviso' as const }]),
+                ...(atendeFormulario && forafluxo ? [{ texto: 'Fora do fluxo', tom: 'aviso' as const }] : []),
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            preenchidos={camposPreenchidos} campos={3}
+            seletor={filaDoFluxo} tituloSeletor="Fila de tarefas"
+            indicadores={[
+                { rotulo: 'Análises', texto: String(analises) },
+                { rotulo: 'Arquivamento', texto: temArquivamento ? 'Definido' : 'Pendente' },
+                { rotulo: 'Responsáveis', texto: `${responsaveis} / ${tarefas.length}`,
+                    percentual: tarefas.length > 0 ? Math.round((responsaveis * 100) / tarefas.length) : null },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-it-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_fluxo_" ajuda={false} />
+                <!-- O tipo é um só, mas só aparece nos fluxos marcados aqui (§11). -->
+                <span class="sys-label">Modalidades atendidas</span>
+                <div class="gs-modalidades" role="group" aria-label="Modalidades atendidas">
                     {#each MODALIDADES as modalidade (modalidade.valor)}
                         <label class="gs-modalidade">
                             <input type="checkbox" value={modalidade.valor} bind:group={modalidades} />
@@ -192,31 +213,19 @@
                         </label>
                     {/each}
                 </div>
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Fila de tarefas
-                </legend>
-                <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
-            </fieldset>
-
-            <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+                <!-- Fora do fluxo (§11): a fila continua valendo; muda quem acompanha
+                     o registro encaminhado com esta modalidade. -->
+                {#if atendeFormulario}
+                    <label class="gs-it-forafluxo" for="gs-it-forafluxo">
+                        <input id="gs-it-forafluxo" class="sys-caixa-selecao" type="checkbox"
+                            bind:checked={forafluxo} />
+                        <span>Fora do fluxo</span>
+                    </label>
                 {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando}
         <!-- Tipos cadastrados: a tabela da antiga seção Cadastrados, no fim da
@@ -235,19 +244,53 @@
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet filaDoFluxo()}
+    <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
+    {#if tarefas.length > 0}
+        <FluxoTipo tarefas={tarefas as TarefaEnquete[]} rotulo="Prévia do fluxo"
+            nomeUsuario={(id: number) => usuarios.find((u) => Number(u.id) === Number(id))?.nome ?? ''} />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de fluxo"
-    mensagem={`Salvar a modalidade de fluxo com ${tarefas.length} tarefa(s) no fluxo? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar a modalidade de fluxo "${codigo.trim() || 'Modalidade_de_fluxo_ (próximo número)'}" com ${tarefas.length} tarefa(s) no fluxo? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    <!-- O código é gerado no servidor e só de leitura: a confirmação mostra o
-         valor que será gravado, sem repeti-lo na mensagem. -->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-it-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 
+
+<style>
+    .gs-it-forafluxo {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        margin-top: 0.75rem;
+        font-weight: 600;
+    }
+</style>

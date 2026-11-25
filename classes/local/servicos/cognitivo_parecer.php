@@ -47,62 +47,58 @@ class cognitivo_parecer {
     /**
      * Snapshot das evidências que sustentam o parecer.
      *
-     * Reaproveita `cognitivo::painel()` de propósito: o indício, as comparações
-     * contextuais, a série e os itens são os mesmos números que o professor vê no
-     * painel. Nada é recalculado depois da gravação.
+     * Reaproveita `perfil_cognitivo::relatorio()` de propósito: a categoria da
+     * função (prolongada, momentânea, inconclusiva, sem dificuldade ou dados
+     * insuficientes), o traço, os episódios e as condições da aula são os mesmos
+     * números que o professor vê no Perfil cognitivo. Nada é recalculado depois
+     * da gravação. O `tipo` do indício segue `perfil_cognitivo::TIPO_PARECER`,
+     * para os valores já gravados (`persistente`, `situacional`, `sem-indicio`,
+     * `sem-dados`) continuarem válidos.
      *
      * @param int $userid estudante avaliado
      * @param int $funcaoid função cognitiva (0 = visão geral do estudante)
      * @return array
      */
     public static function evidencias(int $userid, int $funcaoid = 0): array {
-        $painel = cognitivo::painel($userid);
-        $resumo = $painel['resumo'];
-        $baseindicio = [
-            'tipo' => 'sem-indicio',
-            'marcador' => null,
-            'com' => null,
-            'sem' => null,
-            'ncom' => 0,
-            'nsem' => 0,
-            'delta' => null,
-            'erropadrao' => null,
-            'referencia' => $resumo['percentual'],
-            'limiar' => $resumo['limiar'],
-            'minfuncao' => $resumo['minfuncao'],
-            'minrespostaslado' => $resumo['minrespostas'],
-            'minocasioes' => $resumo['minocasioes'],
-        ];
-        $modelo = [
-            'versao_painel' => '1.0',
-            'fonte_theta' => 'tri_medida',
-            'ajustado_por_dificuldade' => true,
-            'estado_traco' => null,
+        $perfil = perfil_cognitivo::relatorio($userid);
+        $resumo = $perfil['resumo'];
+        $base = [
+            'versao' => 'perfil-cognitivo-2',
+            'estudante' => $perfil['usuario'],
+            'criterios' => $perfil['criterios'],
+            'resumo_geral' => [
+                'tentativas' => $resumo['tentativas'],
+                'respostas' => $resumo['respostas'],
+                'theta' => $resumo['theta'],
+                'thetaep' => $resumo['thetaep'],
+                'categorias' => $resumo['categorias'],
+            ],
         ];
 
         if ($funcaoid <= 0) {
-            return [
+            $tipo = $resumo['categorias']['prolongada'] > 0 ? 'persistente'
+                : ($resumo['categorias']['momentanea'] > 0 ? 'situacional' : 'sem-indicio');
+            return $base + [
                 'escopo' => 'geral',
-                'estudante' => $painel['usuario'],
+                'categoria' => '',
+                'recuperacao' => false,
+                'indicio' => ['tipo' => $tipo, 'marcador' => null],
+                'funcoes' => array_map(static fn(array $funcao): array => [
+                    'id' => $funcao['id'],
+                    'nome' => $funcao['nome'],
+                    'sigla' => $funcao['sigla'],
+                    'categoria' => $funcao['categoria'],
+                    'recuperacao' => $funcao['recuperacao'],
+                ], $perfil['funcoes']),
                 'resumo_funcao' => null,
-                'resumo_geral' => [
-                    'percentual' => $resumo['percentual'],
-                    'tentativas' => $resumo['tentativas'],
-                    'respostas' => $resumo['respostas'],
-                    'funcoesmedidas' => $resumo['funcoesmedidas'],
-                    'indicios' => $resumo['indicios'],
-                ],
-                'indicio' => $baseindicio,
-                'comparacoes_contextuais' => [],
-                'serie_resumida' => [],
-                'itens_destaque' => [],
-                'indicios' => $painel['indicios'],
-                'modelo' => $modelo,
+                'serie_resumida' => array_map(static fn(array $ocasiao): array => [
+                    'time' => (int) $ocasiao['time'],
+                ], $perfil['ocasioes']),
             ];
         }
 
         $funcao = null;
-        foreach ($painel['funcoes'] as $item) {
+        foreach ($perfil['funcoes'] as $item) {
             if ((int) $item['id'] === $funcaoid) {
                 $funcao = $item;
                 break;
@@ -111,100 +107,53 @@ class cognitivo_parecer {
         if (!$funcao) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $indicio = array_merge($baseindicio, [
-            'tipo' => (string) $funcao['indicio'],
-            'sem' => $funcao['percentual'],
-            'nsem' => (int) $funcao['respostas'],
-        ]);
-        foreach ($painel['indicios'] as $entrada) {
-            if ((int) $entrada['funcaoid'] !== $funcaoid) {
-                continue;
-            }
-            $indicio = array_merge($indicio, array_intersect_key($entrada, array_flip([
-                'tipo', 'marcador', 'com', 'sem', 'ncom', 'nsem', 'delta', 'erropadrao', 'referencia',
-            ])));
-            $indicio['residual'] = $entrada['residual'] ?? null;
-            break;
-        }
-
-        $serie = array_slice($funcao['serie'], -10);
-        $serie = array_map(static function (array $ponto): array {
-            return [
-                'time' => (int) $ponto['time'],
-                'percentual' => $ponto['percentual'],
-                'respostas' => (int) $ponto['respostas'],
-                'theta' => $ponto['theta'],
-                'comcontexto' => !empty($ponto['comcontexto']),
-                'marcadores' => array_values((array) $ponto['marcadores']),
-                'residuo' => $ponto['residuo'] ?? null,
-            ];
-        }, $serie);
-
-        // Itens em que a função é mobilizada, dos mais difíceis para os mais fáceis.
-        $itens = [];
-        foreach ($painel['itens'] as $item) {
-            foreach ($item['funcoes'] as $relacionada) {
-                if ((int) $relacionada['id'] !== $funcaoid) {
-                    continue;
-                }
-                $itens[] = [
-                    'questionid' => (int) $item['questionid'],
-                    'nome' => (string) $item['nome'],
-                    'b' => $item['b'],
-                    'percentual' => $item['percentual'],
-                    'ocasioes' => (int) $item['ocasioes'],
-                ];
-                continue 2;
+        $marcador = null;
+        foreach ($funcao['condicoes'] as $condicao) {
+            if ($condicao['desfavoravel']) {
+                $marcador = $condicao['rotulo'];
+                break;
             }
         }
-        usort($itens, static function (array $a, array $b): int {
-            if ($a['b'] === null && $b['b'] === null) {
-                return strcasecmp($a['nome'], $b['nome']);
-            }
-            if ($a['b'] === null) {
-                return 1;
-            }
-            if ($b['b'] === null) {
-                return -1;
-            }
-            return $b['b'] <=> $a['b'];
-        });
 
-        $traco = $funcao['traco'] ?? null;
-        if ($traco) {
-            $modelo['estado_traco'] = [
-                'valido' => !empty($traco['valido']),
-                'ocasioes' => (int) $traco['ocasioes'],
-                'tau' => $traco['tau'],
-                'tau_ep' => $traco['tau_ep'],
-                'tau_banda' => $traco['tau_banda'],
-                'tendencia' => $traco['tendencia'],
-                'tendencia_ep' => $traco['tendencia_ep'],
-                'tendencia_banda' => $traco['tendencia_banda'],
-                'ridgefator' => $traco['ridgefator'],
-                'noborda' => !empty($traco['noborda']),
-            ];
-        }
-
-        return [
+        return $base + [
             'escopo' => 'funcao',
-            'estudante' => $painel['usuario'],
-            'resumo_funcao' => [
-                'nome' => (string) $funcao['nome'],
-                'sigla' => (string) $funcao['sigla'],
-                'percentual' => $funcao['percentual'],
-                'respostas' => (int) $funcao['respostas'],
-                'ocasioes' => (int) $funcao['ocasioes'],
-                'percentual_global_estudante' => $resumo['percentual'],
-                'tendencia' => $funcao['tendencia'],
+            'categoria' => $funcao['categoria'],
+            'recuperacao' => $funcao['recuperacao'],
+            'indicio' => [
+                'tipo' => perfil_cognitivo::TIPO_PARECER[$funcao['categoria']] ?? 'sem-dados',
+                'marcador' => $marcador,
             ],
-            'resumo_geral' => null,
-            'indicio' => $indicio,
-            'comparacoes_contextuais' => array_values($funcao['marcadores']),
-            'serie_resumida' => $serie,
-            'itens_destaque' => array_slice($itens, 0, 5),
-            'indicios' => $painel['indicios'],
-            'modelo' => $modelo,
+            'funcoes' => [],
+            'resumo_funcao' => [
+                'nome' => $funcao['nome'],
+                'sigla' => $funcao['sigla'],
+                'motivo' => $funcao['motivo'],
+                'bruto' => $funcao['bruto'],
+                'respostas' => $funcao['respostascomb'],
+                'ocasioes' => $funcao['ocasioes'],
+                'referencia' => $funcao['referencia'],
+                'nivel' => $funcao['nivel'],
+                'atual' => $funcao['atual'],
+                'tendencia' => $funcao['tendencia'],
+                'persistencia' => $funcao['persistencia'],
+                'heterogeneidade' => $funcao['heterogeneidade'],
+                'criterios' => $funcao['criterios'],
+                'episodios' => $funcao['episodios'],
+                'condicoes' => array_values(array_filter(
+                    $funcao['condicoes'],
+                    static fn(array $condicao): bool => $condicao['valido']
+                )),
+            ],
+            'serie_resumida' => array_map(static fn(array $ponto): array => [
+                'time' => (int) $ponto['time'],
+                'residuo' => $ponto['residuo'],
+                'ep' => $ponto['ep'],
+                'traco' => $ponto['traco'],
+                'estado' => $ponto['estado'],
+                'episodio' => $ponto['episodio'],
+                'registro' => $ponto['registro'],
+                'rotulos' => $ponto['rotulos'],
+            ], array_slice($funcao['serie'], -12)),
         ];
     }
 

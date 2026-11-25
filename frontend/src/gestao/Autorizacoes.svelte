@@ -24,6 +24,8 @@
         valor: string;
         rotulo: string;
         botoes: string[];
+        /** Botões travados para o perfil (o discente não faz cadastro). */
+        bloqueados?: string[];
     }
 
     interface Props {
@@ -81,6 +83,9 @@
 
     /** Marca/desmarca um botão para um perfil. */
     function alternar(perfil: string, chave: string, marcado: boolean): void {
+        if (bloqueado(perfil, chave)) {
+            return;
+        }
         const atuais = marcados[perfil] ?? [];
         marcados = {
             ...marcados,
@@ -90,7 +95,17 @@
 
     /** Todos os botões do catálogo num perfil. */
     function todos(perfil: string): void {
-        marcados = { ...marcados, [perfil]: botoes.map((botao) => botao.chave) };
+        marcados = { ...marcados, [perfil]: botoes.map((botao) => botao.chave).filter((chave) => !bloqueado(perfil, chave)) };
+    }
+
+    /** Botão travado para o perfil: fica desabilitado e o servidor também o recusa. */
+    function bloqueado(perfil: string, chave: string): boolean {
+        return (perfis.find((item) => item.valor === perfil)?.bloqueados ?? []).includes(chave);
+    }
+
+    /** Quantos botões o perfil pode receber (sem os travados). */
+    function disponiveis(perfil: string): number {
+        return botoes.filter((botao) => !bloqueado(perfil, botao.chave)).length;
     }
 
     /** Nenhum botão num perfil: a home fica só com o que não é atalho. */
@@ -174,7 +189,7 @@
                         {#each perfis as perfil (perfil.valor)}
                             <th scope="col">
                                 <span class="gs-autorizacoes-perfil">{perfil.rotulo}</span>
-                                <span class="gs-autorizacoes-contagem">{contar(perfil.valor)} de {botoes.length}</span>
+                                <span class="gs-autorizacoes-contagem">{contar(perfil.valor)} de {disponiveis(perfil.valor)}</span>
                                 {#if config.podeGerir}
                                     <span class="gs-autorizacoes-acoes">
                                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
@@ -204,8 +219,11 @@
                                         <input type="checkbox" class="sys-caixa-selecao"
                                             id={`gs-aut-${perfil.valor}-${botao.chave}`}
                                             checked={(marcados[perfil.valor] ?? []).includes(botao.chave)}
-                                            disabled={!config.podeGerir}
-                                            aria-label={`${botao.rotulo} para ${perfil.rotulo}`}
+                                            disabled={!config.podeGerir || bloqueado(perfil.valor, botao.chave)}
+                                            title={bloqueado(perfil.valor, botao.chave) ? `${perfil.rotulo} não faz cadastro` : undefined}
+                                            aria-label={bloqueado(perfil.valor, botao.chave)
+                                                ? `${botao.rotulo} para ${perfil.rotulo} (bloqueado: ${perfil.rotulo.toLowerCase()} não faz cadastro)`
+                                                : `${botao.rotulo} para ${perfil.rotulo}`}
                                             onchange={(e) => alternar(perfil.valor, botao.chave,
                                                 e.currentTarget.checked)} />
                                     </td>

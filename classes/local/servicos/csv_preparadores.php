@@ -71,6 +71,7 @@ trait csv_preparadores {
         return ['dados' => [
             'title' => $linha['codigo'],
             'modalidades' => $modalidades['modalidades'],
+            'forafluxo' => self::sim_nao((string) ($linha['forafluxo'] ?? '')),
             'tarefas' => $fila['tarefas'],
         ], 'erros' => array_merge($fila['erros'], $modalidades['erros'])];
     }
@@ -105,19 +106,42 @@ trait csv_preparadores {
         } catch (\moodle_exception $e) {
             return ['dados' => [], 'erros' => [$e->getMessage()]];
         }
-        return ['dados' => [
+        // Perfis que veem a modalidade na escolha: vazio = todos (§11).
+        $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
+        $erros = [];
+        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
+            $token = trim($token);
+            if ($token !== '' && comum::perfil_por_token($token) === '') {
+                $erros[] = 'Perfil desconhecido em perfis: ' . $token
+                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
+            }
+        }
+        // Metadados curriculares (opcionais): Título, `Título#id` ou id, por `|`.
+        $dados = [
             'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'perguntas' => $perguntas,
-        ], 'erros' => []];
+            'perfis' => $perfis,
+        ];
+        $rotulos = ['cursoids' => 'Curso acadêmico', 'unidadeids' => 'Unidade didática', 'ementaids' => 'Ementa',
+            'conteudoids' => 'Conteúdo curricular'];
+        foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            $resolvidos = self::resolver_ids((string) ($linha[enquetes::NOMES_METADADOS[$coluna]] ?? ''), $tabela, 'title');
+            foreach ($resolvidos['nao_encontrados'] as $token) {
+                $erros[] = $rotulos[$coluna] . ' não encontrado(a): ' . $token;
+            }
+            $dados[$coluna] = $resolvidos['ids'];
+        }
+        return ['dados' => $dados, 'erros' => $erros];
     }
 
     /**
      * Modalidade de informe (MINF): modalidade de fluxo por código e campos em JSON.
      *
-     * Cada campo do informe tem `nome` e `tipo` (`texto` para a textarea e `input`
-     * para a linha única), como no formulário. O tipo ausente vira `texto`, o
-     * mesmo padrão das modalidades cadastradas antes de o tipo existir.
+     * Cada campo do informe tem `nome`, `tipo` (`texto`, `input`, `numero`,
+     * `arquivo` ou `data`) e, opcionalmente, `coluna`. O tipo ausente vira `texto`,
+     * o mesmo padrão das modalidades cadastradas antes de o tipo existir; os campos
+     * sem coluna caem na coluna padrão.
      *
      * @param array $linha
      * @return array
@@ -135,7 +159,7 @@ trait csv_preparadores {
         $areas = [];
         $bruto = trim((string) $linha['campos']);
         if ($bruto === '') {
-            $erros[] = 'Informe ao menos um campo do informe.';
+            $erros[] = 'Informe ao menos um campo do formulário.';
         } else {
             $campos = json_decode($bruto, true);
             if (!is_array($campos)) {
@@ -152,20 +176,47 @@ trait csv_preparadores {
                         $tipo = 'texto';
                     }
                     if (!in_array($tipo, informes::TIPOS_CAMPO, true)) {
-                        $erros[] = 'Tipo de campo inválido em "' . $nome . '": use texto ou input.';
+                        $erros[] = 'Tipo de campo inválido em "' . $nome
+                            . '": use texto, input, numero, arquivo ou data.';
                         continue;
                     }
-                    $areas[] = ['nome' => $nome, 'tipo' => $tipo];
+                    $responsavel = \core_text::strtolower(trim((string) (is_array($campo) ? ($campo['responsavel'] ?? '') : '')));
+                    $areas[] = [
+                        'nome' => $nome,
+                        'tipo' => $tipo,
+                        'coluna' => trim((string) (is_array($campo) ? ($campo['coluna'] ?? '') : '')),
+                        // O servidor zera a marcação quando a modalidade de fluxo não é "Fora do fluxo".
+                        'responsavel' => in_array($responsavel, informes::RESPONSAVEIS_CAMPO, true)
+                            ? $responsavel
+                            : 'encaminhador',
+                    ];
                 }
                 if (!$areas && !$erros) {
-                    $erros[] = 'Informe ao menos um campo do informe.';
+                    $erros[] = 'Informe ao menos um campo do formulário.';
                 }
             }
+        }
+        // Perfis que veem a modalidade na escolha: vazio = todos (§11). Um token
+        // desconhecido recusa a linha, em vez de virar "todos" em silêncio.
+        $perfis = [];
+        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
+            $token = trim($token);
+            if ($token === '') {
+                continue;
+            }
+            $perfil = informes::perfil_por_token($token);
+            if ($perfil === '') {
+                $erros[] = 'Perfil desconhecido em perfis: ' . $token
+                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
+                continue;
+            }
+            $perfis[$perfil] = $perfil;
         }
         return ['dados' => [
             'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'areas' => $areas,
+            'perfis' => array_values($perfis),
         ], 'erros' => $erros];
     }
 
@@ -244,30 +295,23 @@ trait csv_preparadores {
         $sigla = trim((string) ($linha['sigla'] ?? ''));
         // Cor da matriz: chave da paleta, validada pelo serviço.
         $cor = trim((string) ($linha['cor'] ?? ''));
+        $comuns = [
+            'title' => $codigo,
+            'name' => $codigo,
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'sigla' => $sigla,
+            'cor' => $cor,
+        ];
         // As quatro categorias fixas criam o tipo na importação, como no formulário;
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
         if (in_array($tipocodigo, unidades::TIPOS_UNIDADE, true)) {
-            return ['dados' => [
-                'title' => $codigo,
-                'name' => $codigo,
-                'description' => (string) ($linha['descricao'] ?? ''),
-                'tiponome' => $tipocodigo,
-                'sigla' => $sigla,
-                'cor' => $cor,
-            ], 'erros' => []];
+            return ['dados' => $comuns + ['tiponome' => $tipocodigo], 'erros' => $erros];
         }
         $tipoid = self::id_por_codigo(unidades::TABELA_TIPO, $tipocodigo);
         if (!$tipoid) {
             $erros[] = 'Tipo de unidade didática não encontrado: ' . ($tipocodigo ?: '(vazio)');
         }
-        return ['dados' => [
-            'title' => $codigo,
-            'name' => $codigo,
-            'description' => (string) ($linha['descricao'] ?? ''),
-            'tipoid' => (int) $tipoid,
-            'sigla' => $sigla,
-            'cor' => $cor,
-        ], 'erros' => $erros];
+        return ['dados' => $comuns + ['tipoid' => (int) $tipoid], 'erros' => $erros];
     }
 
     /**
@@ -396,11 +440,18 @@ trait csv_preparadores {
      * @return array
      */
     private static function preparar_certificacao(array $linha): array {
+        $perfis = self::resolver_ids((string) ($linha['perfis'] ?? ''),
+            competencias::TABELA_PERFIL, 'title');
+        $erros = [];
+        foreach ($perfis['nao_encontrados'] as $token) {
+            $erros[] = 'Perfil por competências não encontrado: ' . $token;
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => (string) ($linha['sigla'] ?? ''),
-        ], 'erros' => []];
+            'perfilids' => $perfis['ids'],
+        ], 'erros' => $erros];
     }
 
     /**
@@ -537,11 +588,21 @@ trait csv_preparadores {
         } catch (\moodle_exception $e) {
             $erros[] = $e->getMessage();
         }
+        // Perfis que veem a modalidade na escolha do aviso: vazio = todos (§11).
+        $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
+        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
+            $token = trim($token);
+            if ($token !== '' && comum::perfil_por_token($token) === '') {
+                $erros[] = 'Perfil desconhecido em perfis: ' . $token
+                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
+            }
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'template' => $linha['template'],
             'slots' => $slots,
+            'perfis' => $perfis,
         ], 'erros' => $erros];
     }
 
@@ -863,6 +924,13 @@ trait csv_preparadores {
         foreach ($cursos['nao_encontrados'] as $token) {
             $erros[] = 'Curso do Moodle não encontrado: ' . $token;
         }
+        // Ocupações da unidade no currículo: opcionais, por Título (ou `Título#id`);
+        // perfis e certificações são herdados delas no serviço.
+        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''),
+            estrutura::TABELA_OCUPACAO, 'title');
+        foreach ($ocupacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Ocupação não encontrada: ' . $token;
+        }
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
         }
@@ -876,6 +944,7 @@ trait csv_preparadores {
                 'modulotipoid' => $modulotipoid,
                 'periodotipoid' => $periodotipoid,
                 'courseids' => $cursos['ids'],
+                'ocupacaoids' => $ocupacoes['ids'],
             ],
         ], 'erros' => []];
     }
@@ -1237,9 +1306,10 @@ trait csv_preparadores {
     /**
      * Legenda: as duas marcações de uso e a sigla opcional.
      *
-     * A legenda é o cadastro que vira motivo de ausência e/ou fato observado; as
-     * colunas `motivoausencia` e `fatoobservado` aceitam Sim/Não e a sigla é
-     * opcional, de até 8 caracteres, como no formulário (§6).
+     * A legenda escolhe quais serviços a usam — lista de presença, diário de
+     * instrução, informe, acompanhamento discente e acompanhamento docente; as
+     * colunas de serviço aceitam Sim/Não e a sigla é opcional, de até 8
+     * caracteres, como no formulário (§6).
      *
      * @param array $linha
      * @return array
@@ -1250,10 +1320,19 @@ trait csv_preparadores {
         if ($sigla !== '' && \core_text::strlen($sigla) > 8) {
             $erros[] = 'A sigla deve ter no máximo 8 caracteres.';
         }
-        $motivo = self::sim_nao((string) ($linha['motivoausencia'] ?? ''));
-        $fato = self::sim_nao((string) ($linha['fatoobservado'] ?? ''));
-        if (!$motivo && !$fato) {
-            $erros[] = 'Marque ao menos um uso da legenda: motivo de ausência ou fato observado.';
+        $categoriaid = self::id_por_token(
+            legendas::TABELA_CATEGORIA,
+            (string) ($linha['categoria'] ?? '')
+        );
+        if ($categoriaid <= 0) {
+            $erros[] = 'Modalidade de legenda não encontrada: '
+                . (string) ($linha['categoria'] ?? '(vazio)');
+        }
+        $servicos = [];
+        foreach (array_keys(legendas::SERVICOS) as $servico) {
+            if (self::sim_nao((string) ($linha[$servico] ?? ''))) {
+                $servicos[] = $servico;
+            }
         }
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
@@ -1262,10 +1341,10 @@ trait csv_preparadores {
             'entidade' => 'legenda',
             // O serviço grava o código como nome; a descrição é opcional (§6).
             'title' => $linha['codigo'],
+            'categoriaid' => $categoriaid,
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => $sigla,
-            legendas::USO_MOTIVO => $motivo,
-            legendas::USO_FATO => $fato,
+            'servicos' => $servicos,
         ], 'erros' => []];
     }
 
@@ -1303,7 +1382,7 @@ trait csv_preparadores {
         // da legenda vale como código do fato.
         $porcodigo = [];
         $legendaids = [];
-        foreach (legendas::listar(legendas::USO_FATO) as $legenda) {
+        foreach (legendas::listar(legendas::SERVICO_DIARIO) as $legenda) {
             $porcodigo[(string) $legenda['title']] = (int) $legenda['id'];
             $legendaids[] = (int) $legenda['id'];
         }
@@ -1479,6 +1558,169 @@ trait csv_preparadores {
     }
 
     /**
+     * Diário de rotina: modalidade de fluxo, curso acadêmico e registros.
+     *
+     * Cada registro resolve a legenda (Título ou sigla, só da modalidade
+     * "Registros de rotina"), a turma do curso, as subturmas dela e as unidades
+     * didáticas do currículo dela pelo Título. As regras de turma (o discente só
+     * as próprias) são revalidadas pelo serviço na gravação.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_rotina(array $linha): array {
+        global $USER;
+        $erros = [];
+        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO, (string) $linha['tipocodigo'], rotinas::MODALIDADE);
+        if (!$tipoid) {
+            $erros[] = 'Modalidade de fluxo não encontrada: ' . ($linha['tipocodigo'] ?: '(vazio)');
+        }
+        if (!rotinas::categoria()) {
+            $erros[] = 'A modalidade de legenda "' . rotinas::CATEGORIA_LEGENDA . '" não existe.';
+        }
+        $tokencurso = trim((string) $linha['curso']);
+        $curso = null;
+        foreach (rotinas::cursos((int) ($USER->id ?? 0)) as $item) {
+            if (self::casa_titulo($tokencurso, (int) $item['id'], (string) $item['nome'])) {
+                $curso = $item;
+                break;
+            }
+        }
+        if (!$curso) {
+            $erros[] = 'Curso acadêmico não encontrado (ou sem turma disponível): ' . ($tokencurso ?: '(vazio)');
+        }
+
+        $lista = json_decode((string) $linha['registros'], true);
+        if (!is_array($lista) || !$lista) {
+            $erros[] = 'Registros inválidos: informe um JSON de lista com data, descricao, legenda, turma, subturmas e unidades.';
+            $lista = [];
+        }
+        $legendas = rotinas::legendas();
+        $registros = [];
+        foreach ($lista as $indice => $item) {
+            $numero = $indice + 1;
+            if (!is_array($item)) {
+                $erros[] = 'Registro ' . $numero . ' inválido.';
+                continue;
+            }
+            // Uma ou mais legendas: `legendas` (lista ou separada por `|`) ou a `legenda` única.
+            $tokenslegenda = $item['legendas'] ?? [];
+            if (is_string($tokenslegenda)) {
+                $tokenslegenda = explode('|', $tokenslegenda);
+            }
+            $tokenslegenda = array_values(array_filter(array_map(
+                static fn($token): string => trim((string) $token),
+                (array) $tokenslegenda
+            ), static fn(string $token): bool => $token !== ''));
+            if (!$tokenslegenda) {
+                $tokenslegenda = [trim((string) ($item['legenda'] ?? ''))];
+            }
+            $legendaids = [];
+            foreach ($tokenslegenda as $tokenlegenda) {
+                $legendaid = 0;
+                foreach ($legendas as $legenda) {
+                    if (self::casa_titulo($tokenlegenda, (int) $legenda['id'], (string) $legenda['title'])
+                            || ($tokenlegenda !== '' && $tokenlegenda === (string) $legenda['sigla'])) {
+                        $legendaid = (int) $legenda['id'];
+                        break;
+                    }
+                }
+                if (!$legendaid) {
+                    $erros[] = 'Registro ' . $numero . ': legenda não encontrada em "' . rotinas::CATEGORIA_LEGENDA . '": '
+                        . ($tokenlegenda ?: '(vazio)');
+                } else {
+                    $legendaids[] = $legendaid;
+                }
+            }
+            $turmaid = 0;
+            $subturmaids = [];
+            $unidadeids = [];
+            $tokenturma = trim((string) ($item['turma'] ?? ''));
+            if ($tokenturma !== '' && $curso) {
+                foreach ($curso['turmas'] as $turma) {
+                    if (self::casa_titulo($tokenturma, (int) $turma['id'], (string) $turma['nome'])) {
+                        $turmaid = (int) $turma['id'];
+                        break;
+                    }
+                }
+                if (!$turmaid) {
+                    $erros[] = 'Registro ' . $numero . ': turma não encontrada no curso: ' . $tokenturma;
+                } else {
+                    $opcoes = rotinas::opcoes_da_turma((int) $curso['id'], $turmaid);
+                    foreach (['subturmas' => 'subturma', 'unidades' => 'unidade didática'] as $chave => $rotulo) {
+                        $tokens = $item[$chave] ?? [];
+                        if (is_string($tokens)) {
+                            $tokens = explode('|', $tokens);
+                        }
+                        foreach ((array) $tokens as $token) {
+                            $token = trim((string) $token);
+                            if ($token === '') {
+                                continue;
+                            }
+                            $achado = 0;
+                            foreach ($opcoes[$chave] as $opcao) {
+                                if (self::casa_titulo($token, (int) $opcao['id'], (string) $opcao['nome'])) {
+                                    $achado = (int) $opcao['id'];
+                                    break;
+                                }
+                            }
+                            if (!$achado) {
+                                $erros[] = 'Registro ' . $numero . ': ' . $rotulo . ' não encontrada para a turma: ' . $token;
+                            } else if ($chave === 'subturmas') {
+                                $subturmaids[] = $achado;
+                            } else {
+                                $unidadeids[] = $achado;
+                            }
+                        }
+                    }
+                }
+            }
+            $registros[] = [
+                'data' => (string) ($item['data'] ?? ''),
+                'descricao' => (string) ($item['descricao'] ?? ''),
+                'legendaids' => $legendaids,
+                'turmaid' => $turmaid,
+                'subturmaids' => $subturmaids,
+                'unidadeids' => $unidadeids,
+            ];
+        }
+
+        if ($erros) {
+            return ['dados' => [], 'erros' => $erros];
+        }
+        return ['dados' => [
+            // O código enviado é só referência: a gravação gera o próximo Diário_de_rotina_.
+            'title' => $linha['codigo'],
+            'tipoid' => $tipoid,
+            'cursoid' => (int) $curso['id'],
+            'registros' => $registros,
+        ], 'erros' => []];
+    }
+
+    /**
+     * O token do arquivo aponta para o cadastro? Aceita o Título (sem diferença
+     * de maiúsculas), `Título#id` e o id.
+     *
+     * @param string $token
+     * @param int $id
+     * @param string $titulo
+     * @return bool
+     */
+    private static function casa_titulo(string $token, int $id, string $titulo): bool {
+        $token = trim($token);
+        if ($token === '') {
+            return false;
+        }
+        if (preg_match('/#(\d+)$/', $token, $m)) {
+            return (int) $m[1] === $id;
+        }
+        if (ctype_digit($token)) {
+            return (int) $token === $id;
+        }
+        return \core_text::strtolower($token) === \core_text::strtolower(trim($titulo));
+    }
+
+    /**
      * Metodologia didática: nome, sigla, código (pode vir vazio), descrição e o
      * passo a passo em HTML, que são os campos do formulário da Gestão.
      *
@@ -1508,6 +1750,50 @@ trait csv_preparadores {
             'sigla' => (string) ($linha['sigla'] ?? ''),
             'description' => (string) ($linha['descricao'] ?? ''),
         ], 'erros' => []];
+    }
+
+    /**
+     * Modalidade de diário (rotina ou instrução): modalidade de fluxo e check-list pelo Título.
+     *
+     * A modalidade de fluxo precisa atender a modalidade do diário; a check-list é
+     * opcional (vazio = sem). Os perfis seguem a regra das demais modalidades.
+     *
+     * @param array $linha
+     * @param string $modalidadefluxo `rotina`, `diario` ou `lista_presenca`
+     * @return array
+     */
+    private static function preparar_rotina_modalidade(array $linha, string $modalidadefluxo = rotinas::MODALIDADE): array {
+        $erros = [];
+        $tipocodigo = trim((string) ($linha['tipocodigo'] ?? ''));
+        $tipoid = self::id_por_codigo(enquetes::TABELA_TIPO, $tipocodigo);
+        if ($tipoid <= 0) {
+            $erros[] = 'Modalidade de fluxo não encontrada: ' . ($tipocodigo !== '' ? $tipocodigo : '(vazio)');
+        } else if (!enquetes::tipo_atende($tipoid, $modalidadefluxo)) {
+            $rotulos = [rotinas::MODALIDADE => 'o diário de rotina', diarios::MODALIDADE => 'o diário de instrução',
+                listas_presenca::MODALIDADE => 'a lista de presença'];
+            $erros[] = 'A modalidade de fluxo ' . $tipocodigo . ' não atende '
+                . ($rotulos[$modalidadefluxo] ?? $modalidadefluxo) . '.';
+        }
+        $checklist = trim((string) ($linha['checklist'] ?? ''));
+        $checklistid = $checklist === '' ? 0 : self::id_por_codigo(informes::TABELA_MODALIDADE, $checklist);
+        if ($checklist !== '' && $checklistid <= 0) {
+            $erros[] = 'Modalidade de check-list não encontrada: ' . $checklist;
+        }
+        $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
+        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
+            $token = trim($token);
+            if ($token !== '' && comum::perfil_por_token($token) === '') {
+                $erros[] = 'Perfil desconhecido em perfis: ' . $token
+                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
+            }
+        }
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'tipoid' => $tipoid,
+            'informemodalidadeid' => $checklistid,
+            'perfis' => $perfis,
+        ], 'erros' => $erros];
     }
 
     /**
@@ -1556,6 +1842,15 @@ trait csv_preparadores {
         foreach ($certificacoes['nao_encontrados'] as $token) {
             $erros[] = 'Certificação não encontrada: ' . $token;
         }
+        // Perfis por competências do docente: opcionais, como as certificações.
+        $perfis = self::resolver_ids(
+            (string) ($linha['perfis'] ?? ''),
+            'local_gestaoacademica_perfil',
+            'title'
+        );
+        foreach ($perfis['nao_encontrados'] as $token) {
+            $erros[] = 'Perfil por competências não encontrado: ' . $token;
+        }
         $inicio = trim((string) ($linha['datainicio'] ?? ''));
         $fim = trim((string) ($linha['datafim'] ?? ''));
         if (self::timestamp_data($inicio) === null || self::timestamp_data($fim) === null) {
@@ -1575,6 +1870,7 @@ trait csv_preparadores {
             'ocupacaoids' => $ocupacoes['ids'],
             'setorids' => $setores['ids'],
             'certificacaoids' => $certificacoes['ids'],
+            'perfilids' => $perfis['ids'],
             'datainicio' => $inicio,
             'datafim' => $fim,
         ], 'erros' => []];

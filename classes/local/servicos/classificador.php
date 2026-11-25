@@ -23,9 +23,10 @@ namespace local_gestaoacademica\local\servicos;
  * acadêmica. É a porta de escrita dessa relação: a tela nunca grava direto na
  * tabela.
  *
- * A tabela guarda `tiporelacao` porque o schema é compartilhado: a única
- * relação usada hoje é a de função cognitiva, com lista de caixas de seleção e
- * até quatro escolhas por questão.
+ * A tabela guarda `tiporelacao`: a questão se relaciona com até quatro
+ * **funções cognitivas** (`funcao`) e com até quatro **conteúdos curriculares**
+ * (`conteudo`, os elementos da unidade didática). As duas listas são gravadas
+ * juntas pela mesma porta, cada uma com o seu limite.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -43,6 +44,12 @@ class classificador {
 
     /** Limite de funções cognitivas por questão. */
     public const MAX_FUNCOES = 4;
+
+    /** Tipo de relação com o conteúdo curricular (elemento da unidade didática). */
+    public const CONTEUDO = 'conteudo';
+
+    /** Limite de conteúdos curriculares por questão. */
+    public const MAX_CONTEUDOS = 4;
 
     /** Capability do Moodle para ler o banco de questões do contexto inteiro. */
     public const CAP_VER_BANCO = 'moodle/question:viewall';
@@ -158,6 +165,7 @@ class classificador {
 
         $ids = array_map('intval', array_keys($registros));
         $funcoes = self::relacoes_das_questoes($ids);
+        $conteudos = self::conteudos_das_questoes($ids);
 
         $questoes = [];
         foreach ($registros as $registro) {
@@ -169,7 +177,10 @@ class classificador {
                 'qtypename' => self::nome_qtype((string) $registro->qtype),
                 'status' => (string) $registro->status,
                 'funcoes' => $funcoes[(int) $registro->id] ?? [],
+                'conteudos' => $conteudos[(int) $registro->id] ?? [],
             ];
+            // "Pendente" continua sendo sem função cognitiva: é a classificação que
+            // o perfil cognitivo usa; o conteúdo é relação a mais.
             $questao['pendente'] = $questao['funcoes'] === [];
             $questoes[] = $questao;
         }
@@ -234,6 +245,7 @@ class classificador {
                 $questao['qtypename'],
                 $questao['status'],
                 implode('|', $questao['funcoes']),
+                implode('|', $questao['conteudos']),
             ];
         }
         return csv::montar(self::CSV_EXPORTACAO, $linhas);
@@ -256,6 +268,8 @@ class classificador {
 
     /** Colunas do arquivo de importação das relações. */
     public const CSV_CABECALHO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes'];
+    /** Cabeçalho do arquivo de exemplo: o da importação mais os conteúdos. */
+    public const CSV_MODELO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes', 'conteudos'];
 
     /**
      * Colunas da exportação: as da importação mais o conteúdo da questão.
@@ -264,7 +278,13 @@ class classificador {
      * versões e ignora `enunciado`/`alternativas`, que vêm do banco do Moodle.
      */
     public const CSV_EXPORTACAO = ['questao', 'pergunta', 'enunciado', 'alternativas',
-        'tipo', 'situacao', 'funcoes'];
+        'tipo', 'situacao', 'funcoes', 'conteudos'];
+
+    /**
+     * Coluna opcional da importação: os conteúdos curriculares. Arquivo sem ela
+     * (o formato anterior) importa só as funções e preserva os conteúdos gravados.
+     */
+    public const CSV_OPCIONAIS = ['conteudos'];
 
     /**
      * Arquivo de exemplo da importação: cabeçalho e a primeira questão da
@@ -285,8 +305,9 @@ class classificador {
             $primeira ? $primeira['qtypename'] : 'Múltipla escolha',
             $primeira ? $primeira['status'] : 'ready',
             $primeira ? implode('|', $primeira['funcoes']) : '',
+            $primeira ? implode('|', $primeira['conteudos']) : '',
         ];
-        return csv::montar(self::CSV_CABECALHO, [$linha]);
+        return csv::montar(self::CSV_MODELO, [$linha]);
     }
 
     /**
@@ -329,7 +350,7 @@ class classificador {
         $erros = $leitura['erros'];
         foreach ($leitura['validas'] as $linha) {
             try {
-                self::salvar_relacoes($linha['questionid'], $linha['funcaoids'], $userid);
+                self::salvar_relacoes($linha['questionid'], $linha['funcaoids'], $userid, $linha['conteudoids']);
                 $importados++;
             } catch (\moodle_exception $e) {
                 $erros[] = ['linha' => $linha['linha'], 'erro' => $e->getMessage()];
@@ -375,7 +396,8 @@ class classificador {
         // alternativas) além das colunas da importação: as duas versões são
         // aceitas e coluna fora da lista continua recusada.
         $esperadas = array_map(static fn($campo): string => self::rotulo($campo), self::CSV_CABECALHO);
-        $permitidas = array_map(static fn($campo): string => self::rotulo($campo), self::CSV_EXPORTACAO);
+        $permitidas = array_map(static fn($campo): string => self::rotulo($campo),
+            array_merge(self::CSV_EXPORTACAO, self::CSV_OPCIONAIS));
         $faltando = array_diff($esperadas, $colunas);
         $extras = array_diff($colunas, $permitidas);
         if ($faltando || $extras) {
@@ -393,6 +415,8 @@ class classificador {
             $questoes['nome:' . self::chave((string) $questao['name'])] = (int) $questao['id'];
         }
         $funcoes = self::catalogo();
+        $temconteudos = in_array(self::rotulo('conteudos'), $colunas, true);
+        $conteudoscatalogo = $temconteudos ? self::catalogo_conteudos() : [];
 
         $validas = [];
         $erros = [];
@@ -434,10 +458,34 @@ class classificador {
                     . self::MAX_FUNCOES . ' funções cognitivas.'];
                 continue;
             }
+            // Conteúdos curriculares: só quando o arquivo traz a coluna (null preserva).
+            $conteudoids = null;
+            if ($temconteudos) {
+                $conteudoids = [];
+                foreach (self::tokens((string) ($valores['conteudos'] ?? '')) as $token) {
+                    $id = (int) ($conteudoscatalogo[self::chave($token)] ?? 0);
+                    if ($id <= 0) {
+                        $erros[] = ['linha' => $numero, 'erro' => 'Conteúdo curricular não encontrado: ' . $token . '.'];
+                        $invalida = true;
+                        continue;
+                    }
+                    $conteudoids[] = $id;
+                }
+                if ($invalida) {
+                    continue;
+                }
+                $conteudoids = array_values(array_unique($conteudoids));
+                if (count($conteudoids) > self::MAX_CONTEUDOS) {
+                    $erros[] = ['linha' => $numero, 'erro' => 'A questão aceita no máximo '
+                        . self::MAX_CONTEUDOS . ' conteúdos curriculares.'];
+                    continue;
+                }
+            }
             $validas[] = [
                 'linha' => $numero,
                 'questionid' => $questionid,
                 'funcaoids' => $funcaoids,
+                'conteudoids' => $conteudoids,
             ];
         }
         return ['validas' => $validas, 'erros' => $erros, 'colunas' => $colunas, 'amostra' => $amostra];
@@ -473,6 +521,176 @@ class classificador {
             // `Nome#id` e a coluna que traz só o id também resolvem.
             $saida[(string) $funcao['id']] ??= (int) $funcao['id'];
         }
+        return $saida;
+    }
+
+    /**
+     * Catálogo de conteúdos curriculares pelo Título normalizado (e pelo id).
+     *
+     * @return array<string, int> rótulo normalizado => id
+     */
+    private static function catalogo_conteudos(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC', 'id, title') as $registro) {
+            $chave = self::chave((string) $registro->title);
+            if ($chave !== '') {
+                $saida[$chave] ??= (int) $registro->id;
+            }
+            $saida[(string) $registro->id] ??= (int) $registro->id;
+        }
+        return $saida;
+    }
+
+    /**
+     * Conteúdos curriculares para a seleção do classificador, com a unidade e a
+     * ementa (o Título do conteúdo se repete entre unidades: o contexto
+     * desambigua na tela).
+     *
+     * Os ids de unidade, ementa e **curso acadêmico** alimentam o filtro em
+     * cascata da tela (curso → unidade didática → ementa). O curso sai da cadeia
+     * curso → vínculo do curso (`curriculoid`) → currículo → unidade.
+     *
+     * @return array lista de ['id','title','unidades','ementas','unidadeids','ementaids','cursoids','teoria','pratica']
+     */
+    public static function conteudos(): array {
+        $cursosdaunidade = self::cursos_por_unidade();
+        $saida = [];
+        foreach (unidades::listar_elementos() as $elemento) {
+            if (!empty($elemento['arquivado'])) {
+                continue;
+            }
+            $unidadeids = comum::ids_array($elemento['unidadecurricularids'] ?? []);
+            $cursoids = [];
+            foreach ($unidadeids as $unidadeid) {
+                foreach ($cursosdaunidade[$unidadeid] ?? [] as $cursoid) {
+                    $cursoids[$cursoid] = $cursoid;
+                }
+            }
+            $saida[] = [
+                'id' => (int) $elemento['id'],
+                'title' => (string) $elemento['title'],
+                'unidades' => array_values($elemento['unidades'] ?? []),
+                'ementas' => array_values($elemento['ementas'] ?? []),
+                'unidadeids' => $unidadeids,
+                'ementaids' => comum::ids_array($elemento['ementaids'] ?? []),
+                'cursoids' => array_values($cursoids),
+                'teoria' => !empty($elemento['teoria']),
+                'pratica' => !empty($elemento['pratica']),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Catálogos do filtro dos conteúdos: cursos acadêmicos, unidades didáticas
+     * (com os cursos delas) e ementas (com as unidades), só os que têm conteúdo.
+     *
+     * @param array $conteudos saída de `conteudos()`
+     * @return array{cursos: array, unidades: array, ementas: array}
+     */
+    public static function filtros_conteudos(array $conteudos): array {
+        global $DB;
+        $cursoids = [];
+        $unidadeids = [];
+        $ementaids = [];
+        foreach ($conteudos as $conteudo) {
+            foreach ($conteudo['cursoids'] as $id) {
+                $cursoids[$id] = $id;
+            }
+            foreach ($conteudo['unidadeids'] as $id) {
+                $unidadeids[$id] = $id;
+            }
+            foreach ($conteudo['ementaids'] as $id) {
+                $ementaids[$id] = $id;
+            }
+        }
+        $cursosdaunidade = self::cursos_por_unidade();
+        $cursos = [];
+        if ($cursoids) {
+            foreach ($DB->get_records_list('local_gestaoacademica_curso', 'id', array_values($cursoids),
+                    'title ASC, id ASC', 'id, title') as $curso) {
+                $cursos[] = ['id' => (int) $curso->id, 'title' => (string) $curso->title];
+            }
+        }
+        $unidades = [];
+        if ($unidadeids) {
+            foreach ($DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_values($unidadeids),
+                    'title ASC, id ASC', 'id, title, sigla') as $unidade) {
+                $unidades[] = [
+                    'id' => (int) $unidade->id,
+                    'title' => (string) $unidade->title,
+                    'sigla' => (string) ($unidade->sigla ?? ''),
+                    'cursoids' => array_values($cursosdaunidade[(int) $unidade->id] ?? []),
+                ];
+            }
+        }
+        $ementas = [];
+        if ($ementaids) {
+            foreach ($DB->get_records_list(unidades::TABELA_EMENTA, 'id', array_values($ementaids),
+                    'title ASC, id ASC', 'id, title, unidadecurricularids') as $ementa) {
+                $ementas[] = [
+                    'id' => (int) $ementa->id,
+                    'title' => (string) $ementa->title,
+                    'unidadeids' => comum::ids_array($ementa->unidadecurricularids),
+                ];
+            }
+        }
+        return ['cursos' => $cursos, 'unidades' => $unidades, 'ementas' => $ementas];
+    }
+
+    /**
+     * Cursos acadêmicos de cada unidade didática: curso → vínculo do curso →
+     * currículo → vínculo do currículo → unidade.
+     *
+     * @return array<int, array<int, int>> unidadeid => [cursoid => cursoid]
+     */
+    private static function cursos_por_unidade(): array {
+        global $DB;
+        $cursospor = [];
+        foreach ($DB->get_records('local_gestaoacademica_curso_vinculo', null, '', 'id, cursoid, curriculoid') as $vinculo) {
+            if ((int) $vinculo->cursoid > 0 && (int) $vinculo->curriculoid > 0) {
+                $cursospor[(int) $vinculo->curriculoid][(int) $vinculo->cursoid] = (int) $vinculo->cursoid;
+            }
+        }
+        $saida = [];
+        if (!$cursospor) {
+            return $saida;
+        }
+        foreach ($DB->get_records('local_gestaoacademica_curriculo_vinculo', null, '',
+                'id, curriculoid, unidadecurricularid') as $vinculo) {
+            foreach ($cursospor[(int) $vinculo->curriculoid] ?? [] as $cursoid) {
+                $saida[(int) $vinculo->unidadecurricularid][$cursoid] = $cursoid;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Títulos dos conteúdos curriculares relacionados, por questão.
+     *
+     * @param int[] $questoes ids das questões
+     * @return array questionid => lista de títulos
+     */
+    private static function conteudos_das_questoes(array $questoes): array {
+        global $DB;
+
+        if (!$questoes) {
+            return [];
+        }
+        [$sql, $params] = $DB->get_in_or_equal($questoes, SQL_PARAMS_NAMED, 'qcont');
+        $params['tiporelacao'] = self::CONTEUDO;
+        $select = "SELECT r.id, r.questionid, c.title
+                     FROM {" . self::TABELA . "} r
+                     JOIN {" . unidades::TABELA_ELEMENTO . "} c ON c.id = r.relacaoid
+                    WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
+                 ORDER BY c.title ASC";
+        $saida = [];
+        $recordset = $DB->get_recordset_sql($select, $params);
+        foreach ($recordset as $registro) {
+            $saida[(int) $registro->questionid][] = (string) $registro->title;
+        }
+        $recordset->close();
         return $saida;
     }
 
@@ -643,14 +861,20 @@ class classificador {
         // funções da mesma questão colapsariam em uma linha só.
         $registros = $DB->get_records(self::TABELA, ['questionid' => $questao], 'id ASC', 'id, tiporelacao, relacaoid');
         $ids = [];
+        $conteudoids = [];
         foreach ($registros as $registro) {
             if ((string) $registro->tiporelacao === self::FUNCAO) {
                 $ids[] = (int) $registro->relacaoid;
+            } else if ((string) $registro->tiporelacao === self::CONTEUDO) {
+                $conteudoids[] = (int) $registro->relacaoid;
             }
         }
         // Só devolve o que ainda existe no catálogo: a exclusão já limpa a tabela
         // (§16), mas registros antigos não podem virar id fantasma na tela.
-        return ['funcaoids' => self::ids_existentes(self::TABELA_FUNCAO, $ids)];
+        return [
+            'funcaoids' => self::ids_existentes(self::TABELA_FUNCAO, $ids),
+            'conteudoids' => self::ids_existentes(unidades::TABELA_ELEMENTO, $conteudoids),
+        ];
     }
 
     /**
@@ -736,23 +960,38 @@ class classificador {
      * @param int $questao id da questão
      * @param array $funcaoids funções cognitivas escolhidas
      * @param int $userid usuário que gravou
-     * @return array{funcaoids: int[]}
+     * @param array|null $conteudoids conteúdos curriculares escolhidos; null
+     *     preserva os gravados (CSV no formato antigo, sem a coluna)
+     * @return array{funcaoids: int[], conteudoids: int[]}
      */
-    public static function salvar_relacoes(int $questao, array $funcaoids, int $userid): array {
+    public static function salvar_relacoes(int $questao, array $funcaoids, int $userid, ?array $conteudoids = null): array {
         global $DB;
 
         // Classificar é ato sobre a questão de um banco: o id sozinho não autoriza.
         self::acesso_questao($questao, $userid);
         $funcoes = self::limpar($funcaoids, self::MAX_FUNCOES, 'erro_classificador_limite_funcoes');
         self::validar_ids(self::TABELA_FUNCAO, $funcoes, 'erro_classificador_funcao_invalida');
+        $conteudos = null;
+        if ($conteudoids !== null) {
+            $conteudos = self::limpar($conteudoids, self::MAX_CONTEUDOS, 'erro_classificador_limite_conteudos');
+            self::validar_ids(unidades::TABELA_ELEMENTO, $conteudos, 'erro_classificador_conteudo_invalido');
+        }
 
         $transacao = $DB->start_delegated_transaction();
-        $DB->delete_records(self::TABELA, ['questionid' => $questao]);
+        // Cada lista substitui só as relações do seu tipo.
+        $DB->delete_records(self::TABELA, ['questionid' => $questao, 'tiporelacao' => self::FUNCAO]);
+        if ($conteudos !== null) {
+            $DB->delete_records(self::TABELA, ['questionid' => $questao, 'tiporelacao' => self::CONTEUDO]);
+        }
         $agora = time();
-        foreach ($funcoes as $relacaoid) {
+        $novas = array_map(static fn(int $id): array => [self::FUNCAO, $id], $funcoes);
+        foreach ($conteudos ?? [] as $id) {
+            $novas[] = [self::CONTEUDO, $id];
+        }
+        foreach ($novas as [$tipo, $relacaoid]) {
             $DB->insert_record(self::TABELA, (object) [
                 'questionid' => $questao,
-                'tiporelacao' => self::FUNCAO,
+                'tiporelacao' => $tipo,
                 'relacaoid' => $relacaoid,
                 'usermodified' => $userid,
                 'timecreated' => $agora,
@@ -781,6 +1020,23 @@ class classificador {
             return;
         }
         $DB->delete_records(self::TABELA, ['tiporelacao' => self::FUNCAO, 'relacaoid' => $funcaoid]);
+    }
+
+    /**
+     * Remove as relações de um conteúdo curricular excluído.
+     *
+     * Chamado por `unidades::excluir()` (inclusive na exclusão em lote dos
+     * conteúdos), pelo mesmo motivo de `remover_relacao()`.
+     *
+     * @param int $conteudoid id do conteúdo curricular excluído
+     */
+    public static function remover_relacao_conteudo(int $conteudoid): void {
+        global $DB;
+
+        if ($conteudoid <= 0) {
+            return;
+        }
+        $DB->delete_records(self::TABELA, ['tiporelacao' => self::CONTEUDO, 'relacaoid' => $conteudoid]);
     }
 
     /**

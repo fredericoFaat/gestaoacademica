@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Diagnóstico discente: o estudante cruzado com toda a cadeia acadêmica.
  *
- * Somente leitura. O caminho é o mesmo do Histórico acadêmico discente —
+ * Somente leitura. O caminho é o mesmo do Relatório discente —
  * subturma → turma → vínculo do curso → currículo → unidades didáticas — e
  * dele saem os eventos da programação, as listas de presença, os diários de
  * instrução, as avaliações da unidade e os quizzes vinculados.
@@ -348,7 +348,11 @@ class diagnostico {
                 if (!$legenda) {
                     continue;
                 }
-                $fatos[] = $legenda['sigla'] !== '' ? $legenda['sigla'] : $legenda['nome'];
+                // O fato observado aparece com a sigla da legenda e o nome: a sigla
+                // identifica e o nome explica (§16, Diagnóstico discente).
+                $fatos[] = $legenda['sigla'] !== ''
+                    ? $legenda['sigla'] . ' — ' . $legenda['nome']
+                    : $legenda['nome'];
             }
             $detalhes[$eventoid]['diarios'][] = [
                 'id' => (int) $registro->diarioid,

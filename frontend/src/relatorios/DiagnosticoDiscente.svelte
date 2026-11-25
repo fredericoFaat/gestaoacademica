@@ -33,15 +33,12 @@
     import Kpi from './paineis/Kpi.svelte';
     // Perfil cognitivo do mesmo estudante (§1/servicos/cognitivo): a seção antiga
     // do Painel cognitivo foi mesclada aqui, com o seletor desta tela.
-    import PainelCognitivo from './paineis/PainelCognitivo.svelte';
     import QuestionariosConteudo from './QuestionariosConteudo.svelte';
     import type { RelatorioQuestionarios } from './questionarios/tipos';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
 
-    let { config, aoInvestigar, useridExterno = 0, embutido = false }: {
+    let { config, useridExterno = 0, embutido = false }: {
         config: { section: string; sesskey: string; apiUrl: string };
-        /** Abre o drill-down de evidências no Perfil cognitivo. */
-        aoInvestigar?: (funcaoid: number, userid: number) => void;
         /** Discente escolhido pelo perfil cognitivo (seção única). */
         useridExterno?: number;
         /** Embutido no perfil cognitivo: sem o seletor próprio. */
@@ -362,7 +359,10 @@
                     String(metodologia.diarios), csvPercentual(metodologia.percentual)]);
             }
             for (const fato of unidade.fatos) {
-                linhas.push([...base, 'Fato observado', rotuloItem(fato),
+                // A sigla vem primeiro, como no restante do relatório; o nome ao lado
+                // mantém o arquivo legível.
+                const item = fato.sigla ? `${fato.sigla} — ${fato.nome}` : fato.nome;
+                linhas.push([...base, 'Fato observado', item,
                     String(fato.ocorrencias), csvPercentual(fato.percentual)]);
             }
             for (const funcao of unidade.funcoes) {
@@ -733,11 +733,6 @@
             {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens.', relatorio.funcoes)}
         </CartaoPainel>
 
-        <!-- Perfil cognitivo: o Painel cognitivo da sidebar antiga, com o estudante
-             que esta seção escolheu (sem segundo seletor). -->
-        {#if userid > 0}
-            <PainelCognitivo {config} userid={userid} embutido {aoInvestigar} />
-        {/if}
     {/if}
 </div>
 

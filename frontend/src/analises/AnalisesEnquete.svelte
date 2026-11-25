@@ -1,7 +1,8 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { CheckOutline, ClockOutline } from 'flowbite-svelte-icons';
+    import { CheckOutline, ClockOutline, CloseOutline } from 'flowbite-svelte-icons';
+    import IconeModalidade from '../lib/detalhe/IconeModalidade.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -9,14 +10,16 @@
     import { dica } from '../lib/dica';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../lib/ToastStack.svelte';
-    import type { Auditoria, ItemChecklistInforme, Reprogramacao } from '../lib/types';
+    import type { Auditoria, ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../lib/types';
+    import RegistrosRotina from '../lib/RegistrosRotina.svelte';
     import { linhaSecundaria } from '../lib/registros';
     import { rotuloSituacao, rotuloTipoEtapa, type Situacao } from '../lib/fluxo';
     import DialogoParecer from './DialogoParecer.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
-    import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
+    import InformacoesInforme from '../lib/InformacoesInforme.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import ConteudoModalFluxo from '../lib/detalhe/ConteudoModalFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
@@ -29,8 +32,8 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        diario = false, semCabecalho = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
-        aoAbrirRelatorio = null }: {
+        diario = false, rotina = false, semCabecalho = false, secaoInicial = null,
+        aoFechar = null, aoAtualizar = null, aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /** Sem a faixa escura do título (card do Relatório de enquetes). */
@@ -50,6 +53,11 @@
          */
         diario?: boolean;
         /**
+         * Diário de rotina: chega como o diário (`lista_presenca` + variante) e a
+         * lista pede a modalidade `rotina` ao servidor; o conteúdo são os registros.
+         */
+        rotina?: boolean;
+        /**
          * Seção em que o app embutido abre: o selo "Analisada" da Caixa de saída
          * abre a lista já em Analisadas.
          */
@@ -67,13 +75,38 @@
          * ação (na Caixa ele não aparece).
          */
         aoAbrirRelatorio?: (() => void) | null;
+        /**
+         * Toasts do anfitrião: no informe embutido só o modal existe e o app é
+         * desmontado ao fechar, levando junto o próprio ToastStack.
+         */
+        aoAviso?: ((tipo: 'success' | 'error', texto: string) => void) | null;
     } = $props();
+
+    /**
+     * Enquete, informe, aviso e lista de presença embutidos (Caixa): o botão Analisar abre
+     * **só o modal** da análise, sem o drawer da lista (Em análise/Analisadas) —
+     * o relatório da modalidade já traz o que a lista mostrava. Fechar o modal
+     * devolve a página ao anfitrião (`aoFechar`). Vale também para o diário de
+     * instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     */
+    let somenteModal = $derived(embutido && !naPagina
+        && (modoInicial === 'enquete' || modoInicial === 'informe' || modoInicial === 'lista_presenca'
+            || modoInicial === 'publicacao'));
+
+    /** Toast do anfitrião quando só o modal existe; senão, o da própria tela. */
+    function avisar(tipo: 'success' | 'error', texto: string): void {
+        if (somenteModal && aoAviso) {
+            aoAviso(tipo, texto);
+            return;
+        }
+        toasts?.mostrar(tipo, texto);
+    }
 
     type Analise = {
         enqueteid: number;
         name: string;
         title: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
         description?: string;
         datainicio: number;
         datafim: number;
@@ -103,15 +136,6 @@
     type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string };
     type RespostaResultado = { id: number; anonima: boolean; usuario: string; timecreated: number; itens: ItemResultado[] };
     type Parecer = { usuario: string; parecer: string; timemodified: number };
-    /** Informe: informação acrescentada durante a análise e reenviada à outra ponta do fluxo. */
-    type ReenvioInformeItem = {
-        id: number;
-        title: string;
-        texto: string;
-        usuario: string;
-        destinatario: string;
-        timecreated: number;
-    };
     type Etapa = {
         id: number;
         enqueteid: number;
@@ -127,7 +151,7 @@
             id: number;
             name: string;
             title: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
             description?: string;
             anonima: boolean;
             situacao: Situacao;
@@ -141,12 +165,21 @@
         /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
         checklist?: ItemChecklistInforme[];
         podechecklist?: boolean;
+        /** Formulário: o que o usuário já tinha visto antes de abrir (selo "Nova", §11). */
+        vistoanterior?: { vistoem: number; ultimoreenvioid: number } | null;
         /** Informe: áreas de texto da modalidade com o valor preenchido. */
-        informecampos?: { ordem: number; nome: string; valor: string }[];
-        /** Informe: informações acrescentadas durante a análise (§11). */
-        reenvios?: ReenvioInformeItem[];
-        /** Informe: o usuário é quem pode acrescentar informação e reenviar o registro. */
-        podereenviar?: boolean;
+        informecampos?: {
+            ordem: number;
+            coluna?: string;
+            nome: string;
+            tipo?: string;
+            valor: string;
+            /** Sigla da legenda escolhida no campo do tipo `legenda`. */
+            sigla?: string;
+            /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
+            preenchidopor?: string;
+            arquivo?: { nome: string; tamanho: number; url: string } | null;
+        }[];
         /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
@@ -201,6 +234,8 @@
                 fatosiglas?: string[];
             }[];
         };
+        /** Diário de rotina: curso acadêmico e registros (somente leitura). */
+        rotina?: ConteudoRotina | null;
         pareceres: Parecer[];
         pareceratual: { parecer: string; timemodified: number } | null;
         podeparecer: boolean;
@@ -211,10 +246,6 @@
 
     let dialogoParecerAberto = $state(false);
     let confirmarConclusaoAberta = $state(false);
-    // Filtro da lista de presença: presentes, ausentes ou ambos (§17).
-    let filtroPresencaLista = $state<'todos' | 'P' | 'A'>('todos');
-    // Informe: diálogo para acrescentar uma informação e reenviar ao remetente.
-    let reenvioAberto = $state(false);
 
     let historico = $state<Historico | null>(null);
     let resultado = $state<Resultado | null>(null);
@@ -251,7 +282,7 @@
     // O diário tem modalidade própria (`diario`): a tela dele filtra pela
     // modalidade do registro, e não pela modalidade do atalho.
     let itensDoModo = $derived(enquetes.filter((item) =>
-        (item.modalidade ?? 'enquete') === (diario ? 'diario' : modo)));
+        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : diario ? 'diario' : modo)));
     /** Itens que ainda aguardam análise deste analista. */
     let pendentes = $derived(itensDoModo.filter((item) => !item.enviado && !item.arquivado));
     /** Itens já analisados, enviados para o arquivo ou arquivados. */
@@ -267,21 +298,25 @@
         secaoAtiva;
         modo;
         diario;
+        rotina;
         pagina = 1;
     });
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
     /** Rótulo do botão que volta ao relatório da modalidade (um por modalidade). */
-    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de informes'
+    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de formulários'
         : ehPublicacao ? 'Relatório de avisos'
         : ehListaPresenca
-            ? (diario ? 'Relatório de diários de instrução' : 'Relatório de listas de presença')
+            ? (rotina ? 'Relatório de diários de rotina'
+                : diario ? 'Relatório de diários de instrução' : 'Relatório de listas de presença')
             : 'Relatório de enquetes');
     /** Nome da modalidade, usado no subtítulo do modal e no cabeçalho do drawer. */
-    let nomeModalidade = $derived(ehInforme ? 'Informe'
+    let nomeModalidade = $derived(ehInforme ? 'Formulário'
         : ehPublicacao ? 'Aviso'
-        : ehListaPresenca ? (diario ? 'Diário de instrução' : 'Lista de presença') : 'Enquete');
+        : ehListaPresenca
+            ? (rotina ? 'Diário de rotina' : diario ? 'Diário de instrução' : 'Lista de presença')
+            : 'Enquete');
     /** Rótulo do subtítulo do modal de análise (a enquete diz o modo de resposta). */
     let rotuloModalidade = $derived(modo === 'enquete'
         ? ((historico?.enquete.anonima ?? resultado?.enquete.anonima) ? 'Anônima' : 'Identificada')
@@ -297,10 +332,15 @@
     );
     let textoVazioSecao = $derived.by(() => {
         if (ehInforme) {
-            return secaoAtiva === 'analise' ? 'Nenhum informe aguardando análise.' : 'Nenhum informe analisado ainda.';
+            return secaoAtiva === 'analise' ? 'Nenhum formulário aguardando análise.' : 'Nenhum formulário analisado ainda.';
         }
         if (ehPublicacao) {
             return secaoAtiva === 'analise' ? 'Nenhumo aviso aguardando análise.' : 'Nenhumo aviso analisado ainda.';
+        }
+        if (ehListaPresenca && rotina) {
+            return secaoAtiva === 'analise'
+                ? 'Nenhum diário de rotina aguardando análise.'
+                : 'Nenhum diário de rotina analisado ainda.';
         }
         if (ehListaPresenca) {
             return secaoAtiva === 'analise'
@@ -318,17 +358,20 @@
      * Cabeçalho da faixa escura (§12): o drawer e a seção da página mostram o
      * mesmo título e a mesma descrição, como os relatórios de modalidade (§1).
      */
-    let tituloSecao = $derived(ehInforme ? 'Análise de informe'
+    let tituloSecao = $derived(ehInforme ? 'Análise de formulário'
         : ehPublicacao ? 'Análise de aviso'
             : ehListaPresenca
-                ? (diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
+                ? (rotina ? 'Análise de diário de rotina'
+                    : diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
                 : 'Análise de enquete');
     let descricaoSecao = $derived(ehInforme
-        ? 'Informes recebidos para análise e os já analisados.'
+        ? 'Formulários recebidos para análise e os já analisados.'
         : ehPublicacao
             ? 'Avisos recebidos para análise e os já analisados.'
             : ehListaPresenca
-                ? (diario
+                ? (rotina
+                    ? 'Diários de rotina recebidos para análise e os já analisados.'
+                    : diario
                     ? 'Diários de instrução recebidos para análise e os já analisados.'
                     : 'Listas de presença recebidas para análise e as já analisadas.')
                 : 'Enquetes recebidas para análise e as já analisadas.');
@@ -339,7 +382,7 @@
         const r = await operationApi<{ enquetes: Analise[] }>(config.apiUrl, config.sesskey,
             // Só o diário manda o filtro: `false` fazia o backend filtrar a lista de
             // presença e descartar enquete, informe e aviso (§14).
-            'analise_listar', diario ? { diario: true } : {});
+            'analise_listar', rotina ? { modalidade: 'rotina' } : diario ? { diario: true } : {});
         carregando = false;
         if (r.ok) {
             enquetes = r.enquetes;
@@ -421,11 +464,11 @@
             : null;
         carregandoHistorico = false;
         if (!res.ok) {
-            toasts?.mostrar('error', res.error);
+            avisar('error', res.error);
             return;
         }
         if (hist && !hist.ok) {
-            toasts?.mostrar('error', hist.error);
+            avisar('error', hist.error);
             return;
         }
         resultado = res;
@@ -451,6 +494,7 @@
         // aviso e lista de presença usam o mesmo nome da tabela lógica.
         const entidadeAuditoria = item.modalidade === 'informe' ? 'informe'
             : item.modalidade === 'publicacao' ? 'publicacao'
+                : item.modalidade === 'rotina' ? 'rotina'
                 : (item.modalidade === 'lista_presenca' || item.modalidade === 'diario')
                     ? 'lista_presenca'
                     : 'enquete';
@@ -496,12 +540,18 @@
             enqueteid: resultado.enquete.id,
         });
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            avisar('error', r.error);
             return;
         }
-        toasts?.mostrar('success', r.arquivada
+        avisar('success', r.arquivada
             ? 'Fluxo concluído: registro arquivado.'
             : 'Análise concluída: registro enviado para a próxima etapa.');
+        if (somenteModal) {
+            // Avisa a Caixa antes de fechar: fechar o modal desmonta este app.
+            aoAtualizar?.();
+            await fecharDetalhe();
+            return;
+        }
         await fecharDetalhe();
         if (detalheAberto) {
             await fecharDrawer();
@@ -531,8 +581,13 @@
         historico = null;
         resultado = null;
         modalAberto = false;
-        reenvioAberto = false;
         await tick();
+        if (somenteModal) {
+            // Sem o drawer por trás: fechar o modal encerra a análise na Caixa,
+            // que desmonta o app e devolve o foco ao botão Analisar (§17).
+            aoFechar?.();
+            return;
+        }
         alvo?.focus();
     }
 
@@ -555,6 +610,38 @@
         if (!embutido || !modoInicial) {
             return;
         }
+        if (somenteModal) {
+            // Enquete, informe, aviso, lista de presença e diário: sem o drawer da lista,
+            // direto no modal do registro.
+            modo = modoInicial;
+            // Fora da lista de análise do usuário (quem encaminhou o formulário/aviso,
+            // o acompanhante e o respondente da enquete, que leem pelo selo da Caixa):
+            // abre pelo id e o servidor decide (`analise_resultado`).
+            const alvo = enquetes.find((registro) => registro.enqueteid === registroInicial)
+                ?? (registroInicial > 0 && (modoInicial === 'informe' || modoInicial === 'publicacao' || modoInicial === 'enquete')
+                    ? { enqueteid: registroInicial, modalidade: modoInicial } as Analise
+                    : undefined);
+            if (alvo) {
+                await abrirAnalise(null, alvo);
+            }
+            if (!modalAberto) {
+                if (!alvo) {
+                    avisar('error', modoInicial === 'enquete'
+                        ? 'Esta enquete não está mais na sua análise.'
+                        : modoInicial === 'informe'
+                        ? 'Este formulário não está mais na sua análise.'
+                        : modoInicial === 'publicacao'
+                            ? 'Este aviso não está mais na sua análise.'
+                        : rotina
+                            ? 'Este diário de rotina não está mais na sua análise.'
+                        : diario
+                            ? 'Este diário de instrução não está mais na sua análise.'
+                            : 'Esta lista de presença não está mais na sua análise.');
+                }
+                aoFechar?.();
+            }
+            return;
+        }
         await abrir(null, modoInicial);
         // O selo "Analisada" da Caixa abre a lista já na seção Analisadas (§11).
         secaoAtiva = secaoInicial ?? 'analise';
@@ -563,6 +650,7 @@
             await abrirAnalise(null, item);
         }
     });
+
 
     // Embutido na página (Relatório detalhado): a lista já foi carregada no
     // onMount acima; a modalidade vem da sidebar, que troca de seção sem
@@ -577,9 +665,9 @@
 
     // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
     // alternar entre elas, senão a tela continuaria com os itens da outra.
-    let diarioCarregado: boolean | null = null;
+    let diarioCarregado: string | null = null;
     $effect(() => {
-        const alvo = diario;
+        const alvo = rotina ? 'rotina' : diario ? 'diario' : 'lista';
         if (!naPagina) {
             return;
         }
@@ -698,13 +786,16 @@
                                     <TableBodyRow>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                                            {#if item.modalidade === 'rotina'}
+                                                <Selo tom="info">Diário de rotina</Selo>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
+                                            {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
                                                 <Selo tom="info">{item.diario
                                                     ? 'Diário de instrução'
                                                     : 'Lista de presença'}</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
-                                                <Selo tom="info">Informe</Selo>
+                                                <Selo tom="info">Formulário</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
                                                 <Selo tom="info">Aviso</Selo>
@@ -774,6 +865,8 @@
      conclusão da etapa. O <dialog> nativo prende o foco e tem o Esc; no informe o fluxo
      e o histórico ficam no drawer Detalhes, aberto pelo botão ao lado. -->
 {#if modalAberto && resultado}
+    <!-- Todas as modalidades no desenho do modal de Análise do formulário (gs-fm-*):
+         ícone da modalidade no título, Fechar com X e seções numeradas. -->
     <dialog class="sys-caixa-dialogo gs-modal-analise gs-modal-analise-cheia"
         aria-labelledby="gs-analise-detalhe-titulo" tabindex="-1"
         bind:this={dialogoAnalise}
@@ -784,379 +877,65 @@
         <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
+                <h2 id="gs-analise-detalhe-titulo" class="gs-fm-titulo">
+                    <span class="gs-fm-icone" aria-hidden="true">
+                        <IconeModalidade modalidade={resultado.enquete.modalidade}
+                            diario={resultado.lista?.lista?.diario === true} />
+                    </span>
+                    {resultado.enquete.name}
+                </h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     {linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
                 </p>
             </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
+                onclick={fecharDetalhe}>Fechar <CloseOutline /></button>
         </div>
         <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
-            <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
-            <dl class="gs-relatorio-respostas">
-                {#if resultado?.enquete.modalidade === 'informe'}
-                    <!-- Quem encaminhou o informe (§11): o analista vê o remetente no
-                         próprio modal da análise, como na lista de presença. -->
-                    <dt>Encaminhado por</dt>
-                    <dd>
-                        {resultado.enquete.criadopor || SEM_DATA}
-                        <span class="sys-muted"> · {resultado.enquete.timecreated
-                            ? dataHora(resultado.enquete.timecreated)
-                            : SEM_DATA}</span>
-                    </dd>
-                    {#if resultado.arquivo}
-                        <dt>Anexo</dt>
-                        <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
-                    {/if}
-                    {#each resultado.informecampos ?? [] as campo (campo.nome)}
-                        <dt>{campo.nome}</dt>
-                        <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
-                    {/each}
-                {:else if resultado?.enquete.modalidade !== 'lista_presenca'
-                    && resultado?.enquete.modalidade !== 'diario' && historico}
-                    <dt>Período</dt>
-                    <dd>{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)}</dd>
-                    <dt>Modo</dt>
-                    <dd>{historico.enquete.anonima ? 'Anônima' : 'Identificada'}</dd>
-                    <dt>Resposta</dt>
-                    <dd>{historico.enquete.respondida ? 'Respondida' : 'Não respondida'}</dd>
-                {/if}
-                {#if historico}
-                    <dt>Situação</dt>
-                    <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
-                {/if}
-            </dl>
-
-            {#if resultado}
-                {#snippet checklistDoFluxo(atual: NonNullable<typeof resultado>)}
-                    <!-- Check-list do informe e do aviso: quem marca é o responsável
-                         pela etapa de análise atual (§11). -->
-                    <section aria-labelledby="gs-analise-checklist-titulo">
-                        <h4 id="gs-analise-checklist-titulo">Check-list</h4>
-                        <ChecklistInforme {config} enqueteid={atual.enquete.id}
-                            itens={atual.checklist ?? []} podeMarcar={atual.podechecklist ?? false}
-                            aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}
-                            aoAtualizar={(itens) => {
-                                // O modal é a fonte da tela: a marcação vai para o resultado aberto.
-                                if (resultado) resultado = { ...resultado, checklist: itens };
-                            }} />
-                    </section>
+            <ConteudoModalFluxo {config} {resultado} {historico}
+                aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}
+                aoChecklist={(itens) => {
+                    // O modal é a fonte da tela: a marcação vai para o resultado aberto.
+                    if (resultado) resultado = { ...resultado, checklist: itens };
+                }}>
+                {#snippet informacoes()}
+                    <!-- Acréscimo de informações durante a análise (§11): o analista e
+                         quem encaminhou trocam informações sem sair do modal. O mesmo
+                         bloco é o diálogo aberto pela linha da Caixa. -->
+                    <!-- O título "Reenvios do formulário" já é o da seção numerada. -->
+                    <InformacoesInforme {config} informeid={resultado!.enquete.id}
+                        vistoAnterior={resultado!.vistoanterior} mostrarCabecalho={false}
+                        aoReenviar={async () => {
+                            // A informação acrescentada entra nos campos do informe: relê o modal.
+                            await recarregarDetalhe();
+                            avisar('success', 'Informação acrescentada ao formulário.');
+                        }}
+                        aoErro={(mensagem) => avisar('error', mensagem)} />
                 {/snippet}
-
-                {#if resultado.enquete.modalidade === 'lista_presenca'
-                    || resultado.enquete.modalidade === 'diario'}
-                    {@const diario = resultado.enquete.modalidade === 'diario'
-                        || resultado.lista?.lista?.diario === true}
-                    <section aria-labelledby="gs-resultado-titulo">
-                        <!-- O diário de instrução é a mesma modalidade da lista: sem
-                             presença P/A, o conteúdo é a observação e os fatos. -->
-                        <h4 id="gs-resultado-titulo">{diario ? 'Diário de instrução' : 'Lista de presença'}</h4>
-                        {#if resultado.lista?.lista}
-                            <dl class="gs-relatorio-respostas">
-                                {#if !diario}
-                                    <dt>Projeto pedagógico</dt>
-                                    <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
-                                {/if}
-                                <dt>Curso</dt>
-                                <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
-                                {#if diario}
-                                    <!-- O diário também tem remetente (§11): quem
-                                         encaminhou aparece na análise, com a data. -->
-                                    <dt>Encaminhado por</dt>
-                                    <dd>
-                                        {resultado.enquete.criadopor || SEM_DATA}
-                                        <span class="sys-muted"> · {resultado.enquete.timecreated
-                                            ? dataHora(resultado.enquete.timecreated)
-                                            : SEM_DATA}</span>
-                                    </dd>
-                                {/if}
-                                {#if !diario}
-                                    <dt>Tempo limite</dt>
-                                    <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
-                                    <dt>Acesso irregular (fora do prazo)</dt>
-                                    <dd>{resultado.lista.lista.acessoirregular ? 'Sim' : 'Não'}</dd>
-                                    <dt>Presença de turma (sem subturma)</dt>
-                                    <dd>{resultado.lista.lista.presencadeturma ? 'Sim' : 'Não'}</dd>
-                                    <dt>Reprogramação</dt>
-                                    <dd>{resultado.lista.lista.reprogramacao
-                                        ? `Sim — ${resultado.lista.lista.unidadereprogramadanome || SEM_DATA}`
-                                        : 'Não'}</dd>
-                                    {#if resultado.lista.lista.encaminhadorid}
-                                        <!-- Quem encaminhou a lista primeiro (§11): o analista
-                                             vê o remetente, não só o docente que assina. -->
-                                        <dt>Encaminhada por</dt>
-                                        <dd>
-                                            {resultado.lista.lista.encaminhadornome || SEM_DATA}
-                                            <span class="sys-muted"> · {resultado.enquete.timecreated
-                                                ? dataHora(resultado.enquete.timecreated)
-                                                : SEM_DATA}</span>
-                                        </dd>
-                                    {/if}
-                                    <dt>Docente designado (assinatura)</dt>
-                                    <dd>{resultado.lista.lista.docenteausente
-                                        ? 'Docente ausente'
-                                        : (resultado.lista.lista.docentenome || SEM_DATA)}</dd>
-                                    {#if resultado.lista.lista.assinatura?.parecer}
-                                        <dt>Parecer da assinatura</dt>
-                                        <dd>{resultado.lista.lista.assinatura.parecer}</dd>
-                                    {/if}
-                                    {#if resultado.lista.lista.assinatura?.data}
-                                        <dt>Assinado em</dt>
-                                        <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
-                                    {/if}
-                                {/if}
-                                <dt>Observações do docente</dt>
-                                <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
-                                {#if diario && resultado.lista.lista.assinatura}
-                                    <!-- O diário não tem etapa de docente designado: quem
-                                         assina é o responsável pela 1.ª etapa (§11). -->
-                                    <dt>Assinatura (1.ª etapa)</dt>
-                                    <dd>{resultado.lista.lista.assinatura.docentenome || SEM_DATA}</dd>
-                                    {#if resultado.lista.lista.assinatura.parecer}
-                                        <dt>Parecer da assinatura</dt>
-                                        <dd>{resultado.lista.lista.assinatura.parecer}</dd>
-                                    {/if}
-                                    {#if resultado.lista.lista.assinatura.data}
-                                        <dt>Assinado em</dt>
-                                        <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
-                                    {/if}
-                                {/if}
-                            </dl>
-                        {/if}
-                        <h5>Eventos</h5>
-                        {#if (resultado.lista?.eventos ?? []).length === 0}
-                            <p class="sys-muted">Nenhum evento vinculado.</p>
-                        {:else}
-                            <ul class="gs-lista-simples">
-                                {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
-                                        <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
-                                {/each}
-                            </ul>
-                        {/if}
-                        {#if diario}
-                            <!-- O diário registra ementas, conteúdos curriculares e
-                                 metodologias didáticas, além dos fatos observados. -->
-                            <h5>Ementas</h5>
-                            {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
-                                <p class="sys-muted">Nenhuma ementa registrada.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.lista?.ementas ?? [] as ementa (ementa.id)}
-                                        <li>{ementa.nome}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                            <h5>Conteúdos curriculares</h5>
-                            {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.lista?.conteudos ?? [] as conteudo (conteudo.id)}
-                                        <li>{conteudo.nome}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                            <h5>Metodologias didáticas</h5>
-                            {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
-                                <p class="sys-muted">Nenhuma metodologia registrada.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.lista?.metodologias ?? [] as metodologia (metodologia.id)}
-                                        <li>{metodologia.nome}{metodologia.sigla ? ` (${metodologia.sigla})` : ''}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                            <h5>Fatos observados</h5>
-                            {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum fato observado registrado.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                            <h5>Discentes</h5>
-                            {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum discente.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                        <li>
-                                            <strong>{aluno.nome}</strong>
-                                            {#if aluno.observacao}
-                                                <span class="sys-muted"> — {aluno.observacao}</span>
-                                            {/if}
-                                            {#if (aluno.fatos ?? []).length > 0}
-                                                <!-- A sigla da legenda acompanha o fato observado do estudante. -->
-                                                <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
-                                                    aluno.fatosiglas?.[indice]
-                                                        ? `${nome} (${aluno.fatosiglas?.[indice]})`
-                                                        : nome).join(', ')}</span>
-                                            {/if}
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        {:else}
-                            {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
-                                (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
-                            )}
-                            <h5>Presenças</h5>
-                            <label class="sys-label" for="gs-analise-filtro-presenca">Filtrar por presença</label>
-                            <select id="gs-analise-filtro-presenca" class="sys-selecao sys-selecao-sm"
-                                bind:value={filtroPresencaLista}>
-                                <option value="todos">Presentes e ausentes</option>
-                                <option value="P">Presentes (P)</option>
-                                <option value="A">Ausentes (A)</option>
-                            </select>
-                            {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum discente.</p>
-                            {:else if alunosVisiveis.length === 0}
-                                <p class="sys-muted">Nenhum discente com a presença selecionada.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each alunosVisiveis as aluno (aluno.id)}
-                                        <li>
-                                            {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                            <!-- Só a sigla da legenda do motivo de ausência. -->
-                                            {aluno.motivosigla || aluno.motivo
-                                                ? ` · ${aluno.motivosigla || aluno.motivo}`
-                                                : ''}
-                                            {#if aluno.observacao}
-                                                <span class="sys-muted"> — {aluno.observacao}</span>
-                                            {/if}
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        {/if}
-                    </section>
-                {:else if resultado.enquete.modalidade === 'informe'}
-                    {@render checklistDoFluxo(resultado)}
-                    <!-- Troca de informações durante a análise (§11): o analista e
-                         quem encaminhou o informe acrescentam informações ao registro. -->
-                    <section aria-labelledby="gs-reenvio-titulo">
-                        <h4 id="gs-reenvio-titulo">Reenvios do informe</h4>
-                        <p class="sys-muted">
-                            Informações trocadas entre quem encaminhou e o responsável pela análise:
-                            cada uma é um reenvio do informe à outra ponta do fluxo.
-                        </p>
-                        {#if (resultado.reenvios ?? []).length === 0}
-                            <p class="sys-muted">O informe não foi reenviado durante a análise.</p>
-                        {:else}
-                            {#each resultado.reenvios ?? [] as reenvio (reenvio.id)}
-                                <article class="gs-parecer-texto">
-                                    <p class="gs-relatorio-meta">
-                                        {reenvio.usuario}{reenvio.destinatario ? ` → ${reenvio.destinatario}` : ''} · {dataHora(reenvio.timecreated)}
-                                    </p>
-                                    <p><strong>{reenvio.title}</strong></p>
-                                    <p>{reenvio.texto}</p>
-                                </article>
-                            {/each}
-                        {/if}
-                        {#if resultado.podereenviar}
-                            <div class="gs-parecer-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={() => (reenvioAberto = true)}>
-                                    Acrescentar informação e reenviar
-                                </button>
-                            </div>
-                        {/if}
-                    </section>
-                {:else if resultado.enquete.modalidade === 'publicacao'}
-                    <section aria-labelledby="gs-resultado-titulo">
-                        <h4 id="gs-resultado-titulo">Conteúdo publicado</h4>
-                        <!-- Remetente do aviso (§11): quem encaminhou e a data do envio,
-                             como no informe, na lista de presença e no diário. -->
-                        <dl class="gs-relatorio-respostas">
-                            <dt>Encaminhado por</dt>
-                            <dd>
-                                {resultado.enquete.criadopor || SEM_DATA}
-                                <span class="sys-muted"> · {resultado.enquete.timecreated
-                                    ? dataHora(resultado.enquete.timecreated)
-                                    : SEM_DATA}</span>
-                            </dd>
-                        </dl>
-                        {#if resultado.texto}
-                            <p class="gs-relatorio-texto">{resultado.texto}</p>
-                        {/if}
-                        {#if (resultado.campos ?? []).length === 0}
-                            <p class="sys-muted">Nenhum slot preenchido.</p>
-                        {:else}
-                            <dl class="gs-relatorio-respostas">
-                                {#each resultado.campos ?? [] as campo (campo.indice)}
-                                    <dt>{campo.rotulo}</dt>
-                                    <dd>{campo.valor || SEM_DATA}</dd>
-                                {/each}
-                            </dl>
-                        {/if}
-                    </section>
-                    {@render checklistDoFluxo(resultado)}
-                {:else}
-                <section aria-labelledby="gs-resultado-titulo">
-                    <h4 id="gs-resultado-titulo">Resultados</h4>
-                    {#if resultado.anonima}
-                        <!-- Anônima: as respostas aparecem, sem identificar quem respondeu (§10). -->
-                        <p class="sys-muted">Enquete anônima: as respostas aparecem sem identificar o respondente.</p>
-                    {/if}
-                    {#if resultado.respostas.length === 0}
-                        <p class="sys-muted">Nenhuma resposta registrada.</p>
-                    {:else}
-                        {#each resultado.respostas as resposta (resposta.id)}
-                            <!-- Cada resposta em um collapse: a lista fica compacta e o
-                                 analista abre só a que precisa ler. -->
-                            <details class="gs-resposta">
-                                <summary>
-                                    <span class="gs-relatorio-meta">
-                                        {resultado.anonima ? 'Respondente anônimo' : resposta.usuario}
-                                        · {dataHora(resposta.timecreated)}
-                                    </span>
-                                </summary>
-                                <dl class="gs-relatorio-respostas">
-                                    {#each resposta.itens as item (item.ordem)}
-                                        <dt>{item.enunciado}</dt>
-                                        <dd>{item.resposta || SEM_DATA}</dd>
-                                    {/each}
-                                </dl>
-                            </details>
-                        {/each}
-                    {/if}
-                </section>
-                {/if}
-
-                <!-- Pareceres no fim do modal: primeiro o que se analisa, depois a opinião e a conclusão. -->
-                <section class="gs-parecer" aria-labelledby="gs-parecer-titulo">
-                    <h4 id="gs-parecer-titulo">Pareceres</h4>
-                    {#if resultado.pareceres.length === 0}
-                        <p class="sys-muted">Nenhum parecer registrado.</p>
-                    {:else}
-                        {#each resultado.pareceres as parecer, indice (indice)}
-                            <article class="gs-parecer-texto">
-                                <p class="gs-relatorio-meta">{parecer.usuario} · {dataHora(parecer.timemodified)}</p>
-                                <p>{parecer.parecer}</p>
-                            </article>
-                        {/each}
-                    {/if}
-                    {#if resultado.podeparecer}
+                {#snippet acoes()}
+                    {#if resultado?.podeparecer}
                         <div class="gs-parecer-acoes">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={() => (dialogoParecerAberto = true)}>
                                 {resultado.pareceratual ? 'Editar parecer desta etapa' : 'Adicionar parecer'}
                             </button>
                         </div>
                     {/if}
-                    {#if resultado.podeconcluir}
-                        <!-- O parecer é opcional: a análise pode ser concluída sem ele (§11). -->
-                        <div class="gs-parecer-acoes">
+                {/snippet}
+                {#snippet conclusao()}
+                    {#if resultado?.podeconcluir}
+                        <!-- O parecer é opcional: a análise pode ser concluída sem ele (§11).
+                             O Concluir fica no fim do modal, depois de todas as informações,
+                             com o separador horizontal logo acima (só junto do botão). -->
+                        <hr class="gs-conclusao-divisor" />
+                        <div class="gs-parecer-acoes gs-parecer-acoes-direita">
                             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                                 onclick={() => (confirmarConclusaoAberta = true)}>
                                 Concluir análise
                             </button>
                         </div>
                     {/if}
-                </section>
-            {/if}
+                {/snippet}
+            </ConteudoModalFluxo>
 
         </div>
     </dialog>
@@ -1193,17 +972,6 @@
     />
 {/if}
 
-<!-- Informe: acrescentar informação e reenviar ao remetente, sem sair da análise. -->
-{#if reenvioAberto && resultado}
-    <ReenvioInforme {config} informeid={resultado.enquete.id} nome={resultado.enquete.name}
-        aoFechar={() => (reenvioAberto = false)}
-        aoReenviar={async () => {
-            toasts?.mostrar('success', 'Informação acrescentada: informe reenviado.');
-            await recarregarDetalhe();
-        }}
-        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
-{/if}
-
 <ToastStack bind:this={toasts} />
 
 <style>
@@ -1215,19 +983,24 @@
         justify-content: flex-end;
         gap: 0.6rem;
     }
-    /* Áreas de texto do informe: o conteúdo digitado mantém as quebras de linha. */
-    .gs-campo-valor {
-        white-space: pre-wrap;
+    /* A seção alinha os filhos ao início (justify-items: start): a linha precisa
+       ocupar a largura toda para o botão ir ao canto direito. */
+    .gs-parecer-acoes-direita {
+        justify-self: stretch;
     }
-    .gs-lista-simples {
-        list-style: none;
-        margin: 0 0 0.6rem;
-        padding: 0;
-        display: grid;
-        gap: 0.25rem;
+    /* Separador acima do Concluir análise: o mesmo desenho dos divisores do
+       modal (gs-analise-divisor, do ConteudoModalFluxo). */
+    .gs-conclusao-divisor {
+        width: 100%;
+        margin: 0.25rem 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+        opacity: 1;
     }
+    /* Largura única dos modais de Análise e de Arquivo, em todas as modalidades:
+       a maior das que existiam (836px, a do formulário e do Verificar). */
     .gs-modal-analise {
-        width: min(760px, calc(100vw - 2rem));
+        width: min(836px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }
@@ -1252,15 +1025,10 @@
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
     }
-    .gs-relatorio-texto {
-        margin: 0;
-        padding: 0.6rem 0.75rem;
-        background: var(--sys-fundo-subtil);
-        border-left: 3px solid var(--sys-acento);
-        border-radius: var(--sys-raio);
-        white-space: pre-wrap;
+    /* Respiro das seções numeradas (gs-fm-secao), em todas as modalidades. */
+    .gs-modal-analise > .sys-cartao-corpo {
+        gap: 1.25rem;
     }
-
     .gs-relatorio-tabela {
         overflow-x: auto;
     }
@@ -1289,45 +1057,11 @@
         gap: 0.5rem;
     }
 
-    /* Resposta da enquete em collapse: só o cabeçalho aparece até abrir. */
-    .gs-resposta {
-        border: 1px solid var(--color-base-300);
-        border-radius: 0.5rem;
-        padding: 0.5rem 0.75rem;
-    }
-
-    .gs-resposta summary {
-        cursor: pointer;
-        font-weight: 600;
-    }
-
-    .gs-resposta[open] summary {
-        margin-bottom: 0.5rem;
-    }
-
-    .gs-relatorio-meta {
-        margin: 0;
-        font-size: 0.8125rem;
-        color: var(--sys-muted);
-    }
-
-    .gs-parecer {
-        display: grid;
-        gap: 0.5rem;
-        justify-items: start;
-    }
-
     .gs-analise-usuarios {
         display: grid;
         gap: 0.5rem;
         justify-items: start;
         margin-top: 0.25rem;
-    }
-
-    /* Identificação do drawer Detalhes: um card por informação. */
-    .gs-parecer-texto {
-        white-space: pre-wrap;
-        margin: 0;
     }
 
     .gs-fluxo-resumo {

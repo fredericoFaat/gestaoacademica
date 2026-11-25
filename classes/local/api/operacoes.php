@@ -70,6 +70,9 @@ final class operacoes {
         'informe_modalidade_salvar' => capabilities::MANAGE,
         'informe_modalidade_excluir' => capabilities::MANAGE,
         'informe_modalidade_texto_listar' => null,
+        // O detalhe é do card de Cadastrados da gestão, como o da modalidade de
+        // enquete e o da modalidade de aviso.
+        'informe_modalidade_texto_detalhar' => capabilities::MANAGE,
         'informe_modalidade_texto_salvar' => capabilities::MANAGE,
         'informe_modalidade_texto_excluir' => capabilities::MANAGE,
         'informe_proximo_codigo' => null,
@@ -77,16 +80,24 @@ final class operacoes {
         'informe_listar' => capabilities::MANAGE,
         'informe_detalhar' => capabilities::VIEW,
         'informe_salvar' => null,
+        // Um informe por usuário da subturma (fora do fluxo): só cria registros
+        // novos, como o informe_salvar sem manage; a guarda é o serviço.
+        'informe_salvar_lote' => null,
         'informe_excluir' => capabilities::MANAGE,
         // Troca de informações do informe durante a análise: quem autoriza é a etapa
         // atual do fluxo e o criador do informe, checados no serviço (§11).
         'informe_reenvio_listar' => null,
         'informe_reenviar' => null,
+        'informe_campos_acompanhante' => null,
+        'informe_campos_acompanhante_salvar' => null,
         // Marcar a check-list não tem capability própria: quem autoriza é a etapa atual
         // do fluxo, como na Análise, no Arquivo e na Caixa (§15).
         // Check-list do informe e do aviso: a autorização é a etapa atual do
         // fluxo (responsável pela análise), checada no serviço.
         'checklist_atualizar' => null,
+        // Leitura da check-list do informe no modal da Caixa: a guarda é o registro
+        // (`informes::pode_ver`), como o anexo.
+        'checklist_obter' => null,
         // Classificador de itens avaliativos (Corpo docente): ler os bancos e as
         // questões com view, gravar as relações com manage.
         'classificador_categorias' => capabilities::VIEW,
@@ -136,6 +147,8 @@ final class operacoes {
         'questionarios_relatorio' => capabilities::RELATORIOS_DISCENTE,
         // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
         'relatorio_detalhar' => capabilities::VIEW,
+        // Resultado agregado das enquetes escolhidas (card Relatórios, PDF).
+        'relatorio_enquetes_agregado' => capabilities::VIEW,
         'relatorio_registro' => capabilities::VIEW,
         // Relatório por discente das listas de presença (card Relatório em PDF).
         'relatorio_lista_discentes' => capabilities::VIEW,
@@ -173,6 +186,10 @@ final class operacoes {
         // (fatos observados e motivos de ausência), aberto a qualquer usuário
         // logado como os demais formulários de Acesso (§12).
         'legenda_listar' => null,
+        'legenda_categoria_listar' => capabilities::VIEW,
+        'legenda_categoria_proximo_codigo' => capabilities::VIEW,
+        'legenda_categoria_salvar' => capabilities::MANAGE,
+        'legenda_categoria_excluir' => capabilities::MANAGE,
         'legenda_proximo_codigo' => capabilities::VIEW,
         'legenda_salvar' => capabilities::MANAGE,
         'legenda_excluir' => capabilities::MANAGE,
@@ -258,6 +275,30 @@ final class operacoes {
         'diario_detalhar' => capabilities::MANAGE,
         'diario_salvar' => null,
         'diario_excluir' => capabilities::MANAGE,
+        // Diário de rotina: o formulário lê cursos/turmas e envia o registro novo
+        // (a guarda da turma é o serviço); a lista, o detalhe e excluir são da gestão.
+        'rotina_dados' => null,
+        'rotina_modalidade_listar' => capabilities::VIEW,
+        'rotina_modalidade_detalhar' => capabilities::VIEW,
+        'rotina_modalidade_proximo_codigo' => capabilities::VIEW,
+        'rotina_modalidade_salvar' => capabilities::MANAGE,
+        'rotina_modalidade_excluir' => capabilities::MANAGE,
+        'diario_modalidade_listar' => capabilities::VIEW,
+        'diario_modalidade_detalhar' => capabilities::VIEW,
+        'diario_modalidade_proximo_codigo' => capabilities::VIEW,
+        'diario_modalidade_salvar' => capabilities::MANAGE,
+        'diario_modalidade_excluir' => capabilities::MANAGE,
+        'lista_modalidade_listar' => capabilities::VIEW,
+        'lista_modalidade_detalhar' => capabilities::VIEW,
+        'lista_modalidade_proximo_codigo' => capabilities::VIEW,
+        'lista_modalidade_salvar' => capabilities::MANAGE,
+        'lista_modalidade_excluir' => capabilities::MANAGE,
+        'rotina_opcoes_turma' => null,
+        'rotina_proximo_codigo' => null,
+        'rotina_listar' => capabilities::MANAGE,
+        'rotina_detalhar' => capabilities::MANAGE,
+        'rotina_salvar' => null,
+        'rotina_excluir' => capabilities::MANAGE,
         'unidade_listar' => null,
         'unidade_detalhar' => capabilities::VIEW,
         'unidade_proximo_codigo' => capabilities::VIEW,
@@ -265,6 +306,8 @@ final class operacoes {
         'unidade_excluir' => capabilities::MANAGE,
         // Exclusão em massa dos conteúdos curriculares (lista da etapa, com confirmação).
         'unidade_excluir_elementos' => capabilities::MANAGE,
+        // Unidade didática com as ementas e os conteúdos curriculares que são só dela.
+        'unidade_excluir_cascata' => capabilities::MANAGE,
         // Importação do documento de unidade didática (tela Arquivo da Gestão curricular).
         'unidade_arquivo_importar' => capabilities::MANAGE,
         'livro_listar' => capabilities::VIEW,
@@ -333,16 +376,31 @@ final class operacoes {
         'tri_parametros' => capabilities::VIEW,
         'tri_medidas' => capabilities::VIEW,
         'tri_calibrar' => capabilities::MANAGE,
-        // Histórico acadêmico discente: o relatório por estudante (membro de
+        // Relatório discente: o relatório por estudante (membro de
         // subturma) é leitura; alterar a situação acadêmica é escrita da gestão.
         'historico_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_relatorio' => capabilities::RELATORIOS_COMUM,
+        // Acompanhamento do discente: informes ligados a ele (criador, acompanhante,
+        // etapa ou troca de informações), com a mesma guarda por aluno do histórico.
+        'historico_informes' => capabilities::RELATORIOS_COMUM,
         'historico_status_salvar' => capabilities::MANAGE,
+        // Plano de aprendizagem: o discente lê só os próprios planos (os vínculos
+        // de curso das turmas dele). Sem capability: o alvo é sempre o usuário da
+        // sessão, e quem não tem perfil já é barrado pelo roteador (§15).
+        'plano_aprendizagem_listar' => null,
+        // Assinatura das situações: a consulta leve que deixa o plano reativo.
+        'plano_aprendizagem_assinatura' => null,
         'historico_status_lote' => capabilities::MANAGE,
-        // Histórico acadêmico docente: leitura do docente com designação (unidades,
+        // Relatório docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).
         'historico_docente_usuarios' => capabilities::RELATORIOS_COMUM,
         'historico_docente_relatorio' => capabilities::RELATORIOS_COMUM,
+        // Acompanhamento do docente: os mesmos informes ligados à pessoa, com a
+        // guarda por docente do histórico.
+        'historico_docente_informes' => capabilities::RELATORIOS_COMUM,
+        // Indicação do docente: certificações da designação e as unidades
+        // didáticas do mesmo registro, com a guarda por docente do histórico.
+        'historico_docente_indicacao' => capabilities::RELATORIOS_COMUM,
         // Diagnóstico discente: leitura do cruzamento por estudante (cursos,
         // projetos, unidades, eventos, presenças, diários e avaliações).
         'diagnostico_usuarios' => capabilities::RELATORIOS_DISCENTE,
@@ -356,6 +414,9 @@ final class operacoes {
         'caixa_obter' => null,
         'caixa_responder' => null,
         'caixa_historico' => null,
+        // Disposição dos cards da Caixa (quantidade e filtros): preferência do
+        // próprio usuário, gravada pelo botão Salvar disposição.
+        'caixa_disposicao_salvar' => null,
         // Conclui a etapa atual (análise ou arquivamento): o fluxo é definido pelas tarefas do tipo.
         'etapa_concluir' => null,
         'arquivo_listar' => null,

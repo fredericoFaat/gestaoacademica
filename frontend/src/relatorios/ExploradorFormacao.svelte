@@ -8,7 +8,7 @@
      * vizinhos no backend (`explorador_expandir`). O app guarda as posições, o
      * modo Lista e o painel do nó selecionado — o canvas é o Svelte Flow.
      */
-    import { onMount, tick } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
@@ -16,6 +16,8 @@
     import CanvasExplorador from './explorador/CanvasExplorador.svelte';
     import type { ArestaExplorador, NoExplorador, NoGrafo } from './explorador/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import type { Opcao } from '../lib/types';
     import { TelaCheia } from './explorador/telaCheia.svelte';
     import { CompressOutline, ExpandOutline } from 'flowbite-svelte-icons';
 
@@ -57,27 +59,42 @@
     type TipoFiltroExplorador = 'ocupacao' | 'contexto' | 'perfil' | 'competencia'
         | 'curso' | 'curriculo' | 'unidade' | 'ementa' | 'conteudo';
     // Na ordem das colunas do mapa (esquerda → direita).
-    const FILTROS: { tipo: TipoFiltroExplorador; rotulo: string; todos: string }[] = [
-        { tipo: 'ocupacao', rotulo: 'Ocupação', todos: 'Todas as ocupações' },
-        { tipo: 'contexto', rotulo: 'Contexto ocupacional', todos: 'Todos os contextos ocupacionais' },
-        { tipo: 'perfil', rotulo: 'Perfil por competências', todos: 'Todos os perfis por competências' },
-        { tipo: 'competencia', rotulo: 'Competência', todos: 'Todas as competências' },
-        { tipo: 'curso', rotulo: 'Curso', todos: 'Todos os cursos' },
-        { tipo: 'curriculo', rotulo: 'Currículo', todos: 'Todos os currículos' },
-        { tipo: 'unidade', rotulo: 'Unidade didática', todos: 'Todas as unidades didáticas' },
-        { tipo: 'ementa', rotulo: 'Ementa', todos: 'Todas as ementas' },
-        { tipo: 'conteudo', rotulo: 'Conteúdo curricular', todos: 'Todos os conteúdos curriculares' },
+    const FILTROS: { tipo: TipoFiltroExplorador; rotulo: string }[] = [
+        { tipo: 'ocupacao', rotulo: 'Ocupação' },
+        { tipo: 'contexto', rotulo: 'Contexto ocupacional' },
+        { tipo: 'perfil', rotulo: 'Perfil por competências' },
+        { tipo: 'competencia', rotulo: 'Competência' },
+        { tipo: 'curso', rotulo: 'Curso' },
+        { tipo: 'curriculo', rotulo: 'Currículo' },
+        { tipo: 'unidade', rotulo: 'Unidade didática' },
+        { tipo: 'ementa', rotulo: 'Ementa' },
+        { tipo: 'conteudo', rotulo: 'Conteúdo curricular' },
     ];
     /** Posição de cada tipo na cadeia da formação (perfil e contexto no mesmo nível). */
     const NIVEL: Record<string, number> = {
         curso: 0, curriculo: 1, unidade: 2, ementa: 3, conteudo: 4, competencia: 5,
         perfil: 6, contexto: 6, ocupacao: 7, certificacao: 7,
     };
-    let filtros = $state<Record<TipoFiltroExplorador, string>>({
-        ocupacao: '', contexto: '', perfil: '', competencia: '',
-        curso: '', curriculo: '', unidade: '', ementa: '', conteudo: '',
+    /**
+     * Multisseleção por tipo (ids do cadastro; a chave do nó é `tipo:id`). Os
+     * itens marcados no mesmo filtro **somam** os caminhos (OU); filtros de
+     * tipos diferentes continuam se cruzando (E).
+     */
+    let filtros = $state<Record<TipoFiltroExplorador, number[]>>({
+        ocupacao: [], contexto: [], perfil: [], competencia: [],
+        curso: [], curriculo: [], unidade: [], ementa: [], conteudo: [],
     });
-    let algumFiltro = $derived(FILTROS.some(({ tipo }) => filtros[tipo] !== ''));
+    let algumFiltro = $derived(FILTROS.some(({ tipo }) => filtros[tipo].length > 0));
+    /** Nome de cada id por tipo, para as etiquetas do multisseletor. */
+    let nomesPorTipo = $derived.by(() => {
+        const saida = {} as Record<TipoFiltroExplorador, Record<number, string>>;
+        for (const { tipo } of FILTROS) saida[tipo] = {};
+        for (const no of nos) {
+            const tipo = no.tipo as TipoFiltroExplorador;
+            if (saida[tipo]) saida[tipo][no.id] = no.nome || 'Sem nome';
+        }
+        return saida;
+    });
 
     /** Vizinhos de cada nó, nos dois sentidos da aresta. */
     let vizinhos = $derived.by(() => {
@@ -119,7 +136,16 @@
     let recortes = $derived.by(() => {
         const saida = {} as Record<TipoFiltroExplorador, Set<string> | null>;
         for (const { tipo } of FILTROS) {
-            saida[tipo] = filtros[tipo] ? caminho(filtros[tipo]) : null;
+            if (filtros[tipo].length === 0) {
+                saida[tipo] = null;
+                continue;
+            }
+            // União dos caminhos dos itens marcados neste filtro.
+            const uniao = new Set<string>();
+            for (const id of filtros[tipo]) {
+                for (const chave of caminho(`${tipo}:${id}`)) uniao.add(chave);
+            }
+            saida[tipo] = uniao;
         }
         return saida;
     });
@@ -154,38 +180,43 @@
         return conjunto;
     });
 
-    /** Opções de cada filtro: os cadastros do tipo que cabem nos outros filtros. */
+    /**
+     * Opções de cada filtro: os cadastros do tipo que cabem nos outros filtros,
+     * mais os já marcados nele (senão a marcação sumiria da lista ao cruzar).
+     */
     let opcoes = $derived.by(() => {
-        const saida = {} as Record<TipoFiltroExplorador, NoExplorador[]>;
+        const saida = {} as Record<TipoFiltroExplorador, Opcao[]>;
         for (const { tipo } of FILTROS) {
             const cabem = interseccao(tipo);
+            const marcados = new Set(filtros[tipo]);
             saida[tipo] = nos
-                .filter((no) => no.tipo === tipo && cabem.has(no.chave))
-                .sort((a, b) => a.nome.localeCompare(b.nome));
+                .filter((no) => no.tipo === tipo && (cabem.has(no.chave) || marcados.has(no.id)))
+                .sort((a, b) => a.nome.localeCompare(b.nome))
+                .map((no) => ({ id: no.id, nome: no.nome || 'Sem nome' }));
         }
         return saida;
     });
 
-    function aoFiltrar(mudou: TipoFiltroExplorador): void {
-        // Filtros que ficaram fora do caminho do trocado deixam de valer.
-        const recorte = recortes[mudou];
-        if (recorte) {
-            for (const { tipo } of FILTROS) {
-                if (tipo !== mudou && filtros[tipo] && !recorte.has(filtros[tipo])) {
-                    filtros[tipo] = '';
-                }
-            }
+    // O mapa se reenquadra quando o recorte muda (o MultiSelect só faz bind).
+    let assinaturaFiltros = $derived(FILTROS.map(({ tipo }) => filtros[tipo].join(',')).join('|'));
+    let primeiraAssinatura = true;
+    $effect(() => {
+        void assinaturaFiltros;
+        if (primeiraAssinatura) {
+            primeiraAssinatura = false;
+            return;
         }
-        selecionado = filtros[mudou]
-            || [...FILTROS].reverse().map(({ tipo }) => filtros[tipo]).find((chave) => chave !== '')
-            || null;
+        // O nó destacado que saiu do recorte deixa de valer. `untrack`: clicar em
+        // um nó não pode disparar o reenquadramento.
+        untrack(() => {
+            if (selecionado && !visiveis.has(selecionado)) selecionado = null;
+        });
         void tick().then(() => canvas?.ajustar());
-    }
+    });
 
     function limparFiltros(): void {
-        for (const { tipo } of FILTROS) filtros[tipo] = '';
+        for (const { tipo } of FILTROS) filtros[tipo] = [];
         selecionado = null;
-        void tick().then(() => canvas?.ajustar());
     }
 
     /** Lista em profundidade do grafo carregado, para o modo Lista. */
@@ -243,7 +274,7 @@
         carregando = true;
         erro = '';
         aviso = '';
-        for (const { tipo } of FILTROS) filtros[tipo] = '';
+        for (const { tipo } of FILTROS) filtros[tipo] = [];
         const resposta = await operationApi<{
             nos: NoGrafo[];
             arestas: ArestaExplorador[];
@@ -618,15 +649,11 @@
                     <div class="gs-explorador-filtros">
                         {#each FILTROS as item (item.tipo)}
                             <div class="gs-explorador-filtro">
-                                <label class="sys-label" for={`gs-explorador-${item.tipo}`}>{item.rotulo}</label>
-                                <select id={`gs-explorador-${item.tipo}`} class="sys-selecao"
-                                    bind:value={filtros[item.tipo]} onchange={() => aoFiltrar(item.tipo)}
-                                    disabled={carregando}>
-                                    <option value="">{item.todos}</option>
-                                    {#each opcoes[item.tipo] as no (no.chave)}
-                                        <option value={no.chave}>{no.nome || 'Sem nome'}</option>
-                                    {/each}
-                                </select>
+                                <MultiSelect rotulo={item.rotulo} opcoes={opcoes[item.tipo]}
+                                    bind:selecionados={filtros[item.tipo]}
+                                    nomes={nomesPorTipo[item.tipo]}
+                                    textoVazio={`Nenhum cadastro de ${item.rotulo.toLowerCase()} no recorte.`}
+                                    desabilitado={carregando} />
                             </div>
                         {/each}
                         {#if algumFiltro}
@@ -691,12 +718,8 @@
         gap: 0.2rem;
         min-width: 0;
     }
-    .gs-explorador-filtro .sys-label {
+    .gs-explorador-filtro :global(.sys-label) {
         font-size: 0.78rem;
-    }
-    .gs-explorador-filtro .sys-selecao {
-        width: 100%;
-        font-size: 0.82rem;
     }
     .gs-explorador-limpar {
         justify-self: start;

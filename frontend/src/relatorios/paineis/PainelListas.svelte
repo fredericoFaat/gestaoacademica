@@ -51,6 +51,11 @@
         aoAlternar,
         aoExportar,
         aoDetalhar,
+        tarefas = {},
+        aoAnalisar = null,
+        aoArquivar = null,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         listas: ResumoLista[];
         abertaId: number | null;
@@ -65,6 +70,13 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Etapas do usuário por registro: Analisar e Arquivar aparecem só onde há tarefa. */
+        tarefas?: Record<number, { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean }>;
+        aoAnalisar?: ((id: number, evento: MouseEvent) => void) | null;
+        aoArquivar?: ((id: number, evento: MouseEvent) => void) | null;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 
     // Cinco listas por página, como nas listas de Cadastrados (§6). O filtro do
@@ -83,6 +95,12 @@
     let total = $derived(totalPaginas(listas));
     let atual = $derived(paginaEfetiva(pagina, total));
     let visiveis = $derived(paginar(listas, atual));
+    // Com algo digitado na linha de filtro a tabela continua na tela, mesmo sem
+    // resultado: sem ela os campos sumiam e não havia como apagar o texto. A
+    // mensagem de vazio vai numa linha dentro da tabela, como nos Cadastrados.
+    let filtrandoColunas = $derived(Object.values(filtro).some((valor) => valor.trim() !== ''));
+    let mostrarTabela = $derived(listas.length > 0 || filtrandoColunas);
+
     let todasMarcadas = $derived(
         visiveis.length > 0 && visiveis.every((item) => selecionadas.includes(item.id)),
     );
@@ -98,14 +116,16 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <!-- O PDF das listas é o do card "Relatório em PDF" (fichas de presença). -->
-        <p class="sys-muted gs-lista-nota">
-            Com linhas marcadas, o CSV sai só com elas. Sem seleção, exporta a lista filtrada.
-        </p>
     </div>
 {/if}
-{#if !listas.length}
+{#if !mostrarTabela}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-lista-tabela">
@@ -138,6 +158,11 @@
                 </tr>
             </thead>
             <tbody>
+                {#if visiveis.length === 0}
+                    <tr>
+                        <td colspan="10" class="sys-vazio">{textoVazio}</td>
+                    </tr>
+                {/if}
                 {#each visiveis as lista (lista.id)}
                     <TableBodyRow class={abertaId === lista.id ? 'gs-linha-ativa' : ''}>
                         <td>
@@ -208,12 +233,28 @@
                                 onclick={(evento) => aoDetalhar(lista.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {lista.name}</span>
                             </button>
+                            {#if aoAnalisar && tarefas[lista.id]?.analise}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoAnalisar?.(lista.id, evento)}>
+                                    {tarefas[lista.id]?.analisada ? 'Ver análise' : 'Analisar'}<span class="gs-oculto"> {lista.name}</span>
+                                </button>
+                            {/if}
+                            {#if aoArquivar && tarefas[lista.id]?.arquivo}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoArquivar?.(lista.id, evento)}>
+                                    {tarefas[lista.id]?.arquivada ? 'Ver arquivo' : 'Arquivar'}<span class="gs-oculto"> {lista.name}</span>
+                                </button>
+                            {/if}
                         </td>
                     </TableBodyRow>
                 {/each}
             </tbody>
         </Table>
     </div>
-    <Paginacao pagina={atual} paginas={total} rotulo="listas de presença cadastradas"
-        aoMudar={(nova) => (pagina = nova)} />
+    {#if listas.length}
+        <Paginacao pagina={atual} paginas={total} rotulo="listas de presença cadastradas"
+            aoMudar={(nova) => (pagina = nova)} />
+    {/if}
 {/if}

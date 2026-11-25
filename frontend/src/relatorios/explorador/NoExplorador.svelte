@@ -137,7 +137,7 @@
         margin-top: 0.15rem;
     }
     :global(.gs-explorador-selo) {
-        font-size: 0.62rem;
+        /* Fonte do selo vem do tema (`.sys-etiqueta`): tamanho e família únicos. */
         padding: 0.05rem 0.35rem;
     }
     .gs-explorador-expandir {

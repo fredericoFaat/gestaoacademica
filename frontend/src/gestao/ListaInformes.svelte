@@ -38,13 +38,12 @@
     // Seleção em lote (§16): o anexo e o fluxo de cada informe marcado saem junto.
     let selecionados = $state<number[]>([]);
     // Filtros por coluna da tabela de informes.
-    let filtro = $state({ id: '', titulo: '', tipo: '', modalidade: '', reenvio: '', situacao: '', etapa: '' });
-
+    let filtro = $state({ id: '', titulo: '', tipo: '', modalidade: '', legenda: '', reenvio: '', situacao: '', etapa: '' });
     /** Texto da coluna Reenvio, o mesmo conteúdo das marcas da célula. */
     function textoReenvio(informe: InformeResumo): string {
         const partes: string[] = [];
         if ((informe.informacoes ?? 0) > 0) partes.push(`Reenviado ${informe.informacoes}`);
-        if ((informe.recebidas ?? 0) > 0) partes.push('Recebido por reenvio');
+        if ((informe.recebidas ?? 0) > 0) partes.push('Nova informação');
         return partes.length > 0 ? partes.join(' · ') : SEM_DATA;
     }
 
@@ -65,6 +64,7 @@
         && casaFiltro(informe.title, filtro.titulo)
         && casaFiltro(informe.tipo, filtro.tipo)
         && casaFiltro(informe.modalidadenome ?? '', filtro.modalidade)
+        && casaFiltro((informe.legendasiglas ?? []).join(', '), filtro.legenda)
         && casaFiltro(textoReenvio(informe), filtro.reenvio)
         && casaFiltro(situacao(informe), filtro.situacao)
         && casaFiltro(etapaAtual(informe), filtro.etapa)));
@@ -101,11 +101,13 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Informe excluído.');
+        aoSucesso('Formulário excluído.');
     }
 </script>
 
 <div aria-busy={carregando}>
+    <!-- O CSV sai com todos os informes e, na coluna `legendas`, todas as
+         siglas das legendas dos campos: a exportação não tem recorte por legenda. -->
     <BotaoExportar {config} entidade="informe" {aoErro} />
     <!-- Editar e excluir são da gestão (`manage`): o técnico acadêmico vê a lista,
          abre o anexo e exporta. -->
@@ -115,11 +117,11 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if informes.length === 0}
-        <p class="sys-vazio">Nenhum informe encaminhado.</p>
+        <p class="sys-vazio">Nenhum formulário encaminhado.</p>
     {:else}
         <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Informe">
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Formulário">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -127,6 +129,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Modalidade de check-list</th>
+                        <th scope="col">Legenda</th>
                         <th scope="col">Reenvio</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
@@ -138,6 +141,7 @@
                             <FiltroColuna rotulo="Título" bind:valor={filtro.titulo} />
                             <FiltroColuna rotulo="Tipo" bind:valor={filtro.tipo} />
                             <FiltroColuna rotulo="Modalidade de check-list" bind:valor={filtro.modalidade} />
+                            <FiltroColuna rotulo="Legenda" bind:valor={filtro.legenda} />
                             <FiltroColuna rotulo="Reenvio" bind:valor={filtro.reenvio} />
                             <FiltroColuna rotulo="Situação" bind:valor={filtro.situacao} />
                             <FiltroColuna rotulo="Etapa atual" bind:valor={filtro.etapa} />
@@ -147,8 +151,8 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="9" class="sys-muted gs-filtro-vazio">
-                                Nenhum informe encontrado com os filtros.
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
+                                Nenhum formulário encontrado com os filtros.
                             </td>
                         </tr>
                     {/if}
@@ -161,6 +165,15 @@
                             <td>
                                 {#if informe.modalidadenome}
                                     {informe.modalidadenome}
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
+                            <td>
+                                {#if (informe.legendasiglas ?? []).length > 0}
+                                    {#each informe.legendasiglas as sigla (sigla)}
+                                        <Selo tom="neutro" tamanho="sm">{sigla}</Selo>
+                                    {/each}
                                 {:else}
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}
@@ -179,7 +192,7 @@
                                 {/if}
                                 {#if (informe.recebidas ?? 0) > 0}
                                     <div>
-                                        <Selo tom="aviso" tamanho="sm">Recebido por reenvio</Selo>
+                                        <Selo tom="aviso" tamanho="sm" classe="gs-selo-nova-informacao">Nova informação</Selo>
                                     </div>
                                 {/if}
                             </td>
@@ -221,8 +234,8 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir informe"
-    mensagem={`Excluir o informe "${paraExcluir?.title ?? ''}"? O anexo, o fluxo, as caixas e os pareceres ligados a ele serão apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    titulo="Excluir formulário"
+    mensagem={`Excluir o formulário "${paraExcluir?.title ?? ''}"? O anexo, o fluxo, as caixas e os pareceres ligados a ele serão apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

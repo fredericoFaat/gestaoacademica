@@ -93,7 +93,7 @@
             return;
         }
         const r = await operationApi<{ registros: { id: number; title: string; sigla: string }[] }>(
-            config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'motivoausencia' });
+            config.apiUrl, config.sesskey, 'legenda_listar', { uso: 'lista_presenca' });
         motivos = r.ok ? r.registros : [];
     }
 
@@ -381,7 +381,7 @@
                 disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
         </div>
         <!-- Painel de frequência por unidade didática e ausências por motivo:
-             componente compartilhado com o Histórico acadêmico discente. -->
+             componente compartilhado com o Relatório discente. -->
         <PainelFrequenciaDiscente nome={relatorio.usuario.nome} unidades={relatorio.unidades}
             projetos={relatorio.projetos} listas={relatorio.listas} />
 

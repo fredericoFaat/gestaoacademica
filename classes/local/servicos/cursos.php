@@ -290,6 +290,8 @@ class cursos {
         }
         if ($campo === self::CURSO) {
             $DB->delete_records(self::TABELA_VINCULO, ['cursoid' => $id]);
+            // Metadado da modalidade de enquete.
+            enquetes::remover_metadado('cursoids', $id, $userid);
         }
         $DB->delete_records($tabela, ['id' => $id]);
     }

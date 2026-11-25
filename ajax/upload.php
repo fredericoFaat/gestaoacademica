@@ -46,6 +46,9 @@ function gestaoacademica_upload_responder(array $dados, int $status = 200): void
 }
 
 require_login();
+if (!\local_gestaoacademica\local\capabilities::tem_perfil()) {
+    gestaoacademica_upload_responder(['ok' => false, 'error' => get_string('erro_sem_perfil', 'local_gestaoacademica')], 403);
+}
 // O rascunho é do próprio usuário e só vira anexo quando o informe salva: o
 // Acesso ao informe é de qualquer usuário logado (§15), então o envio também é.
 // A gravação continua exigindo manage (ou o envio novo, pelo Acesso).

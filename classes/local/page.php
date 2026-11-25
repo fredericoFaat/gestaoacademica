@@ -33,10 +33,17 @@ class page {
     public static function set_up(string $section): void {
         global $PAGE;
         require_login();
+        // Sem perfil (gestor, designação em vigor ou turma vinculada) o usuário
+        // não mexe no plugin: nem a Caixa abre (§15).
+        capabilities::require_perfil();
+        // O discente (só esse perfil) não acessa os relatórios (§15).
+        if ($section === menu::SECTION_RELATORIOS && !capabilities::pode_relatorios()) {
+            throw new \moodle_exception('erro_sem_relatorios', 'local_gestaoacademica');
+        }
         // A Caixa é de qualquer usuário logado: cada um vê só a própria caixa.
         // A Gestão abre para qualquer usuário logado (sem view, só a seção
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
-        // designação, a página mostra só o Histórico acadêmico discente e o
+        // designação, a página mostra só o Relatório discente e o
         // Explorador de formação (§15). As demais seções exigem view.
         if (
             $section !== menu::SECTION_CAIXAS
@@ -50,6 +57,11 @@ class page {
         $PAGE->set_title(menu::label($section));
         $PAGE->set_heading(menu::label($section));
         $PAGE->set_pagelayout('standard');
+        // O item "Gestão acadêmica" do menu principal aponta só para a Caixa:
+        // em Gestão e Relatório nenhum nó casa com a URL e o core marcava
+        // "Página inicial" como ativo (fallback de primary::set_active_node()).
+        // A chave é a do nó criado em navigation_callbacks.
+        $PAGE->set_primary_active_tab(navigation_callbacks::CHAVE_MENU);
         $PAGE->requires->css(new \moodle_url('/local/gestaoacademica/styles/page.css'));
     }
 
@@ -82,6 +94,10 @@ class page {
         $html = '<nav class="gs-home-menu" aria-label="'
             . s(get_string('home_menu', 'local_gestaoacademica')) . '">';
         foreach (menu::sections() as $item) {
+            // Sem acesso aos relatórios (o discente), o item some do menu.
+            if ($item === menu::SECTION_RELATORIOS && !capabilities::pode_relatorios()) {
+                continue;
+            }
             $ativo = $item === $section;
             $html .= '<a class="gs-home-menu-item' . ($ativo ? ' gs-home-menu-ativo' : '') . '"'
                 . ' href="' . s(menu::url($item)->out(false)) . '"'

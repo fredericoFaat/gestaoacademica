@@ -45,9 +45,18 @@ function local_gestaoacademica_pluginfile($course, $cm, $context, $filearea, $ar
         return false;
     }
     require_login();
+    if (!\local_gestaoacademica\local\capabilities::tem_perfil()) {
+        return false;
+    }
     $itemid = (int) array_shift($args);
 
     if ($filearea === \local_gestaoacademica\local\servicos\informes::FILEAREA) {
+        if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
+            return false;
+        }
+    } else if ($filearea === \local_gestaoacademica\local\servicos\informes::FILEAREA_CAMPOS) {
+        // Upload de um campo da modalidade de informe: a mesma autorização do
+        // registro (gestão, criador, acompanhante ou participante do fluxo).
         if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
             return false;
         }

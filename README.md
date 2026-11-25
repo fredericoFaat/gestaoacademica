@@ -2,7 +2,7 @@
 
 Plugin do Moodle 4.5+ para a gestão acadêmica: Caixas, Gestão de serviços,
 gestão curricular, Relatório (Dashboard, relatórios de modalidade, relatórios
-por estudante, explorador de formação, histórico acadêmico discente e TRI),
+por estudante, explorador de formação, relatório discente e TRI),
 além das telas de Análise e de Arquivo embutidas no Relatório e na Caixa.
 
 ## Autoria

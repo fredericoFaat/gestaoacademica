@@ -1,21 +1,28 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
-     * Perfil cognitivo (atalho do cartão de Relatório), no drawer
-     * do assistente, aberto pelo canto esquerdo (§12).
+     * Perfil cognitivo do discente: leitura **estado × traço** por função.
      *
-     * O relatório tem **três camadas**, na ordem em que a leitura precisa ser
-     * feita: desenvolvimento cognitivo (tendência por função), desempenho nas
-     * avaliações (o que cada tentativa mostrou, inclusive as questões ainda não
-     * classificadas) e condições contextuais (fatos observados e metodologias
-     * dos diários de instrução). A comparação estatística entre com/sem marcador
-     * continua no Painel cognitivo integrado — aqui só se diz em que condições
-     * a ocasião aconteceu.
+     * A tela responde a uma pergunta por função cognitiva: a dificuldade é
+     * **prolongada** (traço), **momentânea** (estado), **inconclusiva**, **sem
+     * dificuldade** ou faltam dados? A conta é de `perfil_cognitivo` (servidor):
      *
-     * As funções cognitivas vêm do Classificador de itens avaliativos (a
-     * relação questão → função) e o parecer usa a capability de escrita do
-     * plugin (`manage`), gravado em `local_gestaoacademica_neuro_parecer` — não
-     * existe papel "specialist" aqui.
+     * - a régua é a TRI (Rasch), com o `b` calibrado de cada item — a calibração
+     *   fica no cartão próprio, para quem tem `manage`;
+     * - a referência da função é a habilidade geral do discente **sem** os itens
+     *   dela (θ₋f); o resíduo de cada ocasião é o acerto observado menos o
+     *   esperado para essa habilidade;
+     * - o modelo de estado-traço separa o **traço** (nível estável, tendência e
+     *   nível atual) do **estado** (desvio de cada ocasião), com episódio pelo
+     *   teste exato e Bonferroni;
+     * - os fatos observados e as metodologias didáticas dos diários de instrução e
+     *   as legendas dos registros dos diários de rotina que alcançam o estudante
+     *   entram como condições da aula sobre o estado (ocasião sem diário fica fora
+     *   dos dois lados).
+     *
+     * O drill-down abre resposta a resposta com o mesmo esperado da leitura. Os
+     * pareceres são do professor (`cognitivo_parecer` e `_neuro_parecer`); nada
+     * aqui é diagnóstico clínico.
      */
     import { onMount, tick } from 'svelte';
     import { operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
@@ -29,13 +36,8 @@
     // O drill-down mostra o mesmo item do classificador: as fórmulas em TeX do
     // banco de questões viram MathML antes de entrar na tela (lib/tex).
     import { renderizarTex } from '../lib/tex';
-    // Calibração dos itens (Rasch): era uma seção própria da sidebar do Relatório;
-    // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
     import type { SerieLinha } from '../lib/graficos/types';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
-    // Diagnóstico discente: a seção foi mesclada a este relatório e usa o mesmo
-    // seletor de discente (§1/§16).
-    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
 
     let {
         config,
@@ -53,14 +55,16 @@
          */
         naPagina?: boolean;
         aoFechar?: () => void;
-        /**
-         * Estudante + função pedidos pelo card de indício do Painel cognitivo:
-         * o relatório monta neles e abre o drill-down de evidências.
-         */
+        /** Estudante + função pedidos de fora: abre a análise e o drill-down. */
         alvoEvidencia?: { userid: number; funcaoid: number } | null;
         /** Consome o alvo, para reabrir a seção não repetir o drill-down. */
         aoConsumirAlvo?: () => void;
     } = $props();
+
+    // ---------------------------------------------------------------- tipos
+
+    type Categoria = 'prolongada' | 'momentanea' | 'inconclusiva' | 'sem-dificuldade' | 'insuficiente';
+    type TipoIndicioCognitivo = 'persistente' | 'situacional' | 'sem-indicio' | 'sem-dados';
 
     interface Usuario {
         id: number;
@@ -68,343 +72,167 @@
         username: string;
     }
 
-    /** Rótulo da tendência: indício, nunca diagnóstico. */
-    type RotuloTendencia = 'alta' | 'queda' | 'estavel' | 'sem-tendencia';
-
-    interface Tendencia {
-        delta: number | null;
-        inclinacao: number | null;
-        pontos: number;
-        valido: boolean;
-        rotulo: RotuloTendencia;
-        /** Base da leitura: resíduo Rasch (ajustado) ou acerto bruto. */
-        base: 'ajustado' | 'bruto';
-        itensajustados: number;
+    interface Nivel {
+        valor: number;
+        ep: number;
+        banda: number;
+        superior: number;
+        inferior: number;
     }
 
-    /** Ponto do histórico da função: uma tentativa. */
-    interface PontoFuncao {
+    interface Criterio {
+        chave: 'nivel' | 'banda' | 'persistencia' | 'episodios' | 'condicoes' | 'descartada';
+        atendido: boolean;
+        valor: number;
+    }
+
+    /** Ponto da série: uma ocasião (tentativa) em que a função apareceu. */
+    interface Ponto {
         tentativa: number;
-        quiz: string;
         time: number;
-        percentual: number;
-        /** Resíduo Rasch em p.p. (null quando a tentativa não tem θ). */
-        ajustado: number | null;
-        /** Erro-padrão do resíduo médio, em p.p. (null sem ajuste). */
-        erropadrao: number | null;
-        itensajustados: number;
-        questoes: number;
+        quiz: string;
+        bruto: number | null;
+        itens: number;
+        residuo: number | null;
+        ep: number | null;
+        n: number;
+        registro: boolean;
+        rotulos: string[];
+        quedageral: boolean;
+        traco: number | null;
+        estado: number | null;
+        z: number | null;
+        p: number | null;
+        episodio: boolean;
     }
 
-    /**
-     * Covariável contextual sobre o resíduo Rasch: quanto o acerto fica abaixo do
-     * que o θ da tentativa e o b do item previam, com e sem o marcador.
-     */
-    interface ComparacaoResiduo {
+    interface Episodio {
+        tentativa: number;
+        time: number;
+        quiz: string;
+        residuo: number;
+        estado: number;
+        ep: number;
+        p: number;
+        registro: boolean;
+        rotulos: string[];
+        quedageral: boolean;
+    }
+
+    /** Condição da aula: contraste do estado com e sem o marcador. */
+    interface Condicao {
         chave: string;
         rotulo: string;
-        tipo: 'fato' | 'metodologia';
-        com: number | null;
-        sem: number | null;
-        ncom: number;
-        nsem: number;
-        delta: number | null;
-        erropadrao: number | null;
+        tipo: 'fato' | 'metodologia' | 'rotina';
+        efeito: number | null;
+        ep: number | null;
         banda: number | null;
-        significativo: boolean;
+        p: number | null;
+        com: number;
+        sem: number;
         valido: boolean;
-    }
-
-    /** Marcador contextual com as funções em que o resíduo difere com ele. */
-    interface MarcadorResiduo {
-        chave: string;
-        tipo: 'fato' | 'metodologia';
-        rotulo: string;
-        ocasioes: number;
-        funcoes: (ComparacaoResiduo & { id: number; nome: string; sigla: string })[];
-    }
-
-    interface Residuos {
-        modelo: string;
-        janela: number;
-        minrespostas: number;
-        ocasioes: number;
-        ocasioescomcontexto: number;
-        funcoes: number;
-        marcadores: MarcadorResiduo[];
-    }
-
-    /** Covariável do modelo com o contexto dentro (β em logits). */
-    interface CovariavelModelo {
-        chave: string;
-        rotulo: string;
-        tipo: 'fato' | 'metodologia';
-        beta: number;
-        efeitopp: number;
-        erropadrao: number | null;
-        banda: number | null;
         significativo: boolean;
-        ridge: number;
-        ocasioes: number;
-    }
-
-    /** Modelo Rasch com tendência do aluno e deslocamento por marcador. */
-    interface Modelo {
-        nome: string;
-        estimacao: string;
-        identificavel: boolean;
-        ciclos: number;
-        convergiu: boolean;
-        ocasioes: number;
-        ocasioescomtheta: number;
-        respostas: number;
-        nivel: number;
-        tendencia: number;
-        referencia: number;
-        /** Ridge escolhido por validação cruzada sobre as ocasiões. */
-        validacao: { ridge: number; dobras: number; candidatos: number[];
-            perdas: Record<string, number>; perda: number | null;
-            noborda: boolean; motivo: string };
-        marcadores: CovariavelModelo[];
+        desfavoravel: boolean;
+        favoravel: boolean;
     }
 
     interface Funcao {
         id: number;
         nome: string;
-        codigo: string;
         sigla: string;
-        percentual: number;
-        questoes: number;
-        /** Falso quando nenhuma questão classificada mobiliza a função. */
-        medida: boolean;
-        /** Tentativas com resíduo ajustado pela dificuldade. */
-        ajustados: number;
-        tendencia: Tendencia;
-        serie: PontoFuncao[];
-        /** Covariáveis contextuais do resíduo desta função. */
-        residuos: ComparacaoResiduo[];
-        /** Modelo de estado-traço: τ, crescimento e efeito de cada marcador. */
-        traco: Traco;
-    }
-
-    /** Traço (camada estável) × estado (deslocamento momentâneo) de uma função. */
-    interface Traco {
-        modelo: string;
-        estimacao: string;
-        minocasioes: number;
-        mincrescimento: number;
+        categoria: Categoria;
+        recuperacao: boolean;
+        motivo: '' | 'sem-itens' | 'sem-calibracao' | 'amostra-curta' | 'ajuste-singular';
+        respostas: number;
+        respostascomb: number;
         ocasioes: number;
-        crescimento: boolean;
-        valido: boolean;
-        motivo: string;
-        ridge: number | null;
-        ridgefator: number | null;
-        dobras: number;
-        perdas: Record<string, number>;
-        perda: number | null;
-        noborda: boolean;
-        tau: number | null;
-        tau_ep: number | null;
-        tau_banda: number | null;
-        tendencia: number | null;
-        tendencia_ep: number | null;
-        tendencia_banda: number | null;
-        r2: number | null;
-        marcadores: {
-            chave: string;
-            rotulo: string;
-            efeito: number;
-            ep: number | null;
-            banda: number | null;
-            significativo: boolean;
-            ocasioes: number;
-        }[];
+        bruto: number | null;
+        referencia: { theta: number; ep: number; itens: number } | null;
+        nivel: Nivel | null;
+        atual: { valor: number; ep: number; superior: number } | null;
+        tendencia: { valor: number; banda: number; significativa: boolean } | null;
+        persistencia: number | null;
+        heterogeneidade: { q: number; gl: number; p: number | null; alemdoruido: boolean } | null;
+        episodios: Episodio[];
+        condicoes: Condicao[];
+        condicoesvalidas: boolean;
+        condicoesmotivo: string;
+        condicoesalfa: number | null;
+        episodiosalfa: number | null;
+        criterios: Criterio[];
+        serie: Ponto[];
     }
 
-    type TipoIndicioCognitivo = 'persistente' | 'situacional' | 'sem-indicio' | 'sem-dados';
+    interface Ocasiao {
+        tentativa: number;
+        time: number;
+        quiz: string;
+        curso: string;
+        bruto: number | null;
+        itens: number;
+        itenscomb: number;
+        theta: number | null;
+        geral: { residuo: number; ep: number; n: number } | null;
+        quedageral: boolean;
+        registro: boolean;
+        diadiario: number;
+        marcadores: string[];
+    }
 
-    /** Evidências do parecer: o snapshot que o professor viu (nível 0/1). */
-    interface EvidenciasCognitivas {
-        escopo: 'funcao' | 'geral';
-        estudante: { id: number; nome: string; username: string };
-        resumo_funcao: {
-            nome: string;
-            sigla: string;
-            percentual: number | null;
-            respostas: number;
-            ocasioes: number;
-            percentual_global_estudante: number | null;
-            tendencia: Tendencia;
-        } | null;
-        resumo_geral: {
-            percentual: number | null;
+    interface Criterios {
+        limiar: number;
+        minocasioes: number;
+        minrespostas: number;
+        minocasioeslado: number;
+        persistencia: number;
+        z: number;
+        corte: number;
+    }
+
+    interface Parecer {
+        id: number;
+        parecer: string;
+        data: number;
+        timecreated: number;
+        autor: string;
+    }
+
+    interface Relatorio {
+        usuario: Usuario;
+        filtros: {
+            cursos: { id: number; nome: string }[];
+            questionarios: { id: number; nome: string; cursoid: number }[];
+            cursoid: number;
+            quizid: number;
+        };
+        resumo: {
             tentativas: number;
             respostas: number;
-            funcoesmedidas: number;
-            indicios: number;
-        } | null;
-        indicio: {
-            tipo: TipoIndicioCognitivo;
-            marcador: string | null;
-            com: number | null;
-            sem: number | null;
-            ncom: number;
-            nsem: number;
-            delta: number | null;
-            erropadrao: number | null;
-            referencia: number | null;
-            limiar: number;
-            minfuncao: number;
-            minrespostaslado: number;
-            minocasioes: number;
+            respostascomb: number;
+            itenscalibrados: number;
+            naoclassificadas: number;
+            ocasioescomregistro: number;
+            theta: number | null;
+            thetaep: number | null;
+            categorias: Record<Categoria, number>;
+            janela: number;
         };
-        comparacoes_contextuais: {
-            chave: string;
-            rotulo: string;
-            tipo: string;
-            com: number | null;
-            sem: number | null;
-            ncom: number;
-            nsem: number;
-            delta: number | null;
-            erropadrao: number | null;
-            banda: number | null;
-            significativo: boolean;
-            valido: boolean;
-        }[];
-        itens_destaque: {
-            questionid: number;
-            nome: string;
-            b: number | null;
-            percentual: number | null;
-            ocasioes: number;
-        }[];
-        modelo: {
-            versao_painel: string;
-            fonte_theta: string;
-            ajustado_por_dificuldade: boolean;
-            estado_traco: {
-                valido: boolean;
-                ocasioes: number;
-                tau: number | null;
-                tau_banda: number | null;
-                tendencia: number | null;
-                tendencia_banda: number | null;
-                ridgefator: number | null;
-                noborda: boolean;
-            } | null;
-        };
+        criterios: Criterios;
+        funcoes: Funcao[];
+        ocasioes: Ocasiao[];
+        pareceres: Parecer[];
     }
 
-    /** Parecer cognitivo: o texto é do professor, as evidências são do sistema. */
-    interface ParecerCognitivo {
-        id: number;
-        funcaoid: number;
-        funcaonome: string;
-        funcaosigla: string;
-        tipoindicio: TipoIndicioCognitivo;
-        marcador: string;
-        interpretacao: string;
-        encaminhamentos: string[];
-        encaminhamentooutro: string;
-        status: 'rascunho' | 'publicado' | 'arquivado';
-        autor: string;
-        autorid: number;
-        janeladias: number;
-        periodoinicio: number;
-        periodofim: number;
-        timecreated: number;
-        timemodified: number;
-    }
-
-    interface ResultadoQuestao {
-        questionid: number;
-        questionname: string;
-        curso: string;
-        quiz: string;
-        funcoes: string;
-        percentual: number;
-    }
-
-    /** Questão da tentativa que ainda não tem função cognitiva no Classificador. */
-    interface QuestaoSemFuncao {
-        questionid: number;
-        questionname: string;
-        maxmark: number;
-        percentual: number;
-    }
-
-    interface Tentativa {
-        id: number;
-        quiz: string;
-        quizid: number;
-        /** Área da atividade especializada em que o questionário foi escolhido. */
-        area: string;
-        curso: string;
-        cursoid: number;
-        inicio: number;
-        fim: number;
-        nota: number | null;
-        resultados: ResultadoQuestao[];
-        naoclassificadas: QuestaoSemFuncao[];
-    }
-
-    interface PontoSerie {
-        tentativa: number;
-        quiz: string;
-        area: string;
-        time: number;
-        funcoes: { id: number; codigo: string; percentual: number; questoes: number }[];
-    }
-
-    /** Ponto da evolução: um dia (data de término da tentativa) por vínculo. */
-    interface PontoEvolucao {
-        data: number;
-        percentual: number;
-        questoes: number;
-    }
-
-    interface SerieEvolucao {
-        id: number;
-        nome: string;
-        pontos: PontoEvolucao[];
-    }
-
-    /** Condição contextual registrada nos diários de instrução das ocasiões. */
-    interface Marcador {
-        chave: string;
-        tipo: 'fato' | 'metodologia';
-        rotulo: string;
-        ocasioes: number;
-        dias: number[];
-    }
-
-    interface Contexto {
-        janela: number;
-        ocasioes: number;
-        ocasioescomcontexto: number;
-        marcadores: Marcador[];
-    }
-
-    interface Opcao {
-        id: number;
-        nome: string;
-    }
-
-    interface Filtros {
-        cursos: Opcao[];
-        questionarios: { id: number; nome: string; cursoid: number }[];
-        cursoid: number;
-        quizid: number;
-    }
-
-    /** Registro do diário de instrução que dá contexto à ocasião. */
+    /** Registro do diário (de instrução ou de rotina) que dá contexto à ocasião. */
     interface EvidenciaDiario {
         id: number;
+        /** `instrucao` (fatos e metodologias) ou `rotina` (legendas dos registros). */
+        fonte?: 'instrucao' | 'rotina';
         titulo: string;
         observacao: string;
         fatos: string[];
         metodologias: string[];
+        rotinas?: string[];
     }
 
     /** Uma resposta a um item, numa tentativa concreta (drill-down). */
@@ -424,9 +252,9 @@
         ganhos: number;
         theta: number | null;
         dificuldade: number | null;
-        /** Acerto esperado pelo Rasch, em % (null sem b ou θ). */
+        /** Acerto esperado para θ₋f, em % (null sem b). */
         esperado: number | null;
-        /** Acerto observado − esperado, em p.p. (negativo = pior que o previsto). */
+        /** Acerto observado − esperado, em p.p. (negativo = abaixo do previsto). */
         residual: number | null;
         temcontexto: boolean;
         semmarcador: boolean;
@@ -444,6 +272,7 @@
             ocasioescomdiario: number;
             marcadores: string[];
             janela: number;
+            theta: number | null;
         };
         evidencias: Evidencia[];
     }
@@ -452,7 +281,6 @@
     interface AlternativaItem {
         id: number;
         text: string;
-        /** Fração da alternativa: nula quando o usuário não lê o banco inteiro. */
         percent: number | null;
         correct: boolean | null;
     }
@@ -465,53 +293,47 @@
         qtypename: string;
         categoryname: string;
         questiontext: string;
-        /** Chave da API é `answers` (`classificador::questao()`). */
         answers: AlternativaItem[];
     }
 
-    interface Parecer {
-        id: number;
-        parecer: string;
-        data: number;
-        timecreated: number;
-        autor: string;
+    /** Snapshot do parecer cognitivo: a mesma leitura do perfil, congelada. */
+    interface EvidenciasCognitivas {
+        versao?: string;
+        escopo: 'geral' | 'funcao';
+        categoria: Categoria | '';
+        recuperacao: boolean;
+        indicio: { tipo: TipoIndicioCognitivo; marcador: string | null };
+        criterios: Criterios;
+        resumo_geral: {
+            tentativas: number;
+            respostas: number;
+            theta: number | null;
+            thetaep: number | null;
+            categorias: Record<Categoria, number>;
+        };
+        funcoes: { id: number; nome: string; sigla: string; categoria: Categoria; recuperacao: boolean }[];
+        resumo_funcao: (Pick<Funcao, 'nome' | 'sigla' | 'motivo' | 'bruto' | 'ocasioes' | 'referencia'
+            | 'nivel' | 'atual' | 'tendencia' | 'persistencia' | 'heterogeneidade' | 'criterios'
+            | 'episodios' | 'condicoes'> & { respostas: number }) | null;
+        serie_resumida: { time: number }[];
     }
 
-    interface Relatorio {
-        usuario: { id: number; nome: string; username: string };
-        resumo: {
-            tentativas: number;
-            funcoes: number;
-            funcoesmedidas: number;
-            questoesclassificadas: number;
-            questoesnaoclassificadas: number;
-            dias: number;
-            ocasioescomcontexto: number;
-            marcadores: number;
-        };
-        funcoes: Funcao[];
-        tendencia: { minpontos: number; limiar: number };
-        /** Como a série longitudinal foi ajustada (Rasch) e quantos itens têm b. */
-        ajuste: {
-            modelo: string;
-            itenscalibrados: number;
-            tentativasajustadas: number;
-            corte: number;
-        };
-        tentativas: Tentativa[];
-        serie: PontoSerie[];
-        /** Evolução por função cognitiva (gráfico de linhas). */
-        evolucaoFuncoes: { dias: number[]; series: SerieEvolucao[] };
-        contexto: Contexto;
-        /** Covariáveis contextuais na TRI (resíduo por marcador). */
-        residuos: Residuos;
-        /** Modelo com o contexto dentro (β por marcador, com EP e banda). */
-        modelo: Modelo;
-        /** Mínimos do modelo de estado-traço (traço × estado). */
-        traco: { modelo: string; minocasioes: number; mincrescimento: number;
-            funcoes: number };
-        filtros: Filtros;
-        pareceres: Parecer[];
+    /** Parecer cognitivo: o texto é do professor, as evidências são do sistema. */
+    interface ParecerCognitivo {
+        id: number;
+        funcaoid: number;
+        funcaonome: string;
+        funcaosigla: string;
+        tipoindicio: TipoIndicioCognitivo;
+        marcador: string;
+        interpretacao: string;
+        encaminhamentos: string[];
+        encaminhamentooutro: string;
+        status: 'rascunho' | 'publicado' | 'arquivado';
+        autor: string;
+        autorid: number;
+        timecreated: number;
+        timemodified: number;
     }
 
     /** Questionário com tentativa finalizada, para o seletor da calibração. */
@@ -537,77 +359,38 @@
         convergiu: boolean;
     }
 
-    let painel = $state<HTMLElement>();
-    let usuarios = $state<Usuario[]>([]);
-    let carregandoUsuarios = $state(true);
-    let usuarioId = $state(0);
-    let relatorio = $state<Relatorio | null>(null);
-    let carregando = $state(false);
-    let erro = $state('');
+    // ---------------------------------------------------------------- rótulos
 
-    /** Filtros do relatório: recortam as tentativas das três camadas. */
-    let cursoId = $state(0);
-    let quizId = $state(0);
+    const ROTULOS_CATEGORIA: Record<Categoria, string> = {
+        prolongada: 'Dificuldade prolongada',
+        momentanea: 'Dificuldade momentânea',
+        inconclusiva: 'Inconclusiva',
+        'sem-dificuldade': 'Sem dificuldade',
+        insuficiente: 'Dados insuficientes',
+    };
 
-    /** Função escolhida na camada de desenvolvimento (0 = a primeira medida). */
-    let funcaoId = $state(0);
+    const TONS_CATEGORIA: Record<Categoria, 'erro' | 'aviso' | 'info' | 'sucesso' | 'neutro'> = {
+        prolongada: 'erro',
+        momentanea: 'aviso',
+        inconclusiva: 'info',
+        'sem-dificuldade': 'sucesso',
+        insuficiente: 'neutro',
+    };
 
-    /** Base do histórico: resíduo ajustado pela dificuldade ou acerto bruto. */
-    let baseGrafico = $state<'ajustado' | 'bruto'>('ajustado');
+    /** O que cada categoria quer dizer, em uma linha (legenda do cartão). */
+    const SIGNIFICADO_CATEGORIA: Record<Categoria, string> = {
+        prolongada: 'o traço da função fica estável abaixo do esperado para a habilidade geral do discente',
+        momentanea: 'o traço está na margem, mas há ocasiões ou condições da aula que derrubam a função',
+        inconclusiva: 'a amostra ainda não permite afirmar nem descartar dificuldade',
+        'sem-dificuldade': 'a dificuldade relevante está descartada pela banda de 95%',
+        insuficiente: 'faltam ocasiões, respostas ou a calibração dos itens',
+    };
 
-    /** Drill-down de evidências: função aberta, filtros e estado da leitura. */
-    let evidencias = $state<Evidencias | null>(null);
-    let carregandoEvidencias = $state(false);
-    let erroEvidencias = $state('');
-    let modoEvidencia = $state<'todas' | 'semmarcador' | 'erros' | 'acertos'>('semmarcador');
-    let marcadorEvidencia = $state('');
-    let somenteFuncao = $state(true);
-    let tentativaEvidencia = $state(0);
-    let secaoEvidencias = $state<HTMLElement>();
-
-    /** Item aberto no drill-down: só um por vez, carregado sob demanda. */
-    let itemAberto = $state(0);
-    let detalheItem = $state<QuestaoItem | null>(null);
-    let carregandoItem = $state(false);
-    let erroItem = $state('');
-
-    /** Parecer: texto e dia, sempre do usuário da sessão (§9). */
-    let textoParecer = $state('');
-    let diaParecer = $state(hojeInputData());
-    let confirmandoParecer = $state(false);
-    let salvandoParecer = $state(false);
-    let avisoParecer = $state('');
-    let erroParecer = $state('');
-
-    /**
-     * Calibração da TRI: era um painel próprio da sidebar e virou uma entrada
-     * deste relatório, porque é o ajuste da série que lê os b calibrados.
-     * Calibrar exige `manage`; a prévia da matriz é leitura.
-     */
-    let questionariosTri = $state<QuestionarioTri[]>([]);
-    let quizTri = $state(0);
-    let previaTri = $state<PreviaTri | null>(null);
-    let carregandoPreviaTri = $state(false);
-    let calibrandoTri = $state(false);
-    let confirmandoTri = $state(false);
-    let resultadoTri = $state<CalibracaoTri | null>(null);
-    let avisoTri = $state('');
-    let erroTri = $state('');
-
-    /** Nome do conjunto escolhido, para a pergunta da confirmação. */
-    const nomeConjuntoTri = $derived(
-        quizTri > 0
-            ? (questionariosTri.find((questionario) => questionario.id === quizTri)?.name
-                ?? `o questionário #${quizTri}`)
-            : 'o conjunto global',
-    );
-
-    /** Nível 1: rótulo curto do indício — linguagem fixa, nunca diagnóstico. */
     const ROTULOS_INDICIO: Record<TipoIndicioCognitivo, string> = {
-        persistente: 'Indício persistente',
-        situacional: 'Indício situacional',
-        'sem-indicio': 'Sem indício',
-        'sem-dados': 'Sem dados suficientes',
+        persistente: 'Dificuldade prolongada',
+        situacional: 'Dificuldade momentânea',
+        'sem-indicio': 'Sem dificuldade',
+        'sem-dados': 'Inconclusiva ou sem dados',
     };
 
     /** Encaminhamentos possíveis: todos de investigação/monitoramento. */
@@ -619,6 +402,57 @@
         outro: 'Outro',
     };
 
+    // ---------------------------------------------------------------- estado
+
+    let painel = $state<HTMLElement>();
+    let usuarios = $state<Usuario[]>([]);
+    let carregandoUsuarios = $state(true);
+    let usuarioId = $state(0);
+    let relatorio = $state<Relatorio | null>(null);
+    let carregando = $state(false);
+    let erro = $state('');
+    let cursoId = $state(0);
+    let quizId = $state(0);
+
+    /** Função aberta na análise (0 = a primeira da lista). */
+    let funcaoId = $state(0);
+    let secaoAnalise = $state<HTMLElement>();
+
+    /** Drill-down de evidências: função aberta, filtros e estado da leitura. */
+    let evidencias = $state<Evidencias | null>(null);
+    let carregandoEvidencias = $state(false);
+    let erroEvidencias = $state('');
+    let modoEvidencia = $state<'todas' | 'semmarcador' | 'erros' | 'acertos'>('todas');
+    let marcadorEvidencia = $state('');
+    let somenteFuncao = $state(true);
+    let tentativaEvidencia = $state(0);
+    let secaoEvidencias = $state<HTMLElement>();
+
+    /** Item aberto no drill-down: só um por vez, carregado sob demanda. */
+    let itemAberto = $state(0);
+    let detalheItem = $state<QuestaoItem | null>(null);
+    let carregandoItem = $state(false);
+    let erroItem = $state('');
+
+    /** Calibração da TRI (`manage`): a régua da leitura inteira. */
+    let questionariosTri = $state<QuestionarioTri[]>([]);
+    let quizTri = $state(0);
+    let previaTri = $state<PreviaTri | null>(null);
+    let carregandoPreviaTri = $state(false);
+    let calibrandoTri = $state(false);
+    let confirmandoTri = $state(false);
+    let resultadoTri = $state<CalibracaoTri | null>(null);
+    let avisoTri = $state('');
+    let erroTri = $state('');
+
+    const nomeConjuntoTri = $derived(
+        quizTri > 0
+            ? (questionariosTri.find((questionario) => questionario.id === quizTri)?.name
+                ?? `o questionário #${quizTri}`)
+            : 'o conjunto global',
+    );
+
+    /** Parecer cognitivo (snapshot da leitura + texto do professor). */
     let funcaoParecer = $state(0);
     let evidenciasCognitivas = $state<EvidenciasCognitivas | null>(null);
     let carregandoEvidenciasParecer = $state(false);
@@ -635,7 +469,139 @@
     let acaoParecer = $state<'salvar' | 'publicar' | 'arquivar' | 'excluir'>('salvar');
     let alvoParecer = $state<ParecerCognitivo | null>(null);
 
-    // Evidências e pareceres acompanham o estudante escolhido no relatório.
+    /** Parecer livre do perfil (`_neuro_parecer`). */
+    let textoParecer = $state('');
+    let diaParecer = $state(hojeInputData());
+    let confirmandoParecer = $state(false);
+    let salvandoParecer = $state(false);
+    let avisoParecer = $state('');
+    let erroParecer = $state('');
+
+    // ---------------------------------------------------------------- derivados
+
+    let funcaoAtual = $derived<Funcao | null>(
+        relatorio
+            ? (relatorio.funcoes.find((funcao) => funcao.id === funcaoId) ?? relatorio.funcoes[0] ?? null)
+            : null,
+    );
+
+    let questionariosFiltro = $derived(
+        (relatorio?.filtros.questionarios ?? []).filter(
+            (questionario) => !cursoId || questionario.cursoid === cursoId,
+        ),
+    );
+
+    /** Ocasiões da função atual que entram no gráfico (com resíduo). */
+    let pontosAtual = $derived((funcaoAtual?.serie ?? []).filter((ponto) => ponto.residuo !== null));
+
+    /**
+     * Séries do gráfico da função: o resíduo de cada ocasião, o traço do modelo
+     * de estado-traço, a margem (−limiar) e os episódios em destaque.
+     */
+    let seriesAtual = $derived.by<SerieLinha[]>(() => {
+        if (!funcaoAtual || !relatorio || pontosAtual.length === 0) {
+            return [];
+        }
+        const limiar = relatorio.criterios.limiar;
+        const series: SerieLinha[] = [
+            {
+                id: 'residuo',
+                rotulo: 'Resíduo da ocasião',
+                cor: 'var(--sys-brand)',
+                pontos: pontosAtual.map((ponto) => ({
+                    data: ponto.time,
+                    valor: ponto.residuo as number,
+                    nota: `${ponto.quiz} · ±${numero(ponto.ep)} p.p. · ${ponto.n} item(ns)`
+                        + (ponto.registro ? (ponto.rotulos.length ? ` · ${ponto.rotulos.join(', ')}` : ' · sem marcador')
+                            : ' · sem registro de diário'),
+                })),
+            },
+        ];
+        if (pontosAtual.some((ponto) => ponto.traco !== null)) {
+            series.push({
+                id: 'traco',
+                rotulo: 'Traço (estado-traço)',
+                cor: 'var(--color-success)',
+                pontos: pontosAtual.filter((ponto) => ponto.traco !== null).map((ponto) => ({
+                    data: ponto.time,
+                    valor: ponto.traco as number,
+                    nota: 'nível estável da função',
+                })),
+            });
+        }
+        series.push({
+            id: 'margem',
+            rotulo: `Margem (−${numero(limiar)} p.p.)`,
+            cor: 'var(--sys-muted)',
+            tracejada: true,
+            pontos: pontosAtual.map((ponto) => ({ data: ponto.time, valor: -limiar, nota: '' })),
+        });
+        const episodios = pontosAtual.filter((ponto) => ponto.episodio);
+        if (episodios.length > 0) {
+            series.push({
+                id: 'episodio',
+                rotulo: 'Episódio',
+                cor: 'var(--color-error)',
+                somentePontos: true,
+                pontos: episodios.map((ponto) => ({
+                    data: ponto.time,
+                    valor: ponto.residuo as number,
+                    nota: `estado ${sinal(ponto.estado)} p.p. · p exato ${numero(ponto.p, 4)}`,
+                })),
+            });
+        }
+        return series;
+    });
+
+    /** Condições comparáveis da função atual (com ocasiões dos dois lados). */
+    let condicoesAtual = $derived((funcaoAtual?.condicoes ?? []).filter((condicao) => condicao.valido));
+
+    /** Evidências com os filtros atuais (chips + tentativa). */
+    let evidenciasFiltradas = $derived.by<Evidencia[]>(() => {
+        let lista = evidencias?.evidencias ?? [];
+        if (tentativaEvidencia) {
+            lista = lista.filter((linha) => linha.tentativa === tentativaEvidencia);
+        }
+        if (somenteFuncao) {
+            lista = lista.filter((linha) => linha.nafuncao);
+        }
+        if (modoEvidencia === 'semmarcador') {
+            lista = lista.filter((linha) => linha.semmarcador);
+        } else if (modoEvidencia === 'erros') {
+            lista = lista.filter((linha) => linha.dicotomico === 0);
+        } else if (modoEvidencia === 'acertos') {
+            lista = lista.filter((linha) => linha.dicotomico === 1);
+        }
+        if (marcadorEvidencia) {
+            lista = lista.filter((linha) => linha.marcadores.includes(marcadorEvidencia));
+        }
+        return lista;
+    });
+
+    let resumoEvidencias = $derived.by(() => {
+        const lista = evidenciasFiltradas;
+        const erros = lista.filter((linha) => linha.dicotomico === 0);
+        const contagem = new Map<string, number>();
+        for (const linha of erros) {
+            contagem.set(linha.nome, (contagem.get(linha.nome) ?? 0) + 1);
+        }
+        return {
+            respostas: lista.length,
+            erros: erros.length,
+            acertos: lista.length - erros.length,
+            ocasioes: new Set(lista.map((linha) => linha.tentativa)).size,
+            recorrentes: [...contagem.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([nome, total]) => ({ nome, total })),
+        };
+    });
+
+    let tentativaAtual = $derived(
+        evidencias?.evidencias.find((linha) => linha.tentativa === tentativaEvidencia) ?? null,
+    );
+
+    // Pareceres acompanham o estudante escolhido.
     $effect(() => {
         const estudante = relatorio?.usuario.id ?? 0;
         if (estudante > 0) {
@@ -643,10 +609,315 @@
         }
     });
 
-    /** Número em p.p. com uma casa e vírgula (padrão do plugin). */
-    function formatarParecer(valor: number | null | undefined): string {
-        return valor === null || valor === undefined ? SEM_DATA : `${valor.toFixed(1).replace('.', ',')} %`;
+    // ---------------------------------------------------------------- texto
+
+    /** Número com vírgula decimal (padrão do plugin). */
+    function numero(valor: number | null | undefined, casas = 1): string {
+        return valor === null || valor === undefined ? SEM_DATA : valor.toFixed(casas).replace('.', ',');
     }
+
+    /** Número com sinal explícito. */
+    function sinal(valor: number | null | undefined, casas = 1): string {
+        if (valor === null || valor === undefined) {
+            return SEM_DATA;
+        }
+        return `${valor > 0 ? '+' : ''}${numero(valor, casas)}`;
+    }
+
+    function rotuloFuncao(funcao: { nome: string; sigla: string }): string {
+        return funcao.sigla ? `${funcao.sigla} · ${funcao.nome}` : funcao.nome;
+    }
+
+    /** Por que a função não tem leitura. */
+    function textoMotivo(motivo: string, criterios: Criterios): string {
+        switch (motivo) {
+            case 'sem-itens':
+                return 'Nenhuma questão respondida está classificada nesta função.';
+            case 'sem-calibracao':
+                return 'Os itens desta função ainda não têm dificuldade calibrada pela TRI: calibre os itens para a régua existir.';
+            case 'amostra-curta':
+                return `Menos de ${criterios.minocasioes} ocasiões ou ${criterios.minrespostas} respostas com item calibrado.`;
+            case 'ajuste-singular':
+                return 'A série não permite estimar o traço (ocasiões sem variação suficiente).';
+            default:
+                return '';
+        }
+    }
+
+    /** Rótulo e regra de cada critério, com o valor que a função teve. */
+    function textoCriterio(criterio: Criterio, criterios: Criterios): { regra: string; valor: string } {
+        const limiar = numero(criterios.limiar, 0);
+        switch (criterio.chave) {
+            case 'nivel':
+                return { regra: `Traço τ igual ou abaixo de −${limiar} p.p.`, valor: `${sinal(criterio.valor)} p.p.` };
+            case 'banda':
+                return { regra: 'Banda de 95% do traço inteira abaixo de zero', valor: `limite superior ${sinal(criterio.valor)} p.p.` };
+            case 'persistencia':
+                return {
+                    regra: `Função abaixo do esperado em pelo menos ${Math.round(criterios.persistencia * 100)}% das ocasiões`,
+                    valor: `${criterio.valor}% das ocasiões`,
+                };
+            case 'episodios':
+                return { regra: 'Episódio: ocasião abaixo do traço além do ruído (teste exato, Bonferroni)', valor: `${criterio.valor} episódio(s)` };
+            case 'condicoes':
+                return {
+                    regra: `Condição da aula que derruba a função em ${limiar} p.p. ou mais (Bonferroni)`,
+                    valor: `${criterio.valor} condição(ões)`,
+                };
+            default:
+                return { regra: `Dificuldade descartada: limite inferior do traço acima de −${limiar} p.p.`, valor: `limite inferior ${sinal(criterio.valor)} p.p.` };
+        }
+    }
+
+    /**
+     * Leitura em frase da função — o que o professor lê primeiro. Sai só dos
+     * números do servidor (categoria, traço, episódios e condições).
+     */
+    function veredito(
+        funcao: Pick<Funcao, 'nome' | 'motivo' | 'nivel' | 'atual' | 'persistencia' | 'episodios' | 'condicoes'>
+            & { categoria: Categoria; recuperacao: boolean },
+        criterios: Criterios,
+    ): string {
+        const limiar = numero(criterios.limiar, 0);
+        const desfavoraveis = funcao.condicoes.filter((condicao) => condicao.desfavoravel).map((condicao) => condicao.rotulo);
+        const nivel = funcao.nivel;
+        switch (funcao.categoria) {
+            case 'prolongada': {
+                let texto = `${funcao.nome} fica, de forma estável, ${numero(Math.abs(nivel?.valor ?? 0))} p.p. abaixo do que a `
+                    + `habilidade geral do discente prevê (banda ±${numero(nivel?.banda)}), abaixo do esperado em `
+                    + `${Math.round((funcao.persistencia ?? 0) * 100)}% das ocasiões.`;
+                texto += funcao.recuperacao
+                    ? ` A série sobe de forma significativa e o nível no fim já está dentro da margem de −${limiar} p.p.: em recuperação.`
+                    : ` No fim da série o nível continua em ${sinal(funcao.atual?.valor)} p.p.`;
+                if (desfavoraveis.length > 0) {
+                    texto += ` Além do traço, piora com: ${desfavoraveis.join(', ')}.`;
+                }
+                return texto;
+            }
+            case 'momentanea': {
+                const partes: string[] = [];
+                if (funcao.episodios.length > 0) {
+                    const gerais = funcao.episodios.filter((episodio) => episodio.quedageral).length;
+                    const comcondicao = funcao.episodios.filter((episodio) => episodio.rotulos.length > 0).length;
+                    let trecho = `${funcao.episodios.length} ocasião(ões) caíram além do ruído`;
+                    if (gerais > 0) {
+                        trecho += ` (${gerais} acompanhando queda geral do discente na ocasião)`;
+                    }
+                    if (comcondicao === 0) {
+                        trecho += ', sem condição registrada no diário que explique';
+                    }
+                    partes.push(trecho);
+                }
+                if (desfavoraveis.length > 0) {
+                    partes.push(`a função piora de forma consistente com ${desfavoraveis.join(', ')}`);
+                }
+                return `O traço de ${funcao.nome} está dentro da margem (${sinal(nivel?.valor)} ± ${numero(nivel?.banda)} p.p.), `
+                    + `mas ${partes.join('; e ')}. Dificuldade ligada ao momento, não ao nível estável da função.`;
+            }
+            case 'inconclusiva':
+                return `Nem é possível afirmar nem descartar dificuldade: o traço (${sinal(nivel?.valor)} ± ${numero(nivel?.banda)} p.p.) `
+                    + `cruza a margem de −${limiar} p.p. Mais ocasiões com itens da função estreitam a banda.`;
+            case 'sem-dificuldade':
+                return `Dificuldade relevante descartada: mesmo no limite inferior da banda o traço fica em `
+                    + `${sinal(nivel?.inferior)} p.p., acima de −${limiar} p.p., sem episódios nem condições desfavoráveis.`;
+            default:
+                return textoMotivo(funcao.motivo, criterios);
+        }
+    }
+
+    // ---------------------------------------------------------------- carga
+
+    async function carregarUsuarios(): Promise<void> {
+        carregandoUsuarios = true;
+        const resposta = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'neuro_usuarios');
+        carregandoUsuarios = false;
+        if (!resposta.ok) {
+            erro = resposta.error;
+            return;
+        }
+        usuarios = [...(resposta.usuarios ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    }
+
+    async function carregar(): Promise<void> {
+        erro = '';
+        avisoParecer = '';
+        erroParecer = '';
+        relatorio = null;
+        evidencias = null;
+        erroEvidencias = '';
+        itemAberto = 0;
+        detalheItem = null;
+        evidenciasCognitivas = null;
+        funcaoParecer = 0;
+        if (!usuarioId) {
+            return;
+        }
+        carregando = true;
+        const resposta = await operationApi<{ relatorio: Relatorio }>(
+            config.apiUrl, config.sesskey, 'neuro_relatorio', { userid: usuarioId, cursoid: cursoId, quizid: quizId });
+        carregando = false;
+        if (!resposta.ok) {
+            erro = resposta.error;
+            return;
+        }
+        relatorio = resposta.relatorio;
+        if (relatorio && !usuarios.some((usuario) => usuario.id === relatorio?.usuario.id)) {
+            usuarios = [...usuarios, relatorio.usuario];
+        }
+        cursoId = relatorio.filtros.cursoid;
+        quizId = relatorio.filtros.quizid;
+        funcaoId = relatorio.funcoes[0]?.id ?? 0;
+    }
+
+    function escolherUsuario(evento: Event): void {
+        usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
+        cursoId = 0;
+        quizId = 0;
+        void carregar();
+    }
+
+    function escolherCurso(evento: Event): void {
+        cursoId = Number((evento.currentTarget as HTMLSelectElement).value);
+        quizId = 0;
+        void carregar();
+    }
+
+    function escolherQuestionario(evento: Event): void {
+        quizId = Number((evento.currentTarget as HTMLSelectElement).value);
+        void carregar();
+    }
+
+    /** Abre a análise da função (e rola até ela). */
+    async function analisar(funcaoid: number): Promise<void> {
+        funcaoId = funcaoid;
+        evidencias = null;
+        await tick();
+        secaoAnalise?.focus();
+    }
+
+    // ---------------------------------------------------------------- TRI
+
+    async function carregarQuestionariosTri(): Promise<void> {
+        const resposta = await operationApi<{ questionarios: QuestionarioTri[] }>(
+            config.apiUrl, config.sesskey, 'tri_questionarios');
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        questionariosTri = resposta.questionarios ?? [];
+    }
+
+    async function previaMatrizTri(): Promise<void> {
+        erroTri = '';
+        avisoTri = '';
+        previaTri = null;
+        carregandoPreviaTri = true;
+        const resposta = await operationApi<{ matriz: PreviaTri }>(
+            config.apiUrl, config.sesskey, 'tri_matriz', { quizids: quizTri > 0 ? [quizTri] : [] });
+        carregandoPreviaTri = false;
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        previaTri = resposta.matriz;
+    }
+
+    function pedirCalibracaoTri(): void {
+        erroTri = '';
+        avisoTri = '';
+        confirmandoTri = true;
+    }
+
+    async function calibrarTri(): Promise<void> {
+        confirmandoTri = false;
+        calibrandoTri = true;
+        erroTri = '';
+        avisoTri = '';
+        resultadoTri = null;
+        const resposta = await operationApi<CalibracaoTri>(
+            config.apiUrl, config.sesskey, 'tri_calibrar', { quizid: quizTri }, TEMPO_LIMITE_LONGO_MS);
+        calibrandoTri = false;
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        resultadoTri = {
+            gravado: resposta.gravado ?? { itens: 0, pessoas: 0 },
+            medidas: resposta.medidas ?? { medidas: 0, tentativas: 0 },
+            iteracoes: Number(resposta.iteracoes ?? 0),
+            convergiu: Boolean(resposta.convergiu),
+        };
+        previaTri = null;
+        avisoTri = 'Calibração gravada: a leitura do perfil passou a usar estes b.';
+        await carregar();
+    }
+
+    // ---------------------------------------------------------------- drill-down
+
+    /**
+     * Abre o drill-down de evidências de uma função. Nada é gravado.
+     *
+     * @param funcaoid função cognitiva
+     * @param tentativa tentativa específica (clique num ponto da série)
+     */
+    async function abrirEvidencias(funcaoid: number, tentativa = 0): Promise<void> {
+        evidencias = null;
+        erroEvidencias = '';
+        carregandoEvidencias = true;
+        modoEvidencia = 'todas';
+        marcadorEvidencia = '';
+        somenteFuncao = true;
+        tentativaEvidencia = tentativa;
+        itemAberto = 0;
+        detalheItem = null;
+        erroItem = '';
+        const resposta = await operationApi<{ evidencias: Evidencias }>(
+            config.apiUrl, config.sesskey, 'neuro_evidencias', { userid: usuarioId, funcaoid });
+        carregandoEvidencias = false;
+        if (!resposta.ok) {
+            erroEvidencias = resposta.error;
+            return;
+        }
+        evidencias = resposta.evidencias;
+        await tick();
+        secaoEvidencias?.focus();
+    }
+
+    /** Clique num ponto do gráfico: evidências daquela ocasião. */
+    function clicarPonto(ponto: { serie: string; indice: number }): void {
+        if (!funcaoAtual) {
+            return;
+        }
+        const fonte = ponto.serie === 'Episódio' ? pontosAtual.filter((item) => item.episodio) : pontosAtual;
+        const alvo = fonte[ponto.indice];
+        if (alvo) {
+            void abrirEvidencias(funcaoAtual.id, alvo.tentativa);
+        }
+    }
+
+    async function abrirItem(questionid: number): Promise<void> {
+        if (itemAberto === questionid) {
+            itemAberto = 0;
+            detalheItem = null;
+            return;
+        }
+        itemAberto = questionid;
+        detalheItem = null;
+        erroItem = '';
+        carregandoItem = true;
+        const resposta = await operationApi<{ questao: QuestaoItem }>(
+            config.apiUrl, config.sesskey, 'neuro_item', { userid: usuarioId, questionid });
+        carregandoItem = false;
+        if (!resposta.ok) {
+            erroItem = resposta.error;
+            return;
+        }
+        if (itemAberto === questionid) {
+            detalheItem = resposta.questao;
+        }
+    }
+
+    // ---------------------------------------------------------------- pareceres
 
     async function carregarEvidenciasCognitivas(): Promise<void> {
         const estudante = relatorio?.usuario.id ?? 0;
@@ -654,9 +925,9 @@
             return;
         }
         carregandoEvidenciasParecer = true;
+        erroParecerCognitivo = '';
         const resposta = await operationApi<{ evidencias: EvidenciasCognitivas }>(
-            config.apiUrl, config.sesskey, 'cognitivo_parecer_evidencias',
-            { userid: estudante, funcaoid: funcaoParecer });
+            config.apiUrl, config.sesskey, 'cognitivo_parecer_evidencias', { userid: estudante, funcaoid: funcaoParecer });
         carregandoEvidenciasParecer = false;
         if (!resposta.ok) {
             erroParecerCognitivo = resposta.error;
@@ -677,6 +948,15 @@
             return;
         }
         pareceresCognitivos = resposta.pareceres ?? [];
+    }
+
+    /** Leva a função da análise para o parecer, já com o snapshot. */
+    function redigirParecer(funcaoid: number): void {
+        funcaoParecer = funcaoid;
+        void carregarEvidenciasCognitivas().then(async () => {
+            await tick();
+            document.getElementById('gs-neuro-parecer-cognitivo')?.scrollIntoView({ block: 'start' });
+        });
     }
 
     function alternarEncaminhamento(codigo: string, marcado: boolean): void {
@@ -701,8 +981,10 @@
         encaminhamentosParecer = [...parecer.encaminhamentos];
         outroParecer = parecer.encaminhamentooutro;
         statusParecer = parecer.status === 'rascunho' ? 'rascunho' : 'publicado';
+        funcaoParecer = parecer.funcaoid;
         erroParecerCognitivo = '';
         avisoParecerCognitivo = '';
+        void carregarEvidenciasCognitivas();
     }
 
     function pedirSalvarParecerCognitivo(evento: SubmitEvent): void {
@@ -774,434 +1056,6 @@
         alvoParecer = null;
     }
 
-    let medidas = $derived((relatorio?.funcoes ?? []).filter((funcao) => funcao.medida));
-
-    /** A função do gráfico: a escolhida ou, sem escolha, a primeira com medida. */
-    let funcaoAtual = $derived<Funcao | null>(
-        relatorio && (relatorio.funcoes.find((funcao) => funcao.id === funcaoId && funcao.medida)
-            ?? medidas[0])
-            || null,
-    );
-
-    /** Questões sem função cognitiva, sem repetir a mesma questão entre tentativas. */
-    interface SemFuncao {
-        questionid: number;
-        questionname: string;
-        quiz: string;
-        percentual: number;
-        time: number;
-    }
-
-    let questoesSemFuncao = $derived.by<SemFuncao[]>(() => {
-        if (!relatorio) {
-            return [];
-        }
-        const vistas = new Set<number>();
-        const saida: SemFuncao[] = [];
-        for (const tentativa of relatorio.tentativas) {
-            for (const questao of tentativa.naoclassificadas) {
-                if (vistas.has(questao.questionid)) {
-                    continue;
-                }
-                vistas.add(questao.questionid);
-                saida.push({
-                    questionid: questao.questionid,
-                    questionname: questao.questionname,
-                    quiz: tentativa.quiz,
-                    percentual: questao.percentual,
-                    time: tentativa.fim,
-                });
-            }
-        }
-        return saida;
-    });
-
-    /** Linhas da tabela de covariáveis: um marcador × função por linha. */
-    let linhasResiduo = $derived.by(() =>
-        (relatorio?.residuos.marcadores ?? []).flatMap((marcador) =>
-            marcador.funcoes.map((funcao) => ({ marcador, funcao })),
-        ),
-    );
-
-    /** Evidências com os filtros atuais (chips + tentativa). */
-    let evidenciasFiltradas = $derived.by<Evidencia[]>(() => {
-        let lista = evidencias?.evidencias ?? [];
-        if (tentativaEvidencia) {
-            lista = lista.filter((linha) => linha.tentativa === tentativaEvidencia);
-        }
-        if (somenteFuncao) {
-            lista = lista.filter((linha) => linha.nafuncao);
-        }
-        if (modoEvidencia === 'semmarcador') {
-            lista = lista.filter((linha) => linha.semmarcador);
-        } else if (modoEvidencia === 'erros') {
-            lista = lista.filter((linha) => linha.dicotomico === 0);
-        } else if (modoEvidencia === 'acertos') {
-            lista = lista.filter((linha) => linha.dicotomico === 1);
-        }
-        if (marcadorEvidencia) {
-            lista = lista.filter((linha) => linha.marcadores.includes(marcadorEvidencia));
-        }
-        return lista;
-    });
-
-    /** Contadores do rodapé, sempre do filtro atual (nada fixo da lista inteira). */
-    let resumoEvidencias = $derived.by(() => {
-        const lista = evidenciasFiltradas;
-        const erros = lista.filter((linha) => linha.dicotomico === 0);
-        const ocasioes = new Set(lista.map((linha) => linha.tentativa));
-        const limpas = new Set(erros
-            .filter((linha) => linha.semmarcador)
-            .map((linha) => linha.tentativa));
-        const contagem = new Map<string, number>();
-        for (const linha of erros) {
-            contagem.set(linha.nome, (contagem.get(linha.nome) ?? 0) + 1);
-        }
-        const recorrentes = [...contagem.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 3)
-            .map(([nome, total]) => ({ nome, total }));
-        return {
-            respostas: lista.length,
-            erros: erros.length,
-            acertos: lista.length - erros.length,
-            ocasioes: ocasioes.size,
-            ocasioeslimpascomerro: limpas.size,
-            recorrentes,
-        };
-    });
-
-    /** Tentativa do filtro atual, para o chip mostrar qual ocasião está aberta. */
-    let tentativaAtual = $derived(
-        evidencias?.evidencias.find((linha) => linha.tentativa === tentativaEvidencia) ?? null,
-    );
-
-    /** Questionários do curso escolhido (o filtro não cruza curso e questionário). */
-    let questionariosFiltro = $derived(
-        (relatorio?.filtros.questionarios ?? []).filter(
-            (questionario) => !cursoId || questionario.cursoid === cursoId,
-        ),
-    );
-
-    // Gráfico de linhas da função escolhida: % de acerto por tentativa (é sobre
-    // essa série que a tendência é lida).
-    /**
-     * Valor do ponto na base escolhida. O ajustado é o resíduo Rasch em p.p.
-     * (acerto observado menos o esperado para a habilidade da tentativa); quando
-     * a tentativa não tem θ, o ponto cai no acerto bruto e o tooltip avisa.
-     */
-    function valorPonto(ponto: PontoFuncao): number {
-        return baseGrafico === 'ajustado' && ponto.ajustado !== null
-            ? ponto.ajustado
-            : ponto.percentual;
-    }
-
-    /**
-     * Séries do histórico: a série da função e, no ajuste, a linha tracejada do
-     * erro-padrão do resíduo de cada tentativa (é ela que diz se dois pontos
-     * estão de fato separados, e não só oscilando dentro do ruído).
-     */
-    let seriesFuncao = $derived.by<SerieLinha[]>(() => {
-        if (!funcaoAtual) {
-            return [];
-        }
-        const principal: SerieLinha = {
-            id: funcaoAtual.id,
-            rotulo: funcaoAtual.codigo,
-            pontos: funcaoAtual.serie.map((ponto) => ({
-                data: ponto.time,
-                valor: valorPonto(ponto),
-                nota: `${ponto.quiz} · ${ponto.percentual}% bruto`
-                    + (ponto.ajustado !== null
-                        ? ` · ${ponto.ajustado > 0 ? '+' : ''}${ponto.ajustado} p.p. ajustado`
-                            + (ponto.erropadrao !== null ? ` (±${ponto.erropadrao} p.p.)` : '')
-                        : ' · sem ajuste'),
-            })),
-        };
-        if (baseGrafico !== 'ajustado') {
-            return [principal];
-        }
-        const compontos = funcaoAtual.serie.filter((ponto) => ponto.erropadrao !== null);
-        if (compontos.length === 0) {
-            return [principal];
-        }
-        return [
-            principal,
-            {
-                id: `${funcaoAtual.id}-ep`,
-                rotulo: 'Erro-padrão do resíduo',
-                tracejada: true,
-                pontos: compontos.map((ponto) => ({
-                    data: ponto.time,
-                    valor: ponto.erropadrao as number,
-                    nota: `${ponto.quiz} · ±${ponto.erropadrao} p.p.`,
-                })),
-            },
-        ];
-    });
-
-    /** Evolução por função cognitiva (linhas), no formato de `LineChart`. */
-    let seriesEvolucaoFuncoes = $derived<SerieLinha[]>(
-        (relatorio?.evolucaoFuncoes.series ?? [])
-            .filter((serie) => serie.pontos.length > 0)
-            .map((serie) => ({
-                id: serie.id,
-                rotulo: serie.nome,
-                pontos: serie.pontos.map((ponto) => ({
-                    data: ponto.data,
-                    valor: ponto.percentual,
-                    nota: `${ponto.questoes} questão(ões)`,
-                })),
-            })),
-    );
-    let temEvolucaoFuncoes = $derived(seriesEvolucaoFuncoes.length > 0);
-
-    async function carregarUsuarios(): Promise<void> {
-        carregandoUsuarios = true;
-        const [resposta, diagnostico] = await Promise.all([
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'neuro_usuarios'),
-            // O Diagnóstico discente foi mesclado a este relatório: quem está em
-            // subturma entra no seletor mesmo sem tentativa finalizada, senão a
-            // parte de presença e metodologias ficaria inalcançável.
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'diagnostico_usuarios'),
-        ]);
-        carregandoUsuarios = false;
-        if (!resposta.ok) {
-            erro = resposta.error;
-            return;
-        }
-        const lista = [...(resposta.usuarios ?? [])];
-        const vistos = new Set(lista.map((usuario) => usuario.id));
-        for (const usuario of diagnostico.ok ? (diagnostico.usuarios ?? []) : []) {
-            if (!vistos.has(usuario.id)) {
-                vistos.add(usuario.id);
-                lista.push(usuario);
-            }
-        }
-        lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-        usuarios = lista;
-    }
-
-    /** Questionários que podem entrar na calibração (vínculo com avaliação). */
-    async function carregarQuestionariosTri(): Promise<void> {
-        const resposta = await operationApi<{ questionarios: QuestionarioTri[] }>(
-            config.apiUrl, config.sesskey, 'tri_questionarios');
-        if (!resposta.ok) {
-            erroTri = resposta.error;
-            return;
-        }
-        questionariosTri = resposta.questionarios ?? [];
-    }
-
-    /** Quantas pessoas, itens e respostas o conjunto tem antes de calibrar. */
-    async function previaMatrizTri(): Promise<void> {
-        erroTri = '';
-        avisoTri = '';
-        previaTri = null;
-        carregandoPreviaTri = true;
-        const resposta = await operationApi<{ matriz: PreviaTri }>(
-            config.apiUrl, config.sesskey, 'tri_matriz', {
-                quizids: quizTri > 0 ? [quizTri] : [],
-            });
-        carregandoPreviaTri = false;
-        if (!resposta.ok) {
-            erroTri = resposta.error;
-            return;
-        }
-        previaTri = resposta.matriz;
-    }
-
-    /** Confirmação antes de gravar (§9) — a calibração altera o ajuste da série. */
-    function pedirCalibracaoTri(): void {
-        erroTri = '';
-        avisoTri = '';
-        confirmandoTri = true;
-    }
-
-    async function calibrarTri(): Promise<void> {
-        confirmandoTri = false;
-        calibrandoTri = true;
-        erroTri = '';
-        avisoTri = '';
-        resultadoTri = null;
-        const resposta = await operationApi<CalibracaoTri>(
-            config.apiUrl, config.sesskey, 'tri_calibrar', { quizid: quizTri }, TEMPO_LIMITE_LONGO_MS);
-        calibrandoTri = false;
-        if (!resposta.ok) {
-            erroTri = resposta.error;
-            return;
-        }
-        resultadoTri = {
-            gravado: resposta.gravado ?? { itens: 0, pessoas: 0 },
-            medidas: resposta.medidas ?? { medidas: 0, tentativas: 0 },
-            iteracoes: Number(resposta.iteracoes ?? 0),
-            convergiu: Boolean(resposta.convergiu),
-        };
-        previaTri = null;
-        avisoTri = 'Calibração gravada: a série ajustada passou a usar estes b.';
-        // Recarrega o relatório para o ajuste, o EP e a série refletirem os novos b.
-        await carregar();
-    }
-
-    async function carregar(): Promise<void> {
-        erro = '';
-        avisoParecer = '';
-        erroParecer = '';
-        relatorio = null;
-        evidencias = null;
-        erroEvidencias = '';
-        itemAberto = 0;
-        detalheItem = null;
-        erroItem = '';
-        if (!usuarioId) {
-            return;
-        }
-        carregando = true;
-        const resposta = await operationApi<{ relatorio: Relatorio }>(
-            config.apiUrl, config.sesskey, 'neuro_relatorio', {
-                userid: usuarioId,
-                cursoid: cursoId,
-                quizid: quizId,
-            });
-        carregando = false;
-        if (!resposta.ok) {
-            erro = resposta.error;
-            return;
-        }
-        relatorio = resposta.relatorio;
-        // O Painel cognitivo lista os estudantes em subturma e a neuro lista os
-        // de turma: quem chega pelo card de indício pode não estar no seletor.
-        // Acrescenta o estudante do relatório para o seletor não aparecer vazio.
-        if (relatorio && !usuarios.some((usuario) => usuario.id === relatorio?.usuario.id)) {
-            usuarios = [...usuarios, relatorio.usuario];
-        }
-        // O servidor devolve o filtro que conseguiu aplicar (um valor que não
-        // existe nas tentativas do estudante volta para "todos").
-        cursoId = relatorio.filtros.cursoid;
-        quizId = relatorio.filtros.quizid;
-        funcaoId = 0;
-        baseGrafico = 'ajustado';
-    }
-
-    function escolherUsuario(evento: Event): void {
-        usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
-        cursoId = 0;
-        quizId = 0;
-        void carregar();
-    }
-
-    function escolherCurso(evento: Event): void {
-        cursoId = Number((evento.currentTarget as HTMLSelectElement).value);
-        // Trocar o curso zera o questionário: um quiz de outro curso não faz sentido.
-        quizId = 0;
-        void carregar();
-    }
-
-    function escolherQuestionario(evento: Event): void {
-        quizId = Number((evento.currentTarget as HTMLSelectElement).value);
-        void carregar();
-    }
-
-    /**
-     * Abre o drill-down de evidências de uma função.
-     *
-     * O filtro inicial é **só ocasiões sem fatores desfavoráveis**: é o que
-     * separa dificuldade da função de condição da aula. Nada é gravado.
-     *
-     * @param funcaoid função cognitiva
-     * @param tentativa tentativa específica (clique num ponto da série)
-     */
-    async function abrirEvidencias(funcaoid: number, tentativa = 0): Promise<void> {
-        evidencias = null;
-        erroEvidencias = '';
-        carregandoEvidencias = true;
-        modoEvidencia = 'semmarcador';
-        marcadorEvidencia = '';
-        somenteFuncao = true;
-        tentativaEvidencia = tentativa;
-        itemAberto = 0;
-        detalheItem = null;
-        erroItem = '';
-        const resposta = await operationApi<{ evidencias: Evidencias }>(
-            config.apiUrl, config.sesskey, 'neuro_evidencias', { userid: usuarioId, funcaoid });
-        carregandoEvidencias = false;
-        if (!resposta.ok) {
-            erroEvidencias = resposta.error;
-            return;
-        }
-        evidencias = resposta.evidencias;
-        await tick();
-        secaoEvidencias?.focus();
-    }
-
-    /** Clique num ponto da série: evidências daquela tentativa. */
-    function clicarPonto(ponto: { indice: number }): void {
-        if (!funcaoAtual) {
-            return;
-        }
-        const alvo = funcaoAtual.serie[ponto.indice];
-        if (!alvo) {
-            return;
-        }
-        void abrirEvidencias(funcaoAtual.id, alvo.tentativa);
-    }
-
-    /**
-     * Abre (ou fecha) o enunciado e as alternativas do item clicado na tabela
-     * de evidências. A leitura é sob demanda: a lista não carrega o texto de
-     * todas as questões de uma vez.
-     *
-     * @param questionid questão do banco do Moodle
-     */
-    async function abrirItem(questionid: number): Promise<void> {
-        if (itemAberto === questionid) {
-            itemAberto = 0;
-            detalheItem = null;
-            return;
-        }
-        itemAberto = questionid;
-        detalheItem = null;
-        erroItem = '';
-        carregandoItem = true;
-        const resposta = await operationApi<{ questao: QuestaoItem }>(
-            config.apiUrl, config.sesskey, 'neuro_item', { userid: usuarioId, questionid });
-        carregandoItem = false;
-        if (!resposta.ok) {
-            erroItem = resposta.error;
-            return;
-        }
-        // O usuário pode ter clicado em outro item enquanto a resposta vinha.
-        if (itemAberto === questionid) {
-            detalheItem = resposta.questao;
-        }
-    }
-
-    function rotuloTendencia(tendencia: Tendencia): string {
-        switch (tendencia.rotulo) {
-            case 'alta':
-                return 'Em alta';
-            case 'queda':
-                return 'Em queda';
-            case 'estavel':
-                return 'Estável';
-            default:
-                return 'Sem tendência';
-        }
-    }
-
-    /** Tom do selo da tendência: a tela não monta classe de variante (§6). */
-    function tomTendencia(tendencia: Tendencia): 'sucesso' | 'aviso' | 'neutro' {
-        switch (tendencia.rotulo) {
-            case 'alta':
-                return 'sucesso';
-            case 'queda':
-                return 'aviso';
-            default:
-                return 'neutro';
-        }
-    }
-
-    /** Confirmação antes de gravar (§9) — sem senha. */
     function pedirParecer(evento: SubmitEvent): void {
         evento.preventDefault();
         erroParecer = '';
@@ -1232,16 +1086,16 @@
         await carregar();
     }
 
+    // ---------------------------------------------------------------- casca
+
     function fechar(): void {
         aoFechar();
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
-        // Na página não há camada a fechar nem foco a prender.
         if (naPagina) {
             return;
         }
-        // O <dialog> de confirmação tem o próprio Esc/foco (§17).
         if (document.querySelector('dialog[open]')) {
             return;
         }
@@ -1261,15 +1115,12 @@
         if (podeGerir) {
             void carregarQuestionariosTri();
         }
-        // Alvo vindo do card de indício do Painel cognitivo: abre direto no
-        // estudante e nas evidências da função, sem o professor refazer o caminho.
         const pedido = alvoEvidencia;
         if (pedido && pedido.userid > 0) {
             usuarioId = pedido.userid;
-            cursoId = 0;
-            quizId = 0;
             void carregar().then(async () => {
                 if (pedido.funcaoid > 0) {
+                    funcaoId = pedido.funcaoid;
                     await abrirEvidencias(pedido.funcaoid);
                 }
                 aoConsumirAlvo();
@@ -1306,12 +1157,12 @@
         {/if}
 
         {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório…</p>
+            <p class="sys-muted" role="status" aria-busy="true">Carregando o perfil…</p>
         {:else if relatorio}
-            <CartaoPainel titulo="Filtros do relatório" id="gs-neuro-filtros">
-                <p class="sys-muted gs-neuro-nota">
-                    O recorte vale para as três camadas: desenvolvimento, desempenho e condições contextuais.
-                </p>
+            {@const criterios = relatorio.criterios}
+
+            <!-- 1. Leitura por função: a resposta do relatório, numa tabela só. -->
+            <CartaoPainel titulo="Leitura por função cognitiva" id="gs-neuro-leitura">
                 <div class="gs-neuro-filtros">
                     <label class="gs-filtro">
                         <span>Curso</span>
@@ -1334,269 +1185,374 @@
                         </select>
                     </label>
                 </div>
+
+                <ul class="gs-neuro-categorias" aria-label="Funções por leitura">
+                    {#each Object.keys(ROTULOS_CATEGORIA) as categoria (categoria)}
+                        {@const chave = categoria as Categoria}
+                        <li>
+                            <Selo tom={TONS_CATEGORIA[chave]}>
+                                {relatorio.resumo.categorias[chave] ?? 0} · {ROTULOS_CATEGORIA[chave]}
+                            </Selo>
+                            <span class="sys-muted">{SIGNIFICADO_CATEGORIA[chave]}</span>
+                        </li>
+                    {/each}
+                </ul>
+
                 <p class="sys-muted gs-neuro-nota" role="status">
-                    {relatorio.resumo.tentativas} tentativa(s) no recorte ·
-                    {relatorio.resumo.funcoesmedidas} de {relatorio.resumo.funcoes} função(ões) com dados ·
-                    {relatorio.resumo.questoesnaoclassificadas} questão(ões) sem função cognitiva
+                    {relatorio.resumo.tentativas} tentativa(s) · {relatorio.resumo.respostascomb} de
+                    {relatorio.resumo.respostas} resposta(s) com item calibrado ·
+                    habilidade geral θ {numero(relatorio.resumo.theta, 2)} (±{numero(relatorio.resumo.thetaep, 2)}) ·
+                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de instrução ou de rotina
+                    {#if relatorio.resumo.naoclassificadas > 0}
+                        · {relatorio.resumo.naoclassificadas} questão(ões) sem função cognitiva (fora da leitura)
+                    {/if}
                 </p>
-            </CartaoPainel>
 
-            {#if podeGerir}
-                <CartaoPainel titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
-                    <p class="sys-muted gs-neuro-nota">
-                        O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
-                        o do questionário da tentativa, com o conjunto global como reserva. Sem item
-                        calibrado, a série cai no acerto bruto. Calibrar regrava o <em>b</em> dos itens
-                        e o θ de cada tentativa concluída do conjunto: é essa medida repetida que a
-                        série ajustada e o Painel cognitivo leem.
-                    </p>
-                    <p class="sys-muted gs-neuro-nota" role="status">
-                        {relatorio.ajuste.itenscalibrados} item(ns) com <em>b</em> calibrado ·
-                        {relatorio.ajuste.tentativasajustadas} tentativa(s) ajustada(s) neste recorte ·
-                        modelo {relatorio.ajuste.modelo}
-                    </p>
-                    <div class="gs-neuro-filtros">
-                        <label class="gs-filtro">
-                            <span>Conjunto da calibração</span>
-                            <select class="sys-selecao sys-selecao-sm" value={quizTri}
-                                aria-label="Conjunto da calibração"
-                                disabled={calibrandoTri || carregandoPreviaTri}
-                                onchange={(evento) => {
-                                    quizTri = Number(evento.currentTarget.value);
-                                    previaTri = null;
-                                    resultadoTri = null;
-                                    avisoTri = '';
-                                    erroTri = '';
-                                }}>
-                                <option value={0}>Conjunto global (todos os questionários)</option>
-                                {#each questionariosTri as questionario (questionario.id)}
-                                    <option value={questionario.id}>
-                                        {questionario.name} — {questionario.curso}
-                                        ({questionario.tentativas} tentativa(s))
-                                    </option>
-                                {/each}
-                            </select>
-                        </label>
-                    </div>
-                    <div class="gs-neuro-acoes">
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            disabled={carregandoPreviaTri || calibrandoTri}
-                            onclick={() => void previaMatrizTri()}>
-                            {carregandoPreviaTri ? 'Lendo a matriz…' : 'Prévia da matriz'}
-                        </button>
-                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                            disabled={calibrandoTri} onclick={pedirCalibracaoTri}>
-                            {calibrandoTri ? 'Calibrando…' : 'Calibrar'}
-                        </button>
-                    </div>
-                    {#if previaTri}
-                        <p class="sys-muted gs-neuro-nota" role="status">
-                            Matriz do conjunto: {previaTri.n_pessoas} estudante(s) ·
-                            {previaTri.n_itens} item(ns) · {previaTri.n_respostas} resposta(s).
-                        </p>
-                    {/if}
-                    {#if resultadoTri}
-                        <p class="sys-muted gs-neuro-nota" role="status">
-                            Calibração gravada: {resultadoTri.gravado.itens} item(ns) e
-                            {resultadoTri.gravado.pessoas} habilidade(s) ·
-                            θ de {resultadoTri.medidas.medidas} de
-                            {resultadoTri.medidas.tentativas} tentativa(s) ·
-                            {resultadoTri.iteracoes} ciclo(s) ·
-                            {resultadoTri.convergiu ? 'convergiu' : 'não convergiu'}.
-                        </p>
-                    {/if}
-                    {#if avisoTri}
-                        <Alerta tom="sucesso" papel="status">{avisoTri}</Alerta>
-                    {/if}
-                    {#if erroTri}
-                        <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
-                    {/if}
-                </CartaoPainel>
-            {/if}
-
-            <CartaoPainel titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
-                <p class="sys-muted gs-neuro-nota">
-                    Acerto acumulado e tendência por tentativa de cada função cognitiva.
-                    A tendência precisa de ao menos {relatorio.tendencia.minpontos} tentativas com a
-                    função; o rótulo usa ±{relatorio.tendencia.limiar} ponto(s) percentual(is) por
-                    tentativa. É indício para investigação, não diagnóstico: uma queda pontual não
-                    conclui nada sobre o desenvolvimento da função.
-                </p>
-                <p class="sys-muted gs-neuro-nota">
-                    <strong>Ajuste pela dificuldade dos itens</strong>: a série é lida no
-                    <strong>resíduo Rasch</strong> — acerto observado menos o esperado para a habilidade
-                    daquela tentativa, com os <em>b</em> calibrados na TRI. Assim, uma sequência de
-                    provas mais fáceis não vira falsa evolução. Quando a tentativa não tem θ (itens sem
-                    calibração ou resultado extremo), o ponto aparece no acerto bruto.
-                </p>
-                {#if relatorio.ajuste.itenscalibrados === 0}
+                {#if relatorio.resumo.itenscalibrados === 0}
                     <Alerta tom="aviso" papel="status">
-                        Nenhum item calibrado na TRI no recorte: a série sai no acerto bruto. Com os
-                        itens calibrados, o ajuste Rasch passa a valer para as tentativas com θ.
-                    </Alerta>
-                {:else if relatorio.ajuste.tentativasajustadas < relatorio.resumo.tentativas}
-                    <Alerta tom="info" papel="status">
-                        {relatorio.ajuste.tentativasajustadas} de {relatorio.resumo.tentativas}
-                        tentativa(s) têm θ e entram ajustadas; as demais (sem itens calibrados ou com
-                        resultado extremo) ficam no acerto bruto.
+                        Nenhum item tem dificuldade calibrada pela TRI: sem a régua não há leitura de
+                        traço nem de estado.{podeGerir ? ' Use “Calibrar” no cartão abaixo.' : ''}
                     </Alerta>
                 {/if}
-                {#if relatorio.funcoes.length === 0}
-                    <p class="sys-vazio">
-                        Nenhuma função cognitiva cadastrada. Cadastre-as em Gestão › Competências,
-                        perfis e funções cognitivas.
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr>
-                                    <th>Função cognitiva</th>
-                                    <th>Acerto</th>
-                                    <th>Questões</th>
-                                    <th>Tendência</th>
-                                    <th>Histórico</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each relatorio.funcoes as funcao (funcao.id)}
-                                    <TableBodyRow>
-                                        <td>
-                                            <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
-                                            {#if funcao.sigla}
-                                                <Selo tom="neutro">{funcao.sigla}</Selo>
-                                            {/if}
-                                        </td>
-                                        <td>{funcao.medida ? `${funcao.percentual}%` : SEM_DATA}</td>
-                                        <td>{funcao.medida ? funcao.questoes : SEM_DATA}</td>
-                                        <td>
-                                            {#if !funcao.medida}
-                                                <span class="sys-muted">Sem questão classificada</span>
-                                            {:else}
-                                                <Selo tom={tomTendencia(funcao.tendencia)}>
-                                                    {rotuloTendencia(funcao.tendencia)}
-                                                </Selo>
-                                                {#if funcao.tendencia.delta !== null}
-                                                    <span class="sys-muted gs-neuro-tendencia-numero">
-                                                        Δ {funcao.tendencia.delta > 0 ? '+' : ''}{funcao.tendencia.delta} p.p.
-                                                        {#if funcao.tendencia.inclinacao !== null && funcao.tendencia.valido}
-                                                            · {funcao.tendencia.inclinacao > 0 ? '+' : ''}{funcao.tendencia.inclinacao} p.p./tentativa
-                                                        {/if}
-                                                        · {funcao.tendencia.pontos} tentativa(s)
-                                                        · {funcao.tendencia.base === 'ajustado' ? 'ajustado (Rasch)' : 'bruto'}
-                                                    </span>
-                                                {:else}
-                                                    <span class="sys-muted gs-neuro-tendencia-numero">1 tentativa</span>
-                                                {/if}
-                                            {/if}
-                                        </td>
-                                        <td>
-                                            {#if funcao.medida}
-                                                <div class="gs-neuro-acoes">
-                                                    <button type="button"
-                                                        class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                                        aria-pressed={funcaoAtual?.id === funcao.id}
-                                                        onclick={() => (funcaoId = funcao.id)}>
-                                                        Histórico
-                                                    </button>
-                                                    <button type="button"
-                                                        class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                                        onclick={() => abrirEvidencias(funcao.id)}>
-                                                        Evidências
-                                                    </button>
-                                                </div>
-                                            {/if}
-                                        </td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
-                    </div>
 
-                    {#if funcaoAtual}
-                        <h4 class="gs-neuro-subtitulo">Histórico da função: {funcaoAtual.codigo}</h4>
-                        <p class="sys-muted gs-neuro-nota">
-                            {funcaoAtual.questoes} questão(ões) classificada(s) em {funcaoAtual.serie.length} tentativa(s);
-                            {funcaoAtual.ajustados} com ajuste pela dificuldade.
-                        </p>
-                        {#if funcaoAtual.serie.length === 0}
-                            <p class="sys-vazio">A função ainda não foi mobilizada em nenhuma tentativa do recorte.</p>
-                        {:else}
-                            <div class="gs-neuro-toggle" role="group" aria-label="Base do histórico da função">
-                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                    aria-pressed={baseGrafico === 'ajustado'}
-                                    onclick={() => (baseGrafico = 'ajustado')}>
-                                    Ajustado pela dificuldade
-                                </button>
-                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                    aria-pressed={baseGrafico === 'bruto'}
-                                    onclick={() => (baseGrafico = 'bruto')}>
-                                    Acerto bruto
-                                </button>
-                            </div>
-                            <LineChart
-                                series={seriesFuncao}
-                                aoClicarPonto={clicarPonto}
-                                sufixo={baseGrafico === 'ajustado' ? ' p.p.' : '%'}
-                                min={baseGrafico === 'ajustado' ? null : 0}
-                                max={baseGrafico === 'ajustado' ? null : 100}
-                                ariaLabel={`${baseGrafico === 'ajustado' ? 'Resíduo ajustado pela dificuldade, com a linha do erro-padrão' : 'Acerto bruto'} da função ${funcaoAtual.codigo} por tentativa`}
-                            />
-                            {#if baseGrafico === 'ajustado'}
-                                <p class="sys-muted gs-neuro-nota">
-                                    A linha tracejada é o <strong>erro-padrão do resíduo</strong> de cada
-                                    tentativa: diferenças entre pontos menores que essa faixa não
-                                    sustentam leitura de mudança. Passe o mouse no ponto para ver o
-                                    acerto bruto, o resíduo e o EP.
+                <div class="overflow-x-auto">
+                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                        <thead>
+                            <tr>
+                                <th>Função cognitiva</th>
+                                <th>Leitura</th>
+                                <th class="gs-numero">Traço τ (±95%)</th>
+                                <th class="gs-numero">Nível atual</th>
+                                <th class="gs-numero">Ocasiões abaixo</th>
+                                <th class="gs-numero">Episódios</th>
+                                <th>Condições desfavoráveis</th>
+                                <th class="gs-numero">Ocasiões · respostas</th>
+                                <th><span class="gs-oculto">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {#each relatorio.funcoes as funcao (funcao.id)}
+                                <TableBodyRow class={funcaoAtual?.id === funcao.id ? 'gs-linha-ativa' : ''}>
+                                    <td><strong>{rotuloFuncao(funcao)}</strong></td>
+                                    <td>
+                                        <Selo tom={TONS_CATEGORIA[funcao.categoria]}>{ROTULOS_CATEGORIA[funcao.categoria]}</Selo>
+                                        {#if funcao.recuperacao}
+                                            <Selo tom="sucesso" tamanho="sm">em recuperação</Selo>
+                                        {/if}
+                                    </td>
+                                    <td class="gs-numero">
+                                        {funcao.nivel ? `${sinal(funcao.nivel.valor)} ±${numero(funcao.nivel.banda)} p.p.` : SEM_DATA}
+                                    </td>
+                                    <td class="gs-numero">{funcao.atual ? `${sinal(funcao.atual.valor)} p.p.` : SEM_DATA}</td>
+                                    <td class="gs-numero">
+                                        {funcao.persistencia === null ? SEM_DATA : `${Math.round(funcao.persistencia * 100)}%`}
+                                    </td>
+                                    <td class="gs-numero">{funcao.nivel ? funcao.episodios.length : SEM_DATA}</td>
+                                    <td>
+                                        {#if funcao.condicoes.some((condicao) => condicao.desfavoravel)}
+                                            {funcao.condicoes.filter((condicao) => condicao.desfavoravel).map((condicao) => condicao.rotulo).join(', ')}
+                                        {:else}
+                                            <span class="sys-muted">{SEM_DATA}</span>
+                                        {/if}
+                                    </td>
+                                    <td class="gs-numero">{funcao.ocasioes} · {funcao.respostascomb}</td>
+                                    <td class="gs-neuro-acoes">
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                            aria-pressed={funcaoAtual?.id === funcao.id}
+                                            onclick={() => void analisar(funcao.id)}>
+                                            Análise<span class="gs-oculto"> de {funcao.nome}</span>
+                                        </button>
+                                        {#if funcao.respostas > 0}
+                                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                                onclick={() => void abrirEvidencias(funcao.id)}>
+                                                Evidências<span class="gs-oculto"> de {funcao.nome}</span>
+                                            </button>
+                                        {/if}
+                                    </td>
+                                </TableBodyRow>
+                            {/each}
+                        </tbody>
+                    </Table>
+                </div>
+
+                <details class="gs-neuro-metodo">
+                    <summary>Como a leitura é feita</summary>
+                    <ol>
+                        <li>
+                            <strong>Régua (TRI, Rasch):</strong> cada item tem a dificuldade <em>b</em> calibrada;
+                            a resposta conta como acerto a partir de {Math.round(criterios.corte * 100)}% da nota.
+                        </li>
+                        <li>
+                            <strong>Referência da função:</strong> a habilidade geral do próprio discente sem os itens
+                            da função (θ₋f). O resíduo da ocasião é o acerto observado menos o esperado para essa
+                            habilidade — comparação com o próprio discente, não com a turma.
+                        </li>
+                        <li>
+                            <strong>Traço (estado-traço):</strong> o nível estável τ da série, a tendência e o nível
+                            no fim, com banda de 95%. <strong>Prolongada</strong>: τ até −{numero(criterios.limiar, 0)} p.p.,
+                            banda inteira abaixo de zero e a função abaixo do esperado em pelo menos
+                            {Math.round(criterios.persistencia * 100)}% das ocasiões.
+                        </li>
+                        <li>
+                            <strong>Estado:</strong> o desvio de cada ocasião em relação ao traço. É
+                            <strong>episódio</strong> quando o número de acertos fica abaixo do esperado pelo teste exato
+                            (Poisson-binomial), com Bonferroni pelo número de ocasiões, e o desvio passa de
+                            −{numero(criterios.limiar, 0)} p.p.
+                        </li>
+                        <li>
+                            <strong>Condições da aula:</strong> fatos observados e metodologias didáticas do diário de
+                            instrução e legendas dos registros do diário de rotina (os da turma ou das subturmas do
+                            discente) do dia mais próximo (o dia da tentativa ou até {relatorio.resumo.janela} dias antes),
+                            comparando o estado com e sem cada marcador ({criterios.minocasioeslado}+ ocasiões de cada
+                            lado, Bonferroni). Ocasião sem diário fica fora dos dois lados: ausência de registro não é
+                            ausência da condição.
+                        </li>
+                        <li>
+                            <strong>Sem dificuldade</strong> só quando a banda descarta a dificuldade (limite inferior
+                            acima de −{numero(criterios.limiar, 0)} p.p.); senão a leitura é <strong>inconclusiva</strong>.
+                            Abaixo de {criterios.minocasioes} ocasiões ou {criterios.minrespostas} respostas, dados
+                            insuficientes.
+                        </li>
+                    </ol>
+                    <p class="sys-muted">
+                        Leitura para investigação pedagógica, não diagnóstico clínico. Um item pode mobilizar mais de
+                        uma função; as funções vêm do Classificador de itens avaliativos.
+                    </p>
+                </details>
+            </CartaoPainel>
+
+            <!-- 2. Análise da função escolhida: veredito, critérios, série e condições. -->
+            {#if funcaoAtual}
+                {@const funcao = funcaoAtual}
+                <section class="sys-cartao gs-neuro-analise" aria-labelledby="gs-neuro-analise-titulo" tabindex="-1"
+                    bind:this={secaoAnalise}>
+                    <div class="sys-cartao-corpo">
+                        <div class="gs-neuro-analise-topo">
+                            <h3 id="gs-neuro-analise-titulo">{rotuloFuncao(funcao)}</h3>
+                            <Selo tom={TONS_CATEGORIA[funcao.categoria]}>{ROTULOS_CATEGORIA[funcao.categoria]}</Selo>
+                            {#if funcao.recuperacao}
+                                <Selo tom="sucesso">em recuperação</Selo>
+                            {/if}
+                        </div>
+                        <p class="gs-neuro-veredito">{veredito(funcao, criterios)}</p>
+
+                        {#if funcao.nivel}
+                            <ul class="gs-neuro-numeros">
+                                <li>
+                                    <span class="sys-muted">Traço τ</span>
+                                    <strong>{sinal(funcao.nivel.valor)} p.p.</strong>
+                                    <span class="sys-muted">banda {sinal(funcao.nivel.inferior)} a {sinal(funcao.nivel.superior)}</span>
+                                </li>
+                                <li>
+                                    <span class="sys-muted">Nível no fim da série</span>
+                                    <strong>{sinal(funcao.atual?.valor)} p.p.</strong>
+                                    <span class="sys-muted">limite superior {sinal(funcao.atual?.superior)}</span>
+                                </li>
+                                <li>
+                                    <span class="sys-muted">Tendência</span>
+                                    <strong>{funcao.tendencia ? `${sinal(funcao.tendencia.valor)} p.p.` : SEM_DATA}</strong>
+                                    <span class="sys-muted">
+                                        {funcao.tendencia
+                                            ? (funcao.tendencia.significativa ? 'além do ruído' : `±${numero(funcao.tendencia.banda)} (dentro do ruído)`)
+                                            : `a partir de 8 ocasiões`}
+                                    </span>
+                                </li>
+                                <li>
+                                    <span class="sys-muted">Variação entre ocasiões</span>
+                                    <strong>{funcao.heterogeneidade?.alemdoruido ? 'Além do ruído' : 'Dentro do ruído'}</strong>
+                                    <span class="sys-muted">
+                                        Q {numero(funcao.heterogeneidade?.q)} · gl {funcao.heterogeneidade?.gl} ·
+                                        p {numero(funcao.heterogeneidade?.p, 3)}
+                                    </span>
+                                </li>
+                                <li>
+                                    <span class="sys-muted">Referência θ₋f</span>
+                                    <strong>{numero(funcao.referencia?.theta, 2)}</strong>
+                                    <span class="sys-muted">±{numero(funcao.referencia?.ep, 2)} · acerto bruto {numero(funcao.bruto)}%</span>
+                                </li>
+                            </ul>
+
+                            <h4 class="gs-neuro-subtitulo">Critérios da leitura</h4>
+                            <ul class="gs-neuro-criterios">
+                                {#each funcao.criterios as criterio (criterio.chave)}
+                                    {@const texto = textoCriterio(criterio, criterios)}
+                                    <li class:gs-neuro-criterio-ok={criterio.atendido}>
+                                        <span class="gs-neuro-criterio-marca" aria-hidden="true">{criterio.atendido ? '✓' : '—'}</span>
+                                        <span>{texto.regra}</span>
+                                        <span class="sys-muted">{texto.valor}</span>
+                                        <span class="gs-oculto">{criterio.atendido ? 'atendido' : 'não atendido'}</span>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+
+                        {#if seriesAtual.length > 0}
+                            <h4 class="gs-neuro-subtitulo">Série da função (resíduo × traço)</h4>
+                            <p class="sys-muted gs-neuro-nota">
+                                Cada ponto é uma ocasião: zero é o esperado para a habilidade geral do discente; abaixo da
+                                margem tracejada a diferença já importa. A linha verde é o traço; o ponto vermelho é episódio.
+                                Clique num ponto para abrir as respostas daquela ocasião.
+                            </p>
+                            <LineChart series={seriesAtual} sufixo=" p.p." min={null} max={null} altura="20rem"
+                                ariaLabel={`Resíduo e traço de ${funcao.nome} por ocasião`} aoClicarPonto={clicarPonto} />
+
+                            <details class="gs-neuro-metodo">
+                                <summary>Ocasiões ({pontosAtual.length})</summary>
+                                <div class="overflow-x-auto">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                                        <thead>
+                                            <tr>
+                                                <th>Data</th>
+                                                <th>Questionário</th>
+                                                <th class="gs-numero">Acerto bruto</th>
+                                                <th class="gs-numero">Resíduo (±EP)</th>
+                                                <th class="gs-numero">Traço</th>
+                                                <th class="gs-numero">Estado</th>
+                                                <th class="gs-numero">p exato</th>
+                                                <th>Contexto da aula</th>
+                                                <th><span class="gs-oculto">Ações</span></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {#each funcao.serie as ponto (ponto.tentativa)}
+                                                <TableBodyRow class={ponto.episodio ? 'gs-neuro-nucleo' : ''}>
+                                                    <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
+                                                    <td>{ponto.quiz}</td>
+                                                    <td class="gs-numero">{ponto.bruto === null ? SEM_DATA : `${numero(ponto.bruto)}%`}</td>
+                                                    <td class="gs-numero">
+                                                        {ponto.residuo === null ? SEM_DATA : `${sinal(ponto.residuo)} ±${numero(ponto.ep)}`}
+                                                    </td>
+                                                    <td class="gs-numero">{sinal(ponto.traco)}</td>
+                                                    <td class="gs-numero">
+                                                        {sinal(ponto.estado)}
+                                                        {#if ponto.episodio}<Selo tom="erro" tamanho="sm">episódio</Selo>{/if}
+                                                    </td>
+                                                    <td class="gs-numero">{numero(ponto.p, 4)}</td>
+                                                    <td>
+                                                        {#if !ponto.registro}
+                                                            <span class="sys-muted">Sem registro de diário</span>
+                                                        {:else if ponto.rotulos.length === 0}
+                                                            <span class="sys-muted">Diário sem marcador</span>
+                                                        {:else}
+                                                            {ponto.rotulos.join(', ')}
+                                                        {/if}
+                                                        {#if ponto.quedageral}
+                                                            <Selo tom="aviso" tamanho="sm">queda geral na ocasião</Selo>
+                                                        {/if}
+                                                    </td>
+                                                    <td>
+                                                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                                            onclick={() => void abrirEvidencias(funcao.id, ponto.tentativa)}>
+                                                            Respostas<span class="gs-oculto"> de {dataCurta(ponto.time)}</span>
+                                                        </button>
+                                                    </td>
+                                                </TableBodyRow>
+                                            {/each}
+                                        </tbody>
+                                    </Table>
+                                </div>
+                            </details>
+                        {/if}
+
+                        {#if funcao.nivel}
+                            <h4 class="gs-neuro-subtitulo">Condições da aula (efeito momentâneo)</h4>
+                            {#if condicoesAtual.length === 0}
+                                <p class="sys-vazio">
+                                    {funcao.condicoesmotivo === 'poucas-ocasioes-com-diario'
+                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de instrução ou de rotina: sem como comparar condições.`
+                                        : 'Nenhum fato observado, metodologia ou registro de rotina aparece e falta em ocasiões suficientes para comparar.'}
                                 </p>
+                            {:else}
+                                <p class="sys-muted gs-neuro-nota">
+                                    Efeito = estado médio com o marcador − sem ele (negativo: a função cai quando a condição
+                                    aparece). Significância com Bonferroni (α {numero(funcao.condicoesalfa, 4)}).
+                                </p>
+                                <div class="overflow-x-auto">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                                        <thead>
+                                            <tr>
+                                                <th>Condição</th>
+                                                <th class="gs-numero">Efeito (±95%)</th>
+                                                <th class="gs-numero">Ocasiões com · sem</th>
+                                                <th class="gs-numero">p</th>
+                                                <th>Leitura</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {#each condicoesAtual as condicao (condicao.chave)}
+                                                <TableBodyRow>
+                                                    <td>
+                                                        <Selo tom="neutro" tamanho="sm">
+                                                            {condicao.tipo === 'metodologia' ? 'Metodologia'
+                                                                : condicao.tipo === 'rotina' ? 'Registro de rotina' : 'Fato'}
+                                                        </Selo>
+                                                        {condicao.rotulo}
+                                                    </td>
+                                                    <td class="gs-numero">{sinal(condicao.efeito)} ±{numero(condicao.banda)} p.p.</td>
+                                                    <td class="gs-numero">{condicao.com} · {condicao.sem}</td>
+                                                    <td class="gs-numero">{numero(condicao.p, 4)}</td>
+                                                    <td>
+                                                        {#if condicao.desfavoravel}
+                                                            <Selo tom="erro" tamanho="sm">desfavorável</Selo>
+                                                        {:else if condicao.favoravel}
+                                                            <Selo tom="sucesso" tamanho="sm">favorável</Selo>
+                                                        {:else if condicao.significativo}
+                                                            <Selo tom="neutro" tamanho="sm">além do ruído, abaixo da margem</Selo>
+                                                        {:else}
+                                                            <Selo tom="neutro" tamanho="sm">dentro do ruído</Selo>
+                                                        {/if}
+                                                    </td>
+                                                </TableBodyRow>
+                                            {/each}
+                                        </tbody>
+                                    </Table>
+                                </div>
                             {/if}
                         {/if}
-                    {/if}
-                {/if}
-            </CartaoPainel>
 
+                        <div class="gs-rodape">
+                            {#if funcao.respostas > 0}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                    onclick={() => void abrirEvidencias(funcao.id)}>Ver as respostas (drill-down)</button>
+                            {/if}
+                            {#if podeGerir}
+                                <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                    onclick={() => redigirParecer(funcao.id)}>Redigir parecer desta função</button>
+                            {/if}
+                        </div>
+                    </div>
+                </section>
+            {/if}
+
+            <!-- 3. Drill-down: resposta a resposta, com o mesmo esperado da leitura. -->
             {#if carregandoEvidencias || erroEvidencias || evidencias}
                 <section class="sys-cartao" aria-labelledby="gs-neuro-evidencias" tabindex="-1"
                     bind:this={secaoEvidencias}>
                     <div class="sys-cartao-corpo">
                         <div class="sys-faixa-escura">
                             <h3 id="gs-neuro-evidencias">
-                                Evidências{evidencias ? ` — ${evidencias.funcao.codigo}` : ''}
+                                Respostas{evidencias ? ` — ${evidencias.funcao.codigo}` : ''}
                             </h3>
                         </div>
                         {#if carregandoEvidencias}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando as evidências…</p>
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando as respostas…</p>
                         {:else if erroEvidencias}
                             <Alerta tom="erro" papel="alert">{erroEvidencias}</Alerta>
                         {:else if evidencias}
                             <p class="sys-muted gs-neuro-nota">
-                                Função: <strong>{evidencias.funcao.codigo}</strong>
-                                {#if evidencias.funcao.sigla}· {evidencias.funcao.sigla}{/if}
-                                · acerto acumulado {evidencias.funcao.percentual}% em
-                                {evidencias.funcao.questoes} resposta(s) ·
-                                {evidencias.resumo.tentativas} ocasião(ões) ·
-                                {evidencias.resumo.erros} erro(s) no total
+                                {evidencias.resumo.respostas} resposta(s) da função em {evidencias.resumo.tentativas}
+                                ocasião(ões) · acerto bruto {evidencias.funcao.percentual}% · esperado calculado para θ₋f
+                                {numero(evidencias.resumo.theta, 2)} (habilidade geral sem a função) ·
+                                {evidencias.resumo.ocasioescomdiario} ocasião(ões) com diário (do dia ou até
+                                {evidencias.resumo.janela} dias antes).
                             </p>
-                            <p class="sys-muted gs-neuro-nota">
-                                A ocasião é a tentativa com o diário de instrução do dia ou do dia
-                                anterior ({evidencias.resumo.janela} dia de janela):
-                                {evidencias.resumo.ocasioescomdiario} de
-                                {evidencias.resumo.tentativas} têm diário. “Sem registro no dia”
-                                não é “sem condição”.
-                            </p>
-                            <Alerta tom="info" papel="status">
-                                Isto é um indício para investigação. Não constitui diagnóstico da
-                                função cognitiva.
-                            </Alerta>
-                            <div class="gs-neuro-chips" role="group" aria-label="Filtros das evidências">
+                            <div class="gs-neuro-chips" role="group" aria-label="Filtros das respostas">
                                 <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                                     aria-pressed={modoEvidencia === 'todas'}
-                                    onclick={() => (modoEvidencia = 'todas')}>Todas as ocasiões</button>
+                                    onclick={() => (modoEvidencia = 'todas')}>Todas</button>
                                 <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                                     aria-pressed={modoEvidencia === 'semmarcador'}
-                                    onclick={() => (modoEvidencia = 'semmarcador')}>
-                                    Só sem fatores desfavoráveis
-                                </button>
+                                    onclick={() => (modoEvidencia = 'semmarcador')}>Diário sem marcador</button>
                                 <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                                     aria-pressed={modoEvidencia === 'erros'}
                                     onclick={() => (modoEvidencia = 'erros')}>Só erros</button>
@@ -1609,17 +1565,14 @@
                                 {#if tentativaEvidencia}
                                     <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                                         onclick={() => (tentativaEvidencia = 0)}>
-                                        Tentativa {tentativaAtual ? dataCurta(tentativaAtual.time) : `#${tentativaEvidencia}`}
+                                        Ocasião {tentativaAtual ? dataCurta(tentativaAtual.time) : `#${tentativaEvidencia}`}
                                         {tentativaAtual ? `· ${tentativaAtual.quiz}` : ''} — limpar
                                     </button>
                                 {/if}
                                 {#each evidencias.resumo.marcadores as marcador (marcador)}
                                     <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                                         aria-pressed={marcadorEvidencia === marcador}
-                                        onclick={() => {
-                                            marcadorEvidencia = marcadorEvidencia === marcador ? '' : marcador;
-                                            modoEvidencia = 'todas';
-                                        }}>
+                                        onclick={() => { marcadorEvidencia = marcadorEvidencia === marcador ? '' : marcador; }}>
                                         {marcador}
                                     </button>
                                 {/each}
@@ -1629,21 +1582,15 @@
                                 <li><strong>{resumoEvidencias.erros}</strong> erro(s)</li>
                                 <li><strong>{resumoEvidencias.acertos}</strong> acerto(s)</li>
                                 <li><strong>{resumoEvidencias.ocasioes}</strong> ocasião(ões)</li>
-                                <li>
-                                    <strong>{resumoEvidencias.ocasioeslimpascomerro}</strong>
-                                    ocasião(ões) sem marcador com erro
-                                </li>
                             </ul>
                             {#if resumoEvidencias.recorrentes.length > 0}
                                 <p class="sys-muted gs-neuro-nota">
                                     Itens mais recorrentes no erro:
-                                    {resumoEvidencias.recorrentes
-                                        .map((item) => `${item.nome} (${item.total}×)`)
-                                        .join(' · ')}
+                                    {resumoEvidencias.recorrentes.map((item) => `${item.nome} (${item.total}×)`).join(' · ')}
                                 </p>
                             {/if}
                             {#if evidenciasFiltradas.length === 0}
-                                <p class="sys-vazio">Nenhuma evidência com os filtros atuais.</p>
+                                <p class="sys-vazio">Nenhuma resposta com os filtros atuais.</p>
                             {:else}
                                 <div class="overflow-x-auto">
                                     <Table hoverable={true} striped={true} border={false} class="sys-tabela">
@@ -1654,9 +1601,9 @@
                                                 <th>Item</th>
                                                 <th>Funções do item</th>
                                                 <th>Acerto</th>
-                                                <th>θ da tentativa</th>
-                                                <th>Dificuldade (b)</th>
-                                                <th>Resíduo (Rasch)</th>
+                                                <th class="gs-numero">Dificuldade (b)</th>
+                                                <th class="gs-numero">Esperado</th>
+                                                <th class="gs-numero">Resíduo</th>
                                                 <th>Contexto da aula</th>
                                                 <th>Diário</th>
                                             </tr>
@@ -1673,29 +1620,21 @@
                                                             {linha.nome}
                                                         </button>
                                                         {#if !linha.nafuncao}
-                                                            <Selo tom="neutro">fora da função</Selo>
+                                                            <Selo tom="neutro" tamanho="sm">fora da função</Selo>
                                                         {/if}
                                                     </td>
-                                                    <td>{linha.funcoes.map((funcao) => funcao.codigo).join(' · ') || SEM_DATA}</td>
+                                                    <td>{linha.funcoes.map((item) => item.codigo).join(' · ') || SEM_DATA}</td>
                                                     <td>
                                                         {linha.acerto}%
                                                         {#if linha.dicotomico === 0}
-                                                            <Selo tom="erro">erro</Selo>
+                                                            <Selo tom="erro" tamanho="sm">erro</Selo>
                                                         {:else}
-                                                            <Selo tom="sucesso">acerto</Selo>
+                                                            <Selo tom="sucesso" tamanho="sm">acerto</Selo>
                                                         {/if}
                                                     </td>
-                                                    <td>{linha.theta === null ? SEM_DATA : linha.theta.toFixed(2)}</td>
-                                                    <td>{linha.dificuldade === null ? SEM_DATA : linha.dificuldade.toFixed(2)}</td>
-                                                    <td>
-                                                        {#if linha.residual === null}
-                                                            {SEM_DATA}
-                                                        {:else}
-                                                            <span title={`Esperado pelo Rasch: ${linha.esperado}%`}>
-                                                                {linha.residual > 0 ? '+' : ''}{linha.residual} p.p.
-                                                            </span>
-                                                        {/if}
-                                                    </td>
+                                                    <td class="gs-numero">{numero(linha.dificuldade, 2)}</td>
+                                                    <td class="gs-numero">{linha.esperado === null ? SEM_DATA : `${linha.esperado}%`}</td>
+                                                    <td class="gs-numero">{linha.residual === null ? SEM_DATA : `${sinal(linha.residual)} p.p.`}</td>
                                                     <td>
                                                         {#if linha.marcadores.length > 0}
                                                             <ul class="gs-neuro-serie">
@@ -1704,28 +1643,26 @@
                                                                 {/each}
                                                             </ul>
                                                         {:else if linha.temcontexto}
-                                                            <span class="sys-muted">Sem marcador</span>
+                                                            <span class="sys-muted">Diário sem marcador</span>
                                                         {:else}
-                                                            <span class="sys-muted">Sem registro no dia</span>
+                                                            <span class="sys-muted">Sem registro de diário</span>
                                                         {/if}
                                                     </td>
                                                     <td>
                                                         {#if linha.diario.length > 0}
                                                             <details class="gs-neuro-diario">
                                                                 <summary>Ver</summary>
-                                                                {#each linha.diario as diario (diario.id)}
-                                                                    <p class="gs-neuro-diario-titulo">
-                                                                        {diario.titulo || 'Diário de instrução'}
-                                                                    </p>
-                                                                    {#if diario.fatos.length > 0}
-                                                                        <p>Fatos: {diario.fatos.join(', ')}</p>
-                                                                    {/if}
+                                                                {#each linha.diario as diario (`${diario.fonte ?? 'instrucao'}-${diario.id}`)}
+                                                                    <p class="gs-neuro-diario-titulo">{diario.titulo
+                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Diário de instrução')}</p>
+                                                                    {#if diario.fatos.length > 0}<p>Fatos: {diario.fatos.join(', ')}</p>{/if}
                                                                     {#if diario.metodologias.length > 0}
                                                                         <p>Metodologias: {diario.metodologias.join(', ')}</p>
                                                                     {/if}
-                                                                    {#if diario.observacao}
-                                                                        <p class="sys-muted">{diario.observacao}</p>
+                                                                    {#if (diario.rotinas ?? []).length > 0}
+                                                                        <p>Registros de rotina: {(diario.rotinas ?? []).join(', ')}</p>
                                                                     {/if}
+                                                                    {#if diario.observacao}<p class="sys-muted">{diario.observacao}</p>{/if}
                                                                 {/each}
                                                             </details>
                                                         {:else}
@@ -1737,9 +1674,7 @@
                                                     <TableBodyRow class="gs-neuro-item-linha">
                                                         <td colspan="10">
                                                             {#if carregandoItem}
-                                                                <p class="sys-muted" role="status" aria-busy="true">
-                                                                    Carregando o item…
-                                                                </p>
+                                                                <p class="sys-muted" role="status" aria-busy="true">Carregando o item…</p>
                                                             {:else if erroItem}
                                                                 <Alerta tom="erro" papel="alert">{erroItem}</Alerta>
                                                             {:else if detalheItem}
@@ -1766,9 +1701,7 @@
                                                                         {/each}
                                                                     </ul>
                                                                 {:else}
-                                                                    <p class="sys-muted">
-                                                                        Item sem alternativas cadastradas (resposta aberta).
-                                                                    </p>
+                                                                    <p class="sys-muted">Item sem alternativas cadastradas (resposta aberta).</p>
                                                                 {/if}
                                                             {/if}
                                                         </td>
@@ -1781,747 +1714,206 @@
                             {/if}
                             <div class="gs-rodape">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={() => (evidencias = null)}>Fechar evidências</button>
+                                    onclick={() => (evidencias = null)}>Fechar respostas</button>
                             </div>
                         {/if}
                     </div>
                 </section>
             {/if}
 
-            <!-- Gráfico e tabela ficam juntos: representam a mesma série temporal,
-                 oferecendo visão visual e detalhamento por tentativa sem dois cartões. -->
-            <CartaoPainel titulo="Desempenho por função ao longo do tempo" id="gs-neuro-evolucao-funcoes">
-                <p class="sys-muted gs-neuro-nota">
-                    Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
-                </p>
-                {#if !temEvolucaoFuncoes}
-                    <p class="sys-vazio">
-                        Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
+            <!-- 4. Calibração dos itens: a régua da leitura (só a gestão grava). -->
+            {#if podeGerir}
+                <CartaoPainel titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
+                    <p class="sys-muted gs-neuro-nota">
+                        A leitura usa o <em>b</em> de cada item gravado pela TRI (Rasch) — o do questionário da
+                        tentativa, com o conjunto global como reserva. Calibrar regrava os <em>b</em> e o θ das
+                        tentativas do conjunto; o perfil é relido em seguida.
+                        {relatorio.resumo.itenscalibrados} item(ns) com <em>b</em> neste recorte.
                     </p>
-                {:else}
-                    <LineChart
-                        series={seriesEvolucaoFuncoes}
-                        ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
-                    />
-                {/if}
-                <h4 class="gs-neuro-subtitulo">Detalhamento por tentativa</h4>
-                <p class="sys-muted gs-neuro-nota">
-                    A tabela identifica o questionário, a área e o percentual de cada função em cada tentativa.
-                </p>
-                {#if relatorio.serie.length === 0}
-                    <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr><th>Data</th><th>Questionário</th><th>Área</th><th>Funções</th></tr>
-                            </thead>
-                            <tbody>
-                                {#each relatorio.serie as ponto (ponto.tentativa)}
-                                    <TableBodyRow>
-                                        <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
-                                        <td>{ponto.quiz}</td>
-                                        <td>{ponto.area || SEM_DATA}</td>
-                                        <td>
-                                            <ul class="gs-neuro-serie">
-                                                {#each ponto.funcoes as funcao (funcao.id)}
-                                                    <li><strong>{funcao.codigo}</strong> {funcao.percentual}%</li>
-                                                {/each}
-                                            </ul>
-                                        </td>
-                                    </TableBodyRow>
+                    <div class="gs-neuro-filtros">
+                        <label class="gs-filtro">
+                            <span>Conjunto da calibração</span>
+                            <select class="sys-selecao sys-selecao-sm" value={quizTri}
+                                aria-label="Conjunto da calibração"
+                                disabled={calibrandoTri || carregandoPreviaTri}
+                                onchange={(evento) => {
+                                    quizTri = Number(evento.currentTarget.value);
+                                    previaTri = null;
+                                    resultadoTri = null;
+                                    avisoTri = '';
+                                    erroTri = '';
+                                }}>
+                                <option value={0}>Conjunto global (todos os questionários)</option>
+                                {#each questionariosTri as questionario (questionario.id)}
+                                    <option value={questionario.id}>
+                                        {questionario.name} — {questionario.curso} ({questionario.tentativas} tentativa(s))
+                                    </option>
                                 {/each}
-                            </tbody>
-                        </Table>
+                            </select>
+                        </label>
                     </div>
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
-                <p class="sys-muted gs-neuro-nota">
-                    Estas questões foram respondidas, mas ainda não têm função cognitiva no
-                    Classificador. Elas <strong>não</strong> entram nos percentuais por função —
-                    classifique-as em Gestão › Itens avaliativos e atividades para
-                    neuroaprendizagem para que apareçam nas camadas de desenvolvimento e contexto.
-                </p>
-                {#if questoesSemFuncao.length === 0}
-                    <p class="sys-vazio">Todas as questões das tentativas do recorte estão classificadas por função cognitiva.</p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr><th>Questão</th><th>Tentativa</th><th>Acerto</th></tr>
-                            </thead>
-                            <tbody>
-                                {#each questoesSemFuncao as questao (questao.questionid)}
-                                    <TableBodyRow>
-                                        <td>{questao.questionname}</td>
-                                        <td>{questao.quiz} · {dataCurta(questao.time)}</td>
-                                        <td>{questao.percentual}%</td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
+                    <div class="gs-neuro-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            disabled={carregandoPreviaTri || calibrandoTri} onclick={() => void previaMatrizTri()}>
+                            {carregandoPreviaTri ? 'Lendo a matriz…' : 'Prévia da matriz'}
+                        </button>
+                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                            disabled={calibrandoTri} onclick={pedirCalibracaoTri}>
+                            {calibrandoTri ? 'Calibrando…' : 'Calibrar'}
+                        </button>
                     </div>
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="Tentativas e questões" id="gs-neuro-tentativas">
-                {#if relatorio.tentativas.length === 0}
-                    <p class="sys-vazio">Nenhuma tentativa finalizada para este discente no recorte.</p>
-                {:else}
-                    {#each relatorio.tentativas as tentativa (tentativa.id)}
-                        <details class="gs-neuro-tentativa">
-                            <summary>
-                                <span>{tentativa.quiz}</span>
-                                <span class="sys-muted gs-neuro-resumo">
-                                    {tentativa.curso} · {dataCurta(tentativa.fim)}
-                                    {#if tentativa.area} · {tentativa.area}{/if}
-                                    {#if tentativa.nota !== null} · nota {tentativa.nota.toFixed(2)}{/if}
-                                    {#if tentativa.naoclassificadas.length > 0}
-                                        · {tentativa.naoclassificadas.length} sem função
-                                    {/if}
-                                </span>
-                            </summary>
-                            <p class="sys-muted gs-neuro-nota">
-                                Início {dataHora(tentativa.inicio)} · Fim {tentativa.fim ? dataHora(tentativa.fim) : SEM_DATA}
-                            </p>
-                            {#if tentativa.resultados.length === 0}
-                                <p class="sys-vazio">Nenhuma questão desta tentativa está classificada por função cognitiva.</p>
-                            {:else}
-                                <div class="overflow-x-auto">
-                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                        <thead>
-                                            <tr><th>Questão</th><th>Funções</th><th>Acerto</th></tr>
-                                        </thead>
-                                        <tbody>
-                                            {#each tentativa.resultados as resultado (resultado.questionid)}
-                                                <TableBodyRow>
-                                                    <td>{resultado.questionname}</td>
-                                                    <td>{resultado.funcoes}</td>
-                                                    <td>{resultado.percentual}%</td>
-                                                </TableBodyRow>
-                                            {/each}
-                                        </tbody>
-                                    </Table>
-                                </div>
-                            {/if}
-                            {#if tentativa.naoclassificadas.length > 0}
-                                <h4 class="gs-neuro-subtitulo">Sem função cognitiva nesta tentativa</h4>
-                                <ul class="gs-neuro-sem-funcao">
-                                    {#each tentativa.naoclassificadas as questao (questao.questionid)}
-                                        <li>
-                                            <span>{questao.questionname}</span>
-                                            <span class="sys-muted">{questao.percentual}% · {questao.maxmark} ponto(s)</span>
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        </details>
-                    {/each}
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
-                <p class="sys-muted gs-neuro-nota">
-                    O resíduo Rasch da função (em p.p.) é ajustado por
-                    <strong>τ + γ·t + Σβ·marcador</strong>, ponderado pelo EP de cada
-                    ocasião: <strong>τ</strong> é o nível estável da função (o que sobra
-                    quando o dia ruim não contamina a leitura), <strong>γ</strong> a
-                    evolução por ocasião e <strong>β</strong> o deslocamento momentâneo de
-                    cada condição da aula. O ridge dos marcadores é escolhido por
-                    validação cruzada sobre as ocasiões. Mínimos:
-                    {relatorio.traco.minocasioes} ocasião(ões) com resíduo e EP para
-                    estimar e {relatorio.traco.mincrescimento} para o termo de
-                    crescimento. Tudo com banda de 95% — indício, não diagnóstico.
-                </p>
-                {#if !relatorio.funcoes.some((funcao) => funcao.traco?.valido)}
-                    <p class="sys-vazio">
-                        Nenhuma função tem {relatorio.traco.minocasioes} ocasiões com
-                        resíduo ajustado e EP para separar traço e estado.
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr>
-                                    <th>Função</th>
-                                    <th class="gs-numero">τ (traço)</th>
-                                    <th class="gs-numero">EP</th>
-                                    <th class="gs-numero">Banda 95%</th>
-                                    <th class="gs-numero">Crescimento</th>
-                                    <th class="gs-numero">R²</th>
-                                    <th class="gs-numero">Ocasiões</th>
-                                    <th class="gs-numero">Ridge</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each relatorio.funcoes.filter((funcao) => funcao.traco?.valido) as funcao (funcao.id)}
-                                    <TableBodyRow>
-                                        <td>{funcao.codigo} · {funcao.nome}</td>
-                                        <td class="gs-numero">
-                                            {funcao.traco.tau === null
-                                                ? SEM_DATA
-                                                : `${funcao.traco.tau > 0 ? '+' : ''}${funcao.traco.tau}`}
-                                        </td>
-                                        <td class="gs-numero">{funcao.traco.tau_ep ?? SEM_DATA}</td>
-                                        <td class="gs-numero">
-                                            {funcao.traco.tau_banda === null
-                                                ? SEM_DATA
-                                                : `±${funcao.traco.tau_banda}`}
-                                        </td>
-                                        <td class="gs-numero">
-                                            {#if !funcao.traco.crescimento}
-                                                <span class="sys-muted">
-                                                    sem termo (menos de {funcao.traco.mincrescimento})
-                                                </span>
-                                            {:else if funcao.traco.tendencia === null}
-                                                {SEM_DATA}
-                                            {:else}
-                                                {funcao.traco.tendencia > 0 ? '+' : ''}{funcao.traco.tendencia} p.p./ocasião
-                                                <span class="sys-muted">
-                                                    (±{funcao.traco.tendencia_banda ?? SEM_DATA})
-                                                </span>
-                                            {/if}
-                                        </td>
-                                        <td class="gs-numero">{funcao.traco.r2 ?? SEM_DATA}</td>
-                                        <td class="gs-numero">{funcao.traco.ocasioes}</td>
-                                        <td class="gs-numero">
-                                            {funcao.traco.ridgefator === null
-                                                ? SEM_DATA
-                                                : `${funcao.traco.ridgefator}×`}
-                                        </td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
-                    </div>
-                    {#if relatorio.funcoes.some((funcao) => funcao.traco?.marcadores.length)}
-                        <h4 class="gs-passo-subtitulo">
-                            Estado: efeito de cada condição, controlado o traço
-                        </h4>
-                        <div class="overflow-x-auto">
-                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                <thead>
-                                    <tr>
-                                        <th>Função</th>
-                                        <th>Marcador</th>
-                                        <th class="gs-numero">β (p.p.)</th>
-                                        <th class="gs-numero">EP</th>
-                                        <th class="gs-numero">Banda 95%</th>
-                                        <th class="gs-numero">Ocasiões</th>
-                                        <th>Leitura</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.funcoes.filter((funcao) => funcao.traco?.marcadores.length) as funcao (funcao.id)}
-                                        {#each funcao.traco.marcadores as marcador (marcador.chave)}
-                                            <TableBodyRow>
-                                                <td>{funcao.sigla || funcao.codigo}</td>
-                                                <td>{marcador.rotulo}</td>
-                                                <td class="gs-numero">
-                                                    {marcador.efeito > 0 ? '+' : ''}{marcador.efeito}
-                                                </td>
-                                                <td class="gs-numero">{marcador.ep ?? SEM_DATA}</td>
-                                                <td class="gs-numero">
-                                                    {marcador.banda === null ? SEM_DATA : `±${marcador.banda}`}
-                                                </td>
-                                                <td class="gs-numero">{marcador.ocasioes}</td>
-                                                <td>
-                                                    {#if marcador.significativo}
-                                                        <Selo tom="erro">fora da banda</Selo>
-                                                    {:else}
-                                                        <Selo tom="neutro">dentro do ruído</Selo>
-                                                    {/if}
-                                                </td>
-                                            </TableBodyRow>
-                                        {/each}
-                                    {/each}
-                                </tbody>
-                            </Table>
-                        </div>
-                        <p class="sys-muted gs-neuro-nota">
-                            β negativo = a função rende menos do que o próprio traço prevê
-                            naquela condição; positivo = a condição ajuda. O traço τ não é
-                            recalculado por marcador: ele já é a leitura sem o efeito do
-                            dia — por isso um erro num dia de sonolência não vira
-                            conclusão sobre a função.
+                    {#if previaTri}
+                        <p class="sys-muted gs-neuro-nota" role="status">
+                            Matriz do conjunto: {previaTri.n_pessoas} estudante(s) · {previaTri.n_itens} item(ns) ·
+                            {previaTri.n_respostas} resposta(s).
                         </p>
                     {/if}
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="3. Condições contextuais" id="gs-neuro-contexto">
-                <p class="sys-muted gs-neuro-nota">
-                    Fatos observados e metodologias didáticas registrados nos diários de instrução
-                    das ocasiões. A tentativa conta com o diário do próprio dia ou do dia anterior
-                    ({relatorio.contexto.janela} dia(s) de janela).
-                    {relatorio.contexto.ocasioescomcontexto} de {relatorio.contexto.ocasioes} ocasião(ões)
-                    têm diário registrado — ocasião sem diário não é “sem condição”, é sem registro.
-                </p>
-                {#if relatorio.contexto.marcadores.length === 0}
-                    <p class="sys-vazio">
-                        Nenhum fato observado ou metodologia registrado nas ocasiões deste recorte.
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr><th>Tipo</th><th>Marcador</th><th>Ocasiões</th><th>Datas</th></tr>
-                            </thead>
-                            <tbody>
-                                {#each relatorio.contexto.marcadores as marcador (marcador.chave)}
-                                    <TableBodyRow>
-                                        <td>
-                                            <Selo tom="neutro">
-                                                {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
-                                            </Selo>
-                                        </td>
-                                        <td>{marcador.rotulo}</td>
-                                        <td>{marcador.ocasioes}</td>
-                                        <td class="gs-neuro-agora">
-                                            {marcador.dias.map((dia) => dataCurta(dia)).join(', ') || SEM_DATA}
-                                        </td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
-                    </div>
-                    <p class="sys-muted gs-neuro-nota">
-                    A comparação de acerto com e sem cada marcador, com o tamanho da amostra e a
-                    banda de 95%, fica no bloco <strong>Acerto com e sem cada marcador</strong>
-                    do Painel cognitivo e, no resíduo ajustado, na camada 4 abaixo: aqui a
-                    leitura é só das condições em que a ocasião aconteceu.
-                    </p>
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
-                <p class="sys-muted gs-neuro-nota">
-                    O resíduo é o acerto observado menos o que o modelo previa para o θ da
-                    tentativa e o b do item: controla a dificuldade da prova e a habilidade do
-                    dia. Δ positivo = resíduo <strong>pior</strong> nas ocasiões com o marcador
-                    (mais abaixo do esperado). Só entram ocasiões com diário registrado
-                    ({relatorio.residuos.ocasioescomcontexto} de {relatorio.residuos.ocasioes}) —
-                    ocasião sem diário não é “sem condição”. Cada lado precisa de
-                    {relatorio.residuos.minrespostas} respostas; com o resíduo não há
-                    recalibração (o modelo continua Rasch).
-                </p>
-                {#if linhasResiduo.length === 0}
-                    <p class="sys-vazio">
-                        Sem covarável comparável neste recorte: faltam ocasiões com diário ou
-                        itens com b calibrado dos dois lados.
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr>
-                                    <th>Marcador</th>
-                                    <th>Função</th>
-                                    <th class="gs-numero">Resíduo com</th>
-                                    <th class="gs-numero">Resíduo sem</th>
-                                    <th class="gs-numero">Δ</th>
-                                    <th class="gs-numero">N com</th>
-                                    <th class="gs-numero">N sem</th>
-                                    <th class="gs-numero">EP</th>
-                                    <th class="gs-numero">Banda 95%</th>
-                                    <th>Leitura</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each linhasResiduo as linha (`${linha.marcador.chave}-${linha.funcao.id}`)}
-                                    <TableBodyRow>
-                                        <td>
-                                            <Selo tom="neutro">
-                                                {linha.marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
-                                            </Selo>
-                                            {linha.marcador.rotulo}
-                                        </td>
-                                        <td>{linha.funcao.sigla || linha.funcao.nome}</td>
-                                        <td class="gs-numero">
-                                            {linha.funcao.com === null ? SEM_DATA : `${linha.funcao.com} p.p.`}
-                                        </td>
-                                        <td class="gs-numero">
-                                            {linha.funcao.sem === null ? SEM_DATA : `${linha.funcao.sem} p.p.`}
-                                        </td>
-                                        <td class="gs-numero">
-                                            {linha.funcao.delta === null
-                                                ? SEM_DATA
-                                                : `${linha.funcao.delta > 0 ? '+' : ''}${linha.funcao.delta} p.p.`}
-                                        </td>
-                                        <td class="gs-numero">{linha.funcao.ncom}</td>
-                                        <td class="gs-numero">{linha.funcao.nsem}</td>
-                                        <td class="gs-numero">{linha.funcao.erropadrao ?? SEM_DATA}</td>
-                                        <td class="gs-numero">{linha.funcao.banda ?? SEM_DATA}</td>
-                                        <td>
-                                            {#if !linha.funcao.valido}
-                                                <span class="sys-muted">Amostra insuficiente</span>
-                                            {:else if linha.funcao.significativo}
-                                                <Selo tom="erro">fora da banda</Selo>
-                                            {:else}
-                                                <Selo tom="neutro">dentro do ruído</Selo>
-                                            {/if}
-                                        </td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
-                    </div>
-                    <p class="sys-muted gs-neuro-nota">
-                        Isto é indício para investigação, não diagnóstico da função cognitiva.
-                        Resíduo que persiste mesmo sem marcador desfavorável aponta para a
-                        função; resíduo que só aparece com o marcador aponta para a condição da
-                        aula. O detalhamento item a item fica no drill-down de evidências
-                        (coluna <strong>Resíduo</strong>).
-                    </p>
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
-                <p class="sys-muted gs-neuro-nota">
-                    Rasch com a tendência do aluno na série (γ) e um deslocamento por marcador
-                    (Σβ): o efeito de cada condição da aula em logits, com o <code>b</code> do
-                    item como offset. β negativo = a condição puxa o desempenho para baixo. O EP
-                    vem da inversa da informação (com o ridge de cada marcador) e a banda de
-                    95% diz se o efeito passa do ruído amostral.
-                </p>
-                {#if !relatorio.modelo.identificavel}
-                    <Alerta tom="aviso" papel="status">
-                        Sem variação na composição dos marcadores entre as
-                        {relatorio.modelo.ocasioes} ocasião(ões): o efeito de cada marcador
-                        fica confundido com o nível do aluno e não é identificável.
-                    </Alerta>
-                {:else}
-                    <p class="sys-muted gs-neuro-nota">
-                        {relatorio.modelo.ciclos} ciclo(s)
-                        {relatorio.modelo.convergiu ? ', convergiu' : ', sem convergência'} ·
-                        nível τ {relatorio.modelo.nivel} · tendência
-                        {relatorio.modelo.tendencia} por série ·
-                        {relatorio.modelo.respostas} resposta(s) no ajuste.
-                    </p>
-                    <p class="sys-muted gs-neuro-nota">
-                        Ridge {relatorio.modelo.validacao.ridge.toFixed(2)}
-                        {#if relatorio.modelo.validacao.dobras > 0}
-                            escolhido por {relatorio.modelo.validacao.dobras} dobra(s) de
-                            validação cruzada sobre as ocasiões
-                            {#if relatorio.modelo.validacao.perda !== null}
-                                (log-loss {relatorio.modelo.validacao.perda.toFixed(2)})
-                            {/if}
-                        {:else}
-                            padrão: poucas ocasiões para validar em dobras
-                        {/if}. Mesma pena para todos os marcadores.
-                        {#if relatorio.modelo.validacao.noborda}
-                            Ridge na ponta da grade: efeito ainda instável, β como direção.
-                        {/if}
-                    </p>
-                    {#if relatorio.modelo.marcadores.length === 0}
-                        <p class="sys-vazio">Nenhum marcador contextual no recorte.</p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                <thead>
-                                    <tr>
-                                        <th>Marcador</th>
-                                        <th>Origem</th>
-                                        <th class="gs-numero">β (logits)</th>
-                                        <th class="gs-numero">EP</th>
-                                        <th class="gs-numero">Banda 95%</th>
-                                        <th class="gs-numero">Efeito</th>
-                                        <th class="gs-numero">Ocasiões</th>
-                                        <th>Leitura</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.modelo.marcadores as marcador (marcador.chave)}
-                                        <TableBodyRow>
-                                            <td>{marcador.rotulo}</td>
-                                            <td>
-                                                <Selo tom="neutro">
-                                                    {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
-                                                </Selo>
-                                            </td>
-                                            <td class="gs-numero">{marcador.beta}</td>
-                                            <td class="gs-numero">{marcador.erropadrao ?? SEM_DATA}</td>
-                                            <td class="gs-numero">{marcador.banda ?? SEM_DATA}</td>
-                                            <td class="gs-numero">
-                                                {marcador.efeitopp > 0 ? '+' : ''}{marcador.efeitopp} p.p.
-                                            </td>
-                                            <td class="gs-numero">{marcador.ocasioes}</td>
-                                            <td>
-                                                {#if marcador.erropadrao === null}
-                                                    <span class="sys-muted">Sem EP</span>
-                                                {:else if marcador.significativo}
-                                                    <Selo tom="erro">fora da banda</Selo>
-                                                {:else}
-                                                    <Selo tom="neutro">dentro do ruído</Selo>
-                                                {/if}
-                                            </td>
-                                        </TableBodyRow>
-                                    {/each}
-                                </tbody>
-                            </Table>
-                        </div>
+                    {#if resultadoTri}
+                        <p class="sys-muted gs-neuro-nota" role="status">
+                            Calibração gravada: {resultadoTri.gravado.itens} item(ns) e {resultadoTri.gravado.pessoas}
+                            habilidade(s) · θ de {resultadoTri.medidas.medidas} de {resultadoTri.medidas.tentativas}
+                            tentativa(s) · {resultadoTri.iteracoes} ciclo(s) ·
+                            {resultadoTri.convergiu ? 'convergiu' : 'não convergiu'}.
+                        </p>
                     {/if}
-                {/if}
-            </CartaoPainel>
+                    {#if avisoTri}
+                        <Alerta tom="sucesso" papel="status">{avisoTri}</Alerta>
+                    {/if}
+                    {#if erroTri}
+                        <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
+                    {/if}
+                </CartaoPainel>
+            {/if}
 
-            <CartaoPainel titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
+            <!-- 5. Parecer cognitivo: a leitura congelada + a interpretação do professor. -->
+            <CartaoPainel titulo="Parecer cognitivo" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
-                    O sistema preenche as evidências e o tipo de indício; a interpretação é
-                    sempre do professor. Isto é um indício para investigação — não constitui
-                    diagnóstico da função cognitiva, e nenhum rótulo de déficit é emitido.
+                    O sistema congela a leitura do perfil (categoria, traço, episódios e condições) no momento da
+                    gravação; a interpretação e o encaminhamento são sempre do professor.
                 </p>
                 <label class="gs-campo">
                     <span class="sys-label">Função ou visão geral</span>
-                    <select class="sys-selecao" bind:value={funcaoParecer}
-                        onchange={carregarEvidenciasCognitivas}>
-                        <option value={0}>Visão geral do estudante</option>
+                    <select class="sys-selecao" bind:value={funcaoParecer} onchange={carregarEvidenciasCognitivas}>
+                        <option value={0}>Visão geral do discente</option>
                         {#each relatorio.funcoes as funcao (funcao.id)}
-                            <option value={funcao.id}>{funcao.codigo} · {funcao.nome}</option>
+                            <option value={funcao.id}>{rotuloFuncao(funcao)}</option>
                         {/each}
                     </select>
                 </label>
 
                 {#if carregandoEvidenciasParecer}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando as evidências…</p>
-                {:else if !evidenciasCognitivas}
-                    <p class="sys-vazio">
-                        Escolha a função para ver as evidências que sustentam o parecer.
-                    </p>
-                {:else}
-                    <p class="gs-neuro-parecer-topo">
-                        <Selo
-                            tom={evidenciasCognitivas.indicio.tipo === 'persistente' ? 'erro' : 'neutro'}
-                        >
-                            {evidenciasCognitivas.escopo === 'geral'
-                                ? 'Visão geral'
-                                : ROTULOS_INDICIO[evidenciasCognitivas.indicio.tipo]}
-                        </Selo>
-                        <span class="sys-muted">Evidências do painel cognitivo</span>
-                    </p>
-
-                    {#if evidenciasCognitivas.escopo === 'geral' && evidenciasCognitivas.resumo_geral}
-                        <h4 class="gs-passo-subtitulo">Visão geral do estudante</h4>
-                        <p>
-                            {evidenciasCognitivas.resumo_geral.tentativas} tentativa(s), acerto
-                            geral de {formatarParecer(evidenciasCognitivas.resumo_geral.percentual)},
-                            {evidenciasCognitivas.resumo_geral.funcoesmedidas} função(ões)
-                            medida(s) e {evidenciasCognitivas.resumo_geral.indicios}
-                            indício(s) no painel.
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando a leitura…</p>
+                {:else if evidenciasCognitivas}
+                    {#if evidenciasCognitivas.escopo === 'geral'}
+                        <ul class="gs-neuro-serie">
+                            {#each evidenciasCognitivas.funcoes as funcao (funcao.id)}
+                                <li>
+                                    <Selo tom={TONS_CATEGORIA[funcao.categoria]} tamanho="sm">
+                                        {funcao.sigla || funcao.nome}: {ROTULOS_CATEGORIA[funcao.categoria]}
+                                    </Selo>
+                                </li>
+                            {/each}
+                        </ul>
+                    {:else if evidenciasCognitivas.resumo_funcao && evidenciasCognitivas.categoria}
+                        <p class="gs-neuro-parecer-topo">
+                            <Selo tom={TONS_CATEGORIA[evidenciasCognitivas.categoria]}>
+                                {ROTULOS_CATEGORIA[evidenciasCognitivas.categoria]}
+                            </Selo>
                         </p>
-                    {:else if evidenciasCognitivas.resumo_funcao}
-                        {@const funcao = evidenciasCognitivas.resumo_funcao}
-                        {@const indicio = evidenciasCognitivas.indicio}
-                        {#if indicio.tipo === 'persistente'}
-                            <h4 class="gs-passo-subtitulo">
-                                Função {funcao.sigla} com indício persistente
-                            </h4>
-                            <p>
-                                O acerto em {funcao.nome} ficou em
-                                {formatarParecer(funcao.percentual)}, abaixo da média geral do
-                                estudante ({formatarParecer(funcao.percentual_global_estudante)}),
-                                mesmo em ocasiões sem marcadores desfavoráveis registrados
-                                (N = {indicio.nsem} respostas em {funcao.ocasioes} ocasiões).
-                                {#if funcao.tendencia.delta !== null && funcao.tendencia.delta < 0 && funcao.tendencia.valido}
-                                    A série apresenta tendência de queda
-                                    ({funcao.tendencia.delta.toFixed(1).replace('.', ',')} p.p.).
-                                {/if}
-                            </p>
-                        {:else if indicio.tipo === 'situacional'}
-                            <h4 class="gs-passo-subtitulo">
-                                Influência de {indicio.marcador} em {funcao.sigla}
-                            </h4>
-                            <p>
-                                O acerto em {funcao.nome} foi
-                                {(indicio.delta ?? 0).toFixed(1).replace('.', ',')} p.p. menor
-                                nas ocasiões com {indicio.marcador}
-                                ({formatarParecer(indicio.com)}, N = {indicio.ncom}) do que nas
-                                ocasiões sem esse marcador ({formatarParecer(indicio.sem)},
-                                N = {indicio.nsem}). A diferença supera o limiar e a banda de
-                                incerteza da amostra.
-                            </p>
-                        {:else if indicio.tipo === 'sem-dados'}
-                            <h4 class="gs-passo-subtitulo">
-                                Dados insuficientes em {funcao.sigla}
-                            </h4>
-                            <p>
-                                Ainda não há respostas suficientes para avaliar {funcao.nome}
-                                (mínimo: {indicio.minfuncao} respostas por função; para
-                                comparação contextual: {indicio.minrespostaslado} por lado e
-                                {indicio.minocasioes} ocasiões sem marcador).
-                            </p>
-                        {:else}
-                            <h4 class="gs-passo-subtitulo">Sem indício em {funcao.sigla}</h4>
-                            <p>
-                                A função {funcao.nome} não apresenta diferença relevante em
-                                relação à média do estudante nem associação significativa com os
-                                marcadores de contexto registrados (amostra dentro dos mínimos).
-                            </p>
-                        {/if}
-                        <p class="sys-muted gs-neuro-nota">
-                            Indício baseado em N = {indicio.nsem} resposta(s); diferenças dentro
-                            da banda de 95% são tratadas como ruído da amostra. Ocorrência sem
-                            diário de instrução não entra na comparação e não é lida como “sem
-                            sonolência”.
+                        <p class="gs-neuro-veredito">
+                            {veredito({
+                                ...evidenciasCognitivas.resumo_funcao,
+                                categoria: evidenciasCognitivas.categoria,
+                                recuperacao: evidenciasCognitivas.recuperacao,
+                            }, evidenciasCognitivas.criterios)}
                         </p>
-
-                        {#if evidenciasCognitivas.modelo.estado_traco?.valido}
-                            {@const traco = evidenciasCognitivas.modelo.estado_traco}
-                            <p class="sys-muted gs-neuro-nota">
-                                Traço estimado (τ): {formatarParecer(traco.tau)} ±
-                                {formatarParecer(traco.tau_banda)} em
-                                {traco.ocasioes} ocasião(ões) com diário
-                                {#if traco.tendencia !== null}
-                                    · crescimento {traco.tendencia.toFixed(1).replace('.', ',')} p.p. por
-                                    ocasião (±{formatarParecer(traco.tendencia_banda)})
-                                {/if}.
-                            </p>
-                        {/if}
-
-                        {#if evidenciasCognitivas.comparacoes_contextuais.length > 0}
-                            <div class="overflow-x-auto">
-                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                    <thead>
-                                        <tr>
-                                            <th>Marcador</th>
-                                            <th class="gs-numero">Com</th>
-                                            <th class="gs-numero">Sem</th>
-                                            <th class="gs-numero">Δ</th>
-                                            <th class="gs-numero">N com</th>
-                                            <th class="gs-numero">N sem</th>
-                                            <th class="gs-numero">Banda 95%</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {#each evidenciasCognitivas.comparacoes_contextuais as comparacao (comparacao.chave)}
-                                            <TableBodyRow>
-                                                <td>{comparacao.rotulo}</td>
-                                                <td class="gs-numero">{formatarParecer(comparacao.com)}</td>
-                                                <td class="gs-numero">{formatarParecer(comparacao.sem)}</td>
-                                                <td class="gs-numero">
-                                                    {comparacao.delta === null
-                                                        ? SEM_DATA
-                                                        : `${comparacao.delta > 0 ? '+' : ''}${comparacao.delta} p.p.`}
-                                                </td>
-                                                <td class="gs-numero">{comparacao.ncom}</td>
-                                                <td class="gs-numero">{comparacao.nsem}</td>
-                                                <td class="gs-numero">
-                                                    {comparacao.banda === null ? SEM_DATA : `±${comparacao.banda}`}
-                                                </td>
-                                            </TableBodyRow>
-                                        {/each}
-                                    </tbody>
-                                </Table>
-                            </div>
-                        {/if}
-                    {/if}
-
-                    {#if podeGerir}
-                        <form class="gs-campos" onsubmit={pedirSalvarParecerCognitivo}>
-                            <label class="gs-campo">
-                                <span class="sys-label">Interpretação do professor (obrigatória)</span>
-                                <textarea class="sys-area-texto" rows="5"
-                                    bind:value={interpretacaoParecer}
-                                    placeholder="Escreva a leitura do professor — nunca um diagnóstico."
-                                ></textarea>
-                            </label>
-                            <fieldset class="gs-campos">
-                                <legend class="sys-label">
-                                    Encaminhamento sugerido (opcional, editável)
-                                </legend>
-                                {#each Object.entries(ROTULOS_ENCAMINHAMENTO) as [codigo, rotulo] (codigo)}
-                                    <label class="gs-neuro-check">
-                                        <input type="checkbox" value={codigo}
-                                            checked={encaminhamentosParecer.includes(codigo)}
-                                            onchange={(evento) => alternarEncaminhamento(codigo, evento.currentTarget.checked)} />
-                                        <span>{rotulo}</span>
-                                    </label>
-                                {/each}
-                                {#if encaminhamentosParecer.includes('outro')}
-                                    <input type="text" class="sys-campo" maxlength="255"
-                                        bind:value={outroParecer}
-                                        placeholder="Descreva o outro encaminhamento" />
-                                {/if}
-                            </fieldset>
-                            <label class="gs-campo">
-                                <span class="sys-label">Registrar como</span>
-                                <select class="sys-selecao" bind:value={statusParecer}>
-                                    <option value="publicado">Publicado (entra no histórico do discente)</option>
-                                    <option value="rascunho">Rascunho (só você vê)</option>
-                                </select>
-                            </label>
-                            {#if erroParecerCognitivo}
-                                <Alerta tom="erro" papel="alert">{erroParecerCognitivo}</Alerta>
-                            {/if}
-                            {#if avisoParecerCognitivo}
-                                <Alerta tom="sucesso" papel="status">{avisoParecerCognitivo}</Alerta>
-                            {/if}
-                            <div class="gs-rodape">
-                                {#if editandoParecer}
-                                    <button type="button" class="sys-botao sys-botao-fantasma"
-                                        onclick={limparParecerCognitivo}>Cancelar edição</button>
-                                {/if}
-                                <button type="submit" class="sys-botao sys-botao-primario"
-                                    disabled={salvandoParecerCognitivo}
-                                    aria-busy={salvandoParecerCognitivo}>
-                                    {salvandoParecerCognitivo ? 'Salvando…' : 'Salvar parecer'}
-                                </button>
-                            </div>
-                        </form>
                     {/if}
                 {/if}
 
+                {#if podeGerir}
+                    <form class="gs-campos" onsubmit={pedirSalvarParecerCognitivo}>
+                        <label class="gs-campo">
+                            <span class="sys-label">Interpretação do professor (obrigatória)</span>
+                            <textarea class="sys-area-texto" rows="5" bind:value={interpretacaoParecer}
+                                placeholder="Escreva a leitura pedagógica — nunca um diagnóstico clínico."></textarea>
+                        </label>
+                        <fieldset class="gs-campos">
+                            <legend class="sys-label">Encaminhamento sugerido (opcional)</legend>
+                            {#each Object.entries(ROTULOS_ENCAMINHAMENTO) as [codigo, rotulo] (codigo)}
+                                <label class="gs-neuro-check">
+                                    <input type="checkbox" value={codigo}
+                                        checked={encaminhamentosParecer.includes(codigo)}
+                                        onchange={(evento) => alternarEncaminhamento(codigo, evento.currentTarget.checked)} />
+                                    <span>{rotulo}</span>
+                                </label>
+                            {/each}
+                            {#if encaminhamentosParecer.includes('outro')}
+                                <input type="text" class="sys-campo" maxlength="255" bind:value={outroParecer}
+                                    placeholder="Descreva o outro encaminhamento" />
+                            {/if}
+                        </fieldset>
+                        <label class="gs-campo">
+                            <span class="sys-label">Registrar como</span>
+                            <select class="sys-selecao" bind:value={statusParecer}>
+                                <option value="publicado">Publicado (entra no histórico do discente)</option>
+                                <option value="rascunho">Rascunho (só você vê)</option>
+                            </select>
+                        </label>
+                        {#if erroParecerCognitivo}
+                            <Alerta tom="erro" papel="alert">{erroParecerCognitivo}</Alerta>
+                        {/if}
+                        {#if avisoParecerCognitivo}
+                            <Alerta tom="sucesso" papel="status">{avisoParecerCognitivo}</Alerta>
+                        {/if}
+                        <div class="gs-rodape">
+                            {#if editandoParecer}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={limparParecerCognitivo}>Cancelar edição</button>
+                            {/if}
+                            <button type="submit" class="sys-botao sys-botao-primario"
+                                disabled={salvandoParecerCognitivo} aria-busy={salvandoParecerCognitivo}>
+                                {salvandoParecerCognitivo ? 'Salvando…' : 'Salvar parecer'}
+                            </button>
+                        </div>
+                    </form>
+                {/if}
+
                 {#if pareceresCognitivos.length === 0}
-                    <p class="sys-vazio">
-                        Nenhum parecer cognitivo registrado para este discente.
-                    </p>
+                    <p class="sys-vazio">Nenhum parecer cognitivo registrado para este discente.</p>
                 {:else}
                     <ul class="gs-neuro-parecer-lista">
                         {#each pareceresCognitivos as parecer (parecer.id)}
                             <li class="sys-cartao">
                                 <div class="sys-cartao-corpo">
                                     <p class="gs-neuro-parecer-topo">
-                                        <Selo tom="neutro">
-                                            {ROTULOS_INDICIO[parecer.tipoindicio] ?? parecer.tipoindicio}
-                                        </Selo>
+                                        <Selo tom="neutro">{ROTULOS_INDICIO[parecer.tipoindicio] ?? parecer.tipoindicio}</Selo>
                                         <strong>
-                                            {parecer.funcaoid === 0
-                                                ? 'Visão geral'
-                                                : `${parecer.funcaosigla} · ${parecer.funcaonome}`}
+                                            {parecer.funcaoid === 0 ? 'Visão geral' : `${parecer.funcaosigla} · ${parecer.funcaonome}`}
                                         </strong>
                                         <span class="sys-muted">{parecer.status}</span>
                                         <span class="sys-muted">
-                                            {parecer.autor} ·
-                                            {parecer.timemodified ? dataCurta(parecer.timemodified) : SEM_DATA}
+                                            {parecer.autor} · {parecer.timemodified ? dataCurta(parecer.timemodified) : SEM_DATA}
                                         </span>
                                     </p>
                                     <p class="gs-neuro-parecer-texto">{parecer.interpretacao}</p>
                                     {#if parecer.encaminhamentos.length > 0}
                                         <p class="sys-muted">
                                             Encaminhamento:
-                                            {parecer.encaminhamentos
-                                                .map((codigo) => ROTULOS_ENCAMINHAMENTO[codigo] ?? codigo)
-                                                .join('; ')}{parecer.encaminhamentooutro
-                                                ? ` — ${parecer.encaminhamentooutro}`
-                                                : ''}
+                                            {parecer.encaminhamentos.map((codigo) => ROTULOS_ENCAMINHAMENTO[codigo] ?? codigo).join('; ')}{parecer.encaminhamentooutro
+                                                ? ` — ${parecer.encaminhamentooutro}` : ''}
                                         </p>
                                     {/if}
                                     {#if podeGerir}
                                         <div class="gs-neuro-acoes">
-                                            <button type="button"
-                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                                                 onclick={() => editarParecerCognitivo(parecer)}>Editar</button>
                                             {#if parecer.status !== 'publicado'}
-                                                <button type="button"
-                                                    class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                                                     onclick={() => pedirAcaoParecer(parecer, 'publicar')}>Publicar</button>
                                             {/if}
-                                            <button type="button"
-                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                                                 onclick={() => pedirAcaoParecer(parecer, 'arquivar')}>Arquivar</button>
-                                            <button type="button"
-                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                                                 onclick={() => pedirAcaoParecer(parecer, 'excluir')}>Excluir</button>
                                         </div>
                                     {/if}
@@ -2532,17 +1924,11 @@
                 {/if}
             </CartaoPainel>
 
-            <!-- Diagnóstico discente (seção mesclada): eventos, presença, metodologias,
-                 fatos observados, acerto por unidade e o bloco Questionários do
-                 mesmo estudante, sem seletor próprio. -->
-            <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido
-                aoInvestigar={(funcaoid) => void abrirEvidencias(funcaoid)} />
-
+            <!-- 6. Parecer livre do perfil. -->
             <CartaoPainel titulo="Pareceres" id="gs-neuro-pareceres">
                 <p class="sys-muted gs-neuro-nota">
                     O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
                 </p>
-
                 {#if podeGerir}
                     <form class="gs-campos" onsubmit={pedirParecer}>
                         <label class="gs-campo">
@@ -2568,7 +1954,6 @@
                         </div>
                     </form>
                 {/if}
-
                 {#if relatorio.pareceres.length === 0}
                     <p class="sys-vazio">Nenhum parecer registrado para este discente.</p>
                 {:else}
@@ -2588,13 +1973,11 @@
                 {/if}
             </CartaoPainel>
         {/if}
-
 {/snippet}
 
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o relatório abre no painel da página, sem
-         drawer e sem camada (§1). -->
-    <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
+         drawer e sem camada (§1). Sem o card do título: o nome fica no `aria-label`. -->
     <section class="gs-painel-relatorio" aria-label="Perfil cognitivo">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
@@ -2606,7 +1989,6 @@
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-neuro-titulo">Perfil cognitivo</h2>
-                <p class="sys-muted">Desenvolvimento cognitivo, desempenho nas avaliações e condições contextuais.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
@@ -2619,7 +2001,7 @@
 <DialogoConfirmacao
     aberto={confirmandoTri}
     titulo="Calibrar os itens (TRI)"
-    mensagem={`Recalibrar ${nomeConjuntoTri} regrava o b dos itens e o θ das tentativas concluídas do conjunto, e o ajuste desta série passa a usá-los. A ação entra na trilha de auditoria.`}
+    mensagem={`Recalibrar ${nomeConjuntoTri} regrava o b dos itens e o θ das tentativas concluídas do conjunto, e a leitura do perfil passa a usá-los. A ação entra na trilha de auditoria.`}
     textoConfirmar="Calibrar"
     aoConfirmar={calibrarTri}
     aoCancelar={() => (confirmandoTri = false)}
@@ -2660,10 +2042,148 @@
 />
 
 <style>
+    .gs-neuro-filtros {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem 1rem;
+        margin-bottom: 0.6rem;
+    }
+
+    .gs-neuro-nota {
+        margin: 0 0 0.6rem;
+        font-size: 0.82rem;
+    }
+
+    .gs-neuro-categorias {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        list-style: none;
+        margin: 0 0 0.6rem;
+        padding: 0;
+        font-size: 0.8rem;
+    }
+
+    .gs-neuro-categorias li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
     .gs-neuro-acoes {
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem;
+    }
+
+    .gs-neuro-metodo {
+        margin-top: 0.75rem;
+        font-size: 0.82rem;
+    }
+
+    .gs-neuro-metodo summary {
+        cursor: pointer;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-neuro-metodo summary:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-neuro-metodo ol {
+        display: grid;
+        gap: 0.35rem;
+        margin: 0.5rem 0;
+        padding-left: 1.2rem;
+    }
+
+    .gs-neuro-analise:focus {
+        outline: none;
+    }
+
+    .gs-neuro-analise-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .gs-neuro-analise-topo h3 {
+        margin: 0;
+        font-size: 1.05rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-neuro-veredito {
+        margin: 0 0 0.75rem;
+        padding: 0.6rem 0.75rem;
+        border-left: 4px solid var(--sys-acento);
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+
+    .gs-neuro-numeros {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+        gap: 0.5rem;
+        list-style: none;
+        margin: 0 0 0.75rem;
+        padding: 0;
+    }
+
+    .gs-neuro-numeros li {
+        display: grid;
+        gap: 0.1rem;
+        padding: 0.45rem 0.6rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        font-size: 0.78rem;
+    }
+
+    .gs-neuro-numeros strong {
+        font-size: 1rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-neuro-subtitulo {
+        margin: 1rem 0 0.35rem;
+        font-size: 0.9rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-neuro-criterios {
+        display: grid;
+        gap: 0.25rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.82rem;
+    }
+
+    .gs-neuro-criterios li {
+        display: grid;
+        grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+        gap: 0.5rem;
+        align-items: baseline;
+        padding: 0.2rem 0.4rem;
+        border-left: 3px solid var(--color-base-300);
+    }
+
+    .gs-neuro-criterios li.gs-neuro-criterio-ok {
+        border-left-color: var(--sys-brand);
+        background: var(--sys-fundo-subtil);
+    }
+
+    .gs-neuro-criterio-marca {
+        font-weight: 700;
+        color: var(--sys-brand);
     }
 
     .gs-neuro-item-botao {
@@ -2727,7 +2247,7 @@
         border-left: 3px solid var(--color-base-300);
     }
 
-    .gs-neuro-alternativa-correta {
+    .gs-neuro-alternativas li.gs-neuro-alternativa-correta {
         border-left-color: var(--color-success);
         background: color-mix(in oklab, var(--color-success) 8%, transparent);
     }
@@ -2754,7 +2274,7 @@
         font-size: 0.82rem;
     }
 
-    /* Núcleo da persistência: erro numa ocasião com diário e sem marcador. */
+    /* Ocasião em destaque: episódio na série, ou erro em aula com diário sem marcador. */
     :global(.gs-neuro-nucleo) {
         background: color-mix(in oklab, var(--color-error) 8%, transparent);
         box-shadow: inset 3px 0 0 var(--color-error);
@@ -2775,42 +2295,6 @@
         font-weight: 650;
     }
 
-    .gs-neuro-toggle {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-        margin: 0 0 0.5rem;
-    }
-
-    .gs-neuro-filtros {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem 1rem;
-        margin-bottom: 0.5rem;
-    }
-
-    .gs-neuro-nota {
-        margin: 0 0 0.6rem;
-        font-size: 0.82rem;
-    }
-
-    .gs-neuro-subtitulo {
-        margin: 1rem 0 0.35rem;
-        font-size: 0.9rem;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-neuro-rotulo {
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-neuro-tendencia-numero {
-        font-size: 0.72rem;
-        white-space: nowrap;
-    }
-
     .gs-neuro-serie {
         display: flex;
         flex-wrap: wrap;
@@ -2821,54 +2305,15 @@
         font-size: 0.78rem;
     }
 
-    .gs-neuro-sem-funcao {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        list-style: none;
-        margin: 0.35rem 0 0;
-        padding: 0;
-        font-size: 0.8rem;
-    }
-
-    .gs-neuro-sem-funcao li {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.35rem 0.75rem;
-    }
-
     .gs-neuro-agora {
         white-space: nowrap;
     }
 
-    .gs-neuro-tentativa {
-        border-top: 1px solid var(--color-base-300);
-        padding: 0.6rem 0;
-    }
-
-    .gs-neuro-tentativa:first-of-type {
-        border-top: 0;
-    }
-
-    .gs-neuro-tentativa summary {
-        cursor: pointer;
+    .gs-neuro-check {
         display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem 0.6rem;
-        align-items: baseline;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-neuro-tentativa summary:focus-visible {
-        outline: 2px solid var(--sys-acento);
-        outline-offset: 2px;
-    }
-
-    .gs-neuro-resumo {
-        font-weight: 400;
-        font-size: 0.78rem;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
     }
 
     .gs-neuro-parecer-lista {
@@ -2882,6 +2327,7 @@
 
     .gs-neuro-parecer-topo {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         gap: 0.5rem;
         margin: 0 0 0.35rem;

@@ -257,7 +257,7 @@ class listas_presenca {
      * Título automático de uma modalidade a partir do projeto e dos eventos.
      *
      * Usado pela lista de presença e pelo diário de instrução: a base é a mesma
-     * (`<sigla do projeto>_<unidade>_<data>_<evento>_`) e o sufixo de 4 números
+     * (`<sigla do projeto>_<sigla da unidade>_<data>_<evento>_`) e o sufixo de 4 números
      * conta os Títulos já gravados com a mesma base, porque o Título é único
      * na `_enquete` — a lista e o diário do mesmo evento não podem colidir.
      *
@@ -317,13 +317,19 @@ class listas_presenca {
         }
 
         // Unidade didática: a da reprogramação, quando houver; senão a primeira do
-        // evento que ainda existe no cadastro.
+        // evento que ainda existe no cadastro. Entra a **sigla** da unidade (o
+        // Título só quando ela não tem sigla): com o nome inteiro, a base passava
+        // dos 76 caracteres e o nome do evento saía cortado.
         $unidade = '';
         $candidatas = $unidadeid > 0 ? [$unidadeid] : comum::ids_array($evento->unidadeids);
         foreach ($candidatas as $candidata) {
-            $titulo = $DB->get_field('local_gestaoacademica_unidade_curricular', 'title', ['id' => $candidata]);
-            if ($titulo !== false && trim((string) $titulo) !== '') {
-                $unidade = (string) $titulo;
+            $registro = $DB->get_record('local_gestaoacademica_unidade_curricular', ['id' => $candidata], 'id, title, sigla');
+            if (!$registro) {
+                continue;
+            }
+            $rotulo = trim((string) ($registro->sigla ?? '')) ?: trim((string) $registro->title);
+            if ($rotulo !== '') {
+                $unidade = $rotulo;
                 break;
             }
         }
@@ -407,6 +413,9 @@ class listas_presenca {
         return [
             'tipos' => enquetes::listar_tipos(self::MODALIDADE),
             'legendas' => self::legendas_motivo(),
+            // O formulário avisa quando a categoria de motivos de ausência não
+            // existe (as legendas de motivo saem da categoria, não da marcação).
+            'categorias' => legendas::categorias(),
             'listas' => self::listar_listas(),
             'tempolimite' => self::tempo_limite(),
         ];
@@ -465,16 +474,17 @@ class listas_presenca {
 
 
     /**
-     * Legendas cadastradas como **motivo de ausência**.
+     * Legendas da categoria **Motivos de ausência**.
      *
      * São elas que a etapa Motivo de ausência mostra e que o responsável pela
      * primeira tarefa escolhe para cada ausente: a lista usa a legenda direto,
-     * sem copiar nome, sigla e código para um cadastro de motivo.
+     * sem copiar nome, sigla e código para um cadastro de motivo. A categoria é
+     * a fonte de verdade — a marcação de serviço é derivada dela.
      *
      * @return array
      */
     public static function legendas_motivo(): array {
-        return legendas::listar(legendas::USO_MOTIVO);
+        return legendas::listar(legendas::SERVICO_LISTA_PRESENCA);
     }
     /**
      * Listas já encaminhadas.
@@ -693,6 +703,12 @@ class listas_presenca {
             'title' => (string) $enquete->title,
             'arquivado' => (int) $enquete->arquivadaem > 0,
             'arquivadaem' => (int) $enquete->arquivadaem,
+            // Modalidade de lista de presença escolhida na criação (0 = lista antiga).
+            'modalidadeid' => (int) ($enquete->modalidadeid ?? 0),
+            'modalidadenome' => (int) ($enquete->modalidadeid ?? 0) > 0
+                ? (string) ($DB->get_field(lista_modalidades::TABELA_MODALIDADE, 'title',
+                    ['id' => (int) $enquete->modalidadeid]) ?: '')
+                : '',
             'tipoid' => (int) $lista->tipoid,
             'tiponome' => $tipo['name'],
             'tempolimite' => (int) $lista->tempolimite,
@@ -1616,15 +1632,34 @@ class listas_presenca {
      */
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
-        // O tipo da lista é uma **modalidade de fluxo** (o mesmo dos informes): a etapa
-        // Tipo de lista de presença saiu e a fila vem dele.
-        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        // A **modalidade de lista de presença** escolhida define a modalidade de fluxo
+        // e a check-list (como o diário de rotina, §11): o tipo do cliente é ignorado.
+        // Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem do payload, sem
+        // check-list.
+        $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+        $checklistid = 0;
+        if ($modalidadeid > 0) {
+            $modalidade = $DB->get_record(lista_modalidades::TABELA_MODALIDADE, ['id' => $modalidadeid]);
+            if (!$modalidade || !empty($modalidade->arquivado)) {
+                throw new \moodle_exception('erro_modalidade_lista_invalida', 'local_gestaoacademica');
+            }
+            // A lista recortada na tela não protege o payload: revalida o perfil.
+            if (!comum::perfil_alcanca(comum::perfis_gravados($modalidade->perfis ?? ''), $userid)) {
+                throw new \moodle_exception('erro_modalidade_lista_fora_do_perfil', 'local_gestaoacademica');
+            }
+            $tipoid = (int) $modalidade->tipoid;
+            $checklistid = lista_modalidades::checklist_da_modalidade($modalidadeid);
+        } else {
+            $tipoid = (int) ($dados['tipoid'] ?? 0);
+        }
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_lista_presenca_tipo_obrigatorio', 'local_gestaoacademica');
         }
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
         }
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
         // O tempo limite vem da agenda do primeiro evento (abaixo) e a lista grava
         // o snapshot na gravação.
         $tempolimite = self::TEMPO_LIMITE;
@@ -1798,7 +1833,7 @@ class listas_presenca {
         try {
             // O Título é o rótulo da lista e continua editável no modal de
             // confirmação (§6). Vazio, o servidor monta o automático:
-            // `<sigla do projeto>_<unidade>_<data do evento>_<evento>_` + 4 números.
+            // `<sigla do projeto>_<sigla da unidade>_<data do evento>_<evento>_` + 4 números.
             $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
                 $codigo = self::proximo_titulo(
@@ -1808,10 +1843,17 @@ class listas_presenca {
                 );
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
+            // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
+            // analista na Análise (o mesmo das demais modalidades, §11).
+            $itenschecklist = $checklistid > 0
+                ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+                : [];
             $enquete = (object) [
                 'title' => $codigo,
                 'tipoid' => $tipoid,
-                'modalidadeid' => 0,
+                'modalidadeid' => $modalidadeid,
+                'informemodalidadeid' => $checklistid,
+                'checklist' => json_encode($itenschecklist, JSON_UNESCAPED_UNICODE),
                 'groupids' => '[]',
                 'datainicio' => 0,
                 'datafim' => 0,
@@ -1886,6 +1928,7 @@ class listas_presenca {
                 self::abrir_tarefa_docente($enqueteid, $docenteid, $userid, $agora);
             }
             caixas::entregar_etapa_inicial($enqueteid, $userid);
+            tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -1994,6 +2037,16 @@ class listas_presenca {
         // O docente dono da etapa 1 só **assina**: a marcação P/A e os motivos
         // já vieram prontos da criação e não são alterados por ele.
         $lista['pode_parecer'] = $pode;
+        // Parecer salvo antes de encaminhar (`parecer_salvar`): o modal de ciência o
+        // traz de volta para reedição; ao encaminhar, `concluir_etapa()` o usa.
+        $salvo = $pode ? $DB->get_record('local_gestaoacademica_parecer', [
+            'enqueteid' => $enqueteid,
+            'userid' => $userid,
+            'etapaid' => (int) $primeira->id,
+        ], 'parecer, timemodified') : null;
+        $lista['parecer_atual'] = $salvo
+            ? ['parecer' => (string) $salvo->parecer, 'timemodified' => (int) $salvo->timemodified]
+            : null;
         $lista['pode_motivos'] = false;
         $lista['primeiro_responsavel'] = (int) $primeira->userid;
         $lista['legendas'] = self::legendas_motivo();

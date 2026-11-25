@@ -27,6 +27,11 @@
         aoAlternar,
         aoExportar,
         aoDetalhar,
+        tarefas = {},
+        aoAnalisar = null,
+        aoArquivar = null,
+        aoExcluirSelecionadas = null,
+        excluindo = false,
     }: {
         publicacoes: ResumoPublicacao[];
         abertaId: number | null;
@@ -39,6 +44,13 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Etapas do usuário por aviso: Analisar e Arquivar aparecem só onde há tarefa. */
+        tarefas?: Record<number, { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean }>;
+        aoAnalisar?: ((id: number, evento: MouseEvent) => void) | null;
+        aoArquivar?: ((id: number, evento: MouseEvent) => void) | null;
+        /** Só com `manage`: abre a confirmação da exclusão das linhas marcadas. */
+        aoExcluirSelecionadas?: (() => void) | null;
+        excluindo?: boolean;
     } = $props();
 
     // Cinco avisos por página, como nas listas de Cadastrados (§6). O filtro do
@@ -72,11 +84,13 @@
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
             </button>
+            {#if aoExcluirSelecionadas && selecionadas.length > 0}
+                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                    disabled={excluindo} onclick={() => aoExcluirSelecionadas?.()}>
+                    {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionadas.length})`}
+                </button>
+            {/if}
         </div>
-        <p class="sys-muted gs-lista-nota">
-            O CSV sai com o texto renderizado e os perfis que veem o aviso. Sem seleção,
-            exporta a lista filtrada.
-        </p>
     </div>
 {/if}
 {#if !publicacoes.length}
@@ -172,6 +186,20 @@
                                 onclick={(evento) => aoDetalhar(publicacao.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {publicacao.name}</span>
                             </button>
+                            {#if aoAnalisar && tarefas[publicacao.id]?.analise}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoAnalisar?.(publicacao.id, evento)}>
+                                    {tarefas[publicacao.id]?.analisada ? 'Ver análise' : 'Analisar'}<span class="gs-oculto"> {publicacao.name}</span>
+                                </button>
+                            {/if}
+                            {#if aoArquivar && tarefas[publicacao.id]?.arquivo}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    aria-haspopup="dialog"
+                                    onclick={(evento) => aoArquivar?.(publicacao.id, evento)}>
+                                    {tarefas[publicacao.id]?.arquivada ? 'Ver arquivo' : 'Arquivar'}<span class="gs-oculto"> {publicacao.name}</span>
+                                </button>
+                            {/if}
                         </td>
                     </TableBodyRow>
                 {/each}

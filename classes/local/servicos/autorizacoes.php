@@ -39,7 +39,12 @@ class autorizacoes {
     /** Tabela da matriz por perfil. */
     public const TABELA = 'local_gestaoacademica_autorizacao';
 
-    /** Perfil de quem administra o plugin. */
+    /**
+     * Gestor **do Moodle**: administrador do site ou quem tem
+     * `local/gestaoacademica:manage`. Vem do Moodle, não de cadastro do plugin,
+     * e fica fora da matriz. Não confundir com o Gestor acadêmico
+     * ({@see self::PERFIL_GESTOR_ACADEMICO}), que é perfil do plugin.
+     */
     public const PERFIL_GESTOR = 'gestor';
     /** Perfil de quem tem designação em vigor em alguma unidade didática. */
     public const PERFIL_DOCENTE = 'docente';
@@ -47,8 +52,23 @@ class autorizacoes {
     public const PERFIL_TECNICO = 'tecnico';
     /** Perfil de quem tem designação em vigor com a ocupação Pedagogo. */
     public const PERFIL_PEDAGOGO = 'pedagogo';
-    /** Perfil de qualquer outro usuário logado. */
-    public const PERFIL_COMUM = 'comum';
+    /** Perfil de quem tem designação em vigor com a ocupação Psicopedagogo. */
+    public const PERFIL_PSICOPEDAGOGO = 'psicopedagogo';
+    /**
+     * Gestor acadêmico: **perfil dentro do plugin Gestão acadêmica**, de quem tem
+     * designação em vigor com a ocupação Gestor acadêmico. Entra na matriz e não
+     * recebe `manage`. Não confundir com o **gestor** ({@see self::PERFIL_GESTOR}),
+     * que é o gestor do Moodle (admin/`manage`) e fica fora da matriz.
+     */
+    public const PERFIL_GESTOR_ACADEMICO = 'gestor_academico';
+    /**
+     * Perfil de quem é discente: usuário de **turma cadastrada e vinculada a um
+     * curso** (o vínculo acadêmico base). Só isso torna alguém discente: o
+     * usuário sem nenhum perfil **não** é discente e não mexe no plugin
+     * ({@see \local_gestaoacademica\local\capabilities::tem_perfil()}).
+     */
+    public const PERFIL_DISCENTE = 'discente';
+
 
     /**
      * Perfis da matriz, na ordem da tela.
@@ -57,14 +77,15 @@ class autorizacoes {
      * plugin sempre veem todo o plugin, e esconder botão dele seria uma forma de
      * se trancar fora do próprio cadastro. A matriz governa os outros quatro.
      */
-    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_PEDAGOGO, self::PERFIL_COMUM];
+    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_PEDAGOGO,
+        self::PERFIL_PSICOPEDAGOGO, self::PERFIL_GESTOR_ACADEMICO, self::PERFIL_DISCENTE];
 
     /**
      * Botões que cada perfil vê **sem nenhuma configuração gravada**.
      *
      * O padrão reproduz o que o plugin mostrava antes da matriz: o docente com
      * designação em vigor vê os envios do Acesso e os relatórios por estudante, o
-     * usuário comum vê o Histórico acadêmico discente e o Explorador de formação,
+     * usuário comum vê o Relatório discente e o Explorador de formação,
      * e quem tem a leitura do plugin (técnico acadêmico) vê tudo — junto do
      * gestor, que nunca entra na matriz. O pedagogo também não tem entrada aqui:
      * sem linha gravada ele vê **todos** os botões (tudo marcado por padrão).
@@ -74,7 +95,7 @@ class autorizacoes {
     public const PADRAO = [
         self::PERFIL_DOCENTE => [
             // Serviços do Acesso liberados pela designação em vigor.
-            'informe', 'listapresenca', 'diario',
+            'informe', 'listapresenca', 'diario', 'rotina',
             // Caixa: os botões das linhas e o CSV dos avisos.
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Relatórios por estudante, sem Dashboard, modalidades nem TRI.
@@ -83,15 +104,57 @@ class autorizacoes {
             // evidências do relatório.
             'rel_historico', 'rel_docente', 'rel_explorador', 'rel_neuro',
         ],
-        self::PERFIL_COMUM => [
+        self::PERFIL_DISCENTE => [
             // Sem view: o envio do informe e da lista de presença (pelo Novo) e a
-            // própria Caixa.
-            'informe', 'listapresenca',
+            // própria Caixa. O diário de rotina também: o discente o monta com as
+            // turmas de que faz parte.
+            'informe', 'listapresenca', 'rotina',
+            // O plano de aprendizagem é do próprio discente (um por curso).
+            'plano',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
-            // Os dois relatórios que o usuário comum sempre viu.
-            'rel_historico', 'rel_explorador',
+            // Sem relatórios: o discente não acessa a seção Relatórios (o grupo
+            // está travado em GRUPOS_BLOQUEADOS); o acompanhamento dele é o
+            // Plano de aprendizagem.
         ],
     ];
+
+    /**
+     * Grupos do catálogo que um perfil **nunca** recebe, mesmo marcando na matriz.
+     *
+     * O discente e o docente não fazem cadastro nem mexem no currículo: os botões
+     * de **Cadastros** e de **Currículo** ficam travados para os dois. Travado =
+     * fora do padrão, recusado na gravação e
+     * desabilitado na tela. Os serviços de envio não são cadastro e continuam na
+     * matriz.
+     *
+     * @var array<string, string[]>
+     */
+    public const GRUPOS_BLOQUEADOS = [
+        self::PERFIL_DOCENTE => ['Cadastros', 'Currículo'],
+        // O discente também não vê relatórios: a seção inteira fica fechada para
+        // quem só tem esse perfil ({@see self::somente_discente()}).
+        self::PERFIL_DISCENTE => ['Cadastros', 'Currículo', 'Relatórios'],
+    ];
+
+    /**
+     * Chaves que o perfil nunca recebe ({@see self::GRUPOS_BLOQUEADOS}).
+     *
+     * @param string $perfil
+     * @return string[]
+     */
+    public static function bloqueadas(string $perfil): array {
+        $grupos = self::GRUPOS_BLOQUEADOS[$perfil] ?? [];
+        if (!$grupos) {
+            return [];
+        }
+        $chaves = [];
+        foreach (self::catalogo() as $botao) {
+            if (in_array($botao['grupo'], $grupos, true)) {
+                $chaves[] = (string) $botao['chave'];
+            }
+        }
+        return $chaves;
+    }
 
     /** Rótulos dos perfis. */
     public const ROTULOS = [
@@ -99,7 +162,9 @@ class autorizacoes {
         self::PERFIL_DOCENTE => 'Docente',
         self::PERFIL_TECNICO => 'Técnico acadêmico',
         self::PERFIL_PEDAGOGO => 'Pedagogo',
-        self::PERFIL_COMUM => 'Comum',
+        self::PERFIL_PSICOPEDAGOGO => 'Psicopedagogo',
+        self::PERFIL_GESTOR_ACADEMICO => 'Gestor acadêmico',
+        self::PERFIL_DISCENTE => 'Discente',
     ];
 
     /**
@@ -111,12 +176,14 @@ class autorizacoes {
     public static function catalogo(): array {
         return [
             // Serviços: os envios que geram registros para análise e arquivamento.
-            ['chave' => 'informe', 'rotulo' => 'Informe', 'grupo' => 'Serviços'],
+            ['chave' => 'informe', 'rotulo' => 'Formulário', 'grupo' => 'Serviços'],
             ['chave' => 'publicacao', 'rotulo' => 'Aviso', 'grupo' => 'Serviços'],
             ['chave' => 'enquete', 'rotulo' => 'Enquete', 'grupo' => 'Serviços'],
             ['chave' => 'programacao', 'rotulo' => 'Programação', 'grupo' => 'Serviços'],
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
             ['chave' => 'diario', 'rotulo' => 'Diário de instrução', 'grupo' => 'Serviços'],
+            ['chave' => 'rotina', 'rotulo' => 'Diário de rotina', 'grupo' => 'Serviços'],
+            ['chave' => 'plano', 'rotulo' => 'Plano de aprendizagem', 'grupo' => 'Serviços'],
 
             // Cadastros: pessoas, estrutura, catálogos e as modalidades.
             ['chave' => 'grupo', 'rotulo' => 'Grupo', 'grupo' => 'Cadastros'],
@@ -140,9 +207,12 @@ class autorizacoes {
             ['chave' => 'competencia_modalidade', 'rotulo' => 'Modalidade de competência', 'grupo' => 'Cadastros'],
             ['chave' => 'itens', 'rotulo' => 'Atividades especializadas', 'grupo' => 'Cadastros'],
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
-            ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de informe', 'grupo' => 'Cadastros'],
+            ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de formulário', 'grupo' => 'Cadastros'],
             ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],
             ['chave' => 'enquetemodalidade', 'rotulo' => 'Modalidade de enquete', 'grupo' => 'Cadastros'],
+            ['chave' => 'rotinamodalidade', 'rotulo' => 'Modalidade de diário de rotina', 'grupo' => 'Cadastros'],
+            ['chave' => 'diariomodalidade', 'rotulo' => 'Modalidade de diário de instrução', 'grupo' => 'Cadastros'],
+            ['chave' => 'listamodalidade', 'rotulo' => 'Modalidade de lista de presença', 'grupo' => 'Cadastros'],
             ['chave' => 'autorizacoes', 'rotulo' => 'Autorizações', 'grupo' => 'Cadastros'],
 
             // Currículo: as unidades, o currículo, os cursos e os itens avaliativos.
@@ -152,8 +222,6 @@ class autorizacoes {
             ['chave' => 'unidades', 'rotulo' => 'Unidade didática', 'grupo' => 'Currículo'],
             ['chave' => 'livro', 'rotulo' => 'Gestão de conteúdo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],
-            ['chave' => 'curr_prerequisito', 'rotulo' => 'Pré-requisito', 'grupo' => 'Currículo'],
-            ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao_tipo', 'rotulo' => 'Modalidade de avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'classificador', 'rotulo' => 'Itens avaliativos', 'grupo' => 'Currículo'],
             ['chave' => 'avaliacao', 'rotulo' => 'Livro de notas', 'grupo' => 'Currículo'],
@@ -164,14 +232,15 @@ class autorizacoes {
             // Relatórios: os itens da sidebar do Relatório, incluindo o Dashboard.
             ['chave' => 'rel_dashboard', 'rotulo' => 'Dashboard', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_enquete', 'rotulo' => 'Relatório de enquetes', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_informe', 'rotulo' => 'Relatório de informes', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_informe', 'rotulo' => 'Relatório de formulários', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_publicacao', 'rotulo' => 'Relatório de avisos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_lista_presenca', 'rotulo' => 'Relatório de listas de presença', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_diario', 'rotulo' => 'Relatório de diários de instrução', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_rotina', 'rotulo' => 'Relatório de diários de rotina', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_programacao', 'rotulo' => 'Relatório de programação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_historico', 'rotulo' => 'Histórico acadêmico discente', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_docente', 'rotulo' => 'Histórico acadêmico docente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_historico', 'rotulo' => 'Relatório discente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_docente', 'rotulo' => 'Relatório docente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Perfil cognitivo', 'grupo' => 'Relatórios'],
 
@@ -223,6 +292,11 @@ class autorizacoes {
             // Só chave que ainda existe no catálogo: botão removido não volta.
             $selecao[$perfil] = array_values(array_intersect($gravadas, $todas));
         }
+        // Grupos travados (o discente não faz cadastro) saem mesmo de uma linha
+        // gravada antes da trava.
+        foreach ($selecao as $perfil => $chaves) {
+            $selecao[$perfil] = array_values(array_diff($chaves, self::bloqueadas($perfil)));
+        }
         return $selecao;
     }
 
@@ -239,6 +313,8 @@ class autorizacoes {
                 'valor' => $perfil,
                 'rotulo' => self::ROTULOS[$perfil] ?? $perfil,
                 'botoes' => $selecao[$perfil],
+                // Botões que a tela mostra desabilitados para o perfil.
+                'bloqueados' => self::bloqueadas($perfil),
             ];
         }
         return ['perfis' => $perfis, 'botoes' => self::catalogo(),
@@ -248,7 +324,7 @@ class autorizacoes {
     }
 
     /**
-     * Grava a matriz dos perfis (docente, técnico acadêmico, pedagogo e comum).
+     * Grava a matriz dos perfis (docente, técnico acadêmico, pedagogo e discente).
      *
      * A tela envia a lista completa; o que não vier (ou vier desconhecido) fica
      * desmarcado — é assim que se desliga um botão.
@@ -268,7 +344,10 @@ class autorizacoes {
         $DB->delete_records(self::TABELA, ['perfil' => self::PERFIL_GESTOR]);
         foreach (self::PERFIS as $perfil) {
             $recebidas = is_array($selecao[$perfil] ?? null) ? $selecao[$perfil] : [];
-            $liberadas = array_values(array_intersect(array_map('strval', $recebidas), $todas));
+            $liberadas = array_values(array_diff(
+                array_intersect(array_map('strval', $recebidas), $todas),
+                self::bloqueadas($perfil)
+            ));
             $registro = $DB->get_record(self::TABELA, ['perfil' => $perfil], 'id');
             $dados = (object) [
                 'perfil' => $perfil,
@@ -292,10 +371,11 @@ class autorizacoes {
      *
      * Um usuário pode acumular perfis: gestor (administrador ou manage),
      * docente (designação vigente para a ocupação **Docente**), técnico
-     * acadêmico (designação vigente para a ocupação **Técnico acadêmico**) e
-     * comum (usuário **cadastrado em alguma turma** — o vínculo acadêmico base —
-     * somado aos demais, e perfil de quem não tem nenhum). As autorizações dos perfis são
-     * somadas em `do_usuario()`.
+     * acadêmico (designação vigente para a ocupação **Técnico acadêmico**),
+     * pedagogo e **discente** — quem está em **turma cadastrada e vinculada a um
+     * curso** (`_curso_vinculo.turmaids`) —, somados aos demais. As autorizações
+     * dos perfis são somadas em `do_usuario()`. Sem nenhum deles a lista sai
+     * **vazia**: o usuário não é discente por exclusão.
      *
      * @param int $userid 0 usa o usuário da sessão
      * @return string[]
@@ -305,7 +385,7 @@ class autorizacoes {
 
         $userid = $userid ?: (int) $USER->id;
         if ($userid <= 0) {
-            return [self::PERFIL_COMUM];
+            return [];
         }
         $perfis = [];
         if (is_siteadmin($userid) || capabilities::can_for(capabilities::MANAGE, $userid)) {
@@ -320,23 +400,44 @@ class autorizacoes {
         if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_PEDAGOGO)) {
             $perfis[] = self::PERFIL_PEDAGOGO;
         }
-        if (gestor::em_turma($userid)) {
-            $perfis[] = self::PERFIL_COMUM;
+        if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_PSICOPEDAGOGO)) {
+            $perfis[] = self::PERFIL_PSICOPEDAGOGO;
         }
-        // Sem nenhum perfil (nem gestor, nem designação de Docente/Técnico
-        // acadêmico, nem turma) o usuário fica no comum: ele vê o Acesso ao
-        // informe e o que a matriz de Autorizações liberar para o comum.
-        return $perfis ?: [self::PERFIL_COMUM];
+        if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_GESTOR_ACADEMICO)) {
+            $perfis[] = self::PERFIL_GESTOR_ACADEMICO;
+        }
+        if (gestor::em_turma_vinculada($userid)) {
+            $perfis[] = self::PERFIL_DISCENTE;
+        }
+        // Sem nenhum perfil (nem gestor, nem designação, nem turma vinculada) a
+        // lista fica vazia: o usuário não é discente por exclusão e não mexe no
+        // plugin (menu, páginas, API e arquivos recusam, `capabilities::tem_perfil()`).
+        return $perfis;
+    }
+
+    /**
+     * O usuário tem **só** o perfil discente?
+     *
+     * É quem fica fora da seção Relatórios: a página, o item do menu de seções
+     * e as operações de leitura de relatório recusam. Quem acumula o discente
+     * com outro perfil (docente, técnico, gestor…) continua com os relatórios
+     * pelo outro perfil.
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function somente_discente(int $userid = 0): bool {
+        return self::perfis_do_usuario($userid) === [self::PERFIL_DISCENTE];
     }
 
     /**
      * Perfil principal do usuário (o de maior privilégio).
      *
      * @param int $userid 0 usa o usuário da sessão
-     * @return string
+     * @return string '' quando o usuário não tem perfil
      */
     public static function perfil_do_usuario(int $userid = 0): string {
-        return self::perfis_do_usuario($userid)[0];
+        return self::perfis_do_usuario($userid)[0] ?? '';
     }
 
     /**
@@ -386,13 +487,14 @@ class autorizacoes {
         'dashboard_resumo' => ['rel_dashboard'],
         'alertas_frequencia_listar' => ['rel_dashboard', 'rel_lista_presenca'],
         'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_programacao', 'rel_curso'],
+            'rel_diario', 'rel_rotina', 'rel_programacao', 'rel_curso'],
         // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
         // união de todas (GA-06). O `relatorio_registro` confere a modalidade do
         // registro no `switch`; as chaves aqui são só as que ele pode atender.
         'relatorio_detalhar' => ['rel_enquete'],
+        'relatorio_enquetes_agregado' => ['rel_enquete'],
         'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario'],
+            'rel_diario', 'rel_rotina'],
         'relatorio_respostas' => ['rel_enquete'],
         'relatorio_lista_discentes' => ['rel_lista_presenca'],
         'relatorio_lista_discente' => ['rel_lista_presenca'],
@@ -454,6 +556,7 @@ class autorizacoes {
         'publicacao' => 'rel_publicacao',
         'lista_presenca' => 'rel_lista_presenca',
         'diario' => 'rel_diario',
+        'rotina' => 'rel_rotina',
     ];
 
     /**

@@ -44,6 +44,7 @@ use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
 use local_gestaoacademica\local\servicos\neuro_atividades;
+use local_gestaoacademica\local\servicos\perfil_cognitivo;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -117,6 +118,17 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'relatorio' => relatorios::detalhar(
                     (int) ($payload['enqueteid'] ?? 0)
                 )]);
+                return true;
+
+            case 'relatorio_enquetes_agregado':
+                // PDF do card Relatórios: as enquetes escolhidas, somadas por
+                // modalidade (mesmas perguntas), pela chave do relatório de enquetes.
+                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true] + relatorios::agregar_enquetes(
+                    (array) ($payload['enqueteids'] ?? [])
+                ));
                 return true;
 
             case 'relatorio_respostas':
@@ -276,13 +288,14 @@ final class acoes_relatorios {
                 return true;
 
             case 'neuro_relatorio':
-                // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
-                // Os filtros de curso e questionário recortam as tentativas do relatório.
+                // Perfil cognitivo: a leitura estado × traço de cada função
+                // (prolongada, momentânea, inconclusiva ou sem dificuldade), somente
+                // leitura. Os filtros de curso e questionário recortam as tentativas.
                 // O estudante está no escopo de quem consulta (GA-05).
                 if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'relatorio' => neuro::relatorio(
+                resposta::enviar(['ok' => true, 'relatorio' => perfil_cognitivo::relatorio(
                     (int) ($payload['userid'] ?? 0),
                     (int) ($payload['cursoid'] ?? 0),
                     (int) ($payload['quizid'] ?? 0)
@@ -294,7 +307,7 @@ final class acoes_relatorios {
                 if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'evidencias' => neuro::evidencias(
+                resposta::enviar(['ok' => true, 'evidencias' => perfil_cognitivo::evidencias(
                     (int) ($payload['userid'] ?? 0),
                     (int) ($payload['funcaoid'] ?? 0)
                 )]);
@@ -554,7 +567,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'historico_usuarios':
-                // Seletor do histórico acadêmico discente: a lista é o **escopo** de
+                // Seletor do relatório discente: a lista é o **escopo** de
                 // quem consulta (GA-05) — gestão vê todos, o docente vê os alunos das
                 // suas unidades e o comum vê só o próprio.
                 resposta::enviar(['ok' => true,
@@ -578,6 +591,37 @@ final class acoes_relatorios {
                 }
                 resposta::enviar(['ok' => true, 'relatorio' => historico_discente::relatorio(
                     $estudantehistoricoalvo
+                )]);
+                return true;
+
+            case 'plano_aprendizagem_listar':
+                // O payload não escolhe o discente: o plano é sempre o do usuário
+                // da sessão, então não há guarda por aluno a fazer.
+                resposta::enviar(['ok' => true,
+                    'planos' => \local_gestaoacademica\local\servicos\planos_aprendizagem::planos((int) $USER->id),
+                    'assinatura' => \local_gestaoacademica\local\servicos\planos_aprendizagem::assinatura((int) $USER->id)]);
+                return true;
+
+            case 'plano_aprendizagem_assinatura':
+                // Consulta leve da tela do plano: muda quando o Relatório discente
+                // grava uma situação do usuário da sessão.
+                resposta::enviar(['ok' => true,
+                    'assinatura' => \local_gestaoacademica\local\servicos\planos_aprendizagem::assinatura((int) $USER->id)]);
+                return true;
+
+            case 'historico_informes':
+                // Acompanhamento do discente: informes em que ele é criador,
+                // acompanhante, responsável por etapa ou participante da troca de
+                // informações. A guarda por aluno é a mesma do histórico (GA-05).
+                $estudanteinformesalvo = (int) ($payload['userid'] ?? 0);
+                if (!historico_discente::pode_ver($estudanteinformesalvo, (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_discente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'informes' => historico_discente::informes(
+                    $estudanteinformesalvo
                 )]);
                 return true;
 
@@ -645,7 +689,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'historico_docente_usuarios':
-                // Seletor do histórico acadêmico docente: a lista é o escopo de quem
+                // Seletor do relatório docente: a lista é o escopo de quem
                 // consulta (GA-05) — gestão vê todos, o docente vê a si e a quem
                 // compartilha unidade didática em vigor.
                 resposta::enviar(['ok' => true,
@@ -665,6 +709,36 @@ final class acoes_relatorios {
                     ], 403);
                 }
                 resposta::enviar(['ok' => true, 'relatorio' => historico_docente::relatorio(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
+
+            case 'historico_docente_informes':
+                // Acompanhamento do docente: os mesmos informes ligados à pessoa
+                // (criador, acompanhante, etapa ou troca de informações), com a
+                // guarda por docente do histórico (GA-05).
+                if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_docente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'informes' => historico_docente::informes(
+                    (int) ($payload['userid'] ?? 0)
+                )]);
+                return true;
+
+            case 'historico_docente_indicacao':
+                // Indicação do docente: certificações das designações e as
+                // unidades didáticas que se relacionam com elas. A guarda é a
+                // mesma leitura por docente do histórico (GA-05).
+                if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                    resposta::enviar([
+                    'ok' => false,
+                    'error' => get_string('api_erro_historico_docente_escopo', 'local_gestaoacademica'),
+                    ], 403);
+                }
+                resposta::enviar(['ok' => true, 'indicacao' => historico_docente::indicacao(
                     (int) ($payload['userid'] ?? 0)
                 )]);
                 return true;

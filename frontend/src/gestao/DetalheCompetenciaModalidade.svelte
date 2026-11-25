@@ -10,6 +10,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
+    import AcordeaoDetalhe from '../lib/detalhe/AcordeaoDetalhe.svelte';
     import { dataHora, SEM_DATA } from '../lib/datas';
     import { textoArquivado } from '../lib/arquivado';
     import type { Auditoria, CompetenciaModalidade } from '../lib/types';
@@ -84,12 +85,13 @@
                 <dd>{detalhe.timemodified ? dataHora(detalhe.timemodified) : SEM_DATA}</dd>
             </dl>
 
-            <h3 class="sys-cartao-titulo">Histórico</h3>
-            {#if historico.length === 0}
-                <p class="sys-vazio">Nenhuma gravação registrada.</p>
-            {:else}
-                <AuditoriaLista registros={historico} />
-            {/if}
+            <AcordeaoDetalhe id="gs-detalhe-auditoria-cadastro" titulo="Trilha de auditoria" nivel={3}>
+                {#if historico.length === 0}
+                    <p class="sys-vazio">Nenhuma gravação registrada.</p>
+                {:else}
+                    <AuditoriaLista registros={historico} />
+                {/if}
+            </AcordeaoDetalhe>
         {/if}
     </div>
 </div>

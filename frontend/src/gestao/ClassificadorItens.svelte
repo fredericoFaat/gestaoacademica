@@ -34,6 +34,8 @@
         qtypename: string;
         status: string;
         funcoes: string[];
+        /** Títulos dos conteúdos curriculares relacionados. */
+        conteudos?: string[];
         pendente: boolean;
     }
     interface Alternativa {
@@ -56,6 +58,24 @@
         title: string;
         /** Sigla da função cognitiva: é o rótulo mostrado no classificador. */
         sigla: string;
+    }
+    /** Conteúdo curricular para a relação, com a unidade e a ementa (o Título se repete). */
+    interface ConteudoOpcao {
+        id: number;
+        title: string;
+        unidades: string[];
+        ementas: string[];
+        unidadeids?: number[];
+        ementaids?: number[];
+        cursoids?: number[];
+        teoria: boolean;
+        pratica: boolean;
+    }
+    /** Catálogos do filtro em cascata dos conteúdos: curso → unidade didática → ementa. */
+    interface FiltrosConteudo {
+        cursos: { id: number; title: string }[];
+        unidades: { id: number; title: string; sigla: string; cursoids: number[] }[];
+        ementas: { id: number; title: string; unidadeids: number[] }[];
     }
     type Filtro = 'todas' | 'pendentes' | 'classificadas';
 
@@ -82,6 +102,41 @@
 
     let funcoesSelecionadas = $state<number[]>([]);
     let maxFuncoes = $state(4);
+    // Conteúdos curriculares relacionados à questão (até `maxConteudos`).
+    let conteudos = $state<ConteudoOpcao[]>([]);
+    let conteudosSelecionados = $state<number[]>([]);
+    let maxConteudos = $state(4);
+    let buscaConteudo = $state('');
+    let filtros = $state<FiltrosConteudo>({ cursos: [], unidades: [], ementas: [] });
+    let filtroCurso = $state(0);
+    let filtroUnidade = $state(0);
+    let filtroEmenta = $state(0);
+    // Cascata: o curso recorta as unidades; a unidade (ou, sem ela, as unidades
+    // do curso) recorta as ementas.
+    let unidadesDoFiltro = $derived(
+        filtros.unidades.filter((u) => filtroCurso === 0 || u.cursoids.includes(filtroCurso)),
+    );
+    let ementasDoFiltro = $derived.by(() => {
+        const unidades = filtroUnidade > 0 ? [filtroUnidade] : filtroCurso > 0 ? unidadesDoFiltro.map((u) => u.id) : [];
+        return filtros.ementas.filter((e) => unidades.length === 0 || e.unidadeids.some((id) => unidades.includes(id)));
+    });
+    let filtroAtivo = $derived(filtroCurso > 0 || filtroUnidade > 0 || filtroEmenta > 0 || buscaConteudo.trim() !== '');
+
+    function trocarFiltroCurso(): void {
+        if (filtroUnidade > 0 && !unidadesDoFiltro.some((u) => u.id === filtroUnidade)) filtroUnidade = 0;
+        trocarFiltroUnidade();
+    }
+
+    function trocarFiltroUnidade(): void {
+        if (filtroEmenta > 0 && !ementasDoFiltro.some((e) => e.id === filtroEmenta)) filtroEmenta = 0;
+    }
+
+    function limparFiltros(): void {
+        filtroCurso = 0;
+        filtroUnidade = 0;
+        filtroEmenta = 0;
+        buscaConteudo = '';
+    }
     let aviso = $state('');
 
     let bancos = $derived.by(() => {
@@ -103,6 +158,45 @@
     let funcoesRelacionadas = $derived(funcoesSelecionadas.map((id) =>
         funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, title: '', sigla: '' }));
 
+    let conteudosRelacionados = $derived(conteudosSelecionados.map((id) =>
+        conteudos.find((conteudo) => conteudo.id === id)
+            ?? { id, title: `Conteúdo #${id}`, unidades: [], ementas: [], teoria: false, pratica: false }));
+
+    /** Texto de comparação sem acento e minúsculo, para a busca dos conteúdos. */
+    function normalizar(texto: string): string {
+        return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+    // Filtros (curso, unidade didática, ementa) e busca por Título, unidade ou
+    // ementa; os conteúdos já escolhidos ficam sempre na lista.
+    let conteudosFiltrados = $derived.by(() => {
+        const termo = normalizar(buscaConteudo.trim());
+        return conteudos.filter((conteudo) => {
+            if (conteudosSelecionados.includes(conteudo.id)) return true;
+            if (filtroCurso > 0 && !(conteudo.cursoids ?? []).includes(filtroCurso)) return false;
+            if (filtroUnidade > 0 && !(conteudo.unidadeids ?? []).includes(filtroUnidade)) return false;
+            if (filtroEmenta > 0 && !(conteudo.ementaids ?? []).includes(filtroEmenta)) return false;
+            return termo === ''
+                || normalizar([conteudo.title, ...conteudo.unidades, ...conteudo.ementas].join(' ')).includes(termo);
+        });
+    });
+
+    function abordagem(conteudo: ConteudoOpcao): string {
+        return conteudo.teoria && conteudo.pratica ? 'Te/Pr' : conteudo.teoria ? 'Te' : conteudo.pratica ? 'Pr' : '';
+    }
+
+    function alternarConteudo(id: number): void {
+        aviso = '';
+        if (conteudosSelecionados.includes(id)) {
+            conteudosSelecionados = conteudosSelecionados.filter((item) => item !== id);
+            return;
+        }
+        if (conteudosSelecionados.length >= maxConteudos) {
+            aviso = `É permitido relacionar no máximo ${maxConteudos} conteúdos curriculares por questão.`;
+            return;
+        }
+        conteudosSelecionados = [...conteudosSelecionados, id];
+    }
+
     onMount(async () => {
         await Promise.all([
             carregarCategorias(),
@@ -121,7 +215,10 @@
     }
 
     async function carregarFuncoes(): Promise<void> {
-        const r = await operationApi<{ funcoes: Relacao[]; max: number }>(
+        const r = await operationApi<{
+            funcoes: Relacao[]; max: number; conteudos?: ConteudoOpcao[]; maxconteudos?: number;
+            filtrosconteudo?: FiltrosConteudo;
+        }>(
             config.apiUrl, config.sesskey, 'classificador_funcoes');
         if (!r.ok) {
             aoErro(r.error);
@@ -129,6 +226,9 @@
         }
         funcoes = r.funcoes ?? [];
         maxFuncoes = r.max ?? 4;
+        conteudos = r.conteudos ?? [];
+        maxConteudos = r.maxconteudos ?? 4;
+        filtros = r.filtrosconteudo ?? { cursos: [], unidades: [], ementas: [] };
     }
 
     /** Troca a categoria: limpa a questão aberta e recarrega a lista. */
@@ -137,6 +237,7 @@
         questaoId = 0;
         questoes = [];
         funcoesSelecionadas = [];
+        conteudosSelecionados = [];
         aviso = '';
         void carregarQuestoes();
     }
@@ -172,6 +273,8 @@
         questaoId = id;
         detalhe = null;
         funcoesSelecionadas = [];
+        conteudosSelecionados = [];
+        buscaConteudo = '';
         aviso = '';
         if (id <= 0) {
             return;
@@ -180,7 +283,7 @@
         const [rDetalhe, rRelacoes] = await Promise.all([
             operationApi<{ questao: Detalhe }>(
                 config.apiUrl, config.sesskey, 'classificador_questao', { questionid: id }),
-            operationApi<{ funcaoids: number[] }>(
+            operationApi<{ funcaoids: number[]; conteudoids?: number[] }>(
                 config.apiUrl, config.sesskey, 'classificador_relacoes', { questionid: id }),
         ]);
         carregandoQuestao = false;
@@ -191,6 +294,7 @@
         detalhe = rDetalhe.questao;
         if (rRelacoes.ok) {
             funcoesSelecionadas = rRelacoes.funcaoids ?? [];
+            conteudosSelecionados = rRelacoes.conteudoids ?? [];
         } else {
             aoErro(rRelacoes.error);
         }
@@ -217,10 +321,11 @@
         }
         salvando = true;
         aviso = '';
-        const r = await operationApi<{ funcaoids: number[] }>(
+        const r = await operationApi<{ funcaoids: number[]; conteudoids?: number[] }>(
             config.apiUrl, config.sesskey, 'classificador_relacionar', {
                 questionid: detalhe.id,
                 funcaoids: funcoesSelecionadas,
+                conteudoids: conteudosSelecionados,
             });
         salvando = false;
         if (!r.ok) {
@@ -228,6 +333,7 @@
             return;
         }
         funcoesSelecionadas = r.funcaoids ?? [];
+        conteudosSelecionados = r.conteudoids ?? [];
         await recarregarQuestoes();
         aoSucesso('Relações salvas.');
     }
@@ -345,6 +451,21 @@
                         </fieldset>
 
                         <fieldset class="gs-fluxo">
+                            <legend>Conteúdos curriculares relacionados</legend>
+                            {#if conteudosRelacionados.length === 0}
+                                <p class="gs-classificador-item-meta">Nenhum conteúdo curricular relacionado.</p>
+                            {:else}
+                                <ul class="gs-classificador-lista-badges">
+                                    {#each conteudosRelacionados as conteudo (conteudo.id)}
+                                        <li class="gs-classificador-badge">
+                                            {#if abordagem(conteudo)}<code>{abordagem(conteudo)}</code>{/if}{conteudo.title}
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                        </fieldset>
+
+                        <fieldset class="gs-fluxo">
                             <legend>Enunciado</legend>
                             <div class="gs-classificador-conteudo">{@html renderizarTex(detalhe.questiontext)}</div>
                         </fieldset>
@@ -381,9 +502,6 @@
                                             Novas competências, perfis e funções cognitivas.
                                         </p>
                                     {:else}
-                                        <p class="gs-classificador-item-meta">
-                                            Selecione até {maxFuncoes} funções cognitivas.
-                                        </p>
                                         <ul class="gs-classificador-opcoes gs-classificador-opcoes-funcoes">
                                             {#each funcoes as funcao (funcao.id)}
                                                 {@const marcada = funcoesSelecionadas.includes(funcao.id)}
@@ -402,13 +520,103 @@
                                     {/if}
                                 </div>
                             </section>
+
+                            <section class="sys-cartao gs-classificador-card-funcoes">
+                                <div class="sys-cartao-corpo">
+                                    <div class="gs-classificador-cabecalho">
+                                        <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
+                                        <span class="gs-classificador-item-meta">
+                                            {conteudosSelecionados.length}/{maxConteudos} selecionado(s)
+                                        </span>
+                                    </div>
+                                    {#if !podeGerir}
+                                        <p class="sys-muted">Você não tem permissão para alterar as relações desta questão.</p>
+                                    {:else if conteudos.length === 0}
+                                        <p class="sys-muted">
+                                            Nenhum conteúdo curricular cadastrado. Cadastre em Gestão › Conteúdo curricular.
+                                        </p>
+                                    {:else}
+                                        <div class="gs-classificador-filtros" role="group" aria-label="Filtrar conteúdos curriculares">
+                                            <div>
+                                                <label class="sys-label" for="gs-classificador-filtro-curso">Curso</label>
+                                                <select id="gs-classificador-filtro-curso" class="sys-selecao"
+                                                    bind:value={filtroCurso} onchange={trocarFiltroCurso}>
+                                                    <option value={0}>Todos os cursos</option>
+                                                    {#each filtros.cursos as curso (curso.id)}
+                                                        <option value={curso.id}>{curso.title}</option>
+                                                    {/each}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="sys-label" for="gs-classificador-filtro-unidade">Unidade didática</label>
+                                                <select id="gs-classificador-filtro-unidade" class="sys-selecao"
+                                                    bind:value={filtroUnidade} onchange={trocarFiltroUnidade}>
+                                                    <option value={0}>Todas as unidades</option>
+                                                    {#each unidadesDoFiltro as unidade (unidade.id)}
+                                                        <option value={unidade.id}>
+                                                            {unidade.sigla && unidade.sigla !== unidade.title ? `${unidade.sigla} – ${unidade.title}` : unidade.title}
+                                                        </option>
+                                                    {/each}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="sys-label" for="gs-classificador-filtro-ementa">Ementa</label>
+                                                <select id="gs-classificador-filtro-ementa" class="sys-selecao"
+                                                    bind:value={filtroEmenta}>
+                                                    <option value={0}>Todas as ementas</option>
+                                                    {#each ementasDoFiltro as ementa (ementa.id)}
+                                                        <option value={ementa.id}>{ementa.title}</option>
+                                                    {/each}
+                                                </select>
+                                            </div>
+                                            <div class="gs-classificador-filtro-busca">
+                                                <label class="sys-label" for="gs-classificador-busca-conteudo">Buscar conteúdo</label>
+                                                <input id="gs-classificador-busca-conteudo" class="sys-campo" type="search"
+                                                    placeholder="Título, unidade didática ou ementa" bind:value={buscaConteudo} />
+                                            </div>
+                                        </div>
+                                        <p class="gs-classificador-item-meta" role="status" aria-live="polite">
+                                            {conteudosFiltrados.length} de {conteudos.length} conteúdo(s) na lista
+                                            {#if filtroAtivo}
+                                                · <button type="button" class="gs-classificador-limpar" onclick={limparFiltros}>Limpar filtros</button>
+                                            {/if}
+                                        </p>
+                                        {#if conteudosFiltrados.length === 0}
+                                            <p class="sys-muted">Nenhum conteúdo curricular com esses filtros.</p>
+                                        {:else}
+                                            <ul class="gs-classificador-opcoes gs-classificador-opcoes-funcoes">
+                                                {#each conteudosFiltrados as conteudo (conteudo.id)}
+                                                    {@const marcada = conteudosSelecionados.includes(conteudo.id)}
+                                                    {@const bloqueada = !marcada && conteudosSelecionados.length >= maxConteudos}
+                                                    <li>
+                                                        <label class="gs-classificador-opcao" class:bloqueada>
+                                                            <input type="checkbox" class="sys-caixa-selecao"
+                                                                checked={marcada} disabled={bloqueada}
+                                                                onchange={() => alternarConteudo(conteudo.id)} />
+                                                            <span class="gs-classificador-codigo">{abordagem(conteudo) || SEM_DATA}</span>
+                                                            <span class="gs-classificador-conteudo-texto">
+                                                                <span>{conteudo.title}</span>
+                                                                {#if conteudo.unidades.length || conteudo.ementas.length}
+                                                                    <span class="gs-classificador-item-meta">
+                                                                        {[...conteudo.unidades, ...conteudo.ementas].join(' · ')}
+                                                                    </span>
+                                                                {/if}
+                                                            </span>
+                                                        </label>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        {/if}
+                                    {/if}
+                                </div>
+                            </section>
                         </div>
 
                         {#if podeGerir && aviso}
                             <Alerta tom="aviso" papel="status">{aviso}</Alerta>
                         {/if}
 
-                        {#if podeGerir && funcoes.length > 0}
+                        {#if podeGerir && (funcoes.length > 0 || conteudos.length > 0)}
                             <div class="gs-classificador-acoes">
                                 <button type="button" class="sys-botao sys-botao-primario"
                                     disabled={salvando} onclick={() => (confirmando = true)}>
@@ -416,12 +624,6 @@
                                 </button>
                             </div>
                         {/if}
-                    {:else}
-                        <p class="sys-vazio">
-                            {categoriaId > 0
-                                ? 'Selecione uma questão para analisar o enunciado, as alternativas e as relações.'
-                                : 'Selecione um banco e uma categoria para ver as questões.'}
-                        </p>
                     {/if}
                 </div>
             </div>
@@ -429,12 +631,42 @@
 
 <DialogoConfirmacao aberto={confirmando}
     titulo="Salvar relações"
-    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) à questão “${detalhe?.name ?? ''}”?`}
+    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) e ${conteudosSelecionados.length} conteúdo(s) curricular(es) à questão “${detalhe?.name ?? ''}”?`}
     textoConfirmar="Salvar relações"
     aoConfirmar={salvarRelacoes}
     aoCancelar={() => (confirmando = false)} />
 
 <style>
+    /* Filtros dos conteúdos: curso, unidade, ementa e a busca, quebrando linha. */
+    .gs-classificador-filtros {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        gap: 0.5rem 0.75rem;
+    }
+    .gs-classificador-filtros > div {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+    .gs-classificador-limpar {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--sys-brand);
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+    .gs-classificador-limpar:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+    /* Conteúdo na lista de escolha: Título e, abaixo, a unidade e a ementa. */
+    .gs-classificador-conteudo-texto {
+        display: grid;
+        gap: 0.1rem;
+        min-width: 0;
+    }
     .gs-classificador-corpo {
         display: grid;
         gap: 1rem;

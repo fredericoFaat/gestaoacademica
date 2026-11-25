@@ -51,6 +51,26 @@ class enquetes {
     public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
     /** Tabela de modalidades. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_enquete_modalidade';
+
+    /**
+     * Metadados curriculares da modalidade de enquete (opcionais): coluna JSON →
+     * [tabela referenciada, erro de id inexistente]. Só descrevem a modalidade;
+     * não mudam destinatários nem o fluxo da enquete.
+     */
+    public const METADADOS_MODALIDADE = [
+        'cursoids' => ['local_gestaoacademica_curso', 'erro_modalidade_enquete_curso_invalido'],
+        'unidadeids' => ['local_gestaoacademica_unidade_curricular', 'erro_modalidade_enquete_unidade_invalida'],
+        'ementaids' => ['local_gestaoacademica_unidade_curricular_ementa', 'erro_modalidade_enquete_ementa_invalida'],
+        'conteudoids' => ['local_gestaoacademica_unidade_curricular_elemento', 'erro_modalidade_enquete_conteudo_invalido'],
+    ];
+
+    /** Nome de cada lista de metadados no JSON da tela (ids → títulos). */
+    public const NOMES_METADADOS = [
+        'cursoids' => 'cursos',
+        'unidadeids' => 'unidades',
+        'ementaids' => 'ementas',
+        'conteudoids' => 'conteudos',
+    ];
     /** Tabela de enquetes. */
     public const TABELA_ENQUETE = 'local_gestaoacademica_enquete';
     /** Tabela de respostas (usada ao sincronizar as caixas de análise). */
@@ -62,7 +82,7 @@ class enquetes {
      * A modalidade de fluxo é cadastrada uma vez e marcado para os fluxos em que pode
      * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
      */
-    public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
+    public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
 
     /** Prefixo do código automático da modalidade. */
     /**
@@ -319,17 +339,44 @@ class enquetes {
      *
      * @return array
      */
-    public static function listar_modalidades(): array {
+    public static function listar_modalidades(bool $paraescolha = false, int $userid = 0): array {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'title', '*') as $m) {
+        $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'title', '*');
+        // Itens das check-lists herdadas, numa consulta: a nova enquete os mostra.
+        $idschecklist = array_values(array_unique(array_filter(array_map(
+            static fn($m): int => (int) ($m->informemodalidadeid ?? 0),
+            $registros
+        ))));
+        $itenschecklist = [];
+        if ($idschecklist) {
+            foreach ($DB->get_records_list(informes::TABELA_MODALIDADE, 'id', $idschecklist, '', 'id, itens') as $item) {
+                $itenschecklist[(int) $item->id] = tarefas::normalizar_checklist(
+                    json_decode((string) ($item->itens ?? ''), true) ?: []);
+            }
+        }
+        $titulos = self::titulos_metadados($registros);
+        foreach ($registros as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
+            // Check-list herdada pela enquete (0 = sem), com o Título para a lista.
+            $m->informemodalidadeid = (int) ($m->informemodalidadeid ?? 0);
+            $m->checklistnome = informes::nome_modalidade($m->informemodalidadeid);
+            $m->checklistitens = $itenschecklist[$m->informemodalidadeid] ?? [];
+            // Perfis que veem a modalidade na escolha da enquete (vazio = todos).
+            $m->perfis = comum::perfis_gravados($m->perfis ?? '');
+            self::com_metadados($m, $titulos);
             $saida[] = comum::com_nome($m);
         }
-        return $saida;
+        if (!$paraescolha) {
+            return $saida;
+        }
+        return array_values(array_filter(
+            $saida,
+            static fn($m): bool => comum::perfil_alcanca((array) ($m->perfis ?? []), $userid)
+        ));
     }
 
     /**
@@ -375,18 +422,25 @@ class enquetes {
      *
      * Devolve só o que os seletores e a prévia do fluxo precisam: as modalidades
      * de fluxo de **Enquete** (com a fila de tarefas), as modalidades e o **tipo**
-     * de cada pergunta — sem enunciados, alternativas, destinatários ou qualquer
-     * registro encaminhado. É a leitura que o Acesso usa, sem `view`.
+     * de cada pergunta — sem destinatários ou qualquer registro encaminhado. É a
+     * leitura que o Acesso usa, sem `view`.
+     *
+     * Com `$paraescolha` (a nova enquete), cada modalidade que o perfil do usuário
+     * alcança traz também a **página**, o **enunciado** e as **alternativas** de
+     * cada pergunta: quem encaminha vê, somente leitura, o questionário que vai
+     * enviar. Sem a escolha (contagem), segue só o tipo.
      *
      * @return array{tipos: array, modalidades: array}
      */
-    public static function catalogo(): array {
+    public static function catalogo(bool $paraescolha = false, int $userid = 0): array {
         $tipos = [];
         foreach (self::listar_tipos('enquete') as $tipo) {
             $tipos[] = [
                 'id' => (int) $tipo->id,
                 'name' => (string) ($tipo->name ?? $tipo->title ?? ''),
                 'title' => (string) ($tipo->title ?? ''),
+                // "Fora do fluxo" (§11): o formulário pede o acompanhante.
+                'forafluxo' => !empty($tipo->forafluxo),
                 'tarefas' => array_map(static function ($tarefa): array {
                     // `listar_tarefas()` devolve arrays; o acesso por objeto
                     // deixava a prévia do Acesso com a fila vazia.
@@ -402,18 +456,35 @@ class enquetes {
         }
 
         $modalidades = [];
-        foreach (self::listar_modalidades() as $modalidade) {
+        foreach (self::listar_modalidades($paraescolha, $userid) as $modalidade) {
             $perguntas = array_values(array_filter((array) ($modalidade->perguntas ?? []), 'is_array'));
             $modalidades[] = [
                 'id' => (int) $modalidade->id,
                 'name' => (string) ($modalidade->name ?? $modalidade->title ?? ''),
                 'title' => (string) ($modalidade->title ?? ''),
                 'tipoid' => (int) ($modalidade->tipoid ?? 0),
-                // Só o tipo de cada pergunta: a tela conta as respondíveis
-                // (`contarPerguntas`) e não precisa do texto do questionário.
-                'perguntas' => array_map(static function (array $pergunta): array {
-                    return ['tipo' => (string) ($pergunta['tipo'] ?? '')];
+                // Na escolha vão as páginas e os textos do questionário (a lista já
+                // está recortada pelos perfis da modalidade); fora dela, só o tipo.
+                'perguntas' => array_map(static function (array $pergunta) use ($paraescolha): array {
+                    $item = ['tipo' => (string) ($pergunta['tipo'] ?? '')];
+                    if ($paraescolha) {
+                        $item['pagina'] = max(1, (int) ($pergunta['pagina'] ?? 1));
+                        $item['enunciado'] = (string) ($pergunta['enunciado'] ?? '');
+                        $item['alternativas'] = array_values(array_map('strval',
+                            array_filter((array) ($pergunta['alternativas'] ?? []), 'is_scalar')));
+                    }
+                    return $item;
                 }, $perguntas),
+                // Na escolha, a check-list herdada pela enquete (nome e itens): o modal
+                // da nova enquete a mostra como o Novo formulário.
+                'checklistnome' => $paraescolha ? (string) ($modalidade->checklistnome ?? '') : '',
+                'checklistitens' => $paraescolha ? ($modalidade->checklistitens ?? []) : [],
+                // Metadados curriculares herdados (títulos), mostrados somente leitura
+                // no modal da nova enquete.
+                'cursos' => $paraescolha ? array_values((array) ($modalidade->cursos ?? [])) : [],
+                'unidades' => $paraescolha ? array_values((array) ($modalidade->unidades ?? [])) : [],
+                'ementas' => $paraescolha ? array_values((array) ($modalidade->ementas ?? [])) : [],
+                'conteudos' => $paraescolha ? array_values((array) ($modalidade->conteudos ?? [])) : [],
             ];
         }
 
@@ -538,8 +609,18 @@ class enquetes {
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
         } else if ($entidade === 'modalidade') {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
+            // Perfis que veem a modalidade na escolha do envio (vazio = todos), no
+            // detalhe somente leitura: a coluna guarda JSON, a tela espera a lista.
+            $saida['perfis'] = comum::perfis_gravados($registro->perfis ?? '');
             // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
+            // Check-list herdada pela enquete (0 = sem), com o Título.
+            $saida['informemodalidadeid'] = (int) ($registro->informemodalidadeid ?? 0);
+            $saida['checklistnome'] = informes::nome_modalidade($saida['informemodalidadeid']);
+            // Metadados curriculares (ids + títulos), no detalhe somente leitura.
+            $metadados = (object) array_intersect_key((array) $registro, self::METADADOS_MODALIDADE);
+            self::com_metadados($metadados, self::titulos_metadados([$registro]));
+            $saida = array_merge($saida, (array) $metadados);
             $saida['tiponome'] = (string) ($DB->get_field(
                 self::TABELA_TIPO,
                 'title',
@@ -631,7 +712,8 @@ class enquetes {
      *
      * Cada modalidade guarda o conteúdo em tabela própria: o aviso no post
      * (`_publicacao_post`), a lista de presença na lista, nos eventos e nos alunos
-     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`).
+     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`);
+     * o informe guarda reenvios e arquivos (`informes::remover_conteudo()`).
      * A rotina é idempotente, então as exclusões por modalidade
      * (`publicacoes::excluir()` e `listas_presenca::excluir_lista()`) podem limpar
      * antes sem conflito.
@@ -642,7 +724,12 @@ class enquetes {
     private static function excluir_satelite(string $modalidade, int $id): void {
         global $DB;
         if ($modalidade === publicacoes::MODALIDADE) {
-            $DB->delete_records(publicacoes::TABELA_POST, ['publicacaoid' => $id]);
+            publicacoes::remover_post($id);
+            return;
+        }
+        if ($modalidade === informes::MODALIDADE) {
+            // Reenvios, marcas de leitura, anexo e uploads dos campos.
+            informes::remover_conteudo($id);
             return;
         }
         if ($modalidade === diarios::MODALIDADE) {
@@ -655,6 +742,11 @@ class enquetes {
                 $DB->delete_records(diarios::TABELA_ALUNO, ['diarioid' => (int) $diarioid]);
             }
             $DB->delete_records(diarios::TABELA, ['enqueteid' => $id]);
+            return;
+        }
+        if ($modalidade === rotinas::MODALIDADE) {
+            // Diário de rotina: os registros e a linha do diário saem junto.
+            rotinas::remover_conteudo($id);
             return;
         }
         if ($modalidade !== listas_presenca::MODALIDADE) {
@@ -719,11 +811,13 @@ class enquetes {
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
         // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
         // modalidade de informe) e o nome já gravado é preservado na edição.
+        // Com o prefixo, o Título vazio gera o próximo Modalidade_de_fluxo_ (§6):
+        // o campo fica no formulário e pode ser deixado em branco.
         [$registro, $id] = comum::registro_cadastro(
             self::TABELA_TIPO,
             $dados,
             $userid,
-            '',
+            informes::PREFIXO_TIPO,
             ['nome_do_codigo' => true]
         );
         // Um tipo sem modalidade não apareceria em dropdown nenhum.
@@ -732,6 +826,19 @@ class enquetes {
             throw new \moodle_exception('erro_tipo_fluxo_sem_modalidade', 'local_gestaoacademica');
         }
         $registro->modalidades = json_encode($modalidades);
+        // "Fora do fluxo" (§11): o registro encaminhado com esta modalidade pede o
+        // usuário que acompanha o fluxo. A opção é só da modalidade de fluxo que
+        // atende **somente** formulários (modalidade `informe`): com qualquer
+        // outra modalidade marcada, grava sempre 0. Sem a chave (payload
+        // antigo), a edição preserva o gravado e o cadastro novo nasce com o
+        // fluxo normal.
+        if ($modalidades !== [informes::MODALIDADE]) {
+            $registro->forafluxo = 0;
+        } else if (array_key_exists('forafluxo', $dados)) {
+            $registro->forafluxo = !empty($dados['forafluxo']) ? 1 : 0;
+        } else if ($id <= 0) {
+            $registro->forafluxo = 0;
+        }
         $fila = tarefas::normalizar($dados['tarefas'] ?? []);
 
         $transacao = $DB->start_delegated_transaction();
@@ -743,6 +850,58 @@ class enquetes {
             $transacao->rollback($e);
         }
         return $id;
+    }
+
+    /**
+     * Títulos dos metadados citados pelas modalidades, uma consulta por tabela.
+     *
+     * @param array $registros modalidades (com as colunas JSON cruas)
+     * @return array coluna => [id => título]
+     */
+    private static function titulos_metadados(array $registros): array {
+        global $DB;
+        $titulos = [];
+        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            $ids = [];
+            foreach ($registros as $registro) {
+                $ids = array_merge($ids, comum::ids_array($registro->{$coluna} ?? ''));
+            }
+            $ids = array_values(array_unique($ids));
+            $titulos[$coluna] = $ids ? $DB->get_records_list($tabela, 'id', $ids, '', 'id, title') : [];
+            $titulos[$coluna] = array_map(static fn($r): string => (string) $r->title, $titulos[$coluna]);
+        }
+        return $titulos;
+    }
+
+    /**
+     * Decodifica os metadados da modalidade: cada coluna vira a lista de ids e
+     * ganha a lista de títulos (`cursos`, `unidades`, `ementas`, `conteudos`).
+     *
+     * @param \stdClass $modalidade
+     * @param array $titulos de `titulos_metadados()`
+     */
+    private static function com_metadados(\stdClass $modalidade, array $titulos): void {
+        foreach (self::NOMES_METADADOS as $coluna => $nome) {
+            $ids = comum::ids_array($modalidade->{$coluna} ?? '');
+            // Id que sumiu do cadastro fica de fora da leitura.
+            $ids = array_values(array_filter($ids, static fn(int $i): bool => isset($titulos[$coluna][$i])));
+            $modalidade->{$coluna} = $ids;
+            $modalidade->{$nome} = array_map(static fn(int $i): string => $titulos[$coluna][$i], $ids);
+        }
+    }
+
+    /**
+     * Cascata da exclusão de um curso, unidade, ementa ou conteúdo curricular:
+     * retira o id dos metadados das modalidades de enquete (§16).
+     *
+     * @param string $coluna cursoids, unidadeids, ementaids ou conteudoids
+     * @param int $id registro excluído
+     * @param int $userid quem exclui
+     */
+    public static function remover_metadado(string $coluna, int $id, int $userid = 0): void {
+        if (isset(self::METADADOS_MODALIDADE[$coluna])) {
+            comum::remover_id_json(self::TABELA_MODALIDADE, $coluna, $id, $userid);
+        }
     }
 
     /**
@@ -764,18 +923,77 @@ class enquetes {
         if (!self::tipo_atende($tipoid, 'enquete')) {
             throw new \moodle_exception('erro_modalidade_enquete_tipo_invalido', 'local_gestaoacademica');
         }
+        // "Fora do fluxo" (§11) é só do formulário: a enquete aceita qualquer
+        // modalidade de fluxo da modalidade e segue sempre o fluxo normal.
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
         // a modalidade não tem campo Nome na tela, então o código é o rótulo.
         [$registro, $id] = comum::registro_cadastro(
             self::TABELA_MODALIDADE,
             $dados,
             $userid,
-            '',
+            // Com o prefixo, o Título vazio gera o próximo Modalidade_de_enquete_ (§6).
+            self::PREFIXO_MODALIDADE,
             ['nome_do_codigo' => true]
         );
         $registro->tipoid = $tipoid;
+        // Modalidade de check-list herdada pela enquete (§11): opcional (0 = sem).
+        // Sem a chave (CSV, que não tem a coluna) a edição preserva a gravada.
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
+        }
+        if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
+            $registro->informemodalidadeid = $checklistid;
+        }
+        // Perfis que veem a modalidade na escolha (vazio = todos). A edição só
+        // regrava quando a tela manda a chave: o CSV antigo e os fixtures
+        // preservam a marcação gravada (§11).
+        if ($id === 0 || array_key_exists('perfis', $dados)) {
+            $registro->perfis = json_encode(
+                comum::normalizar_perfis($dados['perfis'] ?? []),
+                JSON_UNESCAPED_UNICODE
+            );
+        }
+        // Metadados curriculares (opcionais): só regravados quando a chave vem — o
+        // CSV antigo e as outras telas preservam o que está gravado.
+        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela, $erro]) {
+            if ($id === 0 || array_key_exists($coluna, $dados)) {
+                $ids = comum::ids_array($dados[$coluna] ?? []);
+                comum::validar_ids($ids, $tabela, $erro);
+                $registro->{$coluna} = json_encode($ids);
+            }
+        }
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de enquete (0 = sem).
+     *
+     * @param int $modalidadeid modalidade de enquete
+     * @return int
+     */
+    public static function checklist_da_modalidade(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'informemodalidadeid', ['id' => $modalidadeid]);
+        // Check-list excluída depois de gravada: a enquete segue sem check-list.
+        return $checklistid > 0 && $DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])
+            ? $checklistid : 0;
+    }
+
+    /**
+     * Itens da check-list para o snapshot da enquete, com `cumprido: false`.
+     *
+     * @param int $checklistid modalidade de check-list (0 = sem)
+     * @return array
+     */
+    private static function itens_checklist(int $checklistid): array {
+        return $checklistid > 0
+            ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
+            : [];
     }
 
     /**
@@ -901,9 +1119,23 @@ class enquetes {
                 self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
                 $registro->modalidadeid = $modalidadeid;
                 $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
+                // Check-list: só a troca da modalidade recopia os itens; mantida a
+                // modalidade, o snapshot (com o que já foi marcado) fica.
+                if ($modalidadeid !== (int) $atual->modalidadeid) {
+                    $registro->informemodalidadeid = self::checklist_da_modalidade($modalidadeid);
+                    $registro->checklist = json_encode(
+                        self::itens_checklist($registro->informemodalidadeid),
+                        JSON_UNESCAPED_UNICODE
+                    );
+                }
             }
             // Unidade didática da enquete (opcional): a edição pode trocar ou limpar.
-            $registro->unidadeid = self::validar_unidade($dados['unidadeid'] ?? 0);
+            // A tela não escolhe mais a unidade: os metadados curriculares vêm da
+            // modalidade. Sem a chave (formulário atual) a edição preserva a gravada;
+            // o CSV ainda pode mandá-la.
+            if (array_key_exists('unidadeid', $dados)) {
+                $registro->unidadeid = self::validar_unidade($dados['unidadeid']);
+            }
             self::$ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
             $novos = [];
             $retirados = [];
@@ -976,6 +1208,17 @@ class enquetes {
         // enquete saiu da UI e a modalidade é quem define a fila das tarefas (§11).
         $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
         self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
+        // Perfis que veem a modalidade na escolha (§15): a lista recortada na tela
+        // não protege o payload. A edição já saiu acima e é da gestão, que sempre
+        // alcança todas as modalidades.
+        $perfismodalidade = comum::perfis_gravados($DB->get_field(
+            self::TABELA_MODALIDADE,
+            'perfis',
+            ['id' => $modalidadeid]
+        ));
+        if (!comum::perfil_alcanca($perfismodalidade, $userid)) {
+            throw new \moodle_exception('erro_modalidade_enquete_fora_do_perfil', 'local_gestaoacademica');
+        }
         $tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modalidade_sem_tipo_fluxo', 'local_gestaoacademica');
@@ -1014,6 +1257,9 @@ class enquetes {
             $codigo = self::proximo_titulo((string) ($dados['datainicio'] ?? ''), $subturmas);
         }
         comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento($tipoid, 'enquete', $dados, $userid);
+        $checklistid = self::checklist_da_modalidade($modalidadeid);
 
         $registro = (object) [
             'title' => \core_text::substr($codigo, 0, 80),
@@ -1029,6 +1275,10 @@ class enquetes {
             'unidadeid' => self::validar_unidade($dados['unidadeid'] ?? 0),
             'anonima' => !empty($dados['anonima']) ? 1 : 0,
             'modalidade' => 'enquete',
+            // Check-list herdada da modalidade de enquete (§11): os itens são
+            // copiados agora (snapshot); editar a modalidade depois não muda a enquete.
+            'informemodalidadeid' => $checklistid,
+            'checklist' => json_encode(self::itens_checklist($checklistid), JSON_UNESCAPED_UNICODE),
             'timecreated' => time(),
             'timemodified' => time(),
             'usermodified' => $userid,
@@ -1041,6 +1291,7 @@ class enquetes {
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
             // Encaminhar entrega a enquete à caixa de entrada dos destinatários (§11).
             caixas::entregar_aos_usuarios($enqueteid, $destinatarios, $userid);
+            tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);

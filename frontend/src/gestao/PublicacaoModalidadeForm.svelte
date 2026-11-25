@@ -3,14 +3,18 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import CadastroPlano from './CadastroPlano.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
+    import PerfisModalidade from './PerfisModalidade.svelte';
     import type { DadosDetalhe } from '../lib/types';
-    import { ChevronDownOutline, RectangleListOutline } from 'flowbite-svelte-icons';
+    import { RectangleListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     // Tipos de slot aceitos pela gravação da modalidade de aviso (§16).
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
@@ -57,10 +61,14 @@
     // gravada é preservada na edição (vai no envio sem aparecer na tela).
     let codigo = $state('');
     let tipoid = $state(0);
+    // Modalidade de check-list herdada pelo aviso (0 = sem check-list, §11).
+    let informemodalidadeid = $state(0);
     let template = $state('');
     let slots = $state<SlotPublicacao[]>([]);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
+    // Perfis que veem a modalidade na escolha do aviso (vazio = todos).
+    let perfis = $state<string[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
@@ -70,6 +78,11 @@
     let geracao = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
+    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    let camposPreenchidos = $derived(
+        [Number(tipoid) > 0, template.trim() !== '' && slots.length > 0, Number(informemodalidadeid) > 0]
+            .filter(Boolean).length,
+    );
 
     /** Carrega as modalidades de fluxo e, na criação, o próximo código da modalidade. */
     onMount(async () => {
@@ -88,7 +101,9 @@
         if (registro) {
             codigo = registro.title ?? '';
             tipoid = Number(registro.tipoid ?? 0);
+            informemodalidadeid = Number(registro.informemodalidadeid ?? 0);
             template = registro.template ?? '';
+            perfis = [...(registro.perfis ?? [])];
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
             slots = (registro.slots ?? []).map((slot: SlotPublicacao) => ({
                 token: slot.token,
@@ -161,6 +176,7 @@
         const minha = ++geracao;
         template = '';
         slots = [];
+        informemodalidadeid = 0;
         erro = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'publicacao_proximo_codigo', { campo: 'modalidade' });
@@ -177,10 +193,13 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'modalidade',
             id: registro?.id,
-
+            // O Título digitado no modal de confirmação (§6): vazio, o servidor gera o próximo.
+            title: codigo.trim(),
             tipoid,
+            informemodalidadeid,
             template: template.trim(),
             slots: slots.map((slot) => ({ token: slot.token, tipo: slot.tipo })),
+            perfis,
             arquivado,
         });
         salvando = false;
@@ -195,6 +214,7 @@
             const minha = ++geracao;
             template = '';
             slots = [];
+            perfis = [];
             arquivado = false;
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'publicacao_proximo_codigo', { campo: 'modalidade' });
@@ -205,141 +225,146 @@
     }
 </script>
 
+{#snippet icone()}<RectangleListOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><RectangleListOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-pm-titulo">{registro ? 'Editar modalidade de aviso' : 'Nova modalidade de aviso'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-pm-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-pm-titulo"
+            titulo={registro ? `Editar modalidade de aviso: ${codigo}` : 'Nova modalidade de aviso'}
+            raiz="Modalidade de aviso" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                tipoSelecionado ? { texto: tipoSelecionado.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
+                { texto: `${slots.length} slot(s)`, tom: slots.length > 0 ? 'neutro' : 'aviso' },
+                { texto: Number(informemodalidadeid) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={template.trim()}
+            preenchidos={camposPreenchidos} campos={3}
+            seletor={templateESlots} tituloSeletor="Template e slots"
+            quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis }]}
+            indicadores={[
+                { rotulo: 'Slots', texto: String(slots.length) },
+                { rotulo: 'Tarefas do fluxo', texto: String(tipoSelecionado?.tarefas?.length ?? 0) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-pm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_aviso_" ajuda={false} />
                 <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
                 <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.title}</option>
+                        <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if tipos.length === 0}
                     <p class="sys-muted">
                         Nenhuma modalidade de fluxo cadastrada. Cadastre-a em
-                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
+                        <strong>Modalidade de fluxo, check-list e legenda</strong>: é ela que define as
                         tarefas do fluxo.
                     </p>
                 {/if}
-                {#if tipoSelecionado}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-                {/if}
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Template e slots
-                </legend>
-                <label class="sys-label" for="gs-pm-template">Template</label>
-                <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
-                    placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
-                    value={template}
-                    oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
-
-                <!-- Catálogo dos slots aceitos: o token entra no template com um clique. -->
-                <div class="gs-slots-disponiveis">
-                    <span class="sys-label" id="gs-pm-slots-disponiveis">Slots disponíveis</span>
-                    <ul class="gs-slots-disponiveis-lista" aria-labelledby="gs-pm-slots-disponiveis">
-                        {#each TIPOS_SLOT as opcao (opcao.valor)}
-                            <li>
-                                <button type="button"
-                                    class="sys-botao sys-botao-contorno sys-botao-xs gs-slot-disponivel"
-                                    title={`Inserir ${opcao.rotulo} no template`}
-                                    onclick={() => inserirToken(opcao.valor)}>
-                                    <code>{`{{${opcao.valor}}}`}</code>
-                                    <span class="gs-slot-disponivel-rotulo">{opcao.rotulo}</span>
-                                </button>
-                            </li>
-                        {/each}
-                    </ul>
-                    <p class="sys-muted">
-                        Clique para inserir o slot no template. O texto livre é escrito direto, sem token.
-                    </p>
-                </div>
-
-                {#if slots.length > 0}
-                    <div class="gs-slots">
-                        <span class="sys-label">Slots do template</span>
-                        <ol class="gs-slots-lista">
-                            {#each slots as slot, indice (slot.token)}
-                                <li class="gs-slot">
-                                    <code class="gs-slot-token">{`{{${slot.token}}}`}</code>
-                                    <label class="sr-only" for={`gs-pm-slot-${indice}`}>
-                                        Tipo do slot {slot.token}
-                                    </label>
-                                    <select id={`gs-pm-slot-${indice}`} class="sys-selecao gs-slot-tipo"
-                                        bind:value={slot.tipo}>
-                                        {#each TIPOS_SLOT as opcao (opcao.valor)}
-                                            <option value={opcao.valor}>{opcao.rotulo}</option>
-                                        {/each}
-                                    </select>
-                                </li>
-                            {/each}
-                        </ol>
-                    </div>
-                {/if}
-            </fieldset>
-
-            <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet templateESlots()}
+    <label class="sys-label" for="gs-pm-template">Template</label>
+    <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
+        placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
+        value={template}
+        oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
+
+    <!-- Catálogo dos slots aceitos: o token entra no template com um clique. -->
+    <div class="gs-slots-disponiveis">
+        <span class="sys-label" id="gs-pm-slots-disponiveis">Slots disponíveis</span>
+        <ul class="gs-slots-disponiveis-lista" aria-labelledby="gs-pm-slots-disponiveis">
+            {#each TIPOS_SLOT as opcao (opcao.valor)}
+                <li>
+                    <button type="button"
+                        class="sys-botao sys-botao-contorno sys-botao-xs gs-slot-disponivel"
+                        title={`Inserir ${opcao.rotulo} no template`}
+                        onclick={() => inserirToken(opcao.valor)}>
+                        <code>{`{{${opcao.valor}}}`}</code>
+                        <span class="gs-slot-disponivel-rotulo">{opcao.rotulo}</span>
+                    </button>
+                </li>
+            {/each}
+        </ul>
+    </div>
+
+    {#if slots.length > 0}
+        <div class="gs-slots">
+            <span class="sys-label">Slots do template</span>
+            <ol class="gs-slots-lista">
+                {#each slots as slot, indice (slot.token)}
+                    <li class="gs-slot">
+                        <code class="gs-slot-token">{`{{${slot.token}}}`}</code>
+                        <label class="sr-only" for={`gs-pm-slot-${indice}`}>
+                            Tipo do slot {slot.token}
+                        </label>
+                        <select id={`gs-pm-slot-${indice}`} class="sys-selecao gs-slot-tipo"
+                            bind:value={slot.tipo}>
+                            {#each TIPOS_SLOT as opcao (opcao.valor)}
+                                <option value={opcao.valor}>{opcao.rotulo}</option>
+                            {/each}
+                        </select>
+                    </li>
+                {/each}
+            </ol>
+        </div>
+    {/if}
+{/snippet}
+
+{#snippet fluxoChecklistPerfis()}
+    {#if tipoSelecionado}
+        <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+            rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+    {/if}
+    <!-- O aviso que escolhe esta modalidade copia os itens da check-list no
+         encaminhamento e não escolhe outra (§11). -->
+    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pm" ajuda={false}
+        aoErro={(mensagem) => (erro = mensagem)} />
+    <PerfisModalidade idBase="gs-pm-perfil" bind:perfis />
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de aviso"
-    mensagem={`Salvar a modalidade ${codigo} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar a modalidade ${codigo.trim() || 'Modalidade_de_aviso_ (próximo número)'} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
 <style>
     .gs-template {

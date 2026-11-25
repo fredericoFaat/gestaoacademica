@@ -1,5 +1,6 @@
 <script lang="ts">
     import CampoArquivado from '../lib/CampoArquivado.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { estaArquivado } from '../lib/arquivado';
     /**
      * Modalidade de competência (§6/§16): cadastro de etapa única com **sigla**
@@ -12,10 +13,11 @@
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
     import type { CompetenciaModalidade } from '../lib/types';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import { ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
+    import { ShapesOutline } from 'flowbite-svelte-icons';
+    import CadastroPlano from './CadastroPlano.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
     let {
         config,
@@ -41,9 +43,32 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Competências com as modalidades delas: o "Usado por" da modalidade em edição.
+    let competenciasCadastradas = $state<{ title: string; modalidadeids: number[] }[]>([]);
+    let usadoPor = $derived(
+        registro
+            ? competenciasCadastradas
+                .filter((c) => c.modalidadeids.includes(Number(registro.id)))
+                .map((c) => c.title)
+            : [],
+    );
+    let camposPreenchidos = $derived([sigla.trim() !== '', descricao.trim() !== ''].filter(Boolean).length);
+
+    /** Lê as competências para o quadro "Usado por" (falha não bloqueia o cadastro). */
+    async function carregarCompetencias(): Promise<void> {
+        const r = await operationApi<{ competencias: { title: string; modalidadeids?: number[] }[] }>(
+            config.apiUrl, config.sesskey, 'competencia_listar');
+        if (r.ok) {
+            competenciasCadastradas = (r.competencias ?? []).map((c) => ({
+                title: c.title,
+                modalidadeids: (c.modalidadeids ?? []).map(Number),
+            }));
+        }
+    }
 
     /** Carrega o próximo código quando o cadastro é novo. */
     onMount(async () => {
+        void carregarCompetencias();
         if (registro) {
             sigla = registro.sigla ?? '';
             codigo = registro.title;
@@ -66,10 +91,7 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'Preencha o título da modalidade de competência.';
-            return;
-        }
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
         const erroSigla = validarSigla(sigla);
         if (erroSigla) {
             erro = erroSigla;
@@ -128,74 +150,75 @@
     }
 </script>
 
+{#snippet icone()}<ShapesOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><ShapesOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-cm-titulo">
-                {registro ? 'Editar modalidade de competência' : 'Nova modalidade de competência'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-cm-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-cm-titulo"
+            titulo={registro ? `Editar modalidade de competência: ${codigo}` : 'Nova modalidade de competência'}
+            raiz="Modalidade de competência" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                { texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={2}
+            usadoPor={{
+                titulo: 'Competências que usam a modalidade',
+                itens: usadoPor,
+                vazio: registro ? 'Nenhuma competência usa esta modalidade.' : '',
+            }}
+            indicadores={[
+                { rotulo: 'Competências', texto: String(usadoPor.length) },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 2`, percentual: Math.round((camposPreenchidos * 100) / 2) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-cm-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_competência_" ajuda={false} />
                 <label class="sys-label" for="gs-cm-sigla">Sigla</label>
                 <input id="gs-cm-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} />
+                    bind:value={sigla} placeholder="Até 8 caracteres" />
                 <label class="sys-label" for="gs-cm-descricao">Descrição</label>
-                <textarea id="gs-cm-descricao" class="sys-area-texto" rows="4"
+                <textarea id="gs-cm-descricao" class="sys-area-texto" rows="3"
                     bind:value={descricao}></textarea>
-
                 <CampoArquivado id="gs-cm-arquivado" bind:arquivado />
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 </div>
+
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de competência"
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || 'Modalidade_de_competência_ (próximo número)'}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-cm-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>

@@ -34,3 +34,24 @@ export function antesDoCabecalho(elemento: HTMLElement): { destroy: () => void }
         },
     };
 }
+
+/**
+ * Coloca o elemento logo **antes** do menu de seções (`nav.gs-home-menu`, o
+ * Caixas / Gestão / Relatórios impresso pelo PHP antes do painel do app),
+ * enquanto ele estiver montado.
+ *
+ * Como o cabeçalho, o menu fica fora do bundle (§4/§5): para um card do app
+ * aparecer acima dele é preciso mover o nó. Sem o menu na página, o elemento
+ * fica onde foi montado.
+ */
+export function antesDoMenu(elemento: HTMLElement): { destroy: () => void } {
+    const menu = document.querySelector('nav.gs-home-menu');
+    menu?.before(elemento);
+    return {
+        destroy(): void {
+            if (menu) {
+                elemento.remove();
+            }
+        },
+    };
+}

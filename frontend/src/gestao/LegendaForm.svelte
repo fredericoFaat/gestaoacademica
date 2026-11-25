@@ -2,23 +2,29 @@
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     /**
-     * Etapa Legenda do atalho "Modalidade de fluxo, check-list, legenda e ações" (§11).
+     * Etapa Legenda do atalho "Modalidade de fluxo, check-list e legenda" (§11).
      *
-     * A legenda não tem tipo: ela é marcada como **motivo de ausência** da lista
-     * de presença e/ou **fato observado** do diário de instrução, e essas duas
-     * marcações substituem o antigo dropdown. O código Legenda_ é o rótulo e a sigla
-     * é o rótulo curto usado no diário.
+     * Cada legenda pertence a uma **categoria**. As categorias de sistema
+     * Motivos de ausência e Fatos observados são as que alimentam a lista de
+     * presença e o diário de instrução: a marcação desses dois serviços é
+     * derivada da categoria, não escolhida aqui. As demais categorias (inclusive
+     * as antigas sem categoria) deixam a legenda disponível para o informe; o
+     * serviço não é escolhido na tela.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import type { RegistroLegenda } from '../lib/types';
+    import type { CategoriaLegenda, RegistroLegenda } from '../lib/types';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
-    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import CampoTitulo from '../lib/CampoTitulo.svelte';
+    import { SEM_DATA } from '../lib/datas';
+    import CadastroPlano from './CadastroPlano.svelte';
+    import { usoDaCategoria } from '../lib/legendasUso';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { ChevronDownOutline, TagOutline } from 'flowbite-svelte-icons';
 
     let {
@@ -41,29 +47,54 @@
 
     // Recarrega a lista embutida depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
+    // Serviço escolhido no filtro da lista: recorta a tabela e a exportação do CSV.
+    let filtroServico = $state('');
 
     let sigla = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    let categoriaid = $state(0);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
-    // Usos da legenda: motivo de ausência na lista e fato observado no diário.
-    let motivoausencia = $state(false);
-    let fatoobservado = $state(false);
+    // Categorias cadastradas: a legenda escolhe uma; as duas de sistema definem
+    // o serviço que a usa automaticamente.
+    let categorias = $state<CategoriaLegenda[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Carrega o próximo código Legenda_ na criação; na edição o código vem do registro. */
+    let categoriaSelecionada = $derived(categorias.find((categoria) => categoria.id === categoriaid) ?? null);
+    // Padrão do plano de aprendizagem (CadastroPlano): o uso vem da modalidade e
+    // a direita lista as outras legendas da mesma modalidade.
+    let legendasCadastradas = $state<{ id: number; title: string; sigla: string; categoriaid: number }[]>([]);
+    let irmas = $derived(
+        legendasCadastradas
+            .filter((l) => categoriaid > 0 && l.categoriaid === categoriaid && l.id !== Number(registro?.id ?? 0))
+            .map((l) => (l.sigla ? `${l.title} — ${l.sigla}` : l.title)),
+    );
+    let camposPreenchidos = $derived(
+        [categoriaid > 0, sigla.trim() !== '', descricao.trim() !== ''].filter(Boolean).length,
+    );
+
+    /** Carrega as categorias e o próximo código Legenda_ (na edição, o código vem do registro). */
     onMount(async () => {
+        const listaR = await operationApi<{
+            categorias: CategoriaLegenda[];
+            registros?: { id: number; title: string; sigla: string; categoriaid: number }[];
+        }>(config.apiUrl, config.sesskey, 'legenda_listar');
+        if (listaR.ok) {
+            categorias = listaR.categorias ?? [];
+            legendasCadastradas = (listaR.registros ?? []).map((l) => ({
+                id: Number(l.id), title: l.title, sigla: l.sigla ?? '', categoriaid: Number(l.categoriaid ?? 0),
+            }));
+        }
         if (registro) {
             sigla = registro.sigla ?? '';
             codigo = registro.title;
             descricao = registro.description ?? '';
+            categoriaid = Number(registro.categoriaid ?? 0);
             arquivado = estaArquivado((registro as { arquivado?: unknown }).arquivado);
-            motivoausencia = Boolean(registro.motivoausencia);
-            fatoobservado = Boolean(registro.fatoobservado);
             carregando = false;
             return;
         }
@@ -80,8 +111,9 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!codigo.trim()) {
-            erro = 'O título da legenda ainda não foi gerado. Atualize a página e tente de novo.';
+        // O Título fica no formulário e vazio é aceito: o serviço gera o próximo (§6).
+        if (!categoriaid) {
+            erro = 'Escolha a modalidade da legenda.';
             return;
         }
         const erroSigla = validarSigla(sigla);
@@ -89,14 +121,10 @@
             erro = erroSigla;
             return;
         }
-        if (!motivoausencia && !fatoobservado) {
-            erro = 'Marque ao menos um uso da legenda: motivo de ausência ou fato observado.';
-            return;
-        }
         confirmar = true;
     }
 
-    /** Grava a legenda; a API revalida código, sigla e usos. */
+    /** Grava a legenda; a API revalida código, sigla, categoria e usos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -107,8 +135,7 @@
             description: descricao.trim(),
             arquivado,
             sigla: sigla.trim(),
-            motivoausencia,
-            fatoobservado,
+            categoriaid,
         });
         salvando = false;
         if (!r.ok) {
@@ -117,6 +144,7 @@
         }
         aoSalvo('Legenda salva.');
         versaoListas++;
+        void recarregarLegendas();
         if (registro) {
             return;
         }
@@ -125,11 +153,21 @@
         sigla = '';
         descricao = '';
         arquivado = false;
-        motivoausencia = false;
-        fatoobservado = false;
+        categoriaid = 0;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'legenda_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
+    }
+
+    /** Relê as legendas para o quadro "Outras legendas da modalidade". */
+    async function recarregarLegendas(): Promise<void> {
+        const r = await operationApi<{ registros?: { id: number; title: string; sigla: string; categoriaid: number }[] }>(
+            config.apiUrl, config.sesskey, 'legenda_listar');
+        if (r.ok) {
+            legendasCadastradas = (r.registros ?? []).map((l) => ({
+                id: Number(l.id), title: l.title, sigla: l.sigla ?? '', categoriaid: Number(l.categoriaid ?? 0),
+            }));
+        }
     }
 
     /** Limpa o preenchimento mantendo o código já sugerido. */
@@ -137,8 +175,7 @@
         sigla = '';
         descricao = '';
         arquivado = false;
-        motivoausencia = false;
-        fatoobservado = false;
+        categoriaid = 0;
         erro = '';
     }
 
@@ -149,83 +186,66 @@
     }
 </script>
 
+{#snippet icone()}<TagOutline />{/snippet}
+
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><TagOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-lg-titulo">{registro ? 'Editar legenda' : 'Nova legenda'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if registro}
-        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
-             avisa que o Salvar substitui o cadastro em edição. -->
-        <Alerta tom="erro" papel="status">
-            <strong>Editando:</strong> as alterações substituem o registro atual.
-        </Alerta>
-    {/if}
-
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-acesso-form" aria-labelledby="gs-lg-titulo" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da legenda
-                </legend>
-                <label class="sys-label" for="gs-lg-descricao">Descrição</label>
-                <textarea id="gs-lg-descricao" class="sys-area-texto" rows="4"
-                    bind:value={descricao}></textarea>
-
-                <CampoArquivado id="gs-lg-arquivado" bind:arquivado />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
-                </legend>
+        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
+        <CadastroPlano idTitulo="gs-lg-titulo"
+            titulo={registro ? `Editar legenda: ${codigo}` : 'Nova legenda'}
+            raiz="Legenda" {icone}
+            selos={[
+                { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                ...(categoriaSelecionada
+                    ? [{ texto: usoDaCategoria(categoriaSelecionada), tom: 'info' as const }]
+                    : [{ texto: 'Sem modalidade', tom: 'aviso' as const }]),
+                { texto: sigla.trim() ? `Sigla ${sigla.trim()}` : 'Sem sigla', tom: 'neutro' },
+                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
+            ]}
+            nota={descricao.trim()}
+            preenchidos={camposPreenchidos} campos={3}
+            usadoPor={{
+                titulo: categoriaSelecionada
+                    ? `Outras legendas de ${categoriaSelecionada.title}`
+                    : 'Outras legendas da modalidade',
+                itens: irmas,
+                vazio: categoriaSelecionada
+                    ? 'Nenhuma outra legenda nesta modalidade.'
+                    : '',
+            }}
+            indicadores={[
+                { rotulo: 'Uso', texto: usoDaCategoria(categoriaSelecionada) || SEM_DATA },
+                { rotulo: 'Campos', texto: `${camposPreenchidos} / 3`, percentual: Math.round((camposPreenchidos * 100) / 3) },
+            ]}
+            {topo} {acoes} aoEnviar={pedirConfirmacao}>
+            {#snippet dados()}
+                <!-- Título no próprio formulário (exceção ao §6). -->
+                <CampoTitulo id="gs-lg-titulo-campo" bind:valor={codigo} prefixo="Legenda_" ajuda={false} />
+                <label class="sys-label" for="gs-lg-categoria">Modalidade de legenda</label>
+                <select id="gs-lg-categoria" class="sys-selecao" required bind:value={categoriaid}>
+                    <option value={0}>Selecione a modalidade de legenda…</option>
+                    {#each categorias as categoria (categoria.id)}
+                        <option value={categoria.id}>{categoria.title}</option>
+                    {/each}
+                </select>
+                {#if categorias.length === 0}
+                    <p class="sys-muted">
+                        Nenhuma modalidade de legenda cadastrada. Crie a modalidade em
+                        <strong>Modalidade de legenda</strong> antes de salvar a legenda.
+                    </p>
+                {/if}
                 <label class="sys-label" for="gs-lg-sigla">Sigla</label>
                 <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} />
-            </fieldset>
-
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Usos da legenda
-                </legend>
-                <div class="gs-usos">
-                    <label class="gs-uso">
-                        <input type="checkbox" bind:checked={motivoausencia} />
-                        <span>Motivos de ausência</span>
-                    </label>
-                    <label class="gs-uso">
-                        <input type="checkbox" bind:checked={fatoobservado} />
-                        <span>Fatos observados</span>
-                    </label>
-                </div>
-            </fieldset>
-
-            <div class="gs-acesso-acoes">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
-                {:else}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
-                {/if}
-                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-        </form>
+                    bind:value={sigla} placeholder="Até 8 caracteres" />
+                <label class="sys-label" for="gs-lg-descricao">Descrição</label>
+                <textarea id="gs-lg-descricao" class="sys-area-texto" rows="3"
+                    bind:value={descricao}></textarea>
+                <CampoArquivado id="gs-lg-arquivado" bind:arquivado />
+            {/snippet}
+        </CadastroPlano>
     {/if}
-    </div>
-    </details>
 
     {#if !carregando}
         <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no
@@ -236,36 +256,43 @@
                 <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
             </summary>
             <div class="sys-cartao-corpo gs-lista-corpo">
-                <BotaoExportar {config} entidade="legenda" {aoErro} />
+                <BotaoExportar {config} entidade="legenda" payload={{ servico: filtroServico }}
+                    {aoErro} />
                 <ListaLegendas {config} versao={versaoListas} {aoEditar} {aoErro}
-                    aoSucesso={excluiu} />
+                    aoSucesso={excluiu} bind:filtroServico />
             </div>
         </details>
     {/if}
 </div>
 
+{#snippet topo()}
+    {#if erro}
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
+             avisa que o Salvar substitui o cadastro em edição. -->
+        <AvisoEdicao {registro} />
+    {/if}
+{/snippet}
+
+{#snippet acoes()}
+    {#if registro && aoCancelar}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+    {:else}
+        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
+    {/if}
+    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
+        Salvar
+    </button>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar legenda"
-    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim() || 'Legenda_ (próximo número)'}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
->
-    {#snippet detalhe()}
-        <CodigoConfirmacao id="gs-lg-codigo-confirmacao" bind:valor={codigo} />
-    {/snippet}
-</DialogoConfirmacao>
+/>
 
-<style>
-    .gs-usos {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem 1.5rem;
-    }
-    .gs-uso {
-        display: flex;
-        align-items: center;
-        gap: 0.45rem;
-    }
-</style>

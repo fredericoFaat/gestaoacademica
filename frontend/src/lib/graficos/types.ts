@@ -51,6 +51,8 @@ export interface SerieLinha {
     cor?: string;
     /** Linha tracejada: usada pela faixa de erro-padrão ao lado da série principal. */
     tracejada?: boolean;
+    /** Só os marcadores, sem a linha (pontos em destaque, como os episódios). */
+    somentePontos?: boolean;
     pontos: PontoLinha[];
 }
 

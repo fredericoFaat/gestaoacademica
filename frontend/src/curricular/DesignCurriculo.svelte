@@ -561,7 +561,8 @@
             const posicao = posicoes.get(no.chave);
             return posicao ? { ...no, x: posicao.x, y: posicao.y } : no;
         });
-        aviso = 'Layout hierárquico aplicado.';
+        // Organizar não anuncia mais "Layout hierárquico aplicado." na barra de status.
+        aviso = '';
         void tick().then(() => canvas?.centralizar());
     }
 

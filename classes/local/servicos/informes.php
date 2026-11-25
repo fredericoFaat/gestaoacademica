@@ -48,17 +48,17 @@ class informes {
     /** Prefixo do código do tipo: legível, como o da modalidade de informe. */
     public const PREFIXO_TIPO = 'Modalidade_de_fluxo_';
     /** Prefixo do código do informe. */
-    public const PREFIXO_INFORME = 'Informe_';
+    public const PREFIXO_INFORME = 'Formulário_';
     /** Prefixo do código da modalidade de check-list. */
     public const PREFIXO_MODALIDADE = 'Modalidade_de_check-list_';
     /** Tabela da modalidade de check-list. */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_informe_modalidade';
-    /** Prefixo do código da modalidade de informe (áreas de texto). */
+    /** Prefixo do código da modalidade de formulário (áreas de texto). */
     /**
      * A modalidade de informe é identificado pelo próprio código (não há campo Nome):
      * o prefixo é o rótulo legível mostrado nas listas e nos seletores.
      */
-    public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_informe_';
+    public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_formulário_';
     /** Tabela da modalidade de informe (áreas de texto). */
     public const TABELA_MODALIDADE_TEXTO = 'local_gestaoacademica_informe_modalidade_texto';
     /** Tabela das informações acrescentadas ao informe durante a análise. */
@@ -72,12 +72,37 @@ class informes {
     /** Limite de caracteres do nome de um campo do informe. */
     public const MAX_AREA = 100;
     /**
-     * Tipos de campo do informe, como na modalidade de enquete: `texto` é a textarea e
-     * `input` é a linha única. O tipo é do **campo**, não do valor preenchido.
+     * Tipos de campo do informe, como na modalidade de enquete: `texto` é a textarea,
+     * `input` é a linha de texto livre, `numero` aceita só números, `arquivo` é o
+     * upload, `data` é a data (aaaa-mm-dd) e `legenda` é a lista suspensa com as
+     * legendas marcadas para o serviço **Informe** (§16). O tipo é do **campo**,
+     * não do valor.
      */
-    public const TIPOS_CAMPO = ['texto', 'input'];
+    public const TIPOS_CAMPO = ['texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular'];
+    /**
+     * Quem preenche o campo: quem encaminha o informe (padrão) ou o usuário que
+     * acompanha o fluxo. A marcação só vale com a modalidade de fluxo "Fora do
+     * fluxo" (§11).
+     */
+    public const RESPONSAVEIS_CAMPO = ['encaminhador', 'acompanhante'];
+    /** Título da coluna única das modalidades antigas (e da importação sem coluna). */
+    public const COLUNA_PADRAO = 'Formulário';
+    /** Limite de caracteres do título de uma coluna. */
+    public const MAX_TITULO_COLUNA = 80;
+    /** Limite de colunas por modalidade (proteção do payload). */
+    public const MAX_COLUNAS = 20;
+    /** Limite de informes criados de uma vez pelo envio por subturma. */
+    public const MAX_LOTE = 200;
+    /** Limite de campos por coluna. */
+    public const MAX_CAMPOS = 50;
     /** Área de arquivos do anexo. */
     public const FILEAREA = 'informe';
+    /** Área de arquivos dos uploads dos campos, com um diretório por campo. */
+    public const FILEAREA_CAMPOS = 'informecampo';
+    /** Prefixo do diretório de cada campo de upload. */
+    public const PASTA_CAMPO = 'campo-';
+    /** Extensões aceitas nos campos de upload (as mesmas do anexo). */
+    public const EXTENSOES_CAMPO = ['.pdf', '.doc', '.docx', '.odt', '.jpg', '.jpeg', '.png'];
     /** Tamanho máximo do anexo (10 MB). */
     public const MAXBYTES = 10485760;
     /** Extensões aceitas no anexo. */
@@ -180,7 +205,13 @@ class informes {
      */
     public static function excluir_modalidade(int $id): void {
         global $DB;
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])) {
+        // A modalidade de formulário que herda a check-list também a usa (§11).
+        if (
+            $DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])
+                || $DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['informemodalidadeid' => $id])
+                || $DB->record_exists(publicacoes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
+                || $DB->record_exists(enquetes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
+        ) {
             throw new \moodle_exception('erro_modalidade_checklist_em_uso', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA_MODALIDADE, ['id' => $id]);
@@ -201,11 +232,62 @@ class informes {
     }
 
     /**
+     * Perfil da modalidade de informe a partir de um token (chave ou rótulo).
+     *
+     * O gestor não é um perfil marcável: ele sempre vê todas as modalidades, como
+     * vê todo o plugin (§15).
+     *
+     * @param string $token
+     * @return string chave do perfil; '' quando o token não é um perfil marcável
+     */
+    public static function perfil_por_token(string $token): string {
+        return comum::perfil_por_token($token);
+    }
+
+    /**
+     * Normaliza a lista de perfis da modalidade (array ou texto com | , ;).
+     *
+     * Sem perfis marcados a modalidade aparece para todos (§11).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function normalizar_perfis($valor): array {
+        return comum::normalizar_perfis($valor);
+    }
+
+    /**
+     * Perfis gravados na modalidade (JSON em coluna de texto).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    private static function perfis_da_modalidade($valor): array {
+        return comum::perfis_gravados($valor);
+    }
+
+    /**
+     * A modalidade aparece para o usuário na escolha do informe?
+     *
+     * O gestor vê todas; sem perfis marcados a modalidade é de todos; com perfis,
+     * é de quem tem ao menos um deles.
+     *
+     * @param string[] $perfis
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function perfil_alcanca(array $perfis, int $userid = 0): bool {
+        return comum::perfil_alcanca($perfis, $userid);
+    }
+
+    /**
      * Modalidades de informe (áreas de texto) cadastrados, com as áreas na ordem.
      *
+     * @param bool $paraescolha recorta a lista pelos perfis que veem a modalidade
+     * @param int $userid usuário da escolha (0 = sessão)
      * @return array
      */
-    public static function listar_modalidades_texto(): array {
+    public static function listar_modalidades_texto(bool $paraescolha = false, int $userid = 0): array {
         global $DB;
         $modalidades = $DB->get_records(self::TABELA_MODALIDADE_TEXTO, null, 'title ASC, id ASC');
         // A modalidade de fluxo da modalidade define o fluxo do informe: a lista leva o nome
@@ -220,19 +302,67 @@ class informes {
                 'tarefas' => $tipo->tarefas ?? [],
             ];
         }
-        return array_values(array_map(static fn($modalidade): array => [
+        // Modalidades de check-list herdadas pelas modalidades, em uma consulta:
+        // o formulário mostra o nome e os itens da check-list herdada.
+        $checklists = [];
+        $idschecklist = array_values(array_unique(array_filter(array_map(
+            static fn($modalidade): int => (int) ($modalidade->informemodalidadeid ?? 0),
+            $modalidades
+        ))));
+        if ($idschecklist) {
+            foreach ($DB->get_records_list(self::TABELA_MODALIDADE, 'id', $idschecklist, '', 'id, title, itens') as $item) {
+                $checklists[(int) $item->id] = [
+                    'nome' => (string) $item->title,
+                    'itens' => tarefas::normalizar_checklist(json_decode((string) ($item->itens ?? ''), true) ?: []),
+                ];
+            }
+        }
+        $lista = array_values(array_map(static fn($modalidade): array => [
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
             'title' => (string) $modalidade->title,
+            // Check-list herdada pelo formulário (0 = sem check-list).
+            'informemodalidadeid' => isset($checklists[(int) ($modalidade->informemodalidadeid ?? 0)])
+                ? (int) $modalidade->informemodalidadeid : 0,
+            'checklistnome' => (string) ($checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['nome'] ?? ''),
+            'checklistitens' => $checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['itens'] ?? [],
+            'colunas' => self::decodificar_colunas($modalidade->colunas ?? ''),
             'areas' => self::decodificar_areas($modalidade->areas ?? ''),
             'tipoid' => (int) ($modalidade->tipoid ?? 0),
             'tiponome' => (string) ($tipos[(int) ($modalidade->tipoid ?? 0)]['nome'] ?? ''),
+            // Perfis que veem a modalidade na escolha (vazio = todos).
+            'perfis' => self::perfis_da_modalidade($modalidade->perfis ?? ''),
             // Fila herdada, com o nome do responsável de cada tarefa.
             'tarefas' => $tipos[(int) ($modalidade->tipoid ?? 0)]['tarefas'] ?? [],
             'timecreated' => (int) $modalidade->timecreated,
             'timemodified' => (int) $modalidade->timemodified,
             'arquivado' => !empty($modalidade->arquivado),
         ], $modalidades));
+        if (!$paraescolha) {
+            return $lista;
+        }
+        return array_values(array_filter(
+            $lista,
+            static fn(array $modalidade): bool => self::perfil_alcanca($modalidade['perfis'], $userid)
+        ));
+    }
+
+    /**
+     * Uma modalidade de informe pelo id, no formato da lista (detalhe somente leitura).
+     *
+     * O detalhe é da gestão e mostra todos os perfis gravados, sem o recorte da
+     * escolha: quem já está na lista de Cadastrados vê a modalidade inteira.
+     *
+     * @param int $id
+     * @return array
+     */
+    public static function detalhar_modalidade_texto(int $id): array {
+        foreach (self::listar_modalidades_texto() as $modalidade) {
+            if ((int) $modalidade['id'] === $id) {
+                return ['entidade' => 'modalidade'] + $modalidade;
+            }
+        }
+        throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
     }
 
     /**
@@ -265,11 +395,42 @@ class informes {
         }
         // A sigla saiu do cadastro: a modalidade é identificado pelo nome e tem uma
         // descrição livre, como os demais cadastros de nome, código e descrição.
-        $areas = self::normalizar_areas($dados['areas'] ?? []);
+        // As **colunas** são o modelo da tela (título + campos) e a lista plana `areas`
+        // continua derivada delas, porque as telas e o CSV antigos a consomem.
+        // "Fora do fluxo" permite marcar, campo a campo, quem preenche: o usuário
+        // que acompanha o fluxo ou quem encaminha o informe (§11). Fora desse fluxo
+        // a marcação não vale e todos os campos ficam com quem encaminha.
+        $forafluxo = tarefas::fora_do_fluxo($tipoid);
+        $colunas = self::normalizar_colunas($dados['colunas'] ?? [], $dados['areas'] ?? [], $forafluxo);
+        $areas = self::areas_das_colunas($colunas);
         // Modalidade sem campo nenhum não tem o que reproduzir no informe: a mesma regra
         // da tela e da importação CSV.
         if (!$areas) {
             throw new \moodle_exception('erro_modalidade_informe_campos', 'local_gestaoacademica');
+        }
+        // O campo do tipo `legenda` só tem o que oferecer com ao menos uma legenda
+        // marcada para o serviço Informe: bloquear aqui evita um formulário com a
+        // lista suspensa vazia (§16).
+        if (self::tem_campo_legenda($areas) && !legendas::listar(legendas::SERVICO_INFORME)) {
+            throw new \moodle_exception('erro_modalidade_informe_sem_legendas', 'local_gestaoacademica');
+        }
+        // Campo de legenda de categoria restrita (acontecimentos pessoais e
+        // profissionais): a modalidade só pode ser de perfis e de fluxo restritos.
+        if (self::tem_campo_restrito($areas)) {
+            $perfisfinais = array_key_exists('perfis', $dados)
+                ? self::normalizar_perfis($dados['perfis'])
+                : ($id > 0 ? comum::perfis_gravados(
+                    $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perfis', ['id' => $id])
+                ) : []);
+            legendas::validar_uso_restrito($perfisfinais, $tipoid);
+        }
+        // Modalidade de check-list herdada pelo formulário: opcional (0 = sem
+        // check-list). Sem a chave no payload (CSV, que não tem a coluna) a edição
+        // preserva a gravada e o cadastro novo nasce sem check-list.
+        $comchecklist = array_key_exists('informemodalidadeid', $dados);
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
         }
         $agora = time();
 
@@ -281,14 +442,27 @@ class informes {
                 $codigo = (string) $atual->title;
             }
             comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo, $id);
-            $DB->update_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
+            $registro = comum::com_arquivado([
                 'id' => $id,
                 'title' => \core_text::substr($codigo, 0, 80),
+                'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
                 'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
                 'tipoid' => $tipoid,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
-            ], $dados));
+            ], $dados);
+            if ($comchecklist) {
+                $registro->informemodalidadeid = $checklistid;
+            }
+            // Os perfis só mudam quando a tela os manda: o CSV antigo e os
+            // fixtures preservam a marcação gravada (§11).
+            if (array_key_exists('perfis', $dados)) {
+                $registro->perfis = json_encode(
+                    self::normalizar_perfis($dados['perfis']),
+                    JSON_UNESCAPED_UNICODE
+                );
+            }
+            $DB->update_record(self::TABELA_MODALIDADE_TEXTO, $registro);
             return $id;
         }
 
@@ -299,8 +473,11 @@ class informes {
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo);
         return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
             'title' => \core_text::substr($codigo, 0, 80),
+            'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
             'tipoid' => $tipoid,
+            'informemodalidadeid' => $checklistid,
+            'perfis' => json_encode(self::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
@@ -318,6 +495,22 @@ class informes {
             throw new \moodle_exception('erro_modalidade_informe_em_uso', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA_MODALIDADE_TEXTO, ['id' => $id]);
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de formulário (0 = sem).
+     *
+     * @param int $modalidadeid modalidade de formulário
+     * @return int
+     */
+    public static function checklist_da_modalidade_texto(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'informemodalidadeid', ['id' => $modalidadeid]);
+        // Check-list excluída depois de gravada: o formulário segue sem check-list.
+        return $checklistid > 0 && $DB->record_exists(self::TABELA_MODALIDADE, ['id' => $checklistid]) ? $checklistid : 0;
     }
 
     /**
@@ -365,9 +558,20 @@ class informes {
      */
     public static function areas_da_modalidade_texto(int $modalidadeid): array {
         global $DB;
-        $registro = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadeid], 'id, areas', IGNORE_MISSING);
+        $registro = $DB->get_record(
+            self::TABELA_MODALIDADE_TEXTO,
+            ['id' => $modalidadeid],
+            'id, areas, colunas',
+            IGNORE_MISSING
+        );
         if (!$registro) {
             throw new \moodle_exception('erro_modalidade_informe_invalido', 'local_gestaoacademica');
+        }
+        // Com colunas, a lista plana sai delas (cada campo leva o título da coluna);
+        // sem colunas vale o `areas` das modalidades anteriores, sem coluna.
+        $colunas = self::decodificar_colunas($registro->colunas ?? '');
+        if ($colunas) {
+            return self::areas_das_colunas($colunas);
         }
         return self::decodificar_areas($registro->areas ?? '');
     }
@@ -398,9 +602,323 @@ class informes {
                 'ordem' => count($saida) + 1,
                 'nome' => \core_text::substr($nome, 0, self::MAX_AREA),
                 'tipo' => in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto',
+                // A coluna vem gravada junto do campo; nas modalidades antigas fica vazia.
+                'coluna' => is_array($area) ? trim((string) ($area['coluna'] ?? '')) : '',
+                // Linha da coluna (grade linha → colunas → campos); antes da linha, 1.
+                'linha' => max(1, (int) (is_array($area) ? ($area['linha'] ?? 1) : 1)),
+                // Modalidade anterior ao "fora do fluxo": quem encaminha preenche.
+                'responsavel' => in_array(strtolower(trim((string) (is_array($area) ? ($area['responsavel'] ?? '') : ''))), self::RESPONSAVEIS_CAMPO, true)
+                    ? strtolower(trim((string) ($area['responsavel'] ?? '')))
+                    : 'encaminhador',
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Normaliza as colunas da modalidade: título, ordem e campos com rótulo e tipo.
+     *
+     * Sem `colunas` no payload (importação CSV antiga), a lista plana de `areas` é
+     * embrulhada em colunas — cada `coluna` das áreas agrupa os campos dela e o
+     * resto cai na coluna padrão.
+     *
+     * @param mixed $valor lista de colunas vinda da tela
+     * @param mixed $areas lista plana de campos (áreas) vinda do CSV
+     * @param bool $forafluxo a modalidade de fluxo está marcada "Fora do fluxo"
+     * @return array lista ordenada {ordem, titulo, campos[{ordem, rotulo, tipo, responsavel}]}
+     */
+    public static function normalizar_colunas($valor, $areas = [], bool $forafluxo = false): array {
+        $colunas = is_array($valor) ? $valor : [];
+        if (!$colunas) {
+            $colunas = self::colunas_de_areas(is_array($areas) ? $areas : [], $forafluxo);
+        }
+        $normalizadas = [];
+        $ordem = 1;
+        foreach ($colunas as $coluna) {
+            if (!is_array($coluna)) {
+                continue;
+            }
+            if (count($normalizadas) >= self::MAX_COLUNAS) {
+                break;
+            }
+            $titulo = trim((string) ($coluna['titulo'] ?? ''));
+            if ($titulo === '') {
+                throw new \moodle_exception('erro_modalidade_informe_coluna_titulo', 'local_gestaoacademica');
+            }
+            $campos = [];
+            $ordemcampo = 1;
+            foreach ((is_array($coluna['campos'] ?? null) ? $coluna['campos'] : []) as $campo) {
+                if (!is_array($campo)) {
+                    continue;
+                }
+                if (count($campos) >= self::MAX_CAMPOS) {
+                    break;
+                }
+                $rotulo = trim((string) ($campo['rotulo'] ?? ($campo['nome'] ?? '')));
+                if ($rotulo === '') {
+                    throw new \moodle_exception('erro_modalidade_informe_campo_rotulo', 'local_gestaoacademica');
+                }
+                $tipo = strtolower(trim((string) ($campo['tipo'] ?? '')));
+                if (!in_array($tipo, self::TIPOS_CAMPO, true)) {
+                    throw new \moodle_exception('erro_modalidade_informe_campo_tipo', 'local_gestaoacademica');
+                }
+                $responsavel = strtolower(trim((string) ($campo['responsavel'] ?? '')));
+                if (!in_array($responsavel, self::RESPONSAVEIS_CAMPO, true) || !$forafluxo) {
+                    $responsavel = 'encaminhador';
+                }
+                // Categoria que o campo de legenda herda (0 = todas as categorias
+                // de informe). Só vale no campo do tipo `legenda`.
+                $categoriaid = $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0;
+                if ($categoriaid > 0) {
+                    $categoria = legendas::categoria_por_id($categoriaid);
+                    if (!$categoria || in_array((string) ($categoria['tipo'] ?? ''), [
+                        legendas::TIPO_MOTIVO_AUSENCIA,
+                        legendas::TIPO_FATO_OBSERVADO,
+                    ], true)) {
+                        throw new \moodle_exception('erro_modalidade_informe_legenda_categoria', 'local_gestaoacademica');
+                    }
+                }
+                $campos[] = [
+                    'ordem' => $ordemcampo++,
+                    'rotulo' => \core_text::substr($rotulo, 0, self::MAX_AREA),
+                    'tipo' => $tipo,
+                    'responsavel' => $responsavel,
+                    'categoriaid' => $categoriaid,
+                ];
+            }
+            if (!$campos) {
+                throw new \moodle_exception('erro_modalidade_informe_coluna_sem_campo', 'local_gestaoacademica');
+            }
+            $normalizadas[] = [
+                'ordem' => $ordem++,
+                'titulo' => \core_text::substr($titulo, 0, self::MAX_TITULO_COLUNA),
+                // Linha da grade em que a coluna fica (renumerada abaixo).
+                'linha' => max(1, (int) ($coluna['linha'] ?? 1)),
+                'campos' => $campos,
+            ];
+        }
+        if (!$normalizadas) {
+            throw new \moodle_exception('erro_modalidade_informe_campos', 'local_gestaoacademica');
+        }
+        return self::ordenar_por_linha($normalizadas);
+    }
+
+    /**
+     * Ordena as colunas pela linha (mantendo a ordem das colunas dentro dela) e
+     * renumera as linhas de 1 em diante, sem buracos: a linha que ficou sem
+     * coluna some, e a ordem das colunas passa a seguir a grade.
+     *
+     * @param array $colunas colunas com `linha`
+     * @return array
+     */
+    private static function ordenar_por_linha(array $colunas): array {
+        $linhas = array_values(array_unique(array_map(static fn(array $c): int => (int) ($c['linha'] ?? 1), $colunas)));
+        sort($linhas);
+        $numero = array_flip($linhas);
+        $saida = [];
+        foreach ($linhas as $linha) {
+            foreach ($colunas as $coluna) {
+                if ((int) ($coluna['linha'] ?? 1) === $linha) {
+                    $coluna['linha'] = $numero[$linha] + 1;
+                    $coluna['ordem'] = count($saida) + 1;
+                    $saida[] = $coluna;
+                }
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * A modalidade tem campo de legenda de categoria restrita?
+     *
+     * @param array $areas campos da modalidade (lista plana)
+     * @return bool
+     */
+    private static function tem_campo_restrito(array $areas): bool {
+        foreach ($areas as $area) {
+            if ((string) ($area['tipo'] ?? '') === 'legenda'
+                    && legendas::categoria_restrita((int) ($area['categoriaid'] ?? 0))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Regra das categorias restritas no envio do formulário: a modalidade de fluxo
+     * pode ter mudado depois da modalidade de formulário, então a fila é
+     * conferida de novo.
+     *
+     * @param int $modalidadetextoid
+     */
+    public static function validar_modalidade_restrita(int $modalidadetextoid): void {
+        global $DB;
+        $modalidade = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid], 'id, areas, perfis, tipoid');
+        if (!$modalidade) {
+            return;
+        }
+        $areas = json_decode((string) $modalidade->areas, true);
+        if (is_array($areas) && self::tem_campo_restrito($areas)) {
+            legendas::validar_uso_restrito(comum::perfis_gravados($modalidade->perfis), (int) $modalidade->tipoid);
+        }
+    }
+
+    /**
+     * A modalidade tem algum campo do tipo `legenda`?
+     *
+     * @param array $areas
+     * @return bool
+     */
+    private static function tem_campo_legenda(array $areas): bool {
+        foreach ($areas as $area) {
+            if ((string) ($area['tipo'] ?? '') === 'legenda') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Siglas das legendas escolhidas nos campos do informe, na ordem dos campos.
+     *
+     * A linha da Caixa e o CSV do informe mostram a sigla sem abrir o detalhe; a
+     * legenda sem sigla sai pelo próprio título. Aceita o snapshot em JSON ou já
+     * decodificado.
+     *
+     * @param mixed $campos snapshot do informe
+     * @return string[]
+     */
+    public static function siglas_legendas($campos): array {
+        $lista = is_array($campos) ? $campos : self::decodificar_campos($campos);
+        $siglas = [];
+        foreach ($lista as $campo) {
+            if (($campo['tipo'] ?? '') !== 'legenda' || (string) ($campo['valor'] ?? '') === '') {
+                continue;
+            }
+            $siglas[] = (string) ($campo['sigla'] ?? '') !== ''
+                ? (string) $campo['sigla']
+                : (string) $campo['valor'];
+        }
+        return array_values(array_unique($siglas));
+    }
+
+    /**
+     * Agrupa a lista plana de campos em colunas, preservando a ordem.
+     *
+     * @param array $areas lista de {nome, tipo, coluna, responsavel}
+     * @param bool $forafluxo a modalidade de fluxo aceita campo do acompanhante
+     * @return array colunas {titulo, campos[{rotulo, tipo, responsavel}]}
+     */
+    private static function colunas_de_areas(array $areas, bool $forafluxo = false): array {
+        $grupos = [];
+        foreach ($areas as $area) {
+            $nome = trim((string) (is_array($area) ? ($area['nome'] ?? '') : $area));
+            if ($nome === '') {
+                continue;
+            }
+            $tipo = strtolower(trim((string) (is_array($area) ? ($area['tipo'] ?? '') : '')));
+            if (!in_array($tipo, self::TIPOS_CAMPO, true)) {
+                $tipo = 'texto';
+            }
+            $titulo = trim((string) (is_array($area) ? ($area['coluna'] ?? '') : ''));
+            if ($titulo === '') {
+                $titulo = self::COLUNA_PADRAO;
+            }
+            $linha = max(1, (int) (is_array($area) ? ($area['linha'] ?? 1) : 1));
+            $chave = $linha . '|' . $titulo;
+            if (!isset($grupos[$chave])) {
+                $grupos[$chave] = ['titulo' => $titulo, 'linha' => $linha, 'campos' => []];
+            }
+            $responsavel = strtolower(trim((string) (is_array($area) ? ($area['responsavel'] ?? '') : '')));
+            if (!in_array($responsavel, self::RESPONSAVEIS_CAMPO, true) || !$forafluxo) {
+                $responsavel = 'encaminhador';
+            }
+            $categoriaid = $tipo === 'legenda' ? (int) (is_array($area) ? ($area['categoriaid'] ?? 0) : 0) : 0;
+            $grupos[$chave]['campos'][] = [
+                'rotulo' => $nome,
+                'tipo' => $tipo,
+                'responsavel' => $responsavel,
+                'categoriaid' => $categoriaid,
+            ];
+        }
+        return array_values($grupos);
+    }
+
+    /**
+     * Lista plana dos campos (áreas) na ordem das colunas.
+     *
+     * @param array $colunas colunas normalizadas
+     * @return array<int, array{ordem: int, nome: string, tipo: string, coluna: string}>
+     */
+    public static function areas_das_colunas(array $colunas): array {
+        $saida = [];
+        foreach ($colunas as $coluna) {
+            foreach ($coluna['campos'] as $campo) {
+                $tipo = (string) ($campo['tipo'] ?? 'texto');
+                $saida[] = [
+                    'ordem' => count($saida) + 1,
+                    'nome' => (string) ($campo['rotulo'] ?? $campo['nome'] ?? ''),
+                    'tipo' => $tipo,
+                    'coluna' => (string) ($coluna['titulo'] ?? ''),
+                    'linha' => max(1, (int) ($coluna['linha'] ?? 1)),
+                    'responsavel' => (string) ($campo['responsavel'] ?? 'encaminhador'),
+                    'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                ];
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Lê a coluna `colunas` de uma modalidade, sem confiar no formato.
+     *
+     * @param mixed $conteudo JSON gravado
+     * @return array
+     */
+    public static function decodificar_colunas($conteudo): array {
+        $lista = json_decode((string) $conteudo, true);
+        if (!is_array($lista)) {
+            return [];
+        }
+        $colunas = [];
+        foreach ($lista as $coluna) {
+            if (!is_array($coluna)) {
+                continue;
+            }
+            $campos = [];
+            foreach ((is_array($coluna['campos'] ?? null) ? $coluna['campos'] : []) as $campo) {
+                if (!is_array($campo)) {
+                    continue;
+                }
+                $rotulo = trim((string) ($campo['rotulo'] ?? $campo['nome'] ?? ''));
+                if ($rotulo === '') {
+                    continue;
+                }
+                $tipo = strtolower(trim((string) ($campo['tipo'] ?? '')));
+                $responsavel = strtolower(trim((string) ($campo['responsavel'] ?? '')));
+                $tipo = in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto';
+                $campos[] = [
+                    'ordem' => (int) ($campo['ordem'] ?? (count($campos) + 1)),
+                    'rotulo' => $rotulo,
+                    'tipo' => $tipo,
+                    'responsavel' => in_array($responsavel, self::RESPONSAVEIS_CAMPO, true)
+                        ? $responsavel
+                        : 'encaminhador',
+                    'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                ];
+            }
+            if (!$campos) {
+                continue;
+            }
+            $colunas[] = [
+                'ordem' => (int) ($coluna['ordem'] ?? (count($colunas) + 1)),
+                'titulo' => (string) ($coluna['titulo'] ?? ''),
+                // Modalidade anterior às linhas: todas as colunas na linha 1.
+                'linha' => max(1, (int) ($coluna['linha'] ?? 1)),
+                'campos' => $campos,
+            ];
+        }
+        return $colunas;
     }
 
     /**
@@ -425,22 +943,32 @@ class informes {
      *
      * @param mixed $campos
      * @param array $areas campos da modalidade
-     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
+     * @param array $anteriores snapshot já gravado (edição): preserva o valor do campo do acompanhante
+     * @return array<int, array{ordem: int, nome: string, tipo: string, responsavel: string, valor: string}>
      */
-    private static function normalizar_campos($campos, array $areas): array {
+    private static function normalizar_campos($campos, array $areas, array $anteriores = []): array {
         if (!$areas) {
             return [];
         }
+        $anterioresporordem = [];
+        foreach ($anteriores as $antigo) {
+            $anterioresporordem[(int) ($antigo['ordem'] ?? 0)] = (string) ($antigo['valor'] ?? '');
+        }
         $lista = is_array($campos) ? array_values($campos) : [];
+        $porordem = [];
         $pornome = [];
         foreach ($lista as $indice => $item) {
             if (is_array($item)) {
                 $nome = trim((string) ($item['nome'] ?? ''));
+                $valor = (string) ($item['valor'] ?? '');
                 if ($nome === '' && isset($areas[$indice])) {
                     $nome = $areas[$indice]['nome'];
                 }
                 if ($nome !== '') {
-                    $pornome[$nome] = (string) ($item['valor'] ?? '');
+                    $pornome[$nome] = $valor;
+                }
+                if (isset($item['ordem'])) {
+                    $porordem[(int) $item['ordem']] = $valor;
                 }
                 continue;
             }
@@ -450,16 +978,143 @@ class informes {
         }
         $saida = [];
         foreach ($areas as $area) {
+            $ordem = (int) ($area['ordem'] ?? (count($saida) + 1));
+            $tipo = $area['tipo'] ?? 'texto';
+            $responsavel = (string) ($area['responsavel'] ?? 'encaminhador');
+            $categoriaid = $tipo === 'legenda' ? (int) ($area['categoriaid'] ?? 0) : 0;
+            if ($responsavel === 'acompanhante') {
+                // Quem encaminha não preenche o campo do acompanhante: o valor já
+                // gravado é preservado (edição) e o acompanhante grava o dele por
+                // `salvar_campos_acompanhante()`. Na criação o campo nasce vazio.
+                $valor = $anterioresporordem[$ordem] ?? '';
+            } else {
+                $valor = $porordem[$ordem] ?? $pornome[$area['nome']] ?? '';
+                $valor = self::validar_valor_campo($tipo, $valor, (string) $area['nome'], $categoriaid);
+            }
+            $curricular = null;
+            if ($tipo === 'curricular') {
+                // O campo curricular chega como JSON de ids e é gravado como texto
+                // legível (as telas de leitura mostram `valor`) + os ids, para a edição.
+                $resolvido = self::curricular_do_valor($valor, (string) $area['nome']);
+                $valor = $resolvido['texto'];
+                $curricular = $resolvido['ids'];
+            }
             $saida[] = [
-                'ordem' => $area['ordem'],
+                'ordem' => $ordem,
+                // A coluna faz parte do snapshot: as telas de leitura agrupam os campos
+                // pela coluna gravada, sem consultar a modalidade de novo.
+                'coluna' => (string) ($area['coluna'] ?? ''),
+                'linha' => max(1, (int) ($area['linha'] ?? 1)),
                 'nome' => $area['nome'],
-                // O tipo vem da modalidade e fica no snapshot: o informe gravado continua
-                // mostrando input/textarea mesmo que a modalidade mude depois.
-                'tipo' => $area['tipo'] ?? 'texto',
-                'valor' => $pornome[$area['nome']] ?? '',
-            ];
+                'tipo' => $tipo,
+                'responsavel' => $responsavel,
+                'categoriaid' => $categoriaid,
+                'valor' => $valor,
+                // A sigla da legenda acompanha o snapshot: as telas de leitura
+                // mostram "título — sigla" sem consultar a legenda de novo.
+                'sigla' => $tipo === 'legenda' ? legendas::sigla_do_titulo($valor) : '',
+            ] + ($curricular !== null ? ['curricular' => $curricular] : []);
         }
         return $saida;
+    }
+
+    /**
+     * Campo `curricular`: unidades didáticas, ementas dessas unidades e conteúdos
+     * curriculares dessas ementas, em cascata.
+     *
+     * Aceita o JSON `{"unidades": [ids], "ementas": [ids], "conteudos": [ids]}`
+     * (ou o mesmo objeto já decodificado, o caso da edição que reenvia o
+     * snapshot). Ementa fora das unidades ou conteúdo fora das ementas é recusado,
+     * e o texto legível sai com os títulos, na ordem do cadastro.
+     *
+     * @param mixed $valor
+     * @param string $nome rótulo do campo, usado na mensagem de erro
+     * @return array{texto: string, ids: array{unidadeids: int[], ementaids: int[], conteudoids: int[]}}
+     */
+    public static function curricular_do_valor($valor, string $nome): array {
+        global $DB;
+        $dados = is_array($valor) ? $valor : json_decode((string) $valor, true);
+        $vazio = ['texto' => '', 'ids' => ['unidadeids' => [], 'ementaids' => [], 'conteudoids' => []]];
+        if (!is_array($dados)) {
+            if (trim((string) (is_array($valor) ? '' : $valor)) === '') {
+                return $vazio;
+            }
+            throw new \moodle_exception('erro_modalidade_informe_curricular', 'local_gestaoacademica', '', $nome);
+        }
+        $unidadeids = comum::ids_array($dados['unidades'] ?? $dados['unidadeids'] ?? []);
+        $ementaids = comum::ids_array($dados['ementas'] ?? $dados['ementaids'] ?? []);
+        $conteudoids = comum::ids_array($dados['conteudos'] ?? $dados['conteudoids'] ?? []);
+        if (!$unidadeids && ($ementaids || $conteudoids)) {
+            throw new \moodle_exception('erro_modalidade_informe_curricular', 'local_gestaoacademica', '', $nome);
+        }
+        $unidades = $unidadeids ? $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', $unidadeids, 'title ASC, id ASC', 'id, title') : [];
+        $ementas = $ementaids ? $DB->get_records_list(unidades::TABELA_EMENTA, 'id', $ementaids, 'title ASC, id ASC',
+            'id, title, unidadecurricularids') : [];
+        $conteudos = $conteudoids ? $DB->get_records_list(unidades::TABELA_ELEMENTO, 'id', $conteudoids, 'title ASC, id ASC',
+            'id, title, ementaids') : [];
+        if (count($unidades) !== count($unidadeids) || count($ementas) !== count($ementaids)
+                || count($conteudos) !== count($conteudoids)) {
+            throw new \moodle_exception('erro_modalidade_informe_curricular', 'local_gestaoacademica', '', $nome);
+        }
+        foreach ($ementas as $ementa) {
+            if (!array_intersect(comum::ids_array($ementa->unidadecurricularids), $unidadeids)) {
+                throw new \moodle_exception('erro_modalidade_informe_curricular', 'local_gestaoacademica', '', $nome);
+            }
+        }
+        foreach ($conteudos as $conteudo) {
+            if (!array_intersect(comum::ids_array($conteudo->ementaids), $ementaids)) {
+                throw new \moodle_exception('erro_modalidade_informe_curricular', 'local_gestaoacademica', '', $nome);
+            }
+        }
+        $partes = [];
+        $titulos = static fn(array $registros): string => implode(', ', array_map(
+            static fn($r) => (string) $r->title,
+            array_values($registros)
+        ));
+        if ($unidades) {
+            $partes[] = 'Unidades didáticas: ' . $titulos($unidades);
+        }
+        if ($ementas) {
+            $partes[] = 'Ementas: ' . $titulos($ementas);
+        }
+        if ($conteudos) {
+            $partes[] = 'Conteúdos curriculares: ' . $titulos($conteudos);
+        }
+        return [
+            'texto' => implode(' · ', $partes),
+            'ids' => [
+                'unidadeids' => array_map('intval', array_keys($unidades)),
+                'ementaids' => array_map('intval', array_keys($ementas)),
+                'conteudoids' => array_map('intval', array_keys($conteudos)),
+            ],
+        ];
+    }
+
+    /**
+     * Valida o valor de um campo pelo tipo da modalidade e devolve o valor gravado.
+     *
+     * O número só aceita número e a data só aceita data; o upload não tem valor de
+     * texto (o arquivo fica na área de arquivos). O campo do tipo `legenda` guarda o
+     * **título** (código Legenda_) escolhido e só aceita legenda marcada para o
+     * serviço Informe — a lista suspensa da tela mostra a mesma lista.
+     *
+     * @param string $tipo
+     * @param string $valor
+     * @param string $nome rótulo do campo, usado na mensagem de erro
+     * @return string
+     */
+    private static function validar_valor_campo(string $tipo, string $valor, string $nome, int $categoriaid = 0): string {
+        if ($tipo === 'numero' && trim($valor) !== '' && !is_numeric(trim($valor))) {
+            throw new \moodle_exception('erro_modalidade_informe_numero', 'local_gestaoacademica', '', $nome);
+        }
+        if ($tipo === 'data' && trim($valor) !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($valor))) {
+            throw new \moodle_exception('erro_modalidade_informe_data', 'local_gestaoacademica', '', $nome);
+        }
+        if ($tipo === 'legenda' && trim($valor) !== ''
+                && !legendas::titulo_na_categoria($valor, $categoriaid)) {
+            throw new \moodle_exception('erro_modalidade_informe_legenda', 'local_gestaoacademica', '', $nome);
+        }
+        return $tipo === 'arquivo' ? '' : $valor;
     }
 
     /**
@@ -483,12 +1138,33 @@ class informes {
                 continue;
             }
             $tipo = strtolower(trim((string) ($campo['tipo'] ?? '')));
+            $tipo = in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto';
+            $valor = (string) ($campo['valor'] ?? '');
+            $sigla = (string) ($campo['sigla'] ?? '');
+            if ($sigla === '' && $tipo === 'legenda' && $valor !== '') {
+                // Snapshot anterior à coluna `sigla`: resolve pela legenda gravada.
+                $sigla = legendas::sigla_do_titulo($valor);
+            }
             $saida[] = [
                 'ordem' => count($saida) + 1,
+                'coluna' => (string) ($campo['coluna'] ?? ''),
+                'linha' => max(1, (int) ($campo['linha'] ?? 1)),
                 'nome' => $nome,
-                'tipo' => in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto',
-                'valor' => (string) ($campo['valor'] ?? ''),
-            ];
+                'tipo' => $tipo,
+                'responsavel' => in_array(strtolower(trim((string) ($campo['responsavel'] ?? ''))), self::RESPONSAVEIS_CAMPO, true)
+                    ? strtolower(trim((string) ($campo['responsavel'] ?? '')))
+                    : 'encaminhador',
+                'valor' => $valor,
+                'sigla' => $sigla,
+                'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                // Quando o acompanhante mudou o campo pelo Verificar (0 = nunca): o
+                // modal sinaliza o que mudou desde a última leitura de cada um (§11).
+                'alteradoem' => (int) ($campo['alteradoem'] ?? 0),
+            ] + ($tipo === 'curricular' ? ['curricular' => [
+                'unidadeids' => comum::ids_array($campo['curricular']['unidadeids'] ?? []),
+                'ementaids' => comum::ids_array($campo['curricular']['ementaids'] ?? []),
+                'conteudoids' => comum::ids_array($campo['curricular']['conteudoids'] ?? []),
+            ]] : []);
         }
         return $saida;
     }
@@ -635,6 +1311,9 @@ class informes {
                 'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
                 'modalidadetextonome' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
                 'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
+                // Siglas das legendas escolhidas nos campos do tipo legenda: a
+                // tabela de Cadastrados mostra a legenda de cada registro.
+                'legendasiglas' => self::siglas_legendas($informe->campos ?? ''),
                 'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $informe->arquivadaem > 0,
                 // Reenvio: o informe foi reenviado e o que chegou para este usuário.
@@ -644,7 +1323,7 @@ class informes {
                 'timecreated' => (int) $informe->timecreated,
                 'etapaatual' => $etapa,
                 'arquivo' => self::arquivo_info($id),
-            ];
+            ] + self::dados_sem_fluxo($informe);
         }
         return $saida;
     }
@@ -679,6 +1358,13 @@ class informes {
             'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
             'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
             'modalidadetextonome' => self::nome_modalidade_texto((int) ($informe->informemodalidadetextoid ?? 0)),
+            // Perfis que veem a modalidade de informe na escolha (vazio = todos):
+            // o CSV do relatório leva a mesma coluna `perfis` do CSV da etapa.
+            'modalidadeperfis' => self::perfis_da_modalidade($DB->get_field(
+                self::TABELA_MODALIDADE_TEXTO,
+                'perfis',
+                ['id' => (int) ($informe->informemodalidadetextoid ?? 0)]
+            ) ?: ''),
             'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
             // Reenvios durante a análise (§11): o total (o informe foi reenviado)
             // e o que foi endereçado a quem abriu o detalhe (recebido por reenvio).
@@ -695,15 +1381,15 @@ class informes {
             'etapaatual' => tarefas::etapa_atual_detalhada($id),
             'pareceres' => relatorios::pareceres_da_enquete($id),
             'arquivo' => self::arquivo_info($id),
-        ];
+        ] + self::dados_sem_fluxo($informe);
     }
 
     /**
      * Exclui um informe com o fluxo e o anexo.
      *
      * O informe usa as tabelas da enquete, então a limpeza de caixas, movimentos,
-     * pareceres e etapas é a de `enquetes::excluir()`; o anexo vive na área de
-     * arquivos e precisa sair junto, senão o arquivo fica órfão.
+     * pareceres e etapas é a de `enquetes::excluir()`, que também chama
+     * `remover_conteudo()` pela satélite da modalidade.
      *
      * @param int $id
      */
@@ -712,17 +1398,28 @@ class informes {
         if ($DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        // As informações trocadas durante a análise morrem com o informe (§16),
-        // junto das marcas de leitura delas.
+        enquetes::excluir('enquete', $id);
+    }
+
+    /**
+     * Apaga o que o informe guarda fora da `_enquete`: as informações trocadas
+     * durante a análise (e as marcas de leitura delas), o anexo e os uploads dos
+     * campos.
+     *
+     * Rotina única dos dois caminhos de exclusão — `excluir()` e a satélite de
+     * `enquetes::excluir()` —: sem ela, a exclusão genérica deixava reenvios e
+     * arquivos órfãos. Idempotente.
+     *
+     * @param int $id id do informe em `_enquete`
+     */
+    public static function remover_conteudo(int $id): void {
+        global $DB;
         $DB->delete_records(self::TABELA_REENVIO, ['informeid' => $id]);
         $DB->delete_records(self::TABELA_REENVIO_VISTO, ['informeid' => $id]);
-        get_file_storage()->delete_area_files(
-            \context_system::instance()->id,
-            'local_gestaoacademica',
-            self::FILEAREA,
-            $id
-        );
-        enquetes::excluir('enquete', $id);
+        $fs = get_file_storage();
+        $contexto = \context_system::instance()->id;
+        $fs->delete_area_files($contexto, 'local_gestaoacademica', self::FILEAREA, $id);
+        $fs->delete_area_files($contexto, 'local_gestaoacademica', self::FILEAREA_CAMPOS, $id);
     }
 
     /**
@@ -736,14 +1433,20 @@ class informes {
      *                    (0 sem check-list), campos,
      *                    draftitemid (0 sem anexo)
      * @param int $userid
+     * @param array $opcoes uso interno de `salvar_lote()` (nunca do payload):
+     *                      `manterrascunhos` (o mesmo upload vale para todos os
+     *                      informes do lote) e `acompanhantesaceitos` (membros da
+     *                      subturma, aceitos como acompanhante)
      * @return int id do informe
      */
-    public static function salvar(array $dados, int $userid): int {
+    public static function salvar(array $dados, int $userid, array $opcoes = []): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
         if ($id > 0) {
             return self::atualizar($id, $dados, $userid);
         }
+        $manterrascunhos = !empty($opcoes['manterrascunhos']);
+        $aceitos = comum::ids_array($opcoes['acompanhantesaceitos'] ?? []);
         $codigo = trim((string) ($dados['title'] ?? ''));
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
@@ -760,12 +1463,26 @@ class informes {
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_modalidade_informe_tipo_invalido', 'local_gestaoacademica');
             }
+            // A modalidade escolhida precisa estar liberada para o perfil de quem
+            // encaminha: a tela já recebe a lista recortada, mas o payload pode
+            // trazer qualquer id (§11).
+            $perfismodalidade = comum::perfis_gravados(
+                $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perfis', ['id' => $informemodalidadetextoid])
+            );
+            if (!comum::perfil_alcanca($perfismodalidade, $userid)) {
+                throw new \moodle_exception('erro_modalidade_informe_fora_do_perfil', 'local_gestaoacademica');
+            }
+            // Legendas restritas: perfis e fila do fluxo conferidos no envio.
+            self::validar_modalidade_restrita($informemodalidadetextoid);
         } else {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
         }
+        // "Fora do fluxo" é da modalidade de fluxo (§11): com ela, o informe pede o
+        // usuário que acompanha o fluxo no lugar de quem encaminhou.
+        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         // A descrição deixou de ser obrigatória: o conteúdo do informe são as
         // áreas de texto da modalidade. Sem descrição o registro é identificado pelo código.
@@ -776,10 +1493,22 @@ class informes {
         if ($draftitemid > 0) {
             self::validar_arquivo($draftitemid, $userid);
         }
-        // A modalidade de check-list também é opcional; com modalidade, os itens são
-        // copiados agora (snapshot): editar a modalidade depois não muda o informe.
-        // O formato do snapshot é o mesmo para o informe e o aviso (§11).
-        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
+        // Uploads dos campos (chave campo-N → rascunho): validados antes da transação.
+        $arquivoscampos = self::filtrar_arquivos_campos(
+            self::normalizar_arquivos_campos($dados['arquivoscampos'] ?? []),
+            $campos
+        );
+        foreach ($arquivoscampos as $draftcampo) {
+            self::validar_rascunho_campo($draftcampo, $userid);
+        }
+        // A modalidade de check-list é **herdada da modalidade de formulário** (§11):
+        // o formulário não a escolhe, e o valor do cliente é ignorado. Sem modalidade
+        // de formulário (importação CSV) ela vem do payload. Com check-list, os itens
+        // são copiados agora (snapshot): editar a modalidade depois não muda o
+        // registro. O formato do snapshot é o mesmo para o informe e o aviso.
+        $informemodalidadeid = $informemodalidadetextoid > 0
+            ? self::checklist_da_modalidade_texto($informemodalidadetextoid)
+            : (int) ($dados['informemodalidadeid'] ?? 0);
         $checklist = $informemodalidadeid > 0
             ? tarefas::normalizar_checklist(self::itens_da_modalidade($informemodalidadeid))
             : [];
@@ -803,6 +1532,8 @@ class informes {
             'datafim' => 0,
             'anonima' => 0,
             'modalidade' => self::MODALIDADE,
+            'semfluxo' => $acompanhamento['semfluxo'],
+            'acompanhanteid' => $acompanhamento['acompanhanteid'],
             'timecreated' => time(),
             'timemodified' => time(),
             'usermodified' => $userid,
@@ -832,15 +1563,95 @@ class informes {
                     '.png']]
                 );
             }
+            self::gravar_anexos_campos($informeid, $arquivoscampos, [], $userid, $manterrascunhos);
+            // A primeira análise vai para a entrada do responsável — também quando ele
+            // é quem encaminhou: a tarefa é dele, o acompanhamento é que não é.
             caixas::entregar_etapa_inicial($informeid, $userid);
+            if ($acompanhamento['semfluxo']) {
+                // O movimento registra a entrega ao acompanhante (§11).
+                caixas::registrar_acompanhamento($informeid, $acompanhamento['acompanhanteid'], $userid);
+            }
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             if ($informeid > 0) {
                 get_file_storage()->delete_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $informeid);
+                get_file_storage()->delete_area_files($context->id, 'local_gestaoacademica', self::FILEAREA_CAMPOS, $informeid);
             }
             $transacao->rollback($e);
         }
         return $informeid;
+    }
+
+    /**
+     * Encaminha um informe **por usuário** escolhido a partir de subturmas (§11).
+     *
+     * Só vale com a modalidade de fluxo marcada "Fora do fluxo": cada usuário
+     * mantido na seleção vira o acompanhante do seu informe. Os campos, a
+     * check-list e os uploads são os mesmos em todos; cada informe recebe o
+     * próprio Título `Informe_` + 4 números, o próprio fluxo e a própria entrega
+     * (`salvar()` faz tudo, uma vez por usuário). A gravação é atômica: um usuário
+     * inválido recusa o lote inteiro.
+     *
+     * O usuário precisa ser membro de uma das subturmas escolhidas: a lista de
+     * ids do cliente sozinha não autoriza ninguém como acompanhante.
+     *
+     * @param array $dados o payload de `salvar()` + `subturmaids` e `userids`
+     * @param int $userid quem encaminha
+     * @return array<int, array{id: int, title: string, acompanhanteid: int}> informes criados
+     */
+    public static function salvar_lote(array $dados, int $userid): array {
+        global $DB;
+        $subturmaids = comum::ids_array($dados['subturmaids'] ?? []);
+        if (!$subturmaids) {
+            throw new \moodle_exception('erro_informe_lote_subturma', 'local_gestaoacademica');
+        }
+        $userids = comum::ids_array($dados['userids'] ?? []);
+        if (!$userids) {
+            throw new \moodle_exception('erro_informe_lote_usuarios', 'local_gestaoacademica');
+        }
+        if (count($userids) > self::MAX_LOTE) {
+            throw new \moodle_exception('erro_informe_lote_limite', 'local_gestaoacademica', '', self::MAX_LOTE);
+        }
+        // O lote é do "Fora do fluxo": sem ele não há acompanhante para variar.
+        $modalidadeid = (int) ($dados['informemodalidadetextoid'] ?? 0);
+        $tipoid = $modalidadeid > 0
+            ? (int) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'tipoid', ['id' => $modalidadeid])
+            : 0;
+        if ($tipoid <= 0 || !tarefas::fora_do_fluxo($tipoid)) {
+            throw new \moodle_exception('erro_informe_lote_fora_do_fluxo', 'local_gestaoacademica');
+        }
+        $subturmas = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $subturmaids, '', 'id, userids');
+        if (count($subturmas) !== count($subturmaids)) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $membros = [];
+        foreach ($subturmas as $subturma) {
+            $membros = array_merge($membros, comum::ids_array($subturma->userids));
+        }
+        $membros = array_values(array_unique($membros));
+        foreach ($userids as $uid) {
+            if (!in_array($uid, $membros, true)) {
+                throw new \moodle_exception('erro_informe_lote_usuario_fora', 'local_gestaoacademica');
+            }
+        }
+        $opcoes = ['manterrascunhos' => true, 'acompanhantesaceitos' => $membros];
+        $criados = [];
+        $transacao = $DB->start_delegated_transaction();
+        foreach ($userids as $uid) {
+            // Título gerado a cada volta: o anterior já está gravado, então o
+            // próximo número não se repete dentro do lote.
+            $codigo = self::proximo_codigo('informe');
+            $id = self::salvar(['id' => 0, 'title' => $codigo, 'acompanhanteid' => $uid] + $dados, $userid, $opcoes);
+            $criados[] = ['id' => $id, 'title' => $codigo, 'acompanhanteid' => $uid];
+        }
+        $transacao->allow_commit();
+        // Os uploads foram copiados para cada informe: o rascunho sai agora.
+        $fs = get_file_storage();
+        $draftcontext = \context_user::instance($userid);
+        foreach (self::normalizar_arquivos_campos($dados['arquivoscampos'] ?? []) as $draftitemid) {
+            $fs->delete_area_files($draftcontext->id, 'user', 'draft', (int) $draftitemid);
+        }
+        return $criados;
     }
 
     /**
@@ -869,13 +1680,18 @@ class informes {
         $atual = $DB->get_record(
             enquetes::TABELA_ENQUETE,
             ['id' => $id],
-            'id, title, informemodalidadetextoid, informemodalidadeid',
+            'id, title, campos, informemodalidadetextoid, informemodalidadeid',
             MUST_EXIST
         );
         $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         if ($draftitemid > 0) {
             self::validar_arquivo($draftitemid, $userid);
         }
+        $arquivoscampos = self::normalizar_arquivos_campos($dados['arquivoscampos'] ?? []);
+        foreach ($arquivoscampos as $draftcampo) {
+            self::validar_rascunho_campo($draftcampo, $userid);
+        }
+        $removercampos = self::normalizar_chaves_campos($dados['removerarquivoscampos'] ?? []);
         $registro = (object) [
             'id' => $id,
             'timemodified' => time(),
@@ -905,15 +1721,24 @@ class informes {
                 ['id' => $modalidadetextoid]
             );
         }
+        $camposnovos = $areaes || array_key_exists('campos', $dados)
+            ? self::normalizar_campos($dados['campos'] ?? [], $areaes, self::decodificar_campos($atual->campos ?? ''))
+            : self::decodificar_campos($atual->campos ?? '');
         if ($areaes || array_key_exists('campos', $dados)) {
-            $registro->campos = json_encode(
-                self::normalizar_campos($dados['campos'] ?? [], $areaes),
-                JSON_UNESCAPED_UNICODE
-            );
+            $registro->campos = json_encode($camposnovos, JSON_UNESCAPED_UNICODE);
         }
-        // Modalidade de check-list: só recopia os itens quando ela muda; sem mudança o
-        // snapshot mantém o que já foi marcado na análise.
-        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? $atual->informemodalidadeid ?? 0);
+        // O upload do campo é de quem preenche: os campos do acompanhante não
+        // recebem arquivo do formulário de quem encaminha.
+        $arquivoscampos = self::filtrar_arquivos_campos($arquivoscampos, $camposnovos);
+        // Modalidade de check-list herdada da modalidade de formulário: só muda quando
+        // a **modalidade de formulário** muda. Mantida a modalidade, o snapshot fica
+        // como está (com o que já foi marcado), inclusive nos registros antigos que
+        // escolheram a check-list no próprio formulário.
+        $trocoumodalidade = $modalidadetextoid > 0
+            && $modalidadetextoid !== (int) ($atual->informemodalidadetextoid ?? 0);
+        $informemodalidadeid = $trocoumodalidade
+            ? self::checklist_da_modalidade_texto($modalidadetextoid)
+            : (int) ($atual->informemodalidadeid ?? 0);
         if (
             $informemodalidadeid > 0
                 && !$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $informemodalidadeid])
@@ -944,9 +1769,10 @@ class informes {
                 '.odt',
                 '.jpg',
                 '.jpeg',
-                '.png']]
+                '.png']                ]
             );
         }
+        self::gravar_anexos_campos($id, $arquivoscampos, $removercampos, $userid);
         return $id;
     }
 
@@ -987,6 +1813,23 @@ class informes {
     }
 
     /**
+     * Campos do informe "Fora do fluxo" para as telas (§11).
+     *
+     * @param \stdClass $registro linha da `_enquete`
+     * @return array{semfluxo: bool, acompanhanteid: int, acompanhante: string}
+     */
+    public static function dados_sem_fluxo(\stdClass $registro): array {
+        $semfluxo = !empty($registro->semfluxo);
+        $acompanhanteid = $semfluxo ? (int) ($registro->acompanhanteid ?? 0) : 0;
+        $nome = '';
+        if ($acompanhanteid > 0) {
+            $usuario = usuarios::por_ids([$acompanhanteid]);
+            $nome = (string) ($usuario[0]['nome'] ?? get_string('usuario_removido', 'local_gestaoacademica'));
+        }
+        return ['semfluxo' => $semfluxo, 'acompanhanteid' => $acompanhanteid, 'acompanhante' => $nome];
+    }
+
+    /**
      * Autorização de leitura do informe e do anexo: gestão, criador ou participante do fluxo.
      *
      * @param int $informeid
@@ -1001,6 +1844,11 @@ class informes {
             return true;
         }
         if ((int) $DB->get_field(enquetes::TABELA_ENQUETE, 'usermodified', ['id' => $informeid]) === $userid) {
+            return true;
+        }
+        // Informe sem fluxo: o acompanhante vê o registro (e o anexo) como o criador.
+        if ($userid > 0 && $DB->record_exists(enquetes::TABELA_ENQUETE,
+                ['id' => $informeid, 'semfluxo' => 1, 'acompanhanteid' => $userid])) {
             return true;
         }
         return $DB->record_exists(tarefas::TABELA_ETAPA, ['enqueteid' => $informeid, 'userid' => $userid]);
@@ -1101,6 +1949,31 @@ class informes {
      * @param int $userid
      * @return void
      */
+    /**
+     * O que o usuário já tinha visto do formulário, antes de marcar a leitura.
+     *
+     * O modal (Análise e Verificar) sinaliza o que é novo desde a visita anterior:
+     * as informações acrescentadas com id acima de `ultimoreenvioid` e os campos e
+     * itens de check-list alterados depois de `vistoem`. Precisa ser lido **antes**
+     * de `marcar_reenvios_vistos()`, que avança as duas marcas.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return array{vistoem: int, ultimoreenvioid: int}
+     */
+    public static function visto_anterior(int $informeid, int $userid): array {
+        global $DB;
+        $visto = $DB->get_record(
+            self::TABELA_REENVIO_VISTO,
+            ['informeid' => $informeid, 'userid' => $userid],
+            'id, ultimoreenvioid, vistoem'
+        );
+        return [
+            'vistoem' => $visto ? (int) $visto->vistoem : 0,
+            'ultimoreenvioid' => $visto ? (int) $visto->ultimoreenvioid : 0,
+        ];
+    }
+
     public static function marcar_reenvios_vistos(int $informeid, int $userid): void {
         global $DB;
         if ($informeid <= 0 || $userid <= 0) {
@@ -1110,22 +1983,19 @@ class informes {
             "SELECT MAX(id) FROM {" . self::TABELA_REENVIO . "} WHERE informeid = :informeid",
             ['informeid' => $informeid]
         );
-        if ($ultimo <= 0) {
-            return;
-        }
         $existente = $DB->get_record(
             self::TABELA_REENVIO_VISTO,
             ['informeid' => $informeid, 'userid' => $userid],
-            'id, ultimoreenvioid'
+            'id, ultimoreenvioid, vistoem'
         );
+        // `vistoem` apaga o selo "Nova informação" (alteração no Verificar): a
+        // leitura grava o horário mesmo quando não há informação acrescentada.
         $agora = time();
         if ($existente) {
-            if ((int) $existente->ultimoreenvioid >= $ultimo) {
-                return;
-            }
             $DB->update_record(self::TABELA_REENVIO_VISTO, (object) [
                 'id' => (int) $existente->id,
-                'ultimoreenvioid' => $ultimo,
+                'ultimoreenvioid' => max((int) $existente->ultimoreenvioid, $ultimo),
+                'vistoem' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
@@ -1135,10 +2005,63 @@ class informes {
             'informeid' => $informeid,
             'userid' => $userid,
             'ultimoreenvioid' => $ultimo,
+            'vistoem' => $agora,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
         ]);
+    }
+
+    /**
+     * Registra uma alteração feita no modal Verificar do formulário (§11).
+     *
+     * Os campos do acompanhante e a check-list mudam o que os demais
+     * participantes veem: a linha deles na Caixa mostra o selo "Nova informação"
+     * até abrirem o formulário. Quem alterou já viu: a marca dele vai junto.
+     *
+     * @param int $informeid
+     * @param int $userid quem alterou
+     * @return void
+     */
+    public static function registrar_alteracao(int $informeid, int $userid): void {
+        global $DB;
+        if ($informeid <= 0) {
+            return;
+        }
+        $DB->set_field(enquetes::TABELA_ENQUETE, 'alteradoem', time(), ['id' => $informeid]);
+        self::marcar_reenvios_vistos($informeid, $userid);
+    }
+
+    /**
+     * Formulários da lista com alteração ainda não vista pelo usuário.
+     *
+     * Uma consulta para a lista inteira da Caixa: alteração no Verificar
+     * (`alteradoem`) depois da última leitura do usuário (`vistoem`, 0 sem leitura).
+     *
+     * @param int[] $informeids
+     * @param int $userid quem está vendo a lista
+     * @return array<int, int> id do formulário => horário da alteração
+     */
+    public static function alteracoes_novas(array $informeids, int $userid): array {
+        global $DB;
+        $ids = comum::ids_array($informeids);
+        if (!$ids || $userid <= 0) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'an');
+        $sql = "SELECT e.id, e.alteradoem
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+             LEFT JOIN {" . self::TABELA_REENVIO_VISTO . "} v
+                    ON v.informeid = e.id AND v.userid = :userid
+                 WHERE e.id $insql
+                   AND e.modalidade = :modalidade
+                   AND e.alteradoem > 0
+                   AND e.alteradoem > COALESCE(v.vistoem, 0)";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params + ['userid' => $userid, 'modalidade' => self::MODALIDADE]) as $r) {
+            $saida[(int) $r->id] = (int) $r->alteradoem;
+        }
+        return $saida;
     }
 
     /**
@@ -1228,10 +2151,215 @@ class informes {
         $registro = $DB->get_record(
             enquetes::TABELA_ENQUETE,
             ['id' => $informeid, 'modalidade' => self::MODALIDADE],
-            'id, usermodified, arquivadaem',
+            'id, usermodified, arquivadaem, semfluxo, acompanhanteid',
             IGNORE_MISSING
         );
         return $registro ?: null;
+    }
+
+    /**
+     * Quem acompanha o informe: a ponta que troca informações com o analista.
+     *
+     * É quem encaminhou; no informe "Fora do fluxo" é o acompanhante
+     * escolhido no encaminhamento (§11).
+     *
+     * @param \stdClass $informe linha com usermodified, semfluxo e acompanhanteid
+     * @return int
+     */
+    public static function acompanhante_de(\stdClass $informe): int {
+        return !empty($informe->semfluxo)
+            ? (int) ($informe->acompanhanteid ?? 0)
+            : (int) ($informe->usermodified ?? 0);
+    }
+
+    /**
+     * Linha do informe com o que as regras do acompanhante leem.
+     *
+     * @param int $informeid
+     * @return \stdClass|null
+     */
+    private static function registro_acompanhante(int $informeid): ?\stdClass {
+        global $DB;
+        if ($informeid <= 0) {
+            return null;
+        }
+        $registro = $DB->get_record(
+            enquetes::TABELA_ENQUETE,
+            ['id' => $informeid, 'modalidade' => self::MODALIDADE],
+            'id, title, campos, semfluxo, acompanhanteid, arquivadaem, usermodified',
+            IGNORE_MISSING
+        );
+        return $registro ?: null;
+    }
+
+    /**
+     * O usuário é o acompanhante do informe e ainda há campo para ele preencher.
+     *
+     * A responsabilidade é marcada na **modalidade de informe**, campo a campo,
+     * quando a modalidade de fluxo está "Fora do fluxo" (§11). Quem acompanha só
+     * preenche os campos dele, e só até o arquivamento.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_preencher_campos(int $informeid, int $userid): bool {
+        $registro = self::registro_acompanhante($informeid);
+        if (!$registro || $userid <= 0 || (int) $registro->arquivadaem > 0 || empty($registro->semfluxo)) {
+            return false;
+        }
+        if ((int) $registro->acompanhanteid !== $userid) {
+            return false;
+        }
+        foreach (self::decodificar_campos($registro->campos ?? '') as $campo) {
+            if (($campo['responsavel'] ?? 'encaminhador') === 'acompanhante') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Campos que o acompanhante preenche, com o valor gravado e o arquivo do upload.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return array
+     */
+    public static function campos_do_acompanhante(int $informeid, int $userid): array {
+        $registro = self::registro_acompanhante($informeid);
+        if (!$registro || (int) $registro->acompanhanteid !== $userid) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $saida = [];
+        foreach (self::decodificar_campos($registro->campos ?? '') as $campo) {
+            if (($campo['responsavel'] ?? 'encaminhador') !== 'acompanhante') {
+                continue;
+            }
+            $campo['arquivo'] = $campo['tipo'] === 'arquivo'
+                ? self::arquivo_campo_info($informeid, (int) $campo['ordem'])
+                : null;
+            $saida[] = $campo;
+        }
+        return $saida;
+    }
+
+    /**
+     * Grava os campos do acompanhante (somente os marcados como dele).
+     *
+     * @param int $informeid
+     * @param array $dados campos [{ordem|nome, valor}], arquivoscampos e removerarquivoscampos
+     * @param int $userid
+     * @return array{preenchidos: int, arquivos: int}
+     */
+    public static function salvar_campos_acompanhante(int $informeid, array $dados, int $userid): array {
+        global $DB;
+        if (!self::pode_preencher_campos($informeid, $userid)) {
+            throw new \moodle_exception('erro_informe_campos_acompanhante', 'local_gestaoacademica');
+        }
+        $registro = self::registro_acompanhante($informeid);
+        $campos = self::decodificar_campos($registro->campos ?? '');
+        $porordem = [];
+        $pornome = [];
+        foreach (is_array($dados['campos'] ?? null) ? $dados['campos'] : [] as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $nome = trim((string) ($item['nome'] ?? ''));
+            $valor = (string) ($item['valor'] ?? '');
+            if ($nome !== '') {
+                $pornome[$nome] = $valor;
+            }
+            if (isset($item['ordem'])) {
+                $porordem[(int) $item['ordem']] = $valor;
+            }
+        }
+        $ordens = [];
+        foreach ($campos as $indice => $campo) {
+            if (($campo['responsavel'] ?? 'encaminhador') !== 'acompanhante') {
+                continue;
+            }
+            $ordens[] = (int) $campo['ordem'];
+            $valoranterior = (string) ($campo['valor'] ?? '');
+            $valor = $porordem[(int) $campo['ordem']] ?? $pornome[$campo['nome']] ?? '';
+            $tipo = (string) $campo['tipo'];
+            $categoriaid = $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0;
+            $campos[$indice]['valor'] = self::validar_valor_campo(
+                $tipo,
+                $valor,
+                (string) $campo['nome'],
+                $categoriaid
+            );
+            if ($tipo === 'curricular') {
+                $resolvido = self::curricular_do_valor($valor, (string) $campo['nome']);
+                $campos[$indice]['valor'] = $resolvido['texto'];
+                $campos[$indice]['curricular'] = $resolvido['ids'];
+            }
+            // A sigla é do snapshot: regravada junto com o valor escolhido.
+            $campos[$indice]['sigla'] = $tipo === 'legenda'
+                ? legendas::sigla_do_titulo((string) $campos[$indice]['valor'])
+                : '';
+            // Valor diferente do gravado: o campo é "novo" para os demais (§11).
+            if ((string) $campos[$indice]['valor'] !== $valoranterior) {
+                $campos[$indice]['alteradoem'] = time();
+            }
+        }
+        // Só os uploads dos campos dele entram (e só os dele saem).
+        $pertence = static fn(string $chave): bool => in_array(
+            (int) substr($chave, strlen(self::PASTA_CAMPO)),
+            $ordens,
+            true
+        );
+        $arquivos = array_filter(
+            self::normalizar_arquivos_campos($dados['arquivoscampos'] ?? []),
+            $pertence,
+            ARRAY_FILTER_USE_KEY
+        );
+        foreach ($arquivos as $draftitemid) {
+            self::validar_rascunho_campo($draftitemid, $userid);
+        }
+        $remover = array_values(array_filter(
+            self::normalizar_chaves_campos($dados['removerarquivoscampos'] ?? []),
+            $pertence
+        ));
+        // Upload trocado ou removido também conta como alteração do campo.
+        foreach ($campos as $indice => $campo) {
+            $chave = self::PASTA_CAMPO . (int) $campo['ordem'];
+            if (isset($arquivos[$chave]) || in_array($chave, $remover, true)) {
+                $campos[$indice]['alteradoem'] = time();
+            }
+        }
+        $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
+            'id' => $informeid,
+            'campos' => json_encode($campos, JSON_UNESCAPED_UNICODE),
+            'timemodified' => time(),
+        ]);
+        self::gravar_anexos_campos($informeid, $arquivos, $remover, $userid);
+        // Os demais participantes veem o selo "Nova informação" na Caixa.
+        self::registrar_alteracao($informeid, $userid);
+        return ['preenchidos' => count($ordens), 'arquivos' => count($arquivos)];
+    }
+
+    /**
+     * Remove dos rascunhos os uploads dos campos que são do acompanhante.
+     *
+     * @param array $arquivos chave campo-N → draftitemid
+     * @param array $campos snapshot do informe
+     * @return array
+     */
+    private static function filtrar_arquivos_campos(array $arquivos, array $campos): array {
+        $acompanhante = [];
+        foreach ($campos as $campo) {
+            if (($campo['responsavel'] ?? 'encaminhador') === 'acompanhante') {
+                $acompanhante[] = (int) ($campo['ordem'] ?? 0);
+            }
+        }
+        foreach (array_keys($arquivos) as $chave) {
+            if (in_array((int) substr((string) $chave, strlen(self::PASTA_CAMPO)), $acompanhante, true)) {
+                unset($arquivos[$chave]);
+            }
+        }
+        return $arquivos;
     }
 
     /**
@@ -1252,7 +2380,8 @@ class informes {
         if (!$informe || (int) $informe->arquivadaem > 0 || self::analise_concluida($informeid)) {
             return false;
         }
-        if ((int) $informe->usermodified === $userid) {
+        // Quem acompanha (o criador ou, sem fluxo, o acompanhante) e o analista atual.
+        if ($userid > 0 && self::acompanhante_de($informe) === $userid) {
             return true;
         }
         return tarefas::pode_concluir($informeid, $userid, tarefas::ANALISE);
@@ -1309,9 +2438,10 @@ class informes {
         if (!$informe) {
             return 0;
         }
-        $criador = (int) $informe->usermodified;
-        if ($userid !== $criador) {
-            return $criador;
+        // O analista devolve a quem acompanha; quem acompanha reenvia ao analista.
+        $acompanhante = self::acompanhante_de($informe);
+        if ($userid !== $acompanhante) {
+            return $acompanhante;
         }
         $etapa = tarefas::etapa_atual($informeid);
         $analista = $etapa && $etapa->tipo === tarefas::ANALISE ? (int) $etapa->userid : 0;
@@ -1389,19 +2519,249 @@ class informes {
      *
      * @param int $informeid
      * @param mixed $campos JSON do snapshot da modalidade
-     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
+     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string, preenchidopor: string}>
      */
     public static function campos_com_reenvios(int $informeid, $campos): array {
+        global $DB;
         $saida = self::decodificar_campos($campos);
+        // Quem preencheu cada campo: quem encaminhou o informe ou, no campo marcado
+        // na modalidade, o acompanhante do fluxo (§11). O nome é derivado do
+        // registro (`usermodified`/`acompanhanteid`), não copiado no snapshot.
+        $registro = $informeid > 0
+            ? $DB->get_record(
+                enquetes::TABELA_ENQUETE,
+                ['id' => $informeid],
+                'usermodified, semfluxo, acompanhanteid',
+                IGNORE_MISSING
+            )
+            : null;
+        $nomes = $registro ? usuarios::nomes_por_ids([
+            (int) $registro->usermodified,
+            !empty($registro->semfluxo) ? (int) $registro->acompanhanteid : 0,
+        ]) : [];
+        $preenchidopor = static function (string $responsavel) use ($registro, $nomes): string {
+            if (!$registro) {
+                return '';
+            }
+            $userid = $responsavel === 'acompanhante' && !empty($registro->semfluxo)
+                ? (int) $registro->acompanhanteid
+                : (int) $registro->usermodified;
+            return (string) ($nomes[$userid] ?? '');
+        };
+        // Os campos de upload não têm valor de texto: o link do arquivo acompanha o
+        // campo, para o detalhe/Análise/Relatório mostrarem o que foi anexado.
+        foreach ($saida as $indice => $campo) {
+            if ($campo['tipo'] === 'arquivo') {
+                $saida[$indice]['arquivo'] = self::arquivo_campo_info($informeid, (int) $campo['ordem']);
+            }
+            $saida[$indice]['preenchidopor'] = $preenchidopor((string) ($campo['responsavel'] ?? 'encaminhador'));
+        }
         foreach (self::reenvios($informeid) as $reenvio) {
             $saida[] = [
                 'ordem' => count($saida) + 1,
+                'coluna' => '',
                 'nome' => (string) $reenvio['title'],
                 'tipo' => 'input',
                 'valor' => (string) $reenvio['texto'],
+                // Id da informação: nova quando acima da última lida pelo usuário.
+                'reenvioid' => (int) ($reenvio['id'] ?? 0),
+                'arquivo' => null,
+                // A informação é de quem a acrescentou, não de um campo da modalidade.
+                'preenchidopor' => '',
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Informações do arquivo de um campo de upload, para o link da leitura.
+     *
+     * @param int $informeid
+     * @param int $ordem ordem do campo no snapshot
+     * @return array|null
+     */
+    public static function arquivo_campo_info(int $informeid, int $ordem): ?array {
+        if ($informeid <= 0 || $ordem <= 0) {
+            return null;
+        }
+        $context = \context_system::instance();
+        $pasta = '/' . self::PASTA_CAMPO . $ordem . '/';
+        $files = get_file_storage()->get_area_files(
+            $context->id,
+            'local_gestaoacademica',
+            self::FILEAREA_CAMPOS,
+            $informeid,
+            'filename',
+            false
+        );
+        foreach ($files as $file) {
+            if ($file->is_directory() || $file->get_filepath() !== $pasta) {
+                continue;
+            }
+            return [
+                'nome' => $file->get_filename(),
+                'tamanho' => (int) $file->get_filesize(),
+                'url' => \moodle_url::make_pluginfile_url(
+                    $context->id,
+                    'local_gestaoacademica',
+                    self::FILEAREA_CAMPOS,
+                    $informeid,
+                    $pasta,
+                    $file->get_filename()
+                )->out(false),
+            ];
+        }
+        return null;
+    }
+
+    /**
+     * Normaliza o mapa de rascunhos dos campos: chave campo-N → draftitemid > 0.
+     *
+     * @param mixed $valor
+     * @return array<string, int>
+     */
+    private static function normalizar_arquivos_campos($valor): array {
+        $saida = [];
+        foreach (is_array($valor) ? $valor : [] as $chave => $draftitemid) {
+            $chave = (string) $chave;
+            $draftitemid = (int) $draftitemid;
+            if (!preg_match('/^' . self::PASTA_CAMPO . '\d+$/', $chave) || $draftitemid <= 0) {
+                continue;
+            }
+            $saida[$chave] = $draftitemid;
+        }
+        return $saida;
+    }
+
+    /**
+     * Normaliza as chaves de campos cujo arquivo deve sair (edição).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    private static function normalizar_chaves_campos($valor): array {
+        $saida = [];
+        foreach (is_array($valor) ? $valor : [] as $chave) {
+            $chave = (string) $chave;
+            if (preg_match('/^' . self::PASTA_CAMPO . '\d+$/', $chave)) {
+                $saida[] = $chave;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Valida extensão e tamanho dos arquivos de um rascunho de campo.
+     *
+     * @param int $draftitemid
+     * @param int $userid
+     */
+    private static function validar_rascunho_campo(int $draftitemid, int $userid): void {
+        $context = \context_user::instance($userid);
+        $files = get_file_storage()->get_area_files($context->id, 'user', 'draft', $draftitemid, 'id', false);
+        foreach ($files as $file) {
+            if ($file->is_directory()) {
+                continue;
+            }
+            self::validar_arquivo_campo($file);
+        }
+    }
+
+    /**
+     * Extensão e tamanho de um arquivo de campo.
+     *
+     * @param \stored_file $file
+     */
+    private static function validar_arquivo_campo(\stored_file $file): void {
+        $extensao = '.' . \core_text::strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION));
+        if (!in_array($extensao, self::EXTENSOES_CAMPO, true)) {
+            throw new \moodle_exception(
+                'erro_modalidade_informe_arquivo_tipo',
+                'local_gestaoacademica',
+                '',
+                implode(', ', self::EXTENSOES_CAMPO)
+            );
+        }
+        if ($file->get_filesize() > self::MAXBYTES) {
+            throw new \moodle_exception('erro_modalidade_informe_arquivo_tamanho', 'local_gestaoacademica', '', self::MAXBYTES / 1048576);
+        }
+    }
+
+    /**
+     * Move os rascunhos dos campos para a área de arquivos, um diretório por campo.
+     *
+     * @param int $informeid
+     * @param array $arquivos chave campo-N → draftitemid
+     * @param string[] $remover chaves cujo arquivo atual sai
+     * @param int $userid
+     * @param bool $manterrascunhos não apaga o rascunho depois da cópia (lote: o
+     *                              mesmo arquivo vai para cada informe e o lote o
+     *                              apaga no fim)
+     */
+    private static function gravar_anexos_campos(
+        int $informeid,
+        array $arquivos,
+        array $remover,
+        int $userid,
+        bool $manterrascunhos = false
+    ): void {
+        $fs = get_file_storage();
+        $context = \context_system::instance();
+        $draftcontext = \context_user::instance($userid);
+        foreach ($remover as $chave) {
+            self::limpar_pasta_campo($informeid, $chave);
+        }
+        foreach ($arquivos as $chave => $draftitemid) {
+            if (in_array($chave, $remover, true)) {
+                continue;
+            }
+            $files = $fs->get_area_files($draftcontext->id, 'user', 'draft', $draftitemid, 'id', false);
+            foreach ($files as $file) {
+                if ($file->is_directory()) {
+                    continue;
+                }
+                self::validar_arquivo_campo($file);
+                // Um arquivo por campo: o novo substitui o atual.
+                self::limpar_pasta_campo($informeid, $chave);
+                $fs->create_file_from_storedfile((object) [
+                    'contextid' => $context->id,
+                    'component' => 'local_gestaoacademica',
+                    'filearea' => self::FILEAREA_CAMPOS,
+                    'itemid' => $informeid,
+                    'filepath' => '/' . $chave . '/',
+                    'filename' => $file->get_filename(),
+                ], $file);
+                break;
+            }
+            if (!$manterrascunhos) {
+                $fs->delete_area_files($draftcontext->id, 'user', 'draft', $draftitemid);
+            }
+        }
+    }
+
+    /**
+     * Apaga os arquivos de um campo (a pasta `campo-N` da área dos campos).
+     *
+     * @param int $informeid
+     * @param string $chave
+     */
+    private static function limpar_pasta_campo(int $informeid, string $chave): void {
+        $context = \context_system::instance();
+        $files = get_file_storage()->get_area_files(
+            $context->id,
+            'local_gestaoacademica',
+            self::FILEAREA_CAMPOS,
+            $informeid,
+            'id',
+            false
+        );
+        $pasta = '/' . $chave . '/';
+        foreach ($files as $file) {
+            if ($file->is_directory() || $file->get_filepath() !== $pasta) {
+                continue;
+            }
+            $file->delete();
+        }
     }
 
     /**

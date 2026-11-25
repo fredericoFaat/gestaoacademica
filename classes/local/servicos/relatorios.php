@@ -47,6 +47,18 @@ class relatorios {
     }
 
     /**
+     * Respostas de um usuário a uma enquete (o respondente lendo as próprias, §11).
+     * A anônima não guarda o usuário com a resposta, então não devolve nada.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return array
+     */
+    public static function respostas_do_usuario(int $enqueteid, int $userid): array {
+        return $userid > 0 ? self::respostas(self::LIMITE, [$enqueteid], $userid) : [];
+    }
+
+    /**
      * Respostas das enquetes escolhidas, para a exportação em CSV.
      *
      * A exportação não usa o limite da tela: o arquivo precisa de todas as
@@ -88,6 +100,8 @@ class relatorios {
             'diarios' => [],
             // Cursos acadêmicos e unidades dos diários (card "Relatório em PDF").
             'diarioscursos' => [],
+            // Diários de rotina (modalidade `rotina`).
+            'rotinas' => [],
             'publicacoes' => [],
             'programacoes' => [],
             'cursos' => [],
@@ -119,6 +133,9 @@ class relatorios {
             $dados['diarios'] = self::resumo_diarios();
             // O catálogo é o mesmo da lista de presença: curso pelo projeto do evento.
             $dados['diarioscursos'] = self::cursos_das_listas($dados['diarios']);
+        }
+        if (autorizacoes::pode('rel_rotina', $userid)) {
+            $dados['rotinas'] = self::resumo_rotinas();
         }
         if (autorizacoes::pode('rel_programacao', $userid)) {
             $dados['programacoes'] = self::resumo_programacao(autorizacoes::pode('rel_diario', $userid));
@@ -243,18 +260,24 @@ class relatorios {
      * @param int[] $enqueteids vazio lista todas as enquetes
      * @return array
      */
-    private static function respostas(int $limite, array $enqueteids): array {
+    private static function respostas(int $limite, array $enqueteids, int $userid = 0): array {
         global $DB;
 
         $params = [];
-        $filtro = '';
+        $condicoes = [];
         if ($enqueteids) {
             [$insql, $params] = $DB->get_in_or_equal($enqueteids, SQL_PARAMS_NAMED, 'resp');
-            $filtro = " WHERE r.enqueteid $insql";
+            $condicoes[] = "r.enqueteid $insql";
         }
+        if ($userid > 0) {
+            $condicoes[] = 'r.userid = :respuserid';
+            $params['respuserid'] = $userid;
+        }
+        $filtro = $condicoes ? ' WHERE ' . implode(' AND ', $condicoes) : '';
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
                        e.title AS enquetename, e.anonima,
-                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_resposta} r
                   JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
@@ -306,6 +329,9 @@ class relatorios {
                 ],
                 'tipo' => $registro->tiponame,
                 'modalidade' => $registro->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV
+                // da matriz de respostas leva a coluna Perfis da modalidade.
+                'modalidadeperfis' => comum::perfis_gravados($registro->modalidadeperfis ?? ''),
                 'anonima' => $anonima,
                 // A enquete anônima não guarda o usuário com a resposta (§10).
                 'usuario' => $anonima ? '' : ($nomes[(int) $registro->userid] ?? $removido),
@@ -351,7 +377,8 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.subturmaids, e.timecreated, e.modalidadeid,
-                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -419,6 +446,9 @@ class relatorios {
                 'tipo' => $enquete->tiponame,
                 'modalidadeid' => (int) $enquete->modalidadeid,
                 'modalidade' => $enquete->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV do
+                // relatório leva a mesma coluna `perfis` do CSV da etapa.
+                'modalidadeperfis' => comum::perfis_gravados($enquete->modalidadeperfis ?? ''),
                 // Perguntas respondíveis da modalidade (rótulo não conta) e as
                 // subturmas de destino: o que a etapa Enquete pede, resumido.
                 'perguntas' => count(array_filter(
@@ -474,9 +504,10 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        e.informemodalidadetextoid, e.informemodalidadeid, e.campos,
-                       t.title AS tiponame
+                       t.title AS tiponame, mt.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
+             LEFT JOIN {" . informes::TABELA_MODALIDADE_TEXTO . "} mt ON mt.id = e.informemodalidadetextoid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $informes = $DB->get_records_sql($sql, ['modalidade' => informes::MODALIDADE]);
@@ -521,6 +552,8 @@ class relatorios {
                 'tipo' => (string) $informe->tiponame,
                 // Modalidades escolhidas na etapa Informe e os campos preenchidos.
                 'modalidade' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
+                // Perfis que veem a modalidade de informe na escolha (vazio = todos).
+                'modalidadeperfis' => comum::perfis_gravados($informe->modalidadeperfis ?? ''),
                 'checklistmodalidade' => $modalidadeschecklist[(int) ($informe->informemodalidadeid ?? 0)] ?? '',
                 'campos' => json_decode((string) ($informe->campos ?? ''), true) ?: [],
                 'timecreated' => (int) $informe->timecreated,
@@ -694,6 +727,76 @@ class relatorios {
             ];
         }
 
+        return $saida;
+    }
+
+    /**
+     * Resumo dos diários de rotina: situação, fluxo, curso e registros.
+     *
+     * Cada linha traz os registros (data, legenda, turma e descrição) para a tela
+     * filtrar e exportar sem outra chamada.
+     *
+     * @return array
+     */
+    public static function resumo_rotinas(): array {
+        global $DB, $USER;
+
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem, t.title AS tiponame,
+                       c.title AS cursonome
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . rotinas::TABELA . "} r ON r.enqueteid = e.id
+             LEFT JOIN {" . cursos::TABELA_CURSO . "} c ON c.id = r.cursoid
+                 WHERE e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $linhas = $DB->get_records_sql($sql, ['modalidade' => rotinas::MODALIDADE]);
+        if (!$linhas) {
+            return [];
+        }
+        $ids = array_map(static fn($item): int => (int) $item->id, $linhas);
+        $fluxos = tarefas::fluxo_por_enquetes($ids);
+        $pareceres = self::pareceres_por_enquete();
+        $saida = [];
+        foreach ($linhas as $linha) {
+            $id = (int) $linha->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $linha->arquivadaem;
+            $conteudo = rotinas::resultado($id)['rotina'] ?? [];
+            $registros = $conteudo['registros'] ?? [];
+            // Entrada na etapa atual e conclusão: alimentam os alertas de pendência,
+            // os gargalos e o tempo do fluxo dos indicadores (como no diário de instrução).
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $linha->title,
+                'title' => (string) $linha->title,
+                'tipo' => (string) $linha->tiponame,
+                'curso' => (string) ($linha->cursonome ?? ''),
+                'timecreated' => (int) $linha->timecreated,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $linha->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
+                'dias' => $conteudo['dias'] ?? [],
+                'registros' => $registros,
+                'totalregistros' => count($registros),
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
+                'pareceres' => $pareceres[$id] ?? [],
+            ];
+        }
         return $saida;
     }
 
@@ -880,7 +983,8 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
-                       t.title AS tiponame, p.texto, p.perfis, m.title AS modalidadenome
+                       t.title AS tiponame, p.texto, p.perfis, m.title AS modalidadenome,
+                       m.perfis AS modalidadeperfis
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
@@ -914,6 +1018,9 @@ class relatorios {
                 'texto' => (string) ($publicacao->texto ?? ''),
                 // Modalidade de aviso e visibilidade no Avisos da Caixa.
                 'modalidade' => (string) ($publicacao->modalidadenome ?? ''),
+                // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+                // distintos da visibilidade do post (`perfis`).
+                'modalidadeperfis' => comum::perfis_gravados($publicacao->modalidadeperfis ?? ''),
                 'perfis' => self::perfis_do_aviso($publicacao->perfis ?? null),
                 'timecreated' => (int) $publicacao->timecreated,
                 'arquivada' => $arquivadaem > 0,
@@ -954,7 +1061,7 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.modalidade, e.timecreated,
                        e.arquivadaem, e.arquivadapor, e.usermodified, t.title AS tiponame,
-                       m.title AS modalidadenome, p.perfis
+                       m.title AS modalidadenome, m.perfis AS modalidadeperfis, p.perfis
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_MODALIDADE . "} m
@@ -972,7 +1079,7 @@ class relatorios {
         if (
             !in_array(
                 $modalidade,
-                [listas_presenca::MODALIDADE, diarios::MODALIDADE, publicacoes::MODALIDADE],
+                [listas_presenca::MODALIDADE, diarios::MODALIDADE, rotinas::MODALIDADE, publicacoes::MODALIDADE],
                 true
             )
         ) {
@@ -1014,12 +1121,19 @@ class relatorios {
             'modalidadeaviso' => $modalidade === publicacoes::MODALIDADE
                 ? (string) ($registro->modalidadenome ?? '')
                 : '',
+            // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+            // distintos da visibilidade do post (`perfis`, logo abaixo).
+            'modalidadeperfis' => $modalidade === publicacoes::MODALIDADE
+                ? comum::perfis_gravados($registro->modalidadeperfis ?? '')
+                : [],
             'perfis' => $modalidade === publicacoes::MODALIDADE
                 ? self::perfis_do_aviso($registro->perfis ?? null)
                 : [],
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
             'lista' => $lista,
+            // Diário de rotina: curso e registros (somente leitura).
+            'rotina' => $modalidade === rotinas::MODALIDADE ? rotinas::resultado($enqueteid)['rotina'] : null,
             // Unidades didáticas dos eventos, pelo nome (impressão da lista).
             'unidades' => $unidades,
             // Check-list do snapshot: somente leitura no relatório (§11).
@@ -1104,7 +1218,8 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.arquivadapor, e.timecreated, e.usermodified, t.title AS tiponame,
-                       m.title AS modalidadename, m.perguntas
+                       m.title AS modalidadename, m.perguntas,
+                       m.perfis AS modalidadeperfis
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -1245,6 +1360,9 @@ class relatorios {
                 'anonima' => $anonima,
                 'tipo' => $enquete->tiponame,
                 'modalidade' => $enquete->modalidadename,
+                // Perfis que veem a modalidade na escolha (vazio = todos): o CSV do
+                // relatório leva a mesma coluna `perfis` do CSV da etapa.
+                'modalidadeperfis' => comum::perfis_gravados($enquete->modalidadeperfis ?? ''),
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 'timecreated' => (int) $enquete->timecreated,
@@ -1271,6 +1389,196 @@ class relatorios {
             // Arquivo e a Caixa mostram no detalhe de fluxo (§12).
             'movimentos' => caixas::movimentos($enqueteid),
         ];
+    }
+
+    /** Limite de enquetes de um relatório agregado (card Relatórios). */
+    public const MAX_AGREGADO = 200;
+
+    /**
+     * Resultado agregado das enquetes escolhidas, para o PDF do card Relatórios
+     * do relatório de enquetes: as enquetes com a **mesma modalidade** (as mesmas
+     * perguntas) são somadas num grupo só. Cada pergunta traz a distribuição em
+     * valores inteiros e em porcentagem (sobre as respostas da pergunta), a média
+     * das numéricas/escala/Likert recalculada sobre os valores brutos de todas as
+     * enquetes do grupo e, nas abertas, os textos (sem o respondente).
+     *
+     * @param int[] $enqueteids
+     * @return array{grupos: array<int, array>}
+     */
+    public static function agregar_enquetes(array $enqueteids): array {
+        global $DB;
+        $ids = array_slice(comum::ids_array($enqueteids), 0, self::MAX_AGREGADO);
+        if (!$ids) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        [$in, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
+        $params['modalidade'] = 'enquete';
+        $enquetes = $DB->get_records_sql(
+            "SELECT e.id, e.title, e.userids, e.datainicio, e.datafim, e.anonima, e.modalidadeid,
+                    m.title AS modalidadename, m.perguntas
+               FROM {local_gestaoacademica_enquete} e
+               JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
+              WHERE e.id $in AND e.modalidade = :modalidade
+           ORDER BY m.title ASC, e.datainicio ASC, e.id ASC", $params);
+        if (!$enquetes) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        // Respostas de todas as enquetes numa consulta, agrupadas por enquete.
+        [$inr, $paramsr] = $DB->get_in_or_equal(array_keys($enquetes), SQL_PARAMS_NAMED);
+        $respostas = [];
+        foreach ($DB->get_recordset_select('local_gestaoacademica_resposta', "enqueteid $inr", $paramsr,
+                'timecreated ASC, id ASC', 'id, enqueteid, respostas') as $registro) {
+            $respostas[(int) $registro->enqueteid][] = json_decode((string) $registro->respostas, true) ?: [];
+        }
+
+        $grupos = [];
+        foreach ($enquetes as $enquete) {
+            $modalidadeid = (int) $enquete->modalidadeid;
+            if (!isset($grupos[$modalidadeid])) {
+                $grupos[$modalidadeid] = [
+                    'modalidadeid' => $modalidadeid,
+                    'modalidade' => (string) $enquete->modalidadename,
+                    'perguntas' => json_decode((string) $enquete->perguntas, true) ?: [],
+                    'enquetes' => [],
+                    'respostas' => [],
+                    'enviados' => 0,
+                ];
+            }
+            $enviados = count(comum::ids_array($enquete->userids));
+            $lista = $respostas[(int) $enquete->id] ?? [];
+            $grupos[$modalidadeid]['enquetes'][] = [
+                'id' => (int) $enquete->id,
+                'title' => (string) $enquete->title,
+                'datainicio' => (int) $enquete->datainicio,
+                'datafim' => (int) $enquete->datafim,
+                'anonima' => (bool) $enquete->anonima,
+                'enviados' => $enviados,
+                'respondidos' => count($lista),
+            ];
+            $grupos[$modalidadeid]['enviados'] += $enviados;
+            array_push($grupos[$modalidadeid]['respostas'], ...$lista);
+        }
+
+        $saida = [];
+        foreach ($grupos as $grupo) {
+            $respondidos = count($grupo['respostas']);
+            $saida[] = [
+                'modalidadeid' => $grupo['modalidadeid'],
+                'modalidade' => $grupo['modalidade'],
+                'enquetes' => $grupo['enquetes'],
+                'estatisticas' => [
+                    'enviados' => $grupo['enviados'],
+                    'respondidos' => $respondidos,
+                    'pendentes' => max(0, $grupo['enviados'] - $respondidos),
+                    'taxa' => self::percentual($respondidos, $grupo['enviados']),
+                ],
+                'perguntas' => self::agregar_perguntas($grupo['perguntas'], $grupo['respostas']),
+            ];
+        }
+        return ['grupos' => $saida];
+    }
+
+    /**
+     * Distribuição de cada pergunta respondível sobre um conjunto de respostas
+     * (a mesma regra do `detalhar()`: rótulo fica de fora, Likert com peso).
+     *
+     * @param array $perguntas perguntas da modalidade
+     * @param array $respostas lista de respostas (cada uma, lista por índice da pergunta)
+     * @return array
+     */
+    private static function agregar_perguntas(array $perguntas, array $respostas): array {
+        $resultado = [];
+        $numero = 0;
+        foreach (array_values($perguntas) as $indice => $pergunta) {
+            $tipo = (string) ($pergunta['tipo'] ?? '');
+            if ($tipo === 'rotulo') {
+                continue;
+            }
+            $numero++;
+            $valores = [];
+            foreach ($respostas as $resposta) {
+                $valor = self::texto_resposta($resposta[$indice] ?? '');
+                if ($valor !== '') {
+                    $valores[] = $valor;
+                }
+            }
+            $total = count($valores);
+            $aberta = in_array($tipo, ['curta', 'longa'], true);
+            $alternativas = array_map('strval', $pergunta['alternativas'] ?? []);
+            $pesos = $tipo === 'likert5'
+                ? (array) ($pergunta['pesos'] ?? enquetes::PESOS_LIKERT) + enquetes::PESOS_LIKERT
+                : [];
+            $distribuicao = [];
+            $media = null;
+            if (!$aberta) {
+                $contagem = array_count_values($valores);
+                if (in_array($tipo, ['alternativas5', 'escala10', 'likert5'], true) && $alternativas) {
+                    $rotulos = $alternativas;
+                    // Valor fora das alternativas (modalidade editada) ainda conta.
+                    foreach (array_keys($contagem) as $rotulo) {
+                        if (!in_array((string) $rotulo, $rotulos, true)) {
+                            $rotulos[] = (string) $rotulo;
+                        }
+                    }
+                } else {
+                    $rotulos = array_map('strval', array_keys($contagem));
+                    sort($rotulos, SORT_NATURAL);
+                }
+                foreach ($rotulos as $rotulo) {
+                    $quantidade = (int) ($contagem[$rotulo] ?? 0);
+                    $item = [
+                        'rotulo' => (string) $rotulo,
+                        'total' => $quantidade,
+                        'percentual' => self::percentual($quantidade, $total, 1),
+                    ];
+                    if ($pesos) {
+                        $item['peso'] = (int) ($pesos[$rotulo] ?? 0);
+                    }
+                    $distribuicao[] = $item;
+                }
+                if (in_array($tipo, ['numerica', 'escala10'], true)) {
+                    $numeros = array_map('floatval', array_filter($valores, 'is_numeric'));
+                    $media = $numeros ? round(array_sum($numeros) / count($numeros), 1) : null;
+                } else if ($pesos) {
+                    $soma = 0;
+                    $quantidade = 0;
+                    foreach ($contagem as $rotulo => $vezes) {
+                        $peso = (int) ($pesos[$rotulo] ?? 0);
+                        if ($peso > 0) {
+                            $soma += $peso * (int) $vezes;
+                            $quantidade += (int) $vezes;
+                        }
+                    }
+                    $media = $quantidade ? round($soma / $quantidade, 1) : null;
+                }
+            }
+            $resultado[] = [
+                'numero' => $numero,
+                'tipo' => $tipo,
+                'enunciado' => (string) ($pergunta['enunciado'] ?? ''),
+                'total' => $total,
+                'distribuicao' => $distribuicao,
+                'media' => $media,
+                'textos' => $aberta ? $valores : [],
+            ];
+        }
+        return $resultado;
+    }
+
+    /**
+     * Porcentagem de `parte` em `todo` (0 sem total).
+     *
+     * @param int $parte
+     * @param int $todo
+     * @param int $casas casas decimais
+     * @return float|int
+     */
+    private static function percentual(int $parte, int $todo, int $casas = 0) {
+        if ($todo <= 0) {
+            return 0;
+        }
+        $valor = round($parte / $todo * 100, $casas);
+        return $casas === 0 ? (int) $valor : $valor;
     }
 
     /**

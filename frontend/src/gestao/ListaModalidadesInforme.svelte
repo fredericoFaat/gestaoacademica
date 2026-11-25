@@ -20,7 +20,8 @@
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import FiltroColuna from '../lib/FiltroColuna.svelte';
     import { casaFiltro } from '../lib/filtros';
-    import type { ModalidadeInforme } from '../lib/types';
+    import { rotulosPerfis } from '../lib/perfis';
+    import type { DadosDetalhe, ModalidadeInforme } from '../lib/types';
 
     let {
         config,
@@ -28,6 +29,7 @@
         aoEditar,
         aoErro,
         aoSucesso,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         versao?: number;
@@ -35,6 +37,7 @@
         aoEditar: (modalidade: ModalidadeInforme) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
     let modalidades = $state<ModalidadeInforme[]>([]);
@@ -51,22 +54,44 @@
     let filtroArquivado = $state('');
     let filtroTitulo = $state('');
     let filtroFluxo = $state('');
+    let filtroChecklist = $state('');
     let filtroCampos = $state('');
+    let filtroPerfis = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
-        && casaFiltro(textoCampos(modalidade), filtroCampos)));
+        && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
+        && casaFiltro(textoCampos(modalidade), filtroCampos)
+        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
     let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
     // A página guardada pode passar do total depois de excluir uma modalidade.
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
     let visiveis = $derived(filtrados.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
 
+    /** Rótulo curto do tipo do campo, na tabela e no detalhe. */
+    const ROTULO_TIPO: Record<string, string> = {
+        texto: 'área de texto',
+        input: 'texto',
+        numero: 'número',
+        arquivo: 'upload',
+        data: 'data',
+        legenda: 'legenda',
+    };
+
     /** Texto da coluna Campos do informe, o mesmo desenhado na célula. */
     function textoCampos(modalidade: ModalidadeInforme): string {
+        const colunas = modalidade.colunas ?? [];
+        if (colunas.length) {
+            return colunas
+                .map((coluna) => `${coluna.titulo}: ${coluna.campos
+                    .map((campo) => `${campo.rotulo} (${ROTULO_TIPO[campo.tipo] ?? 'texto'})`)
+                    .join(', ')}`)
+                .join(' · ');
+        }
         if (!modalidade.areas.length) return 'Nenhum campo';
         return modalidade.areas
-            .map((area) => `${area.nome} (${(area.tipo ?? 'texto') === 'input' ? 'linha' : 'texto'})`)
+            .map((area) => `${area.nome} (${ROTULO_TIPO[area.tipo ?? 'texto'] ?? 'texto'})`)
             .join(' · ');
     }
 
@@ -98,7 +123,7 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Modalidade de informe excluída.');
+        aoSucesso('Modalidade de formulário excluída.');
     }
 </script>
 
@@ -108,18 +133,20 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
-        <p class="sys-vazio">Nenhuma modalidade de informe cadastrada.</p>
+        <p class="sys-vazio">Nenhuma modalidade de formulário cadastrada.</p>
     {:else}
         <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de informe">
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de formulário">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
-                        <th scope="col">Campos do informe</th>
+                        <th scope="col">Check-list</th>
+                        <th scope="col">Campos do formulário</th>
+                        <th scope="col">Perfis</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -128,7 +155,9 @@
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
-                        <FiltroColuna rotulo="Campos do informe" bind:valor={filtroCampos} />
+                        <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
+                        <FiltroColuna rotulo="Campos do formulário" bind:valor={filtroCampos} />
+                        <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -136,7 +165,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="7" class="sys-muted gs-filtro-vazio">
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -147,6 +176,7 @@
                             <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                             <td>{modalidade.title}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>
+                            <td>{modalidade.checklistnome || SEM_DATA}</td>
                             <td>
                                 {#if modalidade.areas.length}
                                     {textoCampos(modalidade)}
@@ -154,12 +184,19 @@
                                     <span class="sys-muted">Nenhum campo</span>
                                 {/if}
                             </td>
+                            <td>{rotulosPerfis(modalidade.perfis)}</td>
                             <td>{textoArquivado(modalidade.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>
                                     Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={(e) => aoDetalhar({ informe: 'modalidade', registro: modalidade }, e.currentTarget as HTMLElement)}>
+                                    Detalhes<span class="sr-only"> {modalidade.name}</span>
+                                </button>
+                                {/if}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = modalidade)}>
                                     Excluir<span class="sr-only"> {modalidade.name}</span>
@@ -170,15 +207,15 @@
                 </tbody>
             </Table>
         </div>
-        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de informe"
+        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de formulário"
             aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modalidade de informe"
-    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um informe não são excluídos.`}
+    titulo="Excluir modalidade de formulário"
+    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um formulário não são excluídos.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

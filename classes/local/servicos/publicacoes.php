@@ -54,8 +54,8 @@ class publicacoes {
     /** Prefixo do código do aviso (a tabela exige código único). */
     public const PREFIXO_PUBLICACAO = 'Aviso_';
 
-    /** Perfil do Avisos: usuário comum (sem gestão e sem designação em vigor). */
-    public const PERFIL_COMUM = 'comum';
+    /** Perfil do Avisos: discente (sem gestão e sem designação em vigor). */
+    public const PERFIL_DISCENTE = 'discente';
 
     /** Perfil do Avisos: gestor (administrador ou com a capability de escrita). */
     public const PERFIL_GESTOR = 'gestor';
@@ -66,10 +66,20 @@ class publicacoes {
     /**
      * Perfis aceitos na visibilidade do post no Avisos da Caixa.
      *
-     * A seleção é uma lista (mais de um perfil pode ver o aviso); lista vazia
-     * significa todos os perfis.
+     * São os **perfis do plugin** (`autorizacoes::ROTULOS`: gestor, docente, técnico
+     * acadêmico, pedagogo, psicopedagogo, gestor acadêmico e discente), para a
+     * lista do aviso não divergir dos perfis de acesso. A seleção é uma lista
+     * (mais de um perfil pode ver o aviso); lista vazia significa todos.
      */
-    public const PERFIS = [self::PERFIL_COMUM, self::PERFIL_GESTOR, self::PERFIL_DOCENTE];
+    public const PERFIS = [
+        autorizacoes::PERFIL_GESTOR,
+        autorizacoes::PERFIL_DOCENTE,
+        autorizacoes::PERFIL_TECNICO,
+        autorizacoes::PERFIL_PEDAGOGO,
+        autorizacoes::PERFIL_PSICOPEDAGOGO,
+        autorizacoes::PERFIL_GESTOR_ACADEMICO,
+        autorizacoes::PERFIL_DISCENTE,
+    ];
 
     /** Tabela das modalidades de aviso (template e slots em JSON). */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_publicacao_modalidade';
@@ -141,15 +151,22 @@ class publicacoes {
      *
      * @return array
      */
-    public static function listar_modalidades(): array {
+    public static function listar_modalidades(bool $paraescolha = false, int $userid = 0): array {
         global $DB;
         $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'title ASC, id ASC');
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
+        $checklists = self::checklists_das_modalidades($registros);
         $saida = [];
         foreach ($registros as $registro) {
-            $saida[] = self::formatar_modalidade($registro, $tipos);
+            $saida[] = self::formatar_modalidade($registro, $tipos, $checklists);
         }
-        return $saida;
+        if (!$paraescolha) {
+            return $saida;
+        }
+        return array_values(array_filter(
+            $saida,
+            static fn(array $modalidade): bool => comum::perfil_alcanca($modalidade['perfis'], $userid)
+        ));
     }
 
     /**
@@ -162,7 +179,49 @@ class publicacoes {
         global $DB;
         $registro = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
-        return self::formatar_modalidade($registro, $tipos);
+        return self::formatar_modalidade($registro, $tipos, self::checklists_das_modalidades([$registro]));
+    }
+
+    /**
+     * Modalidades de check-list citadas pelas modalidades de aviso, em uma consulta.
+     *
+     * @param \stdClass[] $registros modalidades de aviso
+     * @return array id => [nome, itens]
+     */
+    private static function checklists_das_modalidades(array $registros): array {
+        global $DB;
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn($registro): int => (int) ($registro->informemodalidadeid ?? 0),
+            $registros
+        ))));
+        if (!$ids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records_list(informes::TABELA_MODALIDADE, 'id', $ids, '', 'id, title, itens') as $item) {
+            $saida[(int) $item->id] = [
+                'nome' => (string) $item->title,
+                'itens' => tarefas::normalizar_checklist(json_decode((string) ($item->itens ?? ''), true) ?: []),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Modalidade de check-list herdada pela modalidade de aviso (0 = sem).
+     *
+     * @param int $modalidadeid modalidade de aviso
+     * @return int
+     */
+    public static function checklist_da_modalidade(int $modalidadeid): int {
+        global $DB;
+        if ($modalidadeid <= 0) {
+            return 0;
+        }
+        $checklistid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'informemodalidadeid', ['id' => $modalidadeid]);
+        // Check-list excluída depois de gravada: o aviso segue sem check-list.
+        return $checklistid > 0 && $DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])
+            ? $checklistid : 0;
     }
 
     /**
@@ -170,18 +229,26 @@ class publicacoes {
      *
      * @param \stdClass $registro
      * @param array $tipos id => nome dos tipos
+     * @param array $checklists id => [nome, itens] das modalidades de check-list
      * @return array
      */
-    private static function formatar_modalidade(\stdClass $registro, array $tipos): array {
+    private static function formatar_modalidade(\stdClass $registro, array $tipos, array $checklists = []): array {
         $slots = json_decode((string) $registro->slots, true);
+        $checklist = $checklists[(int) ($registro->informemodalidadeid ?? 0)] ?? null;
         return [
             'id' => (int) $registro->id,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
             'tipoid' => (int) $registro->tipoid,
             'tiponome' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
+            // Check-list herdada pelo aviso (0 = sem check-list, §11).
+            'informemodalidadeid' => $checklist ? (int) $registro->informemodalidadeid : 0,
+            'checklistnome' => (string) ($checklist['nome'] ?? ''),
+            'checklistitens' => $checklist['itens'] ?? [],
             'template' => (string) ($registro->template ?? ''),
             'slots' => self::normalizar_slots_salvos($slots),
+            // Perfis que veem a modalidade na escolha do aviso (vazio = todos).
+            'perfis' => comum::perfis_gravados($registro->perfis ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
             'arquivado' => !empty($registro->arquivado),
@@ -231,6 +298,12 @@ class publicacoes {
         }
         $template = trim((string) ($dados['template'] ?? ''));
         $slots = self::validar_template($template, $dados['slots'] ?? []);
+        // Modalidade de check-list herdada pelo aviso: opcional (0 = sem). Sem a
+        // chave (CSV, que não tem a coluna) a edição preserva a gravada.
+        $checklistid = (int) ($dados['informemodalidadeid'] ?? 0);
+        if ($checklistid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $checklistid])) {
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
+        }
 
         $agora = time();
         $registro = new \stdClass();
@@ -240,6 +313,18 @@ class publicacoes {
         $registro->timemodified = $agora;
         $registro->usermodified = $userid;
         comum::aplicar_arquivado($registro, $dados);
+        if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
+            $registro->informemodalidadeid = $checklistid;
+        }
+        // Perfis que veem a modalidade na escolha (vazio = todos). A edição só
+        // regrava quando a tela manda a chave: o CSV antigo e os fixtures
+        // preservam a marcação gravada (§11).
+        if ($id === 0 || array_key_exists('perfis', $dados)) {
+            $registro->perfis = json_encode(
+                comum::normalizar_perfis($dados['perfis'] ?? []),
+                JSON_UNESCAPED_UNICODE
+            );
+        }
 
         if ($id > 0) {
             $atual = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
@@ -787,14 +872,29 @@ class publicacoes {
             throw new \moodle_exception('erro_publicacao_modalidade_invalido', 'local_gestaoacademica');
         }
         $modalidade = self::detalhar_modalidade($modalidadeid);
+        // Perfis que veem a modalidade de aviso na escolha (§15): a lista recortada
+        // na tela não protege o payload. A edição é da gestão, que sempre alcança
+        // todas as modalidades.
+        if (
+            (int) ($dados['id'] ?? 0) <= 0
+            && !comum::perfil_alcanca($modalidade['perfis'] ?? [], $userid)
+        ) {
+            throw new \moodle_exception('erro_modalidade_publicacao_fora_do_perfil', 'local_gestaoacademica');
+        }
         $valores = self::normalizar_valores($modalidade, $dados['valores'] ?? []);
         $texto = self::renderizar($modalidade, $valores);
-        // Modalidade de check-list (opcional): o aviso usa o mesmo cadastro do
-        // informe (§11) e copia os itens agora — o snapshot não muda depois.
-        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
-        if ($informemodalidadeid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $informemodalidadeid])) {
-            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
-        }
+        // Modalidade de check-list **herdada da modalidade de aviso** (§11): o aviso
+        // não a escolhe e o valor do cliente é ignorado. Os itens são copiados agora
+        // (snapshot): editar a modalidade depois não muda o aviso. Na edição, só a
+        // troca da modalidade de aviso troca a check-list (mantida a modalidade, o
+        // snapshot com o que já foi marcado fica, inclusive nos avisos antigos).
+        $id = (int) ($dados['id'] ?? 0);
+        $atualchecklist = $id > 0
+            ? $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id], 'id, modalidadeid, informemodalidadeid')
+            : null;
+        $informemodalidadeid = $atualchecklist && (int) $atualchecklist->modalidadeid === $modalidadeid
+            ? (int) $atualchecklist->informemodalidadeid
+            : self::checklist_da_modalidade($modalidadeid);
         $checklist = $informemodalidadeid > 0
             ? tarefas::normalizar_checklist(informes::itens_da_modalidade($informemodalidadeid))
             : [];
@@ -868,6 +968,8 @@ class publicacoes {
         $publicacao->title = $codigodigitado !== ''
             ? $codigodigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->title);
+        // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
+        $acompanhamento = tarefas::acompanhamento((int) $modalidade['tipoid'], self::MODALIDADE, $dados, $userid);
         $publicacao->tipoid = (int) $modalidade['tipoid'];
         $publicacao->modalidadeid = $modalidadeid;
         $publicacao->informemodalidadeid = $informemodalidadeid;
@@ -899,6 +1001,7 @@ class publicacoes {
 
             tarefas::copiar_para_enquete((int) $modalidade['tipoid'], $id, $userid);
             caixas::entregar_etapa_inicial($id, $userid);
+            tarefas::aplicar_acompanhamento($id, $acompanhamento, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -1015,7 +1118,7 @@ class publicacoes {
         ) {
             $permitidos[(int) $publicacaoid] = true;
         }
-        $perfil = self::perfil_do_usuario($userid);
+        $perfisusuario = autorizacoes::perfis_do_usuario($userid);
         $saida = [];
         foreach ($registros as $registro) {
             $id = (int) $registro->id;
@@ -1025,7 +1128,7 @@ class publicacoes {
             }
             // Aviso arquivado e visível ao perfil é acervo legítimo do usuário.
             $perfis = $perfisvisiveis[$id] ?? [];
-            if ((int) $registro->arquivadaem > 0 && (!$perfis || in_array($perfil, $perfis, true))) {
+            if ((int) $registro->arquivadaem > 0 && self::alcanca_perfis($perfis, $perfisusuario)) {
                 $saida[$id] = $registro;
             }
         }
@@ -1080,7 +1183,7 @@ class publicacoes {
         }
         if ((int) $registro->arquivadaem > 0) {
             $perfis = self::perfis_do_post($publicacaoid);
-            return !$perfis || in_array(self::perfil_do_usuario($userid), $perfis, true);
+            return self::alcanca_perfis($perfis, autorizacoes::perfis_do_usuario($userid));
         }
         return false;
     }
@@ -1135,11 +1238,11 @@ class publicacoes {
      */
     public static function boletim(int $userid, int $limite = 20): array {
         global $DB;
-        // Visibilidade: o post escolhido para um ou mais perfis (comum, gestor ou
-        // docente) só aparece no Avisos de quem tem um deles; lista vazia é todos.
+        // Visibilidade: o post escolhido para um ou mais perfis do plugin só aparece
+        // no Avisos de quem tem ao menos um deles (perfis acumulam); vazio é todos.
         // A lista é JSON, então o filtro é em PHP (o projeto não usa funções de JSON
         // no SQL); o limite é aplicado depois, para a página nunca ficar incompleta.
-        $perfil = self::perfil_do_usuario($userid);
+        $perfisusuario = autorizacoes::perfis_do_usuario($userid);
         $sql = "SELECT p.id, p.publicacaoid, p.texto, p.valores, p.modalidadeid, p.perfis,
                        m.title AS modalidadenome, t.title AS tiponome, e.arquivadaem
                   FROM {" . caixas::TABELA_CAIXA . "} c
@@ -1161,7 +1264,7 @@ class publicacoes {
             ]) as $registro
         ) {
             $perfis = self::decode_perfis($registro->perfis ?? null);
-            if ($perfis && !in_array($perfil, $perfis, true)) {
+            if (!self::alcanca_perfis($perfis, $perfisusuario)) {
                 continue;
             }
             $registros[] = $registro;
@@ -1199,13 +1302,19 @@ class publicacoes {
     /**
      * Perfil válido a partir do valor; vazio quando não é conhecido.
      *
-     * O CSV aceita o valor (`comum`, `gestor`, `docente`), separado por `|`.
+     * O CSV aceita o valor dos perfis do plugin (`gestor`, `docente`, `tecnico`,
+     * `pedagogo`, `psicopedagogo`, `gestor_academico`, `discente`), separado por `|`.
+     * O valor antigo `comum` continua aceito e vale como discente, para a
+     * visibilidade já gravada nos avisos não se perder na leitura.
      *
      * @param string $valor
      * @return string
      */
     public static function perfil_valido(string $valor): string {
         $valor = mb_strtolower(trim($valor));
+        if ($valor === 'comum') {
+            $valor = self::PERFIL_DISCENTE;
+        }
         return in_array($valor, self::PERFIS, true) ? $valor : '';
     }
 
@@ -1250,27 +1359,32 @@ class publicacoes {
     }
 
     /**
+     * O aviso marcado para estes perfis alcança o usuário?
+     *
+     * Os perfis do plugin **acumulam** (§15): basta o usuário ter um dos perfis
+     * marcados. Lista vazia = todos os perfis.
+     *
+     * @param string[] $perfisaviso perfis marcados no aviso
+     * @param string[] $perfisusuario perfis do usuário (`autorizacoes::perfis_do_usuario()`)
+     * @return bool
+     */
+    public static function alcanca_perfis(array $perfisaviso, array $perfisusuario): bool {
+        return !$perfisaviso || (bool) array_intersect($perfisaviso, $perfisusuario);
+    }
+
+    /**
      * Perfil do usuário no plugin, na mesma regra das telas (§15).
      *
      * Gestor = administrador ou capability de escrita; docente = designação em
-     * vigor; comum = os demais. É o critério do filtro do Avisos da Caixa.
+     * vigor; discente = turma vinculada a um curso. É o critério do filtro do Avisos da Caixa.
      *
      * @param int $userid
      * @return string
      */
     public static function perfil_do_usuario(int $userid): string {
-        if (
-            is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_for(
-                \local_gestaoacademica\local\capabilities::MANAGE,
-                $userid
-            )
-        ) {
-            return self::PERFIL_GESTOR;
-        }
-        if (\local_gestaoacademica\local\capabilities::has_docencia($userid)) {
-            return self::PERFIL_DOCENTE;
-        }
-        return self::PERFIL_COMUM;
+        // Uma regra só de perfil no plugin: a de `autorizacoes` (§15). O filtro
+        // do Avisos usa todos os perfis do usuário (`alcanca_perfis()`).
+        return autorizacoes::perfil_do_usuario($userid);
     }
 
     /**
@@ -1612,6 +1726,24 @@ class publicacoes {
     }
 
     /**
+     * Apaga o post do aviso e as marcas de "visto" do card Avisos.
+     *
+     * As marcas (`_aviso_visto`) apontam para o post, não para o aviso: sem esta
+     * limpeza, excluir o aviso deixava as linhas órfãs. É a rotina única dos dois
+     * caminhos de exclusão (`excluir()` e a satélite de `enquetes::excluir()`).
+     *
+     * @param int $publicacaoid
+     */
+    public static function remover_post(int $publicacaoid): void {
+        global $DB;
+        $postids = $DB->get_fieldset_select(self::TABELA_POST, 'id', 'publicacaoid = ?', [$publicacaoid]);
+        if ($postids) {
+            $DB->delete_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids);
+        }
+        $DB->delete_records(self::TABELA_POST, ['publicacaoid' => $publicacaoid]);
+    }
+
+    /**
      * Exclui umo aviso com o post e o rastro do fluxo.
      *
      * @param int $id
@@ -1624,7 +1756,7 @@ class publicacoes {
         }
         $transacao = $DB->start_delegated_transaction();
         try {
-            $DB->delete_records(self::TABELA_POST, ['publicacaoid' => $id]);
+            self::remover_post($id);
             enquetes::excluir('enquete', $id);
             $transacao->allow_commit();
         } catch (\Throwable $e) {

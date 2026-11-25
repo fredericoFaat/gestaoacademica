@@ -38,7 +38,7 @@ page::set_up($section);
 
 // O Dashboard aponta para o relatório de cada modalidade com ?modo=...: a
 // lista abaixo é a única fonte aceita, para o parâmetro não abrir outra tela.
-$modos = ['enquete', 'informe', 'lista_presenca', 'diario', 'publicacao', 'programacao', 'curso'];
+$modos = ['enquete', 'informe', 'lista_presenca', 'diario', 'rotina', 'publicacao', 'programacao', 'curso'];
 $modoconfigurado = optional_param('modo', '', PARAM_ALPHAEXT);
 
 // CSS e bundle precisam ser registrados antes de $OUTPUT->header().
@@ -54,7 +54,7 @@ $config = [
     // A página abre também para quem só tem tarefa de análise/arquivamento: os
     // relatórios de leitura (e o Dashboard) exigem view, e o grupo da tarefa
     // aparece sozinho para quem não a tem (§15).
-    // Todo usuário logado vê ao menos dois relatórios (Histórico acadêmico
+    // Todo usuário logado vê ao menos dois relatórios (Relatório
     // discente e Explorador de formação), então o painel sempre aparece (§15).
     'podeVer' => true,
     // Parecer do perfil cognitivo e calibração da TRI: a escrita é
