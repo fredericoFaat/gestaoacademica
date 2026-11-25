@@ -2085,7 +2085,11 @@ $plugin->component = 'local_gestaoacademica';
 // (`_curriculo_vinculo.ocupacaoids`, passo 2026111690, com arquivo do descarte).
 // 2026111691: as colunas provisórias de ocupação no próprio currículo saem
 // (copiadas para os vínculos, arquivadas e descartadas).
-$plugin->version = 2026111691;
+// 2026111692: embutido.php?fluxo=diario|listapresenca — novo diário de instrução
+// e nova lista de presença embutidos (layout embedded, só o card do formulário),
+// abertos pelo formato de curso Moderno em um modal sobre a programação (iframe;
+// Esc e salvo avisados por postMessage).
+$plugin->version = 2026111692;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

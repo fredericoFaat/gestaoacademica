@@ -1,0 +1,107 @@
+<script lang="ts">
+    import { tick, untrack } from 'svelte';
+    import type { ConfigApp } from '../lib/mount';
+    import type { Metodologia } from '../lib/types';
+    import ToastStack from '../lib/ToastStack.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
+    import DetalheMetodologia from './DetalheMetodologia.svelte';
+    import DiarioForm from './DiarioForm.svelte';
+    import ListaPresencaForm from './ListaPresencaForm.svelte';
+
+    // Novo diário de instrução / nova lista de presença embutidos
+    // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
+    // Moderno abre esta página em um iframe, no modal sobre a programação. Só o
+    // card do serviço, com o evento já escolhido; o resto da Gestão fica de fora.
+    let { config }: { config: ConfigApp } = $props();
+
+    type Fluxo = 'diario' | 'listapresenca';
+    type EventoInicial = { eventoid: number; agendaid: number; data: string };
+    let fluxo = $derived(config.embutido as Fluxo);
+    let permitido = $derived(Boolean(config.permitido));
+    let podeVer = $derived(config.podeVer !== false);
+    let rotulo = $derived(fluxo === 'diario' ? 'diário de instrução' : 'lista de presença');
+    // Consumido uma vez pelo formulário (aoEventoInicial).
+    let eventoInicial = $state<EventoInicial | null>(untrack(() => {
+        const pedido = config.abrir as EventoInicial | null | undefined;
+        return pedido
+            ? { eventoid: Number(pedido.eventoid), agendaid: Number(pedido.agendaid), data: String(pedido.data) }
+            : null;
+    }));
+
+    let toasts: ReturnType<typeof ToastStack> | undefined = $state();
+    // Versão das listas do formulário: salvar as recarrega.
+    let versao = $state(0);
+
+    // Detalhe da metodologia do diário: dentro do <dialog> do formulário enquanto
+    // ele está aberto (top layer, §21), fora dele quando fechado — como no App.
+    type AlvoMetodologia = { registro: Pick<Metodologia, 'id' | 'title'>; gatilho: HTMLElement };
+    let detalheMetodologia = $state<AlvoMetodologia | null>(null);
+    let diarioModalAberto = $state(false);
+
+    async function fecharDetalheMetodologia(): Promise<void> {
+        const alvo = detalheMetodologia?.gatilho ?? null;
+        detalheMetodologia = null;
+        await tick();
+        if (alvo?.isConnected) alvo.focus();
+    }
+
+    // Mensagens para a página que embute (mesma origem): salvo e pedido de fechar.
+    function avisarPai(tipo: 'salvo' | 'fechar', mensagem = ''): void {
+        if (window.parent === window) return;
+        window.parent.postMessage({ origem: 'local_gestaoacademica', fluxo, tipo, mensagem },
+            window.location.origin);
+    }
+
+    function salvo(mensagem: string): void {
+        versao++;
+        toasts?.mostrar('success', mensagem);
+        avisarPai('salvo', mensagem);
+    }
+
+    function erro(mensagem: string): void {
+        toasts?.mostrar('error', mensagem);
+    }
+
+    // Esc dentro do iframe não chega ao <dialog> da página que embute: repassa o
+    // pedido de fechar, salvo quando um diálogo ou o detalhe do formulário está aberto.
+    function teclado(evento: KeyboardEvent): void {
+        if (evento.key !== 'Escape' || evento.defaultPrevented) return;
+        if (document.querySelector('dialog[open]') || detalheMetodologia) return;
+        avisarPai('fechar');
+    }
+</script>
+
+<svelte:window onkeydown={teclado} />
+
+<div class="gs-app gs-embutido">
+    {#if !permitido}
+        <Alerta tom="erro" papel="alert">Seu perfil não tem acesso a {rotulo}.</Alerta>
+    {:else if fluxo === 'diario'}
+        <DiarioForm {config} aoSalvo={salvo} aoErro={erro} {versao} {eventoInicial}
+            aoEventoInicial={() => (eventoInicial = null)}
+            aoDetalharMetodologia={podeVer
+                ? (registro, gatilho) => (detalheMetodologia = { registro, gatilho })
+                : undefined}
+            aoModal={(aberto) => (diarioModalAberto = aberto)}>
+            {#snippet detalhe()}
+                {#if detalheMetodologia}
+                    <DetalheMetodologia {config} registro={detalheMetodologia.registro}
+                        aoFechar={fecharDetalheMetodologia} />
+                {/if}
+            {/snippet}
+        </DiarioForm>
+    {:else}
+        <ListaPresencaForm {config} aoSalvo={salvo} {eventoInicial}
+            aoEventoInicial={() => (eventoInicial = null)} />
+    {/if}
+</div>
+{#if detalheMetodologia && !diarioModalAberto}
+    <DetalheMetodologia {config} registro={detalheMetodologia.registro} aoFechar={fecharDetalheMetodologia} />
+{/if}
+<ToastStack bind:this={toasts} />
+
+<style>
+    .gs-embutido {
+        padding: 1rem;
+    }
+</style>
