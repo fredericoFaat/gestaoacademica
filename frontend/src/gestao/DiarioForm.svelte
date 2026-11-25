@@ -21,7 +21,7 @@
      */
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { isoDoDia } from '../lib/calendario';
+    import { chaveDoDia, isoDoDia } from '../lib/calendario';
     import { dataCurta, hojeInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
@@ -61,6 +61,8 @@
         aoDetalharMetodologia,
         detalhe,
         aoModal = () => {},
+        eventoInicial = null,
+        aoEventoInicial = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -87,6 +89,13 @@
         detalhe?: Snippet;
         /** Avisa o App quando a camada modal abre/fecha (o detalhe muda de lugar). */
         aoModal?: (aberto: boolean) => void;
+        /**
+         * Evento da programação pedido pelo link direto (`gestao.php?abrir=diario&eventoid=N`):
+         * o diário novo abre com o curso, a agenda, o dia e o evento já escolhidos.
+         */
+        eventoInicial?: { eventoid: number; agendaid: number; data: string } | null;
+        /** Avisa o App que o evento inicial foi aplicado (ele não volta a ser aplicado). */
+        aoEventoInicial?: () => void;
     } = $props();
 
     // Edição aberta pela lista: o fluxo já copiado é preservado e a gravação
@@ -568,8 +577,47 @@
         }
         if (registro) {
             aplicarRegistro(registro);
+        } else if (eventoInicial) {
+            const pedido = eventoInicial;
+            aoEventoInicial();
+            await aplicarEventoInicial(pedido);
         }
     });
+
+    /**
+     * Link direto: escolhe o curso e a agenda do evento, abre o dia dele na matriz e
+     * seleciona o evento com as mesmas regras do clique no card (designação em vigor
+     * e papel de docente no curso do Moodle). O evento é lido por
+     * `lista_presenca_eventos`, a mesma leitura da matriz.
+     */
+    async function aplicarEventoInicial(pedido: { eventoid: number; agendaid: number; data: string }): Promise<void> {
+        const agenda = agendas.find((item) => Number(item.id) === Number(pedido.agendaid));
+        if (!agenda) {
+            erro = 'A agenda do evento escolhido não está disponível para o seu perfil.';
+            return;
+        }
+        const cursoDaAgenda = Number(agenda.cursoid ?? 0);
+        cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
+        agendaids = [Number(agenda.id)];
+        diaMatriz = pedido.data;
+        const inicio = chaveDoDia(pedido.data);
+        const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos', {
+                agendaids: [Number(agenda.id)], inicio, fim: inicio + 86399,
+                inicioData: pedido.data, fimData: pedido.data, diario: true,
+            },
+        );
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        const evento = r.eventos.find((item) => Number(item.id) === Number(pedido.eventoid));
+        if (!evento) {
+            erro = 'O evento escolhido não foi encontrado na programação da agenda.';
+            return;
+        }
+        alternarEvento(evento);
+    }
 
     // Contador de geração do Título sugerido: descarta a resposta atrasada quando
     // o curso ou os eventos mudam antes de ela chegar.

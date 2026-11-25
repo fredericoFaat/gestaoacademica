@@ -53,8 +53,21 @@ $somenteacesso = !array_filter($chavesautorizadas, static fn(string $chave): boo
     !in_array($chave, $fluxosacesso, true)
     && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));
 
+// Link direto para um novo diário de instrução no evento da programação
+// (`?abrir=diario&eventoid=N`, usado pelo formato de curso Moderno): a tela abre o
+// atalho do diário com o evento já escolhido na matriz, se o perfil alcançar o diário.
+$abrir = null;
+$abrireventoid = optional_param('eventoid', 0, PARAM_INT);
+if (optional_param('abrir', '', PARAM_ALPHA) === 'diario' && $abrireventoid > 0) {
+    $abrir = \local_gestaoacademica\local\servicos\programacao::evento_para_diario($abrireventoid);
+    if ($abrir !== null) {
+        $abrir['fluxo'] = 'diario';
+    }
+}
+
 $config = [
     'section' => $section,
+    'abrir' => $abrir,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     // Análise do documento da unidade didática (seção Arquivo): só lê o arquivo.

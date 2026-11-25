@@ -2183,6 +2183,16 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher o curso e uma ou mais agendas** (multiseleção “Agendas da programação”, como na lista de presença):
   ela mostra os eventos da programação delas na semana do dia escolhido (o curso do diário vem dos eventos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
+- **Link direto no evento**: `gestao.php?abrir=diario&eventoid=N` (usado pelo
+  botão **Novo diário de instrução** de cada evento no modal de programação do
+  formato de curso Moderno, `course/format/modern`) abre o atalho do diário com o
+  evento já escolhido. O `gestao.php` resolve agenda e dia do evento por
+  `programacao::evento_para_diario()` (config `abrir`), o `App` abre o atalho
+  depois do primeiro render (só com `permiteAcesso('diario')`; senão, toast de
+  erro) e tira os parâmetros da URL, e o `DiarioForm` (`eventoInicial`) escolhe
+  curso, agenda e dia e seleciona o evento lido por `lista_presenca_eventos` com
+  `alternarEvento()` — as mesmas regras do clique no card (designação em vigor e
+  papel de docente); evento fora delas não entra e a tela mostra o motivo.
 - **Título**: `<sigla do projeto pedagógico>_<sigla da unidade didática (o Título quando não tem sigla)>_<data do
   evento>_<título do evento>_` + 4 números crescentes desde `0000`, pelo mesmo
   gerador da lista de presença (`listas_presenca::titulo_automatico()`, com o

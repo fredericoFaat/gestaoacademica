@@ -1364,6 +1364,43 @@ class programacao {
     }
 
     /**
+     * Agenda e dia de calendário de um evento da programação.
+     *
+     * Usado pelo link direto da Gestão (`gestao.php?abrir=diario&eventoid=N`), que
+     * abre um novo diário de instrução com o evento já escolhido na matriz: a tela
+     * precisa da agenda (linha da matriz) e do dia para ler o evento com as regras
+     * de seleção do usuário (`lista_presenca_eventos`). Só leitura; a permissão de
+     * usar o evento continua sendo validada pela leitura e por `diarios::salvar()`.
+     *
+     * @param int $eventoid
+     * @return array|null eventoid, agendaid e data (`aaaa-mm-dd`); null se o evento não existe
+     */
+    public static function evento_para_diario(int $eventoid): ?array {
+        global $DB;
+
+        if ($eventoid <= 0) {
+            return null;
+        }
+        $registro = $DB->get_record_sql(
+            'SELECT e.id, d.data, p.agendaid
+               FROM {' . self::TABELA_EVENTO . '} e
+               JOIN {' . self::TABELA_DIA . '} d ON d.id = e.diaid
+               JOIN {' . self::TABELA_PROGRAMACAO . '} p ON p.id = d.programacaoid
+              WHERE e.id = :id',
+            ['id' => $eventoid]
+        );
+        if (!$registro) {
+            return null;
+        }
+        return [
+            'eventoid' => (int) $registro->id,
+            'agendaid' => (int) $registro->agendaid,
+            // A mesma chave de calendário de dias_da_programacao().
+            'data' => date('Y-m-d', (int) $registro->data),
+        ];
+    }
+
+    /**
      * Matriz agenda × evento de uma modalidade de horário.
      *
      * As colunas são os tempos cadastrados na modalidade (`_horario_modalidade_evento`)

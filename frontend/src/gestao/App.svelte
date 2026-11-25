@@ -378,6 +378,10 @@ import DiarioForm from './DiarioForm.svelte';
     let diarioAberto = $state(false);
     // Diário carregado pela lista de Cadastrados: o formulário abre em edição.
     let diarioEditando = $state<DiarioDetalhe | null>(null);
+    // Link direto `gestao.php?abrir=diario&eventoid=N` (formato de curso Moderno): o
+    // diário novo abre com o evento já escolhido na matriz. Consumido uma vez.
+    type EventoInicialDiario = { eventoid: number; agendaid: number; data: string };
+    let diarioEventoInicial = $state<EventoInicialDiario | null>(null);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
     // Diário de rotina: a mesma forma do diário de instrução (Novo com a lista
@@ -1820,6 +1824,33 @@ import DiarioForm from './DiarioForm.svelte';
     // atalho Autorizações. Sem a lista na configuração (página sem o dado), tudo
     // fica liberado — o mesmo padrão do servidor para perfil sem linha gravada.
     /** Indica se o atalho do fluxo aparece para o perfil do usuário. */
+    // Abre o atalho do diário de instrução pedido pelo link direto, depois do
+    // primeiro render (o atalho é o gatilho que recebe o foco ao fechar o drawer).
+    // O parâmetro sai da barra de endereço para o recarregamento não reabrir.
+    let abrirConsumido = false;
+    $effect(() => {
+        if (abrirConsumido) return;
+        abrirConsumido = true;
+        const pedido = (config as unknown as { abrir?: (EventoInicialDiario & { fluxo: string }) | null }).abrir;
+        if (!pedido || pedido.fluxo !== 'diario') return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('abrir');
+        url.searchParams.delete('eventoid');
+        window.history.replaceState(window.history.state, '', url);
+        if (!permiteAcesso('diario')) {
+            void tick().then(() => erro('Seu perfil não tem acesso ao diário de instrução.'));
+            return;
+        }
+        diarioEventoInicial = {
+            eventoid: Number(pedido.eventoid), agendaid: Number(pedido.agendaid), data: String(pedido.data),
+        };
+        void tick().then(() => {
+            const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Diário de instrução"]')
+                ?? document.body;
+            void abrir(atalho, 'diario');
+        });
+    });
+
     function podeFluxo(chave: string): boolean {
         const liberados = (config as unknown as { autorizacoes?: { chaves?: string[] } })
             .autorizacoes?.chaves;
@@ -2656,6 +2687,8 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else if diarioAberto && secaoAtiva === 'novo'}
                     {#key diarioEditando?.id ?? 0}
                         <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
+                            eventoInicial={diarioEditando ? null : diarioEventoInicial}
+                            aoEventoInicial={() => (diarioEventoInicial = null)}
                             versao={versaoCadastros} aoDetalhar={abrirDetalheDiario}
                             registro={diarioEditando} aoCancelar={cancelarEdicaoDiario}
                             aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined}
