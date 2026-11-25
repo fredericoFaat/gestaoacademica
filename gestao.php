@@ -53,15 +53,17 @@ $somenteacesso = !array_filter($chavesautorizadas, static fn(string $chave): boo
     !in_array($chave, $fluxosacesso, true)
     && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));
 
-// Link direto para um novo diário de instrução no evento da programação
-// (`?abrir=diario&eventoid=N`, usado pelo formato de curso Moderno): a tela abre o
-// atalho do diário com o evento já escolhido na matriz, se o perfil alcançar o diário.
+// Link direto para um novo diário de instrução ou uma nova lista de presença no
+// evento da programação (`?abrir=diario|listapresenca&eventoid=N`, usado pelo
+// formato de curso Moderno): a tela abre o atalho com o evento já escolhido na
+// matriz, se o perfil alcançar o serviço.
 $abrir = null;
+$abrirfluxo = optional_param('abrir', '', PARAM_ALPHA);
 $abrireventoid = optional_param('eventoid', 0, PARAM_INT);
-if (optional_param('abrir', '', PARAM_ALPHA) === 'diario' && $abrireventoid > 0) {
-    $abrir = \local_gestaoacademica\local\servicos\programacao::evento_para_diario($abrireventoid);
+if (in_array($abrirfluxo, ['diario', 'listapresenca'], true) && $abrireventoid > 0) {
+    $abrir = \local_gestaoacademica\local\servicos\programacao::evento_da_programacao($abrireventoid);
     if ($abrir !== null) {
-        $abrir['fluxo'] = 'diario';
+        $abrir['fluxo'] = $abrirfluxo;
     }
 }
 

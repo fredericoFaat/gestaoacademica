@@ -1366,16 +1366,17 @@ class programacao {
     /**
      * Agenda e dia de calendário de um evento da programação.
      *
-     * Usado pelo link direto da Gestão (`gestao.php?abrir=diario&eventoid=N`), que
-     * abre um novo diário de instrução com o evento já escolhido na matriz: a tela
-     * precisa da agenda (linha da matriz) e do dia para ler o evento com as regras
-     * de seleção do usuário (`lista_presenca_eventos`). Só leitura; a permissão de
-     * usar o evento continua sendo validada pela leitura e por `diarios::salvar()`.
+     * Usado pelo link direto da Gestão (`gestao.php?abrir=diario|listapresenca&eventoid=N`),
+     * que abre um novo diário de instrução ou uma nova lista de presença com o evento já
+     * escolhido na matriz: a tela precisa da agenda (linha da matriz) e do dia para ler o
+     * evento com as regras de seleção do usuário (`lista_presenca_eventos`). Só leitura;
+     * a permissão de usar o evento continua sendo validada pela leitura e pela gravação
+     * (`diarios::salvar()` / `listas_presenca::salvar()`).
      *
      * @param int $eventoid
      * @return array|null eventoid, agendaid e data (`aaaa-mm-dd`); null se o evento não existe
      */
-    public static function evento_para_diario(int $eventoid): ?array {
+    public static function evento_da_programacao(int $eventoid): ?array {
         global $DB;
 
         if ($eventoid <= 0) {

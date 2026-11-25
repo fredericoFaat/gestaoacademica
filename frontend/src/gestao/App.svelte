@@ -378,10 +378,12 @@ import DiarioForm from './DiarioForm.svelte';
     let diarioAberto = $state(false);
     // Diário carregado pela lista de Cadastrados: o formulário abre em edição.
     let diarioEditando = $state<DiarioDetalhe | null>(null);
-    // Link direto `gestao.php?abrir=diario&eventoid=N` (formato de curso Moderno): o
-    // diário novo abre com o evento já escolhido na matriz. Consumido uma vez.
+    // Link direto `gestao.php?abrir=diario|listapresenca&eventoid=N` (formato de curso
+    // Moderno): o diário ou a lista nova abre com o evento já escolhido na matriz.
+    // Consumido uma vez.
     type EventoInicialDiario = { eventoid: number; agendaid: number; data: string };
     let diarioEventoInicial = $state<EventoInicialDiario | null>(null);
+    let listaEventoInicial = $state<EventoInicialDiario | null>(null);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
     // Diário de rotina: a mesma forma do diário de instrução (Novo com a lista
@@ -1824,30 +1826,38 @@ import DiarioForm from './DiarioForm.svelte';
     // atalho Autorizações. Sem a lista na configuração (página sem o dado), tudo
     // fica liberado — o mesmo padrão do servidor para perfil sem linha gravada.
     /** Indica se o atalho do fluxo aparece para o perfil do usuário. */
-    // Abre o atalho do diário de instrução pedido pelo link direto, depois do
-    // primeiro render (o atalho é o gatilho que recebe o foco ao fechar o drawer).
+    // Abre o atalho do diário de instrução ou da lista de presença pedido pelo link
+    // direto, depois do primeiro render (o atalho é o gatilho que recebe o foco ao
+    // fechar o drawer).
     // O parâmetro sai da barra de endereço para o recarregamento não reabrir.
     let abrirConsumido = false;
     $effect(() => {
         if (abrirConsumido) return;
         abrirConsumido = true;
         const pedido = (config as unknown as { abrir?: (EventoInicialDiario & { fluxo: string }) | null }).abrir;
-        if (!pedido || pedido.fluxo !== 'diario') return;
+        if (!pedido || (pedido.fluxo !== 'diario' && pedido.fluxo !== 'listapresenca')) return;
+        const fluxo = pedido.fluxo;
+        const rotulo = fluxo === 'diario' ? 'Diário de instrução' : 'Lista de presença';
         const url = new URL(window.location.href);
         url.searchParams.delete('abrir');
         url.searchParams.delete('eventoid');
         window.history.replaceState(window.history.state, '', url);
-        if (!permiteAcesso('diario')) {
-            void tick().then(() => erro('Seu perfil não tem acesso ao diário de instrução.'));
+        if (!permiteAcesso(fluxo)) {
+            void tick().then(() => erro(`Seu perfil não tem acesso a ${rotulo.toLowerCase()}.`));
             return;
         }
-        diarioEventoInicial = {
+        const evento = {
             eventoid: Number(pedido.eventoid), agendaid: Number(pedido.agendaid), data: String(pedido.data),
         };
+        if (fluxo === 'diario') {
+            diarioEventoInicial = evento;
+        } else {
+            listaEventoInicial = evento;
+        }
         void tick().then(() => {
-            const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Diário de instrução"]')
+            const atalho = document.querySelector<HTMLElement>(`.gs-atalho[aria-label="${rotulo}"]`)
                 ?? document.body;
-            void abrir(atalho, 'diario');
+            void abrir(atalho, fluxo);
         });
     });
 
@@ -2707,7 +2717,9 @@ import DiarioForm from './DiarioForm.svelte';
                             registro={rotinaEditando} aoCancelar={() => (rotinaEditando = null)} />
                     {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
-                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />
+                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca}
+                        eventoInicial={listaEventoInicial}
+                        aoEventoInicial={() => (listaEventoInicial = null)} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
                     {#key publicacaoEditando?.id ?? 0}
                         <PublicacaoModalidadeForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}

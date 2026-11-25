@@ -125,6 +125,14 @@ ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
   entre as unidades em que o docente tem **designação em vigor**
   (`docencias::unidades_em_vigor()`); evento sem designação é recusado
   (`erro_lista_presenca_sem_docencia`).
+- **Link direto no evento:** `gestao.php?abrir=listapresenca&eventoid=N` (botão
+  **Nova lista de presença** de cada evento no modal de programação do formato de
+  curso Moderno) abre o atalho da lista com curso, agenda, dia e evento já
+  escolhidos (`ListaPresencaForm`, prop `eventoInicial`). O evento é selecionado
+  por `alternarEvento()`, com as mesmas regras do clique no card: fora da
+  subturma ou do prazo ele não entra e a tela mostra o motivo — marcada
+  **Presença de turma** ou **Acesso irregular**, basta clicar no card. Mesmo
+  mecanismo do diário de instrução (AGENTS.md, “Diário de instrução”).
 - **Mesmo curso:** todos os eventos precisam pertencer a cursos do Moodle
   ligados às unidades; sem curso comum a lista é recusada
   (`erro_lista_presenca_sem_curso` e `erro_lista_presenca_cursos_diferentes`).

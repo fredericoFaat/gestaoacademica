@@ -5,7 +5,8 @@
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { SEM_DATA, dataCurta } from '../lib/datas';
+    import { SEM_DATA, dataCurta, hojeInputData } from '../lib/datas';
+    import { chaveDoDia } from '../lib/calendario';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -31,10 +32,22 @@
     let {
         config,
         aoSalvo,
+        eventoInicial = null,
+        aoEventoInicial = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        /**
+         * Evento da programação pedido pelo link direto
+         * (`gestao.php?abrir=listapresenca&eventoid=N`): a lista nova abre com o curso,
+         * a agenda, o dia e o evento já escolhidos.
+         */
+        eventoInicial?: { eventoid: number; agendaid: number; data: string } | null;
+        /** Avisa o App que o evento inicial foi aplicado (ele não volta a ser aplicado). */
+        aoEventoInicial?: () => void;
     } = $props();
+    // Dia aberto na matriz agenda × evento (o link direto abre no dia do evento).
+    let diaMatriz = $state(hojeInputData());
 
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
@@ -628,7 +641,47 @@
         if (tituloLista.ok) {
             titulo = tituloLista.titulo ?? '';
         }
+        if (eventoInicial) {
+            const pedido = eventoInicial;
+            aoEventoInicial();
+            await aplicarEventoInicial(pedido);
+        }
     });
+
+    /**
+     * Link direto: escolhe o curso e a agenda do evento, abre o dia dele na matriz e
+     * seleciona o evento com as mesmas regras do clique no card (subturma ou
+     * "Presença de turma", prazo da agenda ou "Acesso irregular"). Fora delas o evento
+     * não entra e a tela mostra o motivo: marcada a opção, basta clicar no card.
+     */
+    async function aplicarEventoInicial(pedido: { eventoid: number; agendaid: number; data: string }): Promise<void> {
+        const agenda = agendas.find((item) => Number(item.id) === Number(pedido.agendaid));
+        if (!agenda) {
+            erro = 'A agenda do evento escolhido não está disponível para o seu perfil.';
+            return;
+        }
+        const cursoDaAgenda = Number(agenda.cursoid ?? 0);
+        cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
+        agendaids = [Number(agenda.id)];
+        diaMatriz = pedido.data;
+        const inicio = chaveDoDia(pedido.data);
+        const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos', {
+                agendaids: [Number(agenda.id)], inicio, fim: inicio + 86399,
+                inicioData: pedido.data, fimData: pedido.data, diario: false,
+            },
+        );
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        const evento = r.eventos.find((item) => Number(item.id) === Number(pedido.eventoid));
+        if (!evento) {
+            erro = 'O evento escolhido não foi encontrado na programação da agenda.';
+            return;
+        }
+        await alternarEvento(evento);
+    }
 
     $effect(() => {
         // Reprogramação marcada: as unidades vêm do currículo do projeto herdado
@@ -871,6 +924,7 @@
                     <!-- A mesma matriz da Programação (a semana do dia, um dia embaixo do
                          outro), com o card de seleção da lista. -->
                     <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
+                        bind:dia={diaMatriz}
                         mostrarSelecionados={false} versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
                         aoErro={(mensagem) => (erro = mensagem)}>
                         {#snippet selos(evento, marcado)}
