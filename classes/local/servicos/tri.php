@@ -255,22 +255,48 @@ class tri {
             throw new \moodle_exception('erro_tri_amostra', 'local_gestaoacademica');
         }
 
-        // Itens válidos: amostra mínima e acertos entre 1 e n-1.
-        $itemok = [];
-        foreach ($itens as $indice => $item) {
-            [$soma, $respostas] = self::soma_coluna($matriz, $indice, $npessoas);
-            $itemok[$indice] = $respostas >= self::MIN_RESPOSTAS
-                && $soma > 0
-                && $soma < $respostas
-                && (int) $item['respostas'] >= self::MIN_RESPOSTAS;
-        }
-
-        // Respondentes válidos: acertos entre 1 e n-1 nos itens válidos.
-        $pessoaok = [];
-        foreach ($pessoas as $indice => $pessoa) {
-            [$soma, $respostas] = self::soma_linha($matriz, $indice, $nitens, $itemok);
-            $pessoaok[$indice] = $respostas >= self::MIN_ITENS && $soma > 0 && $soma < $respostas;
-        }
+        // Extremos (acertou ou errou tudo) não têm estimativa finita no Rasch e
+        // saem da calibração. A exclusão é **repetida até estabilizar**: tirar o
+        // respondente que acertou tudo pode deixar um item com todos os
+        // respondentes restantes errando (ou acertando), e esse item vira
+        // extremo — sem a segunda passada o b dele disparava (ex.: 19,7 com
+        // erro-padrão 0), e tirar o item pode, por sua vez, tornar extremo outro
+        // respondente. A amostra mínima do item continua contada sobre todas as
+        // respostas: com uma resposta por discente e questionário, excluir um
+        // respondente derrubaria o questionário inteiro abaixo do mínimo.
+        $itemok = array_fill_keys(array_keys($itens), true);
+        $pessoaok = array_fill_keys(array_keys($pessoas), true);
+        do {
+            $mudou = false;
+            // Itens válidos: amostra mínima e, entre os respondentes válidos,
+            // acertos entre 1 e n-1.
+            foreach ($itens as $indice => $item) {
+                if (!$itemok[$indice]) {
+                    continue;
+                }
+                [, $todas] = self::soma_coluna($matriz, $indice, $npessoas);
+                [$soma, $respostas] = self::soma_coluna($matriz, $indice, $npessoas, $pessoaok);
+                $valido = $todas >= self::MIN_RESPOSTAS
+                    && (int) $item['respostas'] >= self::MIN_RESPOSTAS
+                    && $soma > 0
+                    && $soma < $respostas;
+                if (!$valido) {
+                    $itemok[$indice] = false;
+                    $mudou = true;
+                }
+            }
+            // Respondentes válidos: acertos entre 1 e n-1 nos itens válidos.
+            foreach ($pessoas as $indice => $pessoa) {
+                if (!$pessoaok[$indice]) {
+                    continue;
+                }
+                [$soma, $respostas] = self::soma_linha($matriz, $indice, $nitens, $itemok);
+                if (!($respostas >= self::MIN_ITENS && $soma > 0 && $soma < $respostas)) {
+                    $pessoaok[$indice] = false;
+                    $mudou = true;
+                }
+            }
+        } while ($mudou);
 
         if (
             count(array_filter($itemok)) < self::MIN_ITENS
@@ -534,6 +560,14 @@ class tri {
 
         foreach ($resultado['itens'] ?? [] as $item) {
             if (empty($item['valido']) || $item['b'] === null) {
+                // O item ficou fora desta calibração (extremo ou amostra pequena):
+                // o parâmetro de uma calibração anterior no mesmo âmbito sai, senão
+                // o perfil cognitivo continuaria lendo um b que já não vale.
+                $DB->delete_records(self::TABELA_ITEM, [
+                    'questionid' => (int) $item['questionid'],
+                    'quizid' => $quizid,
+                    'modelo' => self::MODELO,
+                ]);
                 continue;
             }
             $registro = (object) [
@@ -925,12 +959,17 @@ class tri {
      * @param array $matriz
      * @param int $coluna índice do item
      * @param int $pessoas total de linhas
+     * @param array|null $pessoaok índice => válido; com ele, conta só os respondentes válidos
      * @return array{0: float, 1: int}
      */
-    private static function soma_coluna(array $matriz, int $coluna, int $pessoas): array {
+    private static function soma_coluna(array $matriz, int $coluna, int $pessoas, ?array $pessoaok = null): array {
         $soma = 0.0;
         $respostas = 0;
         for ($linha = 0; $linha < $pessoas; $linha++) {
+            // Com o filtro, só os respondentes ainda válidos na calibração.
+            if ($pessoaok !== null && empty($pessoaok[$linha])) {
+                continue;
+            }
             if (!isset($matriz[$linha][$coluna]) || $matriz[$linha][$coluna] === null) {
                 continue;
             }

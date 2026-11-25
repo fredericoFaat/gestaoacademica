@@ -16,7 +16,6 @@ export type EntidadeCurriculo =
     | 'campo_curricular'
     | 'curriculo'
     | 'vinculo'
-    | 'prerequisito'
     | 'avaliacao_tipo'
     | 'avaliacao';
 
@@ -44,15 +43,6 @@ export interface UnidadeCurricular {
     tiponome: string;
     /** Sigla opcional da unidade didática (até 8 caracteres). */
     sigla: string;
-    /** Ocupações da unidade didática (opcional): perfis e certificações vêm delas. */
-    ocupacaoids?: number[];
-    ocupacoes?: string[];
-    /** Perfis por competências herdados das ocupações. */
-    perfilids?: number[];
-    perfis?: string[];
-    /** Certificações herdadas das ocupações. */
-    certificacaoids?: number[];
-    certificacoes?: string[];
     /** Cor da unidade na matriz da programação (chave da paleta). */
     cor?: string;
     /** Descrição opcional do cadastro. */
@@ -212,6 +202,15 @@ export interface VinculoCurriculo {
     cursos: string[];
     prerequisitoids: number[];
     prerequisitos: string[];
+    /** Ocupações da unidade didática neste currículo (opcional): perfis e certificações vêm delas. */
+    ocupacaoids?: number[];
+    ocupacoes?: string[];
+    /** Perfis por competências herdados das ocupações. */
+    perfilids?: number[];
+    perfis?: string[];
+    /** Certificações herdadas das ocupações. */
+    certificacaoids?: number[];
+    certificacoes?: string[];
     /** Avaliações criadas dentro desta unidade didática vinculada. */
     avaliacoes: AvaliacaoVinculo[];
     timecreated: number;
@@ -594,7 +593,6 @@ export const CSV_CURRICULO: Record<EntidadeCurriculo, EntidadeCsv> = {
     campo_curricular: 'curriculo_campo',
     curriculo: 'curriculo',
     vinculo: 'curriculo_vinculo',
-    prerequisito: 'curriculo_prerequisito',
     avaliacao_tipo: 'curriculo_avaliacao_tipo',
     avaliacao: 'curriculo_avaliacao',
 };

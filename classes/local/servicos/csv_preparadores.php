@@ -295,20 +295,12 @@ trait csv_preparadores {
         $sigla = trim((string) ($linha['sigla'] ?? ''));
         // Cor da matriz: chave da paleta, validada pelo serviço.
         $cor = trim((string) ($linha['cor'] ?? ''));
-        // Ocupações: opcionais, por Título (ou `Título#id`), como as demais relações
-        // do arquivo (§16). Perfis e certificações são herdados delas no serviço.
-        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''),
-            estrutura::TABELA_OCUPACAO, 'title');
-        foreach ($ocupacoes['nao_encontrados'] as $token) {
-            $erros[] = 'Ocupação não encontrada: ' . $token;
-        }
         $comuns = [
             'title' => $codigo,
             'name' => $codigo,
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => $sigla,
             'cor' => $cor,
-            'ocupacaoids' => $ocupacoes['ids'],
         ];
         // As quatro categorias fixas criam o tipo na importação, como no formulário;
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
@@ -932,6 +924,13 @@ trait csv_preparadores {
         foreach ($cursos['nao_encontrados'] as $token) {
             $erros[] = 'Curso do Moodle não encontrado: ' . $token;
         }
+        // Ocupações da unidade no currículo: opcionais, por Título (ou `Título#id`);
+        // perfis e certificações são herdados delas no serviço.
+        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''),
+            estrutura::TABELA_OCUPACAO, 'title');
+        foreach ($ocupacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Ocupação não encontrada: ' . $token;
+        }
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
         }
@@ -945,6 +944,7 @@ trait csv_preparadores {
                 'modulotipoid' => $modulotipoid,
                 'periodotipoid' => $periodotipoid,
                 'courseids' => $cursos['ids'],
+                'ocupacaoids' => $ocupacoes['ids'],
             ],
         ], 'erros' => []];
     }

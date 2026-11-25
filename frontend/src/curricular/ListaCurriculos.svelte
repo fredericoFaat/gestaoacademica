@@ -54,17 +54,15 @@
     let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCurriculo | null>(null);
-    // Seleção em lote (§16): as etapas com tabela própria, na chave do serviço de
-    // exclusão, e o pré-requisito (a linha é o vínculo e o lote esvazia a lista dele).
+    // Seleção em lote (§16): as etapas com tabela própria, na chave do serviço de exclusão.
     const LOTE: EntidadeCurriculo[] = ['modulo', 'periodo', 'campo_curricular', 'curriculo',
-        'avaliacao_tipo', 'avaliacao', 'prerequisito'];
+        'avaliacao_tipo', 'avaliacao'];
     let selecionados = $state<number[]>([]);
     // Filtros por coluna de cada tabela de cadastrados (a etapa aberta escolhe a lista).
     let filtroModulo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
     let filtroPeriodo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
     let filtroCampo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
     let filtroCurriculo = $state({ arquivado: '', id: '', titulo: '', descricao: '', datainicio: '' });
-    let filtroPrerequisito = $state({ id: '', curriculo: '', unidade: '', prerequisitos: '' });
     let filtroAvaliacaoTipo = $state({ arquivado: '', id: '', titulo: '', descricao: '' });
     let modulosFiltrados = $derived(modulos.filter((modulo) => casaFiltro(String(modulo.id), filtroModulo.id)
         && casaFiltro(textoArquivado(modulo.arquivado), filtroModulo.arquivado)
@@ -83,11 +81,6 @@
         && casaFiltro(curriculo.title, filtroCurriculo.titulo)
         && casaFiltro(curriculo.description ?? '', filtroCurriculo.descricao)
         && casaFiltro(data(curriculo.datainicio), filtroCurriculo.datainicio)));
-    let vinculosPrerequisitoFiltrados = $derived(vinculos.filter((vinculo) =>
-        casaFiltro(String(vinculo.id), filtroPrerequisito.id)
-        && casaFiltro(vinculo.curriculonome ?? '', filtroPrerequisito.curriculo)
-        && casaFiltro(vinculo.unidadecurricularnome ?? '', filtroPrerequisito.unidade)
-        && casaFiltro(vinculo.prerequisitos.join(', '), filtroPrerequisito.prerequisitos)));
     let avaliacaotiposFiltrados = $derived(avaliacaotipos.filter((tipo) => casaFiltro(String(tipo.id), filtroAvaliacaoTipo.id)
         && casaFiltro(textoArquivado(tipo.arquivado), filtroAvaliacaoTipo.arquivado)
         && casaFiltro(tipo.title, filtroAvaliacaoTipo.titulo)
@@ -97,10 +90,7 @@
             : entidade === 'campo_curricular' ? camposFiltrados
             : entidade === 'curriculo' ? curriculosFiltrados
                 : entidade === 'avaliacao_tipo' ? avaliacaotiposFiltrados
-                    // Só os vínculos que têm pré-requisitos: excluir os demais não faria nada.
-                    : entidade === 'prerequisito'
-                        ? vinculosPrerequisitoFiltrados.filter((vinculo) => vinculo.prerequisitos.length > 0)
-                        : avaliacoes);
+                    : avaliacoes);
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
     let paginas = $derived(totalPaginas(itensLote));
@@ -112,17 +102,14 @@
     let camposPagina = $derived(paginar(camposFiltrados, pagina));
     let curriculosPagina = $derived(paginar(curriculosFiltrados, pagina));
     let vinculosPagina = $derived(paginar(vinculos, pagina));
-    let vinculosPrerequisitoPagina = $derived(paginar(vinculosPrerequisitoFiltrados, pagina));
     let avaliacoesPagina = $derived(paginar(avaliacoes, pagina));
     let avaliacaotiposPagina = $derived(paginar(avaliacaotiposFiltrados, pagina));
-    // O total é de cada tabela: o pré-requisito lista os vínculos, não só os que
-    // já têm pré-requisitos (que é o recorte da seleção em lote).
+    // O total é de cada tabela.
     let paginasModulos = $derived(totalPaginas(modulosFiltrados));
     let paginasPeriodos = $derived(totalPaginas(periodosFiltrados));
     let paginasCampos = $derived(totalPaginas(camposFiltrados));
     let paginasCurriculos = $derived(totalPaginas(curriculosFiltrados));
     let paginasVinculos = $derived(totalPaginas(vinculos));
-    let paginasPrerequisitos = $derived(totalPaginas(vinculosPrerequisitoFiltrados));
     let paginasAvaliacaoTipos = $derived(totalPaginas(avaliacaotiposFiltrados));
     let paginasAvaliacoes = $derived(totalPaginas(avaliacoes));
     // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
@@ -136,8 +123,6 @@
         // Trocar de etapa começa na primeira página daquela lista.
         pagina = 1;
     });
-    // O pré-requisito não é um cadastro próprio: excluir esvazia a lista do vínculo.
-    let prerequisitoExcluir = $state<VinculoCurriculo | null>(null);
     let geracao = 0;
     // O vínculo não tem nome próprio: a etiqueta vem da unidade didática.
     let rotuloExclusao = $derived(
@@ -194,23 +179,8 @@
 
     /** Exclui o registro depois da confirmação; as referências são limpas no serviço. */
     async function excluir(): Promise<void> {
-        const vinculo = prerequisitoExcluir;
         const alvo = paraExcluir;
         paraExcluir = null;
-        prerequisitoExcluir = null;
-        if (vinculo) {
-            // A mesma gravação da etapa: a lista vazia limpa os pré-requisitos do vínculo.
-            const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_prerequisitos_salvar', {
-                vinculoid: vinculo.id,
-                prerequisitoids: [],
-            });
-            if (!r.ok) {
-                aoErro(r.error);
-                return;
-            }
-            aoSucesso('Pré-requisitos excluídos.');
-            return;
-        }
         if (!alvo) return;
         const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_excluir', {
             entidade: alvo.entidade,
@@ -517,6 +487,7 @@
                             <th scope="col">Módulo</th>
                             <th scope="col">Período</th>
                             <th scope="col">Cursos</th>
+                            <th scope="col">Ocupações</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -531,6 +502,7 @@
                                 <td>{vinculo.modulonome || SEM_DATA}</td>
                                 <td>{vinculo.periodonome || SEM_DATA}</td>
                                 <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : SEM_DATA}</td>
+                                <td>{(vinculo.ocupacoes ?? []).length > 0 ? (vinculo.ocupacoes ?? []).join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(vinculo, 'vinculo')}>
@@ -554,77 +526,6 @@
             </div>
             <Paginacao pagina={paginaEfetiva(pagina, paginasVinculos)} paginas={paginasVinculos}
                 rotulo="vínculos do currículo" aoMudar={(nova) => (pagina = nova)} />
-        {/if}
-    {:else if entidade === 'prerequisito'}
-        {#if vinculos.length === 0}
-            <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
-        {:else}
-            <div class="gs-lista-tabela">
-                <Table hoverable={true} striped={true} border={false}
-                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Pré-requisitos da unidade didática">
-                    <thead>
-                        <tr>
-                            <th scope="col"><span class="sr-only">Seleção</span></th>
-                            <th scope="col">ID</th>
-                            <th scope="col">Currículo</th>
-                            <th scope="col">Unidade didática</th>
-                            <th scope="col">Pré-requisitos</th>
-                            <th scope="col"><span class="sys-muted">Ações</span></th>
-                        </tr>
-                        <tr class="gs-filtros">
-                            <th scope="col"><span class="sr-only">Filtros</span></th>
-                            <FiltroColuna rotulo="ID" bind:valor={filtroPrerequisito.id} />
-                            <FiltroColuna rotulo="Currículo" bind:valor={filtroPrerequisito.curriculo} />
-                            <FiltroColuna rotulo="Unidade didática" bind:valor={filtroPrerequisito.unidade} />
-                            <FiltroColuna rotulo="Pré-requisitos" bind:valor={filtroPrerequisito.prerequisitos} />
-                            <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#if vinculosPrerequisitoPagina.length === 0}
-                            <tr>
-                                <td colspan="6" class="sys-muted gs-filtro-vazio">
-                                    Nenhum pré-requisito encontrado com os filtros.
-                                </td>
-                            </tr>
-                        {/if}
-                        {#each vinculosPrerequisitoPagina as vinculo (vinculo.id)}
-                            <TableBodyRow>
-                                <!-- Só o vínculo que tem pré-requisitos entra na seleção em lote. -->
-                                {#if vinculo.prerequisitos.length > 0}
-                                    <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.unidadecurricularnome}
-                                        bind:selecionados /></td>
-                                {:else}
-                                    <td></td>
-                                {/if}
-                                <td><code title="Use Nome#id no CSV para desambiguar">{vinculo.id}</code></td>
-                                <td>{vinculo.curriculonome || SEM_DATA}</td>
-                                <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
-                                <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : SEM_DATA}</td>
-                                <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                        onclick={() => aoEditar(vinculo, 'prerequisito')}>
-                                        Editar<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
-                                    </button>
-                                    {#if config.podeGerir === true}
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                        onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {vinculo.unidadecurricularnome}</span>
-                                    </button>
-                                    {/if}
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
-                                        disabled={vinculo.prerequisitos.length === 0}
-                                        onclick={() => (prerequisitoExcluir = vinculo)}>
-                                        Excluir<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
-                                    </button>
-                                </td>
-                            </TableBodyRow>
-                        {/each}
-                    </tbody>
-                </Table>
-            </div>
-            <Paginacao pagina={paginaEfetiva(pagina, paginasPrerequisitos)} paginas={paginasPrerequisitos}
-                rotulo="pré-requisitos" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'avaliacao_tipo'}
         {#if avaliacaotipos.length === 0}
@@ -752,18 +653,14 @@
 </div>
 
 <DialogoConfirmacao
-    aberto={paraExcluir !== null || prerequisitoExcluir !== null}
-    titulo={prerequisitoExcluir ? 'Excluir pré-requisitos'
-        : paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] ?? 'Excluir' : ''}
-    mensagem={prerequisitoExcluir
-        ? `Excluir os pré-requisitos de "${prerequisitoExcluir.unidadecurricularnome}"? As relações escolhidas serão removidas do vínculo; a ação fica no histórico de auditoria.`
-        : paraExcluir
-            ? `Excluir "${rotuloExclusao}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
-            : ''}
+    aberto={paraExcluir !== null}
+    titulo={paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] ?? 'Excluir' : ''}
+    mensagem={paraExcluir
+        ? `Excluir "${rotuloExclusao}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        : ''}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => {
         paraExcluir = null;
-        prerequisitoExcluir = null;
     }}
 />

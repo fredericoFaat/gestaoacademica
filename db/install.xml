@@ -690,9 +690,6 @@
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Tipo de unidade didática escolhido"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla opcional da unidade didática"/>
         <FIELD NAME="cor" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="Cor da unidade didática na matriz da programação (chave da paleta)"/>
-        <FIELD NAME="perfilids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de perfis por competências da unidade didática (snapshot)"/>
-        <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de certificações da unidade didática (snapshot)"/>
-        <FIELD NAME="ocupacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das ocupações da unidade didática; perfis e certificações são herdados delas"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -805,6 +802,9 @@
         <FIELD NAME="periodotipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="courseids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos cursos do Moodle escolhidos, em JSON"/>
         <FIELD NAME="prerequisitoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas pré-requisito desta unidade, em JSON"/>
+        <FIELD NAME="ocupacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das ocupações da unidade didática neste currículo; perfis e certificações são herdados delas"/>
+        <FIELD NAME="perfilids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids dos perfis por competências herdados das ocupações (derivado)"/>
+        <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das certificações herdadas das ocupações (derivado)"/>
         <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Posição da unidade didática no currículo"/>
         <FIELD NAME="ordemementas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ordem das ementas da unidade e dos conteúdos de cada ementa neste currículo, em JSON [{ementaid, conteudoids}]"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

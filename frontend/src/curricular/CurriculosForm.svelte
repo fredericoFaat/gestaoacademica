@@ -17,7 +17,6 @@
         CheckCircleOutline,
         ChevronDownOutline,
         ChevronRightOutline,
-        ClipboardCheckOutline,
         ClockOutline,
         CogOutline,
         DrawSquareOutline,
@@ -94,7 +93,6 @@
         campo_curricular: 'Campo curricular',
         curriculo: 'Currículo',
         vinculo: 'Vínculos do currículo',
-        prerequisito: 'Pré-requisitos do currículo',
         avaliacao_tipo: 'Modalidade de avaliação',
         avaliacao: 'Avaliação da aprendizagem',
     };
@@ -104,7 +102,6 @@
         campo_curricular: 'o campo curricular',
         curriculo: 'o currículo',
         vinculo: 'os vínculos do currículo',
-        prerequisito: 'os pré-requisitos do currículo',
         avaliacao_tipo: 'a modalidade de avaliação',
         avaliacao: 'a avaliação da aprendizagem',
     };
@@ -115,7 +112,6 @@
         campo_curricular: 'Campos curriculares cadastrados',
         curriculo: 'Currículos cadastrados',
         vinculo: 'Vínculos do currículo cadastrados',
-        prerequisito: 'Pré-requisitos cadastrados',
         avaliacao_tipo: 'Modalidades de avaliação cadastradas',
         avaliacao: 'Avaliações da aprendizagem cadastradas',
     };
@@ -149,6 +145,10 @@
         avaliacoes: LinhaAvaliacao[];
         /** Ordem das ementas da unidade e dos conteúdos de cada ementa (só deste currículo). */
         ordemementas: OrdemEmenta[];
+        /** Pré-requisitos: ids das outras unidades didáticas deste currículo que esta exige. */
+        prerequisitoids: number[];
+        /** Ocupações da unidade neste currículo; perfis e certificações são herdados delas. */
+        ocupacaoids: number[];
     };
 
     let nome = $state('');
@@ -158,9 +158,22 @@
     let arquivado = $state(false);
     let sigla = $state('');
     let datainicio = $state('');
+    // Ocupações de cada unidade didática no currículo (opcionais, por linha). Os
+    // perfis por competências e as certificações não são escolhidos: vêm das
+    // ocupações (o serviço grava a união no vínculo).
+    type OcupacaoCurriculo = Opcao & { perfis: Opcao[]; certificacoes: Opcao[] };
+    let ocupacoes = $state<OcupacaoCurriculo[]>([]);
+    /** Herdados das ocupações da linha: união sem repetição, na ordem das ocupações. */
+    function herdadosDaLinha(linha: { ocupacaoids: number[] }, chave: 'perfis' | 'certificacoes'): Opcao[] {
+        const vistos = new Map<number, Opcao>();
+        for (const id of linha.ocupacaoids) {
+            for (const item of ocupacoes.find((o) => o.id === id)?.[chave] ?? []) {
+                if (!vistos.has(item.id)) vistos.set(item.id, item);
+            }
+        }
+        return [...vistos.values()];
+    }
     let curriculoid = $state(0);
-    let vinculoid = $state(0);
-    let prerequisitoids = $state<number[]>([]);
     let unidadecurricularids = $state<number[]>([]);
     let avaliacaotipoids = $state<number[]>([]);
     let quizids = $state<number[]>([]);
@@ -229,16 +242,12 @@
     );
     let ehCurriculo = $derived(entidade === 'curriculo');
     let ehVinculo = $derived(entidade === 'vinculo');
-    let ehPrerequisito = $derived(entidade === 'prerequisito');
     let ehAvaliacao = $derived(entidade === 'avaliacao');
     // Módulo, período, currículo e modalidade de avaliação não têm campo Nome: o Título é o rótulo.
     let semNome = $derived(entidade === 'modulo' || entidade === 'periodo'
         || entidade === 'campo_curricular' || entidade === 'curriculo'
         || entidade === 'avaliacao_tipo' || entidade === 'avaliacao');
-    // O pré-requisito é da unidade didática vinculada: o registro chega como vínculo.
-    let editando = $derived(
-        registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
-    );
+    let editando = $derived(registro !== null && registro.entidade === entidade);
 
     let opcoesCursos = $derived<Opcao[]>(
         cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.title}` })),
@@ -277,13 +286,6 @@
     });
     let opcoesEmentasAvaliacao = $derived<Opcao[]>(
         ementasAvaliacao.map((ementa) => ({ id: ementa.id, nome: ementa.title || ementa.name })),
-    );
-    // No passo dos pré-requisitos, as unidades vêm dos vínculos do currículo escolhido.
-    let vinculosDoCurriculo = $derived(vinculos.filter((vinculo) => vinculo.curriculoid === curriculoid));
-    let opcoesPrerequisitos = $derived<Opcao[]>(
-        vinculosDoCurriculo
-            .filter((vinculo) => vinculo.id !== vinculoid)
-            .map((vinculo) => ({ id: vinculo.unidadecurricularid, nome: vinculo.unidadecurricularnome })),
     );
 
     let unidadesPorId = $derived(new Map(unidades.map((unidade) => [unidade.id, unidade])));
@@ -332,28 +334,17 @@
         }
         return [];
     });
-    // Unidades do mesmo currículo que exigem a unidade escolhida no pré-requisito.
-    let exigidaPor = $derived.by<string[]>(() => {
-        const vinculo = vinculosDoCurriculo.find((v) => v.id === vinculoid);
-        if (!vinculo) return [];
-        return vinculosDoCurriculo
-            .filter((v) => v.id !== vinculo.id && v.prerequisitoids.includes(vinculo.unidadecurricularid))
-            .map((v) => v.unidadecurricularnome);
-    });
     let camposSimples = $derived(
-        ehPrerequisito
-            ? [curriculoid > 0, vinculoid > 0, prerequisitoids.length > 0].filter(Boolean).length
-            : ehAvaliacao
-                ? [sigla.trim() !== '', avaliacaotipoids.length > 0, unidadecurricularids.length > 0].filter(Boolean).length
-                : (descricao.trim() !== '' ? 1 : 0),
+        ehAvaliacao
+            ? [sigla.trim() !== '', avaliacaotipoids.length > 0, unidadecurricularids.length > 0].filter(Boolean).length
+            : (descricao.trim() !== '' ? 1 : 0),
     );
-    let totalSimples = $derived(ehPrerequisito || ehAvaliacao ? 3 : 1);
+    let totalSimples = $derived(ehAvaliacao ? 3 : 1);
 
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
         (ehVinculo && (curriculos.length === 0 || unidades.length === 0 || modulos.length === 0
             || periodos.length === 0 || campos.length === 0))
-        || (ehPrerequisito && (curriculos.length === 0 || vinculos.length === 0))
         || (ehAvaliacao && (unidades.length === 0 || avaliacaotipos.length === 0)),
     );
 
@@ -386,6 +377,26 @@
         avaliacaotipos = lista.avaliacaotipos;
         unidades = lista.unidades;
         cursos = lista.cursos;
+        // Ocupações para as unidades do currículo, com os perfis e as certificações
+        // de cada uma (o que a unidade herda no currículo).
+        if (entidade === 'curriculo' || entidade === 'vinculo') {
+            type Linha = { id: number; title: string; perfilids?: number[]; perfis?: string[];
+                certificacaoids?: number[]; certificacoes?: string[] };
+            const listaEstrutura = await operationApi<{ ocupacoes: Linha[] }>(
+                config.apiUrl, config.sesskey, 'estrutura_listar');
+            if (listaEstrutura.ok) {
+                const pares = (ids: number[] = [], nomes: string[] = []): Opcao[] =>
+                    ids.map((id, i) => ({ id: Number(id), nome: nomes[i] ?? `#${id}` }));
+                ocupacoes = (listaEstrutura.ocupacoes ?? []).map((o) => ({
+                    id: Number(o.id),
+                    nome: o.title,
+                    perfis: pares(o.perfilids, o.perfis),
+                    certificacoes: pares(o.certificacaoids, o.certificacoes),
+                }));
+            } else {
+                erro = listaEstrutura.error;
+            }
+        }
         if (entidade === 'avaliacao') {
             const respostaProjetos = await operationApi<{ projetos: ProjetoAvaliacao[] }>(
                 config.apiUrl, config.sesskey, 'curriculo_avaliacao_projetos',
@@ -413,11 +424,6 @@
             if (ehVinculo && registro.entidade === 'vinculo') {
                 curriculoid = registro.curriculoid;
                 carregarLinhas(registro.curriculoid);
-            }
-            if (ehPrerequisito && registro.entidade === 'vinculo') {
-                curriculoid = registro.curriculoid;
-                vinculoid = registro.id;
-                prerequisitoids = [...registro.prerequisitoids];
             }
             if (ehAvaliacao && registro.entidade === 'avaliacao') {
             sigla = registro.sigla;
@@ -562,6 +568,8 @@
                     ementaid: Number(item.ementaid),
                     conteudoids: (item.conteudoids ?? []).map(Number),
                 })),
+                prerequisitoids: (vinculo.prerequisitoids ?? []).map(Number),
+                ocupacaoids: (vinculo.ocupacaoids ?? []).map(Number),
                 avaliacoes: (vinculo.avaliacoes ?? []).map((avaliacao) => ({
                     chave: proximaChave++,
                     id: avaliacao.id,
@@ -725,14 +733,62 @@
             courseids: [],
             avaliacoes: [],
             ordemementas: [],
+            prerequisitoids: [],
+            ocupacaoids: [],
         }];
     }
 
     function removerLinha(chave: number): void {
         const indice = linhas.findIndex((linha) => linha.chave === chave);
+        const saiu = linhas[indice]?.unidadecurricularid ?? 0;
         linhas = linhas.filter((linha) => linha.chave !== chave);
+        // A unidade que sai do currículo deixa de ser pré-requisito das demais.
+        if (saiu > 0) {
+            for (const linha of linhas) {
+                linha.prerequisitoids = linha.prerequisitoids.filter((id) => id !== saiu);
+            }
+        }
         // A seleção passa para a vizinha, para o detalhe não ficar vazio.
         linhaAtivaChave = linhas[Math.min(indice, linhas.length - 1)]?.chave ?? 0;
+    }
+
+    /**
+     * Opções de pré-requisito da linha: as outras unidades vinculadas ao currículo,
+     * sem a própria e sem as que já a exigem (direta ou indiretamente) — escolhê-las
+     * fecharia um ciclo, que o serviço também recusa (erro_curriculo_prerequisito_ciclo).
+     */
+    function opcoesPrerequisitosDaLinha(linha: LinhaVinculo): Opcao[] {
+        const alvo = linha.unidadecurricularid;
+        if (alvo <= 0) return [];
+        const dependentes = new Set<number>();
+        let mudou = true;
+        while (mudou) {
+            mudou = false;
+            for (const outra of linhas) {
+                const id = outra.unidadecurricularid;
+                if (id <= 0 || id === alvo || dependentes.has(id)) continue;
+                if (outra.prerequisitoids.includes(alvo) || outra.prerequisitoids.some((x) => dependentes.has(x))) {
+                    dependentes.add(id);
+                    mudou = true;
+                }
+            }
+        }
+        return linhas
+            .filter((outra) => outra.unidadecurricularid > 0 && outra.unidadecurricularid !== alvo
+                && !dependentes.has(outra.unidadecurricularid))
+            .map((outra) => ({
+                id: outra.unidadecurricularid,
+                nome: unidadesPorId.get(outra.unidadecurricularid)?.title ?? `#${outra.unidadecurricularid}`,
+            }));
+    }
+
+    /** Unidades do currículo em edição que exigem a unidade da linha. */
+    function exigidaPelaLinha(linha: LinhaVinculo): string[] {
+        const alvo = linha.unidadecurricularid;
+        if (alvo <= 0) return [];
+        return linhas
+            .filter((outra) => outra.chave !== linha.chave && outra.prerequisitoids.includes(alvo))
+            .map((outra) => unidadesPorId.get(outra.unidadecurricularid)?.title ?? `#${outra.unidadecurricularid}`);
     }
 
     function escolherLinha(chave: number): void {
@@ -893,6 +949,11 @@
                 conteudoids: conteudosOrdenados(linha, ementa.id).map((conteudo) => conteudo.id),
             })),
             unidadecurricularid: linha.unidadecurricularid,
+            // Só as unidades que continuam no currículo (a troca de unidade numa
+            // linha pode ter deixado um id que não está mais no envio).
+            prerequisitoids: linha.prerequisitoids.filter((id) => id !== linha.unidadecurricularid
+                && linhas.some((outra) => outra.unidadecurricularid === id)),
+            ocupacaoids: linha.ocupacaoids,
             cargahoraria: linha.cargahoraria,
             campoid: linha.campoid,
             modulotipoid: linha.modulotipoid,
@@ -914,17 +975,6 @@
         if (ehVinculo) {
             carregarLinhas(curriculoid);
         }
-        if (ehPrerequisito) {
-            vinculoid = 0;
-            prerequisitoids = [];
-        }
-    }
-
-    /** Trocar a unidade didática carrega os pré-requisitos já gravados nela. */
-    function trocarVinculo(): void {
-        erro = '';
-        const vinculo = vinculosDoCurriculo.find((item) => item.id === vinculoid);
-        prerequisitoids = vinculo ? [...vinculo.prerequisitoids] : [];
     }
 
     /** Carga horária aceita somente números (§16). */
@@ -952,15 +1002,11 @@
             erro = 'Selecione a data de início.';
             return;
         }
-        if (ehVinculo || ehPrerequisito) {
+        if (ehVinculo) {
             if (!curriculoid) {
                 erro = 'Selecione o currículo.';
                 return;
             }
-        }
-        if (ehPrerequisito && !vinculoid) {
-            erro = 'Selecione a unidade didática que vai receber os pré-requisitos.';
-            return;
         }
         // No currículo os vínculos são opcionais: o currículo pode nascer vazio e
         // receber as unidades depois pelo Design ou pela edição.
@@ -1053,23 +1099,6 @@
             return;
         }
 
-        if (ehPrerequisito) {
-            const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_prerequisitos_salvar', {
-                vinculoid,
-                prerequisitoids,
-            });
-            salvando = false;
-            if (!r.ok) {
-                erro = r.error;
-                return;
-            }
-            await recarregar();
-            // Mantém a unidade escolhida com o que ficou gravado.
-            trocarVinculo();
-            aoSalvo('Pré-requisitos da unidade didática salvos.');
-            return;
-        }
-
         const dados: Record<string, unknown> = {
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
@@ -1141,8 +1170,6 @@
         arquivado = false;
         sigla = '';
         datainicio = '';
-        vinculoid = 0;
-        prerequisitoids = [];
         unidadecurricularids = [];
         ementaids = [];
         avaliacaotipoids = [];
@@ -1441,6 +1468,43 @@
                                             <MultiSelect rotulo="Cursos do Moodle (opcional)" opcoes={opcoesCursos}
                                                 bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
                                         </div>
+                                        <div class="ccr-campo-largo">
+                                            {#if opcoesPrerequisitosDaLinha(linha).length > 0 || linha.prerequisitoids.length > 0}
+                                                <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitosDaLinha(linha)}
+                                                    bind:selecionados={linha.prerequisitoids}
+                                                    textoVazio="Nenhuma outra unidade didática disponível." />
+                                            {/if}
+                                            {#if exigidaPelaLinha(linha).length > 0}
+                                                <p class="sys-muted">É pré-requisito de: {exigidaPelaLinha(linha).join(', ')}.</p>
+                                            {/if}
+                                        </div>
+                                        <div class="ccr-campo-largo">
+                                            <MultiSelect rotulo="Ocupações (opcional)" opcoes={ocupacoes}
+                                                bind:selecionados={linha.ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
+                                        </div>
+                                        <!-- Herdados das ocupações da unidade: só leitura. -->
+                                        <div class="ccr-campo-largo ccr-herdados">
+                                            <span class="sys-label">Perfis por competências (herdados)</span>
+                                            {#if herdadosDaLinha(linha, 'perfis').length === 0}
+                                                <span class="sys-muted">{SEM_DATA}</span>
+                                            {:else}
+                                                <span class="ccr-herdados-lista">
+                                                    {#each herdadosDaLinha(linha, 'perfis') as perfil (perfil.id)}
+                                                        <Selo tom="neutro" tamanho="sm">{perfil.nome}</Selo>
+                                                    {/each}
+                                                </span>
+                                            {/if}
+                                            <span class="sys-label">Certificações (herdadas)</span>
+                                            {#if herdadosDaLinha(linha, 'certificacoes').length === 0}
+                                                <span class="sys-muted">{SEM_DATA}</span>
+                                            {:else}
+                                                <span class="ccr-herdados-lista">
+                                                    {#each herdadosDaLinha(linha, 'certificacoes') as certificacao (certificacao.id)}
+                                                        <Selo tom="neutro" tamanho="sm">{certificacao.nome}</Selo>
+                                                    {/each}
+                                                </span>
+                                            {/if}
+                                        </div>
                                     </div>
                                 {:else if abaVinculo === 'avaliacoes'}
                                     <div class="gs-pa-quadro">
@@ -1682,15 +1746,11 @@
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     <p class="sys-vazio">
-        {#if ehPrerequisito}
-            Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
-        {:else}
-            Cadastre uma unidade didática e uma modalidade de avaliação para poder criar uma avaliação.
-        {/if}
+        Cadastre uma unidade didática e uma modalidade de avaliação para poder criar uma avaliação.
     </p>
 {:else}
-    <!-- Módulo, período, campo curricular, modalidade de avaliação, pré-requisito
-         e avaliação no padrão do plano de aprendizagem: casca CadastroPlano. -->
+    <!-- Módulo, período, campo curricular, modalidade de avaliação e avaliação no
+         padrão do plano de aprendizagem: casca CadastroPlano. -->
     <CadastroPlano idTitulo="ccr-titulo"
         titulo={editando
             ? `Editar ${ROTULO[entidade].toLowerCase()}${PREFIXO[entidade] ? `: ${codigo}` : ''}`
@@ -1698,24 +1758,15 @@
                 ? 'Nova avaliação da aprendizagem'
                 : entidade === 'avaliacao_tipo'
                     ? 'Nova modalidade de avaliação'
-                    : entidade === 'prerequisito'
-                        ? 'Pré-requisitos do currículo'
-                        : `Novo ${ROTULO[entidade].toLowerCase()}`}
+                    : `Novo ${ROTULO[entidade].toLowerCase()}`}
         raiz={ROTULO[entidade]} icone={iconeEtapa}
         selos={[
             { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
-            ...(ehPrerequisito
-                ? [{ texto: `${prerequisitoids.length} pré-requisito(s)`, tom: 'neutro' as const }]
-                : [{ texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' as const : 'sucesso' as const }]),
+            { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' as const : 'sucesso' as const },
         ]}
-        nota={ehPrerequisito ? '' : descricao.trim()}
+        nota={descricao.trim()}
         preenchidos={camposSimples} campos={totalSimples}
-        relacoes={ehPrerequisito ? [{
-            titulo: 'Pré-requisitos escolhidos',
-            itens: opcoesPrerequisitos.filter((o) => prerequisitoids.includes(o.id)),
-            vazio: vinculoid ? 'Nenhum pré-requisito escolhido (opcional).' : '',
-            aoRemover: (id: number) => (prerequisitoids = prerequisitoids.filter((x) => x !== id)),
-        }] : ehAvaliacao ? [
+        relacoes={ehAvaliacao ? [
             { titulo: 'Unidades didáticas', itens: opcoesUnidadesAvaliacao.filter((o) => unidadecurricularids.includes(o.id)),
                 vazio: 'Nenhuma unidade didática escolhida.',
                 aoRemover: (id: number) => (unidadecurricularids = unidadecurricularids.filter((x) => x !== id)) },
@@ -1724,21 +1775,14 @@
             { titulo: 'Quizzes', itens: opcoesQuizzes.filter((o) => quizids.includes(o.id)), vazio: '', ocultarVazia: true,
                 aoRemover: (id: number) => (quizids = quizids.filter((x) => x !== id)) },
         ] : []}
-        seletor={ehPrerequisito ? seletorPrerequisito : ehAvaliacao ? seletorAvaliacao : undefined}
-        tituloSeletor={ehPrerequisito ? 'Pré-requisitos da unidade didática' : 'Modalidades, unidades, ementas e quizzes'}
-        usadoPor={ehPrerequisito ? {
-            titulo: 'Unidades que exigem esta unidade',
-            itens: exigidaPor,
-            vazio: vinculoid ? 'Nenhuma unidade do currículo exige esta.' : '',
-        } : ehSimples ? {
+        seletor={ehAvaliacao ? seletorAvaliacao : undefined}
+        tituloSeletor="Modalidades, unidades, ementas e quizzes"
+        usadoPor={ehSimples ? {
             titulo: 'Vínculos do currículo que usam o cadastro',
             itens: usadoPorSimples,
             vazio: editando ? 'Nenhum vínculo de currículo usa este cadastro.' : '',
         } : null}
-        indicadores={ehPrerequisito ? [
-            { rotulo: 'Pré-requisitos', texto: String(prerequisitoids.length) },
-            { rotulo: 'Exigida por', texto: String(exigidaPor.length) },
-        ] : ehAvaliacao ? [
+        indicadores={ehAvaliacao ? [
             { rotulo: 'Unidades', texto: String(unidadecurricularids.length) },
             { rotulo: 'Quizzes', texto: String(quizids.length) },
         ] : [
@@ -1752,39 +1796,17 @@
                 <!-- Título no próprio formulário (exceção ao §6). -->
                 <CampoTitulo id="ccr-titulo-campo" bind:valor={codigo} prefixo={PREFIXO[entidade]} ajuda={false} />
             {/if}
-            {#if ehPrerequisito}
-                <label class="sys-label" for="ccr-curriculo">Currículo</label>
-                <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
-                    onchange={trocarCurriculo}>
-                    <option value={0}>Selecione o currículo…</option>
-                    {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.title}</option>
-                    {/each}
-                </select>
-                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade didática</label>
-                <select id="ccr-prerequisito-unidade" class="sys-selecao" required
-                    bind:value={vinculoid} onchange={trocarVinculo}>
-                    <option value={0}>Selecione a unidade didática…</option>
-                    {#each vinculosDoCurriculo as vinculo (vinculo.id)}
-                        <option value={vinculo.id}>{vinculo.unidadecurricularnome}</option>
-                    {/each}
-                </select>
-                {#if curriculoid && vinculosDoCurriculo.length === 0}
-                    <p class="sys-vazio">Este currículo ainda não tem unidades didáticas vinculadas.</p>
-                {/if}
-            {:else}
-                {#if ehAvaliacao}
-                    <label class="sys-label" for="ccr-sigla">Sigla</label>
-                    <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
-                        placeholder="Até 8 caracteres" />
-                {/if}
-                <label class="sys-label" for="ccr-descricao">Descrição</label>
-                <textarea id="ccr-descricao" class="sys-area-texto" rows="3"
-                    bind:value={descricao}></textarea>
-                {#if ehSimples}
-                    <!-- Módulo, período, campo curricular e modalidade de avaliação. -->
-                    <CampoArquivado id="ccr-arquivado" bind:arquivado />
-                {/if}
+            {#if ehAvaliacao}
+                <label class="sys-label" for="ccr-sigla">Sigla</label>
+                <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla}
+                    placeholder="Até 8 caracteres" />
+            {/if}
+            <label class="sys-label" for="ccr-descricao">Descrição</label>
+            <textarea id="ccr-descricao" class="sys-area-texto" rows="3"
+                bind:value={descricao}></textarea>
+            {#if ehSimples}
+                <!-- Módulo, período, campo curricular e modalidade de avaliação. -->
+                <CampoArquivado id="ccr-arquivado" bind:arquivado />
             {/if}
         {/snippet}
     </CadastroPlano>
@@ -1795,8 +1817,6 @@
         <LayersOutline />
     {:else if entidade === 'periodo'}
         <ClockOutline />
-    {:else if entidade === 'prerequisito'}
-        <ClipboardCheckOutline />
     {:else if entidade === 'avaliacao' || entidade === 'avaliacao_tipo'}
         <DrawSquareOutline />
     {:else}
@@ -1812,14 +1832,6 @@
         <!-- O formulário do Novo e o de edição são o mesmo: a faixa vermelha
              avisa que o Salvar substitui o cadastro em edição. -->
         <AvisoEdicao {registro} />
-    {/if}
-{/snippet}
-
-{#snippet seletorPrerequisito()}
-    {#if vinculoid}
-        <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
-            bind:selecionados={prerequisitoids}
-            textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
     {/if}
 {/snippet}
 
@@ -2061,5 +2073,15 @@
         .ccr-campos {
             grid-template-columns: minmax(0, 1fr);
         }
+    }
+    /* Perfis e certificações herdados das ocupações da unidade (só leitura). */
+    .ccr-herdados {
+        display: grid;
+        gap: 0.3rem;
+    }
+    .ccr-herdados-lista {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
     }
 </style>

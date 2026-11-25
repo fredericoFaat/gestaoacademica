@@ -234,7 +234,8 @@ class historico_docente {
      *
      * As certificações do docente são as registradas nas **designações** dele
      * (`_docencia.certificacaoids`), a mesma fonte da Indicação. Cada unidade traz
-     * as suas certificações (`_unidade_curricular.certificacaoids`) em dois
+     * as suas certificações — as herdadas pelos currículos em que ela está
+     * vinculada (`curriculos::certificacoes_por_unidade()`) — em dois
      * grupos: `possui` (a unidade tem e o docente também) e `faltam` (a unidade
      * tem e o docente não). A lista sai completa, inclusive as unidades sem
      * certificação e as arquivadas (§6), que aparecem com o selo próprio.
@@ -249,8 +250,9 @@ class historico_docente {
             'local_gestaoacademica_unidade_curricular',
             null,
             'title ASC, id ASC',
-            'id, title, sigla, certificacaoids, arquivado'
+            'id, title, sigla, arquivado'
         );
+        $daunidade = curriculos::certificacoes_por_unidade();
         if (!$unidades) {
             return [];
         }
@@ -269,7 +271,7 @@ class historico_docente {
         // Títulos e siglas de todas as certificações citadas, em uma consulta.
         $todas = [];
         foreach ($unidades as $unidade) {
-            foreach (comum::ids_array($unidade->certificacaoids) as $certificacaoid) {
+            foreach (($daunidade[(int) $unidade->id] ?? []) as $certificacaoid) {
                 $todas[$certificacaoid] = $certificacaoid;
             }
         }
@@ -281,7 +283,7 @@ class historico_docente {
         foreach ($unidades as $unidade) {
             $possui = [];
             $faltam = [];
-            foreach (comum::ids_array($unidade->certificacaoids) as $certificacaoid) {
+            foreach (($daunidade[(int) $unidade->id] ?? []) as $certificacaoid) {
                 if (!isset($certificacoes[$certificacaoid])) {
                     continue;
                 }

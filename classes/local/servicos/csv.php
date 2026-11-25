@@ -111,7 +111,7 @@ class csv {
         // Tipos identificados pelo código: sem coluna `nome` no arquivo.
         'tipo_uc' => ['tipo', 'id', 'codigo'],
         // A unidade didática tem descrição e sigla opcionais (§6), exportadas e importadas.
-        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'cor', 'ocupacoes', 'tipocodigo'],
+        'unidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'cor', 'tipocodigo'],
         'ementa' => ['tipo', 'id', 'codigo', 'descricao', 'unidades'],
         // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
@@ -164,7 +164,7 @@ class csv {
         'curriculo_campo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo' => ['tipo', 'id', 'codigo', 'descricao', 'datainicio'],
         'curriculo_vinculo' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'cargahoraria',
-            'campo', 'modulocodigo', 'periodocodigo', 'cursos'],
+            'campo', 'modulocodigo', 'periodocodigo', 'cursos', 'ocupacoes'],
         'curriculo_prerequisito' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
         'curriculo_avaliacao_tipo' => ['tipo', 'id', 'codigo', 'descricao'],
         'curriculo_avaliacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ementas', 'unidades',
@@ -1125,6 +1125,9 @@ class csv {
                 self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'Módulo_9001'),
                 self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Período_9001'),
                 '',
+                // Ocupações da unidade no currículo (opcionais); perfis e certificações
+                // são herdados delas.
+                self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
             ],
             'curriculo_prerequisito' => [
                 $entidade,
@@ -1284,9 +1287,8 @@ class csv {
                 'Unidade de exemplo',
                 // Sigla opcional, como no formulário.
                 'UD',
-                // Cor e relações opcionais: vazio grava sem elas.
+                // Cor opcional: vazio grava sem cor.
                 '',
-                self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
                 unidades::TIPOS_UNIDADE[0],
             ],

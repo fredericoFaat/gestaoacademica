@@ -50,9 +50,6 @@ class exclusao {
         unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO, unidades::TIPO,
         curriculos::MODULO, curriculos::PERIODO, curriculos::CURRICULO,
         curriculos::VINCULO, curriculos::AVALIACAO_TIPO, curriculos::AVALIACAO,
-        // O pré-requisito não tem tabela própria: a linha da lista é o vínculo do
-        // currículo e o lote esvazia a lista de pré-requisitos de cada um.
-        'prerequisito',
         cursos::TIPO, cursos::CURSO, cursos::VINCULO,
         projetos::PROJETO,
         'enquete', 'modalidade',
@@ -190,10 +187,6 @@ class exclusao {
             case curriculos::AVALIACAO_TIPO:
             case curriculos::AVALIACAO:
                 curriculos::excluir($entidade, $id, $userid);
-                return;
-            case 'prerequisito':
-                // A mesma gravação da etapa: a lista vazia limpa os pré-requisitos do vínculo.
-                curriculos::salvar_prerequisitos($id, [], $userid);
                 return;
             case cursos::TIPO:
             case cursos::CURSO:

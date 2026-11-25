@@ -247,16 +247,10 @@ class unidades {
     public static function listar_unidades(): array {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
-        $perfis = $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title');
-        $certificacoes = $DB->get_records_menu(self::TABELA_CERTIFICACAO, null, '', 'id, title');
-        $ocupacoes = $DB->get_records_menu(estrutura::TABELA_OCUPACAO, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_UNIDADE, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::UNIDADE);
             $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
-            $item['ocupacoes'] = comum::nomes($item['ocupacaoids'], $ocupacoes);
-            $item['perfis'] = comum::nomes($item['perfilids'], $perfis);
-            $item['certificacoes'] = comum::nomes($item['certificacaoids'], $certificacoes);
             $saida[] = $item;
         }
         return $saida;
@@ -325,12 +319,6 @@ class unidades {
         $saida = self::formatar($registro, $campo);
         if ($campo === self::UNIDADE) {
             $saida['tiponome'] = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $registro->tipoid], IGNORE_MISSING);
-            $saida['ocupacoes'] = comum::nomes($saida['ocupacaoids'],
-                $DB->get_records_menu(estrutura::TABELA_OCUPACAO, null, '', 'id, title'));
-            $saida['perfis'] = comum::nomes($saida['perfilids'],
-                $DB->get_records_menu(self::TABELA_PERFIL, null, '', 'id, title'));
-            $saida['certificacoes'] = comum::nomes($saida['certificacaoids'],
-                $DB->get_records_menu(self::TABELA_CERTIFICACAO, null, '', 'id, title'));
         }
         if ($campo === self::EMENTA) {
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
@@ -414,97 +402,16 @@ class unidades {
             throw new \moodle_exception('erro_unidade_cor', 'local_gestaoacademica');
         }
         unset($dados['cor']);
-        // Ocupações da unidade (opcionais, id existente conferido, §16). Os perfis por
-        // competências e as certificações não são escolhidos: são herdados das
-        // ocupações e gravados como derivados (`ocupacoes_herdadas()`), para os
-        // leitores da unidade (Relatório docente etc.) continuarem lendo as colunas.
-        // Sem a chave no payload (Design, outra tela) a edição preserva as ocupações.
-        $id = (int) ($dados['id'] ?? 0);
-        if (array_key_exists('ocupacaoids', $dados) || $id <= 0) {
-            $ocupacaoids = comum::ids_array($dados['ocupacaoids'] ?? []);
-            comum::validar_ids($ocupacaoids, estrutura::TABELA_OCUPACAO, 'erro_unidade_ocupacao_invalida');
-        } else {
-            $ocupacaoids = comum::ids_array((string) $DB->get_field(self::TABELA_UNIDADE, 'ocupacaoids', ['id' => $id]));
-        }
-        $herdados = self::herdados_das_ocupacoes($ocupacaoids);
+        // Ocupações (e os perfis e certificações herdados delas) são do currículo,
+        // não da unidade: o que vier no payload é descartado.
         unset($dados['ocupacaoids'], $dados['perfilids'], $dados['certificacaoids']);
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'sigla' => true,
             'extras' => [
                 'tipoid' => $tipoid,
                 'cor' => $cor,
-                'ocupacaoids' => json_encode($ocupacaoids),
-                'perfilids' => json_encode($herdados['perfilids']),
-                'certificacaoids' => json_encode($herdados['certificacaoids']),
             ],
         ]);
-    }
-
-    /**
-     * Perfis por competências e certificações herdados das ocupações: a união das
-     * listas de cada ocupação, sem repetição, na ordem das ocupações.
-     *
-     * @param int[] $ocupacaoids
-     * @return array{perfilids: int[], certificacaoids: int[]}
-     */
-    public static function herdados_das_ocupacoes(array $ocupacaoids): array {
-        global $DB;
-        $perfis = [];
-        $certificacoes = [];
-        if ($ocupacaoids) {
-            $registros = $DB->get_records_list(estrutura::TABELA_OCUPACAO, 'id', $ocupacaoids, '',
-                'id, perfilids, certificacaoids');
-            foreach ($ocupacaoids as $ocupacaoid) {
-                $ocupacao = $registros[$ocupacaoid] ?? null;
-                if (!$ocupacao) {
-                    continue;
-                }
-                foreach (comum::ids_array($ocupacao->perfilids ?? '[]') as $perfilid) {
-                    $perfis[$perfilid] = $perfilid;
-                }
-                foreach (comum::ids_array($ocupacao->certificacaoids ?? '[]') as $certificacaoid) {
-                    $certificacoes[$certificacaoid] = $certificacaoid;
-                }
-            }
-        }
-        return ['perfilids' => array_values($perfis), 'certificacaoids' => array_values($certificacoes)];
-    }
-
-    /**
-     * Regrava os perfis e as certificações herdados das unidades que citam a
-     * ocupação. Chamado quando a ocupação é salva (as listas dela mudaram) e
-     * quando ela é excluída (depois de sair do `ocupacaoids`).
-     *
-     * @param int $ocupacaoid
-     * @param int $userid
-     * @param bool $remover tira a ocupação da lista antes de recalcular (exclusão)
-     */
-    public static function sincronizar_ocupacao(int $ocupacaoid, int $userid, bool $remover = false): void {
-        global $DB;
-        if ($ocupacaoid <= 0) {
-            return;
-        }
-        $like = $DB->sql_like('ocupacaoids', ':padrao');
-        $registros = $DB->get_records_select(self::TABELA_UNIDADE, $like,
-            ['padrao' => '%' . $DB->sql_like_escape((string) $ocupacaoid) . '%'], '', 'id, ocupacaoids');
-        foreach ($registros as $registro) {
-            $ids = comum::ids_array($registro->ocupacaoids ?? '[]');
-            if (!in_array($ocupacaoid, $ids, true)) {
-                continue;
-            }
-            if ($remover) {
-                $ids = array_values(array_filter($ids, static fn(int $id): bool => $id !== $ocupacaoid));
-            }
-            $herdados = self::herdados_das_ocupacoes($ids);
-            $DB->update_record(self::TABELA_UNIDADE, (object) [
-                'id' => $registro->id,
-                'ocupacaoids' => json_encode($ids),
-                'perfilids' => json_encode($herdados['perfilids']),
-                'certificacaoids' => json_encode($herdados['certificacaoids']),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
     }
 
     /**
@@ -772,30 +679,6 @@ class unidades {
     }
 
     /**
-     * Remove um perfil por competências da lista JSON das unidades didáticas.
-     *
-     * Chamado por `competencias::excluir()` para não deixar referência órfã.
-     *
-     * @param int $perfilid
-     * @param int $userid
-     */
-    public static function remover_perfil(int $perfilid, int $userid): void {
-        comum::remover_id_json(self::TABELA_UNIDADE, 'perfilids', $perfilid, $userid);
-    }
-
-    /**
-     * Remove uma certificação da lista JSON das unidades didáticas.
-     *
-     * Chamado por `especialidades::excluir()` (etapa Certificação).
-     *
-     * @param int $certificacaoid
-     * @param int $userid
-     */
-    public static function remover_certificacao(int $certificacaoid, int $userid): void {
-        comum::remover_id_json(self::TABELA_UNIDADE, 'certificacaoids', $certificacaoid, $userid);
-    }
-
-    /**
      * Ids das unidades didáticas de cada ementa.
      *
      * @return array<int, int[]> id da ementa => ids das unidades
@@ -891,14 +774,6 @@ class unidades {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             // Cor da unidade na matriz da programação (registro anterior sai sem cor).
             $saida['cor'] = (string) ($registro->cor ?? '');
-            // Ocupações da unidade (opcionais) e, herdados delas, os perfis por
-            // competências e as certificações.
-            $saida['ocupacaoids'] = comum::ids_array($registro->ocupacaoids ?? '[]');
-            $saida['ocupacoes'] = [];
-            $saida['perfilids'] = comum::ids_array($registro->perfilids ?? '[]');
-            $saida['perfis'] = [];
-            $saida['certificacaoids'] = comum::ids_array($registro->certificacaoids ?? '[]');
-            $saida['certificacoes'] = [];
         }
         if ($campo === self::EMENTA) {
             $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);

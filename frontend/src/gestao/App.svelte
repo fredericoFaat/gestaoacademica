@@ -32,7 +32,6 @@
         GridOutline,
         LayersOutline,
         LightbulbOutline,
-        LinkOutline,
         ListOutline,
         MapPinAltOutline,
         OrderedListOutline,
@@ -202,7 +201,7 @@ import DiarioForm from './DiarioForm.svelte';
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
         // do Livro de notas) e com os demais atalhos.
         | 'curr_modulo' | 'curr_periodo' | 'curr_campo' | 'curr_curriculo'
-        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'livro';
+        | 'curr_avaliacao_tipo' | 'livro';
 
     /**
      * Fluxos que abrem direto na página: todos os atalhos da home da Gestão —
@@ -225,7 +224,7 @@ import DiarioForm from './DiarioForm.svelte';
         // Gestão curricular: unidades, currículo, cursos e projetos.
         'curr_modulo', 'curr_periodo', 'curr_campo', 'unidades', 'ementa', 'conteudo',
         'livro', 'classificador', 'avaliacao', 'curr_avaliacao_tipo',
-        'curr_curriculo', 'curr_prerequisito', 'curso_tipo', 'curso', 'projeto',
+        'curr_curriculo', 'curso_tipo', 'curso', 'projeto',
     ]);
 
     // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
@@ -521,7 +520,6 @@ import DiarioForm from './DiarioForm.svelte';
         { valor: 'periodo', rotulo: 'Período' },
         { valor: 'campo_curricular', rotulo: 'Campo curricular' },
         { valor: 'curriculo', rotulo: 'Currículo' },
-        { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
         { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
     ];
     // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
@@ -556,7 +554,6 @@ import DiarioForm from './DiarioForm.svelte';
         campo_curricular: 'campo curricular',
         curriculo: 'currículo',
         vinculo: 'vínculos do currículo',
-        prerequisito: 'pré-requisitos da unidade didática',
         avaliacao_tipo: 'modalidade de avaliação',
         avaliacao: 'avaliação da aprendizagem',
     };
@@ -569,7 +566,6 @@ import DiarioForm from './DiarioForm.svelte';
         curriculo: 'Currículo',
         // O vínculo não tem etapa própria: ele é montado no formulário do
         // currículo, com o currículo em criação (AGENTS.md §16).
-        prerequisito: 'Pré-requisito',
         avaliacao_tipo: 'Modalidade de avaliação',
         avaliacao: 'Avaliação da aprendizagem',
     };
@@ -744,7 +740,6 @@ import DiarioForm from './DiarioForm.svelte';
                 campo_curricular: 'Campos curriculares cadastrados',
                 curriculo: 'Currículos cadastrados',
                 vinculo: 'Vínculos do currículo cadastrados',
-                prerequisito: 'Pré-requisitos cadastrados',
                 avaliacao_tipo: 'Modalidades de avaliação cadastradas',
                 avaliacao: 'Avaliações da aprendizagem cadastradas',
             };
@@ -949,7 +944,7 @@ import DiarioForm from './DiarioForm.svelte';
                     : modo === 'avaliacao' ? 'avaliacao'
                         : modo === 'curr_modulo' || modo === 'curr_periodo'
                             || modo === 'curr_campo' || modo === 'curr_curriculo'
-                            || modo === 'curr_prerequisito' || modo === 'curr_avaliacao_tipo'
+                            || modo === 'curr_avaliacao_tipo'
                             ? 'curriculos'
                             : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
                                 || modo === 'projeto' || modo === 'curso_vinculo' ? 'cursos' : null;
@@ -1037,7 +1032,6 @@ import DiarioForm from './DiarioForm.svelte';
                     ? (modo === 'curr_periodo' ? 'periodo'
                         : modo === 'curr_campo' ? 'campo_curricular'
                         : modo === 'curr_curriculo' ? 'curriculo'
-                            : modo === 'curr_prerequisito' ? 'prerequisito'
                                     : modo === 'curr_avaliacao_tipo' ? 'avaliacao_tipo'
                                         : 'modulo')
                     : modo === 'curso' ? 'curso'
@@ -2208,7 +2202,7 @@ import DiarioForm from './DiarioForm.svelte';
         <!-- Terceiro grupo: o currículo (unidades, currículo, cursos, avaliação da
              aprendizagem e itens avaliativos). -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-curriculo">
-        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-curriculo">Currículo</h3>
+        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-curriculo">Gestão curricular</h3>
         <!-- Currículo em cinco grupos de atalhos, cada um em uma coluna e
              separado do seguinte por um divisor vertical. -->
         <div class="gs-atalhos-cadastros">
@@ -2274,17 +2268,12 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 4. Currículo e pré-requisito (o pré-requisito fica debaixo do
-             currículo). -->
+        <!-- 4. Currículo (os pré-requisitos são escolhidos na aba Vínculo de cada
+             unidade didática do currículo). -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('curr_curriculo')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Currículo', aoAbrir: (elemento) => abrir(elemento, 'curr_curriculo') }} aria-label="Currículo">
             <BookmarkOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('curr_prerequisito')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Pré-requisito', aoAbrir: (elemento) => abrir(elemento, 'curr_prerequisito') }} aria-label="Pré-requisito">
-            <LinkOutline />
         </button>
         {/if}
         </div>

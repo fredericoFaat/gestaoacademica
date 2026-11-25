@@ -304,7 +304,7 @@ class especialidades {
             } else if ($campo === 'certificacao') {
                 // A certificação é citada pela ocupação e pela unidade didática.
                 estrutura::remover_certificacao($id, $userid);
-                unidades::remover_certificacao($id, $userid);
+                curriculos::remover_certificacao($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();

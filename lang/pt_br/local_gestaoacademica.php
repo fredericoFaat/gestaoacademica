@@ -124,6 +124,8 @@ $string['erro_curriculo_modulo_obrigatorio'] = 'Selecione o módulo de cada unid
 $string['erro_curriculo_periodo_em_uso'] = 'Este tipo de período tem unidades didáticas vinculadas. Desfaça os vínculos antes de excluir o tipo.';
 $string['erro_curriculo_periodo_invalido'] = 'O tipo de período selecionado não existe mais. Atualize a lista e tente de novo.';
 $string['erro_curriculo_periodo_obrigatorio'] = 'Selecione o tipo de período de cada unidade didática vinculada.';
+$string['erro_curriculo_ocupacao_invalida'] = 'Ocupação inexistente na unidade didática do currículo.';
+$string['erro_curriculo_prerequisito_ciclo'] = 'Pré-requisito inválido: a unidade escolhida já exige, direta ou indiretamente, esta unidade didática no currículo.';
 $string['erro_curriculo_prerequisito_invalido'] = 'Uma das unidades didáticas de pré-requisito não existe mais. Atualize a lista e tente de novo.';
 $string['erro_curriculo_unidade_invalida'] = 'Uma das unidades didáticas selecionadas não existe mais. Atualize a lista e tente de novo.';
 $string['erro_curriculo_vinculo_duplicado'] = 'A mesma unidade didática não pode ser vinculada duas vezes no currículo.';
@@ -690,7 +692,6 @@ $string['privacy:metadata:local_gestaoacademica:acompanhanteid'] = 'Usuário que
 // Perfis por competências e certificações na certificação e na unidade didática.
 $string['erro_certificacao_perfil_invalido'] = 'Perfil por competências inválido para a certificação.';
 $string['erro_unidade_perfil_invalido'] = 'Perfil por competências inválido para a unidade didática.';
-$string['erro_unidade_ocupacao_invalida'] = 'Ocupação inexistente na unidade didática.';
 $string['erro_unidade_certificacao_invalida'] = 'Certificação inválida para a unidade didática.';
 $string['erro_modalidade_rotina_em_uso'] = 'A modalidade de diário de rotina já foi usada por um diário e não pode ser excluída.';
 $string['erro_modalidade_rotina_invalida'] = 'Escolha uma modalidade de diário de rotina válida.';

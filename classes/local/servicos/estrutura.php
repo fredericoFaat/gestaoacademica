@@ -108,8 +108,8 @@ class estrutura {
             'extras' => $tabela === self::TABELA_OCUPACAO ? self::extras_ocupacao($dados) : [],
         ]);
         if ($tabela === self::TABELA_OCUPACAO) {
-            // As unidades didáticas herdam perfis e certificações da ocupação.
-            unidades::sincronizar_ocupacao($id, $userid);
+            // Os currículos herdam perfis e certificações da ocupação.
+            curriculos::sincronizar_ocupacao($id, $userid);
         }
         return $id;
     }
@@ -434,8 +434,8 @@ class estrutura {
             if ($entidade === self::OCUPACAO) {
                 // O contexto ocupacional guarda as ocupações escolhidas em JSON.
                 comum::remover_id_json(self::TABELA_CONTEXTO, 'ocupacaoids', $id, $userid);
-                // A unidade didática perde a ocupação e o que herdava dela.
-                unidades::sincronizar_ocupacao($id, $userid, true);
+                // O currículo perde a ocupação e o que herdava dela.
+                curriculos::sincronizar_ocupacao($id, $userid, true);
             }
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();

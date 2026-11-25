@@ -191,11 +191,6 @@ trait csv_exportadores {
                 (string) ($unidade['sigla'] ?? ''),
                 // Cor como chave da paleta (vazia = sem cor).
                 (string) ($unidade['cor'] ?? ''),
-                // Ocupações da unidade (opcionais); perfis e certificações são herdados delas.
-                implode('|', array_filter(array_map(
-                    static fn(int $id): string => self::token_registro(estrutura::TABELA_OCUPACAO, $id),
-                    $unidade['ocupacaoids'] ?? []
-                ), 'strlen')),
                 (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
             ];
         }
@@ -833,6 +828,11 @@ trait csv_exportadores {
                 self::codigo_registro(curriculos::TABELA_MODULO, (int) $vinculo['modulotipoid']),
                 self::codigo_registro(curriculos::TABELA_PERIODO, (int) $vinculo['periodotipoid']),
                 implode('|', $cursos),
+                // Ocupações da unidade no currículo; perfis e certificações são herdados delas.
+                implode('|', array_filter(array_map(
+                    static fn(int $id): string => self::token_registro(estrutura::TABELA_OCUPACAO, $id),
+                    $vinculo['ocupacaoids'] ?? []
+                ), 'strlen')),
             ];
         }
         return $linhas;

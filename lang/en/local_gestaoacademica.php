@@ -124,6 +124,8 @@ $string['erro_curriculo_modulo_obrigatorio'] = 'Choose the module type of every 
 $string['erro_curriculo_periodo_em_uso'] = 'This period type has linked teaching units. Remove the links before deleting the type.';
 $string['erro_curriculo_periodo_invalido'] = 'The selected period type no longer exists. Refresh the list and try again.';
 $string['erro_curriculo_periodo_obrigatorio'] = 'Choose the period type of every linked teaching unit.';
+$string['erro_curriculo_ocupacao_invalida'] = 'A didactic unit of the curriculum references an occupation that does not exist.';
+$string['erro_curriculo_prerequisito_ciclo'] = 'Invalid prerequisite: the chosen unit already requires this didactic unit in the curriculum, directly or indirectly.';
 $string['erro_curriculo_prerequisito_invalido'] = 'One of the prerequisite teaching units no longer exists. Refresh the list and try again.';
 $string['erro_curriculo_unidade_invalida'] = 'One of the selected teaching units no longer exists. Refresh the list and try again.';
 $string['erro_curriculo_vinculo_duplicado'] = 'The same teaching unit cannot be linked twice in the curriculum.';
@@ -690,7 +692,6 @@ $string['privacy:metadata:local_gestaoacademica:acompanhanteid'] = 'User who fol
 // Competency profiles and certifications in the certification and in the teaching unit.
 $string['erro_certificacao_perfil_invalido'] = 'Invalid competency profile for the certification.';
 $string['erro_unidade_perfil_invalido'] = 'Invalid competency profile for the teaching unit.';
-$string['erro_unidade_ocupacao_invalida'] = 'The didactic unit references an occupation that does not exist.';
 $string['erro_unidade_certificacao_invalida'] = 'Invalid certification for the teaching unit.';
 $string['erro_modalidade_rotina_em_uso'] = 'This routine log modality has already been used by a log and cannot be deleted.';
 $string['erro_modalidade_rotina_invalida'] = 'Choose a valid routine log modality.';

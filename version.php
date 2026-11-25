@@ -2076,7 +2076,16 @@ $plugin->component = 'local_gestaoacademica';
 // (unidade_excluir_cascata): sai o que é só da unidade; o compartilhado perde a ligação.
 // 2026111687: modalidade de enquete com metadados curriculares opcionais — cursos,
 // unidades didáticas, ementas e conteúdos curriculares (passo 2026111687).
-$plugin->version = 2026111687;
+// 2026111689: pré-requisitos no formulário do currículo — cada unidade vinculada
+// escolhe, na aba Vínculo, as outras unidades do currículo que exige
+// (`_curriculo_vinculo.prerequisitoids`, sem ciclo); a coluna provisória
+// `_unidade_curricular.prerequisitoids` sai (passo 2026111689, arquivada).
+// 2026111690: ocupações (com perfis por competências e certificações herdados)
+// saem da unidade didática e vão para a unidade no currículo
+// (`_curriculo_vinculo.ocupacaoids`, passo 2026111690, com arquivo do descarte).
+// 2026111691: as colunas provisórias de ocupação no próprio currículo saem
+// (copiadas para os vínculos, arquivadas e descartadas).
+$plugin->version = 2026111691;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

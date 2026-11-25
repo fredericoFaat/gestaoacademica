@@ -56,7 +56,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (**Unidade didática** — o fluxo de unidades na etapa única dele —,
   **Ementa** e **Conteúdo curricular** — cada um abre o mesmo fluxo na etapa única
   do seu cadastro —,
-  **Módulo**, **Período**, **Currículo**, **Pré-requisito**,
+  **Módulo**, **Período**, **Currículo** (os pré-requisitos ficam na aba Vínculo
+  de cada unidade do currículo; o atalho **Pré-requisito** saiu),
   **Modalidade de avaliação** — cada um abre o fluxo do
   currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
   o **vínculo do currículo** é montado no formulário do currículo —,
@@ -707,7 +708,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cards na largura do card com o sidebar (todas as seções)**: as colunas de
@@ -4041,8 +4042,8 @@ diário na etapa **Diário de instrução**.
   - setor: `tipo,id,codigo`
   - vínculo: `tipo,id,usuario,ocupacoes,setores` (usuário por username ou id)
   - tipo de unidade didática: `tipo,id,codigo`
-  - unidade didática: `tipo,id,codigo,descricao,sigla,cor,ocupacoes,tipocodigo` (+ `arquivado`; as
-    ocupações por Título ou `Título#id`, separadas por `|`; perfis e certificações são herdados delas)
+  - unidade didática: `tipo,id,codigo,descricao,sigla,cor,tipocodigo` (+ `arquivado`; as
+    ocupações saíram da unidade e estão no CSV do vínculo do currículo)
   - ementa: `tipo,id,codigo,unidades`
   - conteúdo curricular:
     `tipo,codigo,ementas,tepr,competencias,tiposconteudo` — as mesmas colunas da
@@ -4106,9 +4107,10 @@ diário na etapa **Diário de instrução**.
     `curriculo_modulo_tipo`/`curriculo_periodo_tipo`/`curriculo_avaliacao_tipo`:
     `tipo,id,codigo` (códigos `Módulo_`/`Período_`/`Currículo_`/`Modalidade_de_avaliação_`/`Avaliação_`
     automáticos, coluna só de referência)
-  - vínculo do currículo: `tipo,id,curriculocodigo,unidadecodigo,cargahoraria,campo,modulocodigo,periodocodigo,cursos`
+  - vínculo do currículo: `tipo,id,curriculocodigo,unidadecodigo,cargahoraria,campo,modulocodigo,periodocodigo,cursos,ocupacoes`
     (uma linha por unidade vinculada; os cursos do Moodle são opcionais e
-    entram por nome completo, `Nome#id` ou id)
+    entram por nome completo, `Nome#id` ou id; as ocupações da unidade no
+    currículo são opcionais, por Título ou `Título#id`, separadas por `|`)
   - ação: `tipo,id,codigo,sigla` (a ação é o único cadastro de
     estrutura com a sigla **e** o código editável na tela, então o arquivo precisa
     trazer o código; ocupação e setor geram o código no servidor)
@@ -4632,7 +4634,7 @@ opcional. Importar **acrescenta** ao currículo os vínculos que ainda não est�
 lá, sem apagar os existentes; repetir a mesma unidade no mesmo currículo é
 recusado (`erro_curriculo_vinculo_duplicado`).
 
-**Pré-requisitos** (etapa Pré-requisitos):
+**Pré-requisitos** (entidade `curriculo_prerequisito`, só pela API de CSV — a etapa saiu da tela):
 
 ```csv
 tipo;curriculocodigo;unidadecodigo;prerequisitos
@@ -4969,18 +4971,26 @@ viram erro de prévia.
   opcional** (até 8 caracteres, `comum::sigla()`), como os demais cadastros — o
   campo fica no corpo do formulário, ao lado do tipo, e a gravação usa
   `comum::salvar_cadastro()` com `'sigla' => true`.
-- **Ocupações da unidade** (passo `2026111684`): a unidade escolhe as **ocupações**
-  em multiseleção (`_unidade_curricular.ocupacaoids`, opcional, id conferido —
-  `erro_unidade_ocupacao_invalida`) e **herda** delas os **perfis por competências**
-  e as **certificações** (a união das listas das ocupações,
-  `unidades::herdados_das_ocupacoes()`), que a tela mostra só leitura e o serviço
-  grava como derivados em `perfilids`/`certificacaoids` — as colunas que os leitores
-  (Relatório docente, certificações por unidade) já usam. Salvar uma ocupação
-  ressincroniza as unidades que a citam e excluí-la tira a ocupação e o que ela dava
-  (`unidades::sincronizar_ocupacao()`, chamado por `estrutura::salvar_item()`/
-  `excluir()`). Sem a chave `ocupacaoids` no payload (Design, importação do ODT) a
-  edição preserva as ocupações. As unidades anteriores ao passo mantêm os perfis e
-  as certificações gravados até serem salvas de novo.
+- **Ocupações por unidade didática no currículo** (passos `2026111690`/`2026111691`):
+  a unidade didática **não** escolhe ocupações, nem o currículo como um todo. Quem
+  escolhe é **cada unidade vinculada ao currículo**, na aba **Vínculo** do
+  formulário do currículo (multiseleção opcional **Ocupações**,
+  `_curriculo_vinculo.ocupacaoids`, id conferido —
+  `erro_curriculo_ocupacao_invalida`), que **herda** delas os **perfis por
+  competências** e as **certificações** (a união das listas,
+  `curriculos::herdados_das_ocupacoes()`), mostrados só leitura na aba e gravados
+  como derivados em `_curriculo_vinculo.perfilids`/`certificacaoids`. A gravação é
+  a mesma `curriculo_vinculos_salvar` (chave `ocupacaoids` por linha; sem a chave —
+  Design, importação CSV das outras linhas — preserva). Salvar uma ocupação
+  ressincroniza os vínculos que a citam e excluí-la tira a ocupação e o que ela
+  dava (`curriculos::sincronizar_ocupacao()`, chamado por `estrutura`); excluir um
+  perfil ou uma certificação os tira dos herdados (`curriculos::remover_perfil()`/
+  `remover_certificacao()`). As certificações **de uma unidade** (Relatório
+  docente) são a união das dos vínculos dela (`curriculos::certificacoes_por_unidade()`).
+  O passo `2026111690` copiou as ocupações de cada unidade para os vínculos dela e
+  arquivou/descartou `_unidade_curricular.ocupacaoids`/`perfilids`/`certificacaoids`;
+  o `2026111691` descarta as colunas provisórias de `_curriculo` (GA-07). Não
+  recriar as ocupações na unidade nem no currículo.
 - **Códigos**: `unidade_proximo_codigo` gera `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_`
   + 4 dígitos crescentes, pelo maior sufixo já gravado (regra geral na §6).
 - **Conteúdo curricular**: exige ementas e oferece o tipo entre **Conceitual**,
@@ -5237,18 +5247,22 @@ ficam escondidos, como no Design, e o título do drawer é
   do vínculo do currículo não tem coluna de ordem. A validação abre a unidade e a aba do erro. O CSS `gs-pa-*` saiu do
   componente do plano e mora em `gestao/app.css`, compartilhado pelas duas
   telas — não recopiar nas telas.
-- **Pré-requisitos**: são da **unidade didática vinculada**, não do currículo.
-  A etapa escolhe o currículo, abre as unidades vinculadas a ele (os vínculos),
-  seleciona a unidade que vai **receber** os pré-requisitos e então oferece as
-  outras unidades do mesmo currículo como multiselect opcional (a própria
-  unidade não entra). A gravação é `curriculo_prerequisitos_salvar` com
-  `vinculoid` + `prerequisitoids`, no JSON do vínculo; unidade que sai do
-  currículo é retirada dos pré-requisitos das demais.
-- A lista embutida no fim do Novo da etapa Pré-requisitos mostra os vínculos (currículo,
-  unidade didática e pré-requisitos), o Editar abre a etapa já com a unidade
-  escolhida e o **Excluir** (confirmado) esvazia a lista de pré-requisitos do
-  vínculo pela mesma gravação da etapa (`curriculo_prerequisitos_salvar` sem ids);
-  o botão fica desabilitado quando não há pré-requisitos.
+- **Pré-requisitos no formulário do currículo** (passo `2026111689`): na aba
+  **Vínculo** de cada unidade vinculada, o multiselect **Pré-requisitos
+  (opcional)** escolhe as outras unidades **deste currículo** que ela exige — só
+  aparece com ao menos duas unidades vinculadas, e as opções tiram a própria e as
+  que já a exigem (sem ciclo). A gravação é a mesma `curriculo_vinculos_salvar`
+  (chave `prerequisitoids` por linha, ids de unidade didática): o serviço recusa
+  unidade fora do envio (`erro_curriculo_prerequisito_invalido`) e ciclo
+  (`erro_curriculo_prerequisito_ciclo`), e sem a chave (Design, CSV) preserva o
+  gravado. A unidade didática **não** tem pré-requisito próprio (a coluna
+  provisória `_unidade_curricular.prerequisitoids` foi arquivada e descartada).
+- **Sem tela própria de pré-requisitos**: a antiga etapa **Pré-requisitos** do
+  fluxo do currículo (atalho, formulário, lista e o caso `prerequisito` da
+  exclusão em lote) saiu. Os pré-requisitos ficam só na aba **Vínculo** de cada
+  unidade do formulário do currículo (acima). Continuam no servidor
+  `curriculo_prerequisitos_salvar` (usada pelo Design do currículo) e a entidade
+  de CSV `curriculo_prerequisito` (sem botão nas telas). Não recriar a etapa.
 - **Avaliação da aprendizagem**: deixou de ser um cadastro independente e agora
   vive na unidade didática vinculada ao currículo (etapa **Vínculos** do
   formulário do currículo): cada linha tem a lista de avaliações, com **uma
@@ -5875,7 +5889,9 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   O card **Certificações por unidade didática** do Histórico lista **todas** as
   unidades didáticas cadastradas e, em cada uma, as certificações dela que o
   docente **possui** (as registradas nas designações) e as que a unidade possui
-  e ele **não possui**, com o selo de arquivada
+  — herdadas das ocupações dela nos currículos em que está vinculada — e ele
+  **não possui**, com
+  o selo de arquivada
   (`historico_docente::certificacoes_por_unidade()`, no `historico_docente_relatorio`).
   Leitura com `historico_docente::pode_ver()`.
 - **Serviço** (`classes/local/servicos/historico_docente.php`): `usuarios()`,
@@ -6046,7 +6062,14 @@ tentativas (`tentativas`) e a classificação dos itens (`classificador`).
 - **Extremos**: saem da calibração com `valido = false` o item com menos de 10
   respostas válidas (`tri::MIN_RESPOSTAS`), o item com 100% de acerto ou erro e o
   respondente que acertou/errou tudo — acima de duas pessoas e dois itens
-  válidos, senão `erro_tri_amostra`. Modelo diferente de `rasch` responde
+  válidos, senão `erro_tri_amostra`. A exclusão é **repetida até estabilizar**:
+  tirar o respondente que acertou tudo pode tornar extremo um item (todos os
+  respondentes restantes erram), e tirar o item pode tornar extremo outro
+  respondente; o extremo do item é contado entre os respondentes válidos, e a
+  amostra mínima continua sobre todas as respostas. Com uma passada só, o item
+  ficava válido e o `b` disparava (19,7 com erro-padrão 0). `tri::salvar()` apaga
+  o parâmetro do item que ficou fora da calibração no mesmo âmbito, para o
+  perfil não ler um `b` antigo. Teste: `tests/tri_calibrar_test.php`. Modelo diferente de `rasch` responde
   `erro_tri_modelo`. Sem PHP CLI para smoke, a convergência é conferida na tela
   (b ordenado pela dificuldade observada `p`).
 - **API** (§14): `tri_questionarios`, `tri_matriz`, `tri_parametros` e
