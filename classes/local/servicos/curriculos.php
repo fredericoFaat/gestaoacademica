@@ -1407,6 +1407,149 @@ class curriculos {
     }
 
     /**
+     * Avaliações das unidades didáticas vinculadas a um curso do Moodle, para o
+     * modal de avaliações do plano de unidade didática do formato de curso Moderno.
+     *
+     * Um vínculo entra quando o curso está nos `courseids` dele. Cada vínculo traz
+     * o que o editor oferece: as ementas da unidade e os quizzes **dos cursos do
+     * vínculo** (a mesma regra de `normalizar_avaliacoes()`), e cada avaliação traz
+     * quantas notas já foram lançadas (excluí-la apaga as notas).
+     *
+     * @param int $courseid curso do Moodle
+     * @return array vinculos (lista) e tipos (modalidades de avaliação ativas)
+     */
+    public static function avaliacoes_do_curso_moodle(int $courseid): array {
+        global $DB;
+        $saida = ['vinculos' => [], 'tipos' => []];
+        $like = $DB->sql_like('courseids', ':padrao');
+        $vinculos = array_filter(
+            $DB->get_records_select(self::TABELA_VINCULO, $like, ['padrao' => '%' . $courseid . '%'], 'sortorder ASC, id ASC'),
+            static fn(\stdClass $v): bool => in_array($courseid, comum::ids_array($v->courseids), true)
+        );
+        foreach ($DB->get_records(self::TABELA_AVALIACAO_TIPO, ['arquivado' => 0], 'title ASC, id ASC', 'id, title') as $tipo) {
+            $saida['tipos'][] = ['id' => (int) $tipo->id, 'title' => (string) $tipo->title];
+        }
+        if (!$vinculos) {
+            return $saida;
+        }
+        $curriculos = $DB->get_records_list(self::TABELA_CURRICULO, 'id',
+            array_unique(array_map(static fn(\stdClass $v): int => (int) $v->curriculoid, $vinculos)), '', 'id, title');
+        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id',
+            array_unique(array_map(static fn(\stdClass $v): int => (int) $v->unidadecurricularid, $vinculos)), '',
+            'id, title, sigla, arquivado');
+        $porvinculo = self::avaliacoes_por_vinculo();
+        $avaliacaoids = [];
+        foreach ($vinculos as $vinculo) {
+            foreach ($porvinculo[(int) $vinculo->id] ?? [] as $avaliacao) {
+                $avaliacaoids[] = $avaliacao['id'];
+            }
+        }
+        $notas = [];
+        if ($avaliacaoids) {
+            [$insql, $params] = $DB->get_in_or_equal($avaliacaoids, SQL_PARAMS_NAMED, 'avn');
+            $notas = $DB->get_records_sql_menu(
+                "SELECT avaliacaoid, COUNT(1) FROM {" . self::TABELA_AVALIACAO_NOTA . "}
+                  WHERE avaliacaoid $insql GROUP BY avaliacaoid", $params);
+        }
+        foreach ($vinculos as $vinculo) {
+            $unidade = $unidades[(int) $vinculo->unidadecurricularid] ?? null;
+            if (!$unidade || (int) $unidade->arquivado === 1) {
+                continue;
+            }
+            $avaliacoes = [];
+            foreach ($porvinculo[(int) $vinculo->id] ?? [] as $avaliacao) {
+                $avaliacoes[] = $avaliacao + ['notas' => (int) ($notas[$avaliacao['id']] ?? 0)];
+            }
+            $saida['vinculos'][] = [
+                'id' => (int) $vinculo->id,
+                'curriculoid' => (int) $vinculo->curriculoid,
+                'curriculo' => (string) ($curriculos[(int) $vinculo->curriculoid]->title ?? ''),
+                'unidadeid' => (int) $unidade->id,
+                'unidade' => (string) $unidade->title,
+                'unidadesigla' => (string) ($unidade->sigla ?? ''),
+                'ementas' => array_map(static fn(array $e): array => ['id' => $e['id'], 'title' => $e['title']],
+                    self::ementas_das_unidades([(int) $unidade->id])),
+                'quizzes' => self::quizzes_dos_cursos(comum::ids_array($vinculo->courseids)),
+                'avaliacoes' => $avaliacoes,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Grava as avaliações de uma unidade vinculada (lista completa do vínculo):
+     * atualiza as mantidas, cria as novas e exclui as que saíram, com as notas.
+     *
+     * Porta de escrita do modal de avaliações do formato de curso Moderno: a mesma
+     * validação e reconciliação de `salvar_vinculos()`, só para um vínculo, na
+     * mesma transação da trilha de auditoria (entidade do vínculo do currículo).
+     *
+     * @param int $vinculoid
+     * @param array $avaliacoes id (0 = nova), sigla, avaliacaotipoid, ementaids, quizids
+     * @param int $userid
+     * @return int total de avaliações do vínculo depois da gravação
+     */
+    public static function salvar_avaliacoes_de_vinculo(int $vinculoid, array $avaliacoes, int $userid): int {
+        global $DB;
+        $vinculo = $DB->get_record(self::TABELA_VINCULO, ['id' => $vinculoid]);
+        if (!$vinculo) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $normalizadas = self::normalizar_avaliacoes(
+            array_values($avaliacoes),
+            (int) $vinculo->unidadecurricularid,
+            comum::ids_array($vinculo->courseids)
+        );
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            self::salvar_avaliacoes_do_vinculo($vinculoid, (int) $vinculo->unidadecurricularid, $normalizadas, $userid);
+            \local_gestaoacademica\local\auditoria::registrar(
+                'curriculo_avaliacoes_salvar',
+                \local_gestaoacademica\local\auditoria::entidade('curriculo', self::VINCULO),
+                $vinculoid,
+                'Avaliações da unidade didática do vínculo #' . $vinculoid . ' salvas pelo formato de curso Moderno: '
+                    . count($normalizadas) . ' avaliação(ões).',
+                ['vinculoid' => $vinculoid, 'avaliacoes' => count($normalizadas)],
+                $userid
+            );
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return count($normalizadas);
+    }
+
+    /**
+     * Quizzes dos cursos do Moodle informados (os de um vínculo).
+     *
+     * @param int[] $courseids
+     * @return array id, name, courseid e cursonome
+     */
+    private static function quizzes_dos_cursos(array $courseids): array {
+        global $DB;
+        if (!$courseids || !$DB->get_manager()->table_exists('quiz')) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'qcr');
+        $saida = [];
+        foreach ($DB->get_records_sql(
+            "SELECT q.id, q.name, c.id AS courseid, c.fullname
+               FROM {quiz} q
+               JOIN {course} c ON c.id = q.course
+              WHERE q.course $insql
+           ORDER BY c.fullname ASC, q.name ASC", $params) as $registro) {
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->name,
+                'courseid' => (int) $registro->courseid,
+                'cursonome' => (string) $registro->fullname,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Exclui as avaliações de um vínculo (e as notas delas).
      *
      * @param int $vinculoid

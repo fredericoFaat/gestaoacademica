@@ -2089,7 +2089,11 @@ $plugin->component = 'local_gestaoacademica';
 // e nova lista de presença embutidos (layout embedded, só o card do formulário),
 // abertos pelo formato de curso Moderno em um modal sobre a programação (iframe;
 // Esc e salvo avisados por postMessage).
-$plugin->version = 2026111692;
+// 2026111693: curriculos::avaliacoes_do_curso_moodle() e salvar_avaliacoes_de_vinculo()
+// — o modal de avaliações do plano de unidade didática do formato de curso Moderno
+// lê e grava as avaliações de cada unidade vinculada ao curso (mesma validação e
+// reconciliação de salvar_vinculos(), com auditoria `curriculo_avaliacoes_salvar`).
+$plugin->version = 2026111693;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

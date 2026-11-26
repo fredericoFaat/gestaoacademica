@@ -5281,6 +5281,16 @@ ficam escondidos, como no Design, e o título do drawer é
   **quizzes** dos cursos do Moodle do vínculo. A gravação reconcilia as linhas
   (`curriculo_vinculos_salvar`, `_curriculo_avaliacao.vinculoid`) e a avaliação
   excluída leva as notas do Livro de notas e as relações da gestão de conteúdo.
+- **Avaliações pelo formato de curso Moderno**: o modal de avaliações do plano de
+  unidade didática (format_modern) lê `curriculos::avaliacoes_do_curso_moodle()`
+  (vínculos cujo `courseids` tem o curso, com ementas da unidade, quizzes dos
+  cursos do vínculo, modalidades ativas e o total de notas de cada avaliação) e
+  grava por `curriculos::salvar_avaliacoes_de_vinculo()` — a lista completa de um
+  vínculo, com a mesma `normalizar_avaliacoes()`/`salvar_avaliacoes_do_vinculo()`
+  de `salvar_vinculos()` (avaliação removida leva as notas) e a auditoria
+  `curriculo_avaliacoes_salvar` na mesma transação. A permissão é decidida pelo
+  formato (plano "Em edição" + `moodle/course:update` no curso). Mudar a regra das
+  avaliações muda as duas portas.
 - **Exclusões em cascata**: excluir o currículo apaga os vínculos; excluir um
   módulo/período em uso ou uma modalidade de avaliação usada por avaliação é
   recusado; e `unidades::excluir()` chama `curriculos::remover_unidade()`, que
