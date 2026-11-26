@@ -8,7 +8,7 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import { AwardOutline, BadgeCheckOutline, ChevronDownOutline, LayersOutline } from 'flowbite-svelte-icons';
@@ -89,6 +89,10 @@
     // Especialidades com os quadros delas: o "Usado por" do quadro em edição.
     let especialidadesCadastradas = $state<{ title: string; quadroids: number[] }[]>([]);
     let carregandoQuadros = $state(true);
+    // Ocupações relacionadas à especialidade: multisseleção opcional.
+    let ocupacaoids = $state<number[]>([]);
+    let ocupacoes = $state<Opcao[]>([]);
+    let carregandoOcupacoes = $state(true);
     // Perfis por competências da certificação: multisseleção opcional.
     let perfilids = $state<number[]>([]);
     let perfis = $state<Opcao[]>([]);
@@ -126,6 +130,24 @@
         }
     }
 
+    /** Carrega as ocupações (estrutura organizacional) para a multisseleção da especialidade. */
+    async function carregarOcupacoes(): Promise<void> {
+        const r = await operationApi<{ ocupacoes: { id: number; name: string; title: string }[] }>(
+            config.apiUrl,
+            config.sesskey,
+            'estrutura_listar',
+        );
+        carregandoOcupacoes = false;
+        if (r.ok) {
+            ocupacoes = (r.ocupacoes ?? []).map((ocupacao) => ({
+                id: Number(ocupacao.id),
+                nome: ocupacao.title || ocupacao.name,
+            }));
+        } else {
+            erro = r.error;
+        }
+    }
+
     /** Carrega os perfis por competências para a multisseleção da certificação. */
     async function carregarPerfis(): Promise<void> {
         const r = await operationApi<{ perfis: { id: number; title: string }[] }>(
@@ -141,7 +163,7 @@
         }
     }
 
-    // Padrão do plano de aprendizagem (CadastroPlano): relação escolhida à
+    // Padrão do formato de curso Moderno (CadastroModerno): relação escolhida à
     // esquerda, seletor e "Usado por" à direita.
     let idEditado = $derived(editando && registro ? Number(registro.item.id) : 0);
     let relacaoIds = $derived(ehEspecialidade ? quadroids : ehCertificacao ? perfilids : []);
@@ -150,10 +172,15 @@
     let usadoPorQuadro = $derived(
         idEditado > 0 ? especialidadesCadastradas.filter((e) => e.quadroids.includes(idEditado)).map((e) => e.title) : [],
     );
-    let camposTotal = $derived(passo === 'quadro' ? 2 : 3);
+    let ocupacoesEscolhidas = $derived(ocupacoes.filter((opcao) => ocupacaoids.includes(opcao.id)));
+    let camposTotal = $derived(passo === 'quadro' ? 2 : ehEspecialidade ? 4 : 3);
     let camposPreenchidos = $derived(
-        [descricao.trim() !== '', sigla.trim() !== '', ...(passo === 'quadro' ? [] : [relacaoIds.length > 0])]
-            .filter(Boolean).length,
+        [
+            descricao.trim() !== '',
+            sigla.trim() !== '',
+            ...(passo === 'quadro' ? [] : [relacaoIds.length > 0]),
+            ...(ehEspecialidade ? [ocupacaoids.length > 0] : []),
+        ].filter(Boolean).length,
     );
 
     function removerRelacao(id: number): void {
@@ -185,6 +212,7 @@
     onMount(() => {
         void carregarQuadros();
         void carregarPerfis();
+        void carregarOcupacoes();
         void atualizarCodigo();
     });
 
@@ -206,6 +234,7 @@
             descricao = r.item.description ?? '';
             arquivado = estaArquivado((r.item as { arquivado?: unknown }).arquivado);
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
+            ocupacaoids = r.entidade === 'especialidade' ? (r.item.ocupacaoids ?? []).map(Number) : [];
             perfilids = r.entidade === 'certificacao' ? [...(r.item.perfilids ?? [])] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
@@ -215,6 +244,7 @@
             descricao = '';
             arquivado = false;
             quadroids = [];
+            ocupacaoids = [];
             perfilids = [];
             erro = '';
             void atualizarCodigo();
@@ -233,6 +263,7 @@
         if (quadrosDaEtapa) return;
         quadrosDaEtapa = true;
         void carregarQuadros();
+        void carregarOcupacoes();
     });
 
     /** Valida os campos e abre a confirmação de gravação/auditoria. */
@@ -267,6 +298,7 @@
         }
         if (ehEspecialidade) {
             dados.quadroids = quadroids;
+            dados.ocupacaoids = ocupacaoids;
         }
         if (ehCertificacao) {
             dados.perfilids = perfilids;
@@ -288,6 +320,7 @@
         descricao = '';
         arquivado = false;
         quadroids = [];
+        ocupacaoids = [];
         perfilids = [];
         await atualizarCodigo();
         if (ehEspecialidade) {
@@ -303,6 +336,7 @@
         descricao = '';
         arquivado = false;
         quadroids = [];
+        ocupacaoids = [];
         perfilids = [];
         erro = '';
         void atualizarCodigo();
@@ -326,8 +360,8 @@
 {/snippet}
 
 <div class="gs-acesso">
-    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-    <CadastroPlano idTitulo="gs-epc-titulo" titulo={editando ? `${TITULO_EDICAO[passo]}: ${codigo}` : TITULO[passo]}
+    <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+    <CadastroModerno sobrelinha="Quadros, especialidades e certificações" idTitulo="gs-epc-titulo" titulo={editando ? `${TITULO_EDICAO[passo]}: ${codigo}` : TITULO[passo]}
         raiz={ROTULO[passo]} icone={iconeEtapa}
         selos={[
             { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
@@ -336,14 +370,19 @@
         ]}
         nota={descricao.trim()}
         preenchidos={camposPreenchidos} campos={camposTotal}
-        relacao={ehEspecialidade || ehCertificacao ? {
-            titulo: ehEspecialidade ? 'Quadros' : 'Perfis por competências',
-            itens: relacaoEscolhida,
-            vazio: '',
-            aoRemover: removerRelacao,
-        } : null}
+        relacoes={ehEspecialidade ? [
+            { titulo: 'Quadros', itens: relacaoEscolhida, vazio: '', aoRemover: removerRelacao },
+            {
+                titulo: 'Ocupações',
+                itens: ocupacoesEscolhidas,
+                vazio: 'Nenhuma ocupação relacionada.',
+                aoRemover: (id: number) => (ocupacaoids = ocupacaoids.filter((x) => x !== id)),
+            },
+        ] : ehCertificacao ? [
+            { titulo: 'Perfis por competências', itens: relacaoEscolhida, vazio: '', aoRemover: removerRelacao },
+        ] : []}
         seletor={ehEspecialidade || ehCertificacao ? seletorRelacao : undefined}
-        tituloSeletor={ehEspecialidade ? 'Quadros da especialidade' : 'Perfis por competências da certificação'}
+        tituloSeletor={ehEspecialidade ? 'Quadros e ocupações da especialidade' : 'Perfis por competências da certificação'}
         usadoPor={passo === 'quadro' ? {
             titulo: 'Especialidades que usam o quadro',
             itens: usadoPorQuadro,
@@ -353,6 +392,7 @@
             passo === 'quadro'
                 ? { rotulo: 'Especialidades', texto: String(usadoPorQuadro.length) }
                 : { rotulo: ehEspecialidade ? 'Quadros' : 'Perfis', texto: String(relacaoIds.length) },
+            ...(ehEspecialidade ? [{ rotulo: 'Ocupações', texto: String(ocupacaoids.length) }] : []),
             { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
                 percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
         ]}
@@ -369,7 +409,7 @@
                 bind:value={descricao}></textarea>
             <CampoArquivado id="epc-arquivado" bind:arquivado />
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
          do próprio formulário, com exportação, edição, detalhe e exclusão. -->
@@ -403,6 +443,12 @@
         {:else}
             <MultiSelect rotulo="Quadros" opcoes={quadros} bind:selecionados={quadroids}
                 textoVazio="Nenhum quadro cadastrado. Cadastre um quadro no atalho Quadro." />
+        {/if}
+        {#if carregandoOcupacoes}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando ocupações…</p>
+        {:else}
+            <MultiSelect rotulo="Ocupações (opcional)" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
+                textoVazio="Nenhuma ocupação cadastrada. Cadastre uma ocupação no atalho de setores, ocupações e contextos ocupacionais." />
         {/if}
     {:else if carregandoPerfis}
         <p class="sys-muted" role="status" aria-busy="true">Carregando perfis…</p>

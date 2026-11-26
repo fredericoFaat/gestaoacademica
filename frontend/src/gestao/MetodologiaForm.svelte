@@ -17,7 +17,7 @@
     import type { Metodologia } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import { LightbulbOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -60,7 +60,7 @@
     let enviandoImagem = $state(false);
     let imagemUrl = $state('');
     let seletor: { limpar: () => void } | null = $state(null);
-    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    // Padrão do formato de curso Moderno (CadastroModerno): números da barra e dos indicadores.
     let temImagem = $derived(draftitemid > 0 || imagemUrl !== '');
     let camposPreenchidos = $derived([sigla.trim() !== '', descricao.trim() !== '', temImagem].filter(Boolean).length);
 
@@ -165,8 +165,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-md-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-md-titulo"
             titulo={registro ? `Editar metodologia didática: ${codigo}` : 'Nova metodologia didática'}
             raiz="Metodologia didática" {icone}
             selos={[
@@ -196,7 +196,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-md-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

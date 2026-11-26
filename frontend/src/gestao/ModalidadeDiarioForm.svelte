@@ -18,7 +18,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -61,7 +61,7 @@
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
     // Prefixo do Título: "diário de rotina" → Modalidade_de_diário_de_rotina_.
     let prefixo = $derived(`Modalidade_de_${def.nome.replace(/ /g, '_')}_`);
-    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    // Padrão do formato de curso Moderno (CadastroModerno): números da barra e dos indicadores.
     let camposPreenchidos = $derived(
         [Number(tipoid) > 0, descricao.trim() !== '', Number(informemodalidadeid) > 0].filter(Boolean).length,
     );
@@ -149,8 +149,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-rm-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-rm-titulo"
             titulo={registro ? `Editar modalidade de ${def.nome}: ${codigo}` : `Nova modalidade de ${def.nome}`}
             raiz={`Modalidade de ${def.nome}`} {icone}
             selos={[
@@ -190,7 +190,7 @@
                 <textarea id="gs-rm-descricao" class="sys-area-texto" rows="3" bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-rm-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

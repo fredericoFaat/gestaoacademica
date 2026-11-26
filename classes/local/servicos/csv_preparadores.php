@@ -717,7 +717,7 @@ trait csv_preparadores {
     }
 
     /**
-     * Especialidade: quadros por nome, id ou token Nome#id.
+     * Especialidade: quadros e ocupações (opcionais) por nome, id ou token Nome#id.
      *
      * @param array $linha
      * @return array
@@ -728,11 +728,16 @@ trait csv_preparadores {
         foreach ($quadros['nao_encontrados'] as $token) {
             $erros[] = 'Quadro não encontrado: ' . $token;
         }
+        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''), especialidades::TABELA_OCUPACAO, 'title');
+        foreach ($ocupacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Ocupação não encontrada: ' . $token;
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => (string) ($linha['sigla'] ?? ''),
             'quadroids' => $quadros['ids'],
+            'ocupacaoids' => $ocupacoes['ids'],
         ], 'erros' => $erros];
     }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import type { Snippet } from 'svelte';
     import { BookOutline, ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
@@ -688,23 +689,14 @@
 </script>
 
 <div class="gs-acesso">
-    <!-- Formulário inteiro em um card com accordion (padrão do Aviso e da
-         Programação): o cabeçalho é o resumo e o corpo traz os alertas, os
-         blocos e as ações. A lista de diários fica fora, no App (§13). -->
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            <BookOutline />
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-acesso-titulo">{editandoId
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-acesso-titulo">
+    {#snippet icone()}<BookOutline />{/snippet}
+    {#snippet titulo()}{editandoId
                 ? 'Editar: Diário de instrução'
-                : 'Diário de instrução'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+                : 'Diário de instrução'}{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -1043,8 +1035,7 @@
                 </dialog>
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <DialogoConfirmacao aberto={confirmar}

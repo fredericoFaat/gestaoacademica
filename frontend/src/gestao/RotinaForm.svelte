@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     /**
      * Diário de rotina (§11), montado pela matriz agenda × evento.
      *
@@ -337,16 +338,12 @@
 </script>
 
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><CalendarEditOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-rt-titulo">{editandoId ? 'Editar: Diário de rotina' : 'Diário de rotina'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-rt-titulo">
+    {#snippet icone()}<CalendarEditOutline />{/snippet}
+    {#snippet titulo()}{editandoId ? 'Editar: Diário de rotina' : 'Diário de rotina'}{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro && !modalAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -585,8 +582,7 @@
             {/if}
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <DialogoConfirmacao aberto={confirmar}

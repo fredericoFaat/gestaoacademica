@@ -19,7 +19,7 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { SEM_DATA } from '../lib/datas';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import { usoDaCategoria } from '../lib/legendasUso';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
@@ -65,7 +65,7 @@
     let confirmar = $state(false);
 
     let categoriaSelecionada = $derived(categorias.find((categoria) => categoria.id === categoriaid) ?? null);
-    // Padrão do plano de aprendizagem (CadastroPlano): o uso vem da modalidade e
+    // Padrão do formato de curso Moderno (CadastroModerno): o uso vem da modalidade e
     // a direita lista as outras legendas da mesma modalidade.
     let legendasCadastradas = $state<{ id: number; title: string; sigla: string; categoriaid: number }[]>([]);
     let irmas = $derived(
@@ -192,8 +192,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-lg-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-lg-titulo"
             titulo={registro ? `Editar legenda: ${codigo}` : 'Nova legenda'}
             raiz="Legenda" {icone}
             selos={[
@@ -244,7 +244,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-lg-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando}

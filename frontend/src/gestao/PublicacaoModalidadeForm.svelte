@@ -7,7 +7,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
@@ -78,7 +78,7 @@
     let geracao = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
-    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    // Padrão do formato de curso Moderno (CadastroModerno): números da barra e dos indicadores.
     let camposPreenchidos = $derived(
         [Number(tipoid) > 0, template.trim() !== '' && slots.length > 0, Number(informemodalidadeid) > 0]
             .filter(Boolean).length,
@@ -231,8 +231,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-pm-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-pm-titulo"
             titulo={registro ? `Editar modalidade de aviso: ${codigo}` : 'Nova modalidade de aviso'}
             raiz="Modalidade de aviso" {icone}
             selos={[
@@ -271,7 +271,7 @@
                 {/if}
                 <CampoArquivado id="gs-pm-arquivado" bind:arquivado={arquivado} />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

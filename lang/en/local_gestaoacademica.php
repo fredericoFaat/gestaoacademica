@@ -691,6 +691,7 @@ $string['privacy:metadata:local_gestaoacademica:acompanhanteid'] = 'User who fol
 
 // Competency profiles and certifications in the certification and in the teaching unit.
 $string['erro_certificacao_perfil_invalido'] = 'Invalid competency profile for the certification.';
+$string['erro_especialidade_ocupacao_invalida'] = 'Invalid occupation for the specialty.';
 $string['erro_unidade_perfil_invalido'] = 'Invalid competency profile for the teaching unit.';
 $string['erro_unidade_certificacao_invalida'] = 'Invalid certification for the teaching unit.';
 $string['erro_modalidade_rotina_em_uso'] = 'This routine log modality has already been used by a log and cannot be deleted.';

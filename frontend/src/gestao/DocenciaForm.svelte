@@ -18,7 +18,7 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
@@ -69,7 +69,7 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    // Padrão do plano de aprendizagem (CadastroPlano): vigência, contagens e as
+    // Padrão do formato de curso Moderno (CadastroModerno): vigência, contagens e as
     // relações escolhidas (as opcionais só aparecem à esquerda quando têm itens).
     const hoje = new Date().toISOString().slice(0, 10);
     let vigencia = $derived<{ texto: string; tom: 'sucesso' | 'info' | 'neutro' | 'aviso' }>(
@@ -231,8 +231,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-doc-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-doc-titulo"
             titulo={registro ? `Editar designação: ${codigo}` : 'Nova designação'}
             raiz="Designação" {icone}
             selos={[
@@ -277,7 +277,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-doc-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

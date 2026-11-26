@@ -9,11 +9,12 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaContextos from './ListaContextos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
+    import { registrarTitulo, usarCabecalhoFluxo } from './cabecalhoFluxo';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { ChevronDownOutline, MapPinAltOutline } from 'flowbite-svelte-icons';
+    import { ArrowLeftOutline, ChevronDownOutline, MapPinAltOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -34,6 +35,14 @@
         aoEditar: (registro: RegistroContexto) => void;
         aoDetalhar: (entidade: EntidadeEstrutura, registro: ContextoEmprego, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Sem a casca (carregando ou sem ocupação), o cabeçalho gs-md desta tela
+    // ocupa o lugar do cabeçalho do fluxo na página (cabecalhoFluxo.ts).
+    const cabecalhoFluxo = usarCabecalhoFluxo();
+    $effect(() => {
+        if (!(carregando || semBase)) return;
+        return registrarTitulo(cabecalhoFluxo, 'gs-ctx-titulo');
+    });
 
     // Recarrega a lista embutida depois de salvar ou excluir um contexto.
     let versaoListas = $state(0);
@@ -65,7 +74,7 @@
     let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.title}` })));
     // Sem ocupação cadastrada não há como criar o contexto.
     let semBase = $derived(ocupacoes.length === 0);
-    // Padrão do plano de aprendizagem (CadastroPlano): descrição, ocupações
+    // Padrão do formato de curso Moderno (CadastroModerno): descrição, ocupações
     // (obrigatórias) e competências contam no preenchimento.
     let camposPreenchidos = $derived(
         [descricao.trim() !== '', ocupacaoids.length > 0, competenciaids.length > 0].filter(Boolean).length,
@@ -210,19 +219,39 @@
 {#snippet icone()}<MapPinAltOutline />{/snippet}
 
 <div class="gs-acesso">
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if semBase}
-        {#if erro}
-            <Alerta tom="erro" papel="alert">{erro}</Alerta>
-        {/if}
-        <p class="sys-vazio">
-            Nenhuma ocupação cadastrada. Cadastre uma ocupação na etapa
-            <strong>Ocupação</strong> para poder criar um contexto ocupacional.
-        </p>
+    {#if carregando || semBase}
+        <!-- Sem a casca (carregando ou sem ocupação): o mesmo cabeçalho gs-md,
+             para o fluxo sem cabeçalho próprio não ficar sem título nem Voltar. -->
+        <section class="gs-md" aria-labelledby="gs-ctx-titulo">
+            <header class="gs-md-cabecalho">
+                <span class="gs-md-cabecalho-icone" aria-hidden="true">{@render icone()}</span>
+                <div class="gs-md-cabecalho-texto">
+                    <span class="gs-md-sobrelinha">Setores, ocupações e contextos ocupacionais · {ROTULO}</span>
+                    <h3 id="gs-ctx-titulo">{TITULO}</h3>
+                </div>
+                {#if cabecalhoFluxo?.voltar}
+                    <button type="button" class="gs-md-voltar" onclick={() => cabecalhoFluxo?.voltar?.()}>
+                        <ArrowLeftOutline /> Voltar
+                    </button>
+                {/if}
+            </header>
+            <div class="gs-md-largo gs-md-nota-topo">
+                {#if carregando}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+                {:else}
+                    {#if erro}
+                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                    {/if}
+                    <p class="sys-vazio">
+                        Nenhuma ocupação cadastrada. Cadastre uma ocupação na etapa
+                        <strong>Ocupação</strong> para poder criar um contexto ocupacional.
+                    </p>
+                {/if}
+            </div>
+        </section>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-ctx-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno sobrelinha="Setores, ocupações e contextos ocupacionais" idTitulo="gs-ctx-titulo"
             titulo={editando ? `${TITULO_EDICAO}: ${codigo}` : TITULO}
             raiz={ROTULO} {icone}
             selos={[
@@ -260,7 +289,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="ctx-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando && !semBase}

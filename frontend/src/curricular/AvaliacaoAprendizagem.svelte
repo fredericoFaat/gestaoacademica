@@ -8,7 +8,7 @@
     // (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
     import { ChevronDownOutline, DrawSquareOutline } from 'flowbite-svelte-icons';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -131,7 +131,7 @@
         Object.values(notaUnidade).filter((valor) => valor.trim() !== '').length
         + Object.values(valores).filter((valor) => valor.trim() !== '').length,
     );
-    // Padrão do plano de aprendizagem (CadastroPlano): a cascata à esquerda, o
+    // Padrão do formato de curso Moderno (CadastroModerno): a cascata à esquerda, o
     // resumo da unidade e os indicadores à direita e a matriz na largura toda.
     const nomeDe = (opcoes: Opcao[], id: number): string => opcoes.find((o) => o.id === id)?.nome ?? '';
     const nivelCascata = $derived([cursoId > 0, projetoId > 0, curriculoId > 0, unidadeId > 0].filter(Boolean).length);
@@ -599,9 +599,9 @@
 {#snippet icone()}<DrawSquareOutline />{/snippet}
 
 <div class="gs-form">
-    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). O livro
+    <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). O livro
          não tem Título: é a unidade didática do vínculo do curso. -->
-    <CadastroPlano idTitulo="ga-livro-titulo" titulo="Novo livro de notas" raiz="Livro de notas" {icone}
+    <CadastroModerno idTitulo="ga-livro-titulo" titulo="Novo livro de notas" raiz="Livro de notas" {icone}
         rotuloPreenchimento="Cascata do livro" ocultarRotuloPreenchimento
         selos={[
             unidadeId > 0 ? { texto: nomeDe(opcoesUnidades, unidadeId), tom: 'info' } : { texto: 'Escolha a unidade didática', tom: 'aviso' },
@@ -647,7 +647,7 @@
                 textoVazio="Nenhuma unidade didática herdada pelo currículo escolhido."
                 desabilitado={curriculoId <= 0} />
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 
     <details class="sys-cartao gs-novo-card">
         <summary class="gs-novo-resumo gs-lista-resumo">

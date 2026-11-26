@@ -552,13 +552,14 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_especialidade" COMMENT="Especialidades de serviços acadêmicos, ligadas a um ou mais quadros">
+    <TABLE NAME="local_gestaoacademica_especialidade" COMMENT="Especialidades de serviços acadêmicos, ligadas a um ou mais quadros e, opcionalmente, a ocupações">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional da especialidade"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da especialidade, com até 8 caracteres"/>
         <FIELD NAME="quadroids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de quadros (snapshot)"/>
+        <FIELD NAME="ocupacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das ocupações relacionadas (opcional, snapshot)"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

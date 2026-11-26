@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -147,16 +148,10 @@
 </script>
 
 <div class="gs-acesso">
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><ApiKeyOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-aut-titulo">Autorizações</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*). -->
+    <PainelServico idTitulo="gs-aut-titulo" sobrelinha="Cadastros">
+    {#snippet icone()}<ApiKeyOutline />{/snippet}
+    {#snippet titulo()}Autorizações{/snippet}
     <form class="gs-acesso-form gs-autorizacoes" aria-labelledby="gs-aut-titulo" onsubmit={pedirConfirmacao}>
         <fieldset class="gs-acesso-bloco">
             <legend class="gs-acesso-legenda">
@@ -251,8 +246,7 @@
             <p class="sys-muted">Somente a gestão altera a matriz. A leitura fica disponível para conferência.</p>
         {/if}
     </form>
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <DialogoConfirmacao

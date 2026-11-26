@@ -131,7 +131,7 @@ class csv {
         'informe' => ['tipo', 'id', 'codigo', 'tipocodigo', 'modalidadecodigo', 'checklist', 'legendas'],
         // Especialidades, competências, funções e programação.
         'quadro' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
-        'especialidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'quadros'],
+        'especialidade' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'quadros', 'ocupacoes'],
         // Certificação leva a sigla, como a ação: é campo do cadastro.
         'certificacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'perfis'],
         // A competência não tem mais tipo: o próprio código a identifica.
@@ -1348,6 +1348,7 @@ class csv {
                 'Especialidade de exemplo',
                 'ESP',
                 self::token_ou_exemplo(especialidades::TABELA_QUADRO, 'Quadro_9001'),
+                self::token_ou_exemplo(especialidades::TABELA_OCUPACAO, 'Ocupação_9001'),
             ],
             'competencia' => [
                 $entidade,

@@ -429,6 +429,10 @@ trait csv_exportadores {
                 static fn(int $id): string => self::token_registro(especialidades::TABELA_QUADRO, $id),
                 $especialidade['quadroids']
             );
+            $ocupacoes = array_map(
+                static fn(int $id): string => self::token_registro(especialidades::TABELA_OCUPACAO, $id),
+                $especialidade['ocupacaoids']
+            );
             $linhas[] = [
                 $entidade,
                 $especialidade['id'],
@@ -436,6 +440,7 @@ trait csv_exportadores {
                 (string) ($especialidade['description'] ?? ''),
                 (string) ($especialidade['sigla'] ?? ''),
                 implode('|', array_filter($quadros, 'strlen')),
+                implode('|', array_filter($ocupacoes, 'strlen')),
             ];
         }
         return $linhas;

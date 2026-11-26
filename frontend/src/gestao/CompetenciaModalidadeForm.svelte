@@ -15,7 +15,7 @@
     import type { CompetenciaModalidade } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { ShapesOutline } from 'flowbite-svelte-icons';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
 
@@ -156,8 +156,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-cm-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-cm-titulo"
             titulo={registro ? `Editar modalidade de competência: ${codigo}` : 'Nova modalidade de competência'}
             raiz="Modalidade de competência" {icone}
             selos={[
@@ -188,7 +188,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-cm-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

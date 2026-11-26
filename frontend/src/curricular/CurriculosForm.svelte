@@ -7,7 +7,8 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
+    import { registrarTitulo, usarCabecalhoFluxo } from '../gestao/cabecalhoFluxo';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import ListaCurriculos from './ListaCurriculos.svelte';
@@ -25,6 +26,7 @@
         LinkOutline,
         ListOutline,
         ArrowDownOutline,
+        ArrowLeftOutline,
         ArrowUpOutline,
         DotsVerticalOutline,
         PlusOutline,
@@ -318,7 +320,7 @@
     let progressoVinculos = $derived(percentual(linhasCompletas, linhas.length));
     let avaliacoesTotal = $derived(linhas.reduce((soma, linha) => soma + linha.avaliacoes.length, 0));
 
-    // Cadastros simples e pré-requisito no padrão do plano (CadastroPlano):
+    // Cadastros simples e pré-requisito no padrão do formato Moderno (CadastroModerno):
     // "Usado por" = vínculos do currículo que citam o registro em edição.
     let idEditado = $derived(editando && registro ? Number(registro.id) : 0);
     let usadoPorSimples = $derived.by<string[]>(() => {
@@ -1186,6 +1188,15 @@
         limpar();
         aoCancelar?.();
     }
+
+    // Na página, o título e o Voltar ficam no cabeçalho do formulário e o App não
+    // imprime o cabeçalho do fluxo (cabecalhoFluxo.ts). Só o currículo/vínculos;
+    // as demais etapas usam a casca CadastroModerno, que se registra sozinha.
+    const cabecalhoFluxo = usarCabecalhoFluxo();
+    $effect(() => {
+        if (!(ehCurriculo || ehVinculo)) return;
+        return registrarTitulo(cabecalhoFluxo, 'ccr-titulo');
+    });
 </script>
 
 {#snippet barra(valor: number | null, rotulo: string)}
@@ -1220,7 +1231,30 @@
     <!-- Currículo no padrão do plano de aprendizagem (gs-pa-*, gestao/app.css):
          à esquerda o currículo e as unidades vinculadas, à direita o detalhe
          da unidade escolhida em abas, com os indicadores em anel. -->
-    <form class="gs-pa" aria-labelledby="ccr-titulo" onsubmit={pedirConfirmacao}>
+    <!-- Moldura do formato de curso Moderno (gs-md-*): cabeçalho azul-marinho com
+         o título e o Voltar; o mestre-detalhe do currículo (gs-pa-*) fica dentro. -->
+    <form class="gs-md" aria-labelledby="ccr-titulo" onsubmit={pedirConfirmacao}>
+        <header class="gs-md-cabecalho">
+            <span class="gs-md-cabecalho-icone" aria-hidden="true">
+                {#if ehVinculo}<LinkOutline />{:else}<BookOpenOutline />{/if}
+            </span>
+            <div class="gs-md-cabecalho-texto">
+                <span class="gs-md-sobrelinha">Currículo</span>
+                <h3 id="ccr-titulo">
+                    {ehVinculo ? 'Vínculos do currículo' : editando ? `Currículo: ${codigo}` : 'Novo currículo'}
+                </h3>
+            </div>
+            <span class="gs-md-contagens">
+                <span class="gs-md-contagem">{linhas.length} unidades didáticas</span>
+                <span class="gs-md-contagem">{cargaTotal.toLocaleString('pt-BR')} h</span>
+            </span>
+            {#if cabecalhoFluxo?.voltar}
+                <button type="button" class="gs-md-voltar" onclick={() => cabecalhoFluxo?.voltar?.()}>
+                    <ArrowLeftOutline /> Voltar
+                </button>
+            {/if}
+        </header>
+        <div class="gs-pa ccr-moldura">
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -1238,12 +1272,12 @@
         {:else}
             <div class="gs-pa-grade">
                 <div class="gs-pa-coluna">
-                    <section class="gs-pa-cartao gs-pa-curso" aria-labelledby="ccr-titulo">
+                    <section class="gs-pa-cartao gs-pa-curso" aria-labelledby="ccr-titulo-cartao">
                         <span class="gs-pa-tile gs-pa-tile-grande" aria-hidden="true">
                             {#if ehVinculo}<LinkOutline />{:else}<BookOpenOutline />{/if}
                         </span>
                         <div class="gs-pa-curso-corpo">
-                            <h3 id="ccr-titulo">
+                            <h3 id="ccr-titulo-cartao">
                                 {ehVinculo ? 'Vínculos do currículo' : editando ? `Currículo: ${codigo}` : 'Novo currículo'}
                             </h3>
                             <div class="gs-pa-linha-progresso">
@@ -1738,6 +1772,7 @@
                 </button>
             </div>
         {/if}
+        </div>
     </form>
 {:else if carregando}
     <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
@@ -1750,8 +1785,8 @@
     </p>
 {:else}
     <!-- Módulo, período, campo curricular, modalidade de avaliação e avaliação no
-         padrão do plano de aprendizagem: casca CadastroPlano. -->
-    <CadastroPlano idTitulo="ccr-titulo"
+         padrão do formato de curso Moderno: casca CadastroModerno. -->
+    <CadastroModerno idTitulo="ccr-titulo"
         titulo={editando
             ? `Editar ${ROTULO[entidade].toLowerCase()}${PREFIXO[entidade] ? `: ${codigo}` : ''}`
             : entidade === 'avaliacao'
@@ -1809,7 +1844,7 @@
                 <CampoArquivado id="ccr-arquivado" bind:arquivado />
             {/if}
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 {/if}
 
 {#snippet iconeEtapa()}
@@ -1902,6 +1937,10 @@
 />
 
 <style>
+    /* O mestre-detalhe do currículo dentro da moldura gs-md. */
+    .ccr-moldura {
+        padding: 1rem 1.25rem 1.25rem;
+    }
     /* Só o que é desta tela; o padrão gs-pa-* vem de gestao/app.css. */
     .ccr-dados {
         grid-column: 1 / -1;

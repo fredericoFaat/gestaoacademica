@@ -7,7 +7,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import { MODALIDADES } from '../lib/modalidades';
@@ -58,7 +58,7 @@
     // "Fora do fluxo" é só dos formulários (modalidade `informe`): a caixa
     // aparece e é gravada apenas com **somente** Formulário marcado — com outra
     // modalidade junto ela some e grava Não; o servidor reforça.
-    // Padrão do plano de aprendizagem (CadastroPlano): contagens da fila e a
+    // Padrão do formato de curso Moderno (CadastroModerno): contagens da fila e a
     // prévia do fluxo (o mesmo FluxoTipo dos formulários de envio) em Usado por.
     let analises = $derived(tarefas.filter((t) => t.tipo === 'analise').length);
     let responsaveis = $derived(tarefas.filter((t) => Number(t.userid) > 0).length);
@@ -179,8 +179,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-it-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-it-titulo"
             titulo={registro ? `Editar modalidade de fluxo: ${codigo}` : 'Nova modalidade de fluxo'}
             raiz="Modalidade de fluxo" {icone}
             selos={[
@@ -224,7 +224,7 @@
                 {/if}
                 <CampoArquivado id="gs-it-arquivado" bind:arquivado={arquivado} />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando}

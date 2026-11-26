@@ -47,6 +47,7 @@
         UsersOutline,
     } from 'flowbite-svelte-icons';
     import { tick } from 'svelte';
+    import { fornecerCabecalhoFluxo } from './cabecalhoFluxo';
     import type { ConfigApp } from '../lib/mount';
     import FormularioCadastro from './FormularioCadastro.svelte';
     import type { Passo } from './EstruturaForm.svelte';
@@ -601,6 +602,27 @@ import DiarioForm from './DiarioForm.svelte';
                                     : especialidadeAberta ? 'especialidade'
                                         : competenciaAberta ? 'competencia' : 'grupos'),
     );
+    // Cabeçalho do fluxo na página (padrão do formato de curso Moderno): os
+    // formulários de cadastro (CadastroModerno e o de grupo/turma/subturma) se
+    // registram com o id do título e mostram o Voltar no próprio cabeçalho; com
+    // registro, o App não imprime o sys-painel-cabecalho (cabecalhoFluxo.ts).
+    let titulosFormulario = $state<string[]>([]);
+    fornecerCabecalhoFluxo({
+        get voltar() {
+            return naPagina ? () => void fechar() : null;
+        },
+        registrar(idTitulo: string) {
+            titulosFormulario = [...titulosFormulario, idTitulo];
+            return () => {
+                const indice = titulosFormulario.lastIndexOf(idTitulo);
+                if (indice >= 0) {
+                    titulosFormulario = titulosFormulario.filter((_, i) => i !== indice);
+                }
+            };
+        },
+    });
+    /** Id do título do formulário quando o cabeçalho do fluxo não é impresso. */
+    let tituloDoFormulario = $derived(naPagina ? (titulosFormulario.at(-1) ?? '') : '');
     // Só os fluxos com mais de uma etapa têm seletor: os atalhos de etapa única
     // (grupos, cadastros de base, serviços, cursos, avaliação e itens) devolvem vazio.
     let passos: ItemPasso[] = $derived(
@@ -2421,13 +2443,15 @@ import DiarioForm from './DiarioForm.svelte';
     <div class={naPagina ? 'gs-fluxo-pagina' : 'sys-painel'}
         class:gs-drawer-design={!naPagina && secaoAtiva === 'design'}
         role={naPagina ? 'region' : 'dialog'} aria-modal={naPagina ? undefined : 'true'}
-        aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
+        aria-labelledby={tituloDoFormulario || 'gs-drawer-titulo'} tabindex="-1" bind:this={painel}>
+        {#if !tituloDoFormulario}
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-drawer-titulo">{titulo}</h2>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>{naPagina ? 'Voltar' : 'Fechar'}</button>
         </div>
+        {/if}
         <div class="sys-painel-corpo gs-drawer-corpo">
             {#if itensAberto}
                 <!-- Itens avaliativos e atividades especializadas: a sidebar tem duas seções —

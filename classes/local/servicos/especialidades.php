@@ -19,7 +19,8 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita de quadros, especialidades e certificações (AGENTS.md §16).
  *
- * A especialidade guarda a lista de quadros como JSON (snapshot do vínculo),
+ * A especialidade guarda a lista de quadros e, opcionalmente, a das ocupações
+ * relacionadas como JSON (snapshot do vínculo),
  * no mesmo padrão de turma/subturma e vínculo da estrutura organizacional. A
  * certificação é um cadastro simples (nome, sigla, código e descrição),
  * como o quadro.
@@ -38,6 +39,8 @@ class especialidades {
     public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
     /** Tabela dos perfis por competências (Perfil_de_egresso_), escolhidos pela certificação. */
     public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
+    /** Tabela das ocupações (estrutura organizacional), relacionadas à especialidade. */
+    public const TABELA_OCUPACAO = estrutura::TABELA_OCUPACAO;
 
     /** Prefixo do código automático do quadro. */
     public const PREFIXO_QUADRO = 'Quadro_';
@@ -94,9 +97,11 @@ class especialidades {
     public static function listar_especialidades(): array {
         global $DB;
         $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, title');
+        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_ESPECIALIDADE, null, 'title ASC, id ASC') as $especialidade) {
             $quadroids = comum::ids_array($especialidade->quadroids);
+            $ocupacaoids = comum::ids_array($especialidade->ocupacaoids ?? '[]');
             $saida[] = [
                 'id' => (int) $especialidade->id,
                 'name' => (string) $especialidade->title,
@@ -108,6 +113,8 @@ class especialidades {
                     static fn(int $id): ?string => $quadros[$id] ?? null,
                     $quadroids
                 ))),
+                'ocupacaoids' => $ocupacaoids,
+                'ocupacoes' => comum::nomes($ocupacaoids, $ocupacoes),
                 'timecreated' => (int) $especialidade->timecreated,
                 'timemodified' => (int) $especialidade->timemodified,
                 'arquivado' => !empty($especialidade->arquivado),
@@ -180,9 +187,13 @@ class especialidades {
     }
 
     /**
-     * Valida e grava uma especialidade, com os quadros escolhidos em JSON.
+     * Valida e grava uma especialidade, com os quadros escolhidos e as ocupações
+     * relacionadas (opcionais) em JSON.
      *
-     * @param array $dados name, title, sigla, quadroids, id
+     * Sem a chave `ocupacaoids` no payload, a edição preserva as ocupações
+     * gravadas (o cadastro novo nasce sem nenhuma).
+     *
+     * @param array $dados name, title, sigla, quadroids, ocupacaoids, id
      * @param int $userid
      * @return int
      */
@@ -193,13 +204,21 @@ class especialidades {
         }
         // Os quadros precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($quadroids, self::TABELA_QUADRO, 'erro_quadro_invalido');
+        $extras = ['quadroids' => json_encode($quadroids)];
+        if (array_key_exists('ocupacaoids', $dados)) {
+            // As ocupações são opcionais; id de outro site/registro excluído não entra.
+            $ocupacaoids = comum::ids_array($dados['ocupacaoids']);
+            comum::validar_ids($ocupacaoids, self::TABELA_OCUPACAO, 'erro_especialidade_ocupacao_invalida');
+            $extras['ocupacaoids'] = json_encode($ocupacaoids);
+        }
+        unset($dados['ocupacaoids']);
         // Com o prefixo, o Título vazio gera o próximo Especialidade_ (§6).
         return comum::salvar_cadastro(self::TABELA_ESPECIALIDADE, $dados, $userid, self::prefixo('especialidade'), [
             'sigla' => true,
             // A especialidade não pede nome na tela: o código é o rótulo (o nome já
             // gravado é preservado na edição).
             'nome_do_codigo' => true,
-            'extras' => ['quadroids' => json_encode($quadroids)],
+            'extras' => $extras,
         ]);
     }
 
@@ -265,6 +284,10 @@ class especialidades {
                 static fn(int $quadroid): ?string => $quadros[$quadroid] ?? null,
                 $quadroids
             )));
+            $ocupacaoids = comum::ids_array($registro->ocupacaoids ?? '[]');
+            $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
+            $saida['ocupacaoids'] = $ocupacaoids;
+            $saida['ocupacoes'] = comum::nomes($ocupacaoids, $ocupacoes);
         }
         if ($campo === 'certificacao') {
             $perfilids = comum::ids_array($registro->perfilids ?? '[]');
@@ -325,6 +348,18 @@ class especialidades {
      */
     public static function remover_perfil(int $perfilid, int $userid): void {
         comum::remover_id_json(self::TABELA_CERTIFICACAO, 'perfilids', $perfilid, $userid);
+    }
+
+    /**
+     * Remove uma ocupação da lista JSON das especialidades que a relacionavam.
+     *
+     * Chamado por `estrutura::excluir()` para não deixar referência órfã.
+     *
+     * @param int $ocupacaoid
+     * @param int $userid
+     */
+    public static function remover_ocupacao(int $ocupacaoid, int $userid): void {
+        comum::remover_id_json(self::TABELA_ESPECIALIDADE, 'ocupacaoids', $ocupacaoid, $userid);
     }
 
     /**

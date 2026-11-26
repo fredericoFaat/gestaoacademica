@@ -772,6 +772,16 @@
                         {/each}
                     </ul>
                 {/if}
+                <h3 class="gs-detalhe-titulo">Ocupações</h3>
+                {#if (itemEspecialidade.ocupacoes ?? []).length === 0}
+                    <p class="gs-detalhe-vazio">Nenhuma ocupação.</p>
+                {:else}
+                    <ul class="gs-detalhe-membros" aria-label="Ocupações da especialidade">
+                        {#each itemEspecialidade.ocupacoes ?? [] as ocupacao}
+                            <li>{ocupacao}</li>
+                        {/each}
+                    </ul>
+                {/if}
             {/if}
         {:else if grupo}
             <dl>

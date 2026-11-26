@@ -4,7 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
     import { SEM_DATA } from '../lib/datas';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -127,7 +127,7 @@
     let modalidadeSelecionada = $derived(
         modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null,
     );
-    // Padrão do plano de aprendizagem (CadastroPlano): números da barra de
+    // Padrão do formato de curso Moderno (CadastroModerno): números da barra de
     // preenchimento e dos indicadores de cada etapa.
     let eventosCompletos = $derived(
         eventos.filter((e) => e.name.trim() !== '' && e.starttime !== '' && e.endtime !== '' && e.endtime > e.starttime).length,
@@ -360,8 +360,8 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else}
-            <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-            <CadastroPlano idTitulo="gs-prog-titulo"
+            <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+            <CadastroModerno idTitulo="gs-prog-titulo"
                 titulo={editando ? `${TITULO_EDICAO[entidade]}: ${codigo}` : TITULO[entidade]}
                 raiz={ROTULO[entidade]} icone={iconeEtapa}
                 selos={ehModalidade ? [
@@ -416,7 +416,7 @@
                     {/if}
                     <CampoArquivado id="gs-prog-arquivado" bind:arquivado />
                 {/snippet}
-            </CadastroPlano>
+            </CadastroModerno>
         {/if}
     </div>
 

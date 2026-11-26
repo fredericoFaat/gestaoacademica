@@ -11,7 +11,7 @@
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import { BrainOutline } from 'flowbite-svelte-icons';
@@ -68,7 +68,7 @@
     const opcoesCursos = $derived<Opcao[]>(cursos.map((curso) => ({ id: curso.id, nome: curso.fullname })));
     const unidadeSelecionada = $derived(unidades.find((u) => u.id === unidadeId)?.nome ?? '');
     const cursoSelecionado = $derived(cursos.find((c) => c.id === courseId)?.fullname ?? '');
-    // Padrão do plano de aprendizagem (CadastroPlano): área, contagens e as
+    // Padrão do formato de curso Moderno (CadastroModerno): área, contagens e as
     // atividades escolhidas à esquerda.
     const rotuloArea = $derived(AREAS.find((item) => item.valor === area)?.rotulo ?? area);
     const camposPreenchidos = $derived(
@@ -198,9 +198,9 @@
 {#snippet icone()}<BrainOutline />{/snippet}
 
 <div class="gs-acesso">
-    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). O
+    <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). O
          registro é o par unidade + curso, sem Título próprio. -->
-    <CadastroPlano idTitulo="neuro-titulo"
+    <CadastroModerno idTitulo="neuro-titulo"
         titulo={registro ? 'Editar atividades especializadas' : 'Novas atividades especializadas'}
         raiz="Atividades especializadas" {icone}
         selos={[
@@ -243,7 +243,7 @@
                 textoVazio="Nenhum curso do Moodle vinculado à unidade didática." />
             <CampoArquivado id="neuro-arquivado" bind:arquivado={arquivado} />
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 </div>
 
 {#snippet topo()}
