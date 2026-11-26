@@ -1025,8 +1025,8 @@
              estrutura de unidades, avaliações, ementas e conteúdos. -->
         <ModeloCurriculo {config} />
     {:else if vista === 'matriz'}
-        <!-- Matriz acadêmica: tabela módulo × período, com carga horária e pré-requisitos. -->
-        <MatrizCurricular {nos} {arestas} />
+        <!-- Matriz acadêmica: campo curricular × período, módulo pela cor da unidade. -->
+        <MatrizCurricular {config} {nos} {arestas} {campos} />
     {:else}
         <div class="gs-mapa-grade">
             <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE} criaveis={CRIAVEIS}

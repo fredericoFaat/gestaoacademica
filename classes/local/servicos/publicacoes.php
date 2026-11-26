@@ -1275,9 +1275,7 @@ class publicacoes {
 
         // Aviso novo é o post do Avisos que ainda não tem marca de visto do usuário.
         $postids = array_map(static fn(\stdClass $registro): int => (int) $registro->id, $registros);
-        $vistos = $postids
-            ? $DB->get_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids, '', 'postid')
-            : [];
+        $vistos = self::postids_vistos($postids, $userid);
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -1399,6 +1397,27 @@ class publicacoes {
     }
 
     /**
+     * Posts (dentre os informados) que **este** usuário já marcou como vistos.
+     *
+     * A marca de visto é por usuário (índice único `postid, userid`): filtrar só
+     * pelo post fazia a leitura de um usuário apagar o selo "Novo" de todos os
+     * outros, e o `marcar_avisos_vistos()` deixava de gravar a marca deles.
+     *
+     * @param int[] $postids
+     * @param int $userid
+     * @return array postid => registro (só a chave importa)
+     */
+    private static function postids_vistos(array $postids, int $userid): array {
+        global $DB;
+        if (!$postids || $userid <= 0) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($postids, SQL_PARAMS_NAMED, 'pv');
+        $params['userid'] = $userid;
+        return $DB->get_records_select(self::TABELA_AVISO_VISTO, "userid = :userid AND postid $insql", $params, '', 'postid');
+    }
+
+    /**
      * Marca como vistos todos os avisos que o usuário tem hoje no Avisos.
      *
      * É chamado pela tela logo depois de exibir a lista: o selo "Novo" aparece
@@ -1427,7 +1446,7 @@ class publicacoes {
         if (!$postids) {
             return 0;
         }
-        $vistos = $DB->get_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids, '', 'postid');
+        $vistos = self::postids_vistos($postids, $userid);
         $agora = time();
         $novos = [];
         foreach ($postids as $postid) {

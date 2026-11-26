@@ -2030,6 +2030,10 @@
         display: grid;
         gap: 1rem;
     }
+    /* Caixas embutida no modal do formato de curso (caixas.php?embutido=1). */
+    :global([data-embutido='caixas']) .gs-caixas {
+        padding: 5%;
+    }
     /* Avisos e Alertas na mesma linha, em colunas iguais; cada card cuida da
        própria altura (os dois são acordeões), por isso align-items: start. */
     .gs-topo-cards {

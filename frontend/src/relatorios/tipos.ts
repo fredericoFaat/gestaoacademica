@@ -326,3 +326,136 @@ export interface GrupoEnquetesAgregado {
     estatisticas: { enviados: number; respondidos: number; pendentes: number; taxa: number };
     perguntas: PerguntaAgregada[];
 }
+
+/** Ementa com a descrição, como na etapa Ementa. */
+export interface EmentaDoCurso {
+    id: number;
+    title: string;
+    description: string;
+}
+
+/** Conteúdo curricular com Te/Pr, tipos fixos e competências. */
+export interface ConteudoDoCurso {
+    id: number;
+    title: string;
+    description: string;
+    teoria: boolean;
+    pratica: boolean;
+    tiposconteudo: string[];
+    competencias: string[];
+    /** Ementas que usam o conteúdo (desdobramento ementa a ementa). */
+    ementaids?: number[];
+    /** Competências relacionadas ao conteúdo (ids). */
+    competenciaids?: number[];
+}
+
+/** Unidade didática dentro do currículo do curso, com o detalhe pedagógico. */
+export interface UnidadeDoCurso {
+    id: number;
+    unidadecurricularid: number;
+    unidadecurricularnome: string;
+    unidadecode: string;
+    unidadesigla: string;
+    unidadedescricao: string;
+    campoid: number;
+    campo: string;
+    tiponome: string;
+    cargahoraria: number;
+    modulonome: string;
+    periodonome: string;
+    courseids: number[];
+    cursos: string[];
+    prerequisitoids: number[];
+    prerequisitos: string[];
+    ementas: string[];
+    ementasdetalhe: EmentaDoCurso[];
+    conteudos: string[];
+    conteudosdetalhe: ConteudoDoCurso[];
+    competencias: string[];
+}
+
+/** Avaliação ligada às unidades do currículo. */
+export interface AvaliacaoDoCurso {
+    id: number;
+    name: string;
+    title: string;
+    sigla: string;
+    description: string;
+    tipos: string[];
+    unidades: string[];
+    /** Unidades didáticas da avaliação (ids). */
+    unidadeids?: number[];
+    /** Ementas vinculadas à avaliação (ids). */
+    ementaids?: number[];
+    ementas: string[];
+    quizzes: string[];
+    courseids: number[];
+}
+
+/** Detalhe somente leitura do curso acadêmico. */
+export interface DetalheCursoRelatorio {
+    id: number;
+    name: string;
+    title: string;
+    tiponome: string;
+    timecreated: number;
+    timemodified: number;
+    totalvinculos: number;
+    situacaovinculo: SituacaoVinculo;
+    projeto: {
+        id: number;
+        name: string;
+        title: string;
+        description: string;
+        sigla: string;
+        frequencia: number;
+        regranota: { tipoid: number; peso: number; nome: string }[];
+        curriculoid: number;
+        curriculonome: string;
+        perfilid: number;
+        perfilnome: string;
+        timecreated: number;
+        timemodified: number;
+    } | null;
+    curriculo: {
+        id: number;
+        name: string;
+        title: string;
+        description: string;
+        datainicio: number;
+    } | null;
+    perfil: {
+        id: number;
+        name: string;
+        title: string;
+        /** Competências do perfil por competências, na ordem gravada. */
+        competencias?: { id: number; title: string; description: string }[];
+    } | null;
+    turmas: string[];
+    especialidades: string[];
+    vinculosuc: UnidadeDoCurso[];
+    avaliacoes: AvaliacaoDoCurso[];
+    totalunidades: number;
+    cargahorariatotal: number;
+    totalavaliacoes: number;
+    /** Percentual dos conteúdos do currículo por natureza e por tipo. */
+    percentuais: {
+        total: number;
+        teoricos: number;
+        praticos: number;
+        teoricospraticos: number;
+        semnatureza: number;
+        conceituais: number;
+        procedimentais: number;
+        atitudinais: number;
+        semtipo: number;
+        teoricospercentual: number;
+        praticospercentual: number;
+        teoricospraticospercentual: number;
+        semnaturezapercentual: number;
+        conceituaispercentual: number;
+        procedimentaispercentual: number;
+        atitudinaispercentual: number;
+        semtipopercentual: number;
+    };
+}

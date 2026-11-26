@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Resumo executivo do Dashboard: as sete áreas em uma linha, os sinais de
+     * Resumo executivo do Dashboard: as oito áreas em uma linha, os sinais de
      * atenção (pendências + alertas), os gargalos por etapa e o cruzamento
      * programação × diário.
      *
@@ -8,7 +8,7 @@
      * correspondente (`areasDisponiveis`); sem acesso o cartão mostra “—”, nunca
      * zero — a ausência de permissão não é ausência de registro.
      */
-    import type { Alerta, Gargalo, IntegracaoProgramacaoDiario, Kpis } from './types';
+    import type { Alerta, AreaDashboard, Gargalo, IntegracaoProgramacaoDiario, Kpis } from './types';
     import { rotuloEtapa } from '../../lib/fluxo';
     import { rotuloModalidade } from '../../lib/modalidades';
 
@@ -32,7 +32,7 @@
         pendenciasCriticas: number;
         pendenciasAtencao: number;
         integracao: IntegracaoProgramacaoDiario | null;
-        areasDisponiveis: Record<'enquetes' | 'informes' | 'avisos' | 'listas' | 'diarios' | 'programacoes' | 'cursos', boolean>;
+        areasDisponiveis: Record<AreaDashboard, boolean>;
         relatoriosUrl: string;
     } = $props();
 
@@ -52,6 +52,7 @@
         { nome: 'Avisos', valor: kpis.publicacoes, nota: areasDisponiveis.avisos ? 'no período' : 'sem acesso', chave: 'avisos', disponivel: areasDisponiveis.avisos },
         { nome: 'Listas de presença', valor: kpis.listas, nota: areasDisponiveis.listas ? 'no período' : 'sem acesso', chave: 'listas', disponivel: areasDisponiveis.listas },
         { nome: 'Diários de instrução', valor: kpis.diarios, nota: areasDisponiveis.diarios ? 'no período' : 'sem acesso', chave: 'diarios', disponivel: areasDisponiveis.diarios },
+        { nome: 'Diários de rotina', valor: kpis.rotinas, nota: areasDisponiveis.rotinas ? 'no período' : 'sem acesso', chave: 'rotinas', disponivel: areasDisponiveis.rotinas },
         { nome: 'Programações', valor: kpis.programacoes, nota: areasDisponiveis.programacoes ? 'no período' : 'sem acesso', chave: 'programacoes', disponivel: areasDisponiveis.programacoes },
         { nome: 'Cursos', valor: kpis.cursosTotal, nota: areasDisponiveis.cursos ? `${kpis.cursosVinculados} com vínculo completo` : 'sem acesso', chave: 'cursos', disponivel: areasDisponiveis.cursos },
     ]);
@@ -72,9 +73,8 @@
     <div class="exec-titulo-linha">
         <div>
             <h2>Visão executiva da gestão acadêmica</h2>
-            <p>Consolidado das sete áreas, pendências operacionais e execução da instrução.</p>
+            <p>Consolidado das oito áreas, pendências operacionais e execução da instrução.</p>
         </div>
-        <a class="sys-botao sys-botao-contorno sys-botao-sm" href={relatoriosUrl}>Abrir relatórios</a>
     </div>
 
     <div class="exec-sinais" aria-label="Indicadores de atenção">
@@ -91,7 +91,7 @@
         <article class="exec-sinal">
             <span>Fluxos em aberto</span>
             <strong>{kpis.fluxosPendentes}</strong>
-            <small>Formulários, avisos, listas e diários</small>
+            <small>Formulários, avisos, listas e diários de instrução e de rotina</small>
         </article>
         <article class="exec-sinal">
             <span>Ocorrências de frequência</span>
@@ -103,7 +103,7 @@
     </div>
 
     <div class="exec-secao-cabecalho">
-        <h3>Situação das sete áreas</h3>
+        <h3>Situação das oito áreas</h3>
         <span>Os totais seguem o escopo indicado em cada cartão.</span>
     </div>
     <div class="exec-areas">
@@ -204,7 +204,7 @@
     .exec-sinal small,.exec-area small { color:var(--sys-muted); font-size:.7rem; }
     .exec-sinal-critico strong { color:var(--color-error); }
     .exec-sinal-atencao strong { color:var(--color-warning); }
-    .exec-areas { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.55rem; }
+    .exec-areas { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:.55rem; }
     .exec-area { display:flex; flex-direction:column; gap:.2rem; text-decoration:none; color:inherit; min-width:0; }
     .exec-area:hover { border-color:var(--sys-brand); text-decoration:none; }
     .exec-area span { font-size:.72rem; color:var(--sys-muted); min-height:2em; }

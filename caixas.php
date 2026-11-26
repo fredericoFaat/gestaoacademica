@@ -34,6 +34,14 @@ use local_gestaoacademica\local\shell;
 $section = menu::SECTION_CAIXAS;
 page::set_up($section);
 
+// `embutido=1`: aberta em um iframe pelo formato de curso Gestão Acadêmica (modal das Caixas na
+// página do curso): layout `embedded`, sem o menu de seções.
+$embutido = optional_param('embutido', 0, PARAM_BOOL);
+if ($embutido) {
+    $PAGE->set_url(new \moodle_url('/local/gestaoacademica/caixas.php', ['embutido' => 1]));
+    $PAGE->set_pagelayout('embedded');
+}
+
 // CSS e bundle precisam ser registrados antes de $OUTPUT->header().
 // Analisar e Arquivar não navegam mais para as seções Análise e Arquivo: a
 // própria Caixa monta o app da seção no registro da linha, então não há URL
@@ -69,6 +77,8 @@ if (shell::is_built('caixas')) {
 global $OUTPUT;
 echo $OUTPUT->header();
 // Sem a faixa do título "Caixas": a página abre direto no menu de seções.
-echo page::section_menu($section);
-echo shell::open_panel('svelte-app', ['data-section' => $section]);
+if (!$embutido) {
+    echo page::section_menu($section);
+}
+echo shell::open_panel('svelte-app', ['data-section' => $section] + ($embutido ? ['data-embutido' => 'caixas'] : []));
 echo $OUTPUT->footer();

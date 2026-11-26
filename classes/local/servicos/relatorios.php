@@ -2070,10 +2070,28 @@ class relatorios {
         if ($vinculo && $vinculo['perfilid'] > 0) {
             $registroperfil = $DB->get_record(competencias::TABELA_PERFIL, ['id' => $vinculo['perfilid']]);
             if ($registroperfil) {
+                // Competências do perfil, na ordem gravada: o relatório curricular
+                // conta os conteúdos do currículo relacionados com cada uma.
+                $idscompetencias = comum::ids_array($registroperfil->competenciaids ?? '');
+                $registroscompetencias = $idscompetencias
+                    ? $DB->get_records_list(competencias::TABELA_COMPETENCIA, 'id', $idscompetencias, '',
+                        'id, title, description')
+                    : [];
+                $competenciasdoperfil = [];
+                foreach ($idscompetencias as $idcompetencia) {
+                    if (isset($registroscompetencias[$idcompetencia])) {
+                        $competenciasdoperfil[] = [
+                            'id' => $idcompetencia,
+                            'title' => (string) $registroscompetencias[$idcompetencia]->title,
+                            'description' => (string) ($registroscompetencias[$idcompetencia]->description ?? ''),
+                        ];
+                    }
+                }
                 $perfil = [
                     'id' => (int) $registroperfil->id,
                     'name' => (string) $registroperfil->title,
                     'title' => (string) $registroperfil->title,
+                    'competencias' => $competenciasdoperfil,
                 ];
             }
         }
@@ -2147,6 +2165,9 @@ class relatorios {
             'pratica' => !empty($elemento->pratica),
             'tiposconteudo' => $nomestipos,
             'competencias' => $competenciasdoconteudo,
+            // Ementas do conteúdo: o relatório curricular desdobra a unidade ementa a ementa.
+            'ementaids' => comum::ids_array($elemento->ementaids ?? ''),
+            'competenciaids' => comum::ids_array($elemento->competenciaids ?? ''),
         ];
     }
 
@@ -2485,6 +2506,9 @@ class relatorios {
                 'description' => (string) ($registro->description ?? ''),
                 'tipos' => comum::nomes(comum::ids_array($registro->avaliacaotipoids), $tipos),
                 'unidades' => comum::nomes($ids, $unidades),
+                // Ids para o relatório curricular ligar a avaliação à unidade e às ementas.
+                'unidadeids' => $ids,
+                'ementaids' => comum::ids_array($registro->ementaids ?? ''),
                 'ementas' => comum::nomes(comum::ids_array($registro->ementaids ?? ''), $ementas),
                 'quizzes' => self::quizzes_dos_ids(comum::ids_array($registro->quizids)),
                 'courseids' => array_values($courseids),

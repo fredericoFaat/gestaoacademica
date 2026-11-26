@@ -96,6 +96,7 @@ class dashboard {
             'avisos' => autorizacoes::pode('rel_publicacao', $userid),
             'listas' => autorizacoes::pode('rel_lista_presenca', $userid),
             'diarios' => autorizacoes::pode('rel_diario', $userid),
+            'rotinas' => autorizacoes::pode('rel_rotina', $userid),
             'programacoes' => autorizacoes::pode('rel_programacao', $userid),
             'cursos' => autorizacoes::pode('rel_curso', $userid),
         ];
@@ -103,6 +104,7 @@ class dashboard {
         $informes = $permissoes['informes'] ? relatorios::resumo_informes() : [];
         $listas = $permissoes['listas'] ? relatorios::resumo_listas() : [];
         $diarios = $permissoes['diarios'] ? relatorios::resumo_diarios() : [];
+        $rotinas = $permissoes['rotinas'] ? relatorios::resumo_rotinas() : [];
         $publicacoes = $permissoes['avisos'] ? relatorios::resumo_publicacoes() : [];
         $programacoes = $permissoes['programacoes'] ? relatorios::resumo_programacao(false) : [];
         $cursos = $permissoes['cursos'] ? relatorios::resumo_cursos() : [];
@@ -118,7 +120,7 @@ class dashboard {
 
         // Fluxos abertos (informe, aviso, lista e diário) numa lista única, já
         // ordenada pelo tempo parado na etapa atual.
-        $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios);
+        $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios, $rotinas);
 
         $kpis = self::kpis(
             $enquetes,
@@ -131,7 +133,8 @@ class dashboard {
             $pendentes,
             $inicio,
             $fim,
-            $diarios
+            $diarios,
+            $rotinas
         );
 
         $frequenciasituacao = autorizacoes::pode('rel_lista_presenca', $userid)
@@ -145,8 +148,18 @@ class dashboard {
                 'fim' => $fim,
             ],
             'kpis' => $kpis,
-            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios),
-            'volumePeriodo' => self::volume_periodo($enquetes, $informes, $publicacoes, $listas, $diarios, $programacoes, $inicio, $fim),
+            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios, $rotinas),
+            'volumePeriodo' => self::volume_periodo(
+                $enquetes,
+                $informes,
+                $publicacoes,
+                $listas,
+                $diarios,
+                $programacoes,
+                $inicio,
+                $fim,
+                $rotinas
+            ),
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
             'gargalos' => self::gargalos($pendentes),
@@ -189,6 +202,7 @@ class dashboard {
                 : count(array_filter($frequenciasituacao, static fn(array $l): bool => $l['situacao'] === 'abaixo')),
             'integracaoProgramacaoDiario' => $integracao,
             'cadastros' => self::cadastros(),
+            'academico' => self::academico($userid, $inicio, $fim),
         ];
     }
 
@@ -221,7 +235,8 @@ class dashboard {
         array $pendentes,
         int $inicio,
         int $fim,
-        array $diarios = []
+        array $diarios = [],
+        array $rotinas = []
     ): array {
         global $DB;
 
@@ -249,6 +264,7 @@ class dashboard {
             'publicacoes' => count(array_filter($publicacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'listas' => count(array_filter($listas, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'diarios' => count(array_filter($diarios, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'rotinas' => count(array_filter($rotinas, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'programacoes' => count(array_filter($programacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'cursosVinculados' => count(array_filter($cursos, static fn(array $item): bool => $item['situacaovinculo'] === 'completo')),
             'cursosTotal' => count($cursos),
@@ -364,7 +380,8 @@ class dashboard {
         array $publicacoes,
         array $listas,
         int $agora,
-        array $diarios = []
+        array $diarios = [],
+        array $rotinas = []
     ): array {
         $saida = [];
         $origens = [
@@ -372,6 +389,7 @@ class dashboard {
             publicacoes::MODALIDADE => $publicacoes,
             listas_presenca::MODALIDADE => $listas,
             diarios::MODALIDADE => $diarios,
+            rotinas::MODALIDADE => $rotinas,
         ];
         foreach ($origens as $modalidade => $itens) {
             foreach ($itens as $item) {
@@ -565,7 +583,8 @@ class dashboard {
         array $diarios,
         array $programacoes,
         int $inicio,
-        int $fim
+        int $fim,
+        array $rotinas = []
     ): array {
         $contar = static function (array $itens) use ($inicio, $fim): int {
             return count(array_filter($itens, static function (array $item) use ($inicio, $fim): bool {
@@ -580,6 +599,7 @@ class dashboard {
             'avisos' => $contar($publicacoes),
             'listas' => $contar($listas),
             'diarios' => $contar($diarios),
+            'rotinas' => $contar($rotinas),
             'programacoes' => $contar($programacoes),
         ];
     }
@@ -600,15 +620,17 @@ class dashboard {
         array $publicacoes,
         array $listas,
         int $agora,
-        array $diarios = []
+        array $diarios = [],
+        array $rotinas = []
     ): array {
-        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
+        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
         $conjuntos = [
             'enquete' => $enquetes,
             'informe' => $informes,
             'publicacao' => $publicacoes,
             'lista_presenca' => $listas,
             'diario' => $diarios,
+            'rotina' => $rotinas,
         ];
 
         $saida = [];
@@ -1044,6 +1066,125 @@ class dashboard {
     }
 
     /**
+     * Indicadores acadêmicos agregados: notas, situação acadêmica, gestão de
+     * conteúdo e análise cognitiva (classificação, TRI e pareceres).
+     *
+     * Só contagens e médias, nunca nomes ou ids de estudantes. Cada bloco segue
+     * a chave de leitura do relatório de onde o dado vem; sem a chave o bloco
+     * sai `null` e a tela informa que ele não está autorizado.
+     *
+     * @param int $userid usuário da sessão
+     * @param int $inicio início do período (0 = tudo)
+     * @param int $fim fim do período
+     * @return array
+     */
+    private static function academico(int $userid, int $inicio, int $fim): array {
+        global $DB;
+
+        // O período filtra o que foi lançado ou alterado nele (timemodified).
+        $periodo = '';
+        $params = [];
+        if ($inicio > 0) {
+            $periodo = ' AND timemodified >= :inicio AND timemodified <= :fim';
+            $params = ['inicio' => $inicio, 'fim' => $fim];
+        }
+
+        $notas = null;
+        if (autorizacoes::pode('rel_curso', $userid) || autorizacoes::pode('rel_historico', $userid)) {
+            $linha = $DB->get_record_sql(
+                "SELECT COUNT(1) AS total,
+                        SUM(CASE WHEN avaliacaoid = 0 THEN 1 ELSE 0 END) AS unidade,
+                        COUNT(DISTINCT userid) AS discentes,
+                        COUNT(DISTINCT unidadecurricularid) AS unidades,
+                        AVG(nota) AS media,
+                        AVG(CASE WHEN avaliacaoid = 0 THEN nota ELSE NULL END) AS mediaunidade
+                   FROM {" . avaliacao_aprendizagem::TABELA . "}
+                  WHERE nota IS NOT NULL" . $periodo,
+                $params
+            );
+            $notas = [
+                'total' => (int) ($linha->total ?? 0),
+                'notasUnidade' => (int) ($linha->unidade ?? 0),
+                'discentes' => (int) ($linha->discentes ?? 0),
+                'unidades' => (int) ($linha->unidades ?? 0),
+                'media' => ($linha->media ?? null) === null ? null : round((float) $linha->media, 2),
+                'mediaUnidade' => ($linha->mediaunidade ?? null) === null
+                    ? null : round((float) $linha->mediaunidade, 2),
+            ];
+        }
+
+        $situacao = null;
+        if (autorizacoes::pode('rel_historico', $userid)) {
+            $situacao = [];
+            foreach (['curso', 'unidade', 'ementa', 'conteudo'] as $tipo) {
+                $situacao[$tipo] = ['concluido' => 0, 'em_andamento' => 0, 'nao_concluido' => 0];
+            }
+            $linhas = $DB->get_recordset_sql(
+                "SELECT tiporef, status, COUNT(1) AS total
+                   FROM {" . historico_discente::TABELA . "}
+                  WHERE 1 = 1" . $periodo . "
+               GROUP BY tiporef, status",
+                $params
+            );
+            foreach ($linhas as $linha) {
+                $tipo = (string) $linha->tiporef;
+                $status = (string) $linha->status;
+                if (isset($situacao[$tipo][$status])) {
+                    $situacao[$tipo][$status] += (int) $linha->total;
+                }
+            }
+            $linhas->close();
+        }
+
+        // Estado atual da gestão de conteúdo (não segue o período).
+        $conteudo = null;
+        if (autorizacoes::pode('rel_curso', $userid)) {
+            $conteudo = [
+                'livros' => (int) $DB->count_records(livro_digital::TABELA),
+                'capitulos' => (int) $DB->count_records(livro_digital::TABELA_CAPITULO),
+                'capitulosRelacionados' => (int) $DB->count_records_sql(
+                    "SELECT COUNT(DISTINCT capituloid) FROM {" . livro_digital::TABELA_RELACAO . "}"
+                ),
+                'selecoes' => (int) $DB->count_records(livro_digital::TABELA_SELECAO),
+                'relacoes' => (int) $DB->count_records(livro_digital::TABELA_RELACAO)
+                    + (int) $DB->count_records(livro_digital::TABELA_SELECAO_RELACAO),
+            ];
+        }
+
+        // Classificação e TRI são estado atual; os pareceres seguem o período.
+        $cognitivo = null;
+        if (autorizacoes::pode('rel_neuro', $userid)) {
+            $calibracao = $DB->get_record_sql(
+                "SELECT COUNT(1) AS itens, MAX(calibradoem) AS ultima FROM {" . tri::TABELA_ITEM . "}"
+            );
+            $cognitivo = [
+                'questoesClassificadas' => (int) $DB->count_records_sql(
+                    "SELECT COUNT(DISTINCT questionid) FROM {" . classificador::TABELA . "} WHERE tiporelacao = :tipo",
+                    ['tipo' => 'funcao']
+                ),
+                'itensCalibrados' => (int) ($calibracao->itens ?? 0),
+                'ultimaCalibracao' => (int) ($calibracao->ultima ?? 0),
+                'pessoasMedidas' => (int) $DB->count_records_sql(
+                    "SELECT COUNT(DISTINCT userid) FROM {" . tri::TABELA_PESSOA . "}"
+                ),
+                'medidas' => (int) $DB->count_records(tri::TABELA_MEDIDA),
+                'pareceres' => (int) $DB->count_records_select(
+                    'local_gestaoacademica_cognitivo_parecer',
+                    '1 = 1' . $periodo,
+                    $params
+                ),
+            ];
+        }
+
+        return [
+            'notas' => $notas,
+            'situacao' => $situacao,
+            'conteudo' => $conteudo,
+            'cognitivo' => $cognitivo,
+        ];
+    }
+
+    /**
      * Contagens dos cadastros da Gestão, por área.
      *
      * O Dashboard mostra o estado atual dos cadastros (quantos grupos, turmas,
@@ -1065,6 +1206,7 @@ class dashboard {
                     self::contagem('setores', 'Setores', estrutura::TABELA_SETOR),
                     self::contagem('ocupacoes', 'Ocupações', estrutura::TABELA_OCUPACAO),
                     self::contagem('contextos', 'Contextos ocupacionais', estrutura::TABELA_CONTEXTO),
+                    self::contagem('autorizacoes', 'Perfis com autorização configurada', autorizacoes::TABELA),
                 ],
             ],
             [
@@ -1093,9 +1235,17 @@ class dashboard {
                     self::contagem('ementas', 'Ementas', unidades::TABELA_EMENTA),
                     self::contagem('conteudos', 'Conteúdos curriculares', unidades::TABELA_ELEMENTO),
                     self::contagem('curriculos', 'Currículos', curriculos::TABELA_CURRICULO),
+                    self::contagem('curriculovinculos', 'Unidades vinculadas a currículos', curriculos::TABELA_VINCULO),
+                    self::contagem('modulos', 'Módulos', curriculos::TABELA_MODULO),
+                    self::contagem('periodos', 'Períodos', curriculos::TABELA_PERIODO),
+                    self::contagem('campos', 'Campos curriculares', curriculos::TABELA_CAMPO),
+                    self::contagem('avaliacaotipos', 'Modalidades de avaliação', curriculos::TABELA_AVALIACAO_TIPO),
+                    self::contagem('avaliacoes', 'Avaliações', curriculos::TABELA_AVALIACAO),
+                    self::contagem('cursotipos', 'Modalidades de curso', cursos::TABELA_TIPO),
                     self::contagem('cursos', 'Cursos', cursos::TABELA_CURSO),
                     self::contagem('projetos', 'Projetos pedagógicos', projetos::TABELA),
                     self::contagem('cursosvinculos', 'Vínculos de curso', cursos::TABELA_VINCULO),
+                    self::contagem('livros', 'Livros digitais (gestão de conteúdo)', livro_digital::TABELA),
                     self::contagem('classificacoes', 'Relações item × função', classificador::TABELA),
                     self::contagem('atividades', 'Atividades especializadas', neuro_atividades::TABELA),
                 ],
@@ -1117,8 +1267,24 @@ class dashboard {
                         'Modalidades de aviso',
                         publicacoes::TABELA_MODALIDADE
                     ),
+                    self::contagem(
+                        'listamodalidades',
+                        'Modalidades de lista de presença',
+                        lista_modalidades::TABELA_MODALIDADE
+                    ),
+                    self::contagem(
+                        'diariomodalidades',
+                        'Modalidades de diário de instrução',
+                        diario_modalidades::TABELA_MODALIDADE
+                    ),
+                    self::contagem(
+                        'rotinamodalidades',
+                        'Modalidades de diário de rotina',
+                        rotinas::TABELA_MODALIDADE
+                    ),
                     self::contagem('agendas', 'Agendas', programacao::TABELA_AGENDA),
                     self::contagem('horarios', 'Modalidades de horário', programacao::TABELA_MODALIDADE),
+                    self::contagem('legendacategorias', 'Modalidades de legenda', legendas::TABELA_CATEGORIA),
                     self::contagem('legendas', 'Legendas', legendas::TABELA_LEGENDA),
                     self::contagem('metodologias', 'Metodologias didáticas', metodologias::TABELA),
                 ],

@@ -12,6 +12,7 @@
     import ResumoExecutivo from './ResumoExecutivo.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
     import CadastrosResumo from './CadastrosResumo.svelte';
+    import IndicadoresAcademicos from './IndicadoresAcademicos.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
     import type { ResumoDashboard } from './types';
     import Alerta from '../../lib/ui/Alerta.svelte';
@@ -61,6 +62,7 @@
         erro = '';
         resumo = {
             areasDisponiveis: resposta.areasDisponiveis,
+            academico: resposta.academico ?? null,
             periodo: resposta.periodo,
             kpis: resposta.kpis,
             cadastros: resposta.cadastros,
@@ -178,7 +180,7 @@
     {:else if !resumo}
         <p class="sys-vazio">{textoVazio}</p>
     {:else}
-        <!-- 1. Visão executiva consolidada das sete áreas -->
+        <!-- 1. Visão executiva consolidada das oito áreas -->
         <ResumoExecutivo
             kpis={resumo.kpis}
             alertas={resumo.alertas}
@@ -260,7 +262,12 @@
         </div>
         {/if}
 
-        <!-- 4. Fluxos pendentes e cadastros da gestão, lado a lado -->
+        <!-- 4. Notas, situação acadêmica, gestão de conteúdo e análise cognitiva -->
+        {#if resumo.academico}
+            <IndicadoresAcademicos academico={resumo.academico} />
+        {/if}
+
+        <!-- 5. Fluxos pendentes e cadastros da gestão, lado a lado -->
         <div class="dash-grid-2">
             <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />
             <CadastrosResumo cadastros={resumo.cadastros} />

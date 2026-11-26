@@ -6,7 +6,7 @@
  */
 
 /** Modalidades do plugin, na ordem do gráfico de volume. */
-export type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+export type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
 
 export interface Kpis {
     enquetesAtivas: number;
@@ -15,6 +15,7 @@ export interface Kpis {
     publicacoes: number;
     listas: number;
     diarios: number;
+    rotinas: number;
     programacoes: number;
     cursosVinculados: number;
     cursosTotal: number;
@@ -140,8 +141,50 @@ export interface CadastrosResumo {
     grupos: CadastroGrupo[];
 }
 
+/** Áreas do relatório que o perfil pode ler (chaves `rel_*`). */
+export type AreaDashboard = 'enquetes' | 'informes' | 'avisos' | 'listas' | 'diarios' | 'rotinas' | 'programacoes' | 'cursos';
+
+/** Situação acadêmica por status (Relatório discente). */
+export interface SituacaoStatus {
+    concluido: number;
+    em_andamento: number;
+    nao_concluido: number;
+}
+
+/**
+ * Indicadores acadêmicos agregados (só contagens e médias). Cada bloco é
+ * `null` quando o perfil não tem a chave de leitura correspondente.
+ */
+export interface Academico {
+    notas: {
+        total: number;
+        notasUnidade: number;
+        discentes: number;
+        unidades: number;
+        media: number | null;
+        mediaUnidade: number | null;
+    } | null;
+    situacao: Record<'curso' | 'unidade' | 'ementa' | 'conteudo', SituacaoStatus> | null;
+    conteudo: {
+        livros: number;
+        capitulos: number;
+        capitulosRelacionados: number;
+        selecoes: number;
+        relacoes: number;
+    } | null;
+    cognitivo: {
+        questoesClassificadas: number;
+        itensCalibrados: number;
+        ultimaCalibracao: number;
+        pessoasMedidas: number;
+        medidas: number;
+        pareceres: number;
+    } | null;
+}
+
 export interface ResumoDashboard {
-    areasDisponiveis: Record<'enquetes' | 'informes' | 'avisos' | 'listas' | 'diarios' | 'programacoes' | 'cursos', boolean>;
+    areasDisponiveis: Record<AreaDashboard, boolean>;
+    academico: Academico | null;
     periodo: Periodo;
     kpis: Kpis;
     cadastros: CadastrosResumo;

@@ -30,7 +30,18 @@ contagens atuais dos cadastros, por área. O card **Alertas** saiu do
   projeto pedagógico. O seletor de período
   (7/30/90/365 dias ou tudo) e a atualização automática de 30s alimentam-se do
   endpoint único `dashboard_resumo`, que agrega os mesmos `relatorios::resumo_*`
-  das telas de Relatório. O card **Diários de instrução** saiu do Dashboard: ele abre no topo do
+  das telas de Relatório. O painel cobre as **oito áreas** (enquete, formulário,
+  aviso, lista de presença, diário de instrução, **diário de rotina**,
+  programação e cursos, cada uma pela sua chave `rel_*`); o card **Cadastros da
+  gestão** conta também as modalidades de lista/diários/legenda, módulo,
+  período, campo curricular, modalidade de avaliação, avaliação, modalidade de
+  curso, livros digitais e autorizações; e o card **Indicadores acadêmicos**
+  (`relatorios/dashboard/IndicadoresAcademicos.svelte`, chave `academico` de
+  `dashboard::academico()`) traz, só agregados, o Livro de notas e a gestão de
+  conteúdo (`rel_curso`; as notas também com `rel_historico`), a situação
+  acadêmica (`rel_historico`) e a análise cognitiva — questões classificadas,
+  TRI e pareceres (`rel_neuro`); bloco sem a chave sai `null`. O resumo
+  executivo **não** tem botão “Abrir relatórios”. O card **Diários de instrução** saiu do Dashboard: ele abre no topo do
 relatório de diários de instrução (`relatorios/paineis/CardDiarios.svelte`), com
 os números do filtro do relatório e sem repetir a tabela do painel. É o único app montado como **filho** de outro
   (`src/relatorios/dashboard/` dentro de `RelatoriosPainel.svelte`), sem bundle,
@@ -2419,6 +2430,45 @@ o item Cadastrados**: Indicadores rola até o card dele e o item **Relatórios**
 lista e diários) abre o card de relatórios **depois** do de Cadastrados, rolando até
 ele.
 
+No relatório de **cursos** a bottom navigation tem o item **Relatórios**
+(`FileChartBarOutline`, card `#gs-curso-relatorios` no `RelatoriosPainel`): o
+`SeletorUnico` **Curso acadêmico** escolhe **um** curso, que carrega o mesmo
+detalhe do Cadastrados (`relatorio_curso`, chave `rel_curso`), mostrado numa
+página só, com **Imprimir/PDF**, no desenho do modelo
+`Relatorio_Curricular_Visual.pdf` (`paineis/RelatorioCurricular.svelte`):
+Painel curricular (o título é o nome do curso, com tipo e currículo abaixo) com os quatro KPIs (unidades com as modalidades delas — o
+tipo da unidade, com a quantidade —, carga, avaliações por
+modalidade, turmas), Identificação do curso em duas colunas (Campo, Informação; o Início do
+currículo logo depois do Currículo, sem Situação do vínculo nem Vínculos; a Regra de
+avaliação da unidade e a Frequência de referência vêm logo depois da Sigla do
+PPC, e a Turma e a Especialidade logo depois do Perfil por competências — elas
+saíram de Perfil, turma e especialidade; os blocos Projeto pedagógico e
+Perfil, turma e especialidade saíram — a Identificação reúne o que o card mostra
+deles), Organização da matriz (a matriz campos curriculares × períodos com o
+módulo na cor da unidade e a legenda, como na Matriz do Design, e a tabela com
+Período, Campo curricular, Módulo, Unidade, Carga, % da carga, Pré-requisitos
+e Avaliações da unidade (também em cada unidade da matriz);
+a % da carga horária aparece também em cada período e em cada unidade da
+matriz — a antiga Visão por período saiu), Competências do perfil por
+competências (as mesmas contas da Matriz do Design: competência, quantidade e
+% dos conteúdos do currículo relacionados; `relatorio_curso` devolve
+`perfil.competencias` e `competenciaids` no conteúdo),
+Unidades didáticas por período (cada unidade num accordion fechado por padrão,
+aberto na impressão; desdobradas no padrão do
+Modelo do Design de currículo, sem a descrição da unidade nem a das ementas: dados da unidade — sigla, tipo, campo, módulo,
+período, carga e pré-requisitos —, Avaliações da unidade com as ementas
+vinculadas e, ementa a ementa, os conteúdos com tipo, natureza e competências;
+as ementas são as das avaliações ou, sem elas, as da unidade; `relatorio_curso`
+devolve `ementaids` no conteúdo e `unidadeids`/`ementaids` na avaliação), Plano de avaliação (as avaliações do currículo),
+Distribuição dos
+conteúdos (barras por natureza e por tipo) — no fim do card —
+e a observação de
+consistência quando o total do resumo difere dos conteúdos listados. Os tipos
+do detalhe (`DetalheCursoRelatorio` e afins) moram em `relatorios/tipos.ts`. As
+abas do detalhe embaixo da tabela usam o snippet `secaoCursoConteudo(secao)`.
+Enquanto o card está aberto o detalhe dos Cadastrados não aparece (os dois usam
+`cursoAbertoId`/`cursoDetalhe`); ao voltar ao item, o curso escolhido é relido.
+
 No relatório de **enquetes** a bottom navigation tem um terceiro item, **Relatórios**
 (`FileChartBarOutline`, card `paineis/RelatorioPdfEnquetes.svelte`): multiseleção das
 enquetes (sobre a lista filtrada do relatório, com filtro por modalidade, busca pelo
@@ -2827,10 +2877,25 @@ internas.
   são os mesmos do Design de unidade didática.
   **Vistas**: a barra tem **Mapa**, **Matriz** e **Lista**. A **Matriz**
   (`mapa/curriculo/MatrizCurricular.svelte`) é uma **tabela HTML somente
-  leitura** — módulos nas linhas, períodos nas colunas, cada célula com as
-  unidades, a **carga horária** e os **pré-requisitos** (a linha e a coluna
-  “Sem módulo”/“Sem período” entram quando existem vínculos soltos, e o rodapé
-  soma a carga por período). Ela lê os mesmos `nos`/`arestas` do mapa (nada é
+  leitura** — **campos curriculares** nas linhas (primeira coluna, o
+  `campoid` do vínculo), períodos nas colunas, cada célula com as unidades, a
+  **carga horária** e os **pré-requisitos** (a linha e a coluna “Sem campo
+  curricular”/“Sem período” entram quando existem vínculos soltos, e o rodapé
+  soma a carga por período). O **módulo não é linha**: cada unidade leva a cor
+  do seu módulo (`paletaSeries()` do tema, legenda acima da tabela, “Sem
+  módulo” neutro) e o nome do módulo vai no `title` e em texto para o leitor
+  de tela. A Matriz mostra **um currículo por vez**: o seletor **Curso
+  acadêmico** (`SeletorUnico`, lido de `curso_listar`, só os cursos com
+  currículo no vínculo do curso; um curso só já entra escolhido) dá o
+  currículo pelo `_curso_vinculo.curriculoid`, e o seletor **Currículo**
+  aparece quando o curso tem mais de um. Entram só os vínculos ligados ao
+  currículo (aresta currículo → vínculo), só os períodos e módulos usados por
+  eles, e os seletores não saem na impressão. Abaixo da matriz, o bloco
+  **Competências do perfil por competências** lista as competências dos perfis
+  dos vínculos do curso (no currículo escolhido) com a **quantidade** e a **%**
+  dos conteúdos curriculares do currículo relacionados a cada uma (unidades dos
+  vínculos → ementas que as citam → conteúdos dessas ementas, sem repetir; a %
+  é sobre esse total), lidos de `competencia_listar` e `unidade_listar`. Ela lê os mesmos `nos`/`arestas` do mapa (nada é
   gravado) e usa `.sys-tabela` com CSS de impressão; a edição continua no Mapa
   e a paleta/propriedades não aparecem nessa vista.
   **CSV da gestão curricular**: cada lista (embutida no fim do **Novo**) tem
@@ -5317,7 +5382,8 @@ ficam escondidos, como no Design, e o título do drawer é
   vive na unidade didática vinculada ao currículo (etapa **Vínculos** do
   formulário do currículo): cada linha tem a lista de avaliações, com **uma
   modalidade de avaliação**, **sigla** opcional, **ementas** da unidade e
-  **quizzes** dos cursos do Moodle do vínculo. A gravação reconcilia as linhas
+  **um quiz** dos cursos do Moodle do vínculo (seleção única no formulário; o
+  servidor segue com a lista `quizids`). A gravação reconcilia as linhas
   (`curriculo_vinculos_salvar`, `_curriculo_avaliacao.vinculoid`) e a avaliação
   excluída leva as notas do Livro de notas e as relações da gestão de conteúdo.
 - **Avaliações pelo formato de curso Moderno**: o modal de avaliações do plano de

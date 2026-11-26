@@ -2096,7 +2096,52 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111694: a especialidade pode ser relacionada com uma ou mais ocupações
 // (`_especialidade.ocupacaoids`, JSON opcional), no formulário, na lista, no
 // detalhe e no CSV; excluir a ocupação a retira das especialidades.
-$plugin->version = 2026111694;
+// 2026111695: o Dashboard passa a refletir o plugin todo — diário de rotina
+// (área, volume e fluxos abertos), mais cadastros e o card Indicadores
+// acadêmicos (notas, situação acadêmica, gestão de conteúdo e análise
+// cognitiva); o botão Abrir relatórios sai do resumo executivo.
+// 2026111696: na Matriz do Design de currículo cada módulo ganha uma cor da
+// paleta do tema, aplicada às unidades didáticas dele, à linha e à legenda.
+// 2026111697: a Matriz do Design de currículo organiza as unidades didáticas
+// pelos campos curriculares (primeira coluna); o módulo fica só na cor da unidade.
+// 2026111698: a Matriz do Design de currículo ganha o seletor de curso acadêmico
+// (e de currículo, quando o curso tem mais de um) e mostra só o currículo escolhido.
+// 2026111699: o relatório de cursos ganha o item Relatórios na bottom navigation:
+// escolhe um curso acadêmico e mostra todas as seções do detalhe dele na mesma página.
+// 2026111700: o card Relatórios do relatório de cursos passa ao desenho do
+// Relatorio_Curricular_Visual.pdf (paineis/RelatorioCurricular.svelte).
+// 2026111701: o card Relatórios do relatório de cursos perde a faixa escura do título.
+// 2026111702: o relatório curricular visual do curso perde a Leitura rápida do mapa curricular.
+// 2026111703: a Organização da matriz curricular do relatório de curso ganha a matriz
+// (campos curriculares × períodos, módulo pela cor) e as colunas Campo curricular e Módulo.
+// 2026111704: o card Unidades didáticas do relatório de curso mostra as modalidades das unidades.
+// 2026111705: o relatório curricular do curso desdobra as unidades didáticas no padrão do
+// Modelo do Design de currículo (dados, avaliações e conteúdos ementa a ementa).
+// 2026111706: no relatório curricular do curso o Projeto pedagógico sobe para logo abaixo da identificação.
+// 2026111707: no relatório curricular do curso, Perfil, turma e especialidade sobe para abaixo do Projeto pedagógico.
+// 2026111708: a Organização da matriz do relatório de curso mostra a % da carga horária por
+// período e por unidade; a Visão por período saiu.
+// 2026111709: a Organização da matriz do relatório de curso mostra as avaliações de cada unidade.
+// 2026111710: a Distribuição dos conteúdos curriculares vai para o fim do relatório curricular do curso.
+// 2026111711: a regra de avaliação da unidade e a frequência de referência vão para o Projeto pedagógico do relatório curricular.
+// 2026111712: a Identificação do curso do relatório curricular passa a duas colunas (campo, informação).
+// 2026111713: o relatório curricular do curso não mostra mais a descrição das unidades didáticas.
+// 2026111714: o relatório curricular do curso não mostra mais a descrição das ementas.
+// 2026111715: a Matriz do Design de currículo mostra as competências do perfil do curso com a
+// quantidade e a % de conteúdos relacionados; o relatório curricular troca "Painel curricular" pelo nome do curso.
+// 2026111716: o desdobramento das unidades didáticas do relatório curricular do curso fica em accordions.
+// 2026111717: o relatório curricular do curso ganha as competências do perfil com a quantidade e a %
+// de conteúdos relacionados (relatorio_curso devolve as competências do perfil e do conteúdo).
+// 2026111718: no formulário do currículo cada avaliação escolhe um quiz só do Moodle (seleção única).
+// 2026111719: no relatório curricular do curso, "Avaliações e acompanhamento" passa a "Plano de avaliação".
+// 2026111720: o relatório curricular do curso oculta as notas de resumo (estrutura curricular, carga
+// da matriz, base das competências, contagem das avaliações e base da distribuição).
+// 2026111721: a regra de avaliação da unidade e a frequência de referência vão para a Identificação do curso, depois da sigla do PPC.
+// 2026111722: Turma e Especialidade vão para a Identificação do curso, depois do perfil por competências.
+// 2026111723: o relatório curricular do curso perde os blocos Projeto pedagógico e Perfil, turma e
+// especialidade; fica a Identificação do curso.
+// 2026111724: a Identificação do curso perde Situação do vínculo e Vínculos; o Início do currículo sobe para depois do Currículo.
+$plugin->version = 2026111724;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

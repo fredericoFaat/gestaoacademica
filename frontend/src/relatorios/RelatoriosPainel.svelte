@@ -43,7 +43,8 @@
     // Tipo das linhas e os painéis por modalidade (§1): a lista de cada
     // modalidade é um componente próprio, não um bloco deste arquivo.
     import type { CursoListas, EtapaInforme, FiltroPdfListas, Parecer, ResumoCurso, ResumoDiario,
-        ResumoEnquete, ResumoInforme, ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
+        ResumoEnquete, ResumoInforme, ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo,
+        DetalheCursoRelatorio } from './tipos';
     import RelatorioPdfListas from './paineis/RelatorioPdfListas.svelte';
     import RelatorioDiscenteListas from './paineis/RelatorioDiscenteListas.svelte';
     import RelatorioUnidadeListas from './paineis/RelatorioUnidadeListas.svelte';
@@ -64,6 +65,8 @@
     // Casca do cartão do Relatório: as listas de cada modalidade usam o mesmo
     // card com accordion dos demais cartões da página (§6).
     import Cartao from './paineis/Cartao.svelte';
+    import SeletorUnico from '../gestao/SeletorUnico.svelte';
+    import RelatorioCurricular from './paineis/RelatorioCurricular.svelte';
     // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
     // detalhada): o pai passa as contagens do filtro e recebe o clique do
     // gráfico pelo `abrirDetalheGrafico`.
@@ -366,124 +369,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         };
     }
 
-    /** Ementa com a descrição, como na etapa Ementa. */
-    interface EmentaDoCurso {
-        id: number;
-        title: string;
-        description: string;
-    }
-
-    /** Conteúdo curricular com Te/Pr, tipos fixos e competências. */
-    interface ConteudoDoCurso {
-        id: number;
-        title: string;
-        description: string;
-        teoria: boolean;
-        pratica: boolean;
-        tiposconteudo: string[];
-        competencias: string[];
-    }
-
-    /** Unidade didática dentro do currículo do curso, com o detalhe pedagógico. */
-    interface UnidadeDoCurso {
-        id: number;
-        unidadecurricularid: number;
-        unidadecurricularnome: string;
-        unidadecode: string;
-        unidadesigla: string;
-        unidadedescricao: string;
-        campoid: number;
-        campo: string;
-        tiponome: string;
-        cargahoraria: number;
-        modulonome: string;
-        periodonome: string;
-        courseids: number[];
-        cursos: string[];
-        prerequisitoids: number[];
-        prerequisitos: string[];
-        ementas: string[];
-        ementasdetalhe: EmentaDoCurso[];
-        conteudos: string[];
-        conteudosdetalhe: ConteudoDoCurso[];
-        competencias: string[];
-    }
-
-    /** Avaliação ligada às unidades do currículo. */
-    interface AvaliacaoDoCurso {
-        id: number;
-        name: string;
-        title: string;
-        sigla: string;
-        description: string;
-        tipos: string[];
-        unidades: string[];
-        ementas: string[];
-        quizzes: string[];
-        courseids: number[];
-    }
-
-    /** Detalhe somente leitura do curso acadêmico. */
-    interface DetalheCursoRelatorio {
-        id: number;
-        name: string;
-        title: string;
-        tiponome: string;
-        timecreated: number;
-        timemodified: number;
-        totalvinculos: number;
-        situacaovinculo: SituacaoVinculo;
-        projeto: {
-            id: number;
-            name: string;
-            title: string;
-            description: string;
-            sigla: string;
-            frequencia: number;
-            regranota: { tipoid: number; peso: number; nome: string }[];
-            curriculoid: number;
-            curriculonome: string;
-            perfilid: number;
-            perfilnome: string;
-            timecreated: number;
-            timemodified: number;
-        } | null;
-        curriculo: {
-            id: number;
-            name: string;
-            title: string;
-            description: string;
-            datainicio: number;
-        } | null;
-        perfil: { id: number; name: string; title: string } | null;
-        turmas: string[];
-        especialidades: string[];
-        vinculosuc: UnidadeDoCurso[];
-        avaliacoes: AvaliacaoDoCurso[];
-        totalunidades: number;
-        cargahorariatotal: number;
-        totalavaliacoes: number;
-        /** Percentual dos conteúdos do currículo por natureza e por tipo. */
-        percentuais: {
-            total: number;
-            teoricos: number;
-            praticos: number;
-            teoricospraticos: number;
-            semnatureza: number;
-            conceituais: number;
-            procedimentais: number;
-            atitudinais: number;
-            semtipo: number;
-            teoricospercentual: number;
-            praticospercentual: number;
-            teoricospraticospercentual: number;
-            semnaturezapercentual: number;
-            conceituaispercentual: number;
-            procedimentaispercentual: number;
-            atitudinaispercentual: number;
-            semtipopercentual: number;
-        };
-    }
+    // Tipos do detalhe do curso acadêmico: em `tipos.ts`, compartilhados com o
+    // relatório curricular visual (`paineis/RelatorioCurricular.svelte`).
 
     interface RegistroAuditoria {
         id: number;
@@ -773,6 +660,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // a página rola até ele.
         if (cadastradosFixos && (cardEnquete === 'pdf' || cardEnquete === 'relatorios')) {
             const alvo = modo === 'enquete' ? 'gs-enquete-relatorios'
+                : modo === 'curso' ? 'gs-curso-relatorios'
                 : modo === 'diario' ? 'gs-diario-pdf' : modo === 'rotina' ? 'gs-rotina-pdf' : 'gs-lista-pdf';
             void tick().then(() => document.getElementById(alvo)
                 ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -797,6 +685,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     function alternarRelatoriosEnquete(): void {
         alternarCardEnquete('relatorios');
+        // Cursos: trocar de card fecha o detalhe; ao voltar, o curso já escolhido
+        // no card Relatórios é recarregado.
+        if (modo === 'curso' && relatoriosEnqueteAbertos && cursoRelatorioId > 0
+            && cursoAbertoId !== cursoRelatorioId) {
+            void escolherCursoRelatorio(cursoRelatorioId);
+        }
     }
 
     // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
@@ -2067,6 +1961,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 carregandoCurso = false;
             }
         }
+    }
+
+    /**
+     * Card Relatórios do relatório de cursos: o curso escolhido carrega o mesmo
+     * detalhe (`relatorio_curso`) e todas as seções aparecem juntas. Reusa o
+     * estado do detalhe: a bottom navigation fecha o detalhe ao trocar de card.
+     */
+    let cursoRelatorioId = $state(0);
+    let opcoesCursoRelatorio = $derived(
+        cursos
+            .map((curso) => {
+                const nome = curso.title || curso.name || `Curso ${curso.id}`;
+                return { id: Number(curso.id), nome: curso.sigla ? `${nome} (${curso.sigla})` : nome };
+            })
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    );
+
+    async function escolherCursoRelatorio(id: number): Promise<void> {
+        cursoRelatorioId = id;
+        cursoAbertoId = id;
+        cursoDetalhe = null;
+        unidadeCursoAberta = null;
+        if (id > 0) await carregarCursoDetalhe(id);
     }
 
     /** Abre o detalhe do curso na própria página, na seção Resumo. */
@@ -4707,6 +4624,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
+                            <BottomNavItem btnName="Relatórios" active={relatoriosEnqueteAbertos}
+                                aria-pressed={relatoriosEnqueteAbertos} aria-controls="gs-curso-relatorios"
+                                onclick={alternarRelatoriosEnquete}>
+                                <FileChartBarOutline />
+                                <span class="gs-bn-rotulo">Relatórios</span>
+                            </BottomNavItem>
                         </BottomNav>
                     {/if}
                         </div>
@@ -5625,7 +5548,40 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </details>
                         </section>
                         {/if}
-                    {#if cursoAbertoId !== null}
+                    {#if relatoriosEnqueteAbertos}
+                        <!-- Relatórios do curso: escolhe um curso acadêmico e mostra todas
+                             as seções do detalhe dele, uma depois da outra, na mesma página. -->
+                        <section id="gs-curso-relatorios" class="sys-cartao gs-curso-relatorios"
+                            aria-label="Relatórios do curso">
+                            <div class="sys-cartao-corpo">
+                                <div class="gs-curso-relatorios-filtro">
+                                    <SeletorUnico rotulo="Curso acadêmico" opcoes={opcoesCursoRelatorio}
+                                        bind:selecionado={cursoRelatorioId} aoEscolher={escolherCursoRelatorio}
+                                        placeholder="Selecione o curso"
+                                        textoVazio="Nenhum curso acadêmico cadastrado." />
+                                    {#if cursoDetalhe && cursoAbertoId === cursoRelatorioId}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                            onclick={() => window.print()}>Imprimir/PDF</button>
+                                    {/if}
+                                </div>
+                                <section class="gs-resultados gs-relatorio-impressao gs-curso-relatorio-completo"
+                                    aria-live="polite">
+                                    {#if cursoRelatorioId <= 0}
+                                        <p class="sys-vazio">Selecione um curso acadêmico para ver todas as informações dele.</p>
+                                    {:else if carregandoCurso}
+                                        <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
+                                    {:else if erroCurso}
+                                        <Alerta tom="erro" papel="alert">{erroCurso}</Alerta>
+                                    {:else if cursoDetalhe && cursoAbertoId === cursoRelatorioId}
+                                        <!-- Relatório curricular visual (modelo
+                                             Relatorio_Curricular_Visual.pdf), com o mesmo detalhe. -->
+                                        <RelatorioCurricular curso={cursoDetalhe} />
+                                    {/if}
+                                </section>
+                            </div>
+                        </section>
+                    {/if}
+                    {#if cursoAbertoId !== null && !relatoriosEnqueteAbertos}
                         <!-- O detalhe do curso abre na própria página (§12), embaixo da
                              tabela de Cadastrados (padrão do relatório de avisos). -->
                         <section class="sys-cartao gs-detalhe-pagina"
@@ -5665,516 +5621,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     {/each}
                                 </nav>
 
-                                {#if secaoCurso === 'resumo'}
-                                    <section class="gs-kpis" aria-label="Indicadores do curso">
-                                        <Kpi rotulo="Unidades" nota="No currículo">{cursoDetalhe.totalunidades}</Kpi>
-                                        <Kpi rotulo="Carga horária" nota="Soma dos vínculos">
-                                            {cursoDetalhe.cargahorariatotal} h</Kpi>
-                                        <Kpi rotulo="Avaliações" nota="Ligadas às unidades">
-                                            {cursoDetalhe.totalavaliacoes}</Kpi>
-                                        <Kpi rotulo="Turmas" nota="No vínculo do curso">{cursoDetalhe.turmas.length}</Kpi>
-                                    </section>
-
-                                    <dl class="gs-informe-dados">
-                                        <div>
-                                            <dt>Título</dt>
-                                            <dd>{cursoDetalhe.title}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tipo</dt>
-                                            <dd>{cursoDetalhe.tiponome || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Projeto pedagógico</dt>
-                                            <dd>{cursoDetalhe.projeto?.name || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Currículo</dt>
-                                            <dd>{cursoDetalhe.curriculo?.name || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Perfil por competências</dt>
-                                            <dd>{cursoDetalhe.perfil?.name || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Situação do vínculo</dt>
-                                            <dd>
-                                                <Selo tom={tomVinculo(cursoDetalhe.situacaovinculo)}>
-                                                    {rotuloVinculo(cursoDetalhe.situacaovinculo)}
-                                                </Selo>
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>Vínculos</dt>
-                                            <dd>{cursoDetalhe.totalvinculos}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Criado em</dt>
-                                            <dd>{data(cursoDetalhe.timecreated)}</dd>
-                                        </div>
-                                    </dl>
-
-                                    <section class="gs-bloco">
-                                        <h4>Conteúdos curriculares</h4>
-                                        <p class="sys-muted">
-                                            Percentual sobre {cursoDetalhe.percentuais.total} conteúdo(s)
-                                            do currículo.
-                                        </p>
-                                        <div class="gs-relatorio-tabela">
-                                            <Table hoverable={true} striped={true} border={false}
-                                                class="sys-tabela">
-                                                <thead>
-                                                    <tr>
-                                                        <th scope="col">Grupo</th>
-                                                        <th scope="col">Situação</th>
-                                                        <th scope="col" class="gs-numero">Conteúdos</th>
-                                                        <th scope="col" class="gs-numero">Percentual</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {#each percentuaisCurso as item (item.grupo + item.rotulo)}
-                                                        <TableBodyRow>
-                                                            <td>{item.grupo}</td>
-                                                            <td>{item.rotulo}</td>
-                                                            <td class="gs-numero">{item.quantidade}</td>
-                                                            <td class="gs-numero">{item.percentual}%</td>
-                                                        </TableBodyRow>
-                                                    {/each}
-                                                </tbody>
-                                            </Table>
-                                        </div>
-                                    </section>
-
-                                {:else if secaoCurso === 'projeto'}
-                                    <section class="gs-bloco">
-                                        <h4>Projeto pedagógico de curso</h4>
-                                        {#if cursoDetalhe.projeto}
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.projeto.title}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Sigla</dt>
-                                                    <dd>{cursoDetalhe.projeto.sigla || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Descrição</dt>
-                                                    <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Frequência de referência</dt>
-                                                    <dd>{cursoDetalhe.projeto.frequencia > 0
-                                                        ? `${cursoDetalhe.projeto.frequencia}%`
-                                                        : 'Sem regra'}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Currículo herdado</dt>
-                                                    <dd>{cursoDetalhe.projeto.curriculonome || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Perfil por competências herdado</dt>
-                                                    <dd>{cursoDetalhe.projeto.perfilnome || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Criado em</dt>
-                                                    <dd>{data(cursoDetalhe.projeto.timecreated)}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Alterado em</dt>
-                                                    <dd>{data(cursoDetalhe.projeto.timemodified)}</dd>
-                                                </div>
-                                            </dl>
-                                            <p class="gs-curso-rotulo">Regra da nota da unidade</p>
-                                            {#if cursoDetalhe.projeto.regranota.length}
-                                                <ul class="gs-curso-lista">
-                                                    {#each cursoDetalhe.projeto.regranota as regra (regra.tipoid)}
-                                                        <li>
-                                                            {regra.nome || 'Modalidade removida'} — peso {regra.peso}
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {:else}
-                                                <p class="sys-muted">Sem regra de nota: a nota da unidade é lançada no livro.</p>
-                                            {/if}
-                                        {:else}
-                                            <p class="sys-vazio">Nenhum projeto pedagógico vinculado.</p>
-                                        {/if}
-                                    </section>
-                                {:else if secaoCurso === 'curriculo'}
-                                    <section class="gs-bloco">
-                                        <h4>Currículo</h4>
-                                        {#if cursoDetalhe.curriculo}
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.curriculo.title}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Descrição</dt>
-                                                    <dd>{cursoDetalhe.curriculo.description || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Início</dt>
-                                                    <dd>{cursoDetalhe.curriculo.datainicio
-                                                        ? dataCurta(cursoDetalhe.curriculo.datainicio)
-                                                        : SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Unidades</dt>
-                                                    <dd>{cursoDetalhe.totalunidades}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Carga horária</dt>
-                                                    <dd>{cursoDetalhe.cargahorariatotal} h</dd>
-                                                </div>
-                                            </dl>
-
-                                            <h5 class="gs-curso-subtitulo">Estrutura curricular</h5>
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Módulos</dt>
-                                                    <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
-                                                        unidade.modulonome)).join(' · ') || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Períodos</dt>
-                                                    <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
-                                                        unidade.periodonome)).join(' · ') || SEM_DATA}</dd>
-                                                </div>
-                                            </dl>
-
-                                        {:else}
-                                            <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
-                                        {/if}
-                                    </section>
-                                {:else if secaoCurso === 'unidades'}
-                                    <section class="gs-bloco">
-                                        <h4>Unidades didáticas do currículo</h4>
-                                        {#if !cursoDetalhe.vinculosuc.length}
-                                            <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
-                                        {:else}
-                                            <div class="gs-relatorio-tabela">
-                                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Unidade didática</th>
-                                                            <th scope="col">Módulo</th>
-                                                            <th scope="col">Período</th>
-                                                            <th scope="col" class="gs-numero">Carga</th>
-                                                            <th scope="col">Pré-requisitos</th>
-                                                            <th scope="col"><span class="gs-oculto">Detalhes</span></th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
-                                                            <TableBodyRow>
-                                                                <td>
-                                                                    <strong>{unidade.unidadecurricularnome}</strong>
-                                                                    <div class="gs-relatorio-meta">
-                                                                        <span>{unidade.unidadecode}</span>
-                                                                        {#if unidade.tiponome}<span>{unidade.tiponome}</span>{/if}
-                                                                    </div>
-                                                                </td>
-                                                                <td>{unidade.modulonome || SEM_DATA}</td>
-                                                                <td>{unidade.periodonome || SEM_DATA}</td>
-                                                                <td class="gs-numero">{unidade.cargahoraria} h</td>
-                                                                <td>
-                                                                    {#if unidade.prerequisitos.length}
-                                                                        <div class="gs-curso-vinculos">
-                                                                            {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                                <Selo tom="neutro">{prerequisito}</Selo>
-                                                                            {/each}
-                                                                        </div>
-                                                                    {:else}
-                                                                        <span class="sys-muted">—</span>
-                                                                    {/if}
-                                                                </td>
-                                                                <td>
-                                                                    <button type="button"
-                                                                        class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                                        aria-expanded={unidadeCursoAberta === unidade.id}
-                                                                        onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
-                                                                            ? null
-                                                                            : unidade.id)}>
-                                                                        {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
-                                                                    </button>
-                                                                </td>
-                                                            </TableBodyRow>
-                                                            {#if unidadeCursoAberta === unidade.id}
-                                                                <TableBodyRow>
-                                                                    <td colspan="6">
-                                                                        <div class="gs-curso-unidade">
-                                                                            <h5>Detalhes da unidade</h5>
-                                                                            <dl class="gs-informe-dados">
-                                                                                <div>
-                                                                                    <dt>Título</dt>
-                                                                                    <dd>{unidade.unidadecurricularnome}</dd>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <dt>Sigla</dt>
-                                                                                    <dd>{unidade.unidadesigla || SEM_DATA}</dd>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <dt>Tipo</dt>
-                                                                                    <dd>{unidade.tiponome || SEM_DATA}</dd>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <dt>Campo curricular</dt>
-                                                                                    <dd>{unidade.campo || SEM_DATA}</dd>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <dt>Carga horária</dt>
-                                                                                    <dd>{unidade.cargahoraria} h</dd>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <dt>Cursos Moodle</dt>
-                                                                                    <dd>{unidade.cursos.join(', ') || SEM_DATA}</dd>
-                                                                                </div>
-                                                                            </dl>
-                                                                            {#if unidade.unidadedescricao}
-                                                                                <p class="gs-curso-linha">{unidade.unidadedescricao}</p>
-                                                                            {/if}
-                                                                            {#if unidade.ementasdetalhe.length}
-                                                                                <p class="gs-curso-rotulo">Ementas</p>
-                                                                                {#each unidade.ementasdetalhe as ementa (ementa.id)}
-                                                                                    <div class="gs-curso-ementa">
-                                                                                        <strong>{ementa.title}</strong>
-                                                                                        {#if ementa.description}
-                                                                                            <p class="gs-curso-linha">{ementa.description}</p>
-                                                                                        {/if}
-                                                                                    </div>
-                                                                                {/each}
-                                                                            {/if}
-                                                                            {#if unidade.conteudosdetalhe.length}
-                                                                                <p class="gs-curso-rotulo">Conteúdos curriculares</p>
-                                                                                <ul class="gs-curso-lista">
-                                                                                    {#each unidade.conteudosdetalhe as conteudo (conteudo.id)}
-                                                                                        <li>
-                                                                                            <strong>{conteudo.title}</strong>
-                                                                                            <span class="gs-relatorio-meta">
-                                                                                                <span>{conteudo.teoria && conteudo.pratica
-                                                                                                    ? 'Te/Pr'
-                                                                                                    : conteudo.teoria
-                                                                                                        ? 'Te'
-                                                                                                        : conteudo.pratica ? 'Pr' : 'Sem natureza'}</span>
-                                                                                                <span>{conteudo.tiposconteudo.join(', ') || 'Sem tipo'}</span>
-                                                                                                {#if conteudo.competencias.length}
-                                                                                                    <span>Competências: {conteudo.competencias.join(', ')}</span>
-                                                                                                {/if}
-                                                                                            </span>
-                                                                                            {#if conteudo.description}
-                                                                                                <span class="gs-curso-linha">{conteudo.description}</span>
-                                                                                            {/if}
-                                                                                        </li>
-                                                                                    {/each}
-                                                                                </ul>
-                                                                            {/if}
-                                                                            {#if unidade.competencias.length}
-                                                                                <p class="gs-curso-rotulo">Competências</p>
-                                                                                <div class="gs-curso-vinculos">
-                                                                                    {#each unidade.competencias as competencia (competencia)}
-                                                                                        <Selo tom="neutro">{competencia}</Selo>
-                                                                                    {/each}
-                                                                                </div>
-                                                                            {/if}
-                                                                        </div>
-                                                                    </td>
-                                                                </TableBodyRow>
-                                                            {/if}
-                                                        {/each}
-                                                    </tbody>
-                                                </Table>
-                                            </div>
-                                        {/if}
-                                    </section>
-                                {:else if secaoCurso === 'ementas'}
-                                    <section class="gs-bloco">
-                                        <h4>Ementas e conteúdos curriculares</h4>
-                                        {#if !cursoDetalhe.vinculosuc.length}
-                                            <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
-                                        {:else}
-                                            {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
-                                                <article class="sys-cartao gs-curso-avaliacao">
-                                                    <div class="sys-cartao-corpo">
-                                                        <h5>{unidade.unidadecurricularnome}</h5>
-                                                        <p class="gs-relatorio-meta">
-                                                            <span>{unidade.unidadesigla || 'Sem sigla'}</span>
-                                                            <span>{unidade.tiponome || 'Sem tipo'}</span>
-                                                            <span>{unidade.campo || 'Sem campo curricular'}</span>
-                                                        </p>
-                                                        {#if unidade.unidadedescricao}
-                                                            <p class="gs-curso-linha">{unidade.unidadedescricao}</p>
-                                                        {/if}
-                                                        {#if unidade.ementasdetalhe.length}
-                                                            {#each unidade.ementasdetalhe as ementa (ementa.id)}
-                                                                <div class="gs-curso-ementa">
-                                                                    <strong>{ementa.title}</strong>
-                                                                    {#if ementa.description}
-                                                                        <p class="gs-curso-linha">{ementa.description}</p>
-                                                                    {/if}
-                                                                </div>
-                                                            {/each}
-                                                        {:else}
-                                                            <p class="sys-muted">Nenhuma ementa vinculada.</p>
-                                                        {/if}
-                                                        {#if unidade.conteudosdetalhe.length}
-                                                            <p class="gs-curso-rotulo">Conteúdos curriculares</p>
-                                                            <div class="gs-relatorio-tabela">
-                                                                <Table hoverable={true} striped={true} border={false}
-                                                                    class="sys-tabela">
-                                                                    <thead>
-                                                                        <tr>
-                                                                            <th scope="col">Conteúdo</th>
-                                                                            <th scope="col">Natureza</th>
-                                                                            <th scope="col">Tipo</th>
-                                                                            <th scope="col">Competências</th>
-                                                                        </tr>
-                                                                    </thead>
-                                                                    <tbody>
-                                                                        {#each unidade.conteudosdetalhe as conteudo (conteudo.id)}
-                                                                            <TableBodyRow>
-                                                                                <td>
-                                                                                    <strong>{conteudo.title}</strong>
-                                                                                    {#if conteudo.description}
-                                                                                        <div class="gs-relatorio-meta">
-                                                                                            <span>{conteudo.description}</span>
-                                                                                        </div>
-                                                                                    {/if}
-                                                                                </td>
-                                                                                <td>{conteudo.teoria && conteudo.pratica
-                                                                                    ? 'Te/Pr'
-                                                                                    : conteudo.teoria
-                                                                                        ? 'Te'
-                                                                                        : conteudo.pratica ? 'Pr' : SEM_DATA}</td>
-                                                                                <td>{conteudo.tiposconteudo.join(', ') || SEM_DATA}</td>
-                                                                                <td>{conteudo.competencias.join(', ') || SEM_DATA}</td>
-                                                                            </TableBodyRow>
-                                                                        {/each}
-                                                                    </tbody>
-                                                                </Table>
-                                                            </div>
-                                                        {:else}
-                                                            <p class="sys-muted">Nenhum conteúdo curricular vinculado.</p>
-                                                        {/if}
-                                                    </div>
-                                                </article>
-                                            {/each}
-                                        {/if}
-                                    </section>
-                                {:else if secaoCurso === 'avaliacoes'}
-                                    <section class="gs-bloco">
-                                        <h4>Avaliações da aprendizagem do currículo</h4>
-                                        {#if !cursoDetalhe.avaliacoes.length}
-                                            <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
-                                        {:else}
-                                            {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
-                                                <article class="sys-cartao gs-curso-avaliacao">
-                                                    <div class="sys-cartao-corpo">
-                                                        <h5>{avaliacao.name}</h5>
-                                                        <p class="gs-relatorio-meta">
-                                                            <span>{avaliacao.title}</span>
-                                                            <span>{avaliacao.sigla || 'Sem sigla'}</span>
-                                                            <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
-                                                        </p>
-                                                        {#if avaliacao.description}
-                                                            <p class="gs-curso-linha">{avaliacao.description}</p>
-                                                        {/if}
-                                                        <p class="gs-curso-linha">
-                                                            <strong>Unidades:</strong>
-                                                            {avaliacao.unidades.join(', ') || SEM_DATA}
-                                                        </p>
-                                                        <p class="gs-curso-linha">
-                                                            <strong>Ementas:</strong>
-                                                            {avaliacao.ementas.join(', ') || SEM_DATA}
-                                                        </p>
-                                                        <p class="gs-curso-linha">
-                                                            <strong>Quizzes:</strong>
-                                                            {avaliacao.quizzes.join(', ') || SEM_DATA}
-                                                        </p>
-                                                    </div>
-                                                </article>
-                                            {/each}
-                                        {/if}
-                                    </section>
-                                {:else if secaoCurso === 'perfil'}
-                                    <section class="gs-bloco">
-                                        <h4>Perfil por competências</h4>
-                                        {#if cursoDetalhe.perfil}
-                                            <dl class="gs-informe-dados">
-                                                <div>
-                                                    <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.perfil.title}</dd>
-                                                </div>
-                                                <div>
-                                                </div>
-                                            </dl>
-                                        {:else}
-                                            <p class="sys-vazio">Nenhum perfil por competências vinculado.</p>
-                                        {/if}
-                                    </section>
-
-                                    <section class="gs-bloco">
-                                        <h4>Turmas</h4>
-                                        {#if cursoDetalhe.turmas.length}
-                                            <div class="gs-curso-vinculos">
-                                                {#each cursoDetalhe.turmas as turma (turma)}
-                                                    <Selo tom="info">{turma}</Selo>
-                                                {/each}
-                                            </div>
-                                        {:else}
-                                            <p class="sys-muted">Nenhuma turma no vínculo.</p>
-                                        {/if}
-                                    </section>
-
-                                    <section class="gs-bloco">
-                                        <h4>Especialidades</h4>
-                                        {#if cursoDetalhe.especialidades.length}
-                                            <div class="gs-curso-vinculos">
-                                                {#each cursoDetalhe.especialidades as especialidade (especialidade)}
-                                                    <Selo tom="neutro">{especialidade}</Selo>
-                                                {/each}
-                                            </div>
-                                        {:else}
-                                            <p class="sys-muted">Nenhuma especialidade no vínculo.</p>
-                                        {/if}
-                                    </section>
-                                {:else}
-                                    <section class="gs-bloco">
-                                        <h4>Mapa curricular</h4>
-                                        <p class="sys-muted">
-                                            Cada unidade didática do currículo e as unidades que precisam ser
-                                            cumpridas antes dela.
-                                        </p>
-                                        {#if !cursoDetalhe.vinculosuc.length}
-                                            <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
-                                        {:else}
-                                            <ul class="gs-mapa">
-                                                {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
-                                                    <li>
-                                                        <span class="gs-mapa-no">
-                                                            <strong>{unidade.unidadecurricularnome}</strong>
-                                                            <span class="sys-muted">
-                                                                {unidade.periodonome || 'Sem período'}
-                                                                · {unidade.cargahoraria} h
-                                                            </span>
-                                                        </span>
-                                                        <span class="gs-mapa-seta" aria-hidden="true">→</span>
-                                                        <span class="gs-mapa-prerequisitos">
-                                                            {#if unidade.prerequisitos.length}
-                                                                {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                    <Selo tom="neutro">{prerequisito}</Selo>
-                                                                {/each}
-                                                            {:else}
-                                                                <span class="sys-muted">Sem pré-requisito</span>
-                                                            {/if}
-                                                        </span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-                                    </section>
-                                {/if}
+                                {@render secaoCursoConteudo(secaoCurso)}
                             {/if}
                         </section>
                             </div>
@@ -6268,6 +5715,524 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         </div>
     </section>
 {/if}
+
+{#snippet secaoCursoConteudo(secao: SecaoCurso)}
+    <!-- Uma seção do detalhe do curso acadêmico: a mesma marcação serve às abas do
+         detalhe (embaixo da tabela de Cadastrados) e ao card Relatórios, que mostra
+         todas as seções do curso escolhido em sequência, na mesma página. -->
+    {#if cursoDetalhe}
+        {#if secao === 'resumo'}
+            <section class="gs-kpis" aria-label="Indicadores do curso">
+                <Kpi rotulo="Unidades" nota="No currículo">{cursoDetalhe.totalunidades}</Kpi>
+                <Kpi rotulo="Carga horária" nota="Soma dos vínculos">
+                    {cursoDetalhe.cargahorariatotal} h</Kpi>
+                <Kpi rotulo="Avaliações" nota="Ligadas às unidades">
+                    {cursoDetalhe.totalavaliacoes}</Kpi>
+                <Kpi rotulo="Turmas" nota="No vínculo do curso">{cursoDetalhe.turmas.length}</Kpi>
+            </section>
+
+            <dl class="gs-informe-dados">
+                <div>
+                    <dt>Título</dt>
+                    <dd>{cursoDetalhe.title}</dd>
+                </div>
+                <div>
+                    <dt>Tipo</dt>
+                    <dd>{cursoDetalhe.tiponome || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Projeto pedagógico</dt>
+                    <dd>{cursoDetalhe.projeto?.name || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Currículo</dt>
+                    <dd>{cursoDetalhe.curriculo?.name || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Perfil por competências</dt>
+                    <dd>{cursoDetalhe.perfil?.name || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Situação do vínculo</dt>
+                    <dd>
+                        <Selo tom={tomVinculo(cursoDetalhe.situacaovinculo)}>
+                            {rotuloVinculo(cursoDetalhe.situacaovinculo)}
+                        </Selo>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Vínculos</dt>
+                    <dd>{cursoDetalhe.totalvinculos}</dd>
+                </div>
+                <div>
+                    <dt>Criado em</dt>
+                    <dd>{data(cursoDetalhe.timecreated)}</dd>
+                </div>
+            </dl>
+
+            <section class="gs-bloco">
+                <h4>Conteúdos curriculares</h4>
+                <p class="sys-muted">
+                    Percentual sobre {cursoDetalhe.percentuais.total} conteúdo(s)
+                    do currículo.
+                </p>
+                <div class="gs-relatorio-tabela">
+                    <Table hoverable={true} striped={true} border={false}
+                        class="sys-tabela">
+                        <thead>
+                            <tr>
+                                <th scope="col">Grupo</th>
+                                <th scope="col">Situação</th>
+                                <th scope="col" class="gs-numero">Conteúdos</th>
+                                <th scope="col" class="gs-numero">Percentual</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {#each percentuaisCurso as item (item.grupo + item.rotulo)}
+                                <TableBodyRow>
+                                    <td>{item.grupo}</td>
+                                    <td>{item.rotulo}</td>
+                                    <td class="gs-numero">{item.quantidade}</td>
+                                    <td class="gs-numero">{item.percentual}%</td>
+                                </TableBodyRow>
+                            {/each}
+                        </tbody>
+                    </Table>
+                </div>
+            </section>
+
+        {:else if secao === 'projeto'}
+            <section class="gs-bloco">
+                <h4>Projeto pedagógico de curso</h4>
+                {#if cursoDetalhe.projeto}
+                    <dl class="gs-informe-dados">
+                        <div>
+                            <dt>Título</dt>
+                            <dd>{cursoDetalhe.projeto.title}</dd>
+                        </div>
+                        <div>
+                            <dt>Sigla</dt>
+                            <dd>{cursoDetalhe.projeto.sigla || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Descrição</dt>
+                            <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Frequência de referência</dt>
+                            <dd>{cursoDetalhe.projeto.frequencia > 0
+                                ? `${cursoDetalhe.projeto.frequencia}%`
+                                : 'Sem regra'}</dd>
+                        </div>
+                        <div>
+                            <dt>Currículo herdado</dt>
+                            <dd>{cursoDetalhe.projeto.curriculonome || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Perfil por competências herdado</dt>
+                            <dd>{cursoDetalhe.projeto.perfilnome || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Criado em</dt>
+                            <dd>{data(cursoDetalhe.projeto.timecreated)}</dd>
+                        </div>
+                        <div>
+                            <dt>Alterado em</dt>
+                            <dd>{data(cursoDetalhe.projeto.timemodified)}</dd>
+                        </div>
+                    </dl>
+                    <p class="gs-curso-rotulo">Regra da nota da unidade</p>
+                    {#if cursoDetalhe.projeto.regranota.length}
+                        <ul class="gs-curso-lista">
+                            {#each cursoDetalhe.projeto.regranota as regra (regra.tipoid)}
+                                <li>
+                                    {regra.nome || 'Modalidade removida'} — peso {regra.peso}
+                                </li>
+                            {/each}
+                        </ul>
+                    {:else}
+                        <p class="sys-muted">Sem regra de nota: a nota da unidade é lançada no livro.</p>
+                    {/if}
+                {:else}
+                    <p class="sys-vazio">Nenhum projeto pedagógico vinculado.</p>
+                {/if}
+            </section>
+        {:else if secao === 'curriculo'}
+            <section class="gs-bloco">
+                <h4>Currículo</h4>
+                {#if cursoDetalhe.curriculo}
+                    <dl class="gs-informe-dados">
+                        <div>
+                            <dt>Título</dt>
+                            <dd>{cursoDetalhe.curriculo.title}</dd>
+                        </div>
+                        <div>
+                            <dt>Descrição</dt>
+                            <dd>{cursoDetalhe.curriculo.description || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Início</dt>
+                            <dd>{cursoDetalhe.curriculo.datainicio
+                                ? dataCurta(cursoDetalhe.curriculo.datainicio)
+                                : SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Unidades</dt>
+                            <dd>{cursoDetalhe.totalunidades}</dd>
+                        </div>
+                        <div>
+                            <dt>Carga horária</dt>
+                            <dd>{cursoDetalhe.cargahorariatotal} h</dd>
+                        </div>
+                    </dl>
+
+                    <h5 class="gs-curso-subtitulo">Estrutura curricular</h5>
+                    <dl class="gs-informe-dados">
+                        <div>
+                            <dt>Módulos</dt>
+                            <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                unidade.modulonome)).join(' · ') || SEM_DATA}</dd>
+                        </div>
+                        <div>
+                            <dt>Períodos</dt>
+                            <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                unidade.periodonome)).join(' · ') || SEM_DATA}</dd>
+                        </div>
+                    </dl>
+
+                {:else}
+                    <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
+                {/if}
+            </section>
+        {:else if secao === 'unidades'}
+            <section class="gs-bloco">
+                <h4>Unidades didáticas do currículo</h4>
+                {#if !cursoDetalhe.vinculosuc.length}
+                    <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
+                {:else}
+                    <div class="gs-relatorio-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Unidade didática</th>
+                                    <th scope="col">Módulo</th>
+                                    <th scope="col">Período</th>
+                                    <th scope="col" class="gs-numero">Carga</th>
+                                    <th scope="col">Pré-requisitos</th>
+                                    <th scope="col"><span class="gs-oculto">Detalhes</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                    <TableBodyRow>
+                                        <td>
+                                            <strong>{unidade.unidadecurricularnome}</strong>
+                                            <div class="gs-relatorio-meta">
+                                                <span>{unidade.unidadecode}</span>
+                                                {#if unidade.tiponome}<span>{unidade.tiponome}</span>{/if}
+                                            </div>
+                                        </td>
+                                        <td>{unidade.modulonome || SEM_DATA}</td>
+                                        <td>{unidade.periodonome || SEM_DATA}</td>
+                                        <td class="gs-numero">{unidade.cargahoraria} h</td>
+                                        <td>
+                                            {#if unidade.prerequisitos.length}
+                                                <div class="gs-curso-vinculos">
+                                                    {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                                        <Selo tom="neutro">{prerequisito}</Selo>
+                                                    {/each}
+                                                </div>
+                                            {:else}
+                                                <span class="sys-muted">—</span>
+                                            {/if}
+                                        </td>
+                                        <td>
+                                            <button type="button"
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-expanded={unidadeCursoAberta === unidade.id}
+                                                onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
+                                                    ? null
+                                                    : unidade.id)}>
+                                                {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
+                                            </button>
+                                        </td>
+                                    </TableBodyRow>
+                                    {#if unidadeCursoAberta === unidade.id}
+                                        <TableBodyRow>
+                                            <td colspan="6">
+                                                <div class="gs-curso-unidade">
+                                                    <h5>Detalhes da unidade</h5>
+                                                    <dl class="gs-informe-dados">
+                                                        <div>
+                                                            <dt>Título</dt>
+                                                            <dd>{unidade.unidadecurricularnome}</dd>
+                                                        </div>
+                                                        <div>
+                                                            <dt>Sigla</dt>
+                                                            <dd>{unidade.unidadesigla || SEM_DATA}</dd>
+                                                        </div>
+                                                        <div>
+                                                            <dt>Tipo</dt>
+                                                            <dd>{unidade.tiponome || SEM_DATA}</dd>
+                                                        </div>
+                                                        <div>
+                                                            <dt>Campo curricular</dt>
+                                                            <dd>{unidade.campo || SEM_DATA}</dd>
+                                                        </div>
+                                                        <div>
+                                                            <dt>Carga horária</dt>
+                                                            <dd>{unidade.cargahoraria} h</dd>
+                                                        </div>
+                                                        <div>
+                                                            <dt>Cursos Moodle</dt>
+                                                            <dd>{unidade.cursos.join(', ') || SEM_DATA}</dd>
+                                                        </div>
+                                                    </dl>
+                                                    {#if unidade.unidadedescricao}
+                                                        <p class="gs-curso-linha">{unidade.unidadedescricao}</p>
+                                                    {/if}
+                                                    {#if unidade.ementasdetalhe.length}
+                                                        <p class="gs-curso-rotulo">Ementas</p>
+                                                        {#each unidade.ementasdetalhe as ementa (ementa.id)}
+                                                            <div class="gs-curso-ementa">
+                                                                <strong>{ementa.title}</strong>
+                                                                {#if ementa.description}
+                                                                    <p class="gs-curso-linha">{ementa.description}</p>
+                                                                {/if}
+                                                            </div>
+                                                        {/each}
+                                                    {/if}
+                                                    {#if unidade.conteudosdetalhe.length}
+                                                        <p class="gs-curso-rotulo">Conteúdos curriculares</p>
+                                                        <ul class="gs-curso-lista">
+                                                            {#each unidade.conteudosdetalhe as conteudo (conteudo.id)}
+                                                                <li>
+                                                                    <strong>{conteudo.title}</strong>
+                                                                    <span class="gs-relatorio-meta">
+                                                                        <span>{conteudo.teoria && conteudo.pratica
+                                                                            ? 'Te/Pr'
+                                                                            : conteudo.teoria
+                                                                                ? 'Te'
+                                                                                : conteudo.pratica ? 'Pr' : 'Sem natureza'}</span>
+                                                                        <span>{conteudo.tiposconteudo.join(', ') || 'Sem tipo'}</span>
+                                                                        {#if conteudo.competencias.length}
+                                                                            <span>Competências: {conteudo.competencias.join(', ')}</span>
+                                                                        {/if}
+                                                                    </span>
+                                                                    {#if conteudo.description}
+                                                                        <span class="gs-curso-linha">{conteudo.description}</span>
+                                                                    {/if}
+                                                                </li>
+                                                            {/each}
+                                                        </ul>
+                                                    {/if}
+                                                    {#if unidade.competencias.length}
+                                                        <p class="gs-curso-rotulo">Competências</p>
+                                                        <div class="gs-curso-vinculos">
+                                                            {#each unidade.competencias as competencia (competencia)}
+                                                                <Selo tom="neutro">{competencia}</Selo>
+                                                            {/each}
+                                                        </div>
+                                                    {/if}
+                                                </div>
+                                            </td>
+                                        </TableBodyRow>
+                                    {/if}
+                                {/each}
+                            </tbody>
+                        </Table>
+                    </div>
+                {/if}
+            </section>
+        {:else if secao === 'ementas'}
+            <section class="gs-bloco">
+                <h4>Ementas e conteúdos curriculares</h4>
+                {#if !cursoDetalhe.vinculosuc.length}
+                    <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
+                {:else}
+                    {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                        <article class="sys-cartao gs-curso-avaliacao">
+                            <div class="sys-cartao-corpo">
+                                <h5>{unidade.unidadecurricularnome}</h5>
+                                <p class="gs-relatorio-meta">
+                                    <span>{unidade.unidadesigla || 'Sem sigla'}</span>
+                                    <span>{unidade.tiponome || 'Sem tipo'}</span>
+                                    <span>{unidade.campo || 'Sem campo curricular'}</span>
+                                </p>
+                                {#if unidade.unidadedescricao}
+                                    <p class="gs-curso-linha">{unidade.unidadedescricao}</p>
+                                {/if}
+                                {#if unidade.ementasdetalhe.length}
+                                    {#each unidade.ementasdetalhe as ementa (ementa.id)}
+                                        <div class="gs-curso-ementa">
+                                            <strong>{ementa.title}</strong>
+                                            {#if ementa.description}
+                                                <p class="gs-curso-linha">{ementa.description}</p>
+                                            {/if}
+                                        </div>
+                                    {/each}
+                                {:else}
+                                    <p class="sys-muted">Nenhuma ementa vinculada.</p>
+                                {/if}
+                                {#if unidade.conteudosdetalhe.length}
+                                    <p class="gs-curso-rotulo">Conteúdos curriculares</p>
+                                    <div class="gs-relatorio-tabela">
+                                        <Table hoverable={true} striped={true} border={false}
+                                            class="sys-tabela">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">Conteúdo</th>
+                                                    <th scope="col">Natureza</th>
+                                                    <th scope="col">Tipo</th>
+                                                    <th scope="col">Competências</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {#each unidade.conteudosdetalhe as conteudo (conteudo.id)}
+                                                    <TableBodyRow>
+                                                        <td>
+                                                            <strong>{conteudo.title}</strong>
+                                                            {#if conteudo.description}
+                                                                <div class="gs-relatorio-meta">
+                                                                    <span>{conteudo.description}</span>
+                                                                </div>
+                                                            {/if}
+                                                        </td>
+                                                        <td>{conteudo.teoria && conteudo.pratica
+                                                            ? 'Te/Pr'
+                                                            : conteudo.teoria
+                                                                ? 'Te'
+                                                                : conteudo.pratica ? 'Pr' : SEM_DATA}</td>
+                                                        <td>{conteudo.tiposconteudo.join(', ') || SEM_DATA}</td>
+                                                        <td>{conteudo.competencias.join(', ') || SEM_DATA}</td>
+                                                    </TableBodyRow>
+                                                {/each}
+                                            </tbody>
+                                        </Table>
+                                    </div>
+                                {:else}
+                                    <p class="sys-muted">Nenhum conteúdo curricular vinculado.</p>
+                                {/if}
+                            </div>
+                        </article>
+                    {/each}
+                {/if}
+            </section>
+        {:else if secao === 'avaliacoes'}
+            <section class="gs-bloco">
+                <h4>Avaliações da aprendizagem do currículo</h4>
+                {#if !cursoDetalhe.avaliacoes.length}
+                    <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
+                {:else}
+                    {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
+                        <article class="sys-cartao gs-curso-avaliacao">
+                            <div class="sys-cartao-corpo">
+                                <h5>{avaliacao.name}</h5>
+                                <p class="gs-relatorio-meta">
+                                    <span>{avaliacao.title}</span>
+                                    <span>{avaliacao.sigla || 'Sem sigla'}</span>
+                                    <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
+                                </p>
+                                {#if avaliacao.description}
+                                    <p class="gs-curso-linha">{avaliacao.description}</p>
+                                {/if}
+                                <p class="gs-curso-linha">
+                                    <strong>Unidades:</strong>
+                                    {avaliacao.unidades.join(', ') || SEM_DATA}
+                                </p>
+                                <p class="gs-curso-linha">
+                                    <strong>Ementas:</strong>
+                                    {avaliacao.ementas.join(', ') || SEM_DATA}
+                                </p>
+                                <p class="gs-curso-linha">
+                                    <strong>Quizzes:</strong>
+                                    {avaliacao.quizzes.join(', ') || SEM_DATA}
+                                </p>
+                            </div>
+                        </article>
+                    {/each}
+                {/if}
+            </section>
+        {:else if secao === 'perfil'}
+            <section class="gs-bloco">
+                <h4>Perfil por competências</h4>
+                {#if cursoDetalhe.perfil}
+                    <dl class="gs-informe-dados">
+                        <div>
+                            <dt>Título</dt>
+                            <dd>{cursoDetalhe.perfil.title}</dd>
+                        </div>
+                        <div>
+                        </div>
+                    </dl>
+                {:else}
+                    <p class="sys-vazio">Nenhum perfil por competências vinculado.</p>
+                {/if}
+            </section>
+
+            <section class="gs-bloco">
+                <h4>Turmas</h4>
+                {#if cursoDetalhe.turmas.length}
+                    <div class="gs-curso-vinculos">
+                        {#each cursoDetalhe.turmas as turma (turma)}
+                            <Selo tom="info">{turma}</Selo>
+                        {/each}
+                    </div>
+                {:else}
+                    <p class="sys-muted">Nenhuma turma no vínculo.</p>
+                {/if}
+            </section>
+
+            <section class="gs-bloco">
+                <h4>Especialidades</h4>
+                {#if cursoDetalhe.especialidades.length}
+                    <div class="gs-curso-vinculos">
+                        {#each cursoDetalhe.especialidades as especialidade (especialidade)}
+                            <Selo tom="neutro">{especialidade}</Selo>
+                        {/each}
+                    </div>
+                {:else}
+                    <p class="sys-muted">Nenhuma especialidade no vínculo.</p>
+                {/if}
+            </section>
+        {:else}
+            <section class="gs-bloco">
+                <h4>Mapa curricular</h4>
+                <p class="sys-muted">
+                    Cada unidade didática do currículo e as unidades que precisam ser
+                    cumpridas antes dela.
+                </p>
+                {#if !cursoDetalhe.vinculosuc.length}
+                    <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
+                {:else}
+                    <ul class="gs-mapa">
+                        {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                            <li>
+                                <span class="gs-mapa-no">
+                                    <strong>{unidade.unidadecurricularnome}</strong>
+                                    <span class="sys-muted">
+                                        {unidade.periodonome || 'Sem período'}
+                                        · {unidade.cargahoraria} h
+                                    </span>
+                                </span>
+                                <span class="gs-mapa-seta" aria-hidden="true">→</span>
+                                <span class="gs-mapa-prerequisitos">
+                                    {#if unidade.prerequisitos.length}
+                                        {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                            <Selo tom="neutro">{prerequisito}</Selo>
+                                        {/each}
+                                    {:else}
+                                        <span class="sys-muted">Sem pré-requisito</span>
+                                    {/if}
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+        {/if}
+    {/if}
+{/snippet}
 
 {#snippet parecerEnquete()}
     {#if enqueteSelecionada?.podeparecer}
@@ -6883,6 +6848,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 <ToastStack bind:this={toasts} />
 
 <style>
+    .gs-curso-relatorios-filtro {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.6rem 1rem;
+        margin: 0.75rem 0;
+    }
     /* Atalhos em três grupos: os relatórios de leitura, as telas de Análise e
        as de Arquivo, separados por divisor horizontal (§6). */
     .gs-atalhos-grupos {

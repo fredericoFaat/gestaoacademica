@@ -432,7 +432,7 @@
                 unidadecurricularids = [...registro.unidadecurricularids];
                 ementaids = [...((registro as { ementaids?: number[] }).ementaids ?? [])];
                 avaliacaotipoids = [...registro.avaliacaotipoids];
-                quizids = [...registro.quizids];
+                quizids = registro.quizids.slice(0, 1); // um quiz por avaliação
                 derivarCascataAvaliacao();
             }
             return;
@@ -578,7 +578,7 @@
                     sigla: avaliacao.sigla,
                     avaliacaotipoid: avaliacao.avaliacaotipoid,
                     ementaids: [...avaliacao.ementaids],
-                    quizids: [...avaliacao.quizids],
+                    quizids: avaliacao.quizids.slice(0, 1), // um quiz por avaliação
                 })),
             }));
         for (const linha of linhas) {
@@ -1592,9 +1592,22 @@
                                                                     textoVazio="Nenhuma ementa cadastrada para esta unidade didática." />
                                                             </div>
                                                             <div class="ccr-campo-largo">
-                                                                <MultiSelect rotulo="Quizzes do Moodle" opcoes={opcoesQuizzesDaLinha(linha)}
-                                                                    bind:selecionados={avaliacao.quizids}
-                                                                    textoVazio="Nenhum quiz nos cursos do Moodle deste vínculo." />
+                                                                <!-- Um quiz só por avaliação: seleção única (o servidor
+                                                                     continua guardando a lista `quizids`). -->
+                                                                <label class="sys-label" for={`ccr-avaliacao-quiz-${avaliacao.chave}`}>Quiz do Moodle</label>
+                                                                <select id={`ccr-avaliacao-quiz-${avaliacao.chave}`} class="sys-selecao"
+                                                                    value={avaliacao.quizids[0] ?? 0}
+                                                                    disabled={opcoesQuizzesDaLinha(linha).length === 0}
+                                                                    onchange={(evento) => {
+                                                                        const id = Number(evento.currentTarget.value);
+                                                                        avaliacao.quizids = id > 0 ? [id] : [];
+                                                                    }}>
+                                                                    <option value={0}>{opcoesQuizzesDaLinha(linha).length
+                                                                        ? 'Nenhum quiz' : 'Nenhum quiz nos cursos do Moodle deste vínculo'}</option>
+                                                                    {#each opcoesQuizzesDaLinha(linha) as opcao (opcao.id)}
+                                                                        <option value={opcao.id}>{opcao.nome}</option>
+                                                                    {/each}
+                                                                </select>
                                                             </div>
                                                         </div>
                                                     </li>
@@ -1892,9 +1905,20 @@
         bind:selecionados={ementaids}
         textoVazio="Nenhuma ementa cadastrada para as unidades escolhidas."
         desabilitado={unidadecurricularids.length === 0} />
-    <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
-        bind:selecionados={quizids}
-        textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
+    <!-- Um quiz só por avaliação: seleção única (o servidor guarda a lista `quizids`). -->
+    <label class="sys-label" for="ccr-avaliacao-quiz">Quiz dos cursos vinculados (opcional)</label>
+    <select id="ccr-avaliacao-quiz" class="sys-selecao" value={quizids[0] ?? 0}
+        disabled={opcoesQuizzes.length === 0}
+        onchange={(evento) => {
+            const id = Number(evento.currentTarget.value);
+            quizids = id > 0 ? [id] : [];
+        }}>
+        <option value={0}>{opcoesQuizzes.length
+            ? 'Nenhum quiz' : 'Nenhum quiz nos cursos vinculados às unidades escolhidas'}</option>
+        {#each opcoesQuizzes as opcao (opcao.id)}
+            <option value={opcao.id}>{opcao.nome}</option>
+        {/each}
+    </select>
 {/snippet}
 
 {#snippet acoesSimples()}
