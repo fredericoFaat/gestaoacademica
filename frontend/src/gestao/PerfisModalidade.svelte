@@ -14,7 +14,7 @@
         perfis?: string[];
         /**
          * Número do bloco no formulário (os campos vêm antes e depois dele). Sem
-         * número (formulários no padrão do plano, CadastroPlano) a legenda sai só
+         * número (formulários na casca CadastroModerno) a legenda sai só
          * com o texto.
          */
         numero?: number;

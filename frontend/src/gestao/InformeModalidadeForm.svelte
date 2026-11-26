@@ -18,7 +18,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import PerfisModalidade from './PerfisModalidade.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
@@ -126,7 +126,7 @@
     // modalidade não pode ser salva (o servidor recusa pela mesma regra).
     let temCampoLegenda = $derived(colunas.some((coluna) => coluna.campos.some((campo) => campo.tipo === 'legenda')));
     let faltaLegenda = $derived(temCampoLegenda && legendasInforme === 0);
-    // Padrão do plano de aprendizagem (CadastroPlano): números da barra e dos indicadores.
+    // Padrão do formato de curso Moderno (CadastroModerno): números da barra e dos indicadores.
     let camposPreenchidos = $derived(
         [Boolean(tipoid), totalCampos > 0 && colunas.every((c) => c.campos.every((campo) => campo.rotulo.trim() !== '')),
             Number(informemodalidadeid) > 0].filter(Boolean).length,
@@ -497,8 +497,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-im-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-im-titulo"
             titulo={registro ? `Editar modalidade de formulário: ${codigo}` : 'Nova modalidade de formulário'}
             raiz="Modalidade de formulário" {icone}
             selos={[
@@ -537,7 +537,7 @@
                 {/if}
                 <CampoArquivado id="gs-im-arquivado" bind:arquivado={arquivado} />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

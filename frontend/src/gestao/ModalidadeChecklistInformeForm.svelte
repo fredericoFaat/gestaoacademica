@@ -12,7 +12,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { ModalidadeChecklistInforme } from '../lib/types';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -62,7 +62,7 @@
     let alvo = $state<number | null>(null);
     let anuncio = $state('');
 
-    // Padrão do plano de aprendizagem (CadastroPlano): os itens ficam no quadro
+    // Padrão do formato de curso Moderno (CadastroModerno): os itens ficam no quadro
     // da direita e os números alimentam a barra e os indicadores.
     let itensPreenchidos = $derived(itens.filter((texto) => texto.trim() !== '').length);
     let camposPreenchidos = $derived([descricao.trim() !== '', itensPreenchidos > 0].filter(Boolean).length);
@@ -200,8 +200,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-mc-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-mc-titulo"
             titulo={registro ? `Editar modalidade de check-list: ${codigo}` : 'Nova modalidade de check-list'}
             raiz="Modalidade de check-list" {icone}
             selos={[
@@ -226,7 +226,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-mc-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando}

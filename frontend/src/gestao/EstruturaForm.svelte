@@ -10,7 +10,7 @@
     import ListaOcupacoes from './ListaOcupacoes.svelte';
     import ListaSetores from './ListaSetores.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -308,8 +308,8 @@
 {/snippet}
 
 <div class="gs-acesso">
-    <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-    <CadastroPlano idTitulo="gs-est-titulo"
+    <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+    <CadastroModerno sobrelinha="Setores, ocupações e contextos ocupacionais" idTitulo="gs-est-titulo"
         titulo={editandoItem ? `${TITULO_EDICAO[item]}: ${codigo}` : TITULO[item]}
         raiz={rotulo[item]} icone={iconeItem}
         selos={[
@@ -362,7 +362,7 @@
                 <CampoArquivado id="est-arquivado" bind:arquivado />
             {/if}
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
          do próprio formulário, com exportação, edição, detalhe e exclusão. -->

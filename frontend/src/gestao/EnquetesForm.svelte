@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA, paraInputData } from '../lib/datas';
@@ -15,7 +16,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import MetadadosCurriculares from '../lib/MetadadosCurriculares.svelte';
     import {
         BookOpenOutline,
@@ -564,7 +565,7 @@
     }
 
     /** Abre a confirmação da modalidade antes de gravar. */
-    // Modalidade no padrão do plano de aprendizagem (CadastroPlano): números da
+    // Modalidade no padrão do formato de curso Moderno (CadastroModerno): números da
     // barra e dos indicadores.
     let camposModalidade = $derived(
         [Number(tipoFluxoModalidadeId) > 0, contarPerguntas(perguntas) > 0, Number(checklistModalidadeId) > 0]
@@ -727,9 +728,9 @@
 
 <div class="gs-acesso">
 {#if entidade === 'modalidade'}
-    <!-- Modalidade de enquete no padrão do plano de aprendizagem: casca
-         CadastroPlano (gs-pa-*). A enquete continua no cartão abaixo. -->
-    <CadastroPlano idTitulo="gs-enq-modalidade-titulo"
+    <!-- Modalidade de enquete no padrão do formato de curso Moderno: casca
+         CadastroModerno (gs-md-*). A enquete continua no cartão abaixo. -->
+    <CadastroModerno idTitulo="gs-enq-modalidade-titulo"
         titulo={registro ? `Editar modalidade de enquete: ${codigoModalidade}` : 'Nova modalidade de enquete'}
         raiz="Modalidade de enquete" icone={iconeModalidade}
         selos={[
@@ -768,18 +769,14 @@
             {/if}
             <CampoArquivado id="enq-modalidade-arquivado" bind:arquivado={arquivadoModalidade} />
         {/snippet}
-    </CadastroPlano>
+    </CadastroModerno>
 {:else}
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-enq-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-enq-titulo">
+    {#snippet icone()}<ClipboardListOutline />{/snippet}
+    {#snippet titulo()}{registro ? 'Editar enquete' : 'Nova enquete'}{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -990,8 +987,7 @@
         </form>
     {/if}
 
-    </div>
-    </details>
+    </PainelServico>
 {/if}
 </div>
 

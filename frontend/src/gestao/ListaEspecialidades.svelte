@@ -62,6 +62,7 @@
     let filtroDescricao = $state('');
     let filtroSigla = $state('');
     let filtroQuadros = $state('');
+    let filtroOcupacoes = $state('');
     let quadrosFiltrados = $derived(quadros.filter((quadro) => casaFiltro(String(quadro.id), filtroId)
         && casaFiltro(textoArquivado(quadro.arquivado), filtroArquivado)
         && casaFiltro(quadro.title, filtroTitulo)
@@ -72,7 +73,8 @@
         && casaFiltro(especialidade.title, filtroTitulo)
         && casaFiltro(especialidade.description ?? '', filtroDescricao)
         && casaFiltro(especialidade.sigla ?? '', filtroSigla)
-        && casaFiltro(especialidade.quadros.join(', '), filtroQuadros)));
+        && casaFiltro(especialidade.quadros.join(', '), filtroQuadros)
+        && casaFiltro((especialidade.ocupacoes ?? []).join(', '), filtroOcupacoes)));
     let certificacoesFiltradas = $derived(certificacoes.filter((certificacao) => casaFiltro(String(certificacao.id), filtroId)
         && casaFiltro(textoArquivado(certificacao.arquivado), filtroArquivado)
         && casaFiltro(certificacao.title, filtroTitulo)
@@ -100,6 +102,7 @@
         filtroDescricao = '';
         filtroSigla = '';
         filtroQuadros = '';
+        filtroOcupacoes = '';
     }
 
     let entidadeAnterior = '';
@@ -320,6 +323,7 @@
                             <th scope="col">Sigla</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Quadros</th>
+                            <th scope="col">Ocupações</th>
                             <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -330,6 +334,7 @@
                         <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
                         <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
                         <FiltroColuna rotulo="Quadros" bind:valor={filtroQuadros} />
+                        <FiltroColuna rotulo="Ocupações" bind:valor={filtroOcupacoes} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -337,7 +342,7 @@
                     <tbody>
                         {#if especialidadesPagina.length === 0}
                         <tr>
-                            <td colspan="8" class="sys-muted gs-filtro-vazio">
+                            <td colspan="9" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -350,6 +355,7 @@
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.description || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
+                                <td>{(especialidade.ocupacoes ?? []).length ? (especialidade.ocupacoes ?? []).join(', ') : SEM_DATA}</td>
                                 <td>{textoArquivado(especialidade.arquivado)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

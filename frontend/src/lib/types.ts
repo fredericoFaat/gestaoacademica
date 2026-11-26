@@ -555,6 +555,9 @@ export interface ItemQuadro {
 export interface ItemEspecialidade extends ItemQuadro {
     quadroids: number[];
     quadros: string[];
+    /** Ocupações relacionadas (multisseleção opcional). */
+    ocupacaoids?: number[];
+    ocupacoes?: string[];
 }
 
 /**
@@ -587,6 +590,8 @@ export interface DetalheEspecialidade {
     description?: string;
     quadroids?: number[];
     quadros?: string[];
+    ocupacaoids?: number[];
+    ocupacoes?: string[];
     timecreated?: number;
     timemodified?: number;
 }

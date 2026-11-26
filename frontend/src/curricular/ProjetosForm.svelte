@@ -6,7 +6,7 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import type { OpcaoVinculo, RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -55,7 +55,7 @@
     let regraNota = $state<{ tipoid: number; peso: string }[]>([]);
 
     let editando = $derived(registro !== null);
-    // Padrão do plano de aprendizagem (CadastroPlano): rótulos escolhidos, a
+    // Padrão do formato de curso Moderno (CadastroModerno): rótulos escolhidos, a
     // soma dos pesos da regra e os números da barra.
     let curriculoNome = $derived(curriculos.find((c) => c.id === curriculoid)?.title ?? '');
     let perfilNome = $derived(perfis.find((p) => p.id === perfilid)?.title ?? '');
@@ -255,8 +255,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="ppr-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="ppr-titulo"
             titulo={editando ? `Editar ${ROTULO.toLowerCase()}: ${codigo}` : `Novo ${ROTULO.toLowerCase()}`}
             raiz={ROTULO} {icone}
             selos={[
@@ -310,7 +310,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="ppr-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

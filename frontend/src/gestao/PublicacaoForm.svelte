@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -355,20 +356,12 @@
 </script>
 
 <div class="gs-acesso">
-    <!-- Todo o formulário (cabeçalho, aviso, campos e ações) fica no mesmo card
-         com accordion; só a lista de avisos cadastrados fica fora dele. -->
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><BullhornOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-pub-titulo">
-                {registro ? 'Editar aviso' : 'Novo aviso'}
-            </h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-pub-titulo">
+    {#snippet icone()}<BullhornOutline />{/snippet}
+    {#snippet titulo()}{registro ? 'Editar aviso' : 'Novo aviso'}{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro && !avisoAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -614,8 +607,7 @@
             {/if}
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <DialogoConfirmacao

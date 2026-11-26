@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     /**
      * Etapa Informe do fluxo de informes (§11).
      *
@@ -504,21 +505,12 @@
 </script>
 
 <div class="gs-acesso">
-    <!-- Todo o formulário (cabeçalho, aviso, campos e ações) fica no mesmo card
-         com accordion; só a lista de informes cadastrados fica fora dele. -->
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><IconeInforme /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-if-titulo">{registro ? 'Editar formulário' : 'Novo formulário'}</h3>
-            {#if registro}
-                <p class="sys-muted">Ajuste a modalidade, os campos e o anexo do formulário.</p>
-            {/if}
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-if-titulo" subtitulo={registro ? 'Ajuste a modalidade, os campos e o anexo do formulário.' : ''}>
+    {#snippet icone()}<IconeInforme />{/snippet}
+    {#snippet titulo()}{registro ? 'Editar formulário' : 'Novo formulário'}{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro && !formularioAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -784,8 +776,7 @@
             {/if}
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 
     <!-- A lista da etapa fica no fim do próprio formulário, como no Novo grupo
          (§13), em card com accordion; a seção Cadastrados da etapa Informe deixa

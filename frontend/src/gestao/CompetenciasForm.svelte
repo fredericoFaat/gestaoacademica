@@ -8,7 +8,7 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCompetencias from './ListaCompetencias.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
@@ -114,7 +114,7 @@
 
     // Perfis com as competências deles: o "Usado por" da competência em edição.
     let perfisCadastrados = $state<{ title: string; competenciaids: number[] }[]>([]);
-    // Padrão do plano de aprendizagem (CadastroPlano): relação escolhida à
+    // Padrão do formato de curso Moderno (CadastroModerno): relação escolhida à
     // esquerda, seletor e "Usado por" à direita.
     let idEditado = $derived(editando && registro ? Number(registro.id) : 0);
     let relacaoIds = $derived(ehPerfil ? competenciaids : ehCompetencia ? modalidadeids : []);
@@ -310,8 +310,8 @@
             <strong>Competência</strong> para poder criar um perfil.
         </p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-ped-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-ped-titulo"
             titulo={editando ? `${TITULO_EDICAO[entidade]}: ${codigo}` : TITULO[entidade]}
             raiz={ROTULO[entidade]} icone={iconeEtapa}
             selos={[
@@ -357,7 +357,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="ped-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando && !semBase}

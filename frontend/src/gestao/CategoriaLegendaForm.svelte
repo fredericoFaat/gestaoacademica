@@ -15,7 +15,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { CategoriaLegenda } from '../lib/types';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from './CadastroPlano.svelte';
+    import CadastroModerno from './CadastroModerno.svelte';
     import { usoDaCategoria } from '../lib/legendasUso';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCategoriasLegenda from './ListaCategoriasLegenda.svelte';
@@ -49,7 +49,7 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
-    // Padrão do plano de aprendizagem (CadastroPlano): "Usado por" são as
+    // Padrão do formato de curso Moderno (CadastroModerno): "Usado por" são as
     // legendas da modalidade em edição, lidas de `legenda_listar`.
     let legendasCadastradas = $state<{ title: string; sigla: string; categoriaid: number }[]>([]);
     let legendasDaModalidade = $derived(
@@ -156,8 +156,8 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="gs-lgc-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="gs-lgc-titulo"
             titulo={registro ? `Editar modalidade de legenda: ${codigo}` : 'Nova modalidade de legenda'}
             raiz="Modalidade de legenda" {icone}
             selos={[
@@ -189,7 +189,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="gs-lgc-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 
     {#if !carregando}

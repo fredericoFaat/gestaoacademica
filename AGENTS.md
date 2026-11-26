@@ -2705,9 +2705,11 @@ internas.
   `entidade=publicacao`, `programacao_salvar` com `entidade=programacao` e
   `lista_presenca_salvar` com `entidade=lista` e `diario_salvar`) — cadastrar ou editar etapas
   continua exigindo `manage` e é recusado com 403. Nele os steps e a barra Voltar/Próximo ficam
-  escondidos. Os formulários de envio usam o desenho `.gs-acesso*` de
-  `gestao/app.css` (hero com ícone, selos, blocos numerados e ações
-  Limpar/Encaminhar), com `DialogoConfirmacao`. As regras de preenchimento da
+  escondidos. Os formulários de envio ficam na moldura `gestao/PainelServico.svelte`
+  (padrão do formato de curso Moderno, `gs-md-*`: cabeçalho azul-marinho com o
+  rótulo "Serviços", o título e o Voltar) e, no corpo, os blocos numerados
+  `.gs-acesso*` de `gestao/app.css` e as ações Limpar/Encaminhar, com
+  `DialogoConfirmacao`. As regras de preenchimento da
   aviso (tokens, linhas pareadas, prévia e payload) ficam em
   `frontend/src/lib/publicacao.ts`, compartilhadas com
   `PublicacaoForm.svelte` — não recopiar em tela nova. A **programação não tem
@@ -3550,16 +3552,48 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
   antigas nem ao prefixo sem sublinhado.
 - `usuarios.php` resolve usuários e coortes do Moodle (usado por grupos,
   turmas, subturmas e vínculos).
-- **Tela no padrão do plano de aprendizagem**: o Novo grupo, a Nova turma e a
-  Nova subturma (`FormularioCadastro.svelte`) usam o mestre-detalhe `gs-pa-*`
-  de `gestao/app.css` — à esquerda o cartão do cadastro (contagem de pessoas,
-  Descrição e Arquivado) e a lista dos vínculos escolhidos (coortes, grupos ou
-  turmas, com Remover); à direita a trilha, o cabeçalho das pessoas com os selos
-  e as abas **Usuários** e **Coortes/Grupos/Turmas** (os `MultiSelect`), mais os
-  indicadores. Na turma e na subturma o anel **Mantidos** mostra quantos usuários
-  dos vínculos continuam no cadastro e o selo "fora dos grupos/das turmas" os
-  acrescentados à mão (a origem vem de `usuarios_grupos`/`usuarios_turmas`, lida
-  também na edição sem trocar os usuários gravados).
+- **Tela no padrão do formato de curso Moderno** (`course/format/modern`): o
+  Novo grupo, a Nova turma e a Nova subturma (`FormularioCadastro.svelte`) usam
+  o painel `gs-md-*` local do componente — cantos retos, cabeçalho azul-marinho
+  (`--color-primary-700`) com o rótulo em caixa alta ("Grupos, turmas e
+  subturmas · Grupo"), o título e as contagens; à esquerda a coluna cinza
+  (`--sys-fundo-subtil`) com o cadastro (Título, Descrição e Arquivado) e os
+  vínculos escolhidos (coortes, grupos ou turmas, com a borda azul à esquerda e
+  o Remover só de ícone, com `aria-label`); à direita as abas **Usuários** e
+  **Coortes/Grupos/Turmas** como botões quadrados (o ativo preenchido), o
+  `MultiSelect` e os indicadores, e o rodapé com Limpar/Cancelar e Salvar
+  planos. Na turma e na subturma o indicador **Mantidos** é uma barra de
+  progresso (`role="progressbar"`) com quantos usuários dos vínculos continuam
+  no cadastro, e o selo "fora dos grupos/das turmas" mostra os acrescentados à
+  mão (a origem vem de `usuarios_grupos`/`usuarios_turmas`, lida também na
+  edição sem trocar os usuários gravados). Cores só pelos tokens do tema.
+  **Cadastros sem o cabeçalho do fluxo**: no fluxo aberto na página, o
+  `div.sys-painel-cabecalho` do `App` não é impresso enquanto um formulário de
+  cadastro está montado; o título é o `h3` do cabeçalho `gs-md` do formulário
+  (rótulo do contêiner) e o **Voltar** fica nesse cabeçalho (`.gs-md-voltar`).
+  A regra é uma só, por contexto (`gestao/cabecalhoFluxo.ts`): o `App` fornece
+  `voltar` (nulo fora da página) e `registrar(idTitulo)`; a casca
+  `CadastroModerno`, o `FormularioCadastro`, o currículo/vínculos do
+  `CurriculosForm`, o `ContextoForm` carregando/sem ocupação e a moldura dos
+  serviços `PainelServico` (informe, aviso, enquete, lista de presença,
+  diários de instrução e de rotina, calendário da programação, plano de
+  aprendizagem e Autorizações — sem o antigo `details`/`summary.gs-acesso-hero`)
+  se registram num `$effect` (`registrarTitulo()`), e o `App` usa o último id
+  registrado (`tituloDoFormulario`). Na página embutida (`ServicoEmbutido`) não
+  há contexto: a moldura aparece sem Voltar. Tela que não se registra — Upload
+  em massa, Design, telas carregando ou sem dados de base —
+  continua com o cabeçalho do fluxo e o Voltar dele. Não passar `aoVoltar` nem
+  flags por fluxo.
+  **Todos os cadastros simples** usam o mesmo desenho pela casca única
+  `gestao/CadastroModerno.svelte` (a antiga `CadastroPlano` saiu; não
+  recriar): os selos vão para o cabeçalho, a coluna lateral traz a barra
+  **Preenchimento**, os campos (`dados`) e uma lista por relação (`relacao`/
+  `relacoes`, com Remover só de ícone), e o conteúdo traz a descrição (`nota`),
+  o seletor, os `quadros`, o **Usado por** e os indicadores (o de percentual
+  vira barra); `largo` fica na largura toda abaixo do corpo e `sobrelinha` dá a
+  área no rótulo em caixa alta. O currículo/vínculos (`CurriculosForm`) tem a
+  moldura `gs-md` com o mestre-detalhe `gs-pa-*` dentro. O CSS `gs-md-*` mora em
+  `gestao/app.css`, compartilhado — não recopiar na tela.
 - **Exceção do Título em grupo, turma e subturma**: no **Novo grupo**, na
   **Nova turma** e na **Nova subturma** o campo **Título** fica no próprio
   formulário (cartão do cadastro, acima da Descrição), **sem** a dica de geração
@@ -3592,16 +3626,20 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
 
 Três etapas no mesmo drawer, abertas pelo atalho **Novos quadros,
 especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
-(`Especialidade_`, com os quadros em multiselect) e **Certificações** (`Certificação_`).
+(`Especialidade_`, com os quadros e as ocupações em multiselect) e **Certificações** (`Certificação_`).
 
 - Tabelas: `local_gestaoacademica_quadro` (name, code, sigla, description),
   `local_gestaoacademica_especialidade` (name, code, sigla, description,
-  `quadroids` em JSON) e `local_gestaoacademica_certificacao` (name, code,
+  `quadroids` e `ocupacaoids` em JSON) e `local_gestaoacademica_certificacao` (name, code,
   sigla, description).
 - `classes/local/servicos/especialidades.php` é a porta de escrita das três: o
   campo (`quadro`/`especialidade`/`certificacao`) escolhe a tabela, o prefixo do
   código e a validação extra — especialidade exige ao menos um quadro
-  (`erro_quadro_obrigatorio`/`erro_quadro_invalido`); quadro e especialidade
+  (`erro_quadro_obrigatorio`/`erro_quadro_invalido`) e aceita **uma ou mais
+  ocupações** opcionais (`ocupacaoids`, passo `2026111694`; id inexistente é
+  recusado com `erro_especialidade_ocupacao_invalida` e, sem a chave no
+  payload, a edição preserva as gravadas); a lista de Cadastrados tem a coluna
+  **Ocupações** (com filtro) e o detalhe a seção Ocupações; quadro e especialidade
   validam nome, código, sigla (`comum::sigla()`, até 8) e descrição opcional, e a
   **certificação não tem o campo Descrição**.
 - Uma única ação na API (`especialidade_listar`, `especialidade_salvar`,
@@ -3610,13 +3648,13 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   desconhecido cai em `quadro`. A trilha grava a entidade da etapa
   (`quadro`/`especialidade`/`certificacao`).
 - **Cascata**: excluir um quadro o remove do JSON das especialidades; excluir
-  uma especialidade a remove das funções operacionais e dos vínculos de curso.
+  uma especialidade a remove das funções operacionais e dos vínculos de curso;
+  excluir uma ocupação a retira das especialidades
+  (`especialidades::remover_ocupacao()`, chamado por `estrutura::excluir()`).
   A certificação é citada pela ocupação e pela unidade didática: excluí-la retira o id das duas listas JSON.
-- **Tela no padrão do plano de aprendizagem**: quadro, especialidade e
-  certificação (`EspecialidadesForm`), competência, perfil por competências e
+- **Tela no padrão do formato de curso Moderno**: competência, perfil por competências e
   função cognitiva (`CompetenciasForm`), a modalidade de competência
-  (`CompetenciaModalidadeForm`), setor, ocupação e ação (`EstruturaForm`), o
-  contexto ocupacional (`ContextoForm`), a modalidade de check-list
+  (`CompetenciaModalidadeForm`), a modalidade de check-list
   (`ModalidadeChecklistInformeForm`, com a lista ordenável dos itens no quadro
   da direita), a legenda (`LegendaForm`: o uso derivado da modalidade em selo e
   as outras legendas da mesma modalidade), a modalidade de legenda
@@ -3642,11 +3680,11 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   o vínculo no quadro; os cursos da modalidade em **Usado por**) — e o livro de
   notas (`AvaliacaoAprendizagem`: a cascata à esquerda e a matriz no bloco
   `largo`, na largura toda abaixo da grade) montam o formulário pela casca única
-  `gestao/CadastroPlano.svelte` (mestre-detalhe `gs-pa-*` de `gestao/app.css`):
-  à esquerda o cartão do cadastro (barra **Preenchimento**, Sigla, Descrição e
-  Arquivado) e a lista da relação escolhida (quadros, perfis, competências ou
-  modalidades, com Remover); à direita a trilha, o cabeçalho com os selos, o
-  quadro do seletor da relação, o quadro **Usado por** (especialidades do
+  `gestao/CadastroModerno.svelte` (`gs-md-*` de `gestao/app.css`):
+  no cabeçalho azul-marinho o título, os selos e o Voltar; na coluna lateral
+  cinza a barra **Preenchimento**, Sigla, Descrição e Arquivado e a lista da
+  relação escolhida (quadros, perfis, competências ou modalidades, com
+  Remover); no conteúdo o seletor da relação, o **Usado por** (especialidades do
   quadro, perfis da competência, competências da modalidade e contextos
   ocupacionais da ocupação, lidos das listagens que a tela já carrega) e os
   indicadores. Com duas relações (ocupação: certificações e perfis; contexto:
@@ -4080,7 +4118,7 @@ diário na etapa **Diário de instrução**.
     coluna porque a importação do informe não passa pela **modalidade de informe**
     (MINF): o informe importado não tem campos e o tipo vem da própria coluna
   - quadro: `tipo,id,codigo,descricao,sigla`, especialidade:
-    `tipo,id,codigo,descricao,sigla,quadros` e certificação:
+    `tipo,id,codigo,descricao,sigla,quadros,ocupacoes` e certificação:
     `tipo,id,codigo,sigla` (códigos `Quadro_`/`Especialidade_`/`Certificação_`
     automáticos; a certificação leva a sigla na exportação, como a ação)
   - competência: `tipo,id,codigo,descricao`, perfil:
@@ -4440,11 +4478,12 @@ quadro;0;Quadro_9001;Formações da área da saúde;QDR
 **Especialidade** (etapa Especialidade):
 
 ```csv
-tipo;id;codigo;descricao;sigla;quadros
-especialidade;0;Especialidade_9001;Cuidado e gestão em enfermagem;ENF;Quadro de saúde
+tipo;id;codigo;descricao;sigla;quadros;ocupacoes
+especialidade;0;Especialidade_9001;Cuidado e gestão em enfermagem;ENF;Quadro de saúde;Ocupação_0001
 ```
 
-`quadros` usa `|` e aceita nome ou `Nome#id`, como as demais relações.
+`quadros` e `ocupacoes` usam `|` e aceitam nome ou `Nome#id`, como as demais
+relações; `ocupacoes` é opcional (célula vazia grava sem ocupação).
 
 **Certificação** (etapa Certificações):
 

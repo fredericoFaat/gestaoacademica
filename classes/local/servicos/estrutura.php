@@ -434,6 +434,8 @@ class estrutura {
             if ($entidade === self::OCUPACAO) {
                 // O contexto ocupacional guarda as ocupações escolhidas em JSON.
                 comum::remover_id_json(self::TABELA_CONTEXTO, 'ocupacaoids', $id, $userid);
+                // A especialidade também relaciona ocupações em JSON.
+                especialidades::remover_ocupacao($id, $userid);
                 // O currículo perde a ocupação e o que herdava dela.
                 curriculos::sincronizar_ocupacao($id, $userid, true);
             }

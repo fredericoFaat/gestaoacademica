@@ -2093,7 +2093,10 @@ $plugin->component = 'local_gestaoacademica';
 // — o modal de avaliações do plano de unidade didática do formato de curso Moderno
 // lê e grava as avaliações de cada unidade vinculada ao curso (mesma validação e
 // reconciliação de salvar_vinculos(), com auditoria `curriculo_avaliacoes_salvar`).
-$plugin->version = 2026111693;
+// 2026111694: a especialidade pode ser relacionada com uma ou mais ocupações
+// (`_especialidade.ocupacaoids`, JSON opcional), no formulário, na lista, no
+// detalhe e no CSV; excluir a ocupação a retira das especialidades.
+$plugin->version = 2026111694;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

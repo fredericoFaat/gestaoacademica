@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import { onMount, tick, untrack } from 'svelte';
 
     import { operationApi } from '../lib/api';
@@ -1641,18 +1642,11 @@
 </script>
 
 <div class="gs-acesso">
-    <!-- Todo o formulário (cabeçalho, avisos, calendário e ações) fica no mesmo
-         card com accordion; só a lista de programações cadastradas fica fora. -->
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true"><CalendarWeekOutline /></span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-prog-cal-titulo">Edição de programação</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
-
-    <div class="sys-cartao-corpo gs-novo-corpo">
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o calendário no corpo. -->
+    <PainelServico idTitulo="gs-prog-cal-titulo">
+    {#snippet icone()}<CalendarWeekOutline />{/snippet}
+    {#snippet titulo()}Edição de programação{/snippet}
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -1753,8 +1747,7 @@
             {/if}
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <ModalDia aberto={diaAberto !== null && !diaPelaMatriz} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}

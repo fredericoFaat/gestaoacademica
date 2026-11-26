@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     import { rotuloLegenda } from '../lib/legendas';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
@@ -709,21 +710,12 @@
 </script>
 
 <div class="gs-acesso">
-    <!-- Formulário inteiro em um card com accordion (padrão do Aviso e da
-         Programação): o cabeçalho é o resumo e o corpo traz os alertas, os
-         blocos e as ações. A lista de cadastrados fica fora, no App (§13). -->
-    <details class="sys-cartao gs-novo-card" open>
-    <summary class="gs-acesso-hero gs-novo-resumo">
-        <span class="gs-acesso-icone" aria-hidden="true">
-            <ClipboardCheckOutline />
-        </span>
-        <div class="gs-acesso-chamada">
-            <h3 id="gs-acesso-titulo">Lista de presença</h3>
-        </div>
-        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-    </summary>
+    <!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+         Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
+    <PainelServico idTitulo="gs-acesso-titulo">
+    {#snippet icone()}<ClipboardCheckOutline />{/snippet}
+    {#snippet titulo()}Lista de presença{/snippet}
 
-    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -1110,8 +1102,7 @@
 
         </form>
     {/if}
-    </div>
-    </details>
+    </PainelServico>
 </div>
 
 <DialogoConfirmacao

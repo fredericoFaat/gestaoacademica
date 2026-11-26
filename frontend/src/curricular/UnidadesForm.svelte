@@ -6,7 +6,7 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import { BookOpenOutline, FileDocOutline, ListOutline } from 'flowbite-svelte-icons';
     import type { Competencia, Opcao } from '../lib/types';
@@ -101,7 +101,7 @@
     let confirmar = $state(false);
 
     let editando = $derived(registro?.entidade === entidade);
-    // Padrão do plano de aprendizagem (CadastroPlano): prefixo do Título, "Usado
+    // Padrão do formato de curso Moderno (CadastroModerno): prefixo do Título, "Usado
     // por" (ementas da unidade; conteúdos da ementa) e os números da barra.
     const PREFIXO_ETAPA: Record<string, string> = {
         unidade: 'Unidade_didática_',
@@ -385,8 +385,8 @@
             {/if}
         </p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="ucr-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="ucr-titulo"
             titulo={editando
                 ? `Editar ${ROTULO[entidade].toLowerCase()}: ${codigo}`
                 : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
@@ -489,7 +489,7 @@
                     bind:value={descricao}></textarea>
                 <CampoArquivado id="ucr-arquivado" bind:arquivado />
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

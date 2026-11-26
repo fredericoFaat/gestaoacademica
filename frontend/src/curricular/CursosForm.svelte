@@ -6,7 +6,7 @@
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CampoTitulo from '../lib/CampoTitulo.svelte';
-    import CadastroPlano from '../gestao/CadastroPlano.svelte';
+    import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
@@ -182,7 +182,7 @@
     ].filter((item) => item !== ''));
     let semBase = $derived(ehVinculo && faltantes.length > 0);
 
-    // Padrão do plano de aprendizagem (CadastroPlano): prefixo do Título, "Usado
+    // Padrão do formato de curso Moderno (CadastroModerno): prefixo do Título, "Usado
     // por" (cursos da modalidade) e os números da barra.
     const PREFIXO_ETAPA: Record<string, string> = {
         curso_tipo: 'Modalidade_de_curso_',
@@ -521,8 +521,8 @@
             Para criar o vínculo, cadastre antes: {faltantes.join(', ')}.
         </p>
     {:else}
-        <!-- Padrão do plano de aprendizagem: casca CadastroPlano (gs-pa-*). -->
-        <CadastroPlano idTitulo="crs-titulo"
+        <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
+        <CadastroModerno idTitulo="crs-titulo"
             titulo={editando
                 ? `Editar ${ROTULO[entidade].toLowerCase()}: ${codigo}`
                 : entidade === 'curso_tipo'
@@ -598,7 +598,7 @@
                     <CampoArquivado id="crs-arquivado" bind:arquivado />
                 {/if}
             {/snippet}
-        </CadastroPlano>
+        </CadastroModerno>
     {/if}
 </div>
 

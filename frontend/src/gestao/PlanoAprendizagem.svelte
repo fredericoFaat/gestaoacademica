@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PainelServico from './PainelServico.svelte';
     /**
      * Plano de aprendizagem do discente (serviço da Gestão, somente leitura).
      *
@@ -30,6 +31,7 @@
     import {
         BadgeCheckOutline,
         BookOpenOutline,
+        BookOpenReaderOutline,
         ChartOutline,
         CheckCircleOutline,
         ChevronRightOutline,
@@ -458,6 +460,11 @@
     {/if}
 {/snippet}
 
+<!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
+     Voltar no cabeçalho azul-marinho; o plano (gs-pa-*) no corpo. -->
+<PainelServico idTitulo="gs-plano-titulo">
+{#snippet icone()}<BookOpenReaderOutline />{/snippet}
+{#snippet titulo()}{plano ? `Plano de aprendizagem: ${plano.curso.titulo}` : 'Plano de aprendizagem'}{/snippet}
 <div class="gs-pa">
     <!-- Anúncio da mudança de situação vinda do Relatório discente. -->
     <p class="gs-pa-anuncio" role="status" aria-live="polite">{anuncio}</p>
@@ -818,3 +825,4 @@
         </div>
     {/if}
 </div>
+</PainelServico>
