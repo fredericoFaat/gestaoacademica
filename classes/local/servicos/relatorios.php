@@ -504,7 +504,8 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        e.informemodalidadetextoid, e.informemodalidadeid, e.campos,
-                       t.title AS tiponame, mt.perfis AS modalidadeperfis
+                       e.userids, e.datainicio, e.datafim,
+                       t.title AS tiponame, mt.perfis AS modalidadeperfis, mt.natureza
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
              LEFT JOIN {" . informes::TABELA_MODALIDADE_TEXTO . "} mt ON mt.id = e.informemodalidadetextoid
@@ -533,10 +534,25 @@ class relatorios {
             }
         }
 
+        // Formulários do tipo Enquete: quantos destinatários já responderam, numa consulta.
+        $idsenquete = array_keys(array_filter(
+            $informes,
+            static fn($item): bool => informes::natureza($item->natureza ?? '') === 'enquete'
+        ));
+        $respondidos = [];
+        if ($idsenquete) {
+            [$in, $params] = $DB->get_in_or_equal($idsenquete, SQL_PARAMS_NAMED, 'fe');
+            $respondidos = $DB->get_records_sql_menu(
+                "SELECT enqueteid, COUNT(1) FROM {" . enquetes::TABELA_RESPOSTA . "} WHERE enqueteid $in GROUP BY enqueteid",
+                $params
+            );
+        }
+
         $saida = [];
         foreach ($informes as $informe) {
             $id = (int) $informe->id;
             $etapas = $fluxos[$id]['etapas'] ?? [];
+            $ehenquete = informes::natureza($informe->natureza ?? '') === 'enquete';
             $arquivadaem = (int) $informe->arquivadaem;
             // Conclusões registradas no fluxo: a última marca o fim da etapa
             // corrente e alimenta o tempo total e o tempo na etapa atual.
@@ -555,7 +571,15 @@ class relatorios {
                 // Perfis que veem a modalidade de informe na escolha (vazio = todos).
                 'modalidadeperfis' => comum::perfis_gravados($informe->modalidadeperfis ?? ''),
                 'checklistmodalidade' => $modalidadeschecklist[(int) ($informe->informemodalidadeid ?? 0)] ?? '',
-                'campos' => json_decode((string) ($informe->campos ?? ''), true) ?: [],
+                // A Enquete não tem campos preenchidos: as respostas são de cada destinatário.
+                'campos' => $ehenquete ? [] : (json_decode((string) ($informe->campos ?? ''), true) ?: []),
+                'natureza' => $ehenquete ? 'enquete' : 'formulario',
+                'destinatarios' => $ehenquete ? count(comum::ids_array($informe->userids ?? '')) : 0,
+                'respondidos' => $ehenquete ? (int) ($respondidos[$id] ?? 0) : 0,
+                // Respostas de cada destinatário: o CSV do relatório leva uma linha por resposta.
+                'respostas' => $ehenquete && !empty($respondidos[$id]) ? informes::respostas_do_informe($informe) : [],
+                'datainicio' => (int) ($informe->datainicio ?? 0),
+                'datafim' => (int) ($informe->datafim ?? 0),
                 'timecreated' => (int) $informe->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,

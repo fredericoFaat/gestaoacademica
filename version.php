@@ -2141,7 +2141,12 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111723: o relatório curricular do curso perde os blocos Projeto pedagógico e Perfil, turma e
 // especialidade; fica a Identificação do curso.
 // 2026111724: a Identificação do curso perde Situação do vínculo e Vínculos; o Início do currículo sobe para depois do Currículo.
-$plugin->version = 2026111724;
+// 2026111725: a modalidade de formulário passa a ser do tipo Formulário ou Enquete; a do tipo Enquete
+// exige modalidade de fluxo "Fora do fluxo" e monta páginas e perguntas como a Nova enquete
+// (`_informe_modalidade_texto.natureza`/`perguntas`), respondidas pelo usuário que acompanha o fluxo.
+// 2026111726: a modalidade de formulário do tipo Enquete escolhe, opcionais, os metadados curriculares
+// (cursos, unidades didáticas, ementas e conteúdos curriculares), como a modalidade de enquete.
+$plugin->version = 2026111726;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

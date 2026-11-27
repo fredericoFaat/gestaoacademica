@@ -219,6 +219,12 @@
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="areas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: lista plana dos campos do informe {ordem, nome, tipo, coluna}, derivada das colunas"/>
         <FIELD NAME="colunas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: colunas da modalidade {ordem, titulo, campos[{ordem, rotulo, tipo}]}"/>
+        <FIELD NAME="natureza" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="formulario" SEQUENCE="false" COMMENT="Tipo da modalidade: formulario (grade de campos) ou enquete (páginas e perguntas)"/>
+        <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas da modalidade do tipo enquete {pagina, ordem, tipo, enunciado, alternativas}"/>
+        <FIELD NAME="cursoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: cursos acadêmicos dos metadados curriculares (só no tipo enquete)"/>
+        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: unidades didáticas dos metadados curriculares (só no tipo enquete)"/>
+        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ementas dos metadados curriculares (só no tipo enquete)"/>
+        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: conteúdos curriculares dos metadados curriculares (só no tipo enquete)"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas do informe"/>
         <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pelo formulário (0 = sem check-list)"/>
         <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem a modalidade para escolher (vazio = todos)"/>

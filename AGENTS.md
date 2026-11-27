@@ -1398,7 +1398,14 @@ resposta e de trabalho por tarefas:
   (Acompanhamento, Em análise/Analisada, Para arquivo/Arquivada) e o
   **Detalhes**. Arquivado o registro, o selo **Acompanhamento** vira
   **Finalizada** (verde), no card de acompanhamento e no selo `acompanhando`,
-  em todas as modalidades; o card continua na saída. A **tarefa na entrada não o suprime**: quem encaminhou e também é
+  em todas as modalidades; o card continua na saída. **Exceção do formulário
+  dentro do fluxo** (`informe` com `semfluxo = 0`): enquanto houver etapa de análise
+  pendente o card de acompanhamento fica na **entrada** de quem encaminhou
+  (`caixas::sql_formulario_em_analise_do_criador()`, a mesma condição que o tira da
+  saída) e só vai para a saída depois de analisado; na entrada a linha tem o botão
+  **Verificar** (o selo Formulário é só texto), que abre o modal com o título
+  Verificar (`rotuloVerFormulario()`), onde ele marca a própria coluna da check-list e
+  acrescenta uma informação para reenviar ao analista. A **tarefa na entrada não o suprime**: quem encaminhou e também é
   o responsável pela primeira tarefa (é o caso do docente que abre a própria
   lista de presença e vê o **Registrar ciência**) continua com o card de
   acompanhamento na saída, onde o card da tarefa não aparece. Só o que já está na
@@ -1689,11 +1696,56 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `comum::perfil_alcanca()`/`comum::perfis_gravados()`. Não confundir
   com a **modalidade de check-list** (Modalidade_de_check-list_, `_informe_modalidade`), que continua no
   atalho **Modalidade de fluxo, check-list e legenda**.
+- **Tipo da modalidade de formulário — Formulário ou Enquete** (passo `2026111725`,
+  `_informe_modalidade_texto.natureza`/`perguntas`): o **Formulário** é a grade de colunas
+  e campos de sempre; a **Enquete** monta **páginas e perguntas** com o mesmo construtor da
+  modalidade de enquete (`gestao/PerguntasModalidade.svelte`, compartilhado com o
+  `EnquetesForm`; validação `enquetes::validar_perguntas()`) e aceita **qualquer** modalidade de
+  fluxo do formulário — "Fora do fluxo" não tem efeito nela, que não tem acompanhante. As colunas da
+  enquete são derivadas das perguntas (`informes::colunas_de_perguntas()`: uma coluna
+  "Página N" por linha), com o valor vazio no snapshot (as respostas ficam em `_resposta`).
+  Pergunta → campo: curta → `input`, longa → `texto`, numérica → `numero`, e os tipos
+  só de pergunta `alternativas5`/`escala10`/`likert5` (escolha única, com `alternativas` no
+  snapshot e validação `erro_modalidade_informe_alternativa`) e `rotulo` (texto de apoio, sem
+  valor) — `TIPOS_CAMPO_FORMULARIO` recusa esses quatro na grade do Formulário. Sem a chave
+  `natureza` (CSV) a edição preserva o tipo e o cadastro novo nasce Formulário; o CSV não
+  leva as perguntas. A lista de modalidades tem a coluna **Tipo**.
+  A Enquete escolhe também, opcionais, os **metadados curriculares** (cursos, unidades
+  didáticas, ementas e conteúdos — `lib/MetadadosCurriculares.svelte`, colunas JSON
+  `cursoids`/`unidadeids`/`ementaids`/`conteudoids`, passo `2026111726`, erro
+  `erro_modalidade_informe_metadado_invalido`); o Formulário grava as quatro vazias, e
+  `enquetes::remover_metadado()` limpa as duas tabelas. **O formulário do tipo Enquete funciona
+  como uma enquete**: é **um** registro entregue a vários destinatários, e cada um responde com as
+  próprias respostas. No Novo formulário o card 1 mostra só o fluxo herdado e o **Abrir enquete**
+  (sem "Quem acompanha o fluxo"); o modal "Nova enquete" traz a check-list herdada (quando há), as
+  páginas e perguntas e os metadados (leitura), o **período de resposta** (obrigatório) e os
+  **destinatários** (`DestinatariosEnquete`: subturmas, retirar e acrescentar). O envio é o próprio
+  `informe_salvar` (não o lote): `informes::salvar()` grava `subturmaids`, `userids` (a lista final,
+  sem quem encaminha) e `datainicio`/`datafim`, sem acompanhante (`semfluxo = 0`), e entrega como
+  `enquetes::salvar_enquete()` — `caixas::entregar_aos_usuarios()`; o fluxo começa na primeira
+  resposta. Quem responde usa o **Responder** da Caixa e o modal de resposta de enquete: `caixa_obter`
+  e `caixa_responder` leem as perguntas do snapshot dos campos (`informes::perguntas_do_informe()`,
+  página = linha "Página N") e a resposta vai para `_resposta`, uma por destinatário (a segunda é
+  recusada com `erro_enquete_ja_respondida`). `analise_resultado`/`arquivo_resultado` devolvem
+  `natureza` e as respostas (`informes::respostas_do_informe()`, formato de `relatorios::respostas()`),
+  e o modal de Análise/Arquivo do formulário troca **Campos do formulário** por **Respostas (N)**, uma
+  por collapse. O Verificar não mostra os campos da Enquete (`caixa_historico` devolve `natureza` e o
+  período). No **Relatório de formulários** a linha da Enquete traz o selo **Enquete** e "N de M
+  responderam" (`resumo_informes()` devolve `natureza`, `destinatarios`, `respondidos` e o período,
+  sem `campos`), e o detalhe embutido (`informe_detalhar` com `natureza`, `destinatarios` e
+  `respostas`) mostra **Respostas (N de M destinatários)** no `DetalheFluxo`, no lugar dos campos.
+  Os dois **CSVs** do relatório levam as respostas numa linha por resposta
+  (`Formulário;Respondente;Respondido em;Pergunta;Enunciado;Resposta`, `linhasRespostasFormulario()`;
+  no Likert o **peso**, como no CSV de enquete): o do formulário aberto, depois de tipo, período,
+  destinatários e "Responderam"; o da lista, num bloco abaixo das linhas, que ganharam as colunas
+  `Tipo de formulário`, `Destinatários` e `Responderam` (`resumo_informes()` devolve `respostas` só
+  das Enquetes com resposta). A coluna `Descrição` do cabeçalho da lista, que não tinha valor e
+  deslocava as seguintes, saiu.
 - **Informe**: etapa única — **Informe**; a **Modalidade de informe** (MINF)
   tem atalho próprio, **Modalidade de informe**.
   **Título** com `Informe_` + 4 dígitos crescentes (gerado pelo servidor, somente
   leitura na tela), **modalidade de informe** (que traz a **modalidade de fluxo** e os campos do
-  formulário), e a **modalidade de check-list herdada da modalidade de formulário**: a modalidade de formulário escolhe a check-list (`_informe_modalidade_texto.informemodalidadeid`, opcional, passo `2026111619`), o formulário só a mostra (somente leitura) e `informes::salvar()` a deriva por `checklist_da_modalidade_texto()`, ignorando o cliente (sem modalidade — CSV — vale o payload); na edição a check-list só é recopiada quando a modalidade de formulário muda, e a check-list usada por uma modalidade não pode ser excluída. O CSV `informe_modalidade_texto` ainda não tem a coluna (a importação preserva a gravada). O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O diálogo **Ver formulário** da Caixa é `caixas/VerFormulario.svelte` (recriado no lugar do antigo `VerInforme.svelte`, com os nomes da tela em *formulário*; ficam com *informe* só as ações da API, o uso das legendas e os tipos/componentes compartilhados de `lib/`): o botão **Ver formulário** da linha (rotulado **Verificar** — também no título do diálogo — no formulário com modalidade de fluxo "Fora do fluxo", pelo `semfluxo` de `caixa_listar`) aparece **só na caixa de entrada** (nunca na saída), no formulário com `podePreencherCampos` (o acompanhante, até o arquivamento) ou com `podeAtualizarChecklist`/`podeReenviarInforme` fora de "Aguardando análise" — e **nunca** na linha de arquivamento do responsável (Para arquivo, só o **Arquivar**; o card de acompanhamento não conta) —, e segue o desenho do **modal de Novo formulário** (classes `gs-fm-*` de `styles/theme.css`, compartilhadas pelos dois modais: ícone e Título do registro no `h2`, Fechar com X, seções numeradas `gs-fm-secao` com a linha até a borda, check-list no quadro azul-claro `gs-fm-checklist` e os campos em cards por coluna `gs-fm-coluna`), com 836px — a mesma largura dos modais de Análise e de Arquivo — e altura da tela com só o corpo rolando, nesta ordem: 1) a **check-list** em tabela (`checklist_obter`), 2) os **pareceres** das análises (leitura; `checklist_obter` devolve `pareceres` com a mesma guarda `informes::pode_ver`), 3) a troca de informações (**Reenvios do formulário**, `InformacoesInforme`), 4) o bloco **Informações do formulário** (Encaminhado por com a data, modalidade de formulário, Acompanhado por, etapa atual e anexo, de `caixa_historico`, que devolve `informecampos` no formulário), 5) os **campos do formulário**, uma coluna da modalidade por card (a coluna só do acompanhante com o ícone de retorno): em cada card, os campos de quem encaminhou (somente leitura) e depois os do acompanhante (`informe_campos_acompanhante`/`informe_campos_acompanhante_salvar`, sem capability, autorizadas pelo vínculo do acompanhante e auditando só a contagem), editáveis para ele — com o **Salvar campos** no rodapé, depois da linha — e somente leitura para os demais. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
+  formulário), e a **modalidade de check-list herdada da modalidade de formulário**: a modalidade de formulário escolhe a check-list (`_informe_modalidade_texto.informemodalidadeid`, opcional, passo `2026111619`), o formulário só a mostra (somente leitura) e `informes::salvar()` a deriva por `checklist_da_modalidade_texto()`, ignorando o cliente (sem modalidade — CSV — vale o payload); na edição a check-list só é recopiada quando a modalidade de formulário muda, e a check-list usada por uma modalidade não pode ser excluída. O CSV `informe_modalidade_texto` ainda não tem a coluna (a importação preserva a gravada). O card de **anexo opcional** saiu do formulário: os uploads do informe são os **campos de upload** da modalidade, e o anexo dos registros antigos continua servido por `pluginfile.php`. Com a modalidade de fluxo marcada **Fora do fluxo**, a modalidade de informe permite marcar, **campo a campo**, quem preenche: **quem encaminha** (padrão) ou o **usuário que acompanha o fluxo**; fora desse fluxo o servidor grava `encaminhador`, a marcação vai no snapshot `campos` (`responsavel`) e o formulário de envio mostra desabilitados os campos do acompanhante (sem upload). O diálogo **Ver formulário** da Caixa é `caixas/VerFormulario.svelte` (recriado no lugar do antigo `VerInforme.svelte`, com os nomes da tela em *formulário*; ficam com *informe* só as ações da API, o uso das legendas e os tipos/componentes compartilhados de `lib/`): o botão **Ver formulário** da linha (rotulado **Verificar** — também no título do diálogo — no formulário com modalidade de fluxo "Fora do fluxo", pelo `semfluxo` de `caixa_listar`) aparece **só na caixa de entrada** (nunca na saída), no formulário com `podePreencherCampos` (o acompanhante, até o arquivamento) ou com `podeAtualizarChecklist`/`podeReenviarInforme` fora de "Aguardando análise" — e **nunca** na linha de arquivamento do responsável (Para arquivo, só o **Arquivar**; o card de acompanhamento não conta) —, e segue o desenho do **Novo grupo** (`gs-md-*` do tema, como os modais de Analisar/Arquivar, 1120px): cabeçalho azul-marinho com "<Ver formulário|Verificar> · <modalidade>", o Título, as contagens e o Fechar; coluna lateral com a check-list cumprida, Encaminhado por, Modalidade, Acompanhado por, Etapa atual, Anexo e o último parecer; abas **Check-list**, **Campos do formulário** (a aba padrão de quem preenche), **Reenvios** e **Pareceres**, com os indicadores; rodapé Fechar → **Salvar campos** (o acompanhante; leva à aba dos campos e envia o form). Antes ele seguia o **modal de Novo formulário** (classes `gs-fm-*` de `styles/theme.css`, compartilhadas pelos dois modais: ícone e Título do registro no `h2`, Fechar com X, seções numeradas `gs-fm-secao` com a linha até a borda, check-list no quadro azul-claro `gs-fm-checklist` e os campos em cards por coluna `gs-fm-coluna`), com 836px — a mesma largura dos modais de Análise e de Arquivo — e altura da tela com só o corpo rolando, nesta ordem: 1) a **check-list** em tabela (`checklist_obter`), 2) os **pareceres** das análises (leitura; `checklist_obter` devolve `pareceres` com a mesma guarda `informes::pode_ver`), 3) a troca de informações (**Reenvios do formulário**, `InformacoesInforme`), 4) o bloco **Informações do formulário** (Encaminhado por com a data, modalidade de formulário, Acompanhado por, etapa atual e anexo, de `caixa_historico`, que devolve `informecampos` no formulário), 5) os **campos do formulário**, uma coluna da modalidade por card (a coluna só do acompanhante com o ícone de retorno): em cada card, os campos de quem encaminhou (somente leitura) e depois os do acompanhante (`informe_campos_acompanhante`/`informe_campos_acompanhante_salvar`, sem capability, autorizadas pelo vínculo do acompanhante e auditando só a contagem), editáveis para ele — com o **Salvar campos** no rodapé, depois da linha — e somente leitura para os demais. O detalhe (Caixa/Análise/Arquivo) e o Relatório mostram, ao lado de cada campo, **quem o preencheu** (`preenchidopor`, derivado de `usermodified`/`acompanhanteid` em `campos_com_reenvios()`). A etapa **Informe não pede a modalidade de fluxo**:
   `informes::salvar()` deriva o `tipoid` da modalidade escolhida
   (`_informe_modalidade_texto.tipoid`) e ignora o tipo que vier do cliente; sem modalidade
   de informe — o caso da **importação CSV**, que não traz o MINF —, o tipo vem do
@@ -1772,9 +1824,11 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   rascunho dos uploads é copiado para cada informe e apagado no fim
   (`salvar(..., ['manterrascunhos' => true])`).
   Nas **cinco modalidades** o card fica na **caixa de entrada** do acompanhante
-  enquanto o registro não é arquivado (filtro **Acompanhamento** na entrada) e
-  só passa para a **saída** depois do arquivamento (`acompanha_na_saida()`, que
-  também rege o selo `acompanhando`).
+  enquanto houver **análise pendente** (filtro **Acompanhamento** na entrada) e
+  passa para a **saída** assim que o registro é **analisado** (todas as análises
+  concluídas, ou arquivado — `caixas::sql_analise_pendente()`; a mesma regra rege o
+  selo `acompanhando`). Na saída, o **selo Formulário** do acompanhante é botão e
+  abre o **Verificar** (`seloFormularioAbreVerificar()`), no lugar da análise.
   No **informe** ele também vê o anexo (`informes::pode_ver()`), é quem marca a
   check-list (papel **Acompanha**) e é a ponta da **troca de informações** com o
   analista (`informes::acompanhante_de()`, usado por `pode_reenviar()`,
@@ -3121,6 +3175,32 @@ texto. Os dois modais têm 1120px, como o do Novo formulário.
 **Largura única**: os modais de Análise (`gs-modal-analise`) e de Arquivo
 (`gs-modal-arquivo`) têm **836px** em todas as modalidades — a maior das que
 existiam (a do formulário e do Verificar); não voltar a uma largura por modalidade.
+**Exceção — Analisar/Arquivar no padrão Moderno**: no formulário, no aviso, na lista
+de presença e nos diários de instrução e de rotina (`usaModalModerno()`; a enquete
+segue no `ConteudoModalFluxo`) o `<dialog>` de Análise e de Arquivo monta
+`lib/detalhe/ModalFluxoModerno.svelte`. Nas modalidades que não são formulário as
+abas são Check-list (quando há), **Informações do registro**, o conteúdo da
+modalidade — Registros (rotina); Eventos e Presenças (lista); Eventos, "Ementas,
+conteúdos e metodologias" e Discentes (diário) — e Pareceres, e o conteúdo de cada
+aba é o próprio `ConteudoModalFluxo` recortado pela prop `somente` (sem a numeração
+das seções); a coluna lateral traz a check-list cumprida, Encaminhado por, Situação e
+o último parecer, e os indicadores mudam por modalidade. O cabeçalho diz "Análise de
+<modalidade>"/"Arquivo de <modalidade>" (`nomeModalidadeFluxo()`). No formulário,
+em detalhe: o `<dialog>` monta o mesmo componente, no desenho do **Novo grupo**
+(`gs-md-*`): cabeçalho azul-marinho com "Análise de formulário · <modalidade>"
+(`analise_resultado` devolve `informemodalidadetextonome`), o Título, as contagens e
+o Fechar; à esquerda a coluna cinza com a barra da check-list cumprida, Encaminhado
+por, Situação, Anexo e o último parecer; à direita as abas **Check-list**, **Campos
+do formulário** (ou **Respostas**, no tipo Enquete), **Reenvios** (o
+`InformacoesInforme`) e **Pareceres**, com setas/Home/End, e os indicadores; no
+rodapé `gs-md-rodape` Fechar → Adicionar/Editar parecer → **Concluir análise**. O
+modal tem 1120px (`gs-modal-analise-md`), como o drawer do Novo grupo. O modal de
+**Arquivar** (`ArquivoEnquete`) usa o mesmo componente (`gs-modal-arquivo-md`,
+1120px), com "Arquivo de formulário · <modalidade>" (`arquivo_resultado` também devolve
+`informemodalidadetextonome`), a coluna das abas "Arquivamento do formulário", tudo só
+leitura (a aba Reenvios lista as informações acrescentadas) e o rodapé Fechar →
+**Concluir arquivamento** (a confirmação do §8 não muda). O CSS `gs-md-*` saiu de `gestao/app.css`
+e mora em `styles/theme.css`, porque os bundles `caixas` e `relatorios` também o usam.
 
 A **Análise** e o **Arquivo** montam o **mesmo** componente no botão
 **Detalhes** — `lib/detalhe/DetalheFluxo.svelte` —, inclusive na aba
@@ -3658,7 +3738,7 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
   vira barra); `largo` fica na largura toda abaixo do corpo e `sobrelinha` dá a
   área no rótulo em caixa alta. O currículo/vínculos (`CurriculosForm`) tem a
   moldura `gs-md` com o mestre-detalhe `gs-pa-*` dentro. O CSS `gs-md-*` mora em
-  `gestao/app.css`, compartilhado — não recopiar na tela.
+  `styles/theme.css`, compartilhado — não recopiar na tela.
 - **Exceção do Título em grupo, turma e subturma**: no **Novo grupo**, na
   **Nova turma** e na **Nova subturma** o campo **Título** fica no próprio
   formulário (cartão do cadastro, acima da Descrição), **sem** a dica de geração
@@ -3745,7 +3825,7 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   o vínculo no quadro; os cursos da modalidade em **Usado por**) — e o livro de
   notas (`AvaliacaoAprendizagem`: a cascata à esquerda e a matriz no bloco
   `largo`, na largura toda abaixo da grade) montam o formulário pela casca única
-  `gestao/CadastroModerno.svelte` (`gs-md-*` de `gestao/app.css`):
+  `gestao/CadastroModerno.svelte` (`gs-md-*` de `styles/theme.css`):
   no cabeçalho azul-marinho o título, os selos e o Voltar; na coluna lateral
   cinza a barra **Preenchimento**, Sigla, Descrição e Arquivado e a lista da
   relação escolhida (quadros, perfis, competências ou modalidades, com

@@ -15,6 +15,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import ConteudoModalFluxo, { type ResultadoModalFluxo } from '../lib/detalhe/ConteudoModalFluxo.svelte';
+    import ModalFluxoModerno, { nomeModalidadeFluxo, usaModalModerno } from '../lib/detalhe/ModalFluxoModerno.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { dataCurta as data, dataHora } from '../lib/datas';
@@ -763,6 +764,7 @@
      Concluir arquivamento no canto direito, com a confirmação do §8. -->
 {#if modalAberto && modalResultado}
     <dialog class="sys-caixa-dialogo gs-modal-arquivo"
+        class:gs-modal-arquivo-md={usaModalModerno(modalResultado)}
         aria-labelledby="gs-arquivo-modal-titulo" tabindex="-1"
         bind:this={dialogoArquivo}
         oncancel={(evento) => {
@@ -770,6 +772,31 @@
             // Com a confirmação aberta, o Esc é dela.
             if (!confirmando) void fecharModal();
         }}>
+        {#if usaModalModerno(modalResultado)}
+            <!-- Formulário no padrão do formato de curso Moderno (gs-md-*, o desenho do
+                 Novo grupo), o mesmo do modal de Analisar formulário: check-list,
+                 campos, informações acrescentadas e pareceres em abas, só leitura, e o
+                 Concluir arquivamento no rodapé (confirmação do §8). -->
+            <ModalFluxoModerno {config} resultado={modalResultado} historico={modalHistorico}
+                idTitulo="gs-arquivo-modal-titulo"
+                sobrelinha={`Arquivo de ${nomeModalidadeFluxo(modalResultado)}${modalResultado.informemodalidadetextonome ? ` · ${modalResultado.informemodalidadetextonome}` : ''}`}
+                subtitulo={linhaSecundaria(modalResultado.enquete.name, modalResultado.enquete.title, rotuloModalidade)}
+                tituloConteudo={`Arquivamento ${nomeModalidadeFluxo(modalResultado) === 'lista de presença' ? 'da' : 'do'} ${nomeModalidadeFluxo(modalResultado)}`}
+                aoFechar={fecharModal}
+                aoErro={(mensagem) => avisar('error', mensagem)}>
+                {#snippet rodape()}
+                    <!-- O arquivamento não tem parecer: é a última etapa do fluxo (§11). -->
+                    <button type="button" class="gs-md-botao gs-md-botao-contorno" onclick={fecharModal}>Fechar</button>
+                    {#if modalResultado?.podearquivar && modalItem}
+                        <button type="button" class="gs-md-botao gs-md-botao-primario"
+                            disabled={finalizando === modalItem.enqueteid}
+                            onclick={() => modalItem && pedirFinalizacao(modalItem)}>
+                            Concluir arquivamento
+                        </button>
+                    {/if}
+                {/snippet}
+            </ModalFluxoModerno>
+        {:else}
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <!-- Desenho do modal de Análise do formulário: ícone da modalidade. -->
@@ -807,6 +834,7 @@
                 {/snippet}
             </ConteudoModalFluxo>
         </div>
+        {/if}
     </dialog>
 {/if}
 
@@ -854,6 +882,12 @@
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
+    }
+    /* Formulário no padrão Moderno (gs-md): a largura do drawer do Novo grupo,
+       a mesma do modal de Analisar formulário; cantos retos do painel. */
+    .gs-modal-arquivo-md {
+        width: min(1120px, calc(100vw - 2rem));
+        border-radius: 0;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;

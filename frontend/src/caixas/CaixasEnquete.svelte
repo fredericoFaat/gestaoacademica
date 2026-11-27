@@ -520,6 +520,25 @@
             && Boolean(item.arquivamento) && item.detalheAnalise === true;
     }
 
+    /**
+     * Formulário **fora do fluxo** na saída do acompanhante (já analisado): o selo
+     * Formulário abre o modal **Verificar** — os campos, a check-list e os reenvios
+     * do registro que ele segue (§11), no lugar da análise.
+     */
+    function seloFormularioAbreVerificar(cx: Caixa, item: Item): boolean {
+        return cx === 'saida' && item.modalidade === 'informe' && Boolean(item.acompanhamento)
+            && Boolean(item.semfluxo);
+    }
+
+    /**
+     * Rótulo do botão e do modal: **Verificar** para o acompanhante fora do fluxo e
+     * para quem encaminhou (o card de acompanhamento, que só abre o modal na
+     * entrada, em análise); **Ver formulário** para os demais.
+     */
+    function rotuloVerFormulario(item: Item): string {
+        return item.semfluxo || (item.modalidade === 'informe' && item.acompanhamento) ? 'Verificar' : 'Ver formulário';
+    }
+
     /** Fechar a análise desmonta o app embutido e devolve o foco ao botão. */
     function fecharAnalise(): void {
         analiseAlvo = null;
@@ -924,8 +943,10 @@
         if (filtro === 'analisada') return Boolean(item.arquivamento);
         if (filtro === 'respondida') return Boolean(item.respondida);
         if (filtro === 'concluida') return Boolean(item.concluida);
-        // "Em análise": o fluxo ainda não chegou ao arquivamento.
-        return !item.acompanhamento && !item.arquivamento && !arquivada;
+        // "Em análise": o fluxo ainda não chegou ao arquivamento. Vale também para o
+        // card de acompanhamento, que desenha o mesmo selo "Em análise" — antes ele
+        // ficava de fora e o filtro não casava com o selo da própria linha (§11).
+        return !item.arquivamento && !arquivada;
     }
 
     /** Texto do vazio da caixa, distinguindo lista sem itens de filtro sem resultado. */
@@ -1291,7 +1312,12 @@
                                 <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('lista')}Lista de presença</Selo>
                             {/if}
                         {:else if item.modalidade === 'informe'}
-                            {#if seloModalidadeAbreAnalise(cx, item)}
+                            {#if seloFormularioAbreVerificar(cx, item)}
+                                <!-- Acompanhante fora do fluxo, na saída: o selo abre o Verificar. -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirVerFormulario(item, evento)}
+                                    rotulo={`Formulário: verificar ${tituloRegistro(item)}`}>{@render iconeSelo('informe')}Formulário</Selo>
+                            {:else if seloModalidadeAbreAnalise(cx, item)}
                                 <!-- Formulário analisado na saída: o selo da modalidade abre o
                                      modal da análise (o mesmo que o selo Analisada abria). -->
                                 <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
@@ -1501,8 +1527,9 @@
                              o botão. -->
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={(evento) => abrirVerFormulario(item, evento)}>
-                            <!-- Fora do fluxo o acompanhante verifica o formulário: o rótulo é Verificar. -->
-                            {item.semfluxo ? 'Verificar' : 'Ver formulário'}<span class="sr-only"> {tituloRegistro(item)}</span>
+                            <!-- Fora do fluxo o acompanhante e, dentro do fluxo, quem encaminhou
+                                 verificam o formulário: o rótulo é Verificar. -->
+                            {rotuloVerFormulario(item)}<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {/if}
                     <!-- Detalhes é de todos os perfis (só a matriz de Autorizações o esconde):
@@ -1945,7 +1972,7 @@
      a check-list em tabela e a troca de informações (§11). -->
 {#if verFormularioAlvo}
     <VerFormulario {config} formularioid={verFormularioAlvo.enqueteid} nome={tituloRegistro(verFormularioAlvo)}
-        titulo={verFormularioAlvo.semfluxo ? 'Verificar' : 'Ver formulário'}
+        titulo={rotuloVerFormulario(verFormularioAlvo)}
         podePreencher={Boolean(verFormularioAlvo.podePreencherCampos)}
         aoFechar={fecharVerFormulario}
         aoReenviar={async () => {

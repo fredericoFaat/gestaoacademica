@@ -13,9 +13,13 @@
      * ações da API (`informe_*`), o uso `informe` das legendas, os tipos e os
      * componentes de `lib/` (`ChecklistInforme`, `InformacoesInforme`).
      *
-     * Modal central no padrão único das caixas de diálogo (§6): cabeçalho na faixa
-     * escura, corpo e rodapé. Esc e Fechar saem; a Caixa devolve o foco ao botão
-     * que abriu (§17).
+     * Modal central no padrão do formato de curso Moderno (`gs-md-*` do tema, o
+     * desenho do Novo grupo e dos modais de Analisar/Arquivar): cabeçalho
+     * azul-marinho com a área, o Título, as contagens e o Fechar; à esquerda a
+     * coluna cinza com os dados do formulário e o último parecer; à direita as abas
+     * Check-list, Campos do formulário, Reenvios e Pareceres e os indicadores; no
+     * rodapé Fechar e, para o acompanhante, Salvar campos. Esc e Fechar saem; a
+     * Caixa devolve o foco ao botão que abriu (§17).
      */
     import { onMount, tick } from 'svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -31,7 +35,10 @@
     import SeloNovo from '../lib/SeloNovo.svelte';
     import { ehNovo, type VistoAnterior } from '../lib/novidades';
     import IconeInforme from '../lib/IconeInforme.svelte';
-    import { ClipboardCheckOutline, CloseOutline, FileLinesOutline, RefreshOutline } from 'flowbite-svelte-icons';
+    import {
+        ChartPieOutline, ClipboardCheckOutline, ClockOutline, CloseOutline, FileLinesOutline,
+        MessagesOutline, PaperClipOutline, RefreshOutline, UserOutline, UsersOutline,
+    } from 'flowbite-svelte-icons';
 
     /** Dados do registro para o topo do modal, de `caixa_historico` (§11). */
     type DadosRegistro = {
@@ -45,6 +52,11 @@
         etapaatual?: { ordem: number; tipo: string; usuario?: string } | null;
         arquivo?: { nome: string; url: string } | null;
         informecampos?: CampoInforme[];
+        /** Tipo da modalidade do formulário: na Enquete os campos são as perguntas. */
+        natureza?: 'formulario' | 'enquete' | '';
+        /** Período de resposta da Enquete (0 = sem período). */
+        datainicio?: number;
+        datafim?: number;
         /** O que o usuário já tinha visto antes desta abertura (selo "Nova", §11). */
         vistoanterior?: VistoAnterior;
     };
@@ -57,6 +69,8 @@
         /** Categoria herdada pelo campo de legenda (0 = todas as categorias de formulário). */
         categoriaid?: number;
         valor: string;
+        /** Alternativas da pergunta de escolha (modalidade do tipo Enquete). */
+        alternativas?: string[];
         curricular?: { unidadeids: number[]; ementaids: number[]; conteudoids: number[] };
         arquivo?: { nome: string; tamanho: number; url: string } | null;
     };
@@ -125,6 +139,10 @@
         .filter((campo) => (campo.responsavel ?? 'encaminhador') === 'encaminhador' && !!campo.preenchidopor));
     let camposAcompanhanteLeitura = $derived((dados?.informecampos ?? [])
         .filter((campo) => campo.responsavel === 'acompanhante'));
+    // Formulário do tipo Enquete: cada destinatário responde pelo Responder da
+    // Caixa (o modal de resposta de enquete) e as respostas ficam na Análise; aqui
+    // os campos das perguntas não aparecem.
+    let ehEnquete = $derived(dados?.natureza === 'enquete');
 
     /**
      * Grade das colunas da modalidade, como no modal de Novo formulário: uma
@@ -133,6 +151,7 @@
      * demais). A ordem das colunas é a do snapshot.
      */
     let gradeCampos = $derived.by(() => {
+        if (ehEnquete) return [];
         const acpLeitura = podePreencher ? [] : camposAcompanhanteLeitura;
         const acpEdicao = podePreencher ? campos : [];
         const chaves: string[] = [];
@@ -158,6 +177,48 @@
             };
         });
     });
+
+    // Abas do modal (padrão de tablist, §17). Quem preenche os campos do fluxo abre
+    // neles; os demais, na check-list.
+    type AbaVf = 'checklist' | 'campos' | 'reenvios' | 'pareceres';
+    // Vazio = a aba padrão: os campos para quem os preenche, senão a check-list.
+    let abaEscolhida = $state<AbaVf | ''>('');
+    let botoesAba = $state<HTMLButtonElement[]>([]);
+    let temCampos = $derived(gradeCampos.length > 0 || (podePreencher && carregandoCampos));
+    let reenviosContagem = $derived((dados?.informecampos ?? []).filter((campo) => !!campo.reenvioid).length);
+    let cumpridosChecklist = $derived(itens.filter((item) => item.cumprido).length);
+    let percentualChecklist = $derived(itens.length > 0 ? Math.round((cumpridosChecklist / itens.length) * 100) : null);
+    let abas = $derived.by((): { valor: AbaVf; rotulo: string }[] => [
+        { valor: 'checklist', rotulo: `Check-list${itens.length ? ` (${cumpridosChecklist}/${itens.length})` : ''}` },
+        ...(temCampos ? [{ valor: 'campos' as AbaVf, rotulo: 'Campos do formulário' }] : []),
+        { valor: 'reenvios', rotulo: `Reenvios (${reenviosContagem})` },
+        { valor: 'pareceres', rotulo: `Pareceres (${pareceres.length})` },
+    ]);
+    let abaPadrao = $derived<AbaVf>(podePreencher && temCampos ? 'campos' : 'checklist');
+    let aba = $derived<AbaVf>(abas.some((item) => item.valor === abaEscolhida)
+        ? abaEscolhida as AbaVf
+        : (abas.some((item) => item.valor === abaPadrao) ? abaPadrao : abas[0].valor));
+
+    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
+        const total = abas.length;
+        let proximo = -1;
+        if (evento.key === 'ArrowRight') proximo = (indice + 1) % total;
+        else if (evento.key === 'ArrowLeft') proximo = (indice - 1 + total) % total;
+        else if (evento.key === 'Home') proximo = 0;
+        else if (evento.key === 'End') proximo = total - 1;
+        if (proximo < 0) return;
+        evento.preventDefault();
+        abaEscolhida = abas[proximo].valor;
+        await tick();
+        botoesAba[proximo]?.focus();
+    }
+
+    /** Salvar campos do rodapé: leva à aba dos campos (o form mora nela) e envia. */
+    async function enviarCampos(): Promise<void> {
+        abaEscolhida = 'campos';
+        await tick();
+        (document.getElementById('gs-vf-form') as HTMLFormElement | null)?.requestSubmit();
+    }
 
     async function carregarDados(): Promise<void> {
         const r = await operationApi<DadosRegistro>(config.apiUrl, config.sesskey,
@@ -302,6 +363,8 @@
                     <span class="sys-muted">Nenhum arquivo enviado.</span>
                 {/if}
             </p>
+        {:else if campo.tipo === 'rotulo'}
+            <p id={`gs-vf-${prefixo}-${campo.ordem}`} class="sys-muted">Texto de apoio.</p>
         {:else if campo.tipo === 'texto' || campo.tipo === 'curricular'}
             <textarea id={`gs-vf-${prefixo}-${campo.ordem}`} class="sys-area-texto" rows="3" readonly
                 value={campo.valor || ''} placeholder={SEM_DATA}></textarea>
@@ -333,6 +396,23 @@
         {/if}
     {:else if campo.tipo === 'curricular'}
         <SeletorCurricular {config} rotulo={campo.nome} bind:valor={campo.valor} />
+    {:else if campo.tipo === 'rotulo'}
+        <!-- Texto de apoio da modalidade do tipo Enquete: não pede resposta. -->
+        <p class="gs-vf-rotulo">{campo.nome}</p>
+    {:else if campo.tipo === 'alternativas5' || campo.tipo === 'escala10' || campo.tipo === 'likert5'}
+        <!-- Pergunta de escolha única da modalidade do tipo Enquete. -->
+        <fieldset class="gs-vf-escolha" class:gs-vf-escala={campo.tipo === 'escala10'}>
+            <legend class="sys-label">{campo.nome}</legend>
+            {#each campo.alternativas ?? [] as alternativa, j (j)}
+                <label class="gs-vf-escolha-opcao">
+                    <!-- bind:group não vale em parâmetro de snippet: marca pelo valor. -->
+                    <input type="radio" name={`gs-vf-campo-${campo.ordem}`} value={alternativa}
+                        checked={campo.valor === alternativa}
+                        onchange={() => (campo.valor = alternativa)} />
+                    {alternativa}
+                </label>
+            {/each}
+        </fieldset>
     {:else}
         <label class="sys-label" for={`gs-vf-campo-${campo.ordem}`}>{campo.nome}</label>
         {#if campo.tipo === 'texto'}
@@ -399,159 +479,232 @@
         evento.preventDefault();
         void fechar();
     }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <!-- Cabeçalho do modal de Novo formulário: ícone e o Título do registro. -->
-            <h2 id="gs-ver-formulario-titulo" class="gs-fm-titulo">
-                <span class="gs-fm-icone" aria-hidden="true"><IconeInforme /></span>
-                {nome}
-            </h2>
-            <p class="sys-muted gs-vf-subtitulo">{titulo} · Formulário</p>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
-            onclick={fechar}>Fechar <CloseOutline /></button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio gs-vf-corpo">
-        <!-- Ordem do modal: 1) check-list, 2) pareceres, 3) a troca de informações
-             (Reenvios do formulário), 4) informações do formulário e 5) os campos,
-             uma coluna da modalidade por card (os de quem encaminhou em leitura e os
-             do acompanhante editáveis para ele). Seções numeradas como no Novo. -->
-        <section class="gs-fm-secao" aria-labelledby="gs-vf-checklist">
-            <h3 id="gs-vf-checklist" class="gs-fm-secao-titulo">
-                <span class="gs-fm-numero" aria-hidden="true">1</span> Check-list
-            </h3>
-            <div class="gs-fm-checklist">
-                <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
-                <div class="gs-fm-checklist-texto">
-                    {#if carregandoChecklist}
-                        <p class="sys-muted" role="status" aria-busy="true">Carregando a check-list…</p>
-                    {:else if erroChecklist}
-                        <Alerta tom="erro" papel="alert">{erroChecklist}</Alerta>
-                    {:else if itens.length === 0}
-                        <p class="sys-muted">Este formulário foi encaminhado sem check-list.</p>
-                    {:else}
-                        {#if !podemarcar}
-                            <Alerta tom="info" papel="status">
-                                A check-list deste formulário está só para consulta.
-                            </Alerta>
+    <div class="gs-md gs-vf-md">
+        <header class="gs-md-cabecalho">
+            <span class="gs-md-cabecalho-icone" aria-hidden="true"><IconeInforme /></span>
+            <div class="gs-md-cabecalho-texto">
+                <span class="gs-md-sobrelinha">{titulo}{dados?.enquete.informemodalidadetextonome
+                    ? ` · ${dados.enquete.informemodalidadetextonome}` : ' · Formulário'}</span>
+                <h2 id="gs-ver-formulario-titulo" class="gs-vf-titulo">{nome}</h2>
+            </div>
+            <span class="gs-md-contagens">
+                {#if itens.length > 0}
+                    <span class="gs-md-contagem">{cumpridosChecklist}/{itens.length} check-list</span>
+                {/if}
+                <span class="gs-md-contagem">{pareceres.length} parecer(es)</span>
+            </span>
+            <button type="button" class="gs-md-voltar" onclick={fechar}><CloseOutline /> Fechar</button>
+        </header>
+
+        <div class="gs-md-corpo gs-vf-corpo">
+            <aside class="gs-md-lateral" aria-labelledby="gs-vf-dados">
+                <h3 class="gs-md-secao" id="gs-vf-dados">Dados do formulário</h3>
+                {#if percentualChecklist !== null}
+                    <div class="gs-md-preenchimento">
+                        <span>Check-list cumprida</span>
+                        <span class="gs-md-preenchimento-linha">
+                            <span class="gs-md-progresso" role="progressbar" aria-label="Check-list cumprida"
+                                aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentualChecklist}>
+                                <span class="gs-md-progresso-barra" style:width={`${percentualChecklist}%`}></span>
+                            </span>
+                            <span class="gs-md-progresso-texto">{percentualChecklist}%</span>
+                        </span>
+                    </div>
+                {/if}
+                {#if erroDados}
+                    <Alerta tom="erro" papel="alert">{erroDados}</Alerta>
+                {:else if !dados}
+                    <p class="gs-md-vazio" role="status" aria-busy="true">Carregando o formulário…</p>
+                {:else}
+                    <ul class="gs-md-vinculos">
+                        <li class="gs-md-vinculo">
+                            <span class="gs-md-vinculo-icone" aria-hidden="true"><UserOutline /></span>
+                            <span class="gs-md-vinculo-nome">
+                                <span class="gs-vf-rotulo-dado">Encaminhado por</span>
+                                {dados.enquete.criadopor || SEM_DATA}
+                                <span class="gs-vf-nota">{dados.enquete.timecreated ? dataHora(dados.enquete.timecreated) : SEM_DATA}</span>
+                            </span>
+                        </li>
+                        <li class="gs-md-vinculo">
+                            <span class="gs-md-vinculo-icone" aria-hidden="true"><FileLinesOutline /></span>
+                            <span class="gs-md-vinculo-nome">
+                                <span class="gs-vf-rotulo-dado">Modalidade de formulário</span>
+                                {dados.enquete.informemodalidadetextonome || SEM_DATA}
+                            </span>
+                        </li>
+                        {#if dados.enquete.semfluxo}
+                            <li class="gs-md-vinculo">
+                                <span class="gs-md-vinculo-icone" aria-hidden="true"><UsersOutline /></span>
+                                <span class="gs-md-vinculo-nome">
+                                    <span class="gs-vf-rotulo-dado">Acompanhado por</span>
+                                    {dados.enquete.acompanhante || SEM_DATA}
+                                </span>
+                            </li>
                         {/if}
-                        <ChecklistInforme {config} enqueteid={formularioid} {itens} podeMarcar={podemarcar} tabela
-                            vistoAnterior={dados?.vistoanterior}
-                            mostrarPapel={false}
-                            aoErro={(mensagem) => (erroChecklist = mensagem)}
-                            aoAtualizar={async (novos) => {
-                                erroChecklist = '';
-                                itens = novos;
-                                await aoAtualizar?.();
-                            }} />
+                        <li class="gs-md-vinculo">
+                            <span class="gs-md-vinculo-icone" aria-hidden="true"><ClockOutline /></span>
+                            <span class="gs-md-vinculo-nome">
+                                <span class="gs-vf-rotulo-dado">Etapa atual</span>
+                                {rotuloEtapa(dados.etapaatual)}
+                            </span>
+                        </li>
+                        {#if dados.arquivo}
+                            <li class="gs-md-vinculo">
+                                <span class="gs-md-vinculo-icone" aria-hidden="true"><PaperClipOutline /></span>
+                                <span class="gs-md-vinculo-nome">
+                                    <span class="gs-vf-rotulo-dado">Anexo</span>
+                                    <a href={dados.arquivo.url}>{dados.arquivo.nome}</a>
+                                </span>
+                            </li>
+                        {/if}
+                    </ul>
+                {/if}
+
+                <h3 class="gs-md-secao">Último parecer</h3>
+                {#if carregandoChecklist}
+                    <p class="gs-md-vazio" role="status" aria-busy="true">Carregando…</p>
+                {:else if pareceres.length === 0}
+                    <p class="gs-md-vazio">Nenhum parecer registrado.</p>
+                {:else}
+                    {@const ultimo = pareceres[pareceres.length - 1]}
+                    <div class="gs-md-usado">
+                        <span class="gs-vf-rotulo-dado">{ultimo.usuario} · {dataHora(ultimo.timemodified)}</span>
+                        <p class="gs-vf-texto">{ultimo.parecer}</p>
+                    </div>
+                {/if}
+            </aside>
+
+            <section class="gs-md-conteudo" aria-labelledby="gs-vf-conteudo">
+                <h3 class="gs-md-secao" id="gs-vf-conteudo">{titulo}</h3>
+                <div class="gs-md-abas" role="tablist" aria-labelledby="gs-vf-conteudo">
+                    {#each abas as item, indice (item.valor)}
+                        <button type="button" role="tab" id={`gs-vf-aba-${item.valor}`}
+                            aria-controls={`gs-vf-painel-${item.valor}`} aria-selected={aba === item.valor}
+                            tabindex={aba === item.valor ? 0 : -1} class="gs-md-aba"
+                            bind:this={botoesAba[indice]}
+                            onclick={() => (abaEscolhida = item.valor)} onkeydown={(evento) => teclarAba(evento, indice)}>
+                            {#if item.valor === 'checklist'}<ClipboardCheckOutline />
+                            {:else if item.valor === 'campos'}<FileLinesOutline />
+                            {:else if item.valor === 'reenvios'}<RefreshOutline />
+                            {:else}<MessagesOutline />{/if}
+                            {item.rotulo}
+                        </button>
+                    {/each}
+                </div>
+
+                <div class="gs-md-painel" role="tabpanel" id={`gs-vf-painel-${aba}`} aria-labelledby={`gs-vf-aba-${aba}`}>
+                    {#if aba === 'checklist'}
+                        {#if carregandoChecklist}
+                            <p class="gs-md-vazio" role="status" aria-busy="true">Carregando a check-list…</p>
+                        {:else if erroChecklist}
+                            <Alerta tom="erro" papel="alert">{erroChecklist}</Alerta>
+                        {:else if itens.length === 0}
+                            <p class="gs-md-vazio">Este formulário foi encaminhado sem check-list.</p>
+                        {:else}
+                            {#if !podemarcar}
+                                <Alerta tom="info" papel="status">
+                                    A check-list deste formulário está só para consulta.
+                                </Alerta>
+                            {/if}
+                            <ChecklistInforme {config} enqueteid={formularioid} {itens} podeMarcar={podemarcar} tabela
+                                vistoAnterior={dados?.vistoanterior}
+                                mostrarPapel={false}
+                                aoErro={(mensagem) => (erroChecklist = mensagem)}
+                                aoAtualizar={async (novos) => {
+                                    erroChecklist = '';
+                                    itens = novos;
+                                    await aoAtualizar?.();
+                                }} />
+                        {/if}
+                    {:else if aba === 'campos'}
+                        {#if podePreencher && carregandoCampos}
+                            <p class="gs-md-vazio" role="status" aria-busy="true">Carregando os campos…</p>
+                        {/if}
+                        {#if erroCampos}
+                            <Alerta tom="erro" papel="alert">{erroCampos}</Alerta>
+                        {/if}
+                        {#if podePreencher && !ehEnquete}
+                            <!-- O Salvar campos do rodapé envia este form (enviarCampos). -->
+                            <form id="gs-vf-form" onsubmit={pedirConfirmacao}>
+                                {@render gradeColunas()}
+                            </form>
+                        {:else}
+                            {@render gradeColunas()}
+                        {/if}
+                    {:else if aba === 'reenvios'}
+                        <!-- Troca de informações. Só monta com os dados do registro: a
+                             leitura das informações marca o que foi visto, e o selo "Nova"
+                             precisa da marca anterior (`caixa_historico`). -->
+                        {#if dados}
+                            <InformacoesInforme {config} informeid={formularioid} aoReenviar={aoReenviar} aoErro={aoErro ?? null}
+                                vistoAnterior={dados.vistoanterior} mostrarTitulo={false} mostrarCabecalho={false} />
+                        {:else}
+                            <p class="gs-md-vazio" role="status" aria-busy="true">Carregando…</p>
+                        {/if}
+                    {:else}
+                        {#if carregandoChecklist}
+                            <p class="gs-md-vazio" role="status" aria-busy="true">Carregando os pareceres…</p>
+                        {:else if pareceres.length === 0}
+                            <p class="gs-md-vazio">Nenhum parecer registrado.</p>
+                        {:else}
+                            <ul class="gs-md-usados">
+                                {#each pareceres as parecer, indice (indice)}
+                                    <li class="gs-md-usado gs-vf-item">
+                                        <span class="gs-vf-rotulo-dado">{parecer.usuario} · {dataHora(parecer.timemodified)}</span>
+                                        <p class="gs-vf-texto">{parecer.parecer}</p>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
                     {/if}
                 </div>
-            </div>
-        </section>
 
-        <section class="gs-fm-secao" aria-labelledby="gs-vf-pareceres">
-            <h3 id="gs-vf-pareceres" class="gs-fm-secao-titulo">
-                <span class="gs-fm-numero" aria-hidden="true">2</span> Pareceres
-            </h3>
-            {#if carregandoChecklist}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando os pareceres…</p>
-            {:else if pareceres.length === 0}
-                <p class="sys-muted">Nenhum parecer registrado.</p>
-            {:else}
-                {#each pareceres as parecer, indice (indice)}
-                    <article class="gs-vf-parecer">
-                        <p class="sys-muted">{parecer.usuario} · {dataHora(parecer.timemodified)}</p>
-                        <p>{parecer.parecer}</p>
-                    </article>
-                {/each}
-            {/if}
-        </section>
-
-        <!-- Reenvios do formulário (troca de informações). Só monta com os dados do
-             registro: a leitura das informações marca o que foi visto, e o selo
-             "Nova" precisa da marca anterior (`caixa_historico`). -->
-        <section class="gs-fm-secao" aria-labelledby="gs-vf-reenvios">
-            <h3 id="gs-vf-reenvios" class="gs-fm-secao-titulo">
-                <span class="gs-fm-numero" aria-hidden="true">3</span> Reenvios do formulário
-            </h3>
-            {#if dados}
-                <InformacoesInforme {config} informeid={formularioid} aoReenviar={aoReenviar} aoErro={aoErro ?? null}
-                    vistoAnterior={dados.vistoanterior} mostrarTitulo={false} mostrarCabecalho={false} />
-            {:else}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-            {/if}
-        </section>
-
-        <section class="gs-fm-secao" aria-labelledby="gs-vf-dados">
-            <h3 id="gs-vf-dados" class="gs-fm-secao-titulo">
-                <span class="gs-fm-numero" aria-hidden="true">4</span> Informações do formulário
-            </h3>
-            {#if erroDados}
-                <Alerta tom="erro" papel="alert">{erroDados}</Alerta>
-            {:else if !dados}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando o formulário…</p>
-            {:else}
-                <dl class="gs-relatorio-respostas">
-                    <dt>Encaminhado por</dt>
-                    <dd>
-                        {dados.enquete.criadopor || SEM_DATA}
-                        <span class="sys-muted"> · {dados.enquete.timecreated ? dataHora(dados.enquete.timecreated) : SEM_DATA}</span>
-                    </dd>
-                    <dt>Modalidade de formulário</dt>
-                    <dd>{dados.enquete.informemodalidadetextonome || SEM_DATA}</dd>
-                    {#if dados.enquete.semfluxo}
-                        <dt>Acompanhado por</dt>
-                        <dd>{dados.enquete.acompanhante || SEM_DATA}</dd>
-                    {/if}
-                    <dt>Etapa atual</dt>
-                    <dd>{rotuloEtapa(dados.etapaatual)}</dd>
-                    {#if dados.arquivo}
-                        <dt>Anexo</dt>
-                        <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={dados.arquivo.url}>Abrir anexo</a></dd>
+                <dl class="gs-md-indicadores">
+                    <div class="gs-md-indicador">
+                        <dt><RefreshOutline /> Reenvios</dt>
+                        <dd>{reenviosContagem}</dd>
+                    </div>
+                    <div class="gs-md-indicador">
+                        <dt><MessagesOutline /> Pareceres</dt>
+                        <dd>{pareceres.length}</dd>
+                    </div>
+                    {#if percentualChecklist !== null}
+                        <div class="gs-md-indicador gs-md-indicador-largo">
+                            <dt><ChartPieOutline /> Check-list cumprida</dt>
+                            <dd>
+                                <span class="gs-md-progresso" aria-hidden="true">
+                                    <span class="gs-md-progresso-barra" style:width={`${percentualChecklist}%`}></span>
+                                </span>
+                                <span class="gs-md-progresso-texto">{cumpridosChecklist}/{itens.length}</span>
+                            </dd>
+                        </div>
                     {/if}
                 </dl>
-            {/if}
-        </section>
-
-        {#if gradeCampos.length > 0 || (podePreencher && carregandoCampos)}
-            <section class="gs-fm-secao" aria-labelledby="gs-vf-campos">
-                <h3 id="gs-vf-campos" class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">5</span> Campos do formulário
-                </h3>
-                {#if podePreencher && carregandoCampos}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando os campos…</p>
-                {/if}
-                {#if erroCampos}
-                    <Alerta tom="erro" papel="alert">{erroCampos}</Alerta>
-                {/if}
-                {#if podePreencher}
-                    <!-- O Salvar do rodapé é o submit deste form (atributo `form`). -->
-                    <form id="gs-vf-form" onsubmit={pedirConfirmacao}>
-                        {@render gradeColunas()}
-                    </form>
-                {:else}
-                    {@render gradeColunas()}
-                {/if}
             </section>
-        {/if}
+        </div>
 
-        {#if podePreencher}
-            <div class="sys-dialogo-rodape gs-fm-rodape">
-                <button type="submit" form="gs-vf-form" class="sys-botao sys-botao-primario"
-                    disabled={salvandoCampos || carregandoCampos} aria-busy={salvandoCampos}>
+        <footer class="gs-md-rodape">
+            <!-- Secundário antes do primário (§6). -->
+            <button type="button" class="gs-md-botao gs-md-botao-contorno" onclick={fechar}>Fechar</button>
+            {#if podePreencher && !ehEnquete}
+                <button type="button" class="gs-md-botao gs-md-botao-primario"
+                    disabled={salvandoCampos || carregandoCampos} aria-busy={salvandoCampos}
+                    onclick={enviarCampos}>
                     Salvar campos
                 </button>
-            </div>
-            <DialogoConfirmacao
-                aberto={confirmarCampos}
-                titulo="Salvar campos do formulário"
-                mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no formulário "${nome}"? A ação será registrada no histórico de auditoria.`}
-                textoConfirmar="Salvar"
-                aoConfirmar={salvarCampos}
-                aoCancelar={() => (confirmarCampos = false)}
-            />
-        {/if}
+            {/if}
+        </footer>
     </div>
+    {#if podePreencher && !ehEnquete}
+        <DialogoConfirmacao
+            aberto={confirmarCampos}
+            titulo="Salvar campos do formulário"
+            mensagem={`Gravar os campos de responsabilidade do usuário fora do fluxo no formulário "${nome}"? A ação será registrada no histórico de auditoria.`}
+            textoConfirmar="Salvar"
+            aoConfirmar={salvarCampos}
+            aoCancelar={() => (confirmarCampos = false)}
+        />
+    {/if}
 </dialog>
 
 <style>
@@ -564,7 +717,8 @@
        <dialog> fechado aparecia na página, fora da top layer — atrás do
        cabeçalho e dos drawers, até o showModal(). */
     .gs-ver-formulario {
-        width: min(836px, calc(100vw - 2rem));
+        width: min(1120px, calc(100vw - 2rem));
+        border-radius: 0;
         height: calc(100vh - 3rem);
         overflow: hidden;
     }
@@ -572,30 +726,48 @@
         display: flex;
         flex-direction: column;
     }
-    .gs-ver-formulario > .sys-cartao-corpo {
-        box-sizing: border-box;
-        width: 100%;
+    /* Painel gs-md ocupando o diálogo: cabeçalho e rodapé fixos, só o corpo rola. */
+    .gs-vf-md {
+        flex: 1 1 auto;
+        min-height: 0;
+        border: 0;
+        box-shadow: none;
+    }
+    .gs-vf-corpo {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
     }
-    .gs-vf-subtitulo {
+    .gs-vf-titulo {
         margin: 0.15rem 0 0;
+        font-size: 1.125rem;
+        font-weight: 700;
+        line-height: 1.25;
+        color: #fff;
+        overflow-wrap: anywhere;
     }
-    /* Seções numeradas (.gs-fm-secao, do tema) com o mesmo respiro do Novo. */
-    .gs-vf-corpo {
-        gap: 1.25rem;
+    .gs-vf-rotulo-dado {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
     }
-    .gs-vf-parecer {
-        display: grid;
-        gap: 0.15rem;
-        padding: 0.5rem 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
+    .gs-vf-nota {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: var(--sys-muted);
     }
-    .gs-vf-parecer p {
-        margin: 0;
+    .gs-vf-texto {
+        margin: 0.2rem 0 0;
         white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .gs-vf-item {
+        display: grid;
+        gap: 0.2rem;
     }
     .gs-vf-campo {
         display: grid;
@@ -608,5 +780,33 @@
     .gs-vf-campo :is(input, textarea)[readonly] {
         background: var(--sys-fundo-subtil);
         cursor: default;
+    }
+    .gs-vf-rotulo {
+        margin: 0;
+        font-style: italic;
+        color: var(--sys-muted);
+        white-space: pre-wrap;
+    }
+    .gs-vf-escolha {
+        display: grid;
+        gap: 0.3rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+    }
+    .gs-vf-escolha legend {
+        padding: 0;
+    }
+    .gs-vf-escala {
+        grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+    }
+    .gs-vf-escala legend {
+        grid-column: 1 / -1;
+    }
+    .gs-vf-escolha-opcao {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
     }
 </style>

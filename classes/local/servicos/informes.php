@@ -78,7 +78,36 @@ class informes {
      * legendas marcadas para o serviço **Informe** (§16). O tipo é do **campo**,
      * não do valor.
      */
-    public const TIPOS_CAMPO = ['texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular'];
+    public const TIPOS_CAMPO_FORMULARIO = ['texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular'];
+    /**
+     * Tipos que só nascem das perguntas da modalidade do tipo **Enquete**: escolha
+     * entre as alternativas da pergunta (5 alternativas, escala de 1 a 10 e Likert)
+     * e o rótulo, texto de apoio sem resposta.
+     */
+    public const TIPOS_CAMPO_PERGUNTA = ['alternativas5', 'escala10', 'likert5', 'rotulo'];
+    /** Todos os tipos lidos do snapshot e da modalidade. */
+    public const TIPOS_CAMPO = [
+        'texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular',
+        'alternativas5', 'escala10', 'likert5', 'rotulo',
+    ];
+    /**
+     * Tipo da modalidade de formulário: **formulario** (colunas e campos montados
+     * na grade) ou **enquete** (páginas e perguntas, como a modalidade de enquete,
+     * respondidas pelo usuário que acompanha o fluxo).
+     */
+    public const NATUREZAS = ['formulario', 'enquete'];
+    /** Pergunta da enquete → tipo do campo do formulário. */
+    public const CAMPO_DA_PERGUNTA = [
+        'curta' => 'input',
+        'longa' => 'texto',
+        'numerica' => 'numero',
+        'alternativas5' => 'alternativas5',
+        'escala10' => 'escala10',
+        'likert5' => 'likert5',
+        'rotulo' => 'rotulo',
+    ];
+    /** Limite do enunciado de uma pergunta copiado para o rótulo do campo. */
+    public const MAX_ENUNCIADO = 1000;
     /**
      * Quem preenche o campo: quem encaminha o informe (padrão) ou o usuário que
      * acompanha o fluxo. A marcação só vale com a modalidade de fluxo "Fora do
@@ -317,7 +346,16 @@ class informes {
                 ];
             }
         }
-        $lista = array_values(array_map(static fn($modalidade): array => [
+        // Metadados curriculares das modalidades do tipo Enquete (ids + títulos),
+        // pela mesma leitura da modalidade de enquete.
+        $titulosmetadados = enquetes::titulos_metadados($modalidades);
+        $metadados = [];
+        foreach ($modalidades as $modalidade) {
+            $meta = (object) array_intersect_key((array) $modalidade, enquetes::METADADOS_MODALIDADE);
+            enquetes::com_metadados($meta, $titulosmetadados);
+            $metadados[(int) $modalidade->id] = (array) $meta;
+        }
+        $lista = array_values(array_map(static fn($modalidade): array => ($metadados[(int) $modalidade->id] ?? []) + [
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
             'title' => (string) $modalidade->title,
@@ -326,6 +364,11 @@ class informes {
                 ? (int) $modalidade->informemodalidadeid : 0,
             'checklistnome' => (string) ($checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['nome'] ?? ''),
             'checklistitens' => $checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['itens'] ?? [],
+            // Tipo da modalidade: formulário (grade de campos) ou enquete (perguntas).
+            'natureza' => self::natureza($modalidade->natureza ?? ''),
+            'perguntas' => self::natureza($modalidade->natureza ?? '') === 'enquete'
+                ? (json_decode((string) ($modalidade->perguntas ?? ''), true) ?: [])
+                : [],
             'colunas' => self::decodificar_colunas($modalidade->colunas ?? ''),
             'areas' => self::decodificar_areas($modalidade->areas ?? ''),
             'tipoid' => (int) ($modalidade->tipoid ?? 0),
@@ -401,8 +444,44 @@ class informes {
         // que acompanha o fluxo ou quem encaminha o informe (§11). Fora desse fluxo
         // a marcação não vale e todos os campos ficam com quem encaminha.
         $forafluxo = tarefas::fora_do_fluxo($tipoid);
-        $colunas = self::normalizar_colunas($dados['colunas'] ?? [], $dados['areas'] ?? [], $forafluxo);
+        // Tipo da modalidade: sem a chave (CSV, telas antigas) a edição preserva o
+        // gravado e o cadastro novo nasce Formulário.
+        $natureza = array_key_exists('natureza', $dados)
+            ? (string) $dados['natureza']
+            : ($id > 0 ? (string) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'natureza', ['id' => $id]) : 'formulario');
+        if (!in_array($natureza, self::NATUREZAS, true)) {
+            $natureza = 'formulario';
+        }
+        $perguntas = [];
+        if ($natureza === 'enquete') {
+            // A Enquete aceita qualquer modalidade de fluxo do formulário: ela vai a
+            // vários destinatários e não tem acompanhante, então "Fora do fluxo" não
+            // muda nada nela (§11).
+            // As perguntas são as da modalidade de enquete (mesma validação); sem a
+            // chave (CSV) a edição preserva as gravadas.
+            $perguntas = enquetes::validar_perguntas(array_key_exists('perguntas', $dados)
+                ? $dados['perguntas']
+                : (json_decode((string) ($id > 0
+                    ? $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perguntas', ['id' => $id]) : ''), true) ?: []));
+            $colunas = self::colunas_de_perguntas($perguntas);
+        } else {
+            $colunas = self::normalizar_colunas($dados['colunas'] ?? [], $dados['areas'] ?? [], $forafluxo);
+        }
         $areas = self::areas_das_colunas($colunas);
+        // Metadados curriculares (opcionais, só da Enquete): cursos, unidades didáticas,
+        // ementas e conteúdos curriculares. Só descrevem a modalidade, como na
+        // modalidade de enquete; sem a chave (CSV) a edição preserva o gravado e o
+        // Formulário não guarda nenhum.
+        $metadados = [];
+        foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            if ($natureza !== 'enquete') {
+                $metadados[$coluna] = '[]';
+            } else if ($id === 0 || array_key_exists($coluna, $dados)) {
+                $ids = comum::ids_array($dados[$coluna] ?? []);
+                comum::validar_ids($ids, $tabela, 'erro_modalidade_informe_metadado_invalido');
+                $metadados[$coluna] = json_encode($ids);
+            }
+        }
         // Modalidade sem campo nenhum não tem o que reproduzir no informe: a mesma regra
         // da tela e da importação CSV.
         if (!$areas) {
@@ -447,12 +526,17 @@ class informes {
                 'title' => \core_text::substr($codigo, 0, 80),
                 'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
                 'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
+                'natureza' => $natureza,
+                'perguntas' => $perguntas ? json_encode($perguntas, JSON_UNESCAPED_UNICODE) : null,
                 'tipoid' => $tipoid,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ], $dados);
             if ($comchecklist) {
                 $registro->informemodalidadeid = $checklistid;
+            }
+            foreach ($metadados as $coluna => $json) {
+                $registro->{$coluna} = $json;
             }
             // Os perfis só mudam quando a tela os manda: o CSV antigo e os
             // fixtures preservam a marcação gravada (§11).
@@ -471,10 +555,12 @@ class informes {
             $codigo = self::proximo_codigo('modalidadetexto');
         }
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo);
-        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado($metadados + [
             'title' => \core_text::substr($codigo, 0, 80),
             'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
+            'natureza' => $natureza,
+            'perguntas' => $perguntas ? json_encode($perguntas, JSON_UNESCAPED_UNICODE) : null,
             'tipoid' => $tipoid,
             'informemodalidadeid' => $checklistid,
             'perfis' => json_encode(self::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE),
@@ -482,6 +568,102 @@ class informes {
             'timemodified' => $agora,
             'usermodified' => $userid,
         ], $dados));
+    }
+
+    /**
+     * Tipo gravado da modalidade de formulário; vazio ou desconhecido é Formulário.
+     *
+     * @param mixed $valor
+     * @return string formulario|enquete
+     */
+    public static function natureza($valor): string {
+        return in_array((string) $valor, self::NATUREZAS, true) ? (string) $valor : 'formulario';
+    }
+
+    /**
+     * Perguntas do formulário do tipo Enquete, no formato da modalidade de enquete
+     * (`{pagina, ordem, tipo, enunciado, alternativas}`), refeitas do **snapshot**
+     * dos campos: editar a modalidade depois não muda o formulário já enviado. A
+     * página é a linha da coluna "Página N".
+     *
+     * @param \stdClass $informe registro da `_enquete`
+     * @return array
+     */
+    public static function perguntas_do_informe(\stdClass $informe): array {
+        $tipos = array_flip(self::CAMPO_DA_PERGUNTA);
+        $perguntas = [];
+        foreach (self::decodificar_campos($informe->campos ?? '') as $campo) {
+            $tipo = (string) ($tipos[(string) $campo['tipo']] ?? 'curta');
+            $pergunta = [
+                'pagina' => max(1, (int) ($campo['linha'] ?? 1)),
+                'ordem' => count($perguntas) + 1,
+                'tipo' => $tipo,
+                'enunciado' => (string) $campo['nome'],
+                'alternativas' => $campo['alternativas'] ?? [],
+            ];
+            if ($tipo === 'likert5') {
+                $pergunta['pesos'] = enquetes::PESOS_LIKERT;
+            }
+            $perguntas[] = $pergunta;
+        }
+        return $perguntas;
+    }
+
+    /**
+     * Respostas do formulário do tipo Enquete, uma por destinatário, no formato de
+     * `relatorios::respostas()` (as telas de Análise e Arquivo desenham as duas
+     * do mesmo jeito).
+     *
+     * @param \stdClass $informe registro da `_enquete`
+     * @return array
+     */
+    public static function respostas_do_informe(\stdClass $informe): array {
+        global $DB;
+        $perguntas = self::perguntas_do_informe($informe);
+        $registros = $DB->get_records(enquetes::TABELA_RESPOSTA, ['enqueteid' => (int) $informe->id], 'timecreated DESC, id DESC');
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($r): int => (int) $r->userid, $registros));
+        $removido = get_string('usuario_removido', 'local_gestaoacademica');
+        $saida = [];
+        foreach ($registros as $registro) {
+            $respostas = json_decode((string) $registro->respostas, true) ?: [];
+            $itens = [];
+            foreach ($perguntas as $indice => $pergunta) {
+                if ($pergunta['tipo'] === 'rotulo') {
+                    continue;
+                }
+                $resposta = trim((string) (is_array($respostas[$indice] ?? null) ? '' : ($respostas[$indice] ?? '')));
+                $item = ['ordem' => $pergunta['ordem'], 'tipo' => $pergunta['tipo'],
+                    'enunciado' => $pergunta['enunciado'], 'resposta' => $resposta];
+                if ($pergunta['tipo'] === 'likert5' && $resposta !== '') {
+                    $item['peso'] = (int) (enquetes::PESOS_LIKERT[$resposta] ?? 0);
+                }
+                $itens[] = $item;
+            }
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'enquete' => ['id' => (int) $informe->id, 'name' => (string) $informe->title, 'title' => (string) $informe->title],
+                'anonima' => false,
+                'usuario' => $nomes[(int) $registro->userid] ?? $removido,
+                'timecreated' => (int) $registro->timecreated,
+                'itens' => $itens,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Tipo do formulário enviado: o da modalidade de formulário escolhida
+     * (formulário sem modalidade — CSV, registros antigos — é Formulário).
+     *
+     * @param \stdClass $informe registro da `_enquete`
+     * @return string formulario|enquete
+     */
+    public static function natureza_do_informe(\stdClass $informe): string {
+        global $DB;
+        $modalidadeid = (int) ($informe->informemodalidadetextoid ?? 0);
+        return $modalidadeid > 0
+            ? self::natureza($DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'natureza', ['id' => $modalidadeid]))
+            : 'formulario';
     }
 
     /**
@@ -659,7 +841,8 @@ class informes {
                     throw new \moodle_exception('erro_modalidade_informe_campo_rotulo', 'local_gestaoacademica');
                 }
                 $tipo = strtolower(trim((string) ($campo['tipo'] ?? '')));
-                if (!in_array($tipo, self::TIPOS_CAMPO, true)) {
+                // Os tipos de pergunta só nascem das perguntas da modalidade Enquete.
+                if (!in_array($tipo, self::TIPOS_CAMPO_FORMULARIO, true)) {
                     throw new \moodle_exception('erro_modalidade_informe_campo_tipo', 'local_gestaoacademica');
                 }
                 $responsavel = strtolower(trim((string) ($campo['responsavel'] ?? '')));
@@ -817,7 +1000,7 @@ class informes {
                 continue;
             }
             $tipo = strtolower(trim((string) (is_array($area) ? ($area['tipo'] ?? '') : '')));
-            if (!in_array($tipo, self::TIPOS_CAMPO, true)) {
+            if (!in_array($tipo, self::TIPOS_CAMPO_FORMULARIO, true)) {
                 $tipo = 'texto';
             }
             $titulo = trim((string) (is_array($area) ? ($area['coluna'] ?? '') : ''));
@@ -863,10 +1046,68 @@ class informes {
                     'linha' => max(1, (int) ($coluna['linha'] ?? 1)),
                     'responsavel' => (string) ($campo['responsavel'] ?? 'encaminhador'),
                     'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
-                ];
+                ] + self::com_alternativas($tipo, $campo);
             }
         }
         return $saida;
+    }
+
+    /**
+     * Alternativas do campo de escolha (os tipos de pergunta), para o snapshot: a
+     * escala e o Likert são fixos; as 5 alternativas vêm da pergunta.
+     *
+     * @param string $tipo
+     * @param array $campo campo da coluna, área ou snapshot
+     * @return array{alternativas?: string[]}
+     */
+    private static function com_alternativas(string $tipo, array $campo): array {
+        return match ($tipo) {
+            'escala10' => ['alternativas' => enquetes::ESCALA_10],
+            'likert5' => ['alternativas' => enquetes::LIKERT_5],
+            'alternativas5' => ['alternativas' => array_values(array_map(
+                static fn($a): string => (string) $a,
+                is_array($campo['alternativas'] ?? null) ? $campo['alternativas'] : []
+            ))],
+            default => [],
+        };
+    }
+
+    /**
+     * Colunas da modalidade do tipo **Enquete**: uma coluna por página, uma página
+     * por linha, e cada pergunta vira um campo do usuário que acompanha o fluxo.
+     *
+     * @param array $perguntas perguntas já validadas por `enquetes::validar_perguntas()`
+     * @return array colunas no formato de `normalizar_colunas()`
+     */
+    public static function colunas_de_perguntas(array $perguntas): array {
+        $paginas = [];
+        foreach ($perguntas as $pergunta) {
+            $paginas[(int) $pergunta['pagina']][] = $pergunta;
+        }
+        ksort($paginas);
+        $colunas = [];
+        foreach (array_values($paginas) as $indice => $lista) {
+            $campos = [];
+            foreach ($lista as $pergunta) {
+                $tipo = self::CAMPO_DA_PERGUNTA[(string) $pergunta['tipo']] ?? 'texto';
+                $campos[] = [
+                    'ordem' => count($campos) + 1,
+                    'rotulo' => \core_text::substr((string) $pergunta['enunciado'], 0, self::MAX_ENUNCIADO),
+                    'tipo' => $tipo,
+                    // Quem encaminha não preenche as perguntas: cada destinatário as
+                    // responde pela Caixa (`_resposta`), e o campo fica vazio no snapshot.
+                    'responsavel' => 'acompanhante',
+                    'categoriaid' => 0,
+                ] + self::com_alternativas($tipo, $pergunta);
+            }
+            $colunas[] = [
+                'ordem' => $indice + 1,
+                'titulo' => 'Página ' . ($indice + 1),
+                'linha' => $indice + 1,
+                'campos' => $campos,
+            ];
+        }
+        return $colunas;
     }
 
     /**
@@ -905,7 +1146,7 @@ class informes {
                         ? $responsavel
                         : 'encaminhador',
                     'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
-                ];
+                ] + self::com_alternativas($tipo, $campo);
             }
             if (!$campos) {
                 continue;
@@ -989,7 +1230,8 @@ class informes {
                 $valor = $anterioresporordem[$ordem] ?? '';
             } else {
                 $valor = $porordem[$ordem] ?? $pornome[$area['nome']] ?? '';
-                $valor = self::validar_valor_campo($tipo, $valor, (string) $area['nome'], $categoriaid);
+                $valor = self::validar_valor_campo($tipo, $valor, (string) $area['nome'], $categoriaid,
+                    self::com_alternativas($tipo, $area)['alternativas'] ?? []);
             }
             $curricular = null;
             if ($tipo === 'curricular') {
@@ -1013,7 +1255,7 @@ class informes {
                 // A sigla da legenda acompanha o snapshot: as telas de leitura
                 // mostram "título — sigla" sem consultar a legenda de novo.
                 'sigla' => $tipo === 'legenda' ? legendas::sigla_do_titulo($valor) : '',
-            ] + ($curricular !== null ? ['curricular' => $curricular] : []);
+            ] + self::com_alternativas($tipo, $area) + ($curricular !== null ? ['curricular' => $curricular] : []);
         }
         return $saida;
     }
@@ -1103,7 +1345,22 @@ class informes {
      * @param string $nome rótulo do campo, usado na mensagem de erro
      * @return string
      */
-    private static function validar_valor_campo(string $tipo, string $valor, string $nome, int $categoriaid = 0): string {
+    private static function validar_valor_campo(
+        string $tipo,
+        string $valor,
+        string $nome,
+        int $categoriaid = 0,
+        array $alternativas = []
+    ): string {
+        // Pergunta de escolha (modalidade Enquete): só uma das alternativas dela.
+        if (in_array($tipo, ['alternativas5', 'escala10', 'likert5'], true) && trim($valor) !== ''
+                && !in_array(trim($valor), $alternativas, true)) {
+            throw new \moodle_exception('erro_modalidade_informe_alternativa', 'local_gestaoacademica', '', $nome);
+        }
+        if ($tipo === 'rotulo') {
+            // Texto de apoio: não tem resposta.
+            return '';
+        }
         if ($tipo === 'numero' && trim($valor) !== '' && !is_numeric(trim($valor))) {
             throw new \moodle_exception('erro_modalidade_informe_numero', 'local_gestaoacademica', '', $nome);
         }
@@ -1114,7 +1371,7 @@ class informes {
                 && !legendas::titulo_na_categoria($valor, $categoriaid)) {
             throw new \moodle_exception('erro_modalidade_informe_legenda', 'local_gestaoacademica', '', $nome);
         }
-        return $tipo === 'arquivo' ? '' : $valor;
+        return $tipo === 'arquivo' ? '' : (in_array($tipo, ['alternativas5', 'escala10', 'likert5'], true) ? trim($valor) : $valor);
     }
 
     /**
@@ -1160,7 +1417,7 @@ class informes {
                 // Quando o acompanhante mudou o campo pelo Verificar (0 = nunca): o
                 // modal sinaliza o que mudou desde a última leitura de cada um (§11).
                 'alteradoem' => (int) ($campo['alteradoem'] ?? 0),
-            ] + ($tipo === 'curricular' ? ['curricular' => [
+            ] + self::com_alternativas($tipo, $campo) + ($tipo === 'curricular' ? ['curricular' => [
                 'unidadeids' => comum::ids_array($campo['curricular']['unidadeids'] ?? []),
                 'ementaids' => comum::ids_array($campo['curricular']['ementaids'] ?? []),
                 'conteudoids' => comum::ids_array($campo['curricular']['conteudoids'] ?? []),
@@ -1366,6 +1623,12 @@ class informes {
                 ['id' => (int) ($informe->informemodalidadetextoid ?? 0)]
             ) ?: ''),
             'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
+            // Formulário do tipo Enquete: período, destinatários e as respostas de cada um.
+            'natureza' => self::natureza_do_informe($informe),
+            'datainicio' => (int) ($informe->datainicio ?? 0),
+            'datafim' => (int) ($informe->datafim ?? 0),
+            'destinatarios' => count(comum::ids_array($informe->userids ?? '')),
+            'respostas' => self::natureza_do_informe($informe) === 'enquete' ? self::respostas_do_informe($informe) : [],
             // Reenvios durante a análise (§11): o total (o informe foi reenviado)
             // e o que foi endereçado a quem abriu o detalhe (recebido por reenvio).
             'informacoes' => count(self::reenvios($id)),
@@ -1480,9 +1743,52 @@ class informes {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
         }
+        $ehenquete = $informemodalidadetextoid > 0 && self::natureza($DB->get_field(
+            self::TABELA_MODALIDADE_TEXTO, 'natureza', ['id' => $informemodalidadetextoid]
+        )) === 'enquete';
         // "Fora do fluxo" é da modalidade de fluxo (§11): com ela, o informe pede o
-        // usuário que acompanha o fluxo no lugar de quem encaminhou.
-        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
+        // usuário que acompanha o fluxo no lugar de quem encaminhou. O formulário do
+        // tipo Enquete não tem acompanhante: ele vai a vários destinatários, como a
+        // enquete, e cada um responde com as próprias respostas.
+        $acompanhamento = $ehenquete
+            ? ['semfluxo' => 0, 'acompanhanteid' => 0]
+            : tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
+        $destinatarios = [];
+        $subturmasenquete = [];
+        if ($ehenquete) {
+            // Destinatários como na Nova enquete: subturmas, menos os retirados, mais
+            // os acrescentados (usuários ativos); quem encaminha sai da lista.
+            $subturmasenquete = comum::ids_array($dados['subturmaids'] ?? []);
+            if (!$subturmasenquete) {
+                throw new \moodle_exception('erro_subturma_obrigatoria', 'local_gestaoacademica');
+            }
+            comum::validar_ids($subturmasenquete, 'local_gestaoacademica_subturma', 'erro_referencia_invalida');
+            $destinatarios = array_values(array_unique(array_merge(
+                array_values(array_diff(gestor::usuarios_de_subturmas($subturmasenquete), comum::ids_array($dados['removidos'] ?? []))),
+                comum::ids_array($dados['adicionados'] ?? [])
+            )));
+            $existentes = array_map(static fn(array $u): int => (int) $u['id'], usuarios::por_ids($destinatarios));
+            $destinatarios = array_values(array_filter(
+                $destinatarios,
+                static fn(int $uid): bool => $uid !== $userid && in_array($uid, $existentes, true)
+            ));
+            if (!$destinatarios) {
+                throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
+            }
+        }
+        // Modalidade do tipo Enquete: o período de resposta do acompanhante é
+        // obrigatório, como na Nova enquete (encerramento inclusivo até o fim do dia).
+        $inicio = 0;
+        $fim = 0;
+        if ($informemodalidadetextoid > 0 && self::natureza($DB->get_field(
+            self::TABELA_MODALIDADE_TEXTO, 'natureza', ['id' => $informemodalidadetextoid]
+        )) === 'enquete') {
+            $inicio = comum::data_timestamp((string) ($dados['datainicio'] ?? ''), false);
+            $fim = comum::data_timestamp((string) ($dados['datafim'] ?? ''), true);
+            if ($inicio <= 0 || $fim <= 0 || $fim < $inicio) {
+                throw new \moodle_exception('erro_datas_invalidas', 'local_gestaoacademica');
+            }
+        }
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         // A descrição deixou de ser obrigatória: o conteúdo do informe são as
         // áreas de texto da modalidade. Sem descrição o registro é identificado pelo código.
@@ -1528,8 +1834,11 @@ class informes {
             'campos' => json_encode($campos, JSON_UNESCAPED_UNICODE),
             'checklist' => json_encode($checklist, JSON_UNESCAPED_UNICODE),
             'groupids' => '[]',
-            'datainicio' => 0,
-            'datafim' => 0,
+            'subturmaids' => comum::ids_json($subturmasenquete),
+            // Formulário do tipo Enquete: a lista final de quem responde.
+            'userids' => json_encode($destinatarios),
+            'datainicio' => $inicio,
+            'datafim' => $fim,
             'anonima' => 0,
             'modalidade' => self::MODALIDADE,
             'semfluxo' => $acompanhamento['semfluxo'],
@@ -1564,9 +1873,15 @@ class informes {
                 );
             }
             self::gravar_anexos_campos($informeid, $arquivoscampos, [], $userid, $manterrascunhos);
-            // A primeira análise vai para a entrada do responsável — também quando ele
-            // é quem encaminhou: a tarefa é dele, o acompanhamento é que não é.
-            caixas::entregar_etapa_inicial($informeid, $userid);
+            if ($ehenquete) {
+                // Como a enquete: o formulário vai à entrada de cada destinatário e o
+                // fluxo começa depois da resposta (`caixas::responder()`).
+                caixas::entregar_aos_usuarios($informeid, $destinatarios, $userid);
+            } else {
+                // A primeira análise vai para a entrada do responsável — também quando ele
+                // é quem encaminhou: a tarefa é dele, o acompanhamento é que não é.
+                caixas::entregar_etapa_inicial($informeid, $userid);
+            }
             if ($acompanhamento['semfluxo']) {
                 // O movimento registra a entrega ao acompanhante (§11).
                 caixas::registrar_acompanhamento($informeid, $acompanhamento['acompanhanteid'], $userid);
@@ -1629,6 +1944,14 @@ class informes {
             $membros = array_merge($membros, comum::ids_array($subturma->userids));
         }
         $membros = array_values(array_unique($membros));
+        // Quem encaminha sai automaticamente dos destinatários do envio por subturma
+        // (Formulário e Enquete): ele não acompanha o próprio formulário
+        // (`erro_fluxo_acompanhante_proprio`), e estar na subturma escolhida não pode
+        // recusar o envio inteiro.
+        $userids = array_values(array_diff($userids, [$userid]));
+        if (!$userids) {
+            throw new \moodle_exception('erro_informe_lote_usuarios', 'local_gestaoacademica');
+        }
         foreach ($userids as $uid) {
             if (!in_array($uid, $membros, true)) {
                 throw new \moodle_exception('erro_informe_lote_usuario_fora', 'local_gestaoacademica');
@@ -2186,7 +2509,7 @@ class informes {
         $registro = $DB->get_record(
             enquetes::TABELA_ENQUETE,
             ['id' => $informeid, 'modalidade' => self::MODALIDADE],
-            'id, title, campos, semfluxo, acompanhanteid, arquivadaem, usermodified',
+            'id, title, campos, semfluxo, acompanhanteid, arquivadaem, usermodified, datainicio, datafim',
             IGNORE_MISSING
         );
         return $registro ?: null;
@@ -2209,6 +2532,13 @@ class informes {
             return false;
         }
         if ((int) $registro->acompanhanteid !== $userid) {
+            return false;
+        }
+        // Formulário do tipo Enquete: só responde dentro do período de resposta
+        // (o encerramento vale até o fim do dia, gravado como 23:59:59).
+        $agora = time();
+        if (((int) $registro->datainicio > 0 && $agora < (int) $registro->datainicio)
+                || ((int) $registro->datafim > 0 && $agora > (int) $registro->datafim)) {
             return false;
         }
         foreach (self::decodificar_campos($registro->campos ?? '') as $campo) {
@@ -2288,7 +2618,8 @@ class informes {
                 $tipo,
                 $valor,
                 (string) $campo['nome'],
-                $categoriaid
+                $categoriaid,
+                $campo['alternativas'] ?? []
             );
             if ($tipo === 'curricular') {
                 $resolvido = self::curricular_do_valor($valor, (string) $campo['nome']);

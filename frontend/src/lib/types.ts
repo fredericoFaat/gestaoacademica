@@ -311,7 +311,12 @@ export interface RegistroLegenda {
  * `numero` só aceita números, `arquivo` é o upload, `data` é a data e `legenda` é
  * a lista suspensa com as legendas marcadas para o serviço Informe.
  */
-export type TipoCampoInforme = 'texto' | 'input' | 'numero' | 'arquivo' | 'data' | 'legenda' | 'curricular';
+export type TipoCampoInforme = 'texto' | 'input' | 'numero' | 'arquivo' | 'data' | 'legenda' | 'curricular'
+    // Só nascem das perguntas da modalidade do tipo Enquete (escolha e rótulo).
+    | 'alternativas5' | 'escala10' | 'likert5' | 'rotulo';
+
+/** Tipo da modalidade de formulário: grade de campos ou páginas de perguntas. */
+export type NaturezaModalidadeInforme = 'formulario' | 'enquete';
 
 /** Campo de uma coluna da modalidade de informe. */
 export interface CampoModalidadeInforme {
@@ -325,6 +330,8 @@ export interface CampoModalidadeInforme {
     responsavel?: 'encaminhador' | 'acompanhante';
     /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
     categoriaid?: number;
+    /** Alternativas do campo de escolha (perguntas da modalidade Enquete). */
+    alternativas?: string[];
 }
 
 /** Coluna da modalidade de informe, com os campos na ordem. */
@@ -362,6 +369,19 @@ export interface ModalidadeInforme {
     id: number;
     name: string;
     title: string;
+    /** Tipo: formulário (grade de campos) ou enquete (páginas e perguntas). */
+    natureza?: NaturezaModalidadeInforme;
+    /** Metadados curriculares opcionais da Enquete (ids e títulos). */
+    cursoids?: number[];
+    unidadeids?: number[];
+    ementaids?: number[];
+    conteudoids?: number[];
+    cursos?: string[];
+    unidades?: string[];
+    ementas?: string[];
+    conteudos?: string[];
+    /** Perguntas da modalidade do tipo Enquete (vazia no Formulário). */
+    perguntas?: { pagina?: number; tipo: string; enunciado: string; alternativas?: string[] }[];
     /** Colunas da tela; vazia nas modalidades antigas (vale a lista `areas`). */
     colunas?: ColunaModalidadeInforme[];
     areas: AreaModalidadeInforme[];
@@ -405,6 +425,8 @@ export interface CampoInforme {
     /** Nome de quem preencheu o campo (quem encaminhou ou o acompanhante). */
     preenchidopor?: string;
     valor: string;
+    /** Alternativas do campo de escolha (perguntas da modalidade Enquete). */
+    alternativas?: string[];
     /** Ids escolhidos no campo `curricular` (o `valor` é o texto legível). */
     curricular?: { unidadeids: number[]; ementaids: number[]; conteudoids: number[] };
     /** Upload do campo (só no tipo `arquivo`, quando houver arquivo). */

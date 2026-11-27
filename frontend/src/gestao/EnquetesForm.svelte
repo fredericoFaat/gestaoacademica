@@ -18,6 +18,7 @@
     import CampoTitulo from '../lib/CampoTitulo.svelte';
     import CadastroModerno from './CadastroModerno.svelte';
     import MetadadosCurriculares from '../lib/MetadadosCurriculares.svelte';
+    import PerguntasModalidade, { ROTULOS_PERGUNTA, validarPerguntas, type PerguntaModalidadeForm, type TipoPergunta } from './PerguntasModalidade.svelte';
     import {
         BookOpenOutline,
         CalendarWeekOutline,
@@ -65,30 +66,16 @@
     let versaoListas = $state(0);
 
     // Modalidade: código, modalidade de fluxo e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
-    type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5' | 'rotulo';
-    const rotulosPergunta: Record<TipoPergunta, string> = {
-        curta: 'Resposta curta',
-        longa: 'Resposta longa',
-        alternativas5: '5 alternativas',
-        numerica: 'Entrada numérica',
-        escala10: 'Pontuação de 1 a 10',
-        likert5: 'Likert 5',
-        rotulo: 'Rótulo',
-    };
+    // Tipos e rótulos das perguntas vêm do construtor compartilhado (PerguntasModalidade).
+    const rotulosPergunta = ROTULOS_PERGUNTA;
     /** Pergunta da modalidade escolhida, mostrada somente leitura no modal da enquete. */
     type PerguntaLeitura = { tipo: string; pagina: number; enunciado: string; alternativas: string[] };
-    /** Pergunta em edição na modalidade: a página é a posição dela no questionário. */
-    type PerguntaModalidadeForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
     let nomeModalidade = $state('');
     let codigoModalidade = $state('');
     let perguntas = $state<PerguntaModalidadeForm[]>([]);
     // Páginas da modalidade: primeiro se cria a página, depois as perguntas entram nela.
     // Sem página criada o botão de adicionar pergunta fica indisponível.
     let totalPaginas = $state(0);
-    /** Página aberta no modal de perguntas; 0 quando a modalidade ainda não tem página. */
-    let paginaAtual = $state(0);
-    let perguntasAbertas = $state(false);
-    let dialogoPerguntas: HTMLDialogElement | undefined = $state();
     /**
      * Modal "Abrir enquete": unidade didática, destinatários, período e as ações
      * Limpar/Encaminhar ficam num <dialog> aberto pelo botão no fim do card
@@ -114,9 +101,6 @@
     });
     let dialogoEnquete: HTMLDialogElement | undefined = $state();
     let gatilhoEnquete: HTMLElement | null = null;
-    /** Página aguardando a confirmação da exclusão (a remoção apaga as perguntas dela). */
-    let paginaRemover = $state(0);
-    let tipoNova = $state<TipoPergunta>('curta');
     // Modalidade de fluxo da modalidade de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
     let tipoFluxoModalidadeId = $state(0);
@@ -336,7 +320,6 @@
             }));
             // As páginas vêm das perguntas gravadas: a última página usada é a última da modalidade.
             totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
-            paginaAtual = totalPaginas > 0 ? 1 : 0;
             return;
         }
         // O código da enquete em edição não pode ser trocado pelo próximo da etapa.
@@ -392,8 +375,6 @@
             arquivadoModalidade = false;
             perguntas = [];
             totalPaginas = 0;
-            paginaAtual = 0;
-            perguntasAbertas = false;
             void atualizarCodigoModalidade();
         } else {
             modalidadeId = 0;
@@ -419,8 +400,6 @@
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
-        paginaAtual = 0;
-        perguntasAbertas = false;
         erro = '';
         void atualizarCodigoModalidade();
     }
@@ -445,19 +424,6 @@
     // da modalidade ou da enquete que está sendo editado.
     let geracaoCodigoModalidade = 0;
     let geracaoCodigoEnquete = 0;
-
-    /** Perguntas da página aberta no modal: cada página mostra só as suas. */
-    const perguntasDaPagina = $derived(perguntas.filter((p) => p.pagina === paginaAtual));
-
-    // O <dialog> nativo é a camada modal do perguntas: showModal/close seguem o estado.
-    $effect(() => {
-        if (!dialogoPerguntas) return;
-        if (perguntasAbertas && !dialogoPerguntas.open) {
-            dialogoPerguntas.showModal();
-        } else if (!perguntasAbertas && dialogoPerguntas.open) {
-            dialogoPerguntas.close();
-        }
-    });
 
     // showModal/close seguem o estado; sem modalidade (Limpar, gravação) o modal sai.
     $effect(() => {
@@ -487,81 +453,10 @@
         }
     }
 
-    /** Abre o modal de perguntas; sem página criada ele só oferece criar a primeira. */
-    function abrirPerguntas(): void {
-        if (totalPaginas > 0) {
-            paginaAtual = Math.min(Math.max(1, paginaAtual), totalPaginas);
-        }
-        perguntasAbertas = true;
-    }
-
-    function fecharPerguntas(): void {
-        perguntasAbertas = false;
-        // O Esc do <dialog> nativo não passa por aqui: fecha pelo estado e mantém o botão coerente.
-        if (dialogoPerguntas?.open) {
-            dialogoPerguntas.close();
-        }
-    }
-
-    /** Cria a página seguinte: é pré-requisito para inserir perguntas. */
-    function novaPagina(): void {
-        totalPaginas += 1;
-        paginaAtual = totalPaginas;
-        erro = '';
-    }
-
-    function irParaPagina(pagina: number): void {
-        if (totalPaginas === 0) return;
-        paginaAtual = Math.min(Math.max(1, pagina), totalPaginas);
-    }
-
-    /** Remove a página aberta; com perguntas nela, confirma antes (perde os itens). */
-    function pedirRemoverPagina(): void {
-        if (totalPaginas === 0) return;
-        if (perguntas.some((p) => p.pagina === paginaAtual)) {
-            paginaRemover = paginaAtual;
-            return;
-        }
-        removerPagina(paginaAtual);
-    }
-
-    function removerPagina(pagina: number): void {
-        // As páginas são a ordem do questionário: as seguintes sobem uma posição.
-        perguntas = perguntas
-            .filter((p) => p.pagina !== pagina)
-            .map((p) => (p.pagina > pagina ? { ...p, pagina: p.pagina - 1 } : p));
-        totalPaginas = Math.max(0, totalPaginas - 1);
-        paginaAtual = totalPaginas === 0 ? 0 : Math.min(pagina, totalPaginas);
-        paginaRemover = 0;
-    }
-
-    /** Adiciona uma pergunta na página aberta. Sem página criada não há onde inserir. */
-    function adicionarPergunta(): void {
-        if (totalPaginas === 0) {
-            erro = 'Crie uma página antes de adicionar perguntas.';
-            return;
-        }
-        erro = '';
-        const alternativas = tipoNova === 'alternativas5' ? ['', '', '', '', ''] : [];
-        perguntas = [...perguntas, { tipo: tipoNova, enunciado: '', alternativas, pagina: paginaAtual }];
-    }
-
-    function removerPergunta(alvo: PerguntaModalidadeForm): void {
-        perguntas = perguntas.filter((p) => p !== alvo);
-    }
-
     /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
     function excluiu(mensagem: string): void {
         versaoListas++;
         aoSalvo(mensagem);
-    }
-
-    /**
-     * Numeração da pergunta na modalidade, como o respondente a vê: o rótulo é
-     * texto de apoio e não conta, então a sequência não abre buraco no meio.
-     */
-    function numeroPergunta(alvo: PerguntaModalidadeForm): number {
-        return contarPerguntas(perguntas.slice(0, perguntas.indexOf(alvo) + 1));
     }
 
     /** Abre a confirmação da modalidade antes de gravar. */
@@ -584,22 +479,11 @@
             erro = 'Escolha a modalidade de fluxo: ela define as tarefas da enquete.';
             return;
         }
-        if (totalPaginas === 0) {
-            erro = 'Crie ao menos uma página e insira as perguntas nela.';
-            return;
-        }
-        if (perguntas.length === 0) {
-            erro = 'Adicione ao menos uma pergunta à modalidade.';
-            return;
-        }
         // As perguntas ficam no modal, fora do <form>: a validação nativa não
         // alcança esses campos, então a checagem é feita aqui antes de enviar.
-        if (perguntas.some((p) => !p.enunciado.trim())) {
-            erro = 'Preencha o enunciado de todas as perguntas.';
-            return;
-        }
-        if (perguntas.some((p) => p.tipo === 'alternativas5' && p.alternativas.some((a) => !a.trim()))) {
-            erro = 'Preencha as 5 alternativas de cada pergunta de 5 alternativas.';
+        const erroPerguntas = validarPerguntas(perguntas, totalPaginas);
+        if (erroPerguntas) {
+            erro = erroPerguntas;
             return;
         }
         salvando = true;
@@ -637,8 +521,6 @@
         arquivadoModalidade = false;
         perguntas = [];
         totalPaginas = 0;
-        paginaAtual = 0;
-        perguntasAbertas = false;
         await atualizarCodigoModalidade();
     }
 
@@ -1003,18 +885,8 @@
 {/snippet}
 
 {#snippet perguntasModalidade()}
-    <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
-        <!-- Sem páginas o resumo não aparece: o botão ao lado já traz a ação. -->
-        {#if totalPaginas > 0}
-            <p class="sys-muted">
-                {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
-                {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
-            </p>
-        {/if}
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
-            {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
-        </button>
-    </section>
+    <!-- Construtor compartilhado com a modalidade de formulário do tipo Enquete. -->
+    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="enq" {erro} />
 {/snippet}
 
 {#snippet fluxoChecklistPerfis()}
@@ -1044,105 +916,6 @@
     <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
 {/snippet}
 
-<!-- Perguntas da modalidade em modal central: a página é criada primeiro e as
-     perguntas entram nela; Voltar/Próximo percorrem as páginas do questionário. -->
-<dialog class="sys-caixa-dialogo gs-modal-perguntas" aria-labelledby="gs-perguntas-titulo"
-    bind:this={dialogoPerguntas}
-    oncancel={(evento) => {
-        evento.preventDefault();
-        fecharPerguntas();
-    }}>
-    <div class="sys-painel-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-perguntas-titulo">Perguntas da modalidade</h2>
-        </div>
-        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharPerguntas}>Fechar</button>
-    </div>
-    <div class="sys-cartao-corpo sys-dialogo-corpo">
-
-        {#if erro}
-            <!-- O erro também aparece aqui: o formulário fica atrás do modal. -->
-            <Alerta tom="erro" papel="alert">{erro}</Alerta>
-        {/if}
-
-        {#if totalPaginas === 0}
-            <!-- Sem páginas o texto de estado vazio não aparece: o botão cria a primeira. -->
-            <div class="sys-dialogo-rodape">
-                <button type="button" class="sys-botao sys-botao-primario" onclick={novaPagina}>Nova página</button>
-            </div>
-        {:else}
-            <div class="gs-paginas-nav">
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={paginaAtual <= 1}
-                    onclick={() => irParaPagina(paginaAtual - 1)}>Voltar</button>
-                <span class="sys-muted" role="status">Página {paginaAtual} de {totalPaginas}</span>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={paginaAtual >= totalPaginas}
-                    onclick={() => irParaPagina(paginaAtual + 1)}>Próximo</button>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={novaPagina}>Nova página</button>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm sys-botao-perigo"
-                    onclick={pedirRemoverPagina}>Remover página</button>
-            </div>
-
-            <div class="gs-perguntas">
-                {#if perguntasDaPagina.length === 0}
-                    <p class="sys-vazio">Nenhuma pergunta nesta página.</p>
-                {/if}
-                {#each perguntasDaPagina as p, i (p)}
-                    <fieldset class="gs-pergunta">
-                        <legend>
-                            {ehRotulo(p)
-                                ? 'Texto de apoio'
-                                : `Pergunta ${numeroPergunta(p)} · ${rotulosPergunta[p.tipo]}`}
-                        </legend>
-                        <label class="sys-label" for={`enq-p-${paginaAtual}-${i}`}>Enunciado</label>
-                        {#if p.tipo === 'rotulo'}
-                            <textarea id={`enq-p-${paginaAtual}-${i}`} class="sys-area-texto" rows="3" required
-                                bind:value={p.enunciado}></textarea>
-                        {:else}
-                            <input id={`enq-p-${paginaAtual}-${i}`} class="sys-campo" type="text" required
-                                bind:value={p.enunciado} />
-                        {/if}
-                        {#if p.tipo === 'alternativas5'}
-                            {#each p.alternativas as _, j}
-                                <label class="sys-label" for={`enq-p-${paginaAtual}-${i}-${j}`}>Alternativa {j + 1}</label>
-                                <input id={`enq-p-${paginaAtual}-${i}-${j}`} class="sys-campo" type="text" required
-                                    bind:value={p.alternativas[j]} />
-                            {/each}
-                        {:else if p.tipo === 'escala10'}
-                            <p class="sys-muted">Alternativas: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (escolha única).</p>
-                        {:else if p.tipo === 'likert5'}
-                            <p class="sys-muted">
-                                Alternativas (escolha única, com os pesos do relatório): Concordo totalmente (peso 5) ·
-                                Concordo parcialmente (peso 4) · Nem concordo nem discordo (peso 3) ·
-                                Discordo parcialmente (peso 2) · Discordo totalmente (peso 1).
-                            </p>
-                        {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                            onclick={() => removerPergunta(p)}>Remover pergunta</button>
-                    </fieldset>
-                {/each}
-            </div>
-
-            <div class="sys-dialogo-rodape">
-                <select class="sys-selecao" aria-label="Tipo da nova pergunta" bind:value={tipoNova}>
-                    {#each Object.entries(rotulosPergunta) as [valor, rotulo] (valor)}
-                        <option value={valor}>{rotulo}</option>
-                    {/each}
-                </select>
-                <button type="button" class="sys-botao sys-botao-contorno" onclick={adicionarPergunta}>Adicionar pergunta</button>
-            </div>
-        {/if}
-    </div>
-</dialog>
-
-<DialogoConfirmacao
-    aberto={paginaRemover > 0}
-    titulo="Remover página"
-    mensagem={`Remover a página ${paginaRemover} da modalidade? As perguntas dessa página também serão removidas.`}
-    textoConfirmar="Remover"
-    aoConfirmar={() => removerPagina(paginaRemover)}
-    aoCancelar={() => (paginaRemover = 0)}
-/>
-
 <DialogoConfirmacao
     aberto={assinaturaAberta}
     titulo="Encaminhar enquete"
@@ -1170,48 +943,6 @@
 />
 
 <style>
-    /* Resumo das perguntas no formulário: o trabalho acontece no modal. */
-    .gs-perguntas-resumo {
-        display: grid;
-        gap: 0.35rem;
-        justify-items: start;
-    }
-    /* Modal de perguntas: mais largo que o de confirmação, porque cada página
-       traz os campos de todas as perguntas dela. */
-    /* Perguntas da modalidade: 792px (720px + 10%) de largura e altura fixa de
-       88% da tela, igual em todas as páginas de perguntas (o tema usa
-       `fit-content`); o conteúdo maior rola por dentro. */
-    .gs-modal-perguntas {
-        width: min(792px, calc(100vw - 2rem));
-        height: min(88vh, calc(100vh - 3rem));
-        max-height: calc(100vh - 3rem);
-        overflow-y: auto;
-    }
-    /* Voltar/Próximo das páginas do questionário, com as ações de página. */
-    .gs-paginas-nav {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        margin: 0.75rem 0;
-    }
-    /* Perguntas da modalidade: uma pilha de blocos e cada pergunta no padrão do
-       formulário de resposta (fieldset com borda e legenda). */
-    .gs-perguntas {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-pergunta {
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-pergunta legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
     /* A prévia do fluxo é o `FluxoTipo`, que traz o desenho e as regras. */
     /* Questionário somente leitura no modal da enquete: uma página por card
        (gs-fm-coluna). */

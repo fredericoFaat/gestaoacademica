@@ -16,6 +16,10 @@
      * mostra do registro, em todas as modalidades.
      */
     export type ResultadoModalFluxo = {
+        /** Formulário: `enquete` quando a modalidade de formulário é do tipo Enquete. */
+        natureza?: string;
+        /** Formulário: nome da modalidade de formulário (área do cabeçalho do modal gs-md). */
+        informemodalidadetextonome?: string;
         enquete: {
             id: number;
             name: string;
@@ -140,7 +144,7 @@
     import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
     import { rotuloLegenda } from '../legendas';
 
-    let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao }: {
+    let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao, somente = null }: {
         config: ConfigApp;
         resultado: ResultadoModalFluxo;
         historico?: HistoricoModalFluxo | null;
@@ -151,7 +155,15 @@
         acoes?: Snippet;
         /** Ação final do modal (o Concluir análise), depois de todas as informações. */
         conclusao?: Snippet;
+        /**
+         * Só estas seções (modalidades que não são formulário): o modal no padrão
+         * Moderno (`ModalFluxoModerno`) mostra cada grupo numa aba. Nulo = todas.
+         */
+        somente?: string[] | null;
     } = $props();
+
+    /** A seção entra no corpo (todas, quando a tela não recortou). */
+    const mostra = (chave: string): boolean => !somente || somente.includes(chave);
 
     // Ordem única dos modais de Análise e de Arquivo, em todas as modalidades:
     // 1) check-list (quando o registro tem), 2) pareceres com as ações da etapa e
@@ -427,7 +439,33 @@
                     {/if}
                 </dl>
             </section>
-            {#if gradeFormulario.length > 0}
+            {#if resultado.natureza === 'enquete'}
+                <!-- Formulário do tipo Enquete: no lugar dos campos, as respostas de
+                     cada destinatário, uma por collapse, como na enquete. -->
+                <section class="gs-fm-secao" aria-labelledby="gs-modal-respostas-titulo">
+                    <h3 id="gs-modal-respostas-titulo" class="gs-fm-secao-titulo">
+                        <span class="gs-fm-numero" aria-hidden="true">{base + 4}</span>
+                        Respostas ({(resultado.respostas ?? []).length})
+                    </h3>
+                    {#if (resultado.respostas ?? []).length === 0}
+                        <p class="sys-muted">Nenhum destinatário respondeu ainda.</p>
+                    {:else}
+                        {#each resultado.respostas ?? [] as resposta (resposta.id)}
+                            <details class="gs-resposta">
+                                <summary>
+                                    <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                </summary>
+                                <dl class="gs-relatorio-respostas">
+                                    {#each resposta.itens as item (item.ordem)}
+                                        <dt>{item.enunciado}</dt>
+                                        <dd>{item.resposta || SEM_DATA}</dd>
+                                    {/each}
+                                </dl>
+                            </details>
+                        {/each}
+                    {/if}
+                </section>
+            {:else if gradeFormulario.length > 0}
                 <section class="gs-fm-secao" aria-labelledby="gs-modal-campos-titulo">
                     <h3 id="gs-modal-campos-titulo" class="gs-fm-secao-titulo">
                         <span class="gs-fm-numero" aria-hidden="true">{base + 4}</span> Campos do formulário
@@ -477,7 +515,7 @@
         <!-- Demais modalidades no mesmo desenho do formulário (gs-fm-*): seções
              numeradas na ordem única do modal — check-list (quando há), pareceres
              com as ações, informações do registro e o conteúdo da modalidade. -->
-        {#if temChecklist}
+        {#if temChecklist && mostra('checklist')}
             <section class="gs-fm-secao" aria-labelledby="gs-analise-checklist-titulo">
                 <h3 id="gs-analise-checklist-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('checklist')}</span> Check-list
@@ -498,7 +536,7 @@
                 </div>
             </section>
         {/if}
-        {#if !resultado.somenterespostas}
+        {#if !resultado.somenterespostas && mostra('pareceres')}
         <section class="gs-fm-secao gs-parecer" aria-labelledby="gs-parecer-titulo">
             <h3 id="gs-parecer-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('pareceres')}</span> Pareceres
@@ -518,6 +556,7 @@
         </section>
         {/if}
 
+        {#if mostra('dados')}
         <section class="gs-fm-secao" aria-labelledby="gs-modal-dados-titulo">
             <h3 id="gs-modal-dados-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('dados')}</span> Informações do registro
@@ -526,18 +565,22 @@
                  mesmo desenho do modal Registrar ciência. -->
             <DetalheCards cards={cardsRegistro(resultado)} />
         </section>
+        {/if}
 
         {#if resultado.enquete.modalidade === 'rotina'}
+            {#if mostra('registros')}
             <section class="gs-fm-secao" aria-labelledby="gs-resultado-titulo">
                 <h3 id="gs-resultado-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('registros')}</span> Registros
                 </h3>
                 <RegistrosRotina registros={resultado.rotina?.registros ?? []} dias={resultado.rotina?.dias ?? []} />
             </section>
+            {/if}
         {:else if resultado.enquete.modalidade === 'lista_presenca'
             || resultado.enquete.modalidade === 'diario'}
             <!-- O diário de instrução é a mesma família da lista: sem presença P/A,
                  o conteúdo é a observação e os fatos. -->
+            {#if mostra('eventos')}
             <section class="gs-fm-secao" aria-label="Eventos">
                 <h3 class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('eventos')}</span> Eventos
@@ -553,7 +596,9 @@
                     </ul>
                 {/if}
             </section>
+            {/if}
             {#if ehDiario(resultado)}
+            {#if mostra('ementas')}
             <section class="gs-fm-secao" aria-label="Ementas">
                 <h3 class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('ementas')}</span> Ementas
@@ -568,6 +613,8 @@
                     </ul>
                 {/if}
             </section>
+            {/if}
+            {#if mostra('conteudos')}
             <section class="gs-fm-secao" aria-label="Conteúdos curriculares">
                 <h3 class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('conteudos')}</span> Conteúdos curriculares
@@ -582,6 +629,8 @@
                     </ul>
                 {/if}
             </section>
+            {/if}
+            {#if mostra('metodologias')}
             <section class="gs-fm-secao" aria-label="Metodologias didáticas">
                 <h3 class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('metodologias')}</span> Metodologias didáticas
@@ -596,8 +645,10 @@
                     </ul>
                 {/if}
             </section>
+            {/if}
             <!-- Sem a seção "Fatos observados" (o catálogo de legendas do diário): os
                  fatos aparecem por discente, na tabela abaixo. -->
+            {#if mostra('discentes')}
             <section class="gs-fm-secao" aria-label="Discentes">
                 <h3 class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('discentes')}</span>
@@ -638,7 +689,8 @@
                     </div>
                 {/if}
             </section>
-            {:else}
+            {/if}
+            {:else if mostra('presencas')}
                 {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
                     (aluno) => !somenteAusentesLista || aluno.presenca === 'A',
                 )}
@@ -699,7 +751,7 @@
             {/if}
         {:else if resultado.enquete.modalidade === 'publicacao'}
             <!-- Aviso: o texto e os dados já estão em "Informações do registro". -->
-        {:else}
+        {:else if mostra('resultados')}
             <section class="gs-fm-secao" aria-labelledby="gs-resultado-titulo">
                 <h3 id="gs-resultado-titulo" class="gs-fm-secao-titulo">
                     <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('resultados')}</span> {resultado.somenterespostas ? 'Suas respostas' : 'Resultados'}

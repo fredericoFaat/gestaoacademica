@@ -48,6 +48,10 @@
     };
     /** O que as quatro telas devolvem (`analise_resultado`, `arquivo_resultado`, `caixa_historico` e `relatorio_detalhar`). */
     type Resultado = {
+        /** Formulário do tipo Enquete: as respostas de cada destinatário. */
+        natureza?: string;
+        /** Destinatários do formulário do tipo Enquete. */
+        destinatarios?: number;
         enquete: {
             id: number;
             name: string;
@@ -700,10 +704,12 @@
             </section>
         {/if}
 
-        {#if !somenteFluxo && ehEnquete && resultado.respostas}
+        {#if !somenteFluxo && (ehEnquete || resultado.natureza === 'enquete') && resultado.respostas}
             <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-respostas-titulo">
-                <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
+                <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">
+                    Respostas{#if resultado.natureza === 'enquete'} ({resultado.respostas.length} de {resultado.destinatarios ?? 0} destinatários){/if}
+                </h4>
                 {#if anonima}
                     <!-- Anônima: as respostas aparecem, sem identificar quem respondeu (§10). -->
                     <p class="sys-muted">Enquete anônima: as respostas aparecem sem identificar o respondente.</p>

@@ -13,7 +13,7 @@
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { CategoriaLegenda, ModalidadeInforme, RegistroLegenda, TarefaEnquete, TipoCampoInforme } from '../lib/types';
+    import type { CategoriaLegenda, ModalidadeInforme, NaturezaModalidadeInforme, RegistroLegenda, TarefaEnquete, TipoCampoInforme } from '../lib/types';
     import CampoArquivado from '../lib/CampoArquivado.svelte';
     import { estaArquivado } from '../lib/arquivado';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -22,6 +22,9 @@
     import PerfisModalidade from './PerfisModalidade.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
+    import PerguntasModalidade, { validarPerguntas, type PerguntaModalidadeForm, type TipoPergunta } from './PerguntasModalidade.svelte';
+    import { contarPerguntas } from '../lib/enquetes';
+    import MetadadosCurriculares from '../lib/MetadadosCurriculares.svelte';
     import {
         ArrowDownOutline,
         ArrowLeftOutline,
@@ -80,6 +83,23 @@
     ];
 
     let codigo = $state('');
+    // Tipo da modalidade: Formulário (grade de colunas e campos) ou Enquete (páginas
+    // e perguntas, como a Nova enquete, respondidas pelo usuário que acompanha o fluxo).
+    let natureza = $state<NaturezaModalidadeInforme>('formulario');
+    let perguntas = $state<PerguntaModalidadeForm[]>([]);
+    let totalPaginas = $state(0);
+    let ehEnquete = $derived(natureza === 'enquete');
+    // Metadados curriculares opcionais da Enquete (como na modalidade de enquete).
+    let metaCursoIds = $state<number[]>([]);
+    let metaUnidadeIds = $state<number[]>([]);
+    let metaEmentaIds = $state<number[]>([]);
+    let metaConteudoIds = $state<number[]>([]);
+    function limparMetadados(): void {
+        metaCursoIds = [];
+        metaUnidadeIds = [];
+        metaEmentaIds = [];
+        metaConteudoIds = [];
+    }
     // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que
     // usar a modalidade. Vazio ('' ) = nada escolhido: a escolha é obrigatória.
     let tipoid = $state<number | ''>('');
@@ -128,7 +148,9 @@
     let faltaLegenda = $derived(temCampoLegenda && legendasInforme === 0);
     // Padrão do formato de curso Moderno (CadastroModerno): números da barra e dos indicadores.
     let camposPreenchidos = $derived(
-        [Boolean(tipoid), totalCampos > 0 && colunas.every((c) => c.campos.every((campo) => campo.rotulo.trim() !== '')),
+        [Boolean(tipoid), ehEnquete
+            ? contarPerguntas(perguntas) > 0
+            : totalCampos > 0 && colunas.every((c) => c.campos.every((campo) => campo.rotulo.trim() !== '')),
             Number(informemodalidadeid) > 0].filter(Boolean).length,
     );
     // "Fora do fluxo" é da modalidade de fluxo: só com ela o campo pode ser de
@@ -166,6 +188,18 @@
             tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
             informemodalidadeid = Number(registro.informemodalidadeid ?? 0);
             perfis = [...(registro.perfis ?? [])];
+            natureza = registro.natureza === 'enquete' ? 'enquete' : 'formulario';
+            perguntas = (registro.perguntas ?? []).map((p) => ({
+                tipo: p.tipo as TipoPergunta,
+                enunciado: p.enunciado,
+                alternativas: [...(p.alternativas ?? [])],
+                pagina: Math.max(1, Number(p.pagina ?? 1)),
+            }));
+            totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
+            metaCursoIds = (registro.cursoids ?? []).map(Number);
+            metaUnidadeIds = (registro.unidadeids ?? []).map(Number);
+            metaEmentaIds = (registro.ementaids ?? []).map(Number);
+            metaConteudoIds = (registro.conteudoids ?? []).map(Number);
             // Modalidade anterior às colunas: a lista plana vira uma coluna única.
             const gravadas = registro.colunas ?? [];
             colunas = gravadas.length
@@ -415,6 +449,15 @@
             erro = 'Escolha a modalidade de fluxo.';
             return;
         }
+        if (ehEnquete) {
+            // As perguntas ficam no modal, fora do <form>: a validação nativa não as alcança.
+            erro = validarPerguntas(perguntas, totalPaginas);
+            if (erro) {
+                return;
+            }
+            confirmar = true;
+            return;
+        }
         if (colunas.some((coluna) => coluna.titulo.trim() === '')) {
             erro = 'Preencha o título de todas as colunas ou remova a coluna em branco.';
             return;
@@ -434,6 +477,9 @@
     async function limpar(): Promise<void> {
         colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
+        perguntas = [];
+        totalPaginas = 0;
+        limparMetadados();
         informemodalidadeid = 0;
         arquivado = false;
         erro = '';
@@ -457,7 +503,16 @@
             informemodalidadeid,
             arquivado,
             perfis,
-            colunas: colunas.map((coluna) => ({
+            natureza,
+            // A enquete grava as perguntas e o servidor deriva as colunas delas.
+            ...(ehEnquete ? {
+                perguntas,
+                cursoids: metaCursoIds,
+                unidadeids: metaUnidadeIds,
+                ementaids: metaEmentaIds,
+                conteudoids: metaConteudoIds,
+            } : {}),
+            colunas: ehEnquete ? [] : colunas.map((coluna) => ({
                 titulo: coluna.titulo.trim(),
                 linha: coluna.linha,
                 campos: coluna.campos.map((campo) => ({
@@ -484,6 +539,9 @@
         // fica escolhida, porque é comum cadastrar várias modalidades para o mesmo fluxo.
         colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
+        perguntas = [];
+        totalPaginas = 0;
+        limparMetadados();
         arquivado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modalidadetexto' });
@@ -503,15 +561,23 @@
             raiz="Modalidade de formulário" {icone}
             selos={[
                 { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
+                { texto: ehEnquete ? 'Enquete' : 'Formulário', tom: 'info' },
                 tipoSelecionado ? { texto: tipoSelecionado.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
                 ...(foraDoFluxo ? [{ texto: 'Fora do fluxo', tom: 'aviso' as const }] : []),
                 { texto: Number(informemodalidadeid) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
                 { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
             ]}
             preenchidos={camposPreenchidos} campos={3}
-            seletor={gradeDoFormulario} tituloSeletor="Colunas e campos do formulário"
-            quadros={[{ titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis }]}
-            indicadores={[
+            seletor={ehEnquete ? perguntasDaEnquete : gradeDoFormulario}
+            tituloSeletor={ehEnquete ? 'Páginas e perguntas da enquete' : 'Colunas e campos do formulário'}
+            quadros={[
+                { titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis },
+                ...(ehEnquete ? [{ titulo: 'Metadados curriculares', conteudo: metadadosEnquete }] : []),
+            ]}
+            indicadores={ehEnquete ? [
+                { rotulo: 'Páginas', texto: String(totalPaginas) },
+                { rotulo: 'Perguntas', texto: String(contarPerguntas(perguntas)) },
+            ] : [
                 { rotulo: 'Linhas', texto: String(linhas.length) },
                 { rotulo: 'Colunas', texto: String(colunas.length) },
                 { rotulo: 'Campos', texto: String(totalCampos) },
@@ -520,10 +586,22 @@
             {#snippet dados()}
                 <!-- Título no próprio formulário (exceção ao §6). -->
                 <CampoTitulo id="gs-im-titulo-campo" bind:valor={codigo} prefixo="Modalidade_de_formulário_" ajuda={false} />
+                <fieldset class="gs-im-natureza">
+                    <legend class="sys-label">Tipo</legend>
+                    <label class="gs-im-natureza-opcao">
+                        <input type="radio" name="gs-im-natureza" value="formulario" bind:group={natureza} />
+                        Formulário
+                    </label>
+                    <label class="gs-im-natureza-opcao">
+                        <input type="radio" name="gs-im-natureza" value="enquete" bind:group={natureza} />
+                        Enquete
+                    </label>
+                </fieldset>
                 <label class="sys-label" for="gs-im-tipo">
                     Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
                 </label>
-                <select id="gs-im-tipo" class="sys-selecao" required aria-required="true" bind:value={tipoid}>
+                <select id="gs-im-tipo" class="sys-selecao" required aria-required="true"
+                    bind:value={tipoid}>
                     <option value="" disabled>Selecione a modalidade…</option>
                     {#each tipos as tipo (tipo.id)}
                         <option value={Number(tipo.id)}>{tipo.title}</option>
@@ -739,6 +817,15 @@
     </div>
 {/snippet}
 
+{#snippet perguntasDaEnquete()}
+    <!-- Mesmo construtor da Nova enquete (modalidade de enquete). -->
+    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} />
+{/snippet}
+{#snippet metadadosEnquete()}
+    <!-- Opcionais: cursos, unidades didáticas, as ementas delas e os conteúdos das ementas. -->
+    <MetadadosCurriculares {config} bind:cursoids={metaCursoIds} bind:unidadeids={metaUnidadeIds}
+        bind:ementaids={metaEmentaIds} bind:conteudoids={metaConteudoIds} aoErro={(mensagem) => (erro = mensagem)} />
+{/snippet}
 {#snippet fluxoChecklistPerfis()}
     {#if tipoSelecionado && tipoSelecionado.tarefas.length}
         <FluxoTipo tarefas={tipoSelecionado.tarefas}
@@ -766,7 +853,7 @@
         <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
     {/if}
     <button type="submit" class="sys-botao sys-botao-primario"
-        disabled={salvando || !tipoid || faltaLegenda} aria-busy={salvando}>
+        disabled={salvando || !tipoid || (!ehEnquete && faltaLegenda) || (ehEnquete && perguntas.length === 0)} aria-busy={salvando}>
         Salvar
     </button>
 {/snippet}
@@ -774,13 +861,32 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modalidade de formulário"
-    mensagem={`Salvar a modalidade "${codigo.trim() || 'Modalidade_de_formulário_ (próximo número)'}" com ${colunas.length} coluna(s) e ${totalCampos} campo(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={ehEnquete
+        ? `Salvar a modalidade "${codigo.trim() || 'Modalidade_de_formulário_ (próximo número)'}" do tipo Enquete com ${totalPaginas} página(s) e ${contarPerguntas(perguntas)} pergunta(s)? A ação será registrada no histórico de auditoria.`
+        : `Salvar a modalidade "${codigo.trim() || 'Modalidade_de_formulário_ (próximo número)'}" com ${colunas.length} coluna(s) e ${totalCampos} campo(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
 
 <style>
+    .gs-im-natureza {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+    .gs-im-natureza legend {
+        width: 100%;
+        padding: 0;
+    }
+    .gs-im-natureza-opcao {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
     /* As linhas de campo usam o desenho compartilhado `.gs-ordenavel-*`
        (gestao/app.css); aqui fica só a grade de linhas e colunas. */
     .gs-im-coluna {

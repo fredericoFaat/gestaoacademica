@@ -858,7 +858,7 @@ class enquetes {
      * @param array $registros modalidades (com as colunas JSON cruas)
      * @return array coluna => [id => título]
      */
-    private static function titulos_metadados(array $registros): array {
+    public static function titulos_metadados(array $registros): array {
         global $DB;
         $titulos = [];
         foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela]) {
@@ -880,7 +880,7 @@ class enquetes {
      * @param \stdClass $modalidade
      * @param array $titulos de `titulos_metadados()`
      */
-    private static function com_metadados(\stdClass $modalidade, array $titulos): void {
+    public static function com_metadados(\stdClass $modalidade, array $titulos): void {
         foreach (self::NOMES_METADADOS as $coluna => $nome) {
             $ids = comum::ids_array($modalidade->{$coluna} ?? '');
             // Id que sumiu do cadastro fica de fora da leitura.
@@ -901,6 +901,8 @@ class enquetes {
     public static function remover_metadado(string $coluna, int $id, int $userid = 0): void {
         if (isset(self::METADADOS_MODALIDADE[$coluna])) {
             comum::remover_id_json(self::TABELA_MODALIDADE, $coluna, $id, $userid);
+            // A modalidade de formulário do tipo Enquete tem os mesmos metadados.
+            comum::remover_id_json(informes::TABELA_MODALIDADE_TEXTO, $coluna, $id, $userid);
         }
     }
 

@@ -361,7 +361,8 @@ class caixas {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
         // Informe não tem modalidade nem perguntas: a tela mostra descrição e anexo.
-        $perguntas = [];
+        // O formulário do tipo Enquete tem as perguntas no snapshot dos campos.
+        $perguntas = $informe ? informes::perguntas_do_informe($enquete) : [];
         if (!$informe) {
             $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
             $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
@@ -505,6 +506,11 @@ class caixas {
             // Campos preenchidos do formulário, para o modal Verificar/Ver formulário
             // da Caixa mostrar o conteúdo como o modal de análise (§11).
             'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            // Formulário do tipo Enquete: o Verificar troca os campos pelas perguntas e
+            // abre o modal de resposta dentro do período (§11).
+            'natureza' => $informe ? informes::natureza_do_informe($enquete) : '',
+            'datainicio' => (int) ($enquete->datainicio ?? 0),
+            'datafim' => (int) ($enquete->datafim ?? 0),
             // Reenvios do informe durante a análise (§11): o total e o que foi
             // endereçado a quem abriu o detalhe (recebido por reenvio).
             // Siglas das legendas escolhidas nos campos do informe: a linha da
@@ -804,6 +810,10 @@ class caixas {
             // Siglas das legendas escolhidas nos campos do informe: a linha da
             // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
             'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
+            // Nome da modalidade de formulário: a área do cabeçalho do modal (gs-md).
+            'informemodalidadetextonome' => $informe
+                ? informes::nome_modalidade_texto((int) ($enquete->informemodalidadetextoid ?? 0))
+                : '',
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
             'recebidas' => $informe
                 ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
@@ -827,7 +837,9 @@ class caixas {
             // O modal do arquivamento mostra as respostas como o da análise (§11);
             // a anônima traz as respostas sem o respondente.
             'anonima' => (bool) $enquete->anonima,
-            'respostas' => $temperguntas ? relatorios::listar(relatorios::LIMITE, $enqueteid) : [],
+            'respostas' => $temperguntas ? relatorios::listar(relatorios::LIMITE, $enqueteid)
+                : ($informe && informes::natureza_do_informe($enquete) === 'enquete' ? informes::respostas_do_informe($enquete) : []),
+            'natureza' => $informe ? informes::natureza_do_informe($enquete) : '',
         ];
     }
 
@@ -1050,12 +1062,12 @@ class caixas {
                 // ele também respondeu ou concluiu uma tarefa ali.
                 // Fora do fluxo quem encaminhou também acompanha pela saída, do
                 // envio ao arquivamento; o acompanhante o segue na entrada e só
-                // chega à saída depois do arquivamento (§11).
+                // chega à saída depois de **analisado** (§11).
                 'acompanhando' => $caixa === self::SAIDA
                     && ((int) ($registro->usermodified ?? 0) === $userid
                         || (!empty($registro->semfluxo)
                             && (int) ($registro->acompanhanteid ?? 0) === $userid
-                            && self::acompanha_na_saida($registro))),
+                            && ($arquivada || $analisada))),
                 'destinatario' => $destinatario,
                 'paraAnalisar' => $paraanalisar,
                 // Lista de presença: só o responsável pela primeira tarefa grava os motivos.
@@ -1282,8 +1294,16 @@ class caixas {
                 'local_gestaoacademica',
             );
         }
-        $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
-        $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
+        if ((string) $enquete->modalidade === informes::MODALIDADE) {
+            // Formulário do tipo Enquete: as perguntas vêm do snapshot do formulário.
+            if (informes::natureza_do_informe($enquete) !== 'enquete') {
+                throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
+            }
+            $perguntas = informes::perguntas_do_informe($enquete);
+        } else {
+            $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
+            $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
+        }
         $respostas = self::validar_respostas($perguntas, $respostas);
 
         $transacao = $DB->start_delegated_transaction();
@@ -1628,6 +1648,11 @@ class caixas {
             : ($somenterespostas
                 ? relatorios::respostas_do_usuario($enqueteid, $userid)
                 : relatorios::listar(relatorios::LIMITE, $enqueteid));
+        // Formulário do tipo Enquete: as respostas de cada destinatário (§11).
+        $naturezainforme = $informe ? informes::natureza_do_informe($enquete) : '';
+        if ($naturezainforme === 'enquete' && !$somenterespostas) {
+            $respostas = informes::respostas_do_informe($enquete);
+        }
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
         // Responsável pela análise atual — ou o gestor do Moodle (enquete, formulário e aviso, §15).
@@ -1689,6 +1714,10 @@ class caixas {
             // Siglas das legendas escolhidas nos campos do informe: a linha da
             // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
             'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
+            // Nome da modalidade de formulário: a área do cabeçalho do modal (gs-md).
+            'informemodalidadetextonome' => $informe
+                ? informes::nome_modalidade_texto((int) ($enquete->informemodalidadetextoid ?? 0))
+                : '',
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
             'recebidas' => $informe
                 ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
@@ -1702,6 +1731,8 @@ class caixas {
             'pareceres' => $somenterespostas ? [] : relatorios::pareceres_da_enquete($enqueteid),
             // Leitura do respondente: o modal mostra só as respostas dele.
             'somenterespostas' => $somenterespostas,
+            // Formulário do tipo Enquete: o modal mostra as respostas dos destinatários.
+            'natureza' => $naturezainforme,
             'pareceratual' => $pareceratual,
             'podeparecer' => $podeparecer,
             'podeconcluir' => $podeparecer,
@@ -1756,8 +1787,12 @@ class caixas {
      * contam: elas existem para todo mundo e não são trabalho.
      *
      * Exceção: o registro **fora do fluxo** (informe, aviso, enquete, lista de
-     * presença ou diário) fica na **entrada** do acompanhante enquanto não for
-     * arquivado e só passa para a saída dele depois do arquivamento (§11).
+     * presença ou diário) fica na **entrada** do acompanhante enquanto houver
+     * análise pendente e passa para a saída dele assim que for analisado (§11).
+     *
+     * Exceção do formulário **dentro do fluxo**: enquanto houver análise pendente,
+     * o card fica na **entrada** de quem encaminhou (onde ele atualiza a check-list
+     * e reenvia com nova informação) e só passa para a saída depois de analisado.
      *
      * @param int $userid quem encaminhou (ou o acompanhante, fora do fluxo)
      * @param string $caixa ENTRADA ou SAIDA
@@ -1766,18 +1801,22 @@ class caixas {
     private static function acompanhamentos(int $userid, string $caixa): array {
         global $DB;
 
-        // Entrada: só o registro fora do fluxo ainda não arquivado, para o
-        // acompanhante (§11). Ele fica lá mesmo que o acompanhante já tenha
+        // Entrada: o registro fora do fluxo ainda em análise, para o acompanhante (§11). Ele fica lá mesmo que o acompanhante já tenha
         // concluído uma tarefa do fluxo: quem acompanha segue o registro até o fim.
         if ($caixa === self::ENTRADA) {
             $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
                            e.modalidade, e.informemodalidadetextoid, e.usermodified, e.checklist,
                            e.semfluxo, e.acompanhanteid
                       FROM {" . enquetes::TABELA_ENQUETE . "} e
-                     WHERE e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
-                       AND e.arquivadaem = 0
+                     WHERE e.arquivadaem = 0
+                       AND ((e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
+                             AND " . self::sql_analise_pendente('e', 'acp') . ")
+                            OR (" . self::sql_formulario_em_analise_do_criador('e', 'criador') . "))
                   ORDER BY e.title";
-            return array_values($DB->get_records_sql($sql, ['acompanhante' => $userid]));
+            return array_values($DB->get_records_sql($sql, [
+                'acompanhante' => $userid,
+                'criador' => $userid,
+            ] + self::params_formulario_em_analise() + self::params_analise_pendente('acp')));
         }
         if ($caixa !== self::SAIDA) {
             return [];
@@ -1792,12 +1831,13 @@ class caixas {
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                  WHERE (e.usermodified = :userid
                         OR (e.semfluxo = 1 AND e.acompanhanteid = :acompanhante
-                            AND e.arquivadaem > 0))
+                            AND (e.arquivadaem > 0 OR NOT " . self::sql_analise_pendente('e', 'acps') . ")))
                    AND NOT EXISTS (SELECT 1
                                      FROM {" . self::TABELA_CAIXA . "} c
                                     WHERE c.enqueteid = e.id
                                       AND c.userid = :userid2
                                       AND c.caixa IN (:saida, :arquivamento))
+                   AND NOT (" . self::sql_formulario_em_analise_do_criador('e', 'criador') . ")
               ORDER BY e.title";
         // Formulário fora do fluxo (§11): quem encaminhou e o acompanhante
         // escolhido seguem o registro.
@@ -1807,20 +1847,76 @@ class caixas {
             'userid2' => $userid,
             'saida' => self::SAIDA,
             'arquivamento' => self::ARQUIVAMENTO,
-        ]));
+            'criador' => $userid,
+        ] + self::params_formulario_em_analise() + self::params_analise_pendente('acps')));
     }
 
     /**
-     * O acompanhamento fora do fluxo já está na saída do acompanhante?
+     * Condição SQL: o registro ainda tem etapa de **análise** pendente.
      *
-     * Em todas as modalidades ele fica na entrada até o arquivamento (§11).
+     * O acompanhante fora do fluxo segue o formulário na entrada enquanto houver
+     * análise pendente; analisado (ou arquivado), o card passa para a saída (§11).
      *
-     * @param \stdClass $registro linha com arquivadaem
-     * @return bool
+     * @param string $alias alias da tabela de enquetes
+     * @param string $sufixo sufixo dos parâmetros (a mesma consulta pode usar duas vezes)
+     * @return string
      */
-    private static function acompanha_na_saida(\stdClass $registro): bool {
-        return (int) ($registro->arquivadaem ?? 0) > 0;
+    private static function sql_analise_pendente(string $alias, string $sufixo): string {
+        return "EXISTS (SELECT 1
+                          FROM {" . tarefas::TABELA_ETAPA . "} ap{$sufixo}
+                         WHERE ap{$sufixo}.enqueteid = {$alias}.id
+                           AND ap{$sufixo}.tipo = :aptipo{$sufixo}
+                           AND ap{$sufixo}.situacao = :apsituacao{$sufixo})";
     }
+
+    /**
+     * Parâmetros de {@see sql_analise_pendente()}.
+     *
+     * @param string $sufixo o mesmo sufixo da condição
+     * @return array
+     */
+    private static function params_analise_pendente(string $sufixo): array {
+        return ["aptipo{$sufixo}" => tarefas::ANALISE, "apsituacao{$sufixo}" => tarefas::PENDENTE];
+    }
+
+    /**
+     * Condição SQL do formulário **dentro do fluxo** ainda em análise, visto por
+     * quem o encaminhou.
+     *
+     * Esse formulário fica na **entrada** do criador enquanto houver etapa de
+     * análise pendente — é ali que ele atualiza a própria coluna da check-list,
+     * acrescenta uma informação e reenvia o formulário ao analista (§11). Concluídas
+     * as análises, o card passa para a saída. A mesma condição inclui o card na
+     * entrada e o exclui da saída, para ele nunca aparecer nas duas.
+     *
+     * @param string $alias alias da tabela de enquetes
+     * @param string $param nome do parâmetro com o id de quem encaminhou
+     * @return string
+     */
+    private static function sql_formulario_em_analise_do_criador(string $alias, string $param): string {
+        return "{$alias}.modalidade = :fmmodalidade{$param} AND {$alias}.semfluxo = 0
+                AND {$alias}.usermodified = :{$param} AND {$alias}.arquivadaem = 0
+                AND EXISTS (SELECT 1
+                              FROM {" . tarefas::TABELA_ETAPA . "} fe
+                             WHERE fe.enqueteid = {$alias}.id
+                               AND fe.tipo = :fmtipo{$param}
+                               AND fe.situacao = :fmsituacao{$param})";
+    }
+
+    /**
+     * Parâmetros fixos de {@see sql_formulario_em_analise_do_criador()} com o
+     * parâmetro `criador`.
+     *
+     * @return array
+     */
+    private static function params_formulario_em_analise(): array {
+        return [
+            'fmmodalidadecriador' => informes::MODALIDADE,
+            'fmtipocriador' => tarefas::ANALISE,
+            'fmsituacaocriador' => tarefas::PENDENTE,
+        ];
+    }
+
 
     /**
      * Registros cuja etapa de arquivamento atual é do usuário.

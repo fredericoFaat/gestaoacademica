@@ -25,9 +25,15 @@
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
+    import { SEM_DATA } from '../lib/datas';
+    import { ehRotulo, numerosDasPerguntas } from '../lib/enquetes';
+    import { ROTULOS_PERGUNTA, type TipoPergunta } from './PerguntasModalidade.svelte';
     import {
+        BookOpenOutline,
+        CalendarWeekOutline,
         ChevronDownOutline,
         ClipboardCheckOutline,
+        UsersOutline,
         CloseOutline,
         FileLinesOutline,
         RefreshOutline,
@@ -107,6 +113,11 @@
     let usuariosLote = $state<Usuario[]>([]);
     let subturmaidsLote = $state<number[]>([]);
     let removidosLote = $state<number[]>([]);
+    // Pessoas de fora das subturmas acrescentadas à enquete (como na Nova enquete).
+    let adicionadosLote = $state<number[]>([]);
+    // Período de resposta da enquete (aaaa-mm-dd; o encerramento vale o dia todo).
+    let dataInicio = $state('');
+    let dataFim = $state('');
     let loteCarregado = $state(false);
     // Usuários que recebem um informe: os das subturmas menos os retirados.
     let selecionadosLote = $derived.by(() => {
@@ -121,6 +132,29 @@
     });
 
     let modalidadeSelecionado = $derived(modalidades.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null);
+    /**
+     * Modalidade do tipo Enquete no formulário novo: a tela funciona como a Nova
+     * enquete — fluxo herdado e "Abrir enquete"; o modal traz check-list,
+     * metadados, as páginas e perguntas, o período de resposta e os destinatários.
+     * Cada destinatário recebe um formulário e o responde como acompanhante.
+     */
+    let ehEnquete = $derived(!registro && modalidadeSelecionado?.natureza === 'enquete');
+    /** Páginas da enquete com o número de cada pergunta (o rótulo não conta). */
+    let paginasEnquete = $derived.by(() => {
+        const lista = (modalidadeSelecionado?.perguntas ?? []).map((p) => ({
+            tipo: p.tipo, enunciado: p.enunciado, alternativas: p.alternativas ?? [], pagina: Math.max(1, Number(p.pagina ?? 1)),
+        }));
+        const numeros = numerosDasPerguntas(lista);
+        const paginas = new Map<number, { pergunta: (typeof lista)[number]; numero: number }[]>();
+        lista.forEach((pergunta, indice) => {
+            const itens = paginas.get(pergunta.pagina) ?? [];
+            itens.push({ pergunta, numero: numeros[indice] });
+            paginas.set(pergunta.pagina, itens);
+        });
+        return [...paginas.entries()].sort(([a], [b]) => a - b).map(([pagina, itens]) => ({ pagina, itens }));
+    });
+    /** Total de destinatários da enquete: os das subturmas mantidos e os acrescentados. */
+    let totalDestinatarios = $derived(new Set([...selecionadosLote, ...adicionadosLote]).size);
     /**
      * Check-list herdada da modalidade de formulário (§11). Na edição, mantida a
      * modalidade, vale o snapshot gravado no registro — é o que o servidor preserva.
@@ -164,11 +198,13 @@
         ? registro.semfluxo === true
         : !!tipoSelecionado && Number(tipoSelecionado.forafluxo ?? 0) === 1);
     // O envio por subturma só existe no informe novo e fora do fluxo.
-    let emLote = $derived(!registro && foraDoFluxo && modoAcompanhante === 'subturma');
+    // O envio por subturma (um formulário por usuário) é do Formulário fora do fluxo;
+    // a Enquete é **um** formulário entregue a vários destinatários, como a enquete.
+    let emLote = $derived(!registro && foraDoFluxo && !ehEnquete && modoAcompanhante === 'subturma');
 
     // As subturmas e os nomes só são lidos na primeira vez que o modo aparece.
     $effect(() => {
-        if (emLote && !loteCarregado) {
+        if ((emLote || ehEnquete) && !loteCarregado) {
             loteCarregado = true;
             void carregarLote();
         }
@@ -387,16 +423,34 @@
             erro = 'Selecione a modalidade de formulário.';
             return;
         }
+        if (ehEnquete) {
+            if (subturmaidsLote.length === 0) {
+                erro = 'Escolha ao menos uma subturma de destinatários.';
+                return;
+            }
+            if (totalDestinatarios === 0) {
+                erro = 'Mantenha ao menos um destinatário na lista.';
+                return;
+            }
+            if (!dataInicio || !dataFim) {
+                erro = 'Informe a data de abertura e a de encerramento da enquete.';
+                return;
+            }
+            if (dataFim < dataInicio) {
+                erro = 'A data de encerramento não pode ser anterior à de abertura.';
+                return;
+            }
+        }
         if (emLote) {
             if (subturmaidsLote.length === 0) {
                 erro = 'Escolha ao menos uma subturma.';
                 return;
             }
-            if (selecionadosLote.length === 0) {
+            if (totalDestinatarios === 0) {
                 erro = 'Mantenha ao menos um usuário da subturma na seleção.';
                 return;
             }
-        } else if (!registro && foraDoFluxo && !acompanhanteid) {
+        } else if (!registro && foraDoFluxo && !ehEnquete && !acompanhanteid) {
             erro = 'Selecione o usuário que acompanhará o fluxo.';
             return;
         }
@@ -450,7 +504,15 @@
             id: registro?.id ?? 0,
             title: codigo.trim(),
             removerarquivoscampos: remover,
-            acompanhanteid: foraDoFluxo ? acompanhanteid : 0,
+            acompanhanteid: foraDoFluxo && !ehEnquete ? acompanhanteid : 0,
+            // Enquete: um formulário só, com os destinatários e o período de resposta.
+            ...(ehEnquete ? {
+                subturmaids: subturmaidsLote,
+                removidos: removidosLote,
+                adicionados: adicionadosLote,
+                datainicio: dataInicio,
+                datafim: dataFim,
+            } : {}),
         });
         salvando = false;
         if (!r.ok) {
@@ -465,7 +527,9 @@
             return;
         }
         versaoInformes++;
-        aoSalvo(foraDoFluxo
+        aoSalvo(ehEnquete
+            ? `Formulário encaminhado aos destinatários: cada um responde às perguntas na própria Caixa.`
+            : foraDoFluxo
             ? 'Formulário encaminhado para a primeira análise; o acompanhante o recebe na caixa de saída.'
             : 'Formulário encaminhado para a primeira análise do tipo.');
         await reiniciar();
@@ -491,6 +555,9 @@
         modoAcompanhante = 'usuario';
         subturmaidsLote = [];
         removidosLote = [];
+        adicionadosLote = [];
+        dataInicio = '';
+        dataFim = '';
     }
 
     /** Deixa o formulário pronto para o próximo informe. */
@@ -557,7 +624,7 @@
                 <!-- Fora do fluxo (§11): a marcação é da modalidade de fluxo herdada;
                      a fila continua a dela e muda quem acompanha. Na edição vale a
                      escolha do encaminhamento. -->
-                {#if foraDoFluxo && !registro}
+                {#if foraDoFluxo && !registro && !ehEnquete}
                     <!-- Fora do fluxo, o informe novo vai para um acompanhante ou é
                          criado um por usuário das subturmas escolhidas. -->
                     <fieldset class="gs-if-modo">
@@ -574,10 +641,10 @@
                         </label>
                     </fieldset>
                 {/if}
-                <SeletorAcompanhante {config} ativo={foraDoFluxo && !emLote} bind:acompanhanteid
+                <SeletorAcompanhante {config} ativo={foraDoFluxo && !emLote && !ehEnquete} bind:acompanhanteid
                     desabilitado={!!registro} nomeAtual={registro?.acompanhante ?? ''}
                     mostrarExplicacao={false} />
-                {#if emLote}
+                {#if emLote && !ehEnquete}
                     <DestinatariosEnquete subturmas={subturmasLote} usuarios={usuariosLote}
                         bind:subturmaids={subturmaidsLote} bind:removidos={removidosLote}
                         titulo="Usuários que recebem um formulário"
@@ -585,7 +652,8 @@
                         acrescentar={false} idPrefixo="gs-if-lote" />
                     <p class="sys-muted">
                         Cada usuário mantido na lista acompanha o seu próprio formulário, com os mesmos
-                        campos, check-list e arquivos. Remova quem não deve receber.
+                        campos, check-list e arquivos. Remova quem não deve receber; quem encaminha é
+                        retirado automaticamente.
                     </p>
                 {/if}
                 {#if fluxoHerdado.length > 0}
@@ -597,7 +665,7 @@
                     <button type="button" class="sys-botao sys-botao-primario" bind:this={botaoAbrir}
                         disabled={!informemodalidadetextoid}
                         onclick={() => { erro = ''; formularioAberto = true; }}>
-                        Abrir formulário
+                        {ehEnquete ? 'Abrir enquete' : 'Abrir formulário'}
                     </button>
                 </div>
             </fieldset>
@@ -614,7 +682,7 @@
                 <div class="sys-faixa-escura">
                     <h2 id="gs-fm-titulo" class="gs-fm-titulo">
                         <span class="gs-fm-icone" aria-hidden="true"><IconeInforme /></span>
-                        {registro ? 'Editar formulário' : 'Novo formulário'}
+                        {registro ? 'Editar formulário' : ehEnquete ? 'Nova enquete' : 'Novo formulário'}
                     </h2>
                 </div>
                 <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm gs-fm-fechar"
@@ -625,6 +693,9 @@
                 <!-- Erro de formulário dentro do <dialog> fica no próprio diálogo (§7). -->
                 <Alerta tom="erro" papel="alert">{erro}</Alerta>
             {/if}
+            {#if ehEnquete}
+                {@render modalEnquete()}
+            {:else}
             <!-- Check-list e informações do formulário num card só: os dois
                  descrevem o conteúdo do formulário escolhido. -->
             <fieldset class="gs-acesso-bloco gs-if-bloco">
@@ -679,7 +750,10 @@
                         </h3>
                         <div class="gs-fm-coluna-corpo">
                         {#each camposColuna as campo (campo.chave)}
-                            {#if campo.responsavel === 'acompanhante'}
+                            {#if campo.tipo === 'rotulo'}
+                                <!-- Texto de apoio da modalidade do tipo Enquete: sem resposta. -->
+                                <p class="sys-muted">{campo.nome}</p>
+                            {:else if campo.responsavel === 'acompanhante'}
                                 <!-- Campo do acompanhante do fluxo: quem encaminha não preenche. -->
                                 <label class="sys-label" for={`gs-if-area-${campo.chave}`}>{campo.nome}</label>
                                 <p class="sys-muted" id={`gs-if-acompanhante-${campo.chave}`}>
@@ -754,6 +828,7 @@
                     <p class="sys-muted">A modalidade escolhida não tem campos do formulário.</p>
                 {/if}
             </fieldset>
+            {/if}
 
             <!-- As ações também dependem da modalidade: sem ela não há o que
                  limpar nem encaminhar. -->
@@ -768,6 +843,7 @@
                     disabled={salvando} aria-busy={salvando}>
                     {registro
                         ? 'Salvar alterações'
+                        : ehEnquete ? 'Encaminhar enquete'
                         : emLote ? `Encaminhar ${selecionadosLote.length} formulário(s)` : 'Encaminhar formulário'}
                 </button>
             </div>
@@ -797,13 +873,132 @@
     {/if}
 </div>
 
+{#snippet modalEnquete()}
+    <!-- Mesmo desenho do modal da Nova enquete (gs-fm-*): check-list herdada,
+         páginas e perguntas, metadados, período de resposta e destinatários. -->
+    {#if checklistHerdada.itens.length > 0}
+        <section class="gs-fm-checklist" aria-labelledby="gs-if-enq-checklist">
+            <span class="gs-fm-checklist-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+            <div class="gs-fm-checklist-texto">
+                <h3 id="gs-if-enq-checklist" class="gs-fm-checklist-titulo">
+                    Check-list herdada{checklistHerdada.nome ? ` “${checklistHerdada.nome}”` : ''}
+                </h3>
+                <ol class="gs-fm-checklist-lista">
+                    {#each checklistHerdada.itens as item (item.ordem)}
+                        <li>{item.texto}</li>
+                    {/each}
+                </ol>
+            </div>
+        </section>
+    {/if}
+
+    <fieldset class="gs-acesso-bloco gs-if-bloco">
+        <legend class="gs-acesso-legenda gs-if-legenda">
+            <span class="gs-acesso-numero" aria-hidden="true">2</span>
+            <span>Páginas e perguntas</span>
+        </legend>
+        <p class="sys-muted">Cada destinatário responde com as próprias respostas.</p>
+        {#if paginasEnquete.length === 0}
+            <p class="sys-muted">A modalidade não tem perguntas cadastradas.</p>
+        {:else}
+            <div class="gs-fm-colunas">
+                {#each paginasEnquete as pagina (pagina.pagina)}
+                    <section class="gs-fm-coluna" aria-labelledby={`gs-if-enq-pagina-${pagina.pagina}`}>
+                        <h3 class="gs-fm-coluna-cabecalho" id={`gs-if-enq-pagina-${pagina.pagina}`}>
+                            <span class="gs-fm-coluna-icone" aria-hidden="true"><FileLinesOutline /></span>
+                            Página {pagina.pagina}
+                        </h3>
+                        <ol class="gs-fm-coluna-corpo gs-if-perguntas">
+                            {#each pagina.itens as { pergunta, numero }, indice (indice)}
+                                <li>
+                                    {#if ehRotulo(pergunta)}
+                                        <p class="sys-muted">{pergunta.enunciado}</p>
+                                    {:else}
+                                        <p><strong>{numero}.</strong> {pergunta.enunciado}
+                                            <span class="sys-muted">· {ROTULOS_PERGUNTA[pergunta.tipo as TipoPergunta] ?? pergunta.tipo}</span></p>
+                                        {#if pergunta.tipo === 'alternativas5' && pergunta.alternativas.length > 0}
+                                            <ul class="gs-if-alternativas">
+                                                {#each pergunta.alternativas as alternativa, j (j)}
+                                                    <li>{alternativa}</li>
+                                                {/each}
+                                            </ul>
+                                        {/if}
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ol>
+                    </section>
+                {/each}
+            </div>
+        {/if}
+    </fieldset>
+
+    <fieldset class="gs-acesso-bloco gs-if-bloco">
+        <legend class="gs-acesso-legenda gs-if-legenda">
+            <span class="gs-acesso-numero" aria-hidden="true">3</span>
+            <span>Metadados, destinatários e período</span>
+        </legend>
+        <div class="gs-fm-colunas">
+            <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-metadados">
+                <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-metadados">
+                    <span class="gs-fm-coluna-icone" aria-hidden="true"><BookOpenOutline /></span>
+                    Metadados curriculares
+                </h3>
+                <!-- Herdados da modalidade de formulário, somente leitura. -->
+                <dl class="gs-fm-coluna-corpo">
+                    {#each [
+                        ['Cursos', modalidadeSelecionado?.cursos ?? []],
+                        ['Unidades didáticas', modalidadeSelecionado?.unidades ?? []],
+                        ['Ementas', modalidadeSelecionado?.ementas ?? []],
+                        ['Conteúdos curriculares', modalidadeSelecionado?.conteudos ?? []],
+                    ] as [rotulo, lista] (rotulo)}
+                        <dt class="sys-label">{rotulo}</dt>
+                        <dd>{(lista as string[]).join(', ') || SEM_DATA}</dd>
+                    {/each}
+                </dl>
+            </section>
+            <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-periodo">
+                <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-periodo">
+                    <span class="gs-fm-coluna-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                    Período de resposta
+                </h3>
+                <div class="gs-fm-coluna-corpo">
+                    <label class="sys-label" for="gs-if-enq-inicio">
+                        Data de abertura<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                    </label>
+                    <input id="gs-if-enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
+                    <label class="sys-label" for="gs-if-enq-fim">
+                        Data de encerramento<span class="gs-fm-obrigatorio" aria-hidden="true"> *</span>
+                    </label>
+                    <input id="gs-if-enq-fim" class="sys-campo" type="date" required min={dataInicio || undefined}
+                        bind:value={dataFim} />
+                </div>
+            </section>
+        </div>
+        <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-destinatarios">
+            <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-destinatarios">
+                <span class="gs-fm-coluna-icone" aria-hidden="true"><UsersOutline /></span>
+                Destinatários
+            </h3>
+            <div class="gs-fm-coluna-corpo">
+                <DestinatariosEnquete subturmas={subturmasLote} usuarios={usuariosLote}
+                    bind:subturmaids={subturmaidsLote} bind:removidos={removidosLote}
+                    bind:adicionados={adicionadosLote} idPrefixo="gs-if-enq" />
+                <p class="sys-muted">Quem encaminha é retirado automaticamente dos destinatários.</p>
+            </div>
+        </section>
+    </fieldset>
+{/snippet}
+
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo={registro ? 'Salvar formulário' : 'Encaminhar formulário'}
+    titulo={registro ? 'Salvar formulário' : ehEnquete ? 'Encaminhar enquete' : 'Encaminhar formulário'}
     mensagem={registro
         ? `Salvar as alterações do formulário "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
+        : ehEnquete
+            ? `Encaminhar o formulário "${codigo.trim()}" a ${totalDestinatarios} destinatário(s) (quem encaminha é retirado da lista)? Cada um responde às perguntas com as próprias respostas, de ${dataInicio.split('-').reverse().join('/')} a ${dataFim.split('-').reverse().join('/')}; o fluxo começa depois da primeira resposta. A ação será registrada no histórico de auditoria.`
         : emLote
-            ? `Criar ${selecionadosLote.length} formulário(s) do tipo "${tipoSelecionado?.name ?? ''}", um para cada usuário da seleção (cada um como acompanhante do seu), e encaminhá-los à primeira análise? Cada formulário recebe o próprio Título (Formulário_ + 4 números) e uma linha no histórico de auditoria.`
+            ? `Criar ${selecionadosLote.length} formulário(s) do tipo "${tipoSelecionado?.name ?? ''}", um para cada usuário da seleção (cada um como acompanhante do seu; quem encaminha é retirado da lista), e encaminhá-los à primeira análise? Cada formulário recebe o próprio Título (Formulário_ + 4 números) e uma linha no histórico de auditoria.`
             : `Registrar o formulário "${codigo.trim()}" do tipo "${tipoSelecionado?.name ?? ''}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}
     textoConfirmar={registro ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
@@ -817,3 +1012,19 @@
         {/if}
     {/snippet}
 </DialogoConfirmacao>
+
+<style>
+    .gs-if-perguntas {
+        list-style: none;
+        margin: 0;
+        display: grid;
+        gap: 0.4rem;
+    }
+    .gs-if-perguntas p {
+        margin: 0;
+    }
+    .gs-if-alternativas {
+        margin: 0.2rem 0 0 1.25rem;
+        padding: 0;
+    }
+</style>

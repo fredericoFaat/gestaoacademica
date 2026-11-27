@@ -132,7 +132,11 @@
                                 {#if informe.checklistmodalidade}
                                     <span>Check-list: {informe.checklistmodalidade}</span>
                                 {/if}
-                                {#if (informe.campos ?? []).length > 0}
+                                {#if informe.natureza === 'enquete'}
+                                    <!-- Formulário do tipo Enquete: vai a vários destinatários. -->
+                                    <Selo tom="info" tamanho="sm">Enquete</Selo>
+                                    <span>{informe.respondidos ?? 0} de {informe.destinatarios ?? 0} responderam</span>
+                                {:else if (informe.campos ?? []).length > 0}
                                     <span>{(informe.campos ?? []).length} campo(s)</span>
                                 {/if}
                             </div>

@@ -56,6 +56,11 @@
     let filtroFluxo = $state('');
     let filtroChecklist = $state('');
     let filtroCampos = $state('');
+    let filtroNatureza = $state('');
+    /** Tipo da modalidade, como na célula: Formulário ou Enquete. */
+    function textoNatureza(modalidade: ModalidadeInforme): string {
+        return modalidade.natureza === 'enquete' ? 'Enquete' : 'Formulário';
+    }
     let filtroPerfis = $state('');
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
@@ -63,6 +68,7 @@
         && casaFiltro(modalidade.tiponome ?? '', filtroFluxo)
         && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
         && casaFiltro(textoCampos(modalidade), filtroCampos)
+        && casaFiltro(textoNatureza(modalidade), filtroNatureza)
         && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
     let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
     // A página guardada pode passar do total depois de excluir uma modalidade.
@@ -143,6 +149,7 @@
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Tipo</th>
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Check-list</th>
                         <th scope="col">Campos do formulário</th>
@@ -154,6 +161,7 @@
                         <th scope="col"><span class="sr-only">Filtros</span></th>
                         <FiltroColuna rotulo="ID" bind:valor={filtroId} />
                         <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
+                        <FiltroColuna rotulo="Tipo" bind:valor={filtroNatureza} />
                         <FiltroColuna rotulo="Modalidade de fluxo" bind:valor={filtroFluxo} />
                         <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
                         <FiltroColuna rotulo="Campos do formulário" bind:valor={filtroCampos} />
@@ -165,7 +173,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="9" class="sys-muted gs-filtro-vazio">
+                            <td colspan="10" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -175,6 +183,7 @@
                             <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                             <td>{modalidade.title}</td>
+                            <td>{textoNatureza(modalidade)}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>
                             <td>{modalidade.checklistnome || SEM_DATA}</td>
                             <td>

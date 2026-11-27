@@ -20,6 +20,7 @@
     import InformacoesInforme from '../lib/InformacoesInforme.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import ConteudoModalFluxo from '../lib/detalhe/ConteudoModalFluxo.svelte';
+    import ModalFluxoModerno, { nomeModalidadeFluxo, usaModalModerno } from '../lib/detalhe/ModalFluxoModerno.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
@@ -147,6 +148,8 @@
         timeconcluida: number;
     };
     type Resultado = {
+        /** Formulário: nome da modalidade de formulário (área do cabeçalho do modal). */
+        informemodalidadetextonome?: string;
         enquete: {
             id: number;
             name: string;
@@ -868,12 +871,55 @@
     <!-- Todas as modalidades no desenho do modal de Análise do formulário (gs-fm-*):
          ícone da modalidade no título, Fechar com X e seções numeradas. -->
     <dialog class="sys-caixa-dialogo gs-modal-analise gs-modal-analise-cheia"
+        class:gs-modal-analise-md={usaModalModerno(resultado)}
         aria-labelledby="gs-analise-detalhe-titulo" tabindex="-1"
         bind:this={dialogoAnalise}
         oncancel={(evento) => {
             evento.preventDefault();
             void fecharDetalhe();
         }}>
+        {#if usaModalModerno(resultado)}
+            <!-- Formulário, aviso, lista de presença e diários no padrão do formato de curso Moderno (gs-md-*, o desenho do
+                 Novo grupo): cabeçalho azul-marinho, coluna lateral cinza com os dados,
+                 abas com check-list, campos, reenvios e pareceres, e as ações da etapa
+                 no rodapé. -->
+            <ModalFluxoModerno {config} {resultado} {historico}
+                idTitulo="gs-analise-detalhe-titulo"
+                sobrelinha={`Análise de ${nomeModalidadeFluxo(resultado)}${resultado.informemodalidadetextonome ? ` · ${resultado.informemodalidadetextonome}` : ''}`}
+                tituloConteudo={`Análise ${nomeModalidadeFluxo(resultado) === 'lista de presença' ? 'da' : 'do'} ${nomeModalidadeFluxo(resultado)}`}
+                subtitulo={linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
+                aoFechar={fecharDetalhe}
+                aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}
+                aoChecklist={(itens) => {
+                    if (resultado) resultado = { ...resultado, checklist: itens };
+                }}>
+                {#snippet informacoes()}
+                    <InformacoesInforme {config} informeid={resultado!.enquete.id}
+                        vistoAnterior={resultado!.vistoanterior} mostrarCabecalho={false}
+                        aoReenviar={async () => {
+                            await recarregarDetalhe();
+                            avisar('success', 'Informação acrescentada ao formulário.');
+                        }}
+                        aoErro={(mensagem) => avisar('error', mensagem)} />
+                {/snippet}
+                {#snippet rodape()}
+                    <!-- Secundário antes do primário (§6); o parecer é opcional (§11). -->
+                    <button type="button" class="gs-md-botao gs-md-botao-contorno" onclick={fecharDetalhe}>Fechar</button>
+                    {#if resultado?.podeparecer}
+                        <button type="button" class="gs-md-botao gs-md-botao-contorno"
+                            onclick={() => (dialogoParecerAberto = true)}>
+                            {resultado.pareceratual ? 'Editar parecer desta etapa' : 'Adicionar parecer'}
+                        </button>
+                    {/if}
+                    {#if resultado?.podeconcluir}
+                        <button type="button" class="gs-md-botao gs-md-botao-primario"
+                            onclick={() => (confirmarConclusaoAberta = true)}>
+                            Concluir análise
+                        </button>
+                    {/if}
+                {/snippet}
+            </ModalFluxoModerno>
+        {:else}
         <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
@@ -938,6 +984,7 @@
             </ConteudoModalFluxo>
 
         </div>
+        {/if}
     </dialog>
 {/if}
 
@@ -1021,6 +1068,12 @@
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
+    }
+    /* Formulário no padrão Moderno (gs-md): mais largo, como o drawer do Novo
+       grupo, para a coluna lateral e as abas caberem; cantos retos do painel. */
+    .gs-modal-analise-md {
+        width: min(1120px, calc(100vw - 2rem));
+        border-radius: 0;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;

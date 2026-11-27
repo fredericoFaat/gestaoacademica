@@ -62,6 +62,19 @@ export interface ResumoInforme {
     }[];
     /** Informações acrescentadas ao informe durante a análise (§11). */
     informacoes?: number;
+    /** Tipo da modalidade: na Enquete, destinatários, respostas e período. */
+    natureza?: 'formulario' | 'enquete';
+    destinatarios?: number;
+    respondidos?: number;
+    /** Respostas de cada destinatário (só na Enquete), para o CSV do relatório. */
+    respostas?: {
+        id: number;
+        usuario: string;
+        timecreated: number;
+        itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number }[];
+    }[];
+    datainicio?: number;
+    datafim?: number;
     /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
     minhaetapa?: string;
 }

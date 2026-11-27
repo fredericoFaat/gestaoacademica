@@ -336,7 +336,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             /** Quem preencheu o campo (acompanhante ou quem encaminhou). */
             preenchidopor?: string;
         }[];
+        /** Formulário do tipo Enquete: período, destinatários e respostas de cada um. */
+        natureza?: 'formulario' | 'enquete';
+        datainicio?: number;
+        datafim?: number;
+        destinatarios?: number;
+        respostas?: {
+            id: number;
+            usuario: string;
+            timecreated: number;
+            itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number }[];
+        }[];
     }
+
+    /**
+     * Respostas do formulário do tipo Enquete no CSV: uma linha por resposta (cada
+     * pergunta de cada destinatário), para modalidades com perguntas diferentes
+     * caberem no mesmo arquivo. No Likert sai o **peso** no lugar do texto da escala,
+     * como no CSV do resultado de enquete (`enquetes::PESOS_LIKERT`).
+     */
+    function linhasRespostasFormulario(formulario: string, respostas: NonNullable<RelatorioInforme['respostas']>): string[][] {
+        return respostas.flatMap((resposta) => resposta.itens.map((item) => [
+            formulario,
+            resposta.usuario,
+            data(resposta.timecreated),
+            String(item.ordem),
+            item.enunciado,
+            item.tipo === 'likert5' && item.peso ? String(item.peso) : item.resposta,
+        ]));
+    }
+    const CABECALHO_RESPOSTAS_FORMULARIO = ['Formulário', 'Respondente', 'Respondido em', 'Pergunta', 'Enunciado', 'Resposta'];
 
     /** Evento de um dia da programação no detalhe (somente leitura). */
     interface EventoProgramacaoRelatorio {
@@ -3720,6 +3749,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([]);
         }
 
+        if (relatorioInforme.natureza === 'enquete') {
+            // Formulário do tipo Enquete: período, destinatários e as respostas.
+            linhas.push(['Tipo de formulário', 'Enquete']);
+            linhas.push(['Período de resposta', `${dataCurta(relatorioInforme.datainicio ?? 0)} a ${dataCurta(relatorioInforme.datafim ?? 0)}`]);
+            linhas.push(['Destinatários', String(relatorioInforme.destinatarios ?? 0)]);
+            linhas.push(['Responderam', String((relatorioInforme.respostas ?? []).length)]);
+            linhas.push([]);
+            linhas.push(CABECALHO_RESPOSTAS_FORMULARIO);
+            linhas.push(...linhasRespostasFormulario(relatorioInforme.title, relatorioInforme.respostas ?? []));
+            linhas.push([]);
+        }
+
         linhas.push(...linhasPareceresCsv(relatorioInforme.pareceres));
         linhas.push(...linhasEtapasCsv(relatorioInforme.etapas));
 
@@ -3850,10 +3891,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * para o arquivo não divergir do que o relatório mostra.
      */
     function exportarInformesCsv(): void {
+        // O cabeçalho tinha uma coluna "Descrição" sem valor na linha, que deslocava as
+        // colunas seguintes: saiu (o formulário não tem descrição, §11).
         const linhas: string[][] = [[
-            'Formulário', 'Título', 'Tipo', 'Perfis da modalidade', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
+            'Formulário', 'Título', 'Tipo', 'Perfis da modalidade', 'Recebido em', 'Etapa atual', 'Etapas concluídas',
             'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
+            'Tipo de formulário', 'Destinatários', 'Responderam',
         ]];
+        const respostas: string[][] = [];
         const agora = Math.floor(Date.now() / 1000);
         for (const informe of informesDaExportacao) {
             const fluxo = valoresFluxo(informe, agora, 'Arquivado');
@@ -3872,7 +3917,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 fluxo.situacao,
                 String((informe.pareceres ?? []).length),
                 informe.arquivo?.nome ?? '',
+                informe.natureza === 'enquete' ? 'Enquete' : 'Formulário',
+                informe.natureza === 'enquete' ? String(informe.destinatarios ?? 0) : '',
+                informe.natureza === 'enquete' ? String(informe.respondidos ?? 0) : '',
             ]);
+            if (informe.natureza === 'enquete') {
+                respostas.push(...linhasRespostasFormulario(informe.title, informe.respostas ?? []));
+            }
+        }
+        // As respostas dos formulários do tipo Enquete vêm num bloco abaixo da lista.
+        if (respostas.length > 0) {
+            linhas.push([], CABECALHO_RESPOSTAS_FORMULARIO, ...respostas);
         }
         baixarCsv('relatorio-informes.csv', linhas);
     }
@@ -4197,7 +4252,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         },
         arquivo: relatorioInforme.arquivo ?? null,
         checklist: relatorioInforme.checklist ?? [],
-        informecampos: relatorioInforme.campos ?? [],
+        // Na Enquete os campos são as perguntas, sem valor: no lugar, as respostas.
+        informecampos: relatorioInforme.natureza === 'enquete' ? [] : (relatorioInforme.campos ?? []),
+        natureza: relatorioInforme.natureza ?? 'formulario',
+        respostas: relatorioInforme.natureza === 'enquete' ? (relatorioInforme.respostas ?? []) : undefined,
+        destinatarios: relatorioInforme.destinatarios ?? 0,
         etapas: relatorioInforme.etapas,
         etapaatual: relatorioInforme.etapaatual,
         pareceres: relatorioInforme.pareceres,
