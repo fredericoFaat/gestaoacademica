@@ -31,6 +31,21 @@ export interface TipoUnidadeCurricular {
     timemodified: number;
 }
 
+/** Atividade de uma etapa do planejamento do projeto didático. */
+export interface ProjetoAtividade {
+    titulo: string;
+    /** Onde a atividade acontece. */
+    local: string;
+}
+
+/** Etapa do planejamento do projeto didático, com os recursos e as atividades. */
+export interface ProjetoEtapa {
+    titulo: string;
+    /** Recursos necessários para executar a etapa. */
+    recursos: string;
+    atividades: ProjetoAtividade[];
+}
+
 /** Unidade didática (`Unidade_didática_` + 4 dígitos), ligada a um único tipo. */
 export interface UnidadeCurricular {
     /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
@@ -45,6 +60,10 @@ export interface UnidadeCurricular {
     sigla: string;
     /** Cor da unidade na matriz da programação (chave da paleta). */
     cor?: string;
+    /** Caracterização do projeto didático, por chave de `PROJETO_CAMPOS` do serviço. */
+    projetocampos?: Record<string, string>;
+    /** Planejamento do projeto didático (etapas com recursos e atividades). */
+    projetoatividades?: ProjetoEtapa[];
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;

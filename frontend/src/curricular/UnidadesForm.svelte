@@ -15,6 +15,7 @@
     import type {
         Ementa,
         EntidadeUnidade,
+        ProjetoEtapa,
         RegistroUnidade,
         UnidadeCurricular,
     } from './types';
@@ -29,6 +30,7 @@
         aoEditar,
         aoDetalhar,
         aoErro,
+        aoTipo,
     }: {
         config: ConfigApp;
         entidade: EntidadeUnidade;
@@ -41,6 +43,8 @@
         aoEditar: (registro: RegistroUnidade) => void;
         aoDetalhar: (registro: RegistroUnidade, gatilho: HTMLElement) => void;
         aoErro: (mensagem: string) => void;
+        /** Categoria escolhida: o App usa para o título da lista de cadastrados. */
+        aoTipo?: (tipo: string) => void;
     } = $props();
 
     // Tipos fixos da unidade didática (espelhados em unidades::TIPOS_UNIDADE): a
@@ -54,6 +58,34 @@
     // Título da lista de cadastrados embutida no fim de cada etapa Novo (§13).
     // Categorias fixas do conteúdo curricular (espelho de unidades::TIPOS_CONTEUDO).
     const TIPOS_CONTEUDO = ['Conceitual', 'Procedimental', 'Atitudinal'];
+    // Categoria fixa que abre a ficha do projeto didático
+    // (espelho de `unidades::TIPO_PROJETO_DIDATICO`).
+    const TIPO_PROJETO = 'Projeto didático';
+    // Etapas da ficha do projeto (a barra numerada do conteúdo).
+    const ETAPAS_PROJETO = [
+        'Caracterização',
+        'Planejamento',
+    ];
+    // Título de cada etapa, no topo do card.
+    const TITULOS_PROJETO = [
+        'Caracterização do projeto',
+        'Planejamento',
+    ];
+    // Campos de texto da caracterização (espelho de `unidades::PROJETO_CAMPOS`):
+    // o rótulo, a altura da área de texto e a dica de preenchimento.
+    const CAMPOS_PROJETO: { chave: string; rotulo: string; linhas: number; dica: string }[] = [
+        { chave: 'contextualizacao', rotulo: 'Contextualização', linhas: 4,
+            dica: 'Onde e com quem o projeto acontece.' },
+        { chave: 'relevancia', rotulo: 'Relevância do projeto', linhas: 4,
+            dica: 'Por que o projeto é relevante para a aprendizagem dos estudantes.' },
+        { chave: 'problema', rotulo: 'Problema identificado', linhas: 4,
+            dica: 'A situação ou dificuldade que o projeto responde.' },
+    ];
+    type TomSelo = 'neutro' | 'info' | 'sucesso' | 'aviso';
+    /** Ficha vazia: todas as chaves do serviço, para o bind não criar campo solto. */
+    function camposProjetoVazios(): Record<string, string> {
+        return Object.fromEntries(CAMPOS_PROJETO.map((campo) => [campo.chave, '']));
+    }
     const ROTULO: Record<EntidadeUnidade, string> = {
         unidade: 'Unidade didática',
         ementa: 'Ementa',
@@ -91,6 +123,12 @@
     // Te/Pr: a natureza do conteúdo curricular (ao menos uma marcada).
     let teoria = $state(false);
     let pratica = $state(false);
+    // Ficha do projeto didático: a etapa aberta da barra, os textos da
+    // caracterização (`projetocampos`) e o planejamento (`projetoatividades`:
+    // cada etapa com os recursos necessários e as atividades com local).
+    let etapaProjeto = $state(0);
+    let projetoCampos = $state<Record<string, string>>(camposProjetoVazios());
+    let projetoEtapas = $state<ProjetoEtapa[]>([]);
 
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
@@ -112,6 +150,45 @@
     let ehUnidade = $derived(entidade === 'unidade');
     let ehEmenta = $derived(entidade === 'ementa');
     let ehElemento = $derived(entidade === 'elemento');
+    // A ficha do projeto só existe na unidade didática da categoria "Projeto
+    // didático": o cabeçalho, a barra de etapas e os campos mudam com ela.
+    let ehProjeto = $derived(ehUnidade && tiponome === TIPO_PROJETO);
+    let tituloCabecalho = $derived(editando
+        ? `Editar ${ehProjeto ? 'projeto didático' : ROTULO[entidade].toLowerCase()}: ${codigo}`
+        : ehProjeto ? 'Novo projeto didático'
+            : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`);
+    let raizCabecalho = $derived(ehProjeto ? 'Projeto didático' : ROTULO[entidade]);
+    // Selos do cabeçalho: no projeto, a referência mostra a unidade didática e a
+    // ação (Nova unidade didática) no lugar da categoria.
+    // O App mostra "Projetos didáticos cadastrados" no fim do formulário quando a
+    // categoria é Projeto didático: o título acompanha o tipo escolhido na hora.
+    $effect(() => {
+        aoTipo?.(tiponome);
+    });
+    let selosCabecalho = $derived.by((): { texto: string; tom: TomSelo }[] => {
+        const lista: { texto: string; tom: TomSelo }[] = [{
+            texto: editando ? 'Em edição' : (ehProjeto ? 'Nova unidade didática' : 'Novo cadastro'),
+            tom: editando ? 'aviso' : 'info',
+        }];
+        if (ehProjeto) {
+            lista.push({ texto: 'Unidade didática', tom: 'info' });
+        } else if (ehUnidade) {
+            lista.push(tiponome
+                ? { texto: tiponome, tom: 'info' }
+                : { texto: 'Sem tipo', tom: 'aviso' });
+        }
+        if (ehUnidade && sigla.trim() !== '') {
+            lista.push({ texto: `Sigla ${sigla.trim()}`, tom: 'neutro' });
+        }
+        if (ehElemento && tipoconteudonome !== '') {
+            lista.push({ texto: tipoconteudonome, tom: 'info' });
+        }
+        if (ehElemento && (teoria || pratica)) {
+            lista.push({ texto: teoria && pratica ? 'Te/Pr' : teoria ? 'Te' : 'Pr', tom: 'neutro' });
+        }
+        lista.push({ texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' });
+        return lista;
+    });
     // A ementa e o conteúdo curricular não têm campo Nome: o código é o rótulo.
     let semNome = $derived(entidade === 'ementa' || entidade === 'elemento');
     // Nome exibido nas confirmações: o registro sem nome é identificado pelo código.
@@ -220,6 +297,17 @@
                 sigla = registro.sigla ?? '';
                 // A cor chegou depois da listagem: o registro antigo pode não trazer.
                 cor = registro.cor ?? '';
+                // Ficha do projeto didático (vazia nas unidades de outra categoria).
+                projetoCampos = { ...camposProjetoVazios(), ...(registro.projetocampos ?? {}) };
+                projetoEtapas = (registro.projetoatividades ?? []).map((etapa) => ({
+                    titulo: etapa.titulo ?? '',
+                    recursos: etapa.recursos ?? '',
+                    atividades: (etapa.atividades ?? []).map((atividade) => ({
+                        titulo: atividade.titulo ?? '',
+                        local: atividade.local ?? '',
+                    })),
+                }));
+                etapaProjeto = 0;
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -299,6 +387,12 @@
             dados.sigla = sigla;
             dados.cor = cor;
         }
+        if (ehProjeto) {
+            // A ficha vai junto da unidade: o serviço só a grava com a categoria
+            // "Projeto didático" e normaliza as etapas e as atividades.
+            dados.projetocampos = projetoCampos;
+            dados.projetoatividades = projetoEtapas;
+        }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
         }
@@ -334,6 +428,7 @@
             tipoconteudonome = '';
             teoria = false;
             pratica = false;
+            limparProjeto();
             await atualizarCodigo();
         }
     }
@@ -354,8 +449,43 @@
         tipoconteudonome = '';
         teoria = false;
         pratica = false;
+        limparProjeto();
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Limpa a ficha do projeto (etapa aberta, textos e planejamento). */
+    function limparProjeto(): void {
+        etapaProjeto = 0;
+        projetoCampos = camposProjetoVazios();
+        projetoEtapas = [];
+    }
+
+    /** Acrescenta uma etapa ao planejamento, já com uma atividade em branco. */
+    function novaEtapa(): void {
+        projetoEtapas = [
+            ...projetoEtapas,
+            { titulo: '', recursos: '', atividades: [{ titulo: '', local: '' }] },
+        ];
+    }
+
+    /** Remove a etapa do planejamento. */
+    function removerEtapa(indice: number): void {
+        projetoEtapas = projetoEtapas.filter((_, posicao) => posicao !== indice);
+    }
+
+    /** Acrescenta uma atividade na etapa do planejamento. */
+    function novaAtividade(indiceEtapa: number): void {
+        projetoEtapas = projetoEtapas.map((etapa, posicao) => (posicao === indiceEtapa
+            ? { ...etapa, atividades: [...etapa.atividades, { titulo: '', local: '' }] }
+            : etapa));
+    }
+
+    /** Remove uma atividade da etapa do planejamento. */
+    function removerAtividade(indiceEtapa: number, indiceAtividade: number): void {
+        projetoEtapas = projetoEtapas.map((etapa, posicao) => (posicao === indiceEtapa
+            ? { ...etapa, atividades: etapa.atividades.filter((_, atividade) => atividade !== indiceAtividade) }
+            : etapa));
     }
 
     /** Cancela a edição: limpa a etapa e devolve o controle ao App. */
@@ -386,20 +516,11 @@
         </p>
     {:else}
         <!-- Padrão do formato de curso Moderno: casca CadastroModerno (gs-md-*). -->
-        <CadastroModerno idTitulo="ucr-titulo"
-            titulo={editando
-                ? `Editar ${ROTULO[entidade].toLowerCase()}: ${codigo}`
-                : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
-            raiz={ROTULO[entidade]} icone={iconeEtapa}
-            selos={[
-                { texto: editando ? 'Em edição' : 'Novo cadastro', tom: editando ? 'aviso' : 'info' },
-                ...(ehUnidade ? [tiponome ? { texto: tiponome, tom: 'info' as const } : { texto: 'Sem tipo', tom: 'aviso' as const }] : []),
-                ...(ehUnidade && sigla.trim() ? [{ texto: `Sigla ${sigla.trim()}`, tom: 'neutro' as const }] : []),
-                ...(ehElemento && tipoconteudonome ? [{ texto: tipoconteudonome, tom: 'info' as const }] : []),
-                ...(ehElemento && (teoria || pratica)
-                    ? [{ texto: teoria && pratica ? 'Te/Pr' : teoria ? 'Te' : 'Pr', tom: 'neutro' as const }] : []),
-                { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
-            ]}
+        <CadastroModerno idTitulo="ucr-titulo" titulo={tituloCabecalho} raiz={raizCabecalho}
+            icone={iconeEtapa} selos={selosCabecalho}
+            etapas={ehProjeto ? ETAPAS_PROJETO : []} etapaAtiva={etapaProjeto}
+            aoEtapa={(indice: number) => (etapaProjeto = indice)}
+            {conteudo}
             nota={descricao.trim()}
             preenchidos={camposPreenchidos} campos={camposTotal}
             relacoes={ehUnidade ? [] : ehEmenta ? [
@@ -493,6 +614,98 @@
     {/if}
 </div>
 
+<!-- Ficha do projeto didático: Caracterização e Planejamento. -->
+{#snippet conteudo()}
+    {#if ehProjeto}
+        <div class="gs-md-painel gs-projeto">
+            <h4 class="gs-projeto-titulo">{TITULOS_PROJETO[etapaProjeto]}</h4>
+            <div class="gs-projeto-corpo">
+                {#if etapaProjeto === 0}
+                    {#each CAMPOS_PROJETO as campo (campo.chave)}
+                        <label class="sys-label" for={`ucr-projeto-${campo.chave}`}>{campo.rotulo}</label>
+                        <textarea id={`ucr-projeto-${campo.chave}`} class="sys-area-texto"
+                            rows={campo.linhas} placeholder={campo.dica}
+                            bind:value={projetoCampos[campo.chave]}></textarea>
+                    {/each}
+                {:else}
+                    {#if projetoEtapas.length === 0}
+                        <p class="sys-vazio">
+                            Nenhuma etapa no planejamento. Use <strong>Adicionar etapa</strong> para começar.
+                        </p>
+                    {/if}
+                    {#each projetoEtapas as etapa, indiceEtapa}
+                        <fieldset class="gs-projeto-etapa">
+                            <legend class="gs-projeto-legenda">Etapa {indiceEtapa + 1}</legend>
+                            <label class="sys-label" for={`ucr-projeto-etapa-${indiceEtapa}`}>
+                                Título da etapa
+                            </label>
+                            <input id={`ucr-projeto-etapa-${indiceEtapa}`} class="sys-campo"
+                                type="text" maxlength="120" autocomplete="off"
+                                bind:value={etapa.titulo} />
+                            <label class="sys-label" for={`ucr-projeto-recursos-${indiceEtapa}`}>
+                                Recursos necessários
+                            </label>
+                            <textarea id={`ucr-projeto-recursos-${indiceEtapa}`} class="sys-area-texto"
+                                rows="2" placeholder="Materiais, equipamentos e espaços necessários para a etapa."
+                                bind:value={etapa.recursos}></textarea>
+                            {#each etapa.atividades as atividade, indiceAtividade}
+                                <fieldset class="gs-projeto-atividade">
+                                    <legend class="gs-projeto-legenda">Atividade {indiceAtividade + 1}</legend>
+                                    <div class="gs-projeto-campos">
+                                        <div class="gs-projeto-campo">
+                                            <label class="sys-label"
+                                                for={`ucr-projeto-atividade-${indiceEtapa}-${indiceAtividade}`}>
+                                                Título da atividade
+                                            </label>
+                                            <input id={`ucr-projeto-atividade-${indiceEtapa}-${indiceAtividade}`}
+                                                class="sys-campo" type="text" maxlength="120"
+                                                autocomplete="off" bind:value={atividade.titulo} />
+                                        </div>
+                                        <div class="gs-projeto-campo">
+                                            <label class="sys-label"
+                                                for={`ucr-projeto-local-${indiceEtapa}-${indiceAtividade}`}>
+                                                Local
+                                            </label>
+                                            <input id={`ucr-projeto-local-${indiceEtapa}-${indiceAtividade}`}
+                                                class="sys-campo" type="text" maxlength="120"
+                                                autocomplete="off" bind:value={atividade.local} />
+                                        </div>
+                                    </div>
+                                    <button type="button"
+                                        class="sys-botao sys-botao-contorno sys-botao-xs gs-projeto-remover"
+                                        onclick={() => removerAtividade(indiceEtapa, indiceAtividade)}>
+                                        Remover atividade
+                                    </button>
+                                </fieldset>
+                            {/each}
+                            <div class="gs-projeto-acoes">
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                    onclick={() => novaAtividade(indiceEtapa)}>Adicionar atividade</button>
+                                <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm"
+                                    onclick={() => removerEtapa(indiceEtapa)}>Remover etapa</button>
+                            </div>
+                        </fieldset>
+                    {/each}
+                    <div class="gs-projeto-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            onclick={novaEtapa}>Adicionar etapa</button>
+                    </div>
+                {/if}
+            </div>
+        </div>
+        <div class="gs-projeto-navegacao">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                disabled={etapaProjeto === 0}
+                onclick={() => (etapaProjeto = Math.max(0, etapaProjeto - 1))}>Anterior</button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                disabled={etapaProjeto === ETAPAS_PROJETO.length - 1}
+                onclick={() => (etapaProjeto = Math.min(ETAPAS_PROJETO.length - 1, etapaProjeto + 1))}>
+                Próxima
+            </button>
+        </div>
+    {/if}
+{/snippet}
+
 {#snippet topo()}
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -570,6 +783,68 @@
         display: flex;
         align-items: center;
         gap: 0.5rem;
+    }
+    /* Ficha do projeto didático: card com a faixa do título da etapa e o corpo
+       com os campos (a faixa ocupa a largura e o padding fica no corpo). */
+    .gs-projeto {
+        padding: 0;
+    }
+    .gs-projeto-titulo {
+        margin: 0;
+        padding: 0.5rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        color: var(--color-primary-800);
+        font-size: 1rem;
+        font-weight: 700;
+    }
+    .gs-projeto-corpo {
+        display: grid;
+        gap: 0.4rem;
+        padding: 0.75rem;
+    }
+    /* Planejamento: uma caixa por etapa e, dentro dela, uma por atividade. */
+    .gs-projeto-etapa,
+    .gs-projeto-atividade {
+        display: grid;
+        gap: 0.4rem;
+        margin: 0;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-projeto-atividade {
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-projeto-legenda {
+        padding: 0 0.35rem;
+        color: var(--sys-muted);
+        font-size: 0.8rem;
+        font-weight: 650;
+    }
+    .gs-projeto-campos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .gs-projeto-campo {
+        display: grid;
+        flex: 1 1 11rem;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+    .gs-projeto-remover {
+        justify-self: end;
+    }
+    .gs-projeto-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+    }
+    .gs-projeto-navegacao {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.6rem;
     }
 </style>
 

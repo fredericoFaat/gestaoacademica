@@ -2,6 +2,7 @@
  * Tipos do Plano de aprendizagem editável (AGENTS.md §16): o retorno de
  * `planos_aprendizagem::plano()` e dos catálogos de curso e unidade didática.
  */
+import { chave } from '../../lib/calendario';
 import { SEM_DATA, dataCurta } from '../../lib/datas';
 
 export type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
@@ -136,6 +137,18 @@ export interface Plano {
     ementas: EmentaPlano[];
     avaliacoes: { vinculos: VinculoAvaliacoes[]; tipos: { id: number; title: string }[] };
     podeeditar: boolean;
+}
+
+/**
+ * Chave do dia (meia-noite local) do dia de um evento da programação.
+ *
+ * O evento guarda o dia como timestamp do site; o calendário compara chaves de
+ * meia-noite local, então a data passa pelo calendário do navegador antes de
+ * virar chave (§6: fuso do site ≠ fuso do navegador).
+ */
+export function diaDoEvento(ts: number): number {
+    const data = new Date(ts * 1000);
+    return chave(new Date(data.getFullYear(), data.getMonth(), data.getDate()));
 }
 
 /** Rótulo do evento: data, horário, nome e agenda. */

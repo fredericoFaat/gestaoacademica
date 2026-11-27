@@ -1734,6 +1734,56 @@
     padding: 0.75rem;
     border: 1px solid var(--color-base-300);
 }
+/* Etapas da ficha do projeto didático: barra numerada no topo da coluna de
+   conteúdo (New projeto didático), com a etapa ativa preenchida. */
+.gs-md-etapas {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 0.25rem;
+    margin: 0.75rem 0 0;
+    padding: 0 0 0.5rem;
+    list-style: none;
+    border-bottom: 1px solid var(--color-base-300);
+}
+.gs-md-etapa {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: 100%;
+    padding: 0.55rem 0.6rem;
+    border: 1px solid var(--color-base-300);
+    background: var(--sys-superficie);
+    color: var(--sys-texto);
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+}
+.gs-md-etapa:hover {
+    background: var(--sys-fundo-subtil);
+}
+.gs-md-etapa[aria-current='step'] {
+    border-color: var(--color-primary-700);
+    background: var(--color-primary-700);
+    color: #fff;
+}
+.gs-md-etapa-numero {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
 .gs-md-indicadores {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -1829,13 +1879,16 @@
     cursor: not-allowed;
     opacity: 0.6;
 }
-.gs-md :is(.gs-md-aba, .gs-md-remover, .gs-md-botao):focus-visible {
+.gs-md :is(.gs-md-aba, .gs-md-etapa, .gs-md-remover, .gs-md-botao):focus-visible {
     outline: 2px solid var(--color-primary-700);
     outline-offset: 2px;
 }
 @media (max-width: 900px) {
     .gs-md-corpo {
         grid-template-columns: minmax(0, 1fr);
+    }
+    .gs-md-etapas {
+        grid-auto-flow: row;
     }
     .gs-md-lateral {
         border-inline-end: 0;

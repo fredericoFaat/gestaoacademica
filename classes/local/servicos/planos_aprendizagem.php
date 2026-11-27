@@ -830,6 +830,111 @@ class planos_aprendizagem {
     }
 
     /**
+     * Situações dos discentes escolhidos na unidade, nas ementas e nos conteúdos.
+     *
+     * A execução em lote da tela mostra a mesma referência para **vários**
+     * discentes de uma vez; `plano()` traz a situação de um só.
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @param int[] $discentes discentes da turma do curso
+     * @param int $userid
+     * @return array discenteid → {unidade, ementas, conteudos}
+     */
+    public static function situacoes(int $cursoid, int $unidadeid, array $discentes, int $userid): array {
+        $plano = self::plano($cursoid, $unidadeid, 0, $userid);
+        if (!$plano['podeeditar']) {
+            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        }
+        $turma = array_map(static fn(array $d): int => (int) $d['id'], $plano['discentes']);
+        $saida = [];
+        foreach (comum::ids_array($discentes) as $discenteid) {
+            if (!in_array($discenteid, $turma, true)) {
+                throw new \moodle_exception('erro_plano_discente_invalido', 'local_gestaoacademica');
+            }
+            $situacoes = historico_discente::situacoes_do_usuario($discenteid);
+            $ementas = [];
+            $conteudos = [];
+            foreach ($plano['ementas'] as $ementa) {
+                $ementas[$ementa['id']] = $situacoes[historico_discente::TIPO_EMENTA][$ementa['id']]
+                    ?? historico_discente::STATUS_NAO_CONCLUIDO;
+                foreach ($ementa['conteudos'] as $conteudo) {
+                    $conteudos[$conteudo['id']] = $situacoes[historico_discente::TIPO_CONTEUDO][$conteudo['id']]
+                        ?? historico_discente::STATUS_NAO_CONCLUIDO;
+                }
+            }
+            $saida[$discenteid] = [
+                'unidade' => $situacoes[historico_discente::TIPO_UNIDADE][$unidadeid]
+                    ?? historico_discente::STATUS_NAO_CONCLUIDO,
+                'ementas' => $ementas,
+                'conteudos' => $conteudos,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Grava, numa transação, as situações escolhidas para os discentes da turma
+     * (Execução em lote do plano de aprendizagem).
+     *
+     * Cada linha é (discente, referência, situação): o discente precisa ser da
+     * turma do curso e a referência, da unidade. A API audita **uma** linha com a
+     * lista de alterações — a ação do usuário é uma só (§10).
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @param array $situacoes [{discenteid, tiporef, refid, status}]
+     * @param int $userid
+     * @return int quantas situações foram gravadas
+     */
+    public static function salvar_situacoes(int $cursoid, int $unidadeid, array $situacoes, int $userid): int {
+        global $DB;
+
+        if (!self::pode_editar_unidade($unidadeid, $userid)) {
+            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        }
+        $plano = self::plano($cursoid, $unidadeid, 0, $userid);
+        $turma = array_map(static fn(array $d): int => (int) $d['id'], $plano['discentes']);
+        $validos = [historico_discente::TIPO_UNIDADE => [$unidadeid]];
+        foreach ($plano['ementas'] as $ementa) {
+            $validos[historico_discente::TIPO_EMENTA][] = $ementa['id'];
+            foreach ($ementa['conteudos'] as $conteudo) {
+                $validos[historico_discente::TIPO_CONTEUDO][] = $conteudo['id'];
+            }
+        }
+
+        // A mesma referência do mesmo discente entra uma vez só, com a última
+        // situação enviada (o cliente não manda a lista em duplicidade).
+        $linhas = [];
+        foreach ($situacoes as $linha) {
+            if (!is_array($linha)) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            $discenteid = (int) ($linha['discenteid'] ?? 0);
+            $tiporef = (string) ($linha['tiporef'] ?? '');
+            $refid = (int) ($linha['refid'] ?? 0);
+            $status = (string) ($linha['status'] ?? '');
+            if (!in_array($discenteid, $turma, true)
+                    || !in_array($refid, $validos[$tiporef] ?? [], true)
+                    || !in_array($status, historico_discente::STATUS_VALIDOS, true)) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            $linhas[$discenteid . ':' . $tiporef . ':' . $refid] = [$discenteid, $tiporef, $refid, $status];
+        }
+        if (!$linhas) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        $transacao = $DB->start_delegated_transaction();
+        foreach ($linhas as [$discenteid, $tiporef, $refid, $status]) {
+            historico_discente::salvar_status($discenteid, $tiporef, $refid, $status, '', $userid);
+        }
+        $transacao->allow_commit();
+
+        return count($linhas);
+    }
+
+    /**
      * Grava as avaliações de um vínculo da unidade no currículo do curso, pela
      * porta compartilhada do currículo ({@see curriculos::salvar_avaliacoes_de_vinculo()},
      * que valida, reconcilia e audita).

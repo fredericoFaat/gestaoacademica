@@ -380,6 +380,10 @@ final class operacoes {
         'plano_aprendizagem_plano' => null,
         'plano_aprendizagem_topico_salvar' => null,
         'plano_aprendizagem_situacao_salvar' => null,
+        // Execução em lote: a situação de vários discentes em várias ementas e
+        // conteúdos (leitura e gravação com a guarda do serviço).
+        'plano_aprendizagem_situacoes' => null,
+        'plano_aprendizagem_situacoes_salvar' => null,
         'plano_aprendizagem_avaliacoes_salvar' => null,
         'historico_status_lote' => capabilities::MANAGE,
         // Relatório docente: leitura do docente com designação (unidades,

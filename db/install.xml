@@ -673,6 +673,8 @@
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Tipo de unidade didática escolhido"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla opcional da unidade didática"/>
         <FIELD NAME="cor" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="Cor da unidade didática na matriz da programação (chave da paleta)"/>
+        <FIELD NAME="projetocampos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Caracterização do projeto didático (contextualização, relevância e problema) em JSON"/>
+        <FIELD NAME="projetoatividades" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Planejamento do projeto didático (etapas, recursos e atividades) em JSON"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

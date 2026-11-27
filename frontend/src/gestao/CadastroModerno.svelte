@@ -37,6 +37,10 @@
         nota = '',
         preenchidos,
         campos,
+        etapas = [],
+        etapaAtiva = 0,
+        aoEtapa,
+        conteudo,
         dados,
         tituloDados = 'Cadastro',
         relacao = null,
@@ -66,6 +70,13 @@
         nota?: string;
         preenchidos: number;
         campos: number;
+        /** Etapas da ficha (barra numerada no topo do conteúdo); vazio não imprime. */
+        etapas?: string[];
+        /** Índice da etapa ativa da barra. */
+        etapaAtiva?: number;
+        aoEtapa?: (indice: number) => void;
+        /** Bloco próprio no topo da coluna de conteúdo, abaixo das etapas. */
+        conteudo?: Snippet;
         dados: Snippet;
         tituloDados?: string;
         relacao?: Relacao | null;
@@ -179,6 +190,23 @@
         </aside>
 
         <section class="gs-md-conteudo" aria-label={titulo}>
+            {#if etapas.length > 0}
+                <!-- Etapas da ficha (projeto didático): a barra fica no topo da
+                     coluna de conteúdo, como na referência do Novo projeto. -->
+                <ol class="gs-md-etapas" aria-label="Etapas da ficha">
+                    {#each etapas as rotulo, indice (rotulo)}
+                        <li>
+                            <button type="button" class="gs-md-etapa"
+                                aria-current={indice === etapaAtiva ? 'step' : undefined}
+                                onclick={() => aoEtapa?.(indice)}>
+                                <span class="gs-md-etapa-numero" aria-hidden="true">{indice + 1}</span>
+                                <span>{rotulo}</span>
+                            </button>
+                        </li>
+                    {/each}
+                </ol>
+            {/if}
+            {#if conteudo}{@render conteudo()}{/if}
             {#if nota}
                 <p class="gs-md-nota gs-md-nota-topo">{nota}</p>
             {/if}

@@ -2155,11 +2155,39 @@ $plugin->component = 'local_gestaoacademica';
 // unidade didática, cada tópico do curso do Moodle com eventos da programação e, por evento,
 // metodologias, ementas e conteúdos); execução da situação por discente e avaliações
 // compartilhadas com o currículo. O docente recebe a chave `plano` na matriz.
-$plugin->version = 2026111728;
+// 2026111729: edição do Plano de aprendizagem na disposição da referência
+// `planoAprendizagem.png` — tópicos, calendário com os eventos do dia e o
+// currículo do tópico (`plano/EditorPlano.svelte`); sem mudança de schema.
+// 2026111730: execução do Plano de aprendizagem em lote — vários discentes marcados e
+// várias ementas/conteúdos escolhidos, com a situação aplicada a todos de uma vez
+// (`plano_aprendizagem_situacoes`/`_salvar`); sem mudança de schema.
+// 2026111731: ficha do projeto didático na unidade didática — a categoria
+// "Projeto didático" abre a ficha do projeto na própria unidade (período de
+// realização e os textos de justificativa, objetivos, metodologia,
+// desenvolvimento, recursos, cronograma, avaliação e referências), gravada em
+// `_unidade_curricular.projetoinicio`/`projetofim`/`projetocampos` (passo
+// 2026111731). A tela segue a referência `Interface CADA_ Novo projeto didático.png`,
+// com as quatro etapas da ficha.
+// 2026111732: a ficha do projeto didático fica em duas etapas — Caracterização
+// (relevância da atividade, contextualização e problema identificado) e Cronograma
+// de atividades (atividades com etapas, conteúdos curriculares relacionados e
+// local). A Identificação (período de realização) e o Planejamento saem: as colunas
+// `_unidade_curricular.projetoinicio`/`projetofim` são arquivadas em
+// moodledata/migracao e descartadas (GA-07) e o cronograma passa a viver em
+// `_unidade_curricular.projetoatividades`.
+// 2026111733: as etapas do cronograma do projeto didático deixam de relacionar conteúdos
+// curriculares — o JSON `projetoatividades` guarda só título e local. O cronograma antigo é
+// arquivado em moodledata/migracao (GA-07) antes de os `conteudoids` saírem do JSON.
+// 2026111734: o planejamento do projeto didático inverte a hierarquia — a ficha agora lista
+// etapas (com título e recursos necessários) e cada etapa reúne as suas atividades (título
+// e local); a Caracterização começa pela contextualização e a relevância passa a se chamar
+// relevância do projeto. O cronograma antigo é arquivado em moodledata/migracao (GA-07)
+// antes de `projetoatividades` ser reescrito no formato novo (passo 2026111734).
+$plugin->version = 2026111734;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
 $plugin->requires  = 2024100700;
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.4.1';
+$plugin->release   = '0.4.2';

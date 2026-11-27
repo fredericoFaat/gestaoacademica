@@ -35,6 +35,21 @@ export function dataCurta(ts?: number | null): string {
     return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : SEM_DATA;
 }
 
+/**
+ * Data por extenso ("Terça-feira, 24 de novembro de 2026"), para o cabeçalho do
+ * dia escolhido. A capitalização é feita aqui porque o locale devolve a semana
+ * em minúsculas e `text-transform: capitalize` maiusculizaria cada palavra.
+ */
+export function dataPorExtenso(ts?: number | null): string {
+    if (!ts) {
+        return SEM_DATA;
+    }
+    const texto = new Date(ts * 1000).toLocaleDateString('pt-BR', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    });
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
 /** Hora sem data (hh:mm). */
 export function horaCurta(ts?: number | null): string {
     return ts

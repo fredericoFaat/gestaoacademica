@@ -425,6 +425,9 @@ import DiarioForm from './DiarioForm.svelte';
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
     let fluxoCurricular = $state<FluxoCurricular | null>(null);
     let etapaCurricular = $state<EtapaCurricular>('unidade');
+    // Categoria escolhida no formulário da unidade didática: o projeto didático
+    // tem a sua própria lista de cadastrados ("Projetos didáticos cadastrados").
+    let tipoUnidadeForm = $state('');
     // Registro curricular em edição (tipo, unidade, ementa, currículo, curso...).
     let curricularEditando = $state<RegistroPedagogico | null>(null);
     // Detalhe curricular: a seção tem telas de detalhe próprias, com o foco de retorno.
@@ -725,6 +728,9 @@ import DiarioForm from './DiarioForm.svelte';
                 ? 'Modalidades de aviso cadastradas' : 'Avisos cadastrados';
         }
         if (fluxoCurricular === 'unidades') {
+            if (etapaCurricular === 'unidade' && tipoUnidadeForm === 'Projeto didático') {
+                return 'Projetos didáticos cadastrados';
+            }
             return etapaCurricular === 'unidade' ? 'Unidades didáticas cadastradas'
                 : etapaCurricular === 'ementa' ? 'Ementas cadastradas'
                     : 'Conteúdos curriculares cadastrados';
@@ -2573,6 +2579,7 @@ import DiarioForm from './DiarioForm.svelte';
                                 <UnidadesForm {config} entidade={etapaCurricular as EntidadeUnidade}
                                     registro={curricularEditando as RegistroUnidade | null}
                                     versao={versaoCadastros}
+                                    aoTipo={(tipo: string) => (tipoUnidadeForm = tipo)}
                                     aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
                                     aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
                                     aoErro={erro} />

@@ -638,6 +638,46 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'id' => $idplano]);
                 return true;
 
+            case 'plano_aprendizagem_situacoes':
+                // Execução em lote: a situação dos discentes escolhidos na unidade,
+                // nas ementas e nos conteúdos dela (leitura; a guarda é do serviço).
+                resposta::enviar(['ok' => true,
+                    'situacoes' => \local_gestaoacademica\local\servicos\planos_aprendizagem::situacoes(
+                        (int) ($payload['cursoid'] ?? 0),
+                        (int) ($payload['unidadeid'] ?? 0),
+                        (array) ($payload['discentes'] ?? []),
+                        (int) $USER->id
+                    )]);
+                return true;
+
+            case 'plano_aprendizagem_situacoes_salvar':
+                // Execução em lote: várias referências para vários discentes numa
+                // transação; a trilha leva a lista de alterações numa linha só,
+                // porque a ação do usuário é uma (AGENTS.md §10).
+                $cursolote = (int) ($payload['cursoid'] ?? 0);
+                $unidadelote = (int) ($payload['unidadeid'] ?? 0);
+                $lotesituacoes = (array) ($payload['situacoes'] ?? []);
+                $totallote = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_situacoes(
+                    $cursolote, $unidadelote, $lotesituacoes, (int) $USER->id);
+                resposta::auditar(
+                    'plano_aprendizagem_situacoes_salvar',
+                    historico_discente::ENTIDADE,
+                    $unidadelote,
+                    'Situações acadêmicas alteradas pelo Plano de aprendizagem: ' . $totallote
+                        . ' alteração(ões) em '
+                        . count(array_unique(array_map(static fn($linha): int => (int) ($linha['discenteid'] ?? 0),
+                            $lotesituacoes))) . ' discente(s).',
+                    ['cursoid' => $cursolote, 'unidadeid' => $unidadelote, 'total' => $totallote,
+                        'alteracoes' => array_map(static fn($linha): array => [
+                            'userid' => (int) ($linha['discenteid'] ?? 0),
+                            'tiporef' => (string) ($linha['tiporef'] ?? ''),
+                            'refid' => (int) ($linha['refid'] ?? 0),
+                            'status' => (string) ($linha['status'] ?? ''),
+                        ], $lotesituacoes)]
+                );
+                resposta::enviar(['ok' => true, 'total' => $totallote]);
+                return true;
+
             case 'plano_aprendizagem_avaliacoes_salvar':
                 // Avaliações compartilhadas com o currículo: a porta do currículo
                 // valida, reconcilia e grava a própria linha de auditoria.

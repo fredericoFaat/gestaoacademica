@@ -5109,6 +5109,28 @@ viram erro de prévia.
   arquivou/descartou `_unidade_curricular.ocupacaoids`/`perfilids`/`certificacaoids`;
   o `2026111691` descarta as colunas provisórias de `_curriculo` (GA-07). Não
   recriar as ocupações na unidade nem no currículo.
+- **Projeto didático** (referência `Interface CADA_ Novo projeto didático.png`): a
+  categoria **Projeto didático** da unidade didática não cria outro cadastro — a
+  **ficha do projeto vive na própria unidade** (`_unidade_curricular.projetocampos`
+  e `projetoatividades`, passo `2026111732`). Com essa categoria a etapa única abre
+  a ficha em **duas etapas** (barra numerada `.gs-md-etapas` no topo da coluna de
+  conteúdo, pelo `CadastroModerno`): **Caracterização** (contextualização,
+  relevância do projeto e problema identificado, nesta ordem) e **Planejamento**
+  — uma lista de **etapas**, cada uma com **título**, **recursos necessários** e
+  uma ou mais **atividades** com **título** e **local** — as atividades **não**
+  relacionam conteúdos curriculares (passos `2026111733`/`2026111734`, que
+  arquivaram o cronograma antigo em GA-07 e inverteram a hierarquia). Os textos da
+  caracterização vão em JSON pelas chaves de `unidades::PROJETO_CAMPOS` e o
+  planejamento em `projetoatividades` (JSON de etapa → recursos/atividades),
+  espelhados em `UnidadesForm.svelte`;
+  nenhum campo da ficha é obrigatório e o serviço só grava a ficha quando o tipo da
+  unidade é **Projeto didático** — CSV e unidade de outra categoria preservam o
+  gravado. A **Identificação** (período de realização, passo `2026111731`) saiu
+  da ficha: as colunas `projetoinicio`/`projetofim` foram arquivadas em
+  moodledata/migracao e descartadas (GA-07), e a justificativa antiga passou a ser
+  a relevância do projeto. O cabeçalho passa a **Projeto didático /
+  Novo projeto didático** e a coluna lateral continua com Título, tipo, sigla, cor,
+  descrição e arquivado.
 - **Códigos**: `unidade_proximo_codigo` gera `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_`
   + 4 dígitos crescentes, pelo maior sufixo já gravado (regra geral na §6).
 - **Conteúdo curricular**: exige ementas e oferece o tipo entre **Conceitual**,
@@ -5962,20 +5984,36 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   `TABELAS_COM_USUARIO_MODIFICADOR` e metadados próprios.
 - **Telas** (`gestao/PlanoAprendizagem.svelte` + `gestao/plano/`): três botões de modo
   — só para quem edita a unidade; quem não edita cai direto na Visualização:
-  - **Edição do plano**: cada tópico (`plano/TopicoPlano.svelte`, agrupado pelo curso
-    do Moodle) escolhe **um ou mais eventos** e, por evento, **metodologias**,
+  - **Edição do plano** (`plano/EditorPlano.svelte`, na disposição da referência
+    `planoAprendizagem.png`): filtro de **agendas** e três colunas — os **tópicos**
+    do curso do Moodle à esquerda (agrupados pelo curso, com o número e a contagem de
+    eventos); no centro o **calendário** do mês (`lib/CalendarioMes.svelte`, com a
+    contagem dos eventos do dia), os **eventos do tópico** com a remoção e o
+    **currículo do tópico** (ementas e conteúdos escolhidos); à direita os **eventos
+    do dia** escolhido, cada um com marcação e, marcado, as **metodologias**,
     **ementas** e **conteúdos curriculares das ementas escolhidas** (sem ementa o
-    seletor de conteúdos fica desabilitado; tirar uma ementa tira os conteúdos dela),
-    gravados por tópico em `plano_aprendizagem_topico_salvar` (confirmação do §9,
-    auditoria na entidade `plano_evento`); as **ementas e conteúdos** da unidade com
-    os selos **No plano**/**Falta vincular**, o aviso do que ainda falta vincular a um
-    tópico e as competências de cada conteúdo; e as **avaliações**.
-  - **Execução do plano de aprendizagem**: escolhe **um** discente e muda a situação
-    da unidade, das ementas e dos conteúdos; as mudanças ficam pendentes (destacadas)
-    até **Salvar situações**, com a confirmação do §9, e cada uma vai por
-    `plano_aprendizagem_situacao_salvar` (que confere a turma do curso e que a
-    referência é da unidade; uma linha de auditoria por alteração, entidade do
-    histórico discente).
+    seletor de conteúdos fica desabilitado; tirar uma ementa tira os conteúdos dela).
+    O rascunho é do tópico e vai ao servidor por `plano_aprendizagem_topico_salvar`
+    (confirmação do §9, auditoria na entidade `plano_evento`), com **Desfazer**; as
+    **ementas e conteúdos** da unidade com os selos **No plano**/**Falta vincular**,
+    o aviso do que ainda falta vincular a um tópico e as competências de cada
+    conteúdo; e as **avaliações** seguem abaixo do editor.
+  - **Execução do plano de aprendizagem** (em lote): os **discentes da turma** são
+    uma lista com caixa de seleção (**Selecionar todos**/Limpar), e a unidade
+    didática, cada ementa e cada conteúdo têm caixa própria para a aplicação em
+    lote; a barra **Situação** + **Aplicar a N item(ns) de M discente(s)** deixa as
+    combinações pendentes (destacadas) até **Salvar situações**, com a confirmação
+    do §9. Com um discente marcado cada item mostra o seletor de situação dele; com
+    vários, o resumo por situação (o rótulo de cada uma e quantos discentes estão
+    nela).
+    A leitura é `plano_aprendizagem_situacoes`
+    (`planos_aprendizagem::situacoes()`, as situações de cada discente marcado na
+    unidade, nas ementas e nos conteúdos dela) e a gravação é uma chamada só,
+    `plano_aprendizagem_situacoes_salvar` (`planos_aprendizagem::salvar_situacoes()`),
+    que confere a turma do curso e que cada referência é da unidade, grava tudo numa
+    transação e audita **uma** linha (entidade do histórico discente) com a lista de
+    alterações em `dados`. A ação antiga `plano_aprendizagem_situacao_salvar`
+    (um discente, uma referência) continua no mapa, sem uso na tela.
   - **Visualização do plano de aprendizagem**: tópicos com os eventos e, em cada um,
     as metodologias, ementas e conteúdos; ementas e conteúdos com as competências e a
     situação (do discente escolhido, opcional para quem edita); avaliações — tudo
