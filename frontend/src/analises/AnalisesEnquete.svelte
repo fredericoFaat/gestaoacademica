@@ -148,6 +148,8 @@
         timeconcluida: number;
     };
     type Resultado = {
+        /** Respondente lendo só as próprias respostas (enquete e formulário do tipo Enquete). */
+        somenterespostas?: boolean;
         /** Formulário: nome da modalidade de formulário (área do cabeçalho do modal). */
         informemodalidadetextonome?: string;
         enquete: {
@@ -280,7 +282,7 @@
     /** Página da lista da seção ativa: 5 itens por página (§6). */
     let pagina = $state(1);
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
-    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
+    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('informe');
     /** Itens da modalidade do atalho aberto. */
     // O diário tem modalidade própria (`diario`): a tela dele filtra pela
     // modalidade do registro, e não pela modalidade do atalho.
@@ -885,8 +887,12 @@
                  no rodapé. -->
             <ModalFluxoModerno {config} {resultado} {historico}
                 idTitulo="gs-analise-detalhe-titulo"
-                sobrelinha={`Análise de ${nomeModalidadeFluxo(resultado)}${resultado.informemodalidadetextonome ? ` · ${resultado.informemodalidadetextonome}` : ''}`}
-                tituloConteudo={`Análise ${nomeModalidadeFluxo(resultado) === 'lista de presença' ? 'da' : 'do'} ${nomeModalidadeFluxo(resultado)}`}
+                sobrelinha={resultado.somenterespostas
+                    ? `Verificar${resultado.informemodalidadetextonome ? ` · ${resultado.informemodalidadetextonome}` : ' · Formulário'}`
+                    : `Análise de ${nomeModalidadeFluxo(resultado)}${resultado.informemodalidadetextonome ? ` · ${resultado.informemodalidadetextonome}` : ''}`}
+                tituloConteudo={resultado.somenterespostas
+                    ? 'Suas respostas'
+                    : `Análise ${nomeModalidadeFluxo(resultado) === 'lista de presença' ? 'da' : 'do'} ${nomeModalidadeFluxo(resultado)}`}
                 subtitulo={linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
                 aoFechar={fecharDetalhe}
                 aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}

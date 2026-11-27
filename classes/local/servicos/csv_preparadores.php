@@ -77,65 +77,6 @@ trait csv_preparadores {
     }
 
     /**
-     * Modalidade: perguntas em JSON, como na exportação.
-     *
-     * @param array $linha
-     * @return array
-     */
-    private static function preparar_modalidade(array $linha): array {
-        // A modalidade carrega a modalidade de fluxo: é ela que define a fila da enquete.
-        $tipoid = self::id_por_token_modalidade(
-            enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'],
-            informes::MODALIDADE
-        );
-        if (!$tipoid) {
-            return ['dados' => [], 'erros' => [
-                'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)'),
-            ]];
-        }
-        $perguntas = json_decode((string) $linha['perguntas'], true);
-        if (!is_array($perguntas)) {
-            return ['dados' => [], 'erros' => [
-                'Perguntas inválidas: informe um JSON com tipo e enunciado, como '
-                . '[{"tipo":"escala10","enunciado":"Pergunta"}].',
-            ]];
-        }
-        try {
-            $perguntas = enquetes::validar_perguntas($perguntas);
-        } catch (\moodle_exception $e) {
-            return ['dados' => [], 'erros' => [$e->getMessage()]];
-        }
-        // Perfis que veem a modalidade na escolha: vazio = todos (§11).
-        $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
-        $erros = [];
-        foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
-            $token = trim($token);
-            if ($token !== '' && comum::perfil_por_token($token) === '') {
-                $erros[] = 'Perfil desconhecido em perfis: ' . $token
-                    . ' (use docente, tecnico, pedagogo, psicopedagogo, gestor_academico ou discente).';
-            }
-        }
-        // Metadados curriculares (opcionais): Título, `Título#id` ou id, por `|`.
-        $dados = [
-            'title' => $linha['codigo'],
-            'tipoid' => $tipoid,
-            'perguntas' => $perguntas,
-            'perfis' => $perfis,
-        ];
-        $rotulos = ['cursoids' => 'Curso acadêmico', 'unidadeids' => 'Unidade didática', 'ementaids' => 'Ementa',
-            'conteudoids' => 'Conteúdo curricular'];
-        foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
-            $resolvidos = self::resolver_ids((string) ($linha[enquetes::NOMES_METADADOS[$coluna]] ?? ''), $tabela, 'title');
-            foreach ($resolvidos['nao_encontrados'] as $token) {
-                $erros[] = $rotulos[$coluna] . ' não encontrado(a): ' . $token;
-            }
-            $dados[$coluna] = $resolvidos['ids'];
-        }
-        return ['dados' => $dados, 'erros' => $erros];
-    }
-
-    /**
      * Modalidade de informe (MINF): modalidade de fluxo por código e campos em JSON.
      *
      * Cada campo do informe tem `nome`, `tipo` (`texto`, `input`, `numero`,
@@ -217,66 +158,6 @@ trait csv_preparadores {
             'tipoid' => $tipoid,
             'areas' => $areas,
             'perfis' => array_values($perfis),
-        ], 'erros' => $erros];
-    }
-
-    /**
-     * Enquete: tipo e modalidade por código, subturmas por nome/id, usuários extras
-     * acrescentados, datas e anonimato.
-     *
-     * O código da enquete é gerado pelo sistema; a coluna existe só como referência.
-     *
-     * @param array $linha
-     * @return array
-     */
-    private static function preparar_enquete(array $linha): array {
-        $erros = [];
-        // O tipo da enquete vem da modalidade (a etapa Tipo de enquete saiu da UI).
-        $modalidadeid = self::id_por_codigo(enquetes::TABELA_MODALIDADE, $linha['modalidadecodigo']);
-        if (!$modalidadeid) {
-            $erros[] = 'Modalidade de enquete não encontrado: ' . ($linha['modalidadecodigo'] ?: '(vazio)');
-        }
-        $subturmas = self::resolver_ids(
-            (string) ($linha['subturmas'] ?? ''),
-            'local_gestaoacademica_subturma',
-            'title'
-        );
-        foreach ($subturmas['nao_encontrados'] as $token) {
-            $erros[] = 'Subturma não encontrada: ' . $token;
-        }
-        if (!$subturmas['ids']) {
-            $erros[] = 'Informe ao menos uma subturma.';
-        }
-        // Usuários da coluna `usuarios` são acrescentados à lista das subturmas.
-        $usuarios = self::resolver_ids((string) ($linha['usuarios'] ?? ''), 'user', 'username');
-        foreach ($usuarios['nao_encontrados'] as $token) {
-            $erros[] = 'Usuário não encontrado: ' . $token;
-        }
-        // Unidade didática da enquete: opcional, por Título (ou `Título#id`).
-        $unidade = self::resolver_ids((string) ($linha['unidadecodigo'] ?? ''), unidades::TABELA_UNIDADE, 'title');
-        foreach ($unidade['nao_encontrados'] as $token) {
-            $erros[] = 'Unidade didática não encontrada: ' . $token;
-        }
-        $inicio = self::timestamp_data($linha['datainicio']);
-        $fim = self::timestamp_data($linha['datafim'], true);
-        if ($inicio === null) {
-            $erros[] = 'Data de abertura inválida (use dd/mm/aaaa).';
-        }
-        if ($fim === null) {
-            $erros[] = 'Data de encerramento inválida (use dd/mm/aaaa).';
-        }
-        if ($inicio !== null && $fim !== null && $fim < $inicio) {
-            $erros[] = 'A data de encerramento deve ser igual ou posterior à de abertura.';
-        }
-        return ['dados' => [
-            'modalidadeid' => (int) $modalidadeid,
-            'subturmaids' => $subturmas['ids'],
-            'adicionados' => $usuarios['ids'],
-            'removidos' => [],
-            'unidadeid' => (int) ($unidade['ids'][0] ?? 0),
-            'datainicio' => $linha['datainicio'],
-            'datafim' => $linha['datafim'],
-            'anonima' => in_array(strtolower($linha['anonima']), ['sim', '1', 'true', 's'], true) ? 1 : 0,
         ], 'erros' => $erros];
     }
 

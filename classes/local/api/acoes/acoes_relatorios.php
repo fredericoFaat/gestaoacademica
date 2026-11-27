@@ -109,39 +109,6 @@ final class acoes_relatorios {
                 ));
                 return true;
 
-            case 'relatorio_detalhar':
-                // Resultado consolidado da enquete: a chave é a do relatório de
-                // enquetes, não a união de todas as modalidades (GA-06).
-                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
-                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
-                }
-                resposta::enviar(['ok' => true, 'relatorio' => relatorios::detalhar(
-                    (int) ($payload['enqueteid'] ?? 0)
-                )]);
-                return true;
-
-            case 'relatorio_enquetes_agregado':
-                // PDF do card Relatórios: as enquetes escolhidas, somadas por
-                // modalidade (mesmas perguntas), pela chave do relatório de enquetes.
-                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
-                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
-                }
-                resposta::enviar(['ok' => true] + relatorios::agregar_enquetes(
-                    (array) ($payload['enqueteids'] ?? [])
-                ));
-                return true;
-
-            case 'relatorio_respostas':
-                // Exportação das enquetes escolhidas (mesma modalidade): matriz de
-                // perguntas e respostas, pela chave do relatório de enquetes (GA-06).
-                if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
-                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
-                }
-                resposta::enviar(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
-                    (array) ($payload['enqueteids'] ?? [])
-                )]);
-                return true;
-
             case 'relatorio_registro':
                 // Relatório de lista de presença, aviso, informe e diário: o detalhe
                 // exige a chave da modalidade do **registro**, não de qualquer
@@ -607,6 +574,81 @@ final class acoes_relatorios {
                 // grava uma situação do usuário da sessão.
                 resposta::enviar(['ok' => true,
                     'assinatura' => \local_gestaoacademica\local\servicos\planos_aprendizagem::assinatura((int) $USER->id)]);
+                return true;
+
+            case 'plano_aprendizagem_cursos':
+                // Cursos acadêmicos que o usuário abre no plano (gestão, docente das
+                // unidades da designação e o discente do próprio curso).
+                resposta::enviar(['ok' => true,
+                    'cursos' => \local_gestaoacademica\local\servicos\planos_aprendizagem::cursos((int) $USER->id)]);
+                return true;
+
+            case 'plano_aprendizagem_unidades':
+                resposta::enviar(['ok' => true,
+                    'unidades' => \local_gestaoacademica\local\servicos\planos_aprendizagem::unidades(
+                        (int) ($payload['cursoid'] ?? 0), (int) $USER->id)]);
+                return true;
+
+            case 'plano_aprendizagem_plano':
+                // A guarda é do serviço: quem não edita a unidade só lê o próprio plano.
+                resposta::enviar(['ok' => true,
+                    'plano' => \local_gestaoacademica\local\servicos\planos_aprendizagem::plano(
+                        (int) ($payload['cursoid'] ?? 0),
+                        (int) ($payload['unidadeid'] ?? 0),
+                        (int) ($payload['discenteid'] ?? 0),
+                        (int) $USER->id
+                    )]);
+                return true;
+
+            case 'plano_aprendizagem_topico_salvar':
+                $cursoplano = (int) ($payload['cursoid'] ?? 0);
+                $unidadeplano = (int) ($payload['unidadeid'] ?? 0);
+                $secaoplano = (int) ($payload['sectionid'] ?? 0);
+                $totalplano = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_topico(
+                    $cursoplano, $unidadeplano, $secaoplano, (array) ($payload['eventos'] ?? []), (int) $USER->id);
+                resposta::auditar(
+                    'plano_aprendizagem_topico_salvar',
+                    \local_gestaoacademica\local\servicos\planos_aprendizagem::ENTIDADE,
+                    $secaoplano,
+                    'Plano de aprendizagem: tópico #' . $secaoplano . ' da unidade #' . $unidadeplano
+                        . ' do curso #' . $cursoplano . ' com ' . $totalplano . ' evento(s).',
+                    ['cursoid' => $cursoplano, 'unidadeid' => $unidadeplano, 'sectionid' => $secaoplano,
+                        'eventos' => $totalplano]
+                );
+                resposta::enviar(['ok' => true, 'eventos' => $totalplano]);
+                return true;
+
+            case 'plano_aprendizagem_situacao_salvar':
+                // Execução do plano: a situação do discente na unidade, ementa ou
+                // conteúdo, a mesma do Relatório discente (uma linha de auditoria).
+                $discenteplano = (int) ($payload['discenteid'] ?? 0);
+                $tipoplano = (string) ($payload['tiporef'] ?? '');
+                $refplano = (int) ($payload['refid'] ?? 0);
+                $statusplano = (string) ($payload['status'] ?? '');
+                $idplano = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_situacao(
+                    (int) ($payload['cursoid'] ?? 0), (int) ($payload['unidadeid'] ?? 0), $discenteplano,
+                    $tipoplano, $refplano, $statusplano, (int) $USER->id);
+                resposta::auditar(
+                    'plano_aprendizagem_situacao_salvar',
+                    historico_discente::ENTIDADE,
+                    $discenteplano,
+                    'Situação acadêmica alterada pelo Plano de aprendizagem: ' . $tipoplano . ' #' . $refplano . '.',
+                    ['userid' => $discenteplano, 'tiporef' => $tipoplano, 'refid' => $refplano, 'status' => $statusplano]
+                );
+                resposta::enviar(['ok' => true, 'id' => $idplano]);
+                return true;
+
+            case 'plano_aprendizagem_avaliacoes_salvar':
+                // Avaliações compartilhadas com o currículo: a porta do currículo
+                // valida, reconcilia e grava a própria linha de auditoria.
+                resposta::enviar(['ok' => true,
+                    'total' => \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_avaliacoes(
+                        (int) ($payload['cursoid'] ?? 0),
+                        (int) ($payload['unidadeid'] ?? 0),
+                        (int) ($payload['vinculoid'] ?? 0),
+                        (array) ($payload['avaliacoes'] ?? []),
+                        (int) $USER->id
+                    )]);
                 return true;
 
             case 'historico_informes':

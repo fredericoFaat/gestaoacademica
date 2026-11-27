@@ -52,9 +52,6 @@ class dashboard {
     /** Dias na mesma etapa para o registro contar como parado. */
     private const DIAS_PARADO = 14;
 
-    /** Taxa de resposta abaixo da qual a enquete vira alerta (%). */
-    private const TAXA_BAIXA = 30;
-
     /** Ausências a partir das quais a lista vira alerta (%). */
     private const AUSENCIA_ALTA = 30;
 
@@ -91,7 +88,6 @@ class dashboard {
         // Reaproveita o mesmo recorte de autorização da tela de relatórios.
         // Ter acesso ao dashboard não concede automaticamente acesso às sete áreas.
         $permissoes = [
-            'enquetes' => autorizacoes::pode('rel_enquete', $userid),
             'informes' => autorizacoes::pode('rel_informe', $userid),
             'avisos' => autorizacoes::pode('rel_publicacao', $userid),
             'listas' => autorizacoes::pode('rel_lista_presenca', $userid),
@@ -100,7 +96,6 @@ class dashboard {
             'programacoes' => autorizacoes::pode('rel_programacao', $userid),
             'cursos' => autorizacoes::pode('rel_curso', $userid),
         ];
-        $enquetes = $permissoes['enquetes'] ? relatorios::resumo_enquetes() : [];
         $informes = $permissoes['informes'] ? relatorios::resumo_informes() : [];
         $listas = $permissoes['listas'] ? relatorios::resumo_listas() : [];
         $diarios = $permissoes['diarios'] ? relatorios::resumo_diarios() : [];
@@ -123,7 +118,6 @@ class dashboard {
         $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios, $rotinas);
 
         $kpis = self::kpis(
-            $enquetes,
             $informes,
             $listas,
             $publicacoes,
@@ -148,9 +142,8 @@ class dashboard {
                 'fim' => $fim,
             ],
             'kpis' => $kpis,
-            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios, $rotinas),
+            'volumeModalidade' => self::volume_modalidade($informes, $publicacoes, $listas, $fim, $diarios, $rotinas),
             'volumePeriodo' => self::volume_periodo(
-                $enquetes,
                 $informes,
                 $publicacoes,
                 $listas,
@@ -160,7 +153,6 @@ class dashboard {
                 $fim,
                 $rotinas
             ),
-            'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
             'gargalos' => self::gargalos($pendentes),
             'pendenciasCriticas' => count(array_filter(
@@ -184,7 +176,6 @@ class dashboard {
                 'comObservacao' => $presenca['comObservacao'],
             ],
             'alertas' => self::alertas(
-                $enquetes,
                 $listas,
                 $cursos,
                 $programacoes,
@@ -209,10 +200,9 @@ class dashboard {
     /**
      * Números do topo do painel.
      *
-     * Enquetes, informes e fluxos pendentes são o estado atual; avisos,
-     * listas, programações e pareceres são o que entrou no período escolhido.
+     * Informes e fluxos pendentes são o estado atual; avisos, listas,
+     * programações e pareceres são o que entrou no período escolhido.
      *
-     * @param array $enquetes
      * @param array $informes
      * @param array $listas
      * @param array $publicacoes
@@ -225,7 +215,6 @@ class dashboard {
      * @return array
      */
     private static function kpis(
-        array $enquetes,
         array $informes,
         array $listas,
         array $publicacoes,
@@ -240,13 +229,6 @@ class dashboard {
     ): array {
         global $DB;
 
-        $ativas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
-            if ($enquete['arquivada']) {
-                return false;
-            }
-            return $enquete['datafim'] <= 0 || $enquete['datafim'] >= $fim;
-        }));
-
         $periodo = static function (int $timecreated) use ($inicio, $fim): bool {
             return $inicio === 0 || ($timecreated >= $inicio && $timecreated <= $fim);
         };
@@ -256,10 +238,6 @@ class dashboard {
             : $DB->count_records('local_gestaoacademica_parecer');
 
         return [
-            'enquetesAtivas' => count($ativas),
-            'taxaMediaEnquete' => $ativas
-                ? (int) round(array_sum(array_column($ativas, 'taxa')) / count($ativas))
-                : 0,
             'informesAndamento' => count(array_filter($informes, static fn(array $item): bool => !$item['arquivada'])),
             'publicacoes' => count(array_filter($publicacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'listas' => count(array_filter($listas, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
@@ -565,7 +543,6 @@ class dashboard {
      * Diferente da série visual de seis meses, este resumo permite emitir
      * relatórios de qualquer mês histórico sem depender da janela do gráfico.
      *
-     * @param array $enquetes
      * @param array $informes
      * @param array $publicacoes
      * @param array $listas
@@ -576,7 +553,6 @@ class dashboard {
      * @return array<string, int>
      */
     private static function volume_periodo(
-        array $enquetes,
         array $informes,
         array $publicacoes,
         array $listas,
@@ -594,7 +570,6 @@ class dashboard {
         };
 
         return [
-            'enquetes' => $contar($enquetes),
             'informes' => $contar($informes),
             'avisos' => $contar($publicacoes),
             'listas' => $contar($listas),
@@ -607,7 +582,6 @@ class dashboard {
     /**
      * Registros criados por mês e por modalidade (colunas empilhadas).
      *
-     * @param array $enquetes
      * @param array $informes
      * @param array $publicacoes
      * @param array $listas
@@ -615,7 +589,6 @@ class dashboard {
      * @return array
      */
     private static function volume_modalidade(
-        array $enquetes,
         array $informes,
         array $publicacoes,
         array $listas,
@@ -623,9 +596,8 @@ class dashboard {
         array $diarios = [],
         array $rotinas = []
     ): array {
-        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+        $modalidades = ['informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
         $conjuntos = [
-            'enquete' => $enquetes,
             'informe' => $informes,
             'publicacao' => $publicacoes,
             'lista_presenca' => $listas,
@@ -646,34 +618,6 @@ class dashboard {
             $saida[] = ['mes' => $mes['inicio'], 'totais' => $totais];
         }
         return ['modalidades' => $modalidades, 'meses' => $saida];
-    }
-
-    /**
-     * Enviados e respondidos das enquetes criadas em cada mês.
-     *
-     * A taxa é calculada no frontend a partir destes totais. O agrupamento é
-     * pelo mês de criação da enquete: não há série histórica de respostas por
-     * dia na tabela, e inventar uma seria pior que assumir a data da enquete.
-     *
-     * @param array $enquetes
-     * @param int $agora
-     * @return array
-     */
-    private static function taxa_enquete_serie(array $enquetes, int $agora): array {
-        $saida = [];
-        foreach (self::meses($agora) as $mes) {
-            $enviados = 0;
-            $respondidos = 0;
-            foreach ($enquetes as $enquete) {
-                $criada = (int) $enquete['timecreated'];
-                if ($criada >= $mes['inicio'] && $criada < $mes['fim']) {
-                    $enviados += (int) $enquete['enviados'];
-                    $respondidos += (int) $enquete['respondidos'];
-                }
-            }
-            $saida[] = ['mes' => $mes['inicio'], 'enviados' => $enviados, 'respondidos' => $respondidos];
-        }
-        return $saida;
     }
 
     /**
@@ -728,7 +672,6 @@ class dashboard {
      * Cada alerta vai como dado estruturado (`chave`, `valor`, `referencia`):
      * o texto fica no frontend, junto dos demais rótulos da tela.
      *
-     * @param array $enquetes
      * @param array $listas
      * @param array $cursos
      * @param array $programacoes
@@ -739,7 +682,6 @@ class dashboard {
      * @return array
      */
     private static function alertas(
-        array $enquetes,
         array $listas,
         array $cursos,
         array $programacoes,
@@ -749,24 +691,6 @@ class dashboard {
         int $fim
     ): array {
         $alertas = [];
-
-        // Enquetes abertas com taxa de resposta baixa.
-        $baixas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
-            if ($enquete['arquivada'] || ($enquete['datafim'] > 0 && $enquete['datafim'] < $fim)) {
-                return false;
-            }
-            return (int) $enquete['enviados'] > 0 && (int) $enquete['taxa'] < self::TAXA_BAIXA;
-        }));
-        if ($baixas) {
-            usort($baixas, static fn(array $a, array $b): int => $a['taxa'] <=> $b['taxa']);
-            $alertas[] = [
-                'nivel' => 'alto',
-                'chave' => 'enquete_taxa',
-                'valor' => count($baixas),
-                'referencia' => (string) $baixas[0]['name'],
-                'taxa' => (int) $baixas[0]['taxa'],
-            ];
-        }
 
         // Fluxos parados na mesma etapa.
         $parados = array_values(array_filter(
@@ -1255,7 +1179,6 @@ class dashboard {
                 'rotulo' => 'Serviços e fluxos',
                 'itens' => [
                     self::contagem('fluxotipos', 'Modalidades de fluxo', enquetes::TABELA_TIPO),
-                    self::contagem('enquetemodalidades', 'Modalidades de enquete', enquetes::TABELA_MODALIDADE),
                     self::contagem(
                         'informemodalidades',
                         'Modalidades de formulário',

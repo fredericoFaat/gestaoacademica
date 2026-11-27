@@ -2,7 +2,7 @@
     /**
      * Faixa de indicadores dos relatórios por modalidade (AGENTS.md §1).
      *
-     * Os seis relatórios com faixa (`KpisEnquetes`, `KpisInformes`,
+     * Os seis relatórios com faixa (`KpisInformes`,
      * `KpisPublicacoes`, `KpisListas`, `KpisProgramacao` e `KpisCursos`)
      * repetiam a mesma `<section class="gs-kpis">` com um `Kpi` por indicador.
      * Aqui a faixa é uma só: a tela passa o rótulo acessível e a lista de

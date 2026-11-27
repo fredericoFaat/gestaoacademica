@@ -37,7 +37,7 @@ class csv {
 
     /** Entidades aceitas no CSV, na ordem em que aparecem nas telas. */
     public const ENTIDADES = [
-        'grupo', 'turma', 'subturma', 'modalidade', 'enquete', 'ocupacao', 'setor', 'acao', 'vinculo',
+        'grupo', 'turma', 'subturma', 'ocupacao', 'setor', 'acao', 'vinculo',
         'tipo_uc', 'unidade', 'ementa', 'elemento',
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'informe', 'quadro', 'especialidade',
         'certificacao', 'competencia',
@@ -92,12 +92,6 @@ class csv {
         'subturma' => ['tipo', 'id', 'codigo', 'descricao', 'usuarios', 'turmas'],
         // Enquete: a **modalidade** escolhe a modalidade de fluxo (`tipocodigo`) e a enquete
         // tem o tipo derivado dele — a etapa Tipo de enquete saiu e não há entidade.
-        // Modalidade de enquete: a modalidade de fluxo, as perguntas e os metadados
-        // curriculares opcionais (cursos, unidades, ementas e conteúdos, por `|`). A
-        // unidade didática da enquete encaminhada continua em `unidadecodigo`.
-        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas', 'perfis', 'cursos', 'unidades', 'ementas',
-            'conteudos'],
-        'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'unidadecodigo', 'datainicio', 'datafim', 'anonima'],
         // Ocupação: além do código, as certificações e os perfis por competências dela
         // (campos do cadastro, como os quadros da especialidade).
         'ocupacao' => ['tipo', 'id', 'codigo', 'descricao', 'certificacoes', 'perfis'],
@@ -254,7 +248,6 @@ class csv {
         'metodologia' => 'local_gestaoacademica_metodologia_didatica',
         'neuro_atividade' => 'local_gestaoacademica_neuro_atividade',
         'fluxo_tipo' => 'local_gestaoacademica_fluxo_tipo',
-        'modalidade' => 'local_gestaoacademica_enquete_modalidade',
         'publicacao_modalidade' => 'local_gestaoacademica_publicacao_modalidade',
         'rotina_modalidade' => 'local_gestaoacademica_rotina_modalidade',
         'diario_modalidade' => 'local_gestaoacademica_diario_modalidade',
@@ -279,8 +272,6 @@ class csv {
         'grupo' => 'Grupo',
         'turma' => 'Turma',
         'subturma' => 'Subturma',
-        // A modalidade de enquete é identificado pelo código, que já é o rótulo legível.
-        'modalidade' => 'Modalidade_de_enquete_',
         'ocupacao' => 'Ocupação_',
         'setor' => 'Setor_',
         'acao' => 'Ação_',
@@ -331,7 +322,7 @@ class csv {
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
     private const CODIGO_AUTOMATICO = [
-        'vinculo', 'enquete', 'tipo_uc', 'unidade', 'ementa', 'elemento',
+        'vinculo', 'tipo_uc', 'unidade', 'ementa', 'elemento',
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'quadro', 'especialidade',
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
@@ -384,7 +375,6 @@ class csv {
         'docencia' => 'exportar_docencia',
         'elemento' => 'exportar_elemento',
         'ementa' => 'exportar_ementa',
-        'enquete' => 'exportar_enquete',
         'especialidade' => 'exportar_especialidade',
         'fluxo_tipo' => 'exportar_fluxo_tipo',
         'funcao_cognitiva' => 'exportar_funcao_cognitiva',
@@ -397,7 +387,6 @@ class csv {
         'lista_presenca' => 'exportar_lista_presenca',
         'livro_notas' => 'exportar_livro_notas',
         'metodologia' => 'exportar_metodologia',
-        'modalidade' => 'exportar_modalidade',
         'neuro_atividade' => 'exportar_neuro_atividade',
         'ocupacao' => 'exportar_ocupacao',
         'perfil' => 'exportar_perfil',
@@ -519,8 +508,6 @@ class csv {
                 }
                 $gravado = match ($entidade) {
                     'grupo', 'turma', 'subturma' => gestor::salvar($entidade, $linha, $userid),
-                    'modalidade' => enquetes::salvar_modalidade($linha, $userid),
-                    'enquete' => enquetes::salvar_enquete($linha, $userid),
                     'ocupacao' => estrutura::salvar_item(estrutura::TABELA_OCUPACAO, $linha, $userid),
                     'setor' => estrutura::salvar_item(estrutura::TABELA_SETOR, $linha, $userid),
                     'acao' => estrutura::salvar_item(estrutura::TABELA_ACAO, $linha, $userid),
@@ -1036,11 +1023,6 @@ class csv {
         $codigo = (self::PREFIXO_CODIGO[$entidade] ?? 'EXEM') . '9001';
         $eu = $userid > 0 ? (string) $DB->get_field('user', 'username', ['id' => $userid]) : '';
         $eu = $eu !== '' ? $eu : 'usuario';
-        // Subturma por token (Nome#id quando o nome se repete): o exemplo precisa ser reimportável.
-        $subturmaid = (int) $DB->get_field_select('local_gestaoacademica_subturma', 'id', '1 = 1', [], IGNORE_MULTIPLE);
-        $subturmatoken = $subturmaid > 0
-            ? self::token_registro('local_gestaoacademica_subturma', $subturmaid)
-            : 'Subturma9001';
 
         // Grupo, turma e subturma: o exemplo traz as colunas atuais do cadastro —
         // usuários e a relação do tipo (coortes/grupos/turmas) — com um token que a
@@ -1059,32 +1041,6 @@ class csv {
                 self::token_ou_exemplo('local_gestaoacademica_grupo', 'Grupo9001')],
             'subturma' => [$entidade, '0', $codigo, 'Subturma de exemplo', $eu,
                 self::token_ou_exemplo('local_gestaoacademica_turma', 'Turma9001')],
-            'modalidade' => [
-                $entidade,
-                '0',
-                $codigo,
-                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'enquete'),
-                json_encode([['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento?']], JSON_UNESCAPED_UNICODE),
-                // Perfis que veem a modalidade na escolha: vazio = todos.
-                '',
-                // Metadados curriculares (cursos, unidades, ementas e conteúdos): opcionais.
-                '',
-                '',
-                '',
-                '',
-            ],
-            'enquete' => [
-                $entidade,
-                '0',
-                (string) ($DB->get_field_select(enquetes::TABELA_MODALIDADE, 'title', '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_enquete_9001'),
-                $subturmatoken,
-                $eu,
-                // Unidade didática da enquete: opcional, então o exemplo mostra vazio.
-                '',
-                date('d/m/Y'),
-                date('d/m/Y', time() + 30 * DAYSECS),
-                'Não',
-            ],
             'ocupacao' => [$entidade, '0', $codigo, 'Ocupação de exemplo',
                 self::codigo_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001'),
                 self::codigo_ou_exemplo(competencias::TABELA_PERFIL, 'Perfil_de_egresso_9001')],
@@ -1578,8 +1534,6 @@ class csv {
 
         $preparada = match ($entidade) {
             'grupo', 'turma', 'subturma' => self::preparar_cadastro($linha, $entidade),
-            'modalidade' => self::preparar_modalidade($linha),
-            'enquete' => self::preparar_enquete($linha),
             'setor' => ['dados' => [
                 'title' => $linha['codigo'],
                 'description' => (string) ($linha['descricao'] ?? ''),
@@ -1659,7 +1613,6 @@ class csv {
      */
     private static function modalidades_do_csv(string $valor): array {
         $mapa = [
-            'enquete' => 'enquete',
             'informe' => 'informe',
             'publicacao' => 'publicacao',
             'aviso' => 'publicacao',

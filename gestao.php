@@ -17,7 +17,7 @@
 /**
  * Seção Gestão da gestão acadêmica.
  *
- * Um único drawer reúne os serviços (enquete, informe, programação, aviso
+ * Um único drawer reúne os serviços (formulário, programação, aviso
  * e lista de presença), os cadastros, os itens avaliativos/neuroaprendizagem e
  * a gestão curricular (unidades, currículo e cursos) — AGENTS.md §1.
  *
@@ -48,7 +48,7 @@ $podevercapability = capabilities::can_view();
 // view o usuário entra na Gestão restrita, mas com os serviços que a matriz
 // liberou — e, se ela liberar um cadastro/currículo, a home abre completa.
 $chavesautorizadas = autorizacoes::do_usuario();
-$fluxosacesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario', 'rotina', 'plano'];
+$fluxosacesso = ['informe', 'publicacao', 'programacao', 'listapresenca', 'diario', 'rotina', 'plano'];
 $somenteacesso = !array_filter($chavesautorizadas, static fn(string $chave): bool =>
     !in_array($chave, $fluxosacesso, true)
     && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));
@@ -84,7 +84,6 @@ $config = [
     'podeGerirProgramacao' => \local_gestaoacademica\local\servicos\programacao::pode_gerir(),
     // Enquete e aviso: gestor ou técnico acadêmico com o botão liberado na matriz
     // veem os cadastrados e o upload em massa (editar e excluir seguem com manage).
-    'podeGerirEnquete' => autorizacoes::gere_servico('enquete'),
     'podeGerirPublicacao' => autorizacoes::gere_servico('publicacao'),
     'podeGerirInforme' => autorizacoes::gere_servico('informe'),
     // GA-09: o aviso de cadeia quebrada sai do último resultado gravado pela tarefa

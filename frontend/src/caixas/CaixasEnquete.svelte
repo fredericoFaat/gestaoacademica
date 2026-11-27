@@ -121,7 +121,7 @@
         informemodalidadetextonome?: string;
     };
 
-    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    type FiltroModalidade = 'todas' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada' | 'acompanhamento';
@@ -192,7 +192,7 @@
         pagina: number;
     }
 
-    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
     /**
      * Disposição antiga, guardada só no navegador: lida uma vez, como reserva,
      * enquanto o usuário não salvou a disposição no servidor.
@@ -1246,7 +1246,6 @@
                         onchange={() => (painel.pagina = 1)}
                         aria-label={`Filtrar ${rotuloPainel(painel)} por tipo`}>
                         <option value="todas">Enquetes, formulários, avisos e listas</option>
-                        <option value="enquete">Enquetes</option>
                         <option value="informe">Formulários</option>
                         <option value="publicacao">Avisos</option>
                         <option value="lista_presenca">Listas de presença</option>
@@ -1323,6 +1322,12 @@
                                 <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
                                     onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
                                     rotulo={`Formulário: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('informe')}Formulário</Selo>
+                            {:else if cx === 'saida' && item.detalheResposta}
+                                <!-- Destinatário do formulário do tipo Enquete que já respondeu:
+                                     o selo abre o Verificar, só com as respostas dele (§11). -->
+                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
+                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
+                                    rotulo={`Formulário: verificar as suas respostas de ${tituloRegistro(item)}`}>{@render iconeSelo('informe')}Formulário</Selo>
                             {:else}
                                 <!-- Na saída o selo Formulário tem sempre o contorno, clicável ou não. -->
                                 <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('informe')}Formulário</Selo>

@@ -415,7 +415,7 @@ class auditoria {
             // trilha grava `fluxo_tipo` como nas demais modalidades. As linhas
             // antigas continuam com `enquete_tipo` — reescrevê-las quebraria a
             // cadeia, que inclui `entity`.
-            'enquete' => ['tipo' => 'fluxo_tipo', 'modalidade' => 'enquete_modalidade', 'enquete' => 'enquete'],
+            'enquete' => ['tipo' => 'fluxo_tipo', 'enquete' => 'enquete'],
             'competencia' => [
                 'competencia' => 'competencia',
                 'perfil' => 'perfil',

@@ -736,7 +736,6 @@ $fixtures = [
     'fixtures_cadastros.php',
     'fixtures_avaliacoes.php',
     'fixtures_listas_diarios.php',
-    'fixtures_enquetes.php',
     'fixtures_avisos_informes.php',
     'fixtures_cognitivo.php',
 ];

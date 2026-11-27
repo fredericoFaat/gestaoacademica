@@ -148,7 +148,6 @@ function gfcad_limpar(): void {
     $DB->delete_records_select('local_gestaoacademica_fluxo_tipo', $like('title'), $params);
     foreach (
         [
-        'local_gestaoacademica_enquete_modalidade',
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_publicacao_modalidade',
@@ -386,7 +385,7 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $fluxos[$i] = enquetes::salvar_tipo([
         'title' => gfcad_titulo('Modalidade de fluxo', $i),
         'description' => 'Uma análise e o arquivamento por último, ambos do administrador.',
-        'modalidades' => ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'],
+        'modalidades' => ['informe', 'publicacao', 'lista_presenca', 'diario'],
         'tarefas' => [
             ['tipo' => 'analise', 'userid' => $autor],
             ['tipo' => 'arquivamento', 'userid' => $autor],
@@ -408,7 +407,6 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
 cli_writeln('Modalidades de informe, de aviso e de enquete...');
 $modalidadesinforme = [];
 $modalidadesaviso = [];
-$modalidadesenquete = [];
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $modalidadesinforme[$i] = informes::salvar_modalidade_texto([
         'title' => gfcad_titulo('Modalidade de informe', $i),
@@ -430,19 +428,6 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
         ],
     ], $autor);
 }
-for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
-    $modalidadesenquete[$i] = enquetes::salvar_modalidade([
-        'title' => gfcad_titulo('Modalidade de enquete', $i),
-        'tipoid' => $fluxos[$i],
-        'perguntas' => [
-            [
-                'tipo' => 'escala10',
-                'enunciado' => 'Como você avalia a atividade ' . $i . '?',
-            ],
-        ],
-    ], $autor);
-}
-
 cli_writeln('Modalidades de horário e agendas...');
 $horarios = [];
 $agendas = [];

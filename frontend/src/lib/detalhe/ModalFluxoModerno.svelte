@@ -123,6 +123,12 @@
     let abas = $derived.by((): DefAba[] => {
         const rotuloChecklist = `Check-list${checklist.length ? ` (${cumpridos}/${checklist.length})` : ''}`;
         const pareceres = { valor: 'pareceres', rotulo: `Pareceres (${resultado.pareceres.length})` };
+        // Destinatário do formulário do tipo Enquete lendo as próprias respostas (o
+        // Verificar da saída, §11): só a aba das respostas, sem check-list, reenvios
+        // nem pareceres.
+        if (ehFormulario && resultado.somenterespostas) {
+            return [{ valor: 'campos', rotulo: `Suas respostas (${respostas.length})` }];
+        }
         if (ehFormulario) {
             return [
                 { valor: 'checklist', rotulo: rotuloChecklist },
@@ -203,7 +209,11 @@
             {#if checklist.length > 0}
                 <span class="gs-md-contagem">{cumpridos}/{checklist.length} check-list</span>
             {/if}
-            <span class="gs-md-contagem">{resultado.pareceres.length} parecer(es)</span>
+            {#if resultado.somenterespostas}
+                <span class="gs-md-contagem">{respostas.length} resposta(s)</span>
+            {:else}
+                <span class="gs-md-contagem">{resultado.pareceres.length} parecer(es)</span>
+            {/if}
             {#if novos > 0}
                 <span class="gs-md-contagem gs-md-contagem-aviso">{novos} nova(s)</span>
             {/if}
@@ -227,6 +237,7 @@
                 </div>
             {/if}
             <ul class="gs-md-vinculos">
+                {#if !resultado.somenterespostas}
                 <li class="gs-md-vinculo">
                     <span class="gs-md-vinculo-icone" aria-hidden="true"><UserOutline /></span>
                     <span class="gs-md-vinculo-nome">
@@ -237,6 +248,7 @@
                         </span>
                     </span>
                 </li>
+                {/if}
                 {#if historico}
                     <li class="gs-md-vinculo">
                         <span class="gs-md-vinculo-icone" aria-hidden="true"><ClockOutline /></span>
@@ -257,6 +269,9 @@
                 {/if}
             </ul>
 
+            {#if resultado.somenterespostas}
+                <p class="gs-md-vazio">Só as suas respostas aparecem aqui: a análise do formulário é de quem tem a etapa.</p>
+            {:else}
             <h3 class="gs-md-secao" id="gs-analise-md-pareceres-lateral">Último parecer</h3>
             {#if resultado.pareceres.length === 0}
                 <p class="gs-md-vazio">Nenhum parecer registrado.</p>
@@ -266,6 +281,7 @@
                     <span class="gs-analise-md-rotulo">{ultimo.usuario} · {dataHora(ultimo.timemodified)}</span>
                     <p class="gs-analise-md-parecer">{ultimo.parecer}</p>
                 </div>
+            {/if}
             {/if}
         </aside>
 
@@ -395,7 +411,12 @@
             </div>
 
             <dl class="gs-md-indicadores">
-                {#if ehFormulario}
+                {#if ehFormulario && resultado.somenterespostas}
+                    <div class="gs-md-indicador">
+                        <dt><FileLinesOutline /> Suas respostas</dt>
+                        <dd>{respostas.length}</dd>
+                    </div>
+                {:else if ehFormulario}
                     <div class="gs-md-indicador">
                         <dt><FileLinesOutline /> {ehEnquete ? 'Respostas' : 'Campos preenchidos'}</dt>
                         <dd>{ehEnquete ? respostas.length : `${preenchidos}/${camposModalidade.length}`}</dd>
@@ -429,10 +450,12 @@
                         </div>
                     {/if}
                 {/if}
-                <div class="gs-md-indicador">
-                    <dt><MessagesOutline /> Pareceres</dt>
-                    <dd>{resultado.pareceres.length}</dd>
-                </div>
+                {#if !resultado.somenterespostas}
+                    <div class="gs-md-indicador">
+                        <dt><MessagesOutline /> Pareceres</dt>
+                        <dd>{resultado.pareceres.length}</dd>
+                    </div>
+                {/if}
                 {#if percentualChecklist !== null}
                     <div class="gs-md-indicador gs-md-indicador-largo">
                         <dt><ChartPieOutline /> Check-list cumprida</dt>

@@ -2,7 +2,7 @@
  * Modalidades de uma modalidade de fluxo (AGENTS.md §11).
  *
  * O cadastro do tipo marca em quais fluxos ele pode ser escolhido; o dropdown de
- * cada fluxo (enquete, informe, aviso, lista de presença e diário) recebe só
+ * cada fluxo (formulário, aviso, lista de presença e diários) recebe só
  * os tipos da sua modalidade. A lista é a mesma do backend (`enquetes::MODALIDADES`).
  */
 export interface ModalidadeFluxo {
@@ -13,7 +13,6 @@ export interface ModalidadeFluxo {
 }
 
 export const MODALIDADES: ModalidadeFluxo[] = [
-    { valor: 'enquete', rotulo: 'Enquete' },
     { valor: 'informe', rotulo: 'Formulário' },
     { valor: 'publicacao', rotulo: 'Aviso' },
     { valor: 'lista_presenca', rotulo: 'Lista de presença' },

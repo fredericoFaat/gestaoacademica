@@ -239,7 +239,6 @@ class informes {
             $DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])
                 || $DB->record_exists(self::TABELA_MODALIDADE_TEXTO, ['informemodalidadeid' => $id])
                 || $DB->record_exists(publicacoes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
-                || $DB->record_exists(enquetes::TABELA_MODALIDADE, ['informemodalidadeid' => $id])
         ) {
             throw new \moodle_exception('erro_modalidade_checklist_em_uso', 'local_gestaoacademica');
         }
@@ -617,10 +616,12 @@ class informes {
      * @param \stdClass $informe registro da `_enquete`
      * @return array
      */
-    public static function respostas_do_informe(\stdClass $informe): array {
+    public static function respostas_do_informe(\stdClass $informe, int $userid = 0): array {
         global $DB;
         $perguntas = self::perguntas_do_informe($informe);
-        $registros = $DB->get_records(enquetes::TABELA_RESPOSTA, ['enqueteid' => (int) $informe->id], 'timecreated DESC, id DESC');
+        // Com `$userid`, só as respostas desse destinatário (ele lendo as próprias, §11).
+        $filtro = ['enqueteid' => (int) $informe->id] + ($userid > 0 ? ['userid' => $userid] : []);
+        $registros = $DB->get_records(enquetes::TABELA_RESPOSTA, $filtro, 'timecreated DESC, id DESC');
         $nomes = usuarios::nomes_por_ids(array_map(static fn($r): int => (int) $r->userid, $registros));
         $removido = get_string('usuario_removido', 'local_gestaoacademica');
         $saida = [];

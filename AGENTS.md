@@ -9,6 +9,24 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoje:
 
+> **O serviço de enquete e a modalidade de enquete saíram do plugin** (versão
+> `2026111727`). Não existem mais os atalhos **Enquete** e **Modalidade de enquete**,
+> o `EnquetesForm`/`ListaEnquetes`/`ListaModalidadesEnquete`, o **Relatório de
+> enquetes** (painel, KPIs, detalhe, PDF agregado), a **Análise/Arquivo de enquete**,
+> as ações `enquete_catalogo`/`_listar`/`_participante_listar`/`_salvar`/`_excluir`/
+> `_proximo_codigo`, `relatorio_detalhar`, `relatorio_enquetes_agregado` e
+> `relatorio_respostas`, as entidades de CSV `modalidade`/`enquete`, a modalidade
+> `enquete` nas modalidades de fluxo (`enquetes::MODALIDADES`), as chaves `enquete`,
+> `enquetemodalidade` e `rel_enquete` da matriz, os KPIs/série/alerta de enquete do
+> Dashboard e o grupo de enquetes do Relatório docente. A tabela
+> `_enquete_modalidade` foi arquivada em `moodledata/local_gestaoacademica/migracao/`
+> (GA-07) e descartada. **Fica o núcleo comum do fluxo** — a classe `enquetes`
+> (modalidade de fluxo, `_enquete`, `_resposta`, `validar_perguntas()`, pesos Likert,
+> `detalhar()`/`excluir()` de `tipo` e `enquete`), a Caixa (Responder) e o
+> `enquete_detalhar` —, porque é dele que vive o **Formulário**, inclusive o do tipo
+> **Enquete** (que é a forma de fazer enquete no plugin agora). O que este documento
+> ainda diz sobre "enquete" como serviço próprio é histórico: **não recriar**.
+
 - **Navegação — sem página principal**: o `index.php` foi removido junto com
   `menu::home_url()`. As **três páginas de seção** — **Caixas** (`caixas.php`),
   **Gestão** (`gestao.php`) e **Relatórios** (`relatorio.php`) — imprimem o
@@ -53,14 +71,14 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   fluxo normal, com **Voltar** no lugar do Fechar; o drawer fixo permanece só
   nos modos internos/legados). A home da
   Gestão tem **três grupos** de atalhos separados por divisor horizontal — **Serviços**
-  (Informe, Aviso, Enquete, Programação, Nova lista de
+  (Informe, Aviso, Programação, Nova lista de
   presença e Diário de instrução), **Cadastros** (Grupo, Turma e Nova
   subturma; Setor, Ocupação e Novo contexto
   ocupacional; Quadro, Especialidade e Certificação; Competência,
   Perfil por competências e Função cognitiva; **Modalidade de competência**;
   **Modalidade de fluxo**,
   **Check-list** e **Legenda**; **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**,
-  **Modalidade de enquete**, **Agenda**,
+  **Agenda**,
   **Modalidade de horário**, **Designação**,
   **Atividades especializadas** e **Autorizações**)
   e **Curricular**
@@ -316,8 +334,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   clínico. Detalhes na §16. O antigo **Painel cognitivo**
   (`paineis/PainelCognitivo.svelte`) saiu: não recriar.
 - **Análise** (grupo do cartão do Relatório, componentes
-  `frontend/src/analises/`): quatro atalhos — **Análise de enquete**, **Análise
-  de informe**, **Análise de aviso** e **Análise de lista de presença**.
+  `frontend/src/analises/`): três atalhos — **Análise
+  de informe**, **Análise de aviso** e **Análise de lista de presença** (a de enquete
+  saiu com o serviço de enquete).
   O Dashboard **não tem mais** os cartões de Análise/Arquivo (o bloco "Análise e
   arquivamento" saiu): esses atalhos vivem na sidebar do **Relatório detalhado** e
   na Caixa (Analisar/Arquivar), e o grupo de quem não tem `view` continua no
@@ -348,8 +367,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (`<details>`), com respondente e data no cabeçalho e as perguntas abertas
   somente quando o analista clica.
 - **Arquivo** (grupo do cartão do Relatório, componentes
-  `frontend/src/arquivo/`): quatro atalhos — **Arquivo de enquete**, **Arquivo
-  de informe**, **Arquivo de aviso** e **Arquivo de lista de presença**;
+  `frontend/src/arquivo/`): três atalhos — **Arquivo
+  de informe**, **Arquivo de aviso** e **Arquivo de lista de presença** (o de enquete
+  saiu com o serviço de enquete);
   os quatro são seções da sidebar do **Relatório detalhado** (e, sem `view`, do
   cartão da tarefa — o Dashboard não traz mais esses atalhos), cada um com os
   registros da sua
@@ -418,7 +438,6 @@ gestaoacademica/
 ├── ajax/livro.php              # rascunho do ODT da gestão de conteúdo (multipart)
 ├── lib.php                     # pluginfile do anexo do informe e do ODT da gestão de conteúdo
 ├── cli/fixtures_cognitivo.php  # fixtures do painel e do perfil cognitivos (--limpar)
-├── cli/fixtures_enquetes.php   # enquetes de teste do relatório, com respostas (--limpar)
 ├── db/
 │   ├── access.php              # capabilities
 │   ├── install.xml             # schema (serviços, enquetes, tarefas/etapas, caixas, pareceres, auditoria)
@@ -719,7 +738,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cards na largura do card com o sidebar (todas as seções)**: as colunas de
@@ -1532,6 +1551,12 @@ resposta e de trabalho por tarefas:
   nada de pareceres, check-list, estatísticas, etapas ou nomes do fluxo; o modal
   esconde Pareceres e chama a seção de "Suas respostas". A enquete anônima não
   guarda o respondente, então o selo dela continua texto.
+  O **formulário do tipo Enquete** segue a mesma regra: na saída do destinatário que
+  já respondeu, o selo **Formulário** abre o modal **Verificar** (o
+  `ModalFluxoModerno` com "Verificar · <modalidade>" e só a aba **Suas respostas**,
+  sem check-list, reenvios nem pareceres); `analise_resultado` devolve
+  `somenterespostas` com `informes::respostas_do_informe($informe, $userid)` e sem os
+  campos e o anexo, e `caixa_listar` liga o `detalheResposta` também no `informe`.
   **Leitura da análise por quem acompanha**: no formulário e no aviso, depois de
   todas as análises concluídas, **quem encaminhou** e o **acompanhante** (fora do
   fluxo) também abrem a análise pelo selo da modalidade, só leitura
@@ -1558,53 +1583,11 @@ resposta e de trabalho por tarefas:
   respostas ficam em JSON; as subturmas e a lista final de destinatários
   (`subturmaids`/`userids`) são snapshot em JSON. O fluxo das enquetes já
   encaminhadas fica em `_enquete_etapa`, nunca lido de volta do tipo.
-- **Nova enquete em modal**: no `EnquetesForm` o card **Modalidade e fluxo**
-  termina no botão **Abrir enquete** (canto direito, só com modalidade
-  escolhida), que abre o `<dialog>` com o card **Metadados, destinatários e
-  período** e os botões **Limpar**/**Encaminhar** (Cancelar/Salvar na edição).
-  A enquete **não escolhe unidade didática**: o card **Metadados curriculares**
-  mostra, somente leitura, os cursos, unidades, ementas e conteúdos herdados da
-  modalidade (`enquete_catalogo` com `escolha` devolve `cursos`/`unidades`/
-  `ementas`/`conteudos`). `salvar_enquete()` só regrava `_enquete.unidadeid` quando
-  a chave vem no payload (o CSV ainda a aceita); a edição pela tela preserva a gravada.
-  O diálogo fica dentro do `<form>`: o Encaminhar continua sendo o submit, com a
-  validação nativa, e o erro aparece no `Alerta` dentro do modal (§7).
-  O modal mostra antes, somente leitura, as **páginas e perguntas** da
-  modalidade escolhida (uma página por accordion, numeração por
-  `numerosDasPerguntas()`).
-- **Enquete sem Título**: o formulário não pede Título — o campo é o
-  **Título** (`<data de abertura>_<título da subturma>_` + 4 números crescentes
-  desde `0000`, gerado no servidor e editável na confirmação; com mais de uma
-  subturma a base usa a primeira em ordem de Título, e sem data ou subturma cai no
-  `Enquete_` + número), e o rótulo
-  do registro é o próprio código (o serviço preserva o nome
-  antigo na edição e usa o nome do CSV na importação).
-- **Modalidade de enquete sem "Fora do fluxo"**: o dropdown **Modalidade de fluxo**
-  da modalidade de enquete só oferece as modalidades de fluxo **não** marcadas
-  "Fora do fluxo" (`tiposModalidade` no `EnquetesForm`; a modalidade já gravada
-  continua na lista na edição). `enquetes::salvar_modalidade()` recusa a escolha
-  nova — cadastro novo, troca na edição ou CSV — com
-  `erro_modalidade_enquete_fora_do_fluxo`.
-- **Modalidade de enquete com metadados curriculares** (passo `2026111687`): o
-  quadro **Metadados curriculares** do formulário (`lib/MetadadosCurriculares.svelte`)
-  escolhe, todos opcionais e em multiseleção, **cursos** acadêmicos, **unidades
-  didáticas**, **ementas** e **conteúdos curriculares** (`curso_listar` +
-  `unidade_listar`; as ementas oferecidas são as das unidades escolhidas e os
-  conteúdos, os das ementas escolhidas — sem escolha acima, a lista é completa),
-  gravados em `_enquete_modalidade.cursoids`/`unidadeids`/`ementaids`/`conteudoids`
-  (JSON). São **metadados**: o serviço só confere se cada id existe
-  (`enquetes::METADADOS_MODALIDADE`, erros `erro_modalidade_enquete_*_invalido(a)`),
-  sem regra de cascata, e a edição sem a chave preserva o gravado. A lista de
-  Cadastrados tem a coluna **Metadados curriculares** (com filtro), o detalhe mostra
-  as quatro listas, o CSV `modalidade` leva as colunas `cursos;unidades;ementas;conteudos`
-  (Título ou `Título#id`, por `|`) e excluir um curso, unidade, ementa ou conteúdo
-  retira o id (`enquetes::remover_metadado()`, chamado por `cursos::excluir()` e
-  `unidades::excluir()`). A unidade didática da **enquete encaminhada** continua
-  sendo a escolha única `_enquete.unidadeid`. A modalidade escolhe
-  também os **perfis que a veem na escolha** (`perfis` JSON, vazio = todos):
-  `enquete_listar`/`enquete_catalogo` com `escolha` recortam a lista por
-  `enquetes::listar_modalidades(true, $userid)` (o gestor vê todas), enquanto a
-  lista de Cadastrados, o detalhe e o CSV seguem com todas.
+- **Nova enquete, Título da enquete e modalidade de enquete**: saíram com o serviço de
+  enquete (2026111727). O envio a vários destinatários com perguntas é o
+  **Formulário do tipo Enquete** (modal "Nova enquete" do `InformeForm`, §11
+  Informes), que usa os mesmos `DestinatariosEnquete`, `PerguntasModalidade` e
+  `lib/MetadadosCurriculares.svelte`.
 - **Telas**: a Gestão edita a fila do tipo (adicionar/remover tarefa e
   escolher o  responsável), mostra a prévia do fluxo na nova enquete e, ao editar
   um tipo já usado, avisa quantas enquetes existem e que a mudança vale só para
@@ -2523,30 +2506,9 @@ abas do detalhe embaixo da tabela usam o snippet `secaoCursoConteudo(secao)`.
 Enquanto o card está aberto o detalhe dos Cadastrados não aparece (os dois usam
 `cursoAbertoId`/`cursoDetalhe`); ao voltar ao item, o curso escolhido é relido.
 
-No relatório de **enquetes** a bottom navigation tem um terceiro item, **Relatórios**
-(`FileChartBarOutline`, card `paineis/RelatorioPdfEnquetes.svelte`): multiseleção das
-enquetes (sobre a lista filtrada do relatório, com filtro por modalidade, busca pelo
-Título e Selecionar todas/Limpar) e o botão **Exportar em PDF (N)**. A ação
-`relatorio_enquetes_agregado` (`view` + chave `rel_enquete`, leitura sem auditoria)
-chama `relatorios::agregar_enquetes()` (até `MAX_AGREGADO` = 200 ids), que **soma as
-enquetes da mesma modalidade** (as mesmas perguntas) num grupo: totais (enviados,
-respondidos, pendentes e taxa), a lista das enquetes e, por pergunta respondível, a
-distribuição em **valores inteiros** e em **porcentagem** (uma casa, sobre as respostas
-da pergunta), a média recalculada sobre os valores brutos (numérica, escala e Likert
-pelos pesos) e os textos das abertas **sem o respondente**. O documento é
-`paineis/FichaEnquetesPdf.svelte` (A4 em pé, uma modalidade por página), impresso
-sozinho por `use:portal` + `gs-imprimindo-fichas`, como as fichas. O desenho segue o
-modelo `RelatorioEnquete.pdf`: parte 1 com o cabeçalho (ACADEMIA DA FORÇA AÉREA /
-DIVISÃO DE ENSINO / RELATÓRIO AGREGADO DE ENQUETES — VISUALIZAÇÃO GRÁFICA), os
-quatro totais, a **Identificação da enquete** (Título — ou a relação das enquetes,
-quando há mais de uma —, Período, Modalidade e Data de geração) e o gráfico de
-**Participação** (Respondidos × Pendentes) com a frase da taxa; parte 2 (página nova)
-**RESULTADOS POR PERGUNTA**: barras horizontais em % nas perguntas de escolha com a
-**Leitura dos resultados**, colunas em % nas notas (escala de 1 a 10 sempre com as
-dez colunas) com a média, as abertas entre aspas e a nota de **Fonte** no fim. Os
-gráficos desse documento são **barras de HTML/CSS**, exceção ao ECharts (§6): o
-documento fica com `display: none` até a impressão e o canvas nasceria com tamanho
-zero.
+O relatório de **enquetes** (com o card **Relatórios** e o PDF agregado
+`FichaEnquetesPdf`/`relatorio_enquetes_agregado`) saiu com o serviço de enquete
+(2026111727): não recriar.
 
 No relatório de avisos (`modo = publicacao` do `RelatoriosPainel`) **não há**
 Análise nem Arquivo: a bottom navigation tem só **Indicadores** e **Cadastrados**.
@@ -3544,8 +3506,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   cadastros segue presa à capability — a matriz esconde e libera leitura, não
   concede escrita. Cada bloco do **Relatório detalhado** exige a chave da
   **sua** modalidade (GA-06): `relatorio_listar` devolve só os blocos
-  liberados, e `relatorio_detalhar`/`relatorio_respostas` pedem `rel_enquete`,
-  `relatorio_registro` pede a chave da modalidade do registro
+  liberados, `relatorio_registro` pede a chave da modalidade do registro
   (`autorizacoes::chave_modalidade()`) e `relatorio_programacao`/`relatorio_curso`
   pedem `rel_programacao`/`rel_curso`. Uma chave não abre as demais.
 - Declarar em `db/access.php` e reforçar na API, por operação.
@@ -4204,7 +4165,7 @@ têm entidade: o diário usa a legenda na etapa **Fato observado** e o próprio
 diário na etapa **Diário de instrução**.
 
 - **Entidades** (`csv::ENTIDADES`): `csv.php` lê e grava o CSV de **cada
-  etapa**: `grupo`, `turma`, `subturma`, `modalidade`, `enquete`, `ocupacao`,
+  etapa**: `grupo`, `turma`, `subturma`, `ocupacao`,
   `setor`, `acao`, `vinculo`, as três etapas de unidades didáticas (`unidade`,
   `ementa`, `elemento`), as etapas dos fluxos de informes (`fluxo_tipo`,
   `informe_modalidade`, `informe_modalidade_texto`, `informe`), especialidades (`quadro`, `especialidade`, `certificacao`), competências/perfis
@@ -4228,10 +4189,6 @@ diário na etapa **Diário de instrução**.
   - grupo: `tipo,id,codigo,descricao,usuarios,coortes`
   - turma: `tipo,id,codigo,descricao,usuarios,grupos`
   - subturma: `tipo,id,codigo,descricao,usuarios,turmas`
-  - modalidade: `tipo,id,codigo,tipocodigo,perguntas,perfis,cursos,unidades,ementas,conteudos` (JSON com `tipo`,
-    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete; `cursos`, `unidades`, `ementas` e `conteudos` são os metadados curriculares opcionais, por Título ou `Título#id`, separados por `|`)
-  - enquete: `tipo,id,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
-    (o `codigo` é gerado pelo sistema e serve só de referência na exportação; a modalidade de fluxo vem da **modalidade**, por isso não há coluna de tipo aqui)
   - ocupação: `tipo,id,codigo,certificacoes,perfis` (as duas listas por `|`)
   - setor: `tipo,id,codigo`
   - vínculo: `tipo,id,usuario,ocupacoes,setores` (usuário por username ou id)
@@ -4444,42 +4401,8 @@ tipo;id;codigo;descricao;usuarios;turmas
 subturma;0;Subturma_9001;Subturma de exemplo;docente01;Turma exemplo
 ```
 
-A enquete **não tem etapa nem entidade de tipo**: o tipo dela é a **modalidade de
-fluxo**, cadastrado em Informes (exemplo em **Modalidade de fluxo**, abaixo) e
-referenciado pela **modalidade** em `tipocodigo`.
-
-**Modalidade de enquete** (etapa Modalidade):
-
-```csv
-tipo;nome;codigo;descricao;perguntas;perfis
-modalidade;Modalidade de clima;Modalidade_de_enquete_0001;Perguntas de exemplo;"[{ ""tipo"": ""escala10"", ""enunciado"": ""Como você avalia o atendimento?"" }]"
-```
-
-`perguntas` é um JSON em uma única célula: `tipo` é `curta`, `longa`,
-`alternativas5`, `numerica`, `escala10` ou `likert5`; `enunciado` é obrigatório;
-`unidades` é opcional e recebe as unidades didáticas da modalidade pelo Título
-(ou `Título#id`), separadas por `|`.
-`alternativas5` exige `alternativas` com exatamente 5 textos e o `likert5`
-fixa os cinco rótulos com peso (5 a 1), gravados no JSON da pergunta por
-`enquetes::validar_perguntas()`. No Excel/Calc,
-mantenha a célula entre aspas e as aspas internas duplicadas, como no exemplo.
-
-**Enquete** (etapa Enquete):
-
-```csv
-tipo;nome;codigo;modalidadecodigo;subturmas;usuarios;datainicio;datafim;anonima
-enquete;;;Modalidade_de_enquete_0001;Subturma exemplo;docente01;01/01/2027;31/12/2027;Não
-```
-
-`modalidadecodigo` precisa existir (a modalidade escolhe a modalidade de fluxo) e
-`subturmas` aceita nome ou `Nome#id`; `usuarios` acrescenta destinatários à
-lista das subturmas. As datas são `dd/mm/aaaa` (ou `aaaa-mm-dd`) e o
-encerramento é inclusivo até o fim do dia. O `codigo` (`Enquete_` + 4 números) é
-gerado pelo sistema: deixe vazio na importação; na exportação ele aparece só
-como referência, e a tela mostra o próximo na hora de encaminhar. A coluna
-`nome` é opcional: vazia, o código vira o rótulo do registro. `anonima` aceita
-`Sim`/`Não`. Importar uma enquete copia o fluxo da modalidade de fluxo e entrega nas
-caixas, como o formulário.
+As entidades `modalidade` (modalidade de enquete) e `enquete` saíram do CSV com o
+serviço de enquete (2026111727).
 
 **Ocupação** (etapa Ocupação, em Novos setores, ocupações e contextos ocupacionais):
 
@@ -5999,73 +5922,79 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 
 ### Plano de aprendizagem
 
-- **Atalho**: **Plano de aprendizagem** (`BookOpenReaderOutline`), o último do
-  grupo **Serviços** da Gestão; chave `plano` na matriz de Autorizações, no
-  padrão do **discente** (o passo `2026111676` acrescentou a chave à linha já
-  gravada do discente) e em `$fluxosacesso` do `gestao.php`, para a gestão
-  restrita do discente mostrar o atalho. Abre na página, só com **Novo**.
-- **Um plano por curso, sem tabela**: o plano é a **leitura** de cada vínculo de
-  curso (`_curso_vinculo.turmaids`) que cita uma turma do usuário
-  (`gestor::turmas_do_usuario()`, o índice `_turma_usuario`) — a mesma regra que
-  torna alguém discente (§15). O discente "recebe" o plano quando a turma dele é
-  vinculada ao curso e o perde quando o vínculo sai; não gravar planos.
-- **Conteúdo**: o curso, os **perfis por competências** dos vínculos (o
-  `perfilid` herdado do projeto) com as **competências** de cada perfil, e as
-  **unidades didáticas** do currículo, cada uma com as **ementas** e os
-  **conteúdos curriculares** (Te/Pr), mais o resumo "N de M concluídos". Cada
-  conteúdo mostra, em selos "Competências do perfil:", **só** as competências
-  dele (`_unidade_curricular_elemento.competenciaids`, lidas numa consulta só em
-  `planos()`) que **também** estão no perfil por competências do curso; as
-  demais ficam fora do plano e o conteúdo sem nenhuma em comum não mostra a linha.
-- **Conclusão por competência**: cada competência do perfil mostra o percentual
-  concluído (barra `role="progressbar"` + "N% · x de y conteúdos") = conteúdos
-  curriculares **distintos** do plano que têm a competência e estão
-  **concluídos** ÷ todos os conteúdos do plano que a têm (o mesmo conteúdo em
-  duas ementas conta uma vez; "em andamento" não conta como concluído). Sem
-  nenhum conteúdo com a competência o percentual é `null` e a tela mostra "Sem
-  conteúdos curriculares no plano", não 0%. O cálculo é do serviço
-  (`conteudos`/`concluidos`/`percentual` em cada competência), então acompanha o
-  plano reativo e a competência que mudou ganha o destaque.
-- **Situação igual à do Relatório discente**: as unidades, ementas e conteúdos
-  saem de `historico_discente::cursos_das_turmas()` — a montagem única que o
-  Relatório discente também usa (`cursos_academicos()` passa as turmas das
-  subturmas; o plano, as turmas do usuário) —, com a situação de
-  `_historico_status`.
-- **Reativo ao Relatório discente**: com a aba visível, a cada 10s a tela pede
-  só a **assinatura** das situações do discente
-  (`plano_aprendizagem_assinatura` → `planos_aprendizagem::assinatura()`: sha1
-  das linhas de `_historico_status` com tipo, referência, situação e
-  `timemodified` — muda também com duas gravações no mesmo segundo ou com a volta
-  à situação anterior) e relê o plano só quando ela muda, sem o "Carregando…".
-  O selo que mudou ganha o anel `gs-plano-mudou` por 8s e a mudança é anunciada
-  em `role="status"`. Voltar para a aba (`visibilitychange`) também
-  relê — a tela **não tem** botão Atualizar; a releitura automática não dispara toast de erro a cada ciclo.
-- **Layout da tela** (referência `PlanodeAprendizagem.png`, mestre-detalhe, classes
-  `gs-pa-*` locais do componente): à esquerda, o card do **curso** (tile, "Curso:
-  …", link para o perfil e o **Progresso Geral do Curso** = conteúdos concluídos ÷
-  conteúdos do plano), a lista **Unidades Didáticas (N)** com filtro por tipo
-  (chips "Todas/Disciplinas/Estágios/Projetos…", só os tipos presentes), ícone por
-  tipo, percentual, barra e marca de concluída, e o card **Perfil de Competências
-  do Curso** (média dos percentuais das competências). À direita, a trilha
-  "Plano de Aprendizagem › Unidade Didática" e o detalhe: cabeçalho da unidade
-  (tipo, situação, **Conclusão da Unidade**), abas `role="tablist"` (setas,
-  Home/End) **Ementas** (lista "Ementa N" + detalhe com os **Conteúdos
-  Curriculares** numerados "N.M" e as **Competências Vinculadas aos Conteúdos**
-  da ementa), **Competências da Unidade** e **Progresso** (por ementa), e três
-  indicadores em anel (Ementas concluídas pela situação, Conteúdos e
-  Competências a 100% na unidade). Escolher o card do perfil troca o detalhe
-  pelo perfil, com cada competência "C1…" e o percentual do servidor. Os
-  percentuais da unidade/ementa/competência no recorte são calculados na tela
-  sobre os mesmos dados (conteúdos distintos); conteúdo "Em andamento" mostra a
-  barra âmbar pela metade com o texto, sem percentual. Abaixo de 1100px as
-  colunas empilham e abaixo de 760px as grades internas viram uma coluna. A
-  escolha (curso, unidade, ementa, aba e filtro) é guardada por id e sobrevive à
-  releitura reativa.
-- **Serviço/API/tela**: `servicos/planos_aprendizagem.php` (`planos($userid)`),
-  ações `plano_aprendizagem_listar` (que já devolve a `assinatura`) e
-  `plano_aprendizagem_assinatura` (`null` no mapa: sempre o usuário da sessão,
-  sem `userid` no payload) e `gestao/PlanoAprendizagem.svelte`. Somente leitura:
-  nada é gravado nem auditado.
+- **Atalho**: **Plano de aprendizagem** (`BookOpenReaderOutline`), o último do grupo
+  **Serviços** da Gestão; chave `plano` na matriz, no padrão do **discente** e, desde a
+  `2026111728`, também do **docente** (o passo acrescentou a chave à linha gravada do
+  docente). Abre na página, na moldura `PainelServico`.
+- **Escolha**: o **curso acadêmico** (`plano_aprendizagem_cursos` →
+  `planos_aprendizagem::cursos()`: a gestão vê todos os cursos com vínculo; o docente,
+  os cursos cujo currículo tem unidade da sua designação em vigor; o discente, os da
+  sua turma) e a **unidade didática** do currículo do projeto pedagógico do curso
+  (`plano_aprendizagem_unidades`, na ordem do currículo; o docente que não é discente
+  do curso vê só as unidades que edita).
+- **Um plano por curso × unidade, a situação por discente**: a estrutura é a mesma
+  para toda a turma do curso (`_curso_vinculo.turmaids`); cada discente recebe o seu
+  plano pela **situação** da unidade, de cada ementa e de cada conteúdo — não
+  concluído, em andamento ou concluído —, que é a de `_historico_status`, a mesma do
+  Relatório discente (gravada por `historico_discente::salvar_status()`).
+- **Quem edita e executa**: a gestão (`manage`) em qualquer unidade e o **docente
+  designado** só nas unidades da designação em vigor
+  (`planos_aprendizagem::pode_editar_unidade()`); o discente só **visualiza o
+  próprio** plano (o servidor força `discenteid` = usuário e não devolve a lista de
+  discentes). Todas as ações têm `null` no mapa: a guarda é do serviço.
+- **Leitura** (`plano_aprendizagem_plano` → `planos_aprendizagem::plano()`): a unidade
+  (com a situação do discente escolhido), os **tópicos** dos cursos do Moodle do
+  vínculo da unidade no currículo (`_curriculo_vinculo.courseids` → `course_sections`,
+  nome pelo formato do curso), os **eventos** da programação que têm a unidade em
+  `unidadeids` e cujo curso acadêmico (o do evento, senão o da agenda) é o do plano
+  ou nenhum, o catálogo de **metodologias** (não arquivadas), as **ementas e
+  conteúdos** da unidade (ordem do currículo, montagem de
+  `historico_discente::cursos_das_turmas()`) com as **competências** de cada conteúdo
+  e a marca `noplano` (algum evento de algum tópico já o trabalha), as **avaliações**
+  (`curriculos::avaliacoes_dos_vinculos()`) e os discentes da turma (só para quem
+  edita). Tópico e evento que sumiram são ignorados na leitura.
+- **Tabela** `local_gestaoacademica_plano_evento` (passo `2026111728`): `cursoid`,
+  `unidadeid`, `courseid`, `sectionid`, `eventoid` e, por evento, `metodologiaids`,
+  `ementaids` e `conteudoids` (JSON), com índice único curso + unidade + tópico +
+  evento. É **própria do Gestão acadêmica**: o plano de unidade didática do formato de
+  curso Moderno (`format_modern_plano*`, tópico × evento × metodologia, com ementas e
+  conteúdos por tópico nas opções da seção) continua independente. Privacidade:
+  `TABELAS_COM_USUARIO_MODIFICADOR` e metadados próprios.
+- **Telas** (`gestao/PlanoAprendizagem.svelte` + `gestao/plano/`): três botões de modo
+  — só para quem edita a unidade; quem não edita cai direto na Visualização:
+  - **Edição do plano**: cada tópico (`plano/TopicoPlano.svelte`, agrupado pelo curso
+    do Moodle) escolhe **um ou mais eventos** e, por evento, **metodologias**,
+    **ementas** e **conteúdos curriculares das ementas escolhidas** (sem ementa o
+    seletor de conteúdos fica desabilitado; tirar uma ementa tira os conteúdos dela),
+    gravados por tópico em `plano_aprendizagem_topico_salvar` (confirmação do §9,
+    auditoria na entidade `plano_evento`); as **ementas e conteúdos** da unidade com
+    os selos **No plano**/**Falta vincular**, o aviso do que ainda falta vincular a um
+    tópico e as competências de cada conteúdo; e as **avaliações**.
+  - **Execução do plano de aprendizagem**: escolhe **um** discente e muda a situação
+    da unidade, das ementas e dos conteúdos; as mudanças ficam pendentes (destacadas)
+    até **Salvar situações**, com a confirmação do §9, e cada uma vai por
+    `plano_aprendizagem_situacao_salvar` (que confere a turma do curso e que a
+    referência é da unidade; uma linha de auditoria por alteração, entidade do
+    histórico discente).
+  - **Visualização do plano de aprendizagem**: tópicos com os eventos e, em cada um,
+    as metodologias, ementas e conteúdos; ementas e conteúdos com as competências e a
+    situação (do discente escolhido, opcional para quem edita); avaliações — tudo
+    somente leitura.
+- **Avaliações compartilhadas**: as avaliações do plano são as **mesmas** do vínculo da
+  unidade no currículo (aba Avaliações do formulário do currículo e modal do formato
+  Moderno). `plano/AvaliacoesPlano.svelte` lista, acrescenta (modalidade obrigatória,
+  sigla, ementas e um quiz opcional) e remove, e grava a lista inteira do vínculo por
+  `plano_aprendizagem_avaliacoes_salvar` → `curriculos::salvar_avaliacoes_de_vinculo()`
+  (a mesma porta, que valida, reconcilia — avaliação removida leva as notas, avisado na
+  confirmação — e audita `curriculo_avaliacoes_salvar` com a origem "pelo Plano de
+  aprendizagem"). `curriculos::avaliacoes_dos_vinculos()` e `avaliacoes_do_curso_moodle()`
+  usam a mesma montagem (`montar_avaliacoes()`).
+- **Compatibilidade**: `planos_aprendizagem::planos()` e `assinatura()` (o plano do
+  discente por curso) continuam, porque o formato de curso Moderno os lê
+  (`format_modern\external\get_plano_aprendizagem`); as ações
+  `plano_aprendizagem_listar`/`_assinatura` seguem no mapa. A tela antiga (mestre-detalhe
+  reativo do discente, referência `PlanodeAprendizagem.png`) saiu, substituída pelos três
+  modos acima.
 
 ### Relatório docente
 

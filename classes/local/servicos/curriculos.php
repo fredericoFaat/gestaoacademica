@@ -1420,12 +1420,40 @@ class curriculos {
      */
     public static function avaliacoes_do_curso_moodle(int $courseid): array {
         global $DB;
-        $saida = ['vinculos' => [], 'tipos' => []];
         $like = $DB->sql_like('courseids', ':padrao');
         $vinculos = array_filter(
             $DB->get_records_select(self::TABELA_VINCULO, $like, ['padrao' => '%' . $courseid . '%'], 'sortorder ASC, id ASC'),
             static fn(\stdClass $v): bool => in_array($courseid, comum::ids_array($v->courseids), true)
         );
+        return self::montar_avaliacoes($vinculos);
+    }
+
+    /**
+     * Avaliações de vínculos do currículo escolhidos pelo id, no mesmo formato de
+     * {@see avaliacoes_do_curso_moodle()}: é o que o Plano de aprendizagem mostra e
+     * edita para a unidade didática do curso acadêmico (a criação é compartilhada
+     * com o formulário do currículo e com o formato de curso Moderno).
+     *
+     * @param int[] $vinculoids
+     * @return array vinculos (lista) e tipos (modalidades de avaliação ativas)
+     */
+    public static function avaliacoes_dos_vinculos(array $vinculoids): array {
+        global $DB;
+        $ids = comum::ids_array($vinculoids);
+        $vinculos = $ids ? $DB->get_records_list(self::TABELA_VINCULO, 'id', $ids, 'sortorder ASC, id ASC') : [];
+        return self::montar_avaliacoes($vinculos);
+    }
+
+    /**
+     * Monta as avaliações dos vínculos informados: as ementas da unidade, os
+     * quizzes dos cursos do vínculo e as notas já lançadas de cada avaliação.
+     *
+     * @param \stdClass[] $vinculos linhas de `_curriculo_vinculo`
+     * @return array vinculos (lista) e tipos (modalidades de avaliação ativas)
+     */
+    private static function montar_avaliacoes(array $vinculos): array {
+        global $DB;
+        $saida = ['vinculos' => [], 'tipos' => []];
         foreach ($DB->get_records(self::TABELA_AVALIACAO_TIPO, ['arquivado' => 0], 'title ASC, id ASC', 'id, title') as $tipo) {
             $saida['tipos'][] = ['id' => (int) $tipo->id, 'title' => (string) $tipo->title];
         }
@@ -1489,7 +1517,8 @@ class curriculos {
      * @param int $userid
      * @return int total de avaliações do vínculo depois da gravação
      */
-    public static function salvar_avaliacoes_de_vinculo(int $vinculoid, array $avaliacoes, int $userid): int {
+    public static function salvar_avaliacoes_de_vinculo(int $vinculoid, array $avaliacoes, int $userid,
+            string $origem = 'pelo formato de curso Moderno'): int {
         global $DB;
         $vinculo = $DB->get_record(self::TABELA_VINCULO, ['id' => $vinculoid]);
         if (!$vinculo) {
@@ -1507,7 +1536,7 @@ class curriculos {
                 'curriculo_avaliacoes_salvar',
                 \local_gestaoacademica\local\auditoria::entidade('curriculo', self::VINCULO),
                 $vinculoid,
-                'Avaliações da unidade didática do vínculo #' . $vinculoid . ' salvas pelo formato de curso Moderno: '
+                'Avaliações da unidade didática do vínculo #' . $vinculoid . ' salvas ' . $origem . ': '
                     . count($normalizadas) . ' avaliação(ões).',
                 ['vinculoid' => $vinculoid, 'avaliacoes' => count($normalizadas)],
                 $userid

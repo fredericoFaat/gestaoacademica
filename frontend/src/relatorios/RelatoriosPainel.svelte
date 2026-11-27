@@ -53,7 +53,6 @@
     import { montarFichasDiario } from './paineis/fichaDiario';
     import { montarFichas } from './paineis/fichaPresenca';
     import { antesDoCabecalho, portal } from '../lib/portal';
-    import PainelEnquetes from './paineis/PainelEnquetes.svelte';
     import PainelProgramacao from './paineis/PainelProgramacao.svelte';
     import PainelCursos from './paineis/PainelCursos.svelte';
     import PainelInformes from './paineis/PainelInformes.svelte';
@@ -70,14 +69,12 @@
     // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
     // detalhada): o pai passa as contagens do filtro e recebe o clique do
     // gráfico pelo `abrirDetalheGrafico`.
-    import KpisEnquetes from './paineis/KpisEnquetes.svelte';
     import KpisInformes from './paineis/KpisInformes.svelte';
     import KpisPublicacoes from './paineis/KpisPublicacoes.svelte';
     import KpisListas from './paineis/KpisListas.svelte';
     import KpisDiarios from './paineis/KpisDiarios.svelte';
     import KpisRotinas from './paineis/KpisRotinas.svelte';
     import RelatorioPdfRotinas from './paineis/RelatorioPdfRotinas.svelte';
-    import RelatorioPdfEnquetes from './paineis/RelatorioPdfEnquetes.svelte';
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
     import Kpi from './paineis/Kpi.svelte';
@@ -85,7 +82,6 @@
     import IntegracaoProgramacaoDiario from './paineis/IntegracaoProgramacaoDiario.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
-    import DetalheEnquete from './paineis/DetalheEnquete.svelte';
     // O Painel cognitivo agora é embutido pelo Diagnóstico discente (um só item).
     // desempenho por função (neuro), a dificuldade dos itens (TRI) e o contexto
     // registrado no diário de instrução — AGENTS.md §16.
@@ -119,7 +115,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         | 'docente';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
-    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'rotina' | 'publicacao' | 'programacao' | 'curso';
+    type Modo = 'informe' | 'lista_presenca' | 'diario' | 'rotina' | 'publicacao' | 'programacao' | 'curso';
     /** Modalidades com tela de Análise e de Arquivo. */
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     /** Seções internas do detalhe do curso acadêmico. */
@@ -583,7 +579,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * O Dashboard chega com ?modo=... na página, e a primeira renderização já
      * abre a modalidade pedida (o valor vem validado pelo PHP).
      */
-    let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
+    let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'informe'));
 
     // Cards do Relatório de enquetes — Análise, Arquivo, Indicadores (filtros,
     // KPIs e gráficos) e Cadastrados — abrem logo abaixo do cabeçalho, **um de
@@ -598,8 +594,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let cadastradosAbertos = $derived(cardEnquete === 'cadastrados');
     // "Relatório em PDF" (lista de presença e diário), depois de Cadastrados.
     let pdfAberto = $derived(cardEnquete === 'pdf');
-    // Card Relatórios do relatório de enquetes: PDF agregado das enquetes escolhidas.
-    let relatoriosEnqueteAbertos = $derived(cardEnquete === 'relatorios');
+    // Card Relatórios (o relatório curricular do curso).
+    let relatoriosAbertos = $derived(cardEnquete === 'relatorios');
     // O accordion interno dos indicadores fica fechado: o item Indicadores da
     // bottom navigation só mostra o card, e quem abre o accordion é o usuário.
     let acordeaoIndicadores = $state(false);
@@ -616,24 +612,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // padrão, Analisar/Arquivar e Excluir selecionados na linha dos Cadastrados,
     // detalhe embaixo da tabela, sem impressão nem CSV no detalhe, e a bottom
     // navigation fechando o detalhe aberto.
-    const MODOS_PADRAO_AVISO: Modo[] = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    const MODOS_PADRAO_AVISO: Modo[] = ['informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
     // Programação e cursos seguem a UI do padrão (Indicadores por padrão, detalhe
     // embaixo da tabela, sem impressão nem CSV no detalhe, bottom navigation
     // fechando o detalhe e Excluir selecionados), sem Analisar/Arquivar: não têm fluxo.
     const MODOS_PADRAO_UI: Modo[] = [...MODOS_PADRAO_AVISO, 'programacao', 'curso'];
-    const MODOS_CARDS: Modo[] = ['enquete', 'informe', 'publicacao', 'diario', 'rotina', 'curso', 'lista_presenca', 'programacao'];
+    const MODOS_CARDS: Modo[] = ['informe', 'publicacao', 'diario', 'rotina', 'curso', 'lista_presenca', 'programacao'];
     let modoComCards = $derived(MODOS_CARDS.includes(modo));
     // Relatórios em que o card de Cadastrados fica sempre na página, depois do de
     // Filtros, indicadores e gráficos (sem o item Cadastrados na bottom navigation).
-    const MODOS_CADASTRADOS_FIXOS: Modo[] = ['informe', 'publicacao', 'enquete', 'programacao', 'lista_presenca',
+    const MODOS_CADASTRADOS_FIXOS: Modo[] = ['informe', 'publicacao', 'programacao', 'lista_presenca',
         'diario', 'rotina', 'curso'];
     let cadastradosFixos = $derived(MODOS_CADASTRADOS_FIXOS.includes(modo));
     // O item Relatórios/Relatório em PDF da bottom navigation mostra só o card
     // dele: os cards fixos de Indicadores e de Cadastrados saem da página.
-    let listasFixasVisiveis = $derived(cadastradosFixos && !pdfAberto && !relatoriosEnqueteAbertos);
+    let listasFixasVisiveis = $derived(cadastradosFixos && !pdfAberto && !relatoriosAbertos);
     // Relatórios sem o card do cabeçalho (título da modalidade): só a bottom
     // navigation fica, sem a moldura do card.
-    const MODOS_SEM_CABECALHO: Modo[] = ['enquete', 'informe', 'diario', 'rotina', 'curso', 'programacao', 'publicacao',
+    const MODOS_SEM_CABECALHO: Modo[] = ['informe', 'diario', 'rotina', 'curso', 'programacao', 'publicacao',
         'lista_presenca'];
     let semCartaoCabecalho = $derived(MODOS_SEM_CABECALHO.includes(modo));
     $effect(() => {
@@ -654,7 +650,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // página); Relatórios na enquete, na lista e nos diários.
     let colunasBottomNav = $derived(COLUNAS_BOTTOM_NAV[
         (cadastradosFixos ? 1 : 2)
-        + (['enquete', 'lista_presenca', 'diario', 'rotina'].includes(modo) ? 1 : 0) - 1]);
+        + (['lista_presenca', 'diario', 'rotina'].includes(modo) ? 1 : 0) - 1]);
 
     function alternarCardEnquete(card: CardEnquete): void {
         // Enquete, formulário e aviso: qualquer item da bottom navigation fecha o
@@ -688,8 +684,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // Com Indicadores e Cadastrados fixos, o card de Relatórios abre depois deles:
         // a página rola até ele.
         if (cadastradosFixos && (cardEnquete === 'pdf' || cardEnquete === 'relatorios')) {
-            const alvo = modo === 'enquete' ? 'gs-enquete-relatorios'
-                : modo === 'curso' ? 'gs-curso-relatorios'
+            const alvo = modo === 'curso' ? 'gs-curso-relatorios'
                 : modo === 'diario' ? 'gs-diario-pdf' : modo === 'rotina' ? 'gs-rotina-pdf' : 'gs-lista-pdf';
             void tick().then(() => document.getElementById(alvo)
                 ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -712,11 +707,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         alternarCardEnquete('pdf');
     }
 
-    function alternarRelatoriosEnquete(): void {
+
+    function alternarRelatorios(): void {
         alternarCardEnquete('relatorios');
         // Cursos: trocar de card fecha o detalhe; ao voltar, o curso já escolhido
         // no card Relatórios é recarregado.
-        if (modo === 'curso' && relatoriosEnqueteAbertos && cursoRelatorioId > 0
+        if (modo === 'curso' && relatoriosAbertos && cursoRelatorioId > 0
             && cursoAbertoId !== cursoRelatorioId) {
             void escolherCursoRelatorio(cursoRelatorioId);
         }
@@ -772,10 +768,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let detalheId = $state<number | null>(null);
     let painelDetalhe = $state<HTMLElement>();
     let painelProgramacaoDetalhe = $state<HTMLElement>();
-    /** Detalhes abertos na própria página (o Relatório não usa o drawer para eles). */
-    // O componente declara `elemento` com fallback null e é bindável: iniciar
-    // em undefined causa `props_invalid_value` ao montar o detalhe em Svelte 5.
-    let painelEnqueteDetalhe = $state<HTMLElement | null>(null);
     let painelInformeDetalhe = $state<HTMLElement>();
     let painelRegistroDetalhe = $state<HTMLElement>();
     let painelCursoDetalhe = $state<HTMLElement | null>(null);
@@ -803,14 +795,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     type ItemSidebar = { rotulo: string; modo?: Modo; secao?: Secao; separador?: boolean };
 
     /** Ordem da sidebar (§1), depois do Dashboard e do divisor dele: os relatórios
-     *  de serviço (formulários, avisos, enquetes, programação, listas de presença e
+     *  de serviço (formulários, avisos, programação, listas de presença e
      *  diários) — divisor — cursos e os relatórios discente e docente — divisor —
      *  o Explorador de formação e o Perfil cognitivo. `separador` desenha o divisor
      *  antes do item. */
     const SIDEBAR_RELATORIO: ItemSidebar[] = [
         { modo: 'informe', rotulo: 'Relatório de formulários' },
         { modo: 'publicacao', rotulo: 'Relatório de avisos' },
-        { modo: 'enquete', rotulo: 'Relatório de enquetes' },
         { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
         { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
@@ -1061,9 +1052,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtradasProgramacoes = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item)));
     let filtradasCursos = $derived(cursos.filter(passaFiltrosCurso));
 
-    // Bases de comparação: preservam situação, tipo, busca e demais filtros,
-    // mas removem apenas a janela temporal já existente em cada relatório.
-    let baseComparacaoEnquetes = $derived(resumo.filter((item) => passaFiltrosEnquete(item, true)));
     let baseComparacaoInformes = $derived(informes.filter((item) => passaFiltrosInforme(item, true)));
     let baseComparacaoAvisos = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item, true)));
     let baseComparacaoListas = $derived(listas.filter((item) => passaFiltrosLista(item, true)));
@@ -1098,8 +1086,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             etapaatual?: EtapaInforme | null;
         }> = [];
 
-        if (modo === 'enquete') registrosFluxo = filtradasEnquetes;
-        else if (modo === 'informe') registrosFluxo = filtradasInformes;
+        if (modo === 'informe') registrosFluxo = filtradasInformes;
         else if (modo === 'publicacao') registrosFluxo = filtradasPublicacoes;
         else if (modo === 'lista_presenca') registrosFluxo = filtradasListas;
         else if (modo === 'diario') registrosFluxo = filtradasDiarios;
@@ -1149,14 +1136,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }))
             .sort((a, b) => b.quantidade - a.quantidade || b.idadeMediaDias - a.idadeMediaDias);
 
-        if (modo === 'enquete') {
-            const vencidas = filtradasEnquetes.filter((item) => item.datafim > 0 && item.datafim < agora && item.pendentes > 0);
-            if (vencidas.length) alertas.push({
-                id: 'enquetes-vencidas', titulo: 'Enquetes encerradas com respostas pendentes',
-                descricao: `${vencidas.length} enquete(s) ultrapassaram a data final e ainda possuem participantes pendentes.`,
-                severidade: 'atencao', quantidade: vencidas.length,
-            });
-        } else if (modo === 'programacao') {
+        if (modo === 'programacao') {
             const integracoes = filtradasProgramacoes.map((item) => item.integracao).filter((item) => item !== null && item !== undefined);
             if (integracoes.length) {
                 const semVinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
@@ -1378,8 +1358,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Tipos disponíveis no modo ativo, para o filtro de tipo. */
     let tiposDoModo = $derived.by(() => {
-        const itens = modo === 'enquete' ? resumo
-            : modo === 'informe' ? informes
+        const itens = modo === 'informe' ? informes
                 : modo === 'lista_presenca' ? listas
                     : modo === 'diario' ? diarios
                         : modo === 'rotina' ? rotinas
@@ -2429,167 +2408,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { rotulo: 'Ausentes sem motivo', total: statsPresenca.semMotivo, cor: PALETA_GRAFICO[2] },
     ].filter((fatia) => fatia.total > 0));
 
-    /** Indicadores do relatório de enquetes, sempre sobre a lista filtrada. */
-    let kpisEnquete = $derived.by(() => {
-        const lista = filtradasEnquetes;
-        const arquivadas = lista.filter((enquete) => enquete.arquivada).length;
-        const respondidos = lista.reduce((soma, enquete) => soma + enquete.respondidos, 0);
-        const enviados = lista.reduce((soma, enquete) => soma + enquete.enviados, 0);
-        // Tempo no fluxo: da criação ao arquivamento, como nos outros relatórios.
-        const tempos = lista
-            .filter((enquete) => enquete.arquivada && enquete.arquivadaem > 0)
-            .map((enquete) => diasEntre(enquete.timecreated, enquete.arquivadaem));
-        const mediatempo = media(tempos);
-        return {
-            total: lista.length,
-            andamento: lista.length - arquivadas,
-            arquivadas,
-            // Taxa média: média simples das enquetes, como no KPI do informe.
-            taxaMedia: lista.length
-                ? Math.round(lista.reduce((soma, enquete) => soma + enquete.taxa, 0) / lista.length)
-                : 0,
-            // Taxa consolidada: todas as respostas sobre todos os encaminhamentos.
-            taxaGeral: enviados ? Math.round((respondidos / enviados) * 100) : 0,
-            respondidos,
-            enviados,
-            tempoMedio: mediatempo === null ? null : Math.round(mediatempo),
-        };
-    });
 
-    /** Taxa de resposta de cada enquete, da maior para a menor (até oito no gráfico). */
-    let taxaPorEnquete = $derived.by((): BarraPadrao[] => [...filtradasEnquetes]
-        .sort((a, b) => b.taxa - a.taxa || a.name.localeCompare(b.name, 'pt-BR'))
-        .slice(0, 8)
-        .map((enquete) => ({
-            id: enquete.id,
-            rotulo: enquete.name,
-            valor: enquete.taxa,
-            max: 100,
-            detalhe: {
-                Enquete: enquete.name,
-                Taxa: `${enquete.taxa}%`,
-                Respondidos: enquete.respondidos,
-                Encaminhados: enquete.enviados,
-            },
-        })));
 
-    let fatiasTipoEnquete = $derived.by((): FatiaGrafico[] => {
-        const mapa = new Map<string, number>();
-        for (const enquete of filtradasEnquetes) {
-            const rotulo = enquete.tipo || 'Sem tipo';
-            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
-        }
-        return [...mapa.entries()]
-            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
-            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
-    });
 
-    let fatiasSituacaoEnquete = $derived.by((): FatiaGrafico[] => [
-        { rotulo: 'Em andamento', total: kpisEnquete.andamento, cor: PALETA_GRAFICO[0] },
-        { rotulo: 'Arquivadas', total: kpisEnquete.arquivadas, cor: PALETA_GRAFICO[1] },
-    ].filter((fatia) => fatia.total > 0));
 
-    /** Respostas recebidas nos seis últimos meses, nas enquetes do filtro. */
-    let volumeRespostas = $derived.by(() => {
-        const ids = new Set(filtradasEnquetes.map((enquete) => enquete.id));
-        const hoje = new Date();
-        const meses: { rotulo: string; total: number }[] = [];
-        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
-            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
-            const inicio = Math.floor(referencia.getTime() / 1000);
-            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
-            const fim = Math.floor(seguinte.getTime() / 1000);
-            meses.push({
-                rotulo: MESES_CURTOS[referencia.getMonth()],
-                total: respostas.filter((resposta) => ids.has(resposta.enquete.id)
-                    && resposta.timecreated >= inicio && resposta.timecreated < fim).length,
-            });
-        }
-        return meses;
-    });
-    let maiorVolumeRespostas = $derived(Math.max(1, ...volumeRespostas.map((mes) => mes.total)));
 
-    /** Filtros da enquete que mudam a mensagem de lista vazia. */
-    let filtrosEnqueteAtivos = $derived(
-        filtro !== 'todas' || filtroTipo !== 'todos' || filtroEnqueteInicio !== '' || filtroEnqueteFim !== ''
-            || filtroEnqueteModalidade > 0 || filtroAnonima !== 'todas' || filtroTaxaMin > 0
-            || buscaEnquete.trim() !== '',
-    );
 
-    /** Modalidades das enquetes carregadas, para o filtro de modalidade. */
-    let modalidadesDasEnquetes = $derived.by(() => {
-        const mapa = new Map<number, string>();
-        for (const enquete of resumo) {
-            if (enquete.modalidadeid > 0) {
-                mapa.set(enquete.modalidadeid, enquete.modalidade);
-            }
-        }
-        return [...mapa.entries()]
-            .map(([id, nome]) => ({ id, nome }))
-            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    });
 
-    /** Modalidade da seleção: depois da primeira marca, só entra enquete da mesma modalidade. */
-    let modalidadeDaSelecao = $derived(
-        resumo.find((enquete) => enquete.id === enquetesSelecionadas[0])?.modalidadeid ?? 0,
-    );
 
-    /** Marca ou desmarca uma enquete; trocar de modalidade recomeça a seleção. */
-    function alternarEnquete(id: number): void {
-        if (enquetesSelecionadas.includes(id)) {
-            enquetesSelecionadas = enquetesSelecionadas.filter((item) => item !== id);
-            return;
-        }
-        const alvo = resumo.find((enquete) => enquete.id === id);
-        if (!alvo) {
-            return;
-        }
-        if (modalidadeDaSelecao > 0 && alvo.modalidadeid !== modalidadeDaSelecao) {
-            enquetesSelecionadas = [id];
-            return;
-        }
-        enquetesSelecionadas = [...enquetesSelecionadas, id];
-    }
 
-    /**
-     * Marca todas as enquetes filtradas (da mesma modalidade) ou limpa a seleção.
-     *
-     * "Todas" respeita a modalidade da seleção atual (ou o da primeira enquete
-     * filtrada), porque o CSV matriz só fecha com enquetes de uma modalidade.
-     */
-    let enquetesMarcaTodas = $derived.by(() => {
-        const modalidade = modalidadeDaSelecao || (filtradasEnquetes[0]?.modalidadeid ?? 0);
-        return filtradasEnquetes.filter((enquete) => modalidade === 0 || enquete.modalidadeid === modalidade);
-    });
 
-    function alternarTodasEnquetes(): void {
-        const ids = enquetesMarcaTodas.map((enquete) => enquete.id);
-        const todasMarcadas = ids.length > 0 && ids.every((id) => enquetesSelecionadas.includes(id));
-        enquetesSelecionadas = todasMarcadas ? [] : ids;
-    }
 
-    let todasEnquetesMarcadas = $derived(
-        enquetesMarcaTodas.length > 0
-            && enquetesMarcaTodas.every((enquete) => enquetesSelecionadas.includes(enquete.id)),
-    );
-    let enquetesDaExportacao = $derived.by(() => {
-        const base = enquetesSelecionadas.length > 0
-            ? resumo.filter((enquete) => enquetesSelecionadas.includes(enquete.id))
-            : filtradasEnquetes;
-        // A matriz do CSV exige uma modalidade só: a primeira enquete define as colunas.
-        const modalidade = base[0]?.modalidadeid ?? 0;
-        return modalidade === 0 ? base : base.filter((enquete) => enquete.modalidadeid === modalidade);
-    });
 
-    let textoVazioEnquetes = $derived(
-        filtrosEnqueteAtivos
-            ? 'Nenhuma enquete com os filtros selecionados.'
-            : filtro === 'arquivadas'
-              ? 'Nenhuma enquete arquivada.'
-              : filtro === 'ativas'
-                ? 'Nenhuma enquete em andamento.'
-                : 'Nenhuma enquete cadastrada.',
-    );
 
     /** Faixa semafórica da taxa de resposta (verde ≥70%, amarelo 40–69%, vermelho <40%). */
     /**
@@ -3120,8 +2950,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         programacao: 'Os dias e os eventos de cada uma também saem.',
         curso: 'Os vínculos e os níveis de complexidade de cada um também saem.',
     };
-    let selecaoExclusao = $derived(modo === 'enquete' ? enquetesSelecionadas
-        : modo === 'informe' ? informesSelecionados
+    let selecaoExclusao = $derived(modo === 'informe' ? informesSelecionados
             : modo === 'lista_presenca' ? listasSelecionadas
                 : modo === 'diario' ? diariosSelecionados
                     : modo === 'rotina' ? rotinasSelecionadas
@@ -3152,9 +2981,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             toasts?.mostrar('error', resposta.error);
             return;
         }
-        if (tipo === 'enquete') {
-            enquetesSelecionadas = [];
-        } else if (tipo === 'informe') {
+        if (tipo === 'informe') {
             informesSelecionados = [];
         } else if (tipo === 'lista_presenca') {
             listasSelecionadas = [];
@@ -3539,20 +3366,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         buscaAluno = '';
     }
 
-    /**
-     * Abre os resultados da enquete na própria página, acima da lista
-     * (AGENTS.md §12): a enquete não usa o drawer da direita.
-     */
-    async function abrirResultados(enqueteid: number, evento: MouseEvent): Promise<void> {
-        detalheGatilho = evento.currentTarget as HTMLElement;
-        detalheId = null;
-        enqueteAbertaId = enqueteid;
-        limparResultados();
-        await Promise.all([carregarResultado(enqueteid), carregarAuditoria(enqueteid)]);
-        await tick();
-        // O detalhe abre na própria página: o foco vai para o cartão dele.
-        painelEnqueteDetalhe?.focus();
-    }
 
     /**
      * Carrega o resultado consolidado de um informe (somente leitura).
@@ -3826,63 +3639,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         baixarCsv(`relatorio-${registro.enquete.title.toLowerCase()}.csv`, linhas);
     }
 
-    /**
-     * Exporta as enquetes selecionadas (ou a lista filtrada) numa matriz CSV:
-     * **uma coluna por pergunta e uma linha por resposta**.
-     *
-     * A matriz só fecha com enquetes da mesma modalidade, por isso a seleção trava
-     * na modalidade da primeira marca. As respostas vêm da API sem o limite da tela:
-     * o arquivo precisa das enquetes inteiras.
-     */
-    async function exportarEnquetesCsv(): Promise<void> {
-        const enquetes = enquetesDaExportacao;
-        const ids = enquetes.map((enquete) => enquete.id);
-        if (!ids.length) {
-            return;
-        }
-        const resposta = await operationApi<{ respostas: Resposta[] }>(
-            config.apiUrl,
-            config.sesskey,
-            'relatorio_respostas',
-            { enqueteids: ids },
-        );
-        if (!resposta.ok) {
-            toasts?.mostrar('error', resposta.error);
-            return;
-        }
-        const respostasExportar = resposta.respostas ?? [];
-        // Colunas na ordem das perguntas da modalidade (a primeira resposta já traz
-        // todos os enunciados; as demais confirmam a mesma ordem).
-        const colunas = new Map<number, string>();
-        for (const item of respostasExportar) {
-            for (const pergunta of item.itens) {
-                if (!colunas.has(pergunta.ordem)) {
-                    colunas.set(pergunta.ordem, pergunta.enunciado);
-                }
-            }
-        }
-        const ordens = [...colunas.keys()].sort((a, b) => a - b);
-        // Sem a coluna Título (a enquete é identificada na primeira coluna): a
-        // data e a hora da resposta ficam em colunas próprias.
-        const linhas: string[][] = [[
-            'Enquete', 'Modalidade', 'Perfis da modalidade', 'Respondente', 'Data', 'hora',
-            ...ordens.map((ordem) => `${ordem}. ${colunas.get(ordem) ?? ''}`),
-        ]];
-        for (const item of respostasExportar) {
-            const porOrdem = new Map(item.itens.map((pergunta) => [pergunta.ordem, pergunta.resposta]));
-            linhas.push([
-                item.enquete.name,
-                item.modalidade,
-                celulaPerfis(item.modalidadeperfis),
-                item.anonima ? 'Anônima' : item.usuario,
-                dataCurta(item.timecreated),
-                horaCurta(item.timecreated),
-                ...ordens.map((ordem) => porOrdem.get(ordem) ?? ''),
-            ]);
-        }
-        baixarCsv('relatorio-enquetes.csv', linhas);
-        toasts?.mostrar('success', `CSV gerado com ${respostasExportar.length} resposta(s) de ${enquetes.length} enquete(s).`);
-    }
 
     /**
      * Exporta a lista filtrada de informes em CSV.
@@ -4381,11 +4137,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {#if podeAnalisar}
             <div class="gs-atalhos-grupo">
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                    onclick={(evento) => abrirAnalise(evento, 'enquete')}>
-                    <ClipboardListOutline />
-                    <span>Análise de enquete</span>
-                </button>
-                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'informe')}>
                     <IconeInforme />
                     <span>Análise de formulário</span>
@@ -4405,11 +4156,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
         {#if !podeVer && podeArquivar}
             <div class="gs-atalhos-grupo">
-                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                    onclick={(evento) => abrirArquivo(evento, 'enquete')}>
-                    <ClipboardListOutline />
-                    <span>Arquivo de enquete</span>
-                </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'informe')}>
                     <IconeInforme />
@@ -4543,28 +4289,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if !semCartaoCabecalho}
                                 {@render cabecalhoRelatorio()}
                             {/if}
-                            {#if modo === 'enquete'}
-                                <!-- Ações do Relatório de enquetes na bottom navigation do
-                                     Flowbite Svelte, fixa no rodapé da tela: um card de cada
-                                     vez abaixo do cabeçalho, com o item ativo marcado (§1). -->
-                                <BottomNav position="fixed" class="gs-bottom-nav"
-                                    classes={{ inner: colunasBottomNav }}
-                                    aria-label="Ações do relatório de enquetes">
-                                    <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
-                                         Analisar/Arquivar ficam na linha dos Cadastrados. -->
-                                    <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
-                                        aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
-                                        <GridOutline />
-                                        <span class="gs-bn-rotulo">Indicadores</span>
-                                    </BottomNavItem>
-                                    <BottomNavItem btnName="Relatórios" active={relatoriosEnqueteAbertos}
-                                        aria-pressed={relatoriosEnqueteAbertos} aria-controls="gs-enquete-relatorios"
-                                        onclick={alternarRelatoriosEnquete}>
-                                        <FileChartBarOutline />
-                                        <span class="gs-bn-rotulo">Relatórios</span>
-                                    </BottomNavItem>
-                                </BottomNav>
-                            {/if}
                     {#if modo === 'informe'}
                         <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
                              Svelte, fixa no rodapé): um card de cada vez, item ativo marcado. -->
@@ -4683,9 +4407,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
                             </BottomNavItem>
-                            <BottomNavItem btnName="Relatórios" active={relatoriosEnqueteAbertos}
-                                aria-pressed={relatoriosEnqueteAbertos} aria-controls="gs-curso-relatorios"
-                                onclick={alternarRelatoriosEnquete}>
+                            <BottomNavItem btnName="Relatórios" active={relatoriosAbertos}
+                                aria-pressed={relatoriosAbertos} aria-controls="gs-curso-relatorios"
+                                onclick={alternarRelatorios}>
                                 <FileChartBarOutline />
                                 <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
@@ -4710,7 +4434,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             podeGerir: config.podeGerir }}
                                         naPagina
                                         semCabecalho
-                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : modo === 'diario' ? 'lista_presenca' : 'enquete'}
+                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : 'lista_presenca'}
                                         registroInicial={analiseEnqueteRegistro}
                                         diario={modo === 'diario'}
                                         aoAtualizar={atualizarRelatorios} />
@@ -4731,7 +4455,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             podeGerir: config.podeGerir }}
                                         naPagina
                                         semCabecalho
-                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : modo === 'diario' ? 'lista_presenca' : 'enquete'}
+                                        modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : 'lista_presenca'}
                                         registroInicial={arquivoEnqueteRegistro}
                                         diario={modo === 'diario'}
                                         aoAtualizar={atualizarRelatorios} />
@@ -4757,7 +4481,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                              (§1). -->
                         {#snippet barraFiltros()}
                     <div class="gs-barra"
-                        class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
+                        class:gs-barra-ampla={modo === 'informe'
                             || modo === 'publicacao' || modo === 'lista_presenca'
                             || modo === 'diario' || modo === 'rotina' || modo === 'programacao'
                             || modo === 'curso'}>
@@ -4849,55 +4573,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título, turma ou especialidade"
                                     bind:value={buscaCurso} />
-                            </label>
-                        {/if}
-                        {#if modo === 'enquete'}
-                            <label class="gs-filtro">
-                                <span>Período</span>
-                                <span class="gs-barra-datas">
-                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Iniciadas a partir de"
-                                        bind:value={filtroEnqueteInicio} />
-                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Iniciadas até"
-                                        bind:value={filtroEnqueteFim} />
-                                </span>
-                            </label>
-                            <label class="gs-filtro">
-                                <span>Modalidade</span>
-                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroEnqueteModalidade}>
-                                    <option value={0}>Todos</option>
-                                    {#each modalidadesDasEnquetes as modalidade (modalidade.id)}
-                                        <option value={modalidade.id}>{modalidade.nome}</option>
-                                    {/each}
-                                </select>
-                            </label>
-                            <label class="gs-filtro">
-                                <span>Tarefa</span>
-                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroMinhaTarefa}>
-                                    <option value="todas">Todas</option>
-                                    <option value="minha">Com tarefa minha</option>
-                                </select>
-                            </label>
-                            <label class="gs-filtro">
-                                <span>Anônima</span>
-                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroAnonima}>
-                                    <option value="todas">Todas</option>
-                                    <option value="sim">Sim</option>
-                                    <option value="nao">Não</option>
-                                </select>
-                            </label>
-                            <label class="gs-filtro">
-                                <span>Taxa mínima</span>
-                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroTaxaMin}>
-                                    <option value={0}>Qualquer</option>
-                                    <option value={25}>≥ 25%</option>
-                                    <option value={50}>≥ 50%</option>
-                                    <option value={75}>≥ 75%</option>
-                                </select>
-                            </label>
-                            <label class="gs-filtro gs-filtro-busca">
-                                <span>Buscar</span>
-                                <input type="search" class="sys-campo sys-campo-sm"
-                                    placeholder="Título ou modalidade" bind:value={buscaEnquete} />
                             </label>
                         {/if}
                         {#if modo === 'informe'}
@@ -5106,9 +4781,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {#if erro}
                                     <Alerta tom="erro" papel="alert">{erro}</Alerta>
                                 {/if}
-                                {#if modo === 'enquete'}
-                                    <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} registrosComparacao={baseComparacaoEnquetes.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="enquetes" aoDetalhe={abrirDetalheGrafico} />
-                                {:else if modo === 'informe'}
+                                {#if modo === 'informe'}
                                     <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} registrosComparacao={baseComparacaoInformes.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="informes" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'publicacao'}
                                     <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} registrosComparacao={baseComparacaoAvisos.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="avisos" aoDetalhe={abrirDetalheGrafico} />
@@ -5136,54 +4809,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {#if !MODOS_PADRAO_AVISO.includes(modo)}
                         {@render detalheRegistroPagina()}
                     {/if}
-                    {#if modo === 'enquete'}
-                        <!-- A lista de enquetes cadastradas só aparece quando o botão
-                             Cadastrados é acionado (§1). -->
-                        {#if cadastradosAbertos || listasFixasVisiveis}
-                            <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
-                             card já aberto e o resumo recolhe a lista. -->
-                            <section id="gs-lista-enquetes" class="sys-cartao"
-                                aria-label="Enquetes cadastradas">
-                                <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
-                                <summary class="gs-acordeao-resumo">Enquetes cadastradas</summary>
-                                <div class="sys-cartao-corpo gs-acordeao-corpo">
-                                <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
-                                    textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
-                                    todasMarcadas={todasEnquetesMarcadas}
-                                    marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
-                                    contagemExportacao={enquetesDaExportacao.length}
-                                    aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
-                                    aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
-                                    tarefas={tarefasAviso}
-                                    aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
-                                    excluindo={excluindoAvisos}
-                                    aoExcluirSelecionadas={config.podeGerir
-                                        ? () => pedirExclusao() : null} />
-                                </div>
-                                </details>
-                            </section>
-                        {/if}
-                        {#if relatoriosEnqueteAbertos}
-                            <!-- Relatórios: multiseleção das enquetes e o PDF agregado por
-                                 modalidade (mesmas perguntas), em valores e porcentagens. -->
-                            <section id="gs-enquete-relatorios" class="sys-cartao" aria-label="Relatórios de enquetes">
-                                <div class="sys-cartao-corpo">
-                                    <RelatorioPdfEnquetes {config} enquetes={filtradasEnquetes} />
-                                </div>
-                            </section>
-                        {/if}
-                        {#if enqueteAbertaId !== null}
-                            <!-- O detalhe da enquete abre na própria página (§12), embaixo
-                                 da tabela de Cadastrados (padrão do relatório de avisos),
-                                 sem impressão nem CSV. -->
-                            <DetalheEnquete {config} relatorio={relatorio}
-                                carregando={carregandoRelatorio}
-                                auditoria={auditoria} {carregandoAuditoria}
-                                rodape={parecerEnquete}
-                                aoFechar={fecharDetalhe}
-                                bind:elemento={painelEnqueteDetalhe} />
-                        {/if}
-                    {:else if modo === 'informe'}
+                    {#if modo === 'informe'}
                         <!-- Sempre na página, depois do card de filtros, indicadores e
                              gráficos (os dois são accordions). -->
                         <!-- Card em accordion: o item Cadastrados da bottom navigation
@@ -5607,7 +5233,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </details>
                         </section>
                         {/if}
-                    {#if relatoriosEnqueteAbertos}
+                    {#if relatoriosAbertos}
                         <!-- Relatórios do curso: escolhe um curso acadêmico e mostra todas
                              as seções do detalhe dele, uma depois da outra, na mesma página. -->
                         <section id="gs-curso-relatorios" class="sys-cartao gs-curso-relatorios"
@@ -5640,7 +5266,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </div>
                         </section>
                     {/if}
-                    {#if cursoAbertoId !== null && !relatoriosEnqueteAbertos}
+                    {#if cursoAbertoId !== null && !relatoriosAbertos}
                         <!-- O detalhe do curso abre na própria página (§12), embaixo da
                              tabela de Cadastrados (padrão do relatório de avisos). -->
                         <section class="sys-cartao gs-detalhe-pagina"

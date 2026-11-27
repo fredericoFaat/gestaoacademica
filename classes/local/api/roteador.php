@@ -163,15 +163,11 @@ final class roteador {
             return \local_gestaoacademica\local\servicos\programacao::pode_gerir();
         }
         $servico = [
-            'enquete' => 'enquete',
             'informe' => 'informe',
             'publicacao' => 'publicacao',
         ];
         if ($csv && isset($servico[$entidade])) {
             return autorizacoes::gere_servico($servico[$entidade]);
-        }
-        if ($action === 'enquete_listar') {
-            return autorizacoes::gere_servico('enquete');
         }
         if ($action === 'publicacao_listar') {
             return autorizacoes::gere_servico('publicacao');

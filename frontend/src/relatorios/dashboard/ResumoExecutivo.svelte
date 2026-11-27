@@ -47,7 +47,6 @@
         + (alertasFrequenciaTotal ?? 0)
     );
     const areas = $derived([
-        { nome: 'Enquetes', valor: kpis.enquetesAtivas, nota: areasDisponiveis.enquetes ? 'ativas' : 'sem acesso', chave: 'enquetes', disponivel: areasDisponiveis.enquetes },
         { nome: 'Formulários', valor: kpis.informesAndamento, nota: areasDisponiveis.informes ? 'em tramitação' : 'sem acesso', chave: 'informes', disponivel: areasDisponiveis.informes },
         { nome: 'Avisos', valor: kpis.publicacoes, nota: areasDisponiveis.avisos ? 'no período' : 'sem acesso', chave: 'avisos', disponivel: areasDisponiveis.avisos },
         { nome: 'Listas de presença', valor: kpis.listas, nota: areasDisponiveis.listas ? 'no período' : 'sem acesso', chave: 'listas', disponivel: areasDisponiveis.listas },
@@ -59,7 +58,6 @@
 
     function descricaoAlerta(alerta: Alerta): string {
         switch (alerta.chave) {
-            case 'enquete_taxa': return `${alerta.valor} enquete(s) com taxa de resposta baixa${alerta.referencia ? `; menor taxa: ${alerta.taxa ?? 0}% em “${alerta.referencia}”` : ''}.`;
             case 'fluxo_parado': return `${alerta.valor} fluxo(s) parado(s) há pelo menos 14 dias${alerta.referencia ? `; mais antigo: “${alerta.referencia}” (${alerta.dias ?? 0} dias)` : ''}.`;
             case 'lista_ausencias': return `${alerta.valor} lista(s) com ausências iguais ou superiores a 30%${alerta.referencia ? `; maior índice: ${alerta.percentual ?? 0}% em “${alerta.referencia}”` : ''}.`;
             case 'curso_vinculo': return `${alerta.valor} curso(s) com vínculos curriculares incompletos.`;

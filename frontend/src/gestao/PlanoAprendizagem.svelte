@@ -1,828 +1,560 @@
 <script lang="ts">
-    import PainelServico from './PainelServico.svelte';
     /**
-     * Plano de aprendizagem do discente (serviço da Gestão, somente leitura).
+     * Plano de aprendizagem (serviço da Gestão, AGENTS.md §16).
      *
-     * Um plano por curso acadêmico em que uma turma do usuário está vinculada:
-     * o perfil por competências do vínculo com as suas competências e as unidades
-     * didáticas do curso, cada uma com as ementas e os conteúdos curriculares. A
-     * situação de cada item é a do Relatório discente (`_historico_status`): o
-     * servidor monta os dois pela mesma rotina, então a tela só relê.
+     * Escolhe-se o **curso acadêmico** e uma **unidade didática** do currículo do
+     * projeto pedagógico dele. O plano é do curso × unidade (o mesmo para todos os
+     * discentes da turma); cada discente recebe o seu pela situação de cada
+     * unidade, ementa e conteúdo (`_historico_status`, a do Relatório discente).
      *
-     * **Layout** (referência `PlanodeAprendizagem.png`): mestre-detalhe. À
-     * esquerda, o curso com o progresso geral, a lista das unidades didáticas
-     * (filtro por tipo) e o card do perfil de competências; à direita, o detalhe
-     * da unidade escolhida — abas Ementas, Competências da Unidade e Progresso, e
-     * os indicadores em anel — ou o do perfil, quando o card dele é escolhido.
-     *
-     * **Percentuais**: o progresso é sempre de conteúdos curriculares concluídos
-     * sobre o total do recorte (curso, unidade, ementa ou competência), contando
-     * cada conteúdo uma vez. O percentual de cada competência do curso vem do
-     * servidor; o da unidade e o da ementa saem dos mesmos dados, na tela.
-     *
-     * **Reativo**: com a aba visível, a cada `INTERVALO_MS` a tela pede só a
-     * assinatura das situações (`plano_aprendizagem_assinatura`, uma leitura
-     * leve) e relê o plano quando ela muda — sem trocar a tela pelo
-     * "Carregando…" e mantendo a unidade, a ementa e a aba escolhidas. Os itens
-     * que mudaram ficam destacados por `DESTAQUE_MS` e a mudança é anunciada em
-     * `role="status"`. Voltar para a aba também relê.
+     * Três modos, nos botões do topo:
+     * - **Edição do plano** (gestão e docente designado na unidade): cada **tópico**
+     *   dos cursos do Moodle vinculados à unidade escolhe eventos da programação e,
+     *   por evento, metodologias, ementas e conteúdos (`TopicoPlano`); as ementas e
+     *   os conteúdos da unidade mostram o que **ainda falta** vincular a um tópico,
+     *   com as competências de cada conteúdo; e as **avaliações** da unidade, as
+     *   mesmas do currículo (`AvaliacoesPlano`).
+     * - **Execução do plano de aprendizagem**: escolhe **um** discente e atualiza a
+     *   situação da unidade, das ementas e dos conteúdos (confirmação do §9).
+     * - **Visualização do plano de aprendizagem**: tudo somente leitura. É o único
+     *   modo do discente, sempre com o próprio plano.
      */
-    import { onMount, tick } from 'svelte';
+    import { onMount, untrack } from 'svelte';
+    import PainelServico from './PainelServico.svelte';
+    import SeletorUnico from './SeletorUnico.svelte';
+    import TopicoPlano from './plano/TopicoPlano.svelte';
+    import AvaliacoesPlano from './plano/AvaliacoesPlano.svelte';
     import {
-        BadgeCheckOutline,
-        BookOpenOutline,
-        BookOpenReaderOutline,
-        ChartOutline,
-        CheckCircleOutline,
-        ChevronRightOutline,
-        ClockOutline,
-        CogOutline,
-        GraduationCapOutline,
-        HomeOutline,
-        InfoCircleOutline,
-        ListOutline,
-        StarOutline,
-        UserOutline,
+        BookOpenReaderOutline, CheckCircleOutline, EditOutline, ExclamationCircleOutline, EyeOutline, PlayOutline,
     } from 'flowbite-svelte-icons';
     import { operationApi } from '../lib/api';
-    import { SEM_DATA } from '../lib/datas';
+    import type { ConfigApp } from '../lib/mount';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { SEM_DATA } from '../lib/datas';
+    import {
+        SITUACOES, comSigla, rotuloEvento, rotuloSituacao, tomSituacao,
+        type CursoPlano, type Plano, type Situacao, type UnidadePlano,
+    } from './plano/tipos';
 
-    type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
+    let { config, aoErro, aoSucesso }: {
+        config: ConfigApp;
+        aoErro: (mensagem: string) => void;
+        aoSucesso?: (mensagem: string) => void;
+    } = $props();
 
-    interface Conteudo {
-        id: number;
-        titulo: string;
-        descricao: string;
-        teoria: boolean;
-        pratica: boolean;
-        situacao: Situacao;
-        /** Competências do conteúdo que também estão no perfil do curso. */
-        competencias: { id: number; titulo: string }[];
-    }
-    interface Ementa {
-        id: number;
-        titulo: string;
-        descricao: string;
-        situacao: Situacao;
-        conteudos: Conteudo[];
-    }
-    interface Unidade {
-        id: number;
-        titulo: string;
-        sigla: string;
-        descricao: string;
-        tipo: string;
-        modulo: string;
-        periodo: string;
-        cargahoraria: number;
-        situacao: Situacao;
-        ementas: Ementa[];
-    }
-    interface Competencia {
-        id: number;
-        titulo: string;
-        descricao: string;
-        /** Conteúdos curriculares do plano que têm a competência. */
-        conteudos: number;
-        /** Quantos desses conteúdos estão concluídos. */
-        concluidos: number;
-        /** Concluídos ÷ conteúdos, em %; null quando nenhum conteúdo tem a competência. */
-        percentual: number | null;
-    }
-    interface Perfil {
-        id: number;
-        titulo: string;
-        sigla: string;
-        descricao: string;
-        competencias: Competencia[];
-    }
-    type Contagem = Record<Situacao, number> & { total: number };
-    interface Plano {
-        curso: { id: number; titulo: string; situacao: Situacao };
-        perfis: Perfil[];
-        unidades: Unidade[];
-        resumo: { unidades: Contagem; ementas: Contagem; conteudos: Contagem };
-    }
-    /** Progresso de um recorte: concluídos sobre o total (null sem conteúdo). */
-    interface Progresso {
-        concluidos: number;
-        total: number;
-        percentual: number | null;
-    }
-    /** Competência no recorte da unidade ou da ementa. */
-    interface CompetenciaRecorte extends Progresso {
-        id: number;
-        titulo: string;
-        descricao: string;
-        numero: number;
-    }
-    type Aba = 'ementas' | 'competencias' | 'progresso';
+    type Modo = 'edicao' | 'execucao' | 'visualizacao';
 
-    interface Props {
-        config: { apiUrl: string; sesskey: string };
-        aoErro?: (texto: string) => void;
-    }
-
-    let { config, aoErro }: Props = $props();
-
-    const ROTULOS: Record<Situacao, string> = {
-        concluido: 'Concluído',
-        em_andamento: 'Em andamento',
-        nao_concluido: 'Não concluído',
-    };
-    /** Rótulo plural do filtro por tipo de unidade (as categorias fixas do cadastro). */
-    const PLURAIS: Record<string, string> = {
-        Disciplina: 'Disciplinas',
-        'Estágio supervisionado': 'Estágios',
-        'Atividade complementar': 'Atividades complementares',
-        'Projeto didático': 'Projetos',
-    };
-    const ABAS: { valor: Aba; rotulo: string }[] = [
-        { valor: 'ementas', rotulo: 'Ementas' },
-        { valor: 'competencias', rotulo: 'Competências da Unidade' },
-        { valor: 'progresso', rotulo: 'Progresso' },
-    ];
-
-    /** Intervalo da consulta da assinatura (só com a aba visível). */
-    const INTERVALO_MS = 10_000;
-    /** Tempo do destaque do item que mudou de situação. */
-    const DESTAQUE_MS = 8_000;
-
-    let planos = $state<Plano[]>([]);
-    let carregando = $state(true);
+    let cursos = $state<CursoPlano[]>([]);
+    let cursoid = $state(0);
+    let unidades = $state<UnidadePlano[]>([]);
+    let unidadeid = $state(0);
+    let plano = $state<Plano | null>(null);
+    let discenteid = $state(0);
+    let modoEscolhido = $state<Modo>('edicao');
+    let carregandoCursos = $state(true);
+    let carregandoPlano = $state(false);
     let erro = $state('');
-    let assinatura = '';
-    let consultando = false;
-    /** Itens que mudaram na última releitura (`tipo:id`), destacados por um tempo. */
-    let alterados = $state<Set<string>>(new Set());
-    let anuncio = $state('');
-    let limparDestaque: ReturnType<typeof setTimeout> | undefined;
+    // A cada gravação o plano é relido; a versão remonta os editores dos tópicos.
+    let versao = $state(0);
 
-    // Escolhas da tela: sobrevivem à releitura automática (ids, não objetos).
-    let cursoId = $state(0);
-    let unidadeId = $state(0);
-    let ementaId = $state(0);
-    let filtroTipo = $state('');
-    let aba = $state<Aba>('ementas');
-    /** Lado direito: o detalhe da unidade ou o do perfil de competências. */
-    let vista = $state<'unidade' | 'perfil'>('unidade');
-    let botoesAba: HTMLButtonElement[] = $state([]);
+    // Execução: as situações mudadas ficam pendentes até o Salvar (confirmação do §9).
+    let pendentes = $state<Record<string, Situacao>>({});
+    let confirmandoSituacoes = $state(false);
+    let salvandoSituacoes = $state(false);
 
-    const plano = $derived(planos.find((p) => p.curso.id === cursoId) ?? planos[0] ?? null);
-    const tipos = $derived.by(() => {
-        const contagem = new Map<string, number>();
-        for (const unidade of plano?.unidades ?? []) {
-            contagem.set(unidade.tipo, (contagem.get(unidade.tipo) ?? 0) + 1);
+    let unidadeAtual = $derived(unidades.find((u) => u.id === unidadeid) ?? null);
+    let podeEditar = $derived(unidadeAtual?.podeeditar === true);
+    // Quem não edita a unidade só visualiza (o discente, o próprio plano).
+    let modo = $derived<Modo>(podeEditar ? modoEscolhido : 'visualizacao');
+    let metodologiaPorId = $derived(new Map((plano?.metodologias ?? []).map((m) => [m.id, comSigla(m.titulo, m.sigla)])));
+    let eventoPorId = $derived(new Map((plano?.eventos ?? []).map((e) => [e.id, e])));
+    let ementaPorId = $derived(new Map((plano?.ementas ?? []).map((e) => [e.id, e.titulo])));
+    let conteudoPorId = $derived(new Map((plano?.ementas ?? []).flatMap((e) => e.conteudos.map((c) => [c.id, c.titulo]))));
+    let topicosPorCurso = $derived.by(() => {
+        const grupos = new Map<number, { curso: string; topicos: Plano['topicos'] }>();
+        for (const topico of plano?.topicos ?? []) {
+            const grupo = grupos.get(topico.courseid) ?? { curso: topico.curso, topicos: [] };
+            grupo.topicos.push(topico);
+            grupos.set(topico.courseid, grupo);
         }
-        return [...contagem.entries()];
+        return [...grupos.values()];
     });
-    const unidadesVisiveis = $derived(
-        (plano?.unidades ?? []).filter((unidade) => filtroTipo === '' || unidade.tipo === filtroTipo),
-    );
-    const unidade = $derived(plano?.unidades.find((u) => u.id === unidadeId) ?? plano?.unidades[0] ?? null);
-    const ementa = $derived(unidade?.ementas.find((e) => e.id === ementaId) ?? unidade?.ementas[0] ?? null);
-    /** Índice da ementa na unidade: numera "Ementa N" e os conteúdos "N.M". */
-    const indiceEmenta = $derived(unidade && ementa ? unidade.ementas.indexOf(ementa) : -1);
+    let ementasPendentes = $derived((plano?.ementas ?? []).filter((e) => !e.noplano).length);
+    let conteudosPendentes = $derived(new Set((plano?.ementas ?? [])
+        .flatMap((e) => e.conteudos.filter((c) => !c.noplano).map((c) => c.id))).size);
+    let totalPendentes = $derived(Object.keys(pendentes).length);
 
-    /** Competências do perfil do curso por id: título, descrição e número "C1, C2…". */
-    const competenciasDoCurso = $derived.by(() => {
-        const mapa = new Map<number, { titulo: string; descricao: string; numero: number }>();
-        let numero = 0;
-        for (const perfil of plano?.perfis ?? []) {
-            for (const competencia of perfil.competencias) {
-                if (!mapa.has(competencia.id)) {
-                    numero++;
-                    mapa.set(competencia.id, { titulo: competencia.titulo, descricao: competencia.descricao, numero });
-                }
-            }
-        }
-        return mapa;
-    });
-
-    const progressoCurso = $derived(
-        plano ? calcular(plano.resumo.conteudos.concluido, plano.resumo.conteudos.total) : calcular(0, 0),
-    );
-    /** Progresso do perfil: a média dos percentuais das competências que têm conteúdo. */
-    function progressoPerfil(perfil: Perfil): number | null {
-        const valores = perfil.competencias
-            .map((competencia) => competencia.percentual)
-            .filter((valor): valor is number => valor !== null);
-        return valores.length > 0 ? Math.round(valores.reduce((a, b) => a + b, 0) / valores.length) : null;
-    }
-    const progressoPerfis = $derived.by(() => {
-        const valores = (plano?.perfis ?? []).map(progressoPerfil).filter((v): v is number => v !== null);
-        return valores.length > 0 ? Math.round(valores.reduce((a, b) => a + b, 0) / valores.length) : null;
-    });
-
-    function calcular(concluidos: number, total: number): Progresso {
-        return { concluidos, total, percentual: total > 0 ? Math.round((concluidos * 100) / total) : null };
-    }
-
-    /** Conteúdos distintos das ementas (o mesmo conteúdo em duas ementas conta uma vez). */
-    function conteudosDe(ementas: Ementa[]): Conteudo[] {
-        const vistos = new Map<number, Conteudo>();
-        for (const item of ementas) {
-            for (const conteudo of item.conteudos) {
-                vistos.set(conteudo.id, conteudo);
-            }
-        }
-        return [...vistos.values()];
-    }
-
-    function progressoDe(ementas: Ementa[]): Progresso {
-        const conteudos = conteudosDe(ementas);
-        return calcular(conteudos.filter((c) => c.situacao === 'concluido').length, conteudos.length);
-    }
-
-    /** Competências do perfil presentes nos conteúdos do recorte, com o progresso delas ali. */
-    function competenciasDe(ementas: Ementa[]): CompetenciaRecorte[] {
-        const contagem = new Map<number, { total: number; concluidos: number }>();
-        for (const conteudo of conteudosDe(ementas)) {
-            for (const competencia of conteudo.competencias) {
-                const atual = contagem.get(competencia.id) ?? { total: 0, concluidos: 0 };
-                atual.total++;
-                if (conteudo.situacao === 'concluido') {
-                    atual.concluidos++;
-                }
-                contagem.set(competencia.id, atual);
-            }
-        }
-        const lista: CompetenciaRecorte[] = [];
-        for (const [id, valor] of contagem) {
-            const dados = competenciasDoCurso.get(id);
-            lista.push({
-                id,
-                titulo: dados?.titulo ?? '',
-                descricao: dados?.descricao ?? '',
-                numero: dados?.numero ?? 0,
-                ...calcular(valor.concluidos, valor.total),
-            });
-        }
-        return lista.sort((a, b) => a.numero - b.numero);
-    }
-
-    const progressoUnidade = $derived(unidade ? progressoDe(unidade.ementas) : calcular(0, 0));
-    const competenciasUnidade = $derived(unidade ? competenciasDe(unidade.ementas) : []);
-    const competenciasEmenta = $derived(ementa ? competenciasDe([ementa]) : []);
-    const ementasConcluidas = $derived(unidade?.ementas.filter((e) => e.situacao === 'concluido').length ?? 0);
-    const competenciasCompletas = $derived(competenciasUnidade.filter((c) => c.percentual === 100).length);
-
-    /** Rótulo da unidade: "SIGLA – Título" quando a sigla é própria. */
-    function nomeUnidade(item: Unidade): string {
-        return item.sigla && item.sigla !== item.titulo ? `${item.sigla} – ${item.titulo}` : item.titulo;
-    }
-
-    function abordagem(conteudo: Conteudo): string {
-        return conteudo.teoria && conteudo.pratica ? 'Te/Pr' : conteudo.teoria ? 'Te' : conteudo.pratica ? 'Pr' : '';
-    }
-
-    function textoPercentual(valor: number | null): string {
-        return valor === null ? SEM_DATA : `${valor}%`;
-    }
-
-    /** Mesmo tom do Relatório discente, para a situação ler igual nas duas telas. */
-    function tom(situacao: Situacao): 'sucesso' | 'aviso' | 'neutro' {
-        return situacao === 'concluido' ? 'sucesso' : situacao === 'em_andamento' ? 'aviso' : 'neutro';
-    }
-
-    function mudou(chave: string): boolean {
-        return alterados.has(chave);
-    }
-
-    function escolherUnidade(id: number): void {
-        unidadeId = id;
-        ementaId = 0;
-        vista = 'unidade';
-    }
-
-    function escolherCurso(id: number): void {
-        cursoId = id;
-        unidadeId = 0;
-        ementaId = 0;
-        filtroTipo = '';
-        vista = 'unidade';
-    }
-
-    /** Abas com setas, Home e End (padrão WAI-ARIA de tabs). */
-    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
-        const destino = evento.key === 'ArrowRight' ? (indice + 1) % ABAS.length
-            : evento.key === 'ArrowLeft' ? (indice - 1 + ABAS.length) % ABAS.length
-                : evento.key === 'Home' ? 0
-                    : evento.key === 'End' ? ABAS.length - 1 : -1;
-        if (destino < 0) {
-            return;
-        }
-        evento.preventDefault();
-        aba = ABAS[destino].valor;
-        await tick();
-        botoesAba[destino]?.focus();
-    }
-
-    /**
-     * Estado de cada item dos planos, por chave: a situação do curso, da unidade,
-     * da ementa e do conteúdo, e o percentual de cada competência do perfil.
-     */
-    function situacoes(lista: Plano[]): Map<string, string> {
-        const mapa = new Map<string, string>();
-        for (const item of lista) {
-            mapa.set(`curso:${item.curso.id}`, item.curso.situacao);
-            for (const perfil of item.perfis) {
-                for (const competencia of perfil.competencias) {
-                    mapa.set(`competencia:${item.curso.id}:${perfil.id}:${competencia.id}`, String(competencia.percentual));
-                }
-            }
-            for (const u of item.unidades) {
-                mapa.set(`unidade:${u.id}`, u.situacao);
-                for (const e of u.ementas) {
-                    mapa.set(`ementa:${e.id}`, e.situacao);
-                    for (const conteudo of e.conteudos) {
-                        mapa.set(`conteudo:${conteudo.id}`, conteudo.situacao);
-                    }
-                }
-            }
-        }
-        return mapa;
-    }
-
-    async function carregar(silencioso = false): Promise<void> {
-        if (!silencioso) {
-            carregando = true;
-        }
-        const r = await operationApi<{ planos: Plano[]; assinatura: string }>(
-            config.apiUrl, config.sesskey, 'plano_aprendizagem_listar', {});
-        carregando = false;
+    async function carregarCursos(): Promise<void> {
+        carregandoCursos = true;
+        const r = await operationApi<{ cursos: CursoPlano[] }>(config.apiUrl, config.sesskey, 'plano_aprendizagem_cursos', {});
+        carregandoCursos = false;
         if (!r.ok) {
-            // Na releitura automática o erro não vira toast a cada 10s: fica no
-            // alerta da tela até a próxima leitura dar certo.
             erro = r.error;
-            if (!silencioso) {
-                aoErro?.(r.error);
-            }
             return;
         }
-        erro = '';
-        const novos = r.planos ?? [];
-        if (silencioso) {
-            const antes = situacoes(planos);
-            const mudaram = new Set<string>();
-            for (const [chave, situacao] of situacoes(novos)) {
-                if (antes.has(chave) && antes.get(chave) !== situacao) {
-                    mudaram.add(chave);
-                }
-            }
-            if (mudaram.size > 0) {
-                alterados = mudaram;
-                anuncio = mudaram.size === 1
-                    ? '1 item do plano foi atualizado.'
-                    : `${mudaram.size} itens do plano foram atualizados.`;
-                clearTimeout(limparDestaque);
-                limparDestaque = setTimeout(() => {
-                    alterados = new Set();
-                }, DESTAQUE_MS);
-            }
+        cursos = r.cursos;
+        if (cursos.length === 1) {
+            cursoid = cursos[0].id;
         }
-        planos = novos;
-        assinatura = String(r.assinatura ?? '');
     }
 
-    /** Consulta leve: só relê o plano quando as situações mudaram no servidor. */
-    async function conferir(): Promise<void> {
-        if (consultando || carregando || document.visibilityState !== 'visible') {
+    async function carregarUnidades(id: number): Promise<void> {
+        unidades = [];
+        unidadeid = 0;
+        plano = null;
+        if (id <= 0) return;
+        const r = await operationApi<{ unidades: UnidadePlano[] }>(config.apiUrl, config.sesskey,
+            'plano_aprendizagem_unidades', { cursoid: id });
+        if (!r.ok) {
+            aoErro(r.error);
             return;
         }
-        consultando = true;
-        const r = await operationApi<{ assinatura: string }>(
-            config.apiUrl, config.sesskey, 'plano_aprendizagem_assinatura', {});
-        if (r.ok && String(r.assinatura ?? '') !== assinatura) {
-            await carregar(true);
+        unidades = r.unidades;
+        if (unidades.length === 1) {
+            unidadeid = unidades[0].id;
         }
-        consultando = false;
+    }
+
+    async function carregarPlano(): Promise<void> {
+        if (cursoid <= 0 || unidadeid <= 0) {
+            plano = null;
+            return;
+        }
+        carregandoPlano = true;
+        const r = await operationApi<{ plano: Plano }>(config.apiUrl, config.sesskey, 'plano_aprendizagem_plano',
+            { cursoid, unidadeid, discenteid });
+        carregandoPlano = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            plano = null;
+            return;
+        }
+        plano = r.plano;
+        pendentes = {};
+        versao++;
     }
 
     onMount(() => {
-        void carregar();
-        // A situação muda no Relatório discente (outra tela, outro usuário): ao
-        // voltar para a aba, o plano relê sem trocar a tela pelo "Carregando…".
-        const aoVoltar = (): void => {
-            if (document.visibilityState === 'visible') {
-                void conferir();
-            }
-        };
-        document.addEventListener('visibilitychange', aoVoltar);
-        const relogio = setInterval(() => void conferir(), INTERVALO_MS);
-        return () => {
-            document.removeEventListener('visibilitychange', aoVoltar);
-            clearInterval(relogio);
-            clearTimeout(limparDestaque);
-        };
+        void carregarCursos();
     });
+    $effect(() => {
+        const id = cursoid;
+        untrack(() => void carregarUnidades(id));
+    });
+    $effect(() => {
+        // Relê ao trocar a unidade ou o discente da situação.
+        void unidadeid;
+        void discenteid;
+        untrack(() => void carregarPlano());
+    });
+
+    async function aposSalvar(mensagem: string): Promise<void> {
+        aoSucesso?.(mensagem);
+        await carregarPlano();
+    }
+
+    function situacaoAtual(tipo: string, id: number, gravada: Situacao): Situacao {
+        return pendentes[`${tipo}:${id}`] ?? gravada;
+    }
+
+    function trocarSituacao(tipo: string, id: number, gravada: Situacao, valor: Situacao): void {
+        const chave = `${tipo}:${id}`;
+        if (valor === gravada) {
+            delete pendentes[chave];
+        } else {
+            pendentes[chave] = valor;
+        }
+    }
+
+    async function salvarSituacoes(): Promise<void> {
+        confirmandoSituacoes = false;
+        salvandoSituacoes = true;
+        let gravadas = 0;
+        for (const [chave, status] of Object.entries(pendentes)) {
+            const [tiporef, ref] = chave.split(':');
+            const r = await operationApi(config.apiUrl, config.sesskey, 'plano_aprendizagem_situacao_salvar', {
+                cursoid, unidadeid, discenteid, tiporef, refid: Number(ref), status,
+            });
+            if (!r.ok) {
+                salvandoSituacoes = false;
+                aoErro(r.error);
+                await carregarPlano();
+                return;
+            }
+            gravadas++;
+        }
+        salvandoSituacoes = false;
+        await aposSalvar(`${gravadas} situação(ões) do discente atualizada(s).`);
+    }
+
+    let nomeDiscente = $derived(plano?.discentes.find((d) => d.id === discenteid)?.nome ?? '');
 </script>
 
-{#snippet barra(percentual: number | null, rotulo: string, parcial = false)}
-    <!-- Barra de progresso: verde do tema; "em andamento" (sem percentual próprio)
-         mostra metade em âmbar, com o texto dizendo a situação. -->
-    <span class="gs-pa-trilho" role="progressbar" aria-label={rotulo}
-        aria-valuemin="0" aria-valuemax="100" aria-valuenow={percentual ?? undefined}
-        aria-valuetext={parcial ? 'Em andamento' : textoPercentual(percentual)}>
-        <span class="gs-pa-barra" class:gs-pa-barra-parcial={parcial}
-            style:width={parcial ? '50%' : `${percentual ?? 0}%`}></span>
-    </span>
+{#snippet seletorSituacao(tipo: string, id: number, gravada: Situacao, rotulo: string)}
+    <label class="gs-plano-situacao">
+        <span class="sr-only">Situação de {rotulo}</span>
+        <select class="sys-selecao sys-selecao-sm" value={situacaoAtual(tipo, id, gravada)}
+            class:gs-plano-situacao-pendente={pendentes[`${tipo}:${id}`] !== undefined}
+            onchange={(evento) => trocarSituacao(tipo, id, gravada, (evento.currentTarget as HTMLSelectElement).value as Situacao)}>
+            {#each SITUACOES as s (s.valor)}<option value={s.valor}>{s.rotulo}</option>{/each}
+        </select>
+    </label>
 {/snippet}
 
-{#snippet anel(percentual: number | null, rotulo: string)}
-    <span class="gs-pa-anel" role="img" aria-label={`${rotulo}: ${textoPercentual(percentual)}`}
-        style:--gs-pa-valor={`${percentual ?? 0}`}>
-        <span aria-hidden="true">{textoPercentual(percentual)}</span>
-    </span>
-{/snippet}
-
-{#snippet iconeTipo(tipo: string)}
-    {#if tipo.startsWith('Estágio')}
-        <UserOutline />
-    {:else if tipo.startsWith('Projeto')}
-        <CogOutline />
-    {:else if tipo.startsWith('Atividade')}
-        <StarOutline />
-    {:else}
-        <BookOpenOutline />
+{#snippet seloSituacao(valor: string)}
+    {#if plano && plano.discenteid > 0}
+        <Selo tom={tomSituacao(valor)} tamanho="sm">{rotuloSituacao(valor)}</Selo>
     {/if}
 {/snippet}
 
-{#snippet marcaSituacao(situacao: Situacao)}
-    {#if situacao === 'concluido'}
-        <span class="gs-pa-marca gs-pa-marca-ok"><CheckCircleOutline /></span>
-    {:else if situacao === 'em_andamento'}
-        <span class="gs-pa-marca gs-pa-marca-andamento"><ClockOutline /></span>
-    {:else}
-        <span class="gs-pa-marca gs-pa-marca-vazia"></span>
-    {/if}
-{/snippet}
-
-<!-- Moldura do formato de curso Moderno (PainelServico, gs-md-*): o título e o
-     Voltar no cabeçalho azul-marinho; o plano (gs-pa-*) no corpo. -->
 <PainelServico idTitulo="gs-plano-titulo">
-{#snippet icone()}<BookOpenReaderOutline />{/snippet}
-{#snippet titulo()}{plano ? `Plano de aprendizagem: ${plano.curso.titulo}` : 'Plano de aprendizagem'}{/snippet}
-<div class="gs-pa">
-    <!-- Anúncio da mudança de situação vinda do Relatório discente. -->
-    <p class="gs-pa-anuncio" role="status" aria-live="polite">{anuncio}</p>
+    {#snippet icone()}<BookOpenReaderOutline />{/snippet}
+    {#snippet titulo()}Plano de aprendizagem{/snippet}
 
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
+    <div class="gs-plano">
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        {:else if carregandoCursos}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando os cursos…</p>
+        {:else if cursos.length === 0}
+            <p class="sys-vazio">Nenhum curso acadêmico disponível para o seu perfil.</p>
+        {:else}
+            <section class="gs-plano-escolha" aria-label="Curso e unidade didática">
+                <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos.map((c) => ({ id: c.id, nome: comSigla(c.titulo, c.sigla) }))}
+                    bind:selecionado={cursoid} />
+                <SeletorUnico rotulo="Unidade didática (currículo do projeto pedagógico)"
+                    opcoes={unidades.map((u) => ({ id: u.id, nome: comSigla(u.titulo, u.sigla) }))}
+                    bind:selecionado={unidadeid} desabilitado={cursoid <= 0}
+                    textoVazio={cursoid > 0 ? 'O currículo do curso não tem unidade didática para o seu perfil.' : 'Escolha o curso.'} />
+            </section>
 
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando os planos de aprendizagem…</p>
-    {:else if !erro && (planos.length === 0 || !plano)}
-        <p class="sys-vazio">Nenhum plano de aprendizagem: a sua turma ainda não está vinculada a um curso.</p>
-    {:else if plano}
-        {#if planos.length > 1}
-            <div class="gs-pa-cursos" role="group" aria-label="Cursos com plano de aprendizagem">
-                {#each planos as item (item.curso.id)}
-                    <button type="button" class="gs-pa-chip" aria-pressed={item.curso.id === plano.curso.id}
-                        onclick={() => escolherCurso(item.curso.id)}>{item.curso.titulo}</button>
-                {/each}
-            </div>
-        {/if}
+            {#if podeEditar}
+                <div class="gs-md-abas gs-plano-modos" role="group" aria-label="Modo do plano">
+                    <button type="button" class="gs-md-aba" aria-pressed={modo === 'edicao'}
+                        onclick={() => (modoEscolhido = 'edicao')}><EditOutline /> Edição do plano</button>
+                    <button type="button" class="gs-md-aba" aria-pressed={modo === 'execucao'}
+                        onclick={() => (modoEscolhido = 'execucao')}><PlayOutline /> Execução do plano de aprendizagem</button>
+                    <button type="button" class="gs-md-aba" aria-pressed={modo === 'visualizacao'}
+                        onclick={() => (modoEscolhido = 'visualizacao')}><EyeOutline /> Visualização do plano de aprendizagem</button>
+                </div>
+            {/if}
 
-        <div class="gs-pa-grade">
-            <!-- Coluna esquerda: curso, unidades e perfil. -->
-            <div class="gs-pa-coluna">
-                <section class="gs-pa-cartao gs-pa-curso" aria-labelledby="gs-pa-curso-titulo"
-                    class:gs-pa-mudou={mudou(`curso:${plano.curso.id}`)}>
-                    <span class="gs-pa-tile gs-pa-tile-grande" aria-hidden="true"><GraduationCapOutline /></span>
-                    <div class="gs-pa-curso-corpo">
-                        <h3 id="gs-pa-curso-titulo">Curso: {plano.curso.titulo}</h3>
-                        <button type="button" class="gs-pa-link" onclick={() => (vista = 'perfil')}
-                            disabled={plano.perfis.length === 0}>
-                            <InfoCircleOutline /> Perfil de Competências do Curso
-                        </button>
-                        <div class="gs-pa-linha-progresso">
-                            <span>Progresso Geral do Curso</span>
-                            <strong>{textoPercentual(progressoCurso.percentual)}</strong>
-                        </div>
-                        {@render barra(progressoCurso.percentual, 'Progresso geral do curso')}
-                        <span class="sys-muted gs-pa-nota">
-                            {progressoCurso.concluidos} de {progressoCurso.total} conteúdos curriculares concluídos
-                        </span>
+            {#if carregandoPlano && !plano}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando o plano…</p>
+            {:else if plano}
+                <header class="gs-plano-unidade">
+                    <div>
+                        <h4>{comSigla(plano.unidade.titulo, plano.unidade.sigla)}</h4>
+                        <p class="sys-muted">
+                            {[plano.unidade.tipo, plano.unidade.modulo, plano.unidade.periodo].filter(Boolean).join(' · ') || SEM_DATA}
+                            {#if plano.unidade.cargahoraria} · {plano.unidade.cargahoraria} h{/if}
+                        </p>
                     </div>
-                </section>
-
-                <section class="gs-pa-cartao" aria-labelledby="gs-pa-unidades-titulo">
-                    <h3 class="gs-pa-cartao-titulo" id="gs-pa-unidades-titulo">
-                        <ListOutline /> Unidades Didáticas ({plano.unidades.length})
-                    </h3>
-                    {#if tipos.length > 1}
-                        <div class="gs-pa-filtros" role="group" aria-label="Filtrar unidades didáticas por tipo">
-                            <button type="button" class="gs-pa-chip" aria-pressed={filtroTipo === ''}
-                                onclick={() => (filtroTipo = '')}>Todas ({plano.unidades.length})</button>
-                            {#each tipos as [tipo, total] (tipo)}
-                                <button type="button" class="gs-pa-chip" aria-pressed={filtroTipo === tipo}
-                                    onclick={() => (filtroTipo = tipo)}>{PLURAIS[tipo] ?? (tipo || 'Sem tipo')} ({total})</button>
-                            {/each}
-                        </div>
+                    {#if modo !== 'edicao' && plano.discenteid > 0}
+                        {#if modo === 'execucao'}
+                            {@render seletorSituacao('unidade', plano.unidade.id, plano.unidade.situacao, 'a unidade didática')}
+                        {:else}
+                            {@render seloSituacao(plano.unidade.situacao)}
+                        {/if}
                     {/if}
-                    {#if plano.unidades.length === 0}
-                        <p class="sys-muted">O currículo do curso ainda não tem unidades didáticas.</p>
-                    {:else}
-                        <ul class="gs-pa-unidades" aria-label="Unidades didáticas do curso">
-                            {#each unidadesVisiveis as item (item.id)}
-                                {@const progresso = progressoDe(item.ementas)}
-                                {@const ativa = vista === 'unidade' && unidade?.id === item.id}
-                                <li>
-                                    <button type="button" class="gs-pa-unidade" class:gs-pa-unidade-ativa={ativa}
-                                        class:gs-pa-mudou={mudou(`unidade:${item.id}`)}
-                                        aria-current={ativa ? 'true' : undefined} onclick={() => escolherUnidade(item.id)}>
-                                        <span class="gs-pa-icone-tipo" aria-hidden="true">{@render iconeTipo(item.tipo)}</span>
-                                        <span class="gs-pa-unidade-nome">
-                                            <strong>{nomeUnidade(item)}</strong>
-                                            <span class="sys-muted">{item.tipo || ROTULOS[item.situacao]}</span>
-                                        </span>
-                                        <span class="gs-pa-unidade-progresso">
-                                            <span class="gs-pa-unidade-numero">
-                                                <strong>{textoPercentual(progresso.percentual)}</strong>
-                                                {#if item.situacao === 'concluido'}
-                                                    <span class="gs-pa-marca gs-pa-marca-ok" title="Unidade concluída"><CheckCircleOutline /></span>
-                                                {/if}
-                                            </span>
-                                            {@render barra(progresso.percentual, `Conclusão de ${item.titulo}`)}
-                                        </span>
-                                        <span class="gs-pa-seta" aria-hidden="true"><ChevronRightOutline /></span>
-                                    </button>
-                                </li>
+                </header>
+
+                {#if modo !== 'edicao' && podeEditar}
+                    <!-- Execução: um discente obrigatório; Visualização: opcional (situações dele). -->
+                    <SeletorUnico rotulo={modo === 'execucao' ? 'Discente da turma do curso' : 'Ver a situação do discente (opcional)'}
+                        opcoes={plano.discentes} bind:selecionado={discenteid}
+                        textoVazio="O curso não tem discentes na turma." />
+                {:else if modo === 'visualizacao' && !podeEditar}
+                    <p class="sys-muted">Este é o seu plano de aprendizagem nesta unidade didática.</p>
+                {/if}
+
+                {#if modo === 'edicao'}
+                    <!-- Edição: tópicos, ementas/conteúdos com o que falta e avaliações. -->
+                    <section class="gs-plano-bloco" aria-labelledby="gs-plano-topicos">
+                        <h4 class="gs-md-secao" id="gs-plano-topicos">Tópicos do curso do Moodle</h4>
+                        {#if plano.topicos.length === 0}
+                            <p class="sys-vazio">A unidade didática não está vinculada a um curso do Moodle no currículo.</p>
+                        {:else}
+                            {#each topicosPorCurso as grupo (grupo.curso)}
+                                <p class="gs-plano-curso-moodle">{grupo.curso}</p>
+                                {#each grupo.topicos as topico (`${topico.sectionid}:${versao}`)}
+                                    <TopicoPlano {config} {cursoid} {unidadeid} {topico} eventos={plano.eventos}
+                                        metodologias={plano.metodologias} ementas={plano.ementas}
+                                        aoSalvo={aposSalvar} {aoErro} />
+                                {/each}
                             {/each}
-                        </ul>
-                    {/if}
-                </section>
-
-                <section class="gs-pa-cartao" aria-labelledby="gs-pa-perfil-titulo">
-                    <button type="button" class="gs-pa-perfil-atalho" class:gs-pa-unidade-ativa={vista === 'perfil'}
-                        aria-current={vista === 'perfil' ? 'true' : undefined} onclick={() => (vista = 'perfil')}>
-                        <span class="gs-pa-icone-tipo" aria-hidden="true"><BadgeCheckOutline /></span>
-                        <span class="gs-pa-perfil-corpo">
-                            <strong id="gs-pa-perfil-titulo" class="gs-pa-perfil-nome">Perfil de Competências do Curso</strong>
-                            {#if plano.perfis.length === 0}
-                                <span class="sys-muted">O curso não tem perfil por competências vinculado.</span>
-                            {:else}
-                                <span class="gs-pa-linha-progresso">
-                                    <span>Progresso das Competências</span>
-                                    <strong>{textoPercentual(progressoPerfis)}</strong>
-                                </span>
-                                {@render barra(progressoPerfis, 'Progresso das competências do curso')}
-                            {/if}
-                        </span>
-                        <span class="gs-pa-seta" aria-hidden="true"><ChevronRightOutline /></span>
-                    </button>
-                </section>
-            </div>
-
-            <!-- Coluna direita: detalhe da unidade ou do perfil. -->
-            <div class="gs-pa-coluna gs-pa-detalhe">
-                <nav class="gs-pa-trilha" aria-label="Você está em">
-                    <span class="gs-pa-trilha-raiz"><HomeOutline /> Plano de Aprendizagem</span>
-                    <span aria-hidden="true"><ChevronRightOutline /></span>
-                    <span aria-current="page">{vista === 'perfil' ? 'Perfil de Competências' : 'Unidade Didática'}</span>
-                </nav>
-
-                {#if vista === 'perfil'}
-                    {#each plano.perfis as perfil (perfil.id)}
-                        {@const progresso = progressoPerfil(perfil)}
-                        <section class="gs-pa-cartao" aria-labelledby={`gs-pa-perfil-${perfil.id}`}>
-                            <div class="gs-pa-cabecalho">
-                                <span class="gs-pa-tile" aria-hidden="true"><BadgeCheckOutline /></span>
-                                <div class="gs-pa-cabecalho-texto">
-                                    <h3 id={`gs-pa-perfil-${perfil.id}`}>{perfil.titulo}</h3>
-                                    {#if perfil.sigla}<Selo tom="info">{perfil.sigla}</Selo>{/if}
-                                    {#if perfil.descricao}<p class="sys-muted">{perfil.descricao}</p>{/if}
-                                </div>
-                                <div class="gs-pa-cabecalho-progresso">
-                                    <span class="gs-pa-linha-progresso">
-                                        <span>Progresso das Competências</span>
-                                        <strong>{textoPercentual(progresso)}</strong>
-                                    </span>
-                                    {@render barra(progresso, `Progresso de ${perfil.titulo}`)}
-                                </div>
-                            </div>
-                            {#if perfil.competencias.length === 0}
-                                <p class="sys-muted">Nenhuma competência no perfil.</p>
-                            {:else}
-                                <ul class="gs-pa-competencias" aria-label={`Competências de ${perfil.titulo}`}>
-                                    {#each perfil.competencias as competencia, indice (competencia.id)}
-                                        <li class:gs-pa-mudou={mudou(`competencia:${plano.curso.id}:${perfil.id}:${competencia.id}`)}>
-                                            <span class="gs-pa-competencia-texto">
-                                                <strong>C{indice + 1} – {competencia.titulo}</strong>
-                                                {#if competencia.descricao}<span class="sys-muted">{competencia.descricao}</span>{/if}
-                                                {#if competencia.percentual !== null}
-                                                    <span class="sys-muted gs-pa-nota">{competencia.concluidos} de {competencia.conteudos} conteúdos curriculares concluídos</span>
-                                                {:else}
-                                                    <span class="sys-muted gs-pa-nota">Sem conteúdos curriculares no plano</span>
-                                                {/if}
-                                            </span>
-                                            {@render barra(competencia.percentual, `Conclusão de ${competencia.titulo}`)}
-                                            <strong class="gs-pa-percentual">{textoPercentual(competencia.percentual)}</strong>
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        </section>
-                    {/each}
-                {:else if unidade}
-                    <section class="gs-pa-cartao" aria-labelledby="gs-pa-unidade-titulo"
-                        class:gs-pa-mudou={mudou(`unidade:${unidade.id}`)}>
-                        <div class="gs-pa-cabecalho">
-                            <span class="gs-pa-tile" aria-hidden="true">{@render iconeTipo(unidade.tipo)}</span>
-                            <div class="gs-pa-cabecalho-texto">
-                                <h3 id="gs-pa-unidade-titulo">{nomeUnidade(unidade)}</h3>
-                                <span class="gs-pa-selos">
-                                    {#if unidade.tipo}<Selo tom="info">{unidade.tipo}</Selo>{/if}
-                                    <Selo tom={tom(unidade.situacao)}>{ROTULOS[unidade.situacao]}</Selo>
-                                </span>
-                                {#if unidade.modulo || unidade.periodo || unidade.cargahoraria > 0}
-                                    <span class="sys-muted gs-pa-nota">
-                                        {[unidade.modulo, unidade.periodo,
-                                            unidade.cargahoraria > 0 ? `${unidade.cargahoraria.toLocaleString('pt-BR')} h` : '']
-                                            .filter(Boolean).join(' · ')}
-                                    </span>
-                                {/if}
-                            </div>
-                            <div class="gs-pa-cabecalho-progresso">
-                                <span class="gs-pa-linha-progresso">
-                                    <span>Conclusão da Unidade</span>
-                                    <strong>{textoPercentual(progressoUnidade.percentual)}</strong>
-                                    {#if progressoUnidade.percentual === 100}
-                                        <span class="gs-pa-marca gs-pa-marca-ok"><CheckCircleOutline /></span>
-                                    {/if}
-                                </span>
-                                {@render barra(progressoUnidade.percentual, 'Conclusão da unidade didática')}
-                            </div>
-                        </div>
+                        {/if}
                     </section>
+                {/if}
 
-                    <section class="gs-pa-cartao gs-pa-abas-cartao">
-                        <div class="gs-pa-abas" role="tablist" aria-label="Detalhes da unidade didática">
-                            {#each ABAS as item, indice (item.valor)}
-                                <button type="button" role="tab" id={`gs-pa-aba-${item.valor}`}
-                                    aria-controls={`gs-pa-painel-${item.valor}`} aria-selected={aba === item.valor}
-                                    tabindex={aba === item.valor ? 0 : -1} class="gs-pa-aba"
-                                    bind:this={botoesAba[indice]}
-                                    onclick={() => (aba = item.valor)} onkeydown={(evento) => teclarAba(evento, indice)}>
-                                    {#if item.valor === 'ementas'}<BookOpenOutline />
-                                    {:else if item.valor === 'competencias'}<BadgeCheckOutline />
-                                    {:else}<ChartOutline />{/if}
-                                    {item.rotulo}
-                                </button>
-                            {/each}
-                        </div>
-
-                        <div class="gs-pa-painel" role="tabpanel" id={`gs-pa-painel-${aba}`} aria-labelledby={`gs-pa-aba-${aba}`}>
-                            {#if aba === 'ementas'}
-                                {#if unidade.ementas.length === 0}
-                                    <p class="sys-muted">Nenhuma ementa nesta unidade didática.</p>
-                                {:else}
-                                    <div class="gs-pa-ementas">
-                                        <ul class="gs-pa-ementas-lista" aria-label="Ementas da unidade didática">
-                                            {#each unidade.ementas as item, indice (item.id)}
-                                                {@const ativa = ementa?.id === item.id}
-                                                <li>
-                                                    <button type="button" class="gs-pa-ementa" class:gs-pa-ementa-ativa={ativa}
-                                                        class:gs-pa-mudou={mudou(`ementa:${item.id}`)}
-                                                        aria-current={ativa ? 'true' : undefined} onclick={() => (ementaId = item.id)}>
-                                                        <span><strong>Ementa {indice + 1}</strong> – {item.titulo}</span>
-                                                        {@render marcaSituacao(item.situacao)}
-                                                    </button>
-                                                </li>
-                                            {/each}
-                                        </ul>
-
-                                        {#if ementa}
-                                            {@const progressoEmenta = progressoDe([ementa])}
-                                            <div class="gs-pa-ementa-detalhe">
-                                                <div>
-                                                    <h4>Ementa {indiceEmenta + 1} – {ementa.titulo}</h4>
-                                                    {#if ementa.descricao}
-                                                        <p><strong>Ementa:</strong> {ementa.descricao}</p>
-                                                    {/if}
-                                                    <p class="sys-muted gs-pa-nota">
-                                                        {ROTULOS[ementa.situacao]} · {progressoEmenta.concluidos} de {progressoEmenta.total} conteúdos concluídos
-                                                    </p>
-                                                </div>
-
-                                                <div class="gs-pa-quadro">
-                                                    <div class="gs-pa-quadro-cabecalho">
-                                                        <h5><ListOutline /> Conteúdos Curriculares</h5>
-                                                        <span class="sys-muted">Progresso</span>
-                                                    </div>
-                                                    {#if ementa.conteudos.length === 0}
-                                                        <p class="sys-muted">Nenhum conteúdo curricular nesta ementa.</p>
-                                                    {:else}
-                                                        <ul class="gs-pa-linhas" aria-label={`Conteúdos curriculares de ${ementa.titulo}`}>
-                                                            {#each ementa.conteudos as conteudo, indice (conteudo.id)}
-                                                                <li class:gs-pa-mudou={mudou(`conteudo:${conteudo.id}`)}>
-                                                                    {@render marcaSituacao(conteudo.situacao)}
-                                                                    <span class="gs-pa-linha-texto">
-                                                                        <span>{indiceEmenta + 1}.{indice + 1} {conteudo.titulo}{#if abordagem(conteudo)} <span class="sys-muted">({abordagem(conteudo)})</span>{/if}</span>
-                                                                        {#if conteudo.descricao}<span class="sys-muted gs-pa-nota">{conteudo.descricao}</span>{/if}
-                                                                    </span>
-                                                                    {@render barra(conteudo.situacao === 'concluido' ? 100 : 0,
-                                                                        `Situação de ${conteudo.titulo}`, conteudo.situacao === 'em_andamento')}
-                                                                    <span class="gs-pa-percentual">
-                                                                        {conteudo.situacao === 'concluido' ? '100%'
-                                                                            : conteudo.situacao === 'em_andamento' ? 'Em andamento' : '0%'}
-                                                                    </span>
-                                                                </li>
-                                                            {/each}
-                                                        </ul>
-                                                    {/if}
-                                                </div>
-
-                                                <div class="gs-pa-quadro">
-                                                    <div class="gs-pa-quadro-cabecalho">
-                                                        <h5><BadgeCheckOutline /> Competências Vinculadas aos Conteúdos</h5>
-                                                    </div>
-                                                    {#if competenciasEmenta.length === 0}
-                                                        <p class="sys-muted">Nenhum conteúdo desta ementa tem competência do perfil do curso.</p>
-                                                    {:else}
-                                                        <ul class="gs-pa-linhas" aria-label="Competências vinculadas aos conteúdos da ementa">
-                                                            {#each competenciasEmenta as competencia (competencia.id)}
-                                                                <li>
-                                                                    <span class="gs-pa-linha-texto">
-                                                                        <span><strong>C{competencia.numero}</strong> – {competencia.descricao || competencia.titulo}</span>
-                                                                        <span class="sys-muted gs-pa-nota">{competencia.concluidos} de {competencia.total} conteúdos</span>
-                                                                    </span>
-                                                                    {@render barra(competencia.percentual, `Conclusão de ${competencia.titulo} na ementa`)}
-                                                                    <strong class="gs-pa-percentual">{textoPercentual(competencia.percentual)}</strong>
-                                                                </li>
-                                                            {/each}
-                                                        </ul>
-                                                    {/if}
-                                                </div>
-                                            </div>
-                                        {/if}
-                                    </div>
-                                {/if}
-                            {:else if aba === 'competencias'}
-                                {#if competenciasUnidade.length === 0}
-                                    <p class="sys-muted">Nenhum conteúdo desta unidade didática tem competência do perfil do curso.</p>
-                                {:else}
-                                    <ul class="gs-pa-linhas" aria-label="Competências da unidade didática">
-                                        {#each competenciasUnidade as competencia (competencia.id)}
+                {#if modo === 'visualizacao'}
+                    <section class="gs-plano-bloco" aria-labelledby="gs-plano-topicos-vis">
+                        <h4 class="gs-md-secao" id="gs-plano-topicos-vis">Tópicos e eventos</h4>
+                        {#if plano.topicos.every((t) => t.eventos.length === 0)}
+                            <p class="sys-vazio">Nenhum tópico com eventos no plano desta unidade didática.</p>
+                        {:else}
+                            {#each plano.topicos.filter((t) => t.eventos.length > 0) as topico (topico.sectionid)}
+                                <article class="gs-plano-vis-topico">
+                                    <h5>{topico.nome} <span class="sys-muted">· {topico.curso}</span></h5>
+                                    <ul class="gs-plano-vis-eventos">
+                                        {#each topico.eventos as ev (ev.eventoid)}
                                             <li>
-                                                <span class="gs-pa-linha-texto">
-                                                    <span><strong>C{competencia.numero} – {competencia.titulo}</strong></span>
-                                                    {#if competencia.descricao}<span class="sys-muted">{competencia.descricao}</span>{/if}
-                                                    <span class="sys-muted gs-pa-nota">{competencia.concluidos} de {competencia.total} conteúdos da unidade concluídos</span>
-                                                </span>
-                                                {@render barra(competencia.percentual, `Conclusão de ${competencia.titulo} na unidade`)}
-                                                <strong class="gs-pa-percentual">{textoPercentual(competencia.percentual)}</strong>
+                                                <strong>{rotuloEvento(eventoPorId.get(ev.eventoid))}</strong>
+                                                <dl>
+                                                    <dt>Metodologias</dt>
+                                                    <dd>{ev.metodologiaids.map((id) => metodologiaPorId.get(id)).filter(Boolean).join(', ') || SEM_DATA}</dd>
+                                                    <dt>Ementas</dt>
+                                                    <dd>{ev.ementaids.map((id) => ementaPorId.get(id)).filter(Boolean).join(', ') || SEM_DATA}</dd>
+                                                    <dt>Conteúdos curriculares</dt>
+                                                    <dd>{ev.conteudoids.map((id) => conteudoPorId.get(id)).filter(Boolean).join(', ') || SEM_DATA}</dd>
+                                                </dl>
                                             </li>
                                         {/each}
                                     </ul>
+                                </article>
+                            {/each}
+                        {/if}
+                    </section>
+                {/if}
+
+                {#if modo !== 'execucao' || plano.discenteid > 0}
+                    <!-- Ementas e conteúdos da unidade: o que falta vincular a um tópico
+                         (edição), a situação do discente (execução e visualização) e as
+                         competências de cada conteúdo. -->
+                    <section class="gs-plano-bloco" aria-labelledby="gs-plano-ementas">
+                        <h4 class="gs-md-secao" id="gs-plano-ementas">Ementas e conteúdos curriculares da unidade</h4>
+                        {#if modo === 'edicao'}
+                            {#if ementasPendentes || conteudosPendentes}
+                                <Alerta tom="aviso" papel="status">
+                                    Ainda falta vincular a algum tópico: {ementasPendentes} ementa(s) e {conteudosPendentes} conteúdo(s) curricular(es).
+                                </Alerta>
+                            {:else if plano.ementas.length}
+                                <Alerta tom="sucesso" papel="status">Todas as ementas e conteúdos estão vinculados a tópicos.</Alerta>
+                            {/if}
+                        {/if}
+                        {#if plano.ementas.length === 0}
+                            <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
+                        {/if}
+                        {#each plano.ementas as ementa (ementa.id)}
+                            <details class="gs-plano-ementa" open>
+                                <summary>
+                                    <span class="gs-plano-ementa-titulo">{ementa.titulo}</span>
+                                    {#if modo === 'edicao'}
+                                        {#if ementa.noplano}
+                                            <Selo tom="sucesso" tamanho="sm"><CheckCircleOutline /> No plano</Selo>
+                                        {:else}
+                                            <Selo tom="aviso" tamanho="sm"><ExclamationCircleOutline /> Falta vincular</Selo>
+                                        {/if}
+                                    {:else if modo === 'visualizacao'}
+                                        {@render seloSituacao(ementa.situacao)}
+                                    {/if}
+                                </summary>
+                                {#if modo === 'execucao'}
+                                    {@render seletorSituacao('ementa', ementa.id, ementa.situacao, `a ementa ${ementa.titulo}`)}
                                 {/if}
-                            {:else}
-                                <ul class="gs-pa-linhas" aria-label="Progresso por ementa">
-                                    {#each unidade.ementas as item, indice (item.id)}
-                                        {@const progresso = progressoDe([item])}
+                                <ul class="gs-plano-conteudos">
+                                    {#each ementa.conteudos as conteudo (conteudo.id)}
                                         <li>
-                                            {@render marcaSituacao(item.situacao)}
-                                            <span class="gs-pa-linha-texto">
-                                                <span><strong>Ementa {indice + 1}</strong> – {item.titulo}</span>
-                                                <span class="sys-muted gs-pa-nota">{ROTULOS[item.situacao]} · {progresso.concluidos} de {progresso.total} conteúdos</span>
-                                            </span>
-                                            {@render barra(progresso.percentual, `Conclusão da ementa ${item.titulo}`)}
-                                            <strong class="gs-pa-percentual">{textoPercentual(progresso.percentual)}</strong>
+                                            <div class="gs-plano-conteudo">
+                                                <span>{conteudo.titulo}</span>
+                                                {#if conteudo.teoria}<Selo tamanho="sm">Te</Selo>{/if}
+                                                {#if conteudo.pratica}<Selo tamanho="sm">Pr</Selo>{/if}
+                                                {#if modo === 'edicao'}
+                                                    {#if conteudo.noplano}
+                                                        <Selo tom="sucesso" tamanho="sm">No plano</Selo>
+                                                    {:else}
+                                                        <Selo tom="aviso" tamanho="sm">Falta vincular</Selo>
+                                                    {/if}
+                                                {:else if modo === 'visualizacao'}
+                                                    {@render seloSituacao(conteudo.situacao)}
+                                                {/if}
+                                            </div>
+                                            {#if conteudo.competencias.length}
+                                                <p class="gs-plano-competencias">
+                                                    Competências:
+                                                    {#each conteudo.competencias as competencia (competencia.id)}
+                                                        <Selo tom="info" tamanho="sm">{comSigla(competencia.titulo, competencia.sigla)}</Selo>
+                                                    {/each}
+                                                </p>
+                                            {/if}
+                                            {#if modo === 'execucao'}
+                                                {@render seletorSituacao('conteudo', conteudo.id, conteudo.situacao, `o conteúdo ${conteudo.titulo}`)}
+                                            {/if}
                                         </li>
                                     {:else}
-                                        <li class="sys-muted">Nenhuma ementa nesta unidade didática.</li>
+                                        <li class="sys-muted">Nenhum conteúdo curricular nesta ementa.</li>
                                     {/each}
                                 </ul>
-                            {/if}
-                        </div>
+                            </details>
+                        {/each}
+                        {#if modo === 'execucao'}
+                            <div class="gs-plano-acoes">
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={!totalPendentes}
+                                    onclick={() => (pendentes = {})}>Desfazer</button>
+                                <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                    disabled={!totalPendentes || salvandoSituacoes} aria-busy={salvandoSituacoes}
+                                    onclick={() => (confirmandoSituacoes = true)}>Salvar situações ({totalPendentes})</button>
+                            </div>
+                        {/if}
                     </section>
-
-                    <div class="gs-pa-indicadores">
-                        <div class="gs-pa-cartao gs-pa-indicador">
-                            <span class="gs-pa-indicador-icone" aria-hidden="true"><BookOpenOutline /></span>
-                            <span class="gs-pa-indicador-texto"><strong>Ementas</strong> {ementasConcluidas} / {unidade.ementas.length}</span>
-                            {@render anel(calcular(ementasConcluidas, unidade.ementas.length).percentual, 'Ementas concluídas')}
-                        </div>
-                        <div class="gs-pa-cartao gs-pa-indicador">
-                            <span class="gs-pa-indicador-icone" aria-hidden="true"><ListOutline /></span>
-                            <span class="gs-pa-indicador-texto"><strong>Conteúdos</strong> {progressoUnidade.concluidos} / {progressoUnidade.total}</span>
-                            {@render anel(progressoUnidade.percentual, 'Conteúdos curriculares concluídos')}
-                        </div>
-                        <div class="gs-pa-cartao gs-pa-indicador">
-                            <span class="gs-pa-indicador-icone" aria-hidden="true"><BadgeCheckOutline /></span>
-                            <span class="gs-pa-indicador-texto"><strong>Competências</strong> {competenciasCompletas} / {competenciasUnidade.length}</span>
-                            {@render anel(calcular(competenciasCompletas, competenciasUnidade.length).percentual, 'Competências completas na unidade')}
-                        </div>
-                    </div>
                 {:else}
-                    <p class="sys-muted">Escolha uma unidade didática.</p>
+                    <p class="sys-muted">Escolha um discente para atualizar a situação da unidade, das ementas e dos conteúdos.</p>
                 {/if}
-            </div>
-        </div>
-    {/if}
-</div>
+
+                {#if modo !== 'execucao'}
+                    <section class="gs-plano-bloco" aria-labelledby="gs-plano-avaliacoes">
+                        <h4 class="gs-md-secao" id="gs-plano-avaliacoes">Avaliações da unidade didática</h4>
+                        {#if plano.avaliacoes.vinculos.length === 0}
+                            <p class="sys-vazio">A unidade didática não está vinculada ao currículo do curso.</p>
+                        {/if}
+                        {#each plano.avaliacoes.vinculos as vinculo (`${vinculo.id}:${versao}`)}
+                            <AvaliacoesPlano {config} {cursoid} {unidadeid} {vinculo} tipos={plano.avaliacoes.tipos}
+                                editavel={modo === 'edicao'} aoSalvo={aposSalvar} {aoErro} />
+                        {/each}
+                    </section>
+                {/if}
+            {:else if cursoid > 0 && unidadeid <= 0 && unidades.length > 0}
+                <p class="sys-muted">Escolha a unidade didática.</p>
+            {/if}
+        {/if}
+    </div>
 </PainelServico>
+
+<DialogoConfirmacao aberto={confirmandoSituacoes} titulo="Salvar situações do discente"
+    mensagem={`Gravar ${totalPendentes} situação(ões) de ${nomeDiscente || 'o discente'}? É a mesma situação do Relatório discente, e cada alteração será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar" aoConfirmar={salvarSituacoes} aoCancelar={() => (confirmandoSituacoes = false)} />
+
+<style>
+    .gs-plano {
+        display: grid;
+        gap: 0.9rem;
+        padding: 1rem 1.25rem 1.25rem;
+        min-width: 0;
+    }
+    .gs-plano-escolha {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        gap: 0.75rem;
+    }
+    .gs-plano-unidade {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.6rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        border-inline-start: 3px solid var(--color-primary-700);
+    }
+    .gs-plano-unidade h4 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+    .gs-plano-unidade p {
+        margin: 0.15rem 0 0;
+    }
+    .gs-plano-bloco {
+        display: grid;
+        gap: 0.6rem;
+        min-width: 0;
+    }
+    .gs-plano-bloco > .gs-md-secao {
+        padding: 0;
+    }
+    .gs-plano-curso-moodle {
+        margin: 0.25rem 0 0;
+        font-weight: 600;
+        color: var(--color-primary-700);
+    }
+    .gs-plano-ementa {
+        border: 1px solid var(--color-base-300);
+        padding: 0.5rem 0.75rem;
+    }
+    .gs-plano-ementa summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        cursor: pointer;
+    }
+    .gs-plano-ementa-titulo {
+        font-weight: 650;
+    }
+    .gs-plano-conteudos {
+        display: grid;
+        gap: 0.4rem;
+        margin: 0.5rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+    .gs-plano-conteudos > li {
+        display: grid;
+        gap: 0.25rem;
+        padding: 0.4rem 0.6rem;
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-plano-conteudo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .gs-plano-competencias {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem;
+        margin: 0;
+        font-size: 0.8rem;
+        color: var(--sys-muted);
+    }
+    .gs-plano-situacao {
+        justify-self: start;
+    }
+    .gs-plano-situacao-pendente {
+        outline: 2px solid var(--sys-acento);
+    }
+    .gs-plano-vis-topico {
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--color-base-300);
+        border-inline-start: 3px solid var(--color-primary-700);
+    }
+    .gs-plano-vis-topico h5 {
+        margin: 0 0 0.35rem;
+        font-size: 0.95rem;
+        font-weight: 650;
+    }
+    .gs-plano-vis-eventos {
+        display: grid;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .gs-plano-vis-eventos dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.15rem 0.6rem;
+        margin: 0.25rem 0 0;
+        font-size: 0.85rem;
+    }
+    .gs-plano-vis-eventos dt {
+        color: var(--sys-muted);
+    }
+    .gs-plano-vis-eventos dd {
+        margin: 0;
+    }
+    .gs-plano-acoes {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+    /* O modo ativo tem o desenho da aba escolhida do kit (gs-md-aba). */
+    .gs-plano-modos .gs-md-aba[aria-pressed='true'] {
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-700);
+        color: #fff;
+    }
+</style>

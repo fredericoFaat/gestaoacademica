@@ -68,7 +68,6 @@
             cadastros: resposta.cadastros,
             volumeModalidade: resposta.volumeModalidade,
             volumePeriodo: resposta.volumePeriodo ?? {},
-            taxaEnqueteSerie: resposta.taxaEnqueteSerie,
             fluxosPorEtapa: resposta.fluxosPorEtapa,
             fluxosPendentes: resposta.fluxosPendentes,
             gargalos: resposta.gargalos ?? [],
@@ -93,12 +92,8 @@
         carregandoUsuario = false;
     }
 
-    /**
-     * Cards de presença e de taxa média só entram quando há registro no período:
-     * sem lista de presença o total é 0 e sem enquete ativa a média seria 0%.
-     */
+    /** O card de presença só entra quando há lista de presença no período. */
     let temPresenca = $derived((resumo?.presenca.total ?? 0) > 0);
-    let temTaxaEnquete = $derived((resumo?.kpis.enquetesAtivas ?? 0) > 0);
 
     /** Texto do "atualizado há": relógio curto, sem piscar a cada segundo. */
     let atualizadoHa = $derived.by(() => {
@@ -197,10 +192,9 @@
         <!-- 2. Gráficos analíticos de volume, resposta, fluxo, carga e presença -->
         <GraficosPrincipais {resumo} />
 
-        <!-- 3. Presença e o anel da taxa média de enquetes, lado a lado.
-             Sem registros no período, o card correspondente não aparece. -->
-        {#if temPresenca || temTaxaEnquete}
-        <div class="dash-grid-2" class:dash-grid-unico={!(temPresenca && temTaxaEnquete)}>
+        <!-- 3. Presença. Sem lista de presença no período, o card não aparece. -->
+        {#if temPresenca}
+        <div class="dash-grid-2 dash-grid-unico">
             {#if temPresenca}
             <CartaoPainel titulo="Presença" id="dash-presenca-titulo">
                 <div class="dash-presenca-numeros">
@@ -246,19 +240,6 @@
             </CartaoPainel>
             {/if}
 
-            {#if temTaxaEnquete}
-            <CartaoPainel titulo="Taxa média de enquetes" id="dash-taxa-titulo">
-                <div class="dash-anel-centro">
-                    <div class="dash-anel" style:--p={resumo.kpis.taxaMediaEnquete}
-                        role="img" aria-label={`Taxa média de ${resumo.kpis.taxaMediaEnquete}%`}>
-                        <span class="dash-anel-valor">{resumo.kpis.taxaMediaEnquete}%</span>
-                    </div>
-                    <p class="sys-muted dash-anel-nota">
-                        Média das enquetes no período selecionado.
-                    </p>
-                </div>
-            </CartaoPainel>
-            {/if}
         </div>
         {/if}
 
@@ -376,47 +357,6 @@
     .dash-presenca-taxa {
         margin: 0;
         font-size: 0.8rem;
-    }
-
-    /* Anel da taxa média: conic-gradient só com os tokens do tema. */
-    .dash-anel-centro {
-        display: grid;
-        justify-items: center;
-        gap: 0.75rem;
-    }
-
-    .dash-anel {
-        width: 7.5rem;
-        height: 7.5rem;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        position: relative;
-        background: conic-gradient(
-            var(--sys-brand) calc(var(--p) * 1%),
-            var(--color-base-200) 0
-        );
-    }
-
-    .dash-anel::before {
-        content: '';
-        position: absolute;
-        inset: 12px;
-        border-radius: 50%;
-        background: var(--sys-superficie);
-    }
-
-    .dash-anel-valor {
-        position: relative;
-        font-size: 1.45rem;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .dash-anel-nota {
-        margin: 0;
-        font-size: 0.8rem;
-        text-align: center;
     }
 
     @media (prefers-reduced-motion: reduce) {

@@ -380,7 +380,6 @@ class historico_docente {
             'designacoes' => self::designacoes($userid),
             'certificacoes_unidades' => self::certificacoes_por_unidade($userid),
             'eventos' => self::eventos($unidadeids),
-            'enquetes' => $fluxos[enquetes::MODALIDADES[0]] ?? null,
             'informes' => $fluxos[informes::MODALIDADE] ?? null,
             'listas_presenca' => $fluxos[listas_presenca::MODALIDADE] ?? null,
             'diarios' => $fluxos[diarios::MODALIDADE] ?? null,

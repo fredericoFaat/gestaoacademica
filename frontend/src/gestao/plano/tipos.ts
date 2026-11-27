@@ -1,0 +1,153 @@
+/**
+ * Tipos do Plano de aprendizagem editável (AGENTS.md §16): o retorno de
+ * `planos_aprendizagem::plano()` e dos catálogos de curso e unidade didática.
+ */
+import { SEM_DATA, dataCurta } from '../../lib/datas';
+
+export type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
+
+/** Rótulos da situação, na ordem do seletor. */
+export const SITUACOES: { valor: Situacao; rotulo: string }[] = [
+    { valor: 'nao_concluido', rotulo: 'Não concluído' },
+    { valor: 'em_andamento', rotulo: 'Em andamento' },
+    { valor: 'concluido', rotulo: 'Concluído' },
+];
+
+export function rotuloSituacao(valor: string): string {
+    return SITUACOES.find((s) => s.valor === valor)?.rotulo ?? 'Não concluído';
+}
+
+export function tomSituacao(valor: string): 'sucesso' | 'aviso' | 'neutro' {
+    return valor === 'concluido' ? 'sucesso' : valor === 'em_andamento' ? 'aviso' : 'neutro';
+}
+
+export interface CursoPlano {
+    id: number;
+    titulo: string;
+    sigla: string;
+    /** O usuário edita alguma unidade do curso (gestão ou docente designado). */
+    editor: boolean;
+    /** O usuário é discente de uma turma do curso. */
+    discente: boolean;
+}
+
+export interface UnidadePlano {
+    id: number;
+    titulo: string;
+    sigla: string;
+    tipo: string;
+    modulo: string;
+    periodo: string;
+    podeeditar: boolean;
+}
+
+/** Um evento do tópico com o que o plano escolheu para ele. */
+export interface EventoTopico {
+    eventoid: number;
+    metodologiaids: number[];
+    ementaids: number[];
+    conteudoids: number[];
+}
+
+export interface Topico {
+    courseid: number;
+    curso: string;
+    sectionid: number;
+    numero: number;
+    nome: string;
+    eventos: EventoTopico[];
+}
+
+export interface EventoProgramacao {
+    id: number;
+    nome: string;
+    data: number;
+    starttime: string;
+    endtime: string;
+    agenda: string;
+}
+
+export interface Competencia {
+    id: number;
+    titulo: string;
+    sigla: string;
+}
+
+export interface ConteudoPlano {
+    id: number;
+    titulo: string;
+    descricao: string;
+    teoria: boolean;
+    pratica: boolean;
+    situacao: Situacao;
+    /** Algum evento de algum tópico já trabalha o conteúdo. */
+    noplano: boolean;
+    competencias: Competencia[];
+}
+
+export interface EmentaPlano {
+    id: number;
+    titulo: string;
+    descricao: string;
+    situacao: Situacao;
+    noplano: boolean;
+    conteudos: ConteudoPlano[];
+}
+
+export interface Avaliacao {
+    id: number;
+    title: string;
+    sigla: string;
+    avaliacaotipoid: number;
+    ementaids: number[];
+    quizids: number[];
+    notas?: number;
+}
+
+export interface VinculoAvaliacoes {
+    id: number;
+    curriculoid: number;
+    curriculo: string;
+    unidadeid: number;
+    unidade: string;
+    unidadesigla: string;
+    ementas: { id: number; title: string }[];
+    quizzes: { id: number; name: string; courseid: number; cursonome: string }[];
+    avaliacoes: Avaliacao[];
+}
+
+export interface Plano {
+    curso: { id: number; editor: boolean; discente: boolean };
+    unidade: {
+        id: number;
+        titulo: string;
+        sigla: string;
+        tipo: string;
+        modulo: string;
+        periodo: string;
+        cargahoraria: number;
+        situacao: Situacao;
+    };
+    discenteid: number;
+    discentes: { id: number; nome: string }[];
+    topicos: Topico[];
+    eventos: EventoProgramacao[];
+    metodologias: { id: number; titulo: string; sigla: string }[];
+    ementas: EmentaPlano[];
+    avaliacoes: { vinculos: VinculoAvaliacoes[]; tipos: { id: number; title: string }[] };
+    podeeditar: boolean;
+}
+
+/** Rótulo do evento: data, horário, nome e agenda. */
+export function rotuloEvento(evento: EventoProgramacao | undefined): string {
+    if (!evento) {
+        return 'Evento que saiu da programação';
+    }
+    const data = evento.data ? dataCurta(evento.data) : SEM_DATA;
+    return `${data} · ${evento.starttime}–${evento.endtime} · ${evento.nome}${evento.agenda ? ` (${evento.agenda})` : ''}`;
+}
+
+/** Nome com a sigla entre parênteses, quando houver. */
+export function comSigla(titulo: string, sigla: string): string {
+    return sigla ? `${titulo} (${sigla})` : titulo;
+}

@@ -94,30 +94,6 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_enquete_modalidade" COMMENT="Modalidades de enquete com perguntas em JSON">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas da enquete"/>
-        <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pela enquete; 0 = sem check-list"/>
-        <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem a modalidade na escolha da enquete; vazio = todos"/>
-        <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas com tipo, enunciado e alternativas"/>
-        <FIELD NAME="cursoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: cursos acadêmicos da modalidade (metadado opcional)"/>
-        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: unidades didáticas da modalidade (metadado opcional)"/>
-        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ementas da modalidade (metadado opcional)"/>
-        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: conteúdos curriculares da modalidade (metadado opcional)"/>
-        <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
-        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
-      </INDEXES>
-    </TABLE>
     <TABLE NAME="local_gestaoacademica_publicacao_modalidade" COMMENT="Modalidades de aviso com template e slots tipados em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -1809,6 +1785,30 @@
         <INDEX NAME="selecao_relacao" UNIQUE="true" FIELDS="selecaoid, tiporelacao, relacaoid"/>
         <INDEX NAME="relacaoid" UNIQUE="false" FIELDS="relacaoid"/>
         <INDEX NAME="selecaoid" UNIQUE="false" FIELDS="selecaoid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_plano_evento" COMMENT="Plano de aprendizagem: por curso acadêmico e unidade didática, cada tópico do curso do Moodle com os eventos da programação e, por evento, as metodologias, ementas e conteúdos curriculares">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso)"/>
+        <FIELD NAME="unidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unidade didática (local_gestaoacademica_unidade_curricular)"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle do vínculo da unidade no currículo"/>
+        <FIELD NAME="sectionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tópico do curso do Moodle (course_sections.id)"/>
+        <FIELD NAME="eventoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Evento da programação (local_gestaoacademica_programacao_evento)"/>
+        <FIELD NAME="metodologiaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Metodologias didáticas do evento (JSON de ids)"/>
+        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ementas da unidade trabalhadas no evento (JSON de ids)"/>
+        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Conteúdos curriculares das ementas escolhidas (JSON de ids)"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="curso_unidade_topico_evento" UNIQUE="true" FIELDS="cursoid, unidadeid, sectionid, eventoid"/>
+        <INDEX NAME="sectionid" UNIQUE="false" FIELDS="sectionid"/>
+        <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
       </INDEXES>
     </TABLE>
   </TABLES>

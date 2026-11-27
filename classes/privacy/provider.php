@@ -60,8 +60,8 @@ class provider implements
         'local_gestaoacademica_turma',
         'local_gestaoacademica_subturma',
         'local_gestaoacademica_fluxo_tipo',
-        'local_gestaoacademica_enquete_modalidade',
         'local_gestaoacademica_publicacao_modalidade',
+        'local_gestaoacademica_plano_evento',
         'local_gestaoacademica_rotina_modalidade',
         'local_gestaoacademica_diario_modalidade',
         'local_gestaoacademica_lista_modalidade',
@@ -276,11 +276,11 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_enquete_modalidade',
+            'local_gestaoacademica_plano_evento',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_enquete_modalidade'
+            'privacy:metadata:local_gestaoacademica_plano_evento'
         );
 
         $collection->add_database_table(

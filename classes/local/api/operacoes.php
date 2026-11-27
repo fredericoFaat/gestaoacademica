@@ -110,19 +110,8 @@ final class operacoes {
         'classificador_previa' => capabilities::MANAGE,
         'classificador_importar' => capabilities::MANAGE,
         'classificador_relacionar' => capabilities::MANAGE,
-        // Catálogo público do envio (GA-08): só os rótulos, tipos de pergunta e etapas
-        // sem identificação dos responsáveis — sem registros nem destinatários.
-        'enquete_catalogo' => null,
-        // Listagem administrativa completa da seção Gestão.
-        'enquete_listar' => capabilities::MANAGE,
-        // Listagem participante: a própria participação é a guarda de cada registro.
-        'enquete_participante_listar' => null,
+        // Detalhe da modalidade de fluxo e do registro do fluxo (Cadastrados da gestão).
         'enquete_detalhar' => capabilities::VIEW,
-        'enquete_salvar' => null,
-        'enquete_excluir' => capabilities::MANAGE,
-        // Título sugerido do Acesso à enquete: leitura sem capability, como os
-        // demais `*_proximo_codigo` dos formulários de Acesso (§12).
-        'enquete_proximo_codigo' => null,
         // Painel executivo: lê os mesmos resumos do Relatório.
         'dashboard_resumo' => capabilities::VIEW,
         // Alertas de frequência com nome, curso, turma e subturma (card Alertas da Caixa).
@@ -145,10 +134,6 @@ final class operacoes {
         'cognitivo_parecer_status' => capabilities::MANAGE,
         'cognitivo_parecer_excluir' => capabilities::MANAGE,
         'questionarios_relatorio' => capabilities::RELATORIOS_DISCENTE,
-        // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
-        'relatorio_detalhar' => capabilities::VIEW,
-        // Resultado agregado das enquetes escolhidas (card Relatórios, PDF).
-        'relatorio_enquetes_agregado' => capabilities::VIEW,
         'relatorio_registro' => capabilities::VIEW,
         // Relatório por discente das listas de presença (card Relatório em PDF).
         'relatorio_lista_discentes' => capabilities::VIEW,
@@ -167,8 +152,6 @@ final class operacoes {
         'explorador_expandir' => capabilities::RELATORIOS_COMUM,
         'explorador_buscar' => capabilities::RELATORIOS_COMUM,
         'explorador_tudo' => capabilities::RELATORIOS_COMUM,
-        // Respostas das enquetes selecionadas, para a exportação em CSV.
-        'relatorio_respostas' => capabilities::VIEW,
         // Autorizações: matriz de visibilidade dos botões por perfil (§15).
         'autorizacao_listar' => capabilities::VIEW,
         'autorizacao_salvar' => capabilities::MANAGE,
@@ -390,6 +373,14 @@ final class operacoes {
         'plano_aprendizagem_listar' => null,
         // Assinatura das situações: a consulta leve que deixa o plano reativo.
         'plano_aprendizagem_assinatura' => null,
+        // Plano editável (curso acadêmico × unidade didática): a guarda é do serviço —
+        // gestão e docente designado editam e executam; o discente lê o próprio plano.
+        'plano_aprendizagem_cursos' => null,
+        'plano_aprendizagem_unidades' => null,
+        'plano_aprendizagem_plano' => null,
+        'plano_aprendizagem_topico_salvar' => null,
+        'plano_aprendizagem_situacao_salvar' => null,
+        'plano_aprendizagem_avaliacoes_salvar' => null,
         'historico_status_lote' => capabilities::MANAGE,
         // Relatório docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).

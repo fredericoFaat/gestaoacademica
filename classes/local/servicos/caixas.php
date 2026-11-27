@@ -360,13 +360,12 @@ class caixas {
         if (in_array((string) $enquete->modalidade, [publicacoes::MODALIDADE, listas_presenca::MODALIDADE], true)) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
-        // Informe não tem modalidade nem perguntas: a tela mostra descrição e anexo.
-        // O formulário do tipo Enquete tem as perguntas no snapshot dos campos.
-        $perguntas = $informe ? informes::perguntas_do_informe($enquete) : [];
+        // Só o formulário é respondido pela Caixa: o do tipo Enquete tem as perguntas
+        // no snapshot dos campos (o serviço de enquete saiu do plugin).
         if (!$informe) {
-            $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
-            $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
+            throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
+        $perguntas = informes::perguntas_do_informe($enquete);
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -785,10 +784,6 @@ class caixas {
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
         $nomesarquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
         $arquivadapor = $nomesarquivadores[(int) $enquete->arquivadapor] ?? '';
-        // Estatísticas por pergunta: só a enquete tem respostas por questão; os
-        // gráficos do drawer vêm da mesma agregação do Relatório de enquetes.
-        $temperguntas = !$informe && !$publicacao && !$listapresenca
-            && !in_array((string) ($enquete->modalidade ?? 'enquete'), [diarios::MODALIDADE, rotinas::MODALIDADE], true);
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -833,12 +828,12 @@ class caixas {
             'podearquivar' => (int) $enquete->arquivadaem === 0
                 && tarefas::pode_concluir($enqueteid, $userid, tarefas::ARQUIVAMENTO),
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
-            'perguntas' => $temperguntas ? (relatorios::detalhar($enqueteid)['perguntas'] ?? []) : [],
-            // O modal do arquivamento mostra as respostas como o da análise (§11);
-            // a anônima traz as respostas sem o respondente.
+            // Sem as estatísticas por pergunta: eram do serviço de enquete, que saiu.
+            'perguntas' => [],
+            // O modal do arquivamento mostra as respostas do formulário do tipo Enquete (§11).
             'anonima' => (bool) $enquete->anonima,
-            'respostas' => $temperguntas ? relatorios::listar(relatorios::LIMITE, $enqueteid)
-                : ($informe && informes::natureza_do_informe($enquete) === 'enquete' ? informes::respostas_do_informe($enquete) : []),
+            'respostas' => $informe && informes::natureza_do_informe($enquete) === 'enquete'
+                ? informes::respostas_do_informe($enquete) : [],
             'natureza' => $informe ? informes::natureza_do_informe($enquete) : '',
         ];
     }
@@ -1090,9 +1085,11 @@ class caixas {
                     || self::le_analise_concluida($registro, $userid, $analisada),
                 // Respondente da enquete identificada: o selo Enquete da saída abre a
                 // análise só com as respostas dele (`analise_resultado`, §11).
+                // O formulário do tipo Enquete também é respondido: o selo Formulário
+                // da saída abre o Verificar com as respostas do destinatário.
                 'detalheResposta' => $grupo['respondida']
-                    && (string) ($registro->modalidade ?? 'enquete') === 'enquete'
-                    && empty($registro->anonima),
+                    && (((string) ($registro->modalidade ?? 'enquete') === 'enquete' && empty($registro->anonima))
+                        || (string) ($registro->modalidade ?? '') === informes::MODALIDADE),
                 'detalheArquivo' => !empty($etapasdousuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 // Responder vem antes do trabalho: quem é destinatário do grupo e
@@ -1294,16 +1291,13 @@ class caixas {
                 'local_gestaoacademica',
             );
         }
-        if ((string) $enquete->modalidade === informes::MODALIDADE) {
-            // Formulário do tipo Enquete: as perguntas vêm do snapshot do formulário.
-            if (informes::natureza_do_informe($enquete) !== 'enquete') {
-                throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
-            }
-            $perguntas = informes::perguntas_do_informe($enquete);
-        } else {
-            $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
-            $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
+        // Só o formulário do tipo Enquete é respondido: as perguntas vêm do snapshot
+        // dos campos (o serviço de enquete saiu do plugin).
+        if ((string) $enquete->modalidade !== informes::MODALIDADE
+                || informes::natureza_do_informe($enquete) !== 'enquete') {
+            throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
+        $perguntas = informes::perguntas_do_informe($enquete);
         $respostas = self::validar_respostas($perguntas, $respostas);
 
         $transacao = $DB->start_delegated_transaction();
@@ -1506,11 +1500,9 @@ class caixas {
             $params['userid'] = $userid;
         }
         $enquetes = $DB->get_records_sql($sql, $params);
-        // Totais só das enquetes deste analista: antes a lista lia as enquetes e as
-        // respostas do site inteiro para preencher as colunas de poucos itens.
-        $totais = $enquetes
-            ? array_column(relatorios::resumo_enquetes(array_keys($enquetes)), null, 'id')
-            : [];
+        // Os totais de envio/resposta eram da enquete, que saiu do plugin: as
+        // colunas ficam zeradas nas demais modalidades, como antes.
+        $totais = [];
         $saida = [];
         foreach ($enquetes as $enquete) {
             // "Enviado" (já analisada por ele) só quando não resta etapa pendente
@@ -1606,9 +1598,12 @@ class caixas {
         }
         // Respondente da enquete identificada: lê a análise só com as próprias
         // respostas — sem pareceres, check-list nem estatísticas das demais (§11).
+        // O mesmo vale para o destinatário do formulário do tipo Enquete, que o abre
+        // pelo selo Formulário da saída (o modal Verificar, só com as respostas dele).
         $somenterespostas = false;
-        if (!$temetapa && $enquete && (string) ($enquete->modalidade ?? 'enquete') === 'enquete'
-                && empty($enquete->anonima)
+        if (!$temetapa && $enquete
+                && (string) ($enquete->modalidade ?? '') === informes::MODALIDADE
+                && informes::natureza_do_informe($enquete) === 'enquete'
                 && $DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid, 'userid' => $userid])) {
             $temetapa = true;
             $somenterespostas = true;
@@ -1636,22 +1631,18 @@ class caixas {
         // Informe, aviso, lista de presença e diário não têm respostas: o
         // conteúdo é o anexo/descrição, os campos da modalidade, as presenças e os
         // motivos, ou os eventos e os fatos observados.
-        $semrespostas = $informe || $publicacao || $listapresenca || $diario || $rotina;
-        if (!$semrespostas && !$DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid])) {
+        // Registro de modalidade que não existe mais (a enquete saiu do plugin) não abre.
+        if (!($informe || $publicacao || $listapresenca || $diario || $rotina)) {
             throw self::erro_indisponivel($enqueteid);
         }
-        $resumo = $semrespostas || $somenterespostas ? null
-            : array_values(array_filter(relatorios::resumo_enquetes(), static fn($item) => $item['id'] === $enqueteid));
-        // A anônima também traz as respostas: o que ela não traz é o respondente
-        // (o `usuario` já sai vazio de `relatorios::listar()`).
-        $respostas = $semrespostas ? []
-            : ($somenterespostas
-                ? relatorios::respostas_do_usuario($enqueteid, $userid)
-                : relatorios::listar(relatorios::LIMITE, $enqueteid));
+        // Só o formulário do tipo Enquete tem respostas (as estatísticas da enquete saíram).
+        $respostas = [];
         // Formulário do tipo Enquete: as respostas de cada destinatário (§11).
         $naturezainforme = $informe ? informes::natureza_do_informe($enquete) : '';
-        if ($naturezainforme === 'enquete' && !$somenterespostas) {
-            $respostas = informes::respostas_do_informe($enquete);
+        if ($naturezainforme === 'enquete') {
+            $respostas = $somenterespostas
+                ? informes::respostas_do_informe($enquete, $userid)
+                : informes::respostas_do_informe($enquete);
         }
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
@@ -1695,10 +1686,10 @@ class caixas {
                 'criadopor' => $somenterespostas ? '' : ($criador[0]['nome'] ?? ''),
             // Fora do fluxo (§11): origem e acompanhante no detalhe.
             ] + informes::dados_sem_fluxo($enquete),
-            'resumo' => $semrespostas ? null : ($resumo[0] ?? null),
+            'resumo' => null,
             'anonima' => (bool) $enquete->anonima,
             'respostas' => $respostas,
-            'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
+            'arquivo' => $informe && !$somenterespostas ? informes::arquivo_info($enqueteid) : null,
             // Check-list do informe e do aviso: o responsável pela etapa atual
             // marca os itens na própria tela de análise (§12 e §15).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
@@ -1710,7 +1701,9 @@ class caixas {
             'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
             // Informe: as áreas de texto da modalidade, com o valor preenchido, e as
             // informações acrescentadas durante a análise (§11).
-            'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            // O respondente lê só as próprias respostas: sem os campos nem os reenvios.
+            'informecampos' => $informe && !$somenterespostas
+                ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
             // Siglas das legendas escolhidas nos campos do informe: a linha da
             // Caixa e os detalhes mostram a legenda sem abrir os campos (§11).
             'legendasiglas' => $informe ? informes::siglas_legendas($enquete->campos ?? '') : [],
@@ -1738,7 +1731,7 @@ class caixas {
             'podeconcluir' => $podeparecer,
             // Estatísticas por pergunta (gráficos do drawer): a mesma agregação do
             // Relatório de enquetes, com a distribuição e o peso do Likert.
-            'perguntas' => $semrespostas || $somenterespostas ? [] : (relatorios::detalhar($enqueteid)['perguntas'] ?? []),
+            'perguntas' => [],
             'etapaatual' => $somenterespostas ? null : $atualdetalhada,
             'etapas' => $somenterespostas ? [] : $etapas,
         ];
@@ -2131,10 +2124,10 @@ class caixas {
      * @return bool
      */
     private static function enquete_com_checklist(\stdClass $enquete): bool {
-        // Enquete, diários de rotina e de instrução e lista de presença herdam a
-        // check-list da modalidade (§11).
+        // Diários de rotina e de instrução e lista de presença herdam a check-list
+        // da modalidade (§11).
         return in_array((string) ($enquete->modalidade ?? ''),
-            ['enquete', rotinas::MODALIDADE, diarios::MODALIDADE, listas_presenca::MODALIDADE], true)
+            [rotinas::MODALIDADE, diarios::MODALIDADE, listas_presenca::MODALIDADE], true)
             && (int) ($enquete->informemodalidadeid ?? 0) > 0;
     }
 }

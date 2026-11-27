@@ -34,7 +34,6 @@
         LightbulbOutline,
         ListOutline,
         MapPinAltOutline,
-        OrderedListOutline,
         PenNibOutline,
         PlusOutline,
         RectangleListOutline,
@@ -53,7 +52,6 @@
     import type { Passo } from './EstruturaForm.svelte';
     import UploadMassa from './UploadMassa.svelte';
     import EstruturaForm from './EstruturaForm.svelte';
-    import EnquetesForm from './EnquetesForm.svelte';
     import InformeTipoForm from './InformeTipoForm.svelte';
     import ModalidadeChecklistInformeForm from './ModalidadeChecklistInformeForm.svelte';
     import LegendaForm from './LegendaForm.svelte';
@@ -82,8 +80,6 @@
     import ListaDocencias from './ListaDocencias.svelte';
     import ListaMetodologias from './ListaMetodologias.svelte';
     import ListaModalidadesCompetencia from './ListaModalidadesCompetencia.svelte';
-    import ListaEnquetes from './ListaEnquetes.svelte';
-    import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
     import ListaPublicacoes from './ListaPublicacoes.svelte';
@@ -151,13 +147,13 @@ import DiarioForm from './DiarioForm.svelte';
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, CategoriaLegenda, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
+    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, CategoriaLegenda, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { dataHora } from '../lib/datas';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
-    type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
+    type PassoFluxo = TipoCadastro | Passo | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
         | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'rotina_modalidade'
@@ -172,7 +168,7 @@ import DiarioForm from './DiarioForm.svelte';
     type FluxoCurricular = 'unidades' | 'curriculos' | 'cursos' | 'avaliacao';
     type EtapaCurricular = EntidadeUnidade | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico;
     /** Fluxo aberto no drawer: um por atalho da tela. */
-    type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
+    type Fluxo = 'grupos' | 'estrutura' | 'informe' | 'informefluxo' | 'especialidade'
         | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'rotina' | 'metodologia' | 'livro' | 'itens'
         | 'competencia_modalidade'
         | 'rotina_modalidade'
@@ -189,9 +185,8 @@ import DiarioForm from './DiarioForm.svelte';
         // Cursos e projetos pedagógicos: um atalho por cadastro, cada um abrindo o
         // mesmo fluxo na etapa única dele.
         | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
-        // Modalidade de enquete, de informe e de aviso: atalho próprio, sem o
-        // envio do registro.
-        | 'enquetemodalidade' | 'informemodalidade' | 'publicacaomodalidade'
+        // Modalidade de formulário e de aviso: atalho próprio, sem o envio do registro.
+        | 'informemodalidade' | 'publicacaomodalidade'
         // Agenda e modalidade de horário: os cadastros de apoio da programação,
         // cada um com atalho próprio.
         | 'agenda' | 'horariomodalidade'
@@ -217,11 +212,11 @@ import DiarioForm from './DiarioForm.svelte';
         'diario_modalidade', 'lista_modalidade',
         'tipo', 'checklist', 'legenda', 'legenda_categoria',
         'metodologia', 'docencia', 'autorizacoes', 'plano',
-        'informemodalidade', 'publicacaomodalidade', 'enquetemodalidade',
+        'informemodalidade', 'publicacaomodalidade',
         'agenda', 'horariomodalidade', 'itens',
         'programacao', 'listapresenca', 'diario', 'rotina',
-        // Serviços de envio: Informe, Aviso e Enquete.
-        'enquete', 'informe', 'publicacao',
+        // Serviços de envio: Formulário e Aviso.
+        'informe', 'publicacao',
         // Gestão curricular: unidades, currículo, cursos e projetos.
         'curr_modulo', 'curr_periodo', 'curr_campo', 'unidades', 'ementa', 'conteudo',
         'livro', 'classificador', 'avaliacao', 'curr_avaliacao_tipo',
@@ -318,12 +313,6 @@ import DiarioForm from './DiarioForm.svelte';
     let estruturaEditando = $state<RegistroEstrutura | null>(null);
     // Contexto ocupacional em edição: tem formulário próprio no mesmo drawer.
     let contextoEditando = $state<RegistroContexto | null>(null);
-    // Fluxo de enquetes: modalidade e enquete, no mesmo drawer.
-    let enqueteAberta = $state(false);
-    // Etapa do drawer de enquete (Modalidade ou Enquete): define a lista de Cadastrados.
-    let etapaEnquete = $state<EntidadeEnquete>('modalidade');
-    // Registro de enquete em edição (modalidade ou enquete): o formulário abre já preenchido.
-    let enqueteEditando = $state<DetalheEnquete | null>(null);
     // Passo da estrutura (Setor, Ocupação, Ação ou Contexto): define qual tela e
     // qual lista aparecem em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
@@ -466,16 +455,6 @@ import DiarioForm from './DiarioForm.svelte';
         { valor: 'subturma', rotulo: 'Subturma' },
     ];
     // Cada atalho da estrutura abre uma etapa única: sem seletor de etapas (§13).
-    // A enquete não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo, que
-    // define a fila de tarefas. A modalidade e o envio têm atalho próprio, cada um
-    // com a sua etapa única — sem seletor de etapas (§13).
-    const ROTULOS_ENQUETE: Record<EntidadeEnquete, string> = {
-        modalidade: 'Modalidade de enquete',
-        enquete: 'Enquete',
-    };
-    let passosEnquete: ItemPasso[] = $derived([
-        { valor: etapaEnquete, rotulo: ROTULOS_ENQUETE[etapaEnquete] ?? 'Enquete' },
-    ]);
     const ROTULOS_INFORME: Record<string, string> = {
         modalidade: 'Modalidade de formulário',
         informe: 'Formulário',
@@ -597,7 +576,6 @@ import DiarioForm from './DiarioForm.svelte';
                     : programacaoAberta ? 'programacao'
                         : informeFluxoAberto ? 'informefluxo'
                             : informeAberto ? 'informe'
-                            : enqueteAberta ? 'enquete'
                                 : estruturaAberta ? 'estrutura'
                                     : especialidadeAberta ? 'especialidade'
                                         : competenciaAberta ? 'competencia' : 'grupos'),
@@ -634,8 +612,7 @@ import DiarioForm from './DiarioForm.svelte';
                 ? (curriculoSomente
                     ? passosCurriculos.filter((p) => p.valor === etapaCurricular)
                     : passosCurriculos)
-                : fluxo === 'enquete' ? passosEnquete
-                    : fluxo === 'informe' ? passosInforme
+                : fluxo === 'informe' ? passosInforme
                         : fluxo === 'programacao' ? passosProgramacao
                             : fluxo === 'publicacao' ? passosPublicacao : [],
     );
@@ -654,7 +631,6 @@ import DiarioForm from './DiarioForm.svelte';
                     : fluxo === 'programacao' ? etapaProgramacao
                         : fluxo === 'informefluxo' ? etapaInformeFluxo
                             : fluxo === 'informe' ? etapaInforme
-                            : fluxo === 'enquete' ? etapaEnquete
                                 : fluxo === 'estrutura' ? passoEstrutura
                                     : fluxo === 'especialidade' ? passoEspecialidade
                                         : fluxo === 'competencia' ? etapaCompetencia : tipoAtivo,
@@ -676,7 +652,6 @@ import DiarioForm from './DiarioForm.svelte';
                             : fluxo === 'programacao' ? 'Etapas da programação'
                                 : fluxo === 'informefluxo' ? 'Etapa do cadastro de apoio ao fluxo'
                                     : fluxo === 'informe' ? 'Etapas do formulário'
-                                    : fluxo === 'enquete' ? 'Etapas da enquete'
                                         : fluxo === 'estrutura' ? 'Etapas da estrutura'
                                             : fluxo === 'especialidade' ? 'Etapas da especialidade'
                                                 : fluxo === 'competencia' ? 'Etapas de competências, perfis e funções cognitivas' : 'Tipo de cadastro',
@@ -692,9 +667,6 @@ import DiarioForm from './DiarioForm.svelte';
         if (listaPresencaAberta || diarioAberto || rotinaAberta) {
             return config.podeGerir === true;
         }
-        if (enqueteAberta && etapaEnquete === 'enquete') {
-            return config.podeGerirEnquete === true;
-        }
         if (publicacaoAberta && etapaPublicacao === 'publicacao') {
             return config.podeGerirPublicacao === true;
         }
@@ -705,7 +677,7 @@ import DiarioForm from './DiarioForm.svelte';
             return false;
         }
         return competenciaModalidadeAberta || rotinaModalidadeAberta || diarioModalidadeAberta || listaModalidadeAberta || docenciaAberta || metodologiaAberta
-            || programacaoAberta || diarioAberto || listaPresencaAberta || enqueteAberta
+            || programacaoAberta || diarioAberto || listaPresencaAberta
             || (informeAberto && etapaInforme === 'modalidade') || publicacaoAberta
             || fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
             || fluxoCurricular === 'cursos';
@@ -744,10 +716,6 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (listaPresencaAberta) {
             return 'Listas de presença cadastradas';
-        }
-        if (enqueteAberta) {
-            return etapaEnquete === 'modalidade'
-                ? 'Modalidades de enquete cadastradas' : 'Enquetes cadastradas';
         }
         if (informeAberto) {
             return 'Modalidades de formulário cadastradas';
@@ -804,11 +772,6 @@ import DiarioForm from './DiarioForm.svelte';
             return etapaInforme === 'modalidade'
                 ? 'Modalidades de formulário cadastradas'
                 : 'Formulários cadastrados';
-        }
-        if (enqueteAberta) {
-            return etapaEnquete === 'modalidade'
-                ? 'Modalidades de enquete cadastradas'
-                : 'Enquetes cadastradas';
         }
         return 'Cadastrados';
     }
@@ -911,9 +874,6 @@ import DiarioForm from './DiarioForm.svelte';
                         ? (etapaInforme === 'modalidade'
                             ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de formulário' : 'Modalidade de formulário')
                             : (informeEditando ? 'Editar formulário' : 'Formulário'))
-                        : enqueteAberta ? (etapaEnquete === 'modalidade'
-                            ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete')
-                            : (enqueteEditando ? 'Editar enquete' : 'Enquete'))
                             : estruturaAberta ? (passoEstrutura === 'ocupacao' ? 'Ocupação'
                                 : passoEstrutura === 'contexto' ? 'Contexto ocupacional' : 'Setor')
                                 : especialidadeAberta ? (passoEspecialidade === 'especialidade' ? 'Especialidade'
@@ -987,7 +947,6 @@ import DiarioForm from './DiarioForm.svelte';
             passoEstrutura = modo === 'ocupacao' ? 'ocupacao'
                 : modo === 'contexto' ? 'contexto' : 'setor';
         }
-        enqueteAberta = modo === 'enquete' || modo === 'enquetemodalidade';
         informeAberto = modo === 'informe' || modo === 'informemodalidade';
         // Modalidade de fluxo, check-list, legenda e ação têm um atalho próprio cada
         // um, com a etapa única do seu cadastro.
@@ -996,7 +955,6 @@ import DiarioForm from './DiarioForm.svelte';
         // Cada atalho abre a etapa do seu cadastro: o Informe no informe, o
         // atalho da modalidade no cadastro da modalidade, e a modalidade de fluxo,
         // check-list e legenda na etapa da modalidade de fluxo.
-        etapaEnquete = modo === 'enquetemodalidade' ? 'modalidade' : 'enquete';
         etapaInforme = modo === 'informemodalidade' ? 'modalidade' : 'informe';
         etapaInformeFluxo = modo === 'checklist' ? 'modalidade'
             : modo === 'legenda_categoria' ? 'categoria'
@@ -1096,7 +1054,6 @@ import DiarioForm from './DiarioForm.svelte';
         itensAberto = false;
         classificadorAberto = false;
         estruturaAberta = false;
-        enqueteAberta = false;
         informeAberto = false;
         informeFluxoAberto = false;
         especialidadeAberta = false;
@@ -1137,7 +1094,6 @@ import DiarioForm from './DiarioForm.svelte';
         registroEditando = null;
         estruturaEditando = null;
         contextoEditando = null;
-        enqueteEditando = null;
         informeTipoEditando = null;
         informeEditando = null;
         informeModalidadeTextoEditando = null;
@@ -1381,24 +1337,6 @@ import DiarioForm from './DiarioForm.svelte';
 
     function cancelarEdicaoContexto(): void {
         contextoEditando = null;
-    }
-
-    /** Abre a modalidade ou a enquete na etapa correspondente, com os campos completos vindos do backend. */
-    async function editarEnquete(entidade: EntidadeEnquete, id: number): Promise<void> {
-        const r = await operationApi<{ registro: DetalheEnquete }>(
-            config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade, id },
-        );
-        if (!r.ok) {
-            erro(r.error);
-            return;
-        }
-        etapaEnquete = entidade;
-        enqueteEditando = r.registro;
-        secaoAtiva = 'novo';
-    }
-
-    function cancelarEdicaoEnquete(): void {
-        enqueteEditando = null;
     }
 
     /** Abre a modalidade de fluxo na etapa Tipo, com a fila completa vinda do backend. */
@@ -1715,11 +1653,6 @@ import DiarioForm from './DiarioForm.svelte';
                 programacaoEditando = null;
             }
             etapaProgramacao = valor as EntidadeProgramacao;
-        } else if (fluxo === 'enquete') {
-            if (valor !== etapaEnquete) {
-                enqueteEditando = null;
-            }
-            etapaEnquete = valor as EntidadeEnquete;
         } else if (fluxo === 'informefluxo') {
             if (valor !== etapaInformeFluxo) {
                 informeTipoEditando = null;
@@ -1777,7 +1710,6 @@ import DiarioForm from './DiarioForm.svelte';
     }
 
     function sucesso(mensagem: string): void {
-        enqueteEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -1915,11 +1847,6 @@ import DiarioForm from './DiarioForm.svelte';
         if (informeAberto && etapaInforme === 'informe') {
             return valor === 'novo' || (valor === 'upload' && config.podeGerirInforme === true);
         }
-        // Enquete: o Upload em massa (como o card de cadastradas) é do gestor e do
-        // técnico acadêmico com a Enquete liberada nas Autorizações.
-        if (enqueteAberta && etapaEnquete === 'enquete') {
-            return valor === 'novo' || (valor === 'upload' && config.podeGerirEnquete === true);
-        }
         // Programação: o Upload em massa (como o card das programações
         // cadastradas) é do gestor e do técnico acadêmico.
         if (programacaoAberta && etapaProgramacao === 'programacao') {
@@ -2006,7 +1933,7 @@ import DiarioForm from './DiarioForm.svelte';
             // legenda da modalidade de fluxo e a metodologia didática.
             return true;
         }
-        // Os fluxos de etapa única (serviços, modalidade de enquete/informe/aviso,
+        // Os fluxos de etapa única (serviços, modalidade de formulário/aviso,
         // metodologia, designação e diário) também usam a seção Cadastrados: a
         // lista saiu do fim do formulário e vive aqui, como na Programação. Os
         // fluxos com vários cadastros no mesmo drawer (grupos, estrutura,
@@ -2245,11 +2172,6 @@ import DiarioForm from './DiarioForm.svelte';
             <BookOutline />
         </button>
         {/if}
-        {#if podeFluxo('enquetemodalidade')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de enquete', aoAbrir: (elemento) => abrir(elemento, 'enquetemodalidade') }} aria-label="Modalidade de enquete">
-            <OrderedListOutline />
-        </button>
-        {/if}
         {#if podeFluxo('horariomodalidade')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de horário', aoAbrir: (elemento) => abrir(elemento, 'horariomodalidade') }} aria-label="Modalidade de horário">
             <ClockOutline />
@@ -2384,11 +2306,6 @@ import DiarioForm from './DiarioForm.svelte';
         {#if permiteAcesso('publicacao')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Aviso', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label="Aviso">
             <IconePublicacao />
-        </button>
-        {/if}
-        {#if permiteAcesso('enquete')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Enquete', aoAbrir: (elemento) => abrir(elemento, 'enquete') }} aria-label="Enquete">
-            <ClipboardListOutline />
         </button>
         {/if}
         {#if permiteAcesso('programacao')}
@@ -2685,7 +2602,7 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else if autorizacoesAberta && secaoAtiva === 'novo'}
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
                 {:else if planoAberto && secaoAtiva === 'novo'}
-                    <PlanoAprendizagem {config} aoErro={erro} />
+                    <PlanoAprendizagem {config} aoErro={erro} aoSucesso={(mensagem) => toasts?.mostrar('success', mensagem)} />
                 {:else if metodologiaAberta && secaoAtiva === 'novo'}
                     {#key metodologiaEditando?.id ?? 0}
                         <MetodologiaForm {config} aoSalvo={salvoMetodologia} aoErro={erro}
@@ -2795,10 +2712,6 @@ import DiarioForm from './DiarioForm.svelte';
                         <InformeForm {config} aoSalvo={salvoInforme} registro={informeEditando}
                             aoCancelar={cancelarEdicaoInforme} aoErro={erro} aoEditar={editarInforme} />
                     {/key}
-                {:else if enqueteAberta && secaoAtiva === 'novo'}
-                    <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete}
-                        registro={enqueteEditando} aoCancelar={cancelarEdicaoEnquete} aoErro={erro}
-                        {aoDetalhar} aoEditar={editarEnquete} />
                 {:else if estruturaAberta && secaoAtiva === 'novo' && passoEstrutura === 'contexto'}
                     {#key contextoEditando?.id ?? 0}
                         <ContextoForm {config} registro={contextoEditando}
@@ -2862,14 +2775,6 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else if informeAberto && secaoAtiva === 'cadastrados'}
                     <ListaInformes {config} versao={versaoCadastros} aoEditar={editarInforme}
                         aoErro={erro} aoSucesso={salvoInforme} />
-                {:else if enqueteAberta && secaoAtiva === 'cadastrados' && etapaEnquete === 'modalidade'}
-                    <ListaModalidadesEnquete {config} versao={versaoCadastros}
-                        aoEditar={(id) => editarEnquete('modalidade', id)} aoErro={erro}
-                        aoSucesso={sucesso} {aoDetalhar} />
-                {:else if enqueteAberta && secaoAtiva === 'cadastrados'}
-                    <ListaEnquetes {config} versao={versaoCadastros}
-                        aoEditar={(id) => editarEnquete('enquete', id)} aoErro={erro}
-                        aoSucesso={sucesso} {aoDetalhar} />
                 {:else if programacaoAberta && secaoAtiva === 'novo'}
                     {#key `${etapaProgramacao}-${programacaoEditando?.id ?? 0}`}
                         <ProgramacaoForm {config} entidade={etapaProgramacao}
@@ -2934,16 +2839,6 @@ import DiarioForm from './DiarioForm.svelte';
                                 aoErro={erro} aoSucesso={salvoProgramacao}
                                 aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
                                     { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
-                        {:else if enqueteAberta}
-                            {#if etapaEnquete === 'modalidade'}
-                                <ListaModalidadesEnquete {config} versao={versaoCadastros}
-                                    aoEditar={(id) => editarEnquete('modalidade', id)} aoErro={erro}
-                                    aoSucesso={sucesso} {aoDetalhar} />
-                            {:else}
-                                <ListaEnquetes {config} versao={versaoCadastros}
-                                    aoEditar={(id) => editarEnquete('enquete', id)} aoErro={erro}
-                                    aoSucesso={sucesso} {aoDetalhar} />
-                            {/if}
                         {:else if informeAberto}
                             <ListaModalidadesInforme {config} versao={versaoCadastros}
                                 aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} {aoDetalhar} />

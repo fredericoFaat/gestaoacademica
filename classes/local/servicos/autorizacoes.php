@@ -94,8 +94,9 @@ class autorizacoes {
      */
     public const PADRAO = [
         self::PERFIL_DOCENTE => [
-            // Serviços do Acesso liberados pela designação em vigor.
-            'informe', 'listapresenca', 'diario', 'rotina',
+            // Serviços do Acesso liberados pela designação em vigor. O plano de
+            // aprendizagem: o docente edita e executa o das unidades da designação.
+            'informe', 'listapresenca', 'diario', 'rotina', 'plano',
             // Caixa: os botões das linhas e o CSV dos avisos.
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Relatórios por estudante, sem Dashboard, modalidades nem TRI.
@@ -178,7 +179,6 @@ class autorizacoes {
             // Serviços: os envios que geram registros para análise e arquivamento.
             ['chave' => 'informe', 'rotulo' => 'Formulário', 'grupo' => 'Serviços'],
             ['chave' => 'publicacao', 'rotulo' => 'Aviso', 'grupo' => 'Serviços'],
-            ['chave' => 'enquete', 'rotulo' => 'Enquete', 'grupo' => 'Serviços'],
             ['chave' => 'programacao', 'rotulo' => 'Programação', 'grupo' => 'Serviços'],
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
             ['chave' => 'diario', 'rotulo' => 'Diário de instrução', 'grupo' => 'Serviços'],
@@ -209,7 +209,6 @@ class autorizacoes {
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
             ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de formulário', 'grupo' => 'Cadastros'],
             ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],
-            ['chave' => 'enquetemodalidade', 'rotulo' => 'Modalidade de enquete', 'grupo' => 'Cadastros'],
             ['chave' => 'rotinamodalidade', 'rotulo' => 'Modalidade de diário de rotina', 'grupo' => 'Cadastros'],
             ['chave' => 'diariomodalidade', 'rotulo' => 'Modalidade de diário de instrução', 'grupo' => 'Cadastros'],
             ['chave' => 'listamodalidade', 'rotulo' => 'Modalidade de lista de presença', 'grupo' => 'Cadastros'],
@@ -231,7 +230,6 @@ class autorizacoes {
 
             // Relatórios: os itens da sidebar do Relatório, incluindo o Dashboard.
             ['chave' => 'rel_dashboard', 'rotulo' => 'Dashboard', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_enquete', 'rotulo' => 'Relatório de enquetes', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_informe', 'rotulo' => 'Relatório de formulários', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_publicacao', 'rotulo' => 'Relatório de avisos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_lista_presenca', 'rotulo' => 'Relatório de listas de presença', 'grupo' => 'Relatórios'],
@@ -486,16 +484,13 @@ class autorizacoes {
     public const OPERACOES = [
         'dashboard_resumo' => ['rel_dashboard'],
         'alertas_frequencia_listar' => ['rel_dashboard', 'rel_lista_presenca'],
-        'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+        'relatorio_listar' => ['rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_rotina', 'rel_programacao', 'rel_curso'],
         // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
         // união de todas (GA-06). O `relatorio_registro` confere a modalidade do
         // registro no `switch`; as chaves aqui são só as que ele pode atender.
-        'relatorio_detalhar' => ['rel_enquete'],
-        'relatorio_enquetes_agregado' => ['rel_enquete'],
-        'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+        'relatorio_registro' => ['rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_rotina'],
-        'relatorio_respostas' => ['rel_enquete'],
         'relatorio_lista_discentes' => ['rel_lista_presenca'],
         'relatorio_lista_discente' => ['rel_lista_presenca'],
         'relatorio_lista_unidade' => ['rel_lista_presenca'],
@@ -551,7 +546,6 @@ class autorizacoes {
      * @var array<string, string>
      */
     public const CHAVES_MODALIDADE = [
-        'enquete' => 'rel_enquete',
         'informe' => 'rel_informe',
         'publicacao' => 'rel_publicacao',
         'lista_presenca' => 'rel_lista_presenca',
@@ -562,11 +556,14 @@ class autorizacoes {
     /**
      * Chave da matriz de uma modalidade do Relatório (`_enquete.modalidade`).
      *
-     * @param string $modalidade enquete, informe, publicacao, lista_presenca ou diario
+     * Modalidade sem relatório (a enquete, que saiu do plugin) devolve vazio, e
+     * `pode('')` é falso: o registro não abre por chave nenhuma.
+     *
+     * @param string $modalidade informe, publicacao, lista_presenca, diario ou rotina
      * @return string
      */
     public static function chave_modalidade(string $modalidade): string {
-        return self::CHAVES_MODALIDADE[$modalidade] ?? 'rel_enquete';
+        return self::CHAVES_MODALIDADE[$modalidade] ?? '';
     }
 
     /**
@@ -589,8 +586,7 @@ class autorizacoes {
      * com designação em vigor e o botão do serviço liberado na matriz.
      *
      * Abre a lista de cadastrados e o CSV (exportação e upload em massa) do
-     * serviço — hoje enquete (`enquete`), informe (`informe`) e aviso
-     * (`publicacao`) —, sem conceder
+     * serviço — hoje informe (`informe`) e aviso (`publicacao`) —, sem conceder
      * editar nem excluir registros já gravados, que continuam com `manage`.
      *
      * @param string $chave chave do catálogo

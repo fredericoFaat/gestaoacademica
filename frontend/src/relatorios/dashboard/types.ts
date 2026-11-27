@@ -6,11 +6,9 @@
  */
 
 /** Modalidades do plugin, na ordem do gráfico de volume. */
-export type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+export type Modalidade = 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
 
 export interface Kpis {
-    enquetesAtivas: number;
-    taxaMediaEnquete: number;
     informesAndamento: number;
     publicacoes: number;
     listas: number;
@@ -39,12 +37,6 @@ export interface MesVolume {
 export interface VolumeModalidade {
     modalidades: Modalidade[];
     meses: MesVolume[];
-}
-
-export interface TaxaMes {
-    mes: number;
-    enviados: number;
-    respondidos: number;
 }
 
 /** Fluxos abertos por etapa do fluxo. */
@@ -113,7 +105,7 @@ export interface IntegracaoProgramacaoDiario {
 /** Alerta estruturado: o texto é montado na tela, a partir de `chave`. */
 export interface Alerta {
     nivel: 'alto' | 'medio' | 'baixo';
-    chave: 'enquete_taxa' | 'fluxo_parado' | 'lista_ausencias' | 'curso_vinculo' | 'programacao_vazia';
+    chave: 'fluxo_parado' | 'lista_ausencias' | 'curso_vinculo' | 'programacao_vazia';
     valor: number;
     referencia?: string;
     taxa?: number;
@@ -142,7 +134,7 @@ export interface CadastrosResumo {
 }
 
 /** Áreas do relatório que o perfil pode ler (chaves `rel_*`). */
-export type AreaDashboard = 'enquetes' | 'informes' | 'avisos' | 'listas' | 'diarios' | 'rotinas' | 'programacoes' | 'cursos';
+export type AreaDashboard = 'informes' | 'avisos' | 'listas' | 'diarios' | 'rotinas' | 'programacoes' | 'cursos';
 
 /** Situação acadêmica por status (Relatório discente). */
 export interface SituacaoStatus {
@@ -191,7 +183,6 @@ export interface ResumoDashboard {
     volumeModalidade: VolumeModalidade;
     /** Totais criados no intervalo exato solicitado (inclui meses históricos). */
     volumePeriodo?: Record<string, number>;
-    taxaEnqueteSerie: TaxaMes[];
     fluxosPorEtapa: FluxoEtapa[];
     fluxosPendentes: FluxoPendente[];
     gargalos: Gargalo[];

@@ -31,14 +31,19 @@ use local_gestaoacademica\local\capabilities;
  */
 final class api_roteador_test extends \basic_testcase {
     /**
-     * O GA-08 mantém o catálogo público separado da listagem de gestão.
+     * O serviço de enquete saiu do plugin (2026111727): as ações dele não estão no
+     * mapa — fica só o detalhe da modalidade de fluxo e do registro do fluxo.
      */
-    public function test_ga08_catalogo_publico_e_listagem_com_view(): void {
+    public function test_enquete_removida_e_listagens_com_view(): void {
         $mapa = operacoes::mapa();
 
-        $this->assertNull($mapa['enquete_catalogo']);
-        $this->assertSame(capabilities::VIEW, $mapa['enquete_listar']);
-        $this->assertSame(capabilities::VIEW, $mapa['informe_listar']);
+        foreach (['enquete_catalogo', 'enquete_listar', 'enquete_participante_listar', 'enquete_salvar',
+                'enquete_excluir', 'enquete_proximo_codigo', 'relatorio_detalhar', 'relatorio_enquetes_agregado',
+                'relatorio_respostas'] as $removida) {
+            $this->assertArrayNotHasKey($removida, $mapa, $removida);
+        }
+        $this->assertSame(capabilities::VIEW, $mapa['enquete_detalhar']);
+        $this->assertSame(capabilities::MANAGE, $mapa['informe_listar']);
         $this->assertSame(capabilities::VIEW, $mapa['relatorio_listar']);
     }
 

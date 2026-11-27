@@ -28,7 +28,7 @@
  * recriar, então rodar de novo não duplica nada; `--limpar` só apaga.
  *
  * **Não usar em site com dados reais de estudantes**: o fixture grava no banco
- * do site, como o `fixtures_cognitivo.php` e o `fixtures_enquetes.php`.
+ * do site, como o `fixtures_cognitivo.php`.
  *
  * Uso:
  *

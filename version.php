@@ -2146,7 +2146,16 @@ $plugin->component = 'local_gestaoacademica';
 // (`_informe_modalidade_texto.natureza`/`perguntas`), respondidas pelo usuário que acompanha o fluxo.
 // 2026111726: a modalidade de formulário do tipo Enquete escolhe, opcionais, os metadados curriculares
 // (cursos, unidades didáticas, ementas e conteúdos curriculares), como a modalidade de enquete.
-$plugin->version = 2026111726;
+// 2026111727: o serviço de enquete e a modalidade de enquete saem do plugin. A tabela
+// `_enquete_modalidade` (e os registros da modalidade `enquete`, quando houver) é arquivada
+// em moodledata/migracao (GA-07) e descartada; a modalidade `enquete` sai das modalidades
+// de fluxo e as chaves `enquete`/`enquetemodalidade`/`rel_enquete` saem da matriz. O
+// formulário (inclusive o do tipo Enquete) segue no núcleo comum do fluxo.
+// 2026111728: Plano de aprendizagem editável — tabela `_plano_evento` (por curso acadêmico e
+// unidade didática, cada tópico do curso do Moodle com eventos da programação e, por evento,
+// metodologias, ementas e conteúdos); execução da situação por discente e avaliações
+// compartilhadas com o currículo. O docente recebe a chave `plano` na matriz.
+$plugin->version = 2026111728;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

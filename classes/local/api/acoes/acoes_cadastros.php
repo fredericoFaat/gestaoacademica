@@ -148,12 +148,6 @@ final class acoes_cadastros {
 
             case 'exportar':
                 // Exporta só a entidade pedida, no mesmo formato que a importação aceita (§16).
-                // GA-08: o CSV da enquete leva destinatários e subturmas de **todas** as
-                // enquetes, então acompanha a listagem completa — é da gestão.
-                if ($entidadecsv === 'enquete' && !autorizacoes::gere_servico('enquete')) {
-                    resposta::enviar(['ok' => false,
-                    'error' => get_string('api_erro_sem_permissao_exportar_enquetes', 'local_gestaoacademica')], 403);
-                }
                 // O diário carrega observações e fatos dos estudantes: a exportação
                 // acompanha a lista de cadastrados, que é da gestão.
                 if ($entidadecsv === 'diario' && !capabilities::can_manage()) {

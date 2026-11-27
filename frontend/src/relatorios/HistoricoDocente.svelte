@@ -118,7 +118,6 @@
         unidades: Unidade[];
         designacoes: Designacao[];
         eventos: Evento[];
-        enquetes: Grupo;
         informes: Grupo;
         listas_presenca: Grupo;
         diarios: Grupo;
@@ -267,7 +266,6 @@
                 <div class="gs-kpis gs-historico-kpis">
                     <Kpi rotulo="Unidades didáticas">{relatorio.unidades.length}</Kpi>
                     <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
-                    <Kpi rotulo="Enquetes">{relatorio.enquetes.itens.length}</Kpi>
                     <Kpi rotulo="Formulários">{relatorio.informes.itens.length}</Kpi>
                     <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.itens.length}</Kpi>
                     <Kpi rotulo="Diários de instrução">{relatorio.diarios.itens.length}</Kpi>
@@ -436,7 +434,6 @@
             </CartaoPainel>
 
             {#each [
-                { chave: 'enquetes', titulo: 'Enquetes com participação', grupo: relatorio.enquetes },
                 { chave: 'informes', titulo: 'Formulários com participação', grupo: relatorio.informes },
                 { chave: 'listas', titulo: 'Listas de presença com participação', grupo: relatorio.listas_presenca },
                 { chave: 'diarios', titulo: 'Diários de instrução com participação', grupo: relatorio.diarios },
@@ -444,9 +441,6 @@
                 <CartaoPainel titulo={fluxo.titulo} id={`gs-docente-${fluxo.chave}`}>
                         <div class="gs-kpis gs-historico-kpis">
                             <Kpi rotulo="Encaminhados">{fluxo.grupo.resumo.encaminhados}</Kpi>
-                            {#if fluxo.chave === 'enquetes'}
-                                <Kpi rotulo="Respondidos">{fluxo.grupo.resumo.respondidos}</Kpi>
-                            {/if}
                             <Kpi rotulo="Analisados">{fluxo.grupo.resumo.analisados}</Kpi>
                             <Kpi rotulo="Arquivados">{fluxo.grupo.resumo.arquivados}</Kpi>
                         </div>

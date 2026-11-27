@@ -185,7 +185,7 @@
     /** Página da lista da seção ativa: 5 itens por página (§6). */
     let pagina = $state(1);
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
-    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
+    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('informe');
     /** Itens da modalidade do atalho aberto. */
     // O diário tem modalidade própria (`diario`): a tela dele filtra pela
     // modalidade do registro, e não pela modalidade do atalho.

@@ -10,7 +10,6 @@
     import type { EChartsOption } from 'echarts';
     import CartaoGrafico from '../paineis/CartaoGrafico.svelte';
     import { DIAS_SEMANA } from '../../lib/calendario';
-    import { SEM_DATA } from '../../lib/datas';
     import { rotuloEtapa, rotuloTipoEtapa } from '../../lib/fluxo';
     import { rotuloModalidade } from '../../lib/modalidades';
     import { MESES_CURTOS } from '../comum';
@@ -44,17 +43,6 @@
     );
 
 
-    // --- Taxa de resposta (série) ---
-    let serieTaxa = $derived.by(() =>
-        resumo.taxaEnqueteSerie.map((mes) => ({
-            mes: mes.mes,
-            enviados: mes.enviados,
-            respondidos: mes.respondidos,
-            taxa: mes.enviados > 0 ? Math.min(100, Math.round((mes.respondidos / mes.enviados) * 100)) : null,
-        })),
-    );
-    /** A área só faz sentido com dois meses respondidos. */
-    let temSerieTaxa = $derived(serieTaxa.filter((mes) => mes.taxa !== null).length >= 2);
 
     /** Colunas empilhadas por modalidade, com o total do mês no tooltip. */
     let opcaoVolume = $derived.by((): EChartsOption => {
@@ -97,47 +85,6 @@
         };
     });
 
-    /** Área da taxa de resposta, mês a mês. */
-    let opcaoTaxa = $derived.by((): EChartsOption => {
-        const t = tema();
-        return {
-            animation: false,
-            grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
-            tooltip: {
-                trigger: 'axis',
-                confine: true,
-                valueFormatter: (valor) =>
-                    valor === null || valor === undefined ? String(SEM_DATA) : `${valor}%`,
-            },
-            xAxis: {
-                type: 'category',
-                data: serieTaxa.map((mes) => rotuloMes(mes.mes)),
-                axisTick: { show: false },
-                axisLine: { lineStyle: { color: t.borda } },
-                axisLabel: { color: t.muted },
-                boundaryGap: false,
-            },
-            yAxis: {
-                type: 'value',
-                min: 0,
-                max: 100,
-                axisLabel: { color: t.muted, formatter: '{value}%' },
-                splitLine: { lineStyle: { color: t.grade } },
-            },
-            series: [
-                {
-                    type: 'line',
-                    name: 'Taxa de resposta',
-                    symbolSize: 6,
-                    connectNulls: false,
-                    lineStyle: { color: t.brand, width: 2 },
-                    itemStyle: { color: t.brand },
-                    areaStyle: { color: comAlfa(t.brand, 0.18) },
-                    data: serieTaxa.map((mes) => mes.taxa),
-                },
-            ],
-        };
-    });
 
     // --- Barras de fluxos e carga ---
     let barrasFluxo = $derived<Barra[]>(
@@ -258,18 +205,6 @@
         });
     }
 
-    /** Detalhe do mês clicado na área da taxa de resposta. */
-    function detalheTaxa(parametro: CliqueGrafico): void {
-        const mes = parametro.dataIndex === undefined ? undefined : serieTaxa[parametro.dataIndex];
-        if (!mes || mes.taxa === null) {
-            return;
-        }
-        abrirDetalhe(`Taxa · ${rotuloMes(mes.mes)}`, {
-            Taxa: `${mes.taxa}%`,
-            Respondidos: mes.respondidos,
-            Encaminhados: mes.enviados,
-        });
-    }
 </script>
 
 <div class="gs-graficos">
@@ -287,29 +222,6 @@
         {/if}
     </CartaoGrafico>
 
-    <!-- Taxa de resposta (área, clique nos pontos) -->
-    <CartaoGrafico titulo="Taxa de resposta das enquetes" rotulo="Taxa de resposta das enquetes nos últimos seis meses">
-        {#if temSerieTaxa}
-            <EChart
-                option={opcaoTaxa}
-                altura="8.5rem"
-                ariaLabel="Evolução da taxa de resposta das enquetes criadas em cada mês"
-                onClicar={detalheTaxa}
-            />
-            <ul class="dash-area-rotulos">
-                {#each serieTaxa as mes (mes.mes)}
-                    <li>
-                        <span class="dash-area-mes">{rotuloMes(mes.mes)}</span>
-                        <span class="dash-area-taxa">{mes.taxa === null ? SEM_DATA : `${mes.taxa}%`}</span>
-                        <span class="sys-muted dash-area-base">{mes.respondidos}/{mes.enviados}</span>
-                    </li>
-                {/each}
-            </ul>
-            <p class="sys-muted dash-nota">Enquetes criadas em cada mês; o eixo mostra respondidos sobre encaminhados.</p>
-        {:else}
-            <p class="sys-muted dash-vazio">Sem encaminhamentos em meses suficientes para a série.</p>
-        {/if}
-    </CartaoGrafico>
 
     <!-- Fluxos por etapa (barras padronizadas) -->
     <CartaoGrafico titulo="Fluxos em andamento por etapa">
@@ -369,35 +281,5 @@
     .dash-vazio {
         margin: 0;
         font-size: 0.85rem;
-    }
-
-    .dash-area-rotulos {
-        list-style: none;
-        margin: 0.4rem 0 0;
-        padding: 0;
-        display: flex;
-        justify-content: space-between;
-        gap: 0.25rem;
-    }
-
-    .dash-area-rotulos li {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        font-size: 0.72rem;
-        min-width: 0;
-    }
-
-    .dash-area-mes {
-        text-transform: uppercase;
-        color: var(--sys-muted);
-    }
-
-    .dash-area-taxa {
-        font-weight: 650;
-    }
-
-    .dash-area-base {
-        font-size: 0.68rem;
     }
 </style>
