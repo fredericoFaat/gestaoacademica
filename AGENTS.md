@@ -1698,7 +1698,32 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (sem "Quem acompanha o fluxo"); o modal "Nova enquete" traz a check-list herdada (quando há), as
   páginas e perguntas e os metadados (leitura), o **período de resposta** (obrigatório) e os
   **destinatários** (`DestinatariosEnquete`: subturmas, retirar e acrescentar). O envio é o próprio
-  **Avaliados (opcional, 2026111783)**: o modal "Nova enquete" tem o card **Avaliados** — a turma (`informe_avaliados_turmas`, null no mapa: com `view` todas as turmas não arquivadas, sem ela só as do usuário) e os usuários avaliados (`MultiSelect`). Com avaliados, as perguntas passam a ser **sobre eles**: cada destinatário responde o questionário uma vez **por avaliado, menos sobre si** (`informes::avaliados_para()`; com um avaliado só, ele sai dos destinatários). `informes::avaliados_do_envio()` valida a turma no alcance de quem encaminha e cada avaliado membro dela (`erro_avaliados_*`, no máximo `MAX_AVALIADOS` = 60); `_enquete.avaliadoturmaid`/`avaliadoids` guardam o snapshot. `caixa_obter` devolve `avaliados` e o modal de resposta da Caixa percorre avaliado × página ("Sobre Fulano"); `caixa_responder` recebe `avaliacoes` `[{avaliadoid, respostas}]` cobrindo **todos** os avaliados (`erro_avaliados_respostas`) e grava uma linha de `_resposta` por avaliado, com `avaliadoid` (0 = sem avaliado). As telas de leitura mostram "Respondente · sobre Avaliado" (`lib/respostas.ts`, `rotuloResposta()`) e os CSVs de respostas ganharam a coluna **Avaliado**; "N de M responderam" conta respondentes distintos. No **Perfil discente**, `avaliacoes_formulario::por_discente()` soma à autoavaliação as respostas **sobre** o discente (avaliação por pares), como instrumento separado (`origem` `auto`/`pares`). Privacidade: `avaliadoid` com metadado, exportação "Respostas sobre você" (sem o respondente) e exclusão das respostas sobre o usuário; `avaliadoids` em `CAMPOS_JSON_USUARIOS`.
+  **"Relacionar com" único (2026111789)**: no painel "Aplicar às selecionadas" o campo é um só, **Relacionar com**, com os
+  tipos característica social, função cognitiva, legenda, **Usuários** (os antigos "Avaliados", `avaliadoids`) e os
+  **metadados curriculares** — curso acadêmico, unidade didática, ementa e conteúdo curricular (`curriculares`
+  `{cursoids, unidadeids, ementaids, conteudoids}` na pergunta, todos os tipos menos o rótulo). Cada aplicação grava **um**
+  relacionamento (o item; ou a lista de usuários ou de um metadado, **Acrescentar** ou **Substituir**), e "Retirar …" tira
+  cada tipo. As opções curriculares são as escolhidas nos metadados da modalidade (`metadados` passado pelo
+  `InformeModalidadeForm`); o nível sem escolha oferece o cadastro inteiro (`curso_listar`/`unidade_listar`). O servidor
+  valida os ids (`enquetes::curriculares_da_pergunta()`, `erro_pergunta_curricular_invalido`), copia-os ao snapshot
+  (`com_alternativas()`, `perguntas_do_informe()`) e a exclusão de um curso, unidade, ementa ou conteúdo os tira das
+  perguntas das modalidades (`informes::remover_curricular()`, chamado por `enquetes::remover_metadado()`; os snapshots
+  enviados ficam como histórico). O resumo da pergunta lista todos ("Relacionar com: … · Usuários: … · Curso acadêmico: …")
+  e "Relacionamentos já usados" mostra cada um separado. Os metadados curriculares não geram nota.
+  **Edição em lote das perguntas (2026111786)**: o modal "Perguntas da modalidade" (`PerguntasModalidade`) tem 1120px e
+  92% da altura; além de "Adicionar pergunta", **Vários enunciados (um por linha)** cria uma pergunta do tipo escolhido por
+  linha na página aberta. Com `config`, cada pergunta (menos o rótulo) tem uma caixa de seleção e o painel **Aplicar às
+  selecionadas** é o **único** lugar que escolhe o "Relacionar com" e os "Avaliados" (2026111787): um bloco só,
+  **Relacionar com e avaliados**, com a relação (Manter a de cada pergunta, Sem relação ou o item) e os avaliados (Manter
+  os de cada pergunta, **Substituir** ou **Acrescentar** aos atuais), aplicados juntos — a pergunta não tem mais esses
+  campos e mostra só o resumo (Relacionar com: …; Avaliados: …). Desde `2026111788` os dois valem para **todos os tipos
+  de pergunta** menos o rótulo (`enquetes::TIPOS_SEM_RELACAO`, `aceitaRelacao()` na tela), validados em
+  `relacao_da_pergunta()`/`avaliados_da_pergunta()` e copiados por `com_alternativas()`; só as de escala
+  (`enquetes::TIPOS_COM_NOTA`, Likert 5 e 1 a 10) viram nota do item em `avaliacoes_formulario` — nas demais ficam como
+  metadado (leitura, "Sobre: …" e CSV). A seleção vale **entre páginas** (por referência da pergunta; remover página ajusta a
+  posição no lugar para não perdê-la), as escolhas **ficam** no painel depois de aplicar, e **Escolhas já usadas nesta
+  modalidade** lista as combinações relação + avaliados presentes nas perguntas — clicar carrega no painel. Só tela.
+  **Avaliados por pergunta (2026111784)**: o usuário avaliado é **metadado da pergunta Likert 5** da modalidade de formulário do tipo Enquete, como a relação com a característica social — o envio **não** escolhe turma nem avaliados (o card **Avaliados** do modal "Nova enquete", `avaliados_do_envio()`/`avaliados_para()`, a resposta por avaliado × página da Caixa e as colunas `_enquete.avaliadoturmaid`/`avaliadoids` e `_resposta.avaliadoid` do passo `2026111783` saíram, arquivadas pelo `2026111784`, GA-07; não recriar). Em `PerguntasModalidade`, cada pergunta `likert5` tem **Avaliados (opcional)**: filtros de turma (`informe_avaliados_turmas`, null no mapa: com `view` todas as não arquivadas, sem ela só as do usuário) e de subturma, só da tela, e o `MultiSelect` dos usuários (busca remota `usuarios_buscar` sem filtro). A pergunta grava `avaliadoids` (`enquetes::avaliados_da_pergunta()`: só no `likert5` — outro tipo descarta —, usuários existentes, no máximo `informes::MAX_AVALIADOS` = 60, e quem salva não escolhe a si mesmo, `erro_pergunta_avaliado_proprio_usuario`/`_invalido`), e eles viajam como a `relacao` (`com_alternativas()` → colunas → áreas → snapshot `_enquete.campos`), então editar a modalidade não muda o formulário já enviado. A leitura da modalidade (`informe_modalidade_texto_listar`/`_detalhar`) devolve os nomes (`avaliados`), a edição os preserva e o detalhe mostra **Avaliados por pergunta**. Cada destinatário responde **uma vez** (uma linha de `_resposta`): `caixa_obter` traz `avaliados` em cada pergunta (`perguntas_do_informe($informe, true)`) e o modal de resposta, o "Nova enquete", a Análise, o Arquivo, o Verificar e os Detalhes mostram "Sobre: …"/"(sobre …)" no enunciado (`lib/respostas.ts`, `enunciadoComAvaliados()`; `rotuloResposta()` é só o respondente); `respostas_do_informe()` põe `avaliados` em cada item e a coluna **Avaliado** dos CSVs de respostas é por linha de pergunta (nomes por `|`). No **Perfil discente**, `avaliacoes_formulario::por_discente()` decide pergunta a pergunta: com avaliados, a resposta vale para cada avaliado — `pares` quando outro respondeu, `auto` quando o próprio avaliado respondeu —; sem avaliados, vale para quem respondeu (`auto`). Privacidade: metadado `informe_modalidade_texto:perguntas`, `informes::avaliados_citados()` no contexto/`get_users_in_context`, exportação "Respostas às perguntas sobre você" (só as perguntas que o citam, sem o respondente) e `informes::remover_avaliado()` na exclusão (tira o id das perguntas da modalidade e dos snapshots).
   `informe_salvar` (não o lote): `informes::salvar()` grava `subturmaids`, `userids` (a lista final,
   sem quem encaminha) e `datainicio`/`datafim`, sem acompanhante (`semfluxo = 0`), e entrega como
   `enquetes::salvar_enquete()` — `caixas::entregar_aos_usuarios()`; o fluxo começa na primeira
@@ -5842,6 +5867,21 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   p exato), `ocasioes` (resíduo geral e queda geral da ocasião) e `pareceres`.
   `evidencias($userid, $funcaoid)` é o drill-down com o mesmo esperado
   (`P(θ₋f, b)`) e o diário da ocasião; o enunciado do item é `neuro::item()`.
+- **Desenho (2026111785, `perfilDiscente.png`)**: a seção abre com o seletor de discente e, com o
+  relatório, o **cabeçalho do discente** (avatar, nome, os filtros Curso e Questionários em linha, a
+  **Última avaliação** — a tentativa mais recente do recorte —, **Baixar relatório (PDF)**, que imprime a
+  Visão geral sozinha pela marca `body.gs-imprimindo-perfil`, e **Editar parecer**, só com `podeGerir`,
+  que leva ao campo da interpretação) e as **abas** (`role="tablist"`, setas/Home/End): **Visão geral**
+  (indicadores — habilidade geral do mapa com o intervalo e as contagens por leitura —, radar do mapa,
+  as cinco primeiras funções por gravidade com medida e posição relativa, a compatibilidade com os
+  perfis cognitivos pelo **formato** (r × 100), as características sociais em barras, o perfil social
+  predominante ou combinado com o formato do primeiro, a evolução resíduo × traço da função escolhida, a
+  orientação pedagógica e o parecer cognitivo rápido da visão geral, ou o último publicado para quem não
+  grava), **Funções cognitivas** (Leitura por função + Mapa), **Perfis cognitivos** (compatibilidade +
+  orientação), **Características sociais** (avaliações por formulário + perfis sociais), **Análises
+  detalhadas** (análise da função, drill-down e calibração da TRI — "Análise", "Evidências" e o clique
+  na série levam a ela) e **Parecer** (parecer cognitivo + pareceres livres). Cada bloco da Visão geral
+  leva à sua aba. A barra lateral e a marca do modelo não entram: a navegação é a do Relatório.
 - **Tela**: cartão **Leitura por função cognitiva** (filtros de curso e
   questionário, contagem por categoria, tabela das funções e “Como a leitura é
   feita”), a **análise da função** escolhida (veredito em frase, números,
@@ -5940,11 +5980,12 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   sigla, descrição, arquivado; serviço `servicos/caracteristicas_sociais.php`, API
   `caracteristica_social_*`, CSV `tipo;id;codigo;sigla;descricao` + `arquivado`, exclusão em lote;
   excluir a característica que uma pergunta usa é recusado, `erro_caracteristica_social_em_uso`).
-  As perguntas de **escala** (Likert 5 e 1 a 10, `enquetes::TIPOS_COM_RELACAO`) da modalidade de
-  formulário do tipo Enquete ganham o **"Relacionar com"** (`PerguntasModalidade` com `config`):
-  característica social, função cognitiva ou legenda (`relacao: {tipo, id}` na pergunta,
-  `enquetes::RELACOES_PERGUNTA`, validada em `validar_perguntas()` — tipo/id inválido é
-  `erro_pergunta_relacao_invalida`; em pergunta de outro tipo é descartada). A relação viaja pelo
+  As perguntas da modalidade de formulário do tipo Enquete — todos os tipos menos o rótulo
+  (`enquetes::TIPOS_SEM_RELACAO`, desde `2026111788`; antes só a escala) — ganham o **"Relacionar com"**
+  (`PerguntasModalidade` com `config`): característica social, função cognitiva ou legenda (`relacao:
+  {tipo, id}` na pergunta, `enquetes::RELACOES_PERGUNTA`, validada em `validar_perguntas()` — tipo/id
+  inválido é `erro_pergunta_relacao_invalida`; no rótulo é descartada). Só as de **escala** (Likert 5 e
+  1 a 10, `enquetes::TIPOS_COM_NOTA`) viram nota; nas demais a relação é metadado. A relação viaja pelo
   `informes::com_alternativas()` até o **snapshot** do formulário enviado (`perguntas_do_informe()`
   a devolve), então editar a modalidade não muda o que já foi respondido. A modalidade tem o **peso
   do instrumento** (`_informe_modalidade_texto.pesoinstrumento`, padrão 1, só na Enquete;

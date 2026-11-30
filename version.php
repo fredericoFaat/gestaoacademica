@@ -2354,7 +2354,29 @@ $plugin->component = 'local_gestaoacademica';
 // avaliados (_enquete.avaliadoturmaid/valiadoids); cada destinatário responde as perguntas sobre
 // cada avaliado, menos sobre si, e cada resposta guarda o valiadoid. O Perfil discente consolida a
 // avaliação por pares como instrumento separado da autoavaliação.
-$plugin->version = 2026111783;
+// 2026111784: Avaliados por pergunta — o usuário avaliado vira metadado da pergunta Likert 5 da
+// modalidade de formulário (avaliadoids na pergunta e no snapshot), como a relação com a
+// característica social; o destinatário responde uma vez. A escolha de turma e avaliados no envio
+// sai, com _enquete.avaliadoturmaid/avaliadoids e _resposta.avaliadoid (arquivados, GA-07).
+// 2026111785: Perfil discente no desenho de perfilDiscente.png — cabeçalho do discente (recorte,
+// última avaliação, PDF e Editar parecer), abas (Visão geral, Funções cognitivas, Perfis cognitivos,
+// Características sociais, Análises detalhadas e Parecer) e a Visão geral com indicadores, mapa,
+// funções, compatibilidade, características, perfis sociais, evolução, orientação e parecer. Sem schema.
+// 2026111786: Modal de perguntas da modalidade de formulário — 1120px; vários enunciados de uma vez
+// (um por linha); seleção de perguntas entre páginas e o painel "Aplicar às selecionadas" com o
+// "Relacionar com" e os "Avaliados" (substituir ou acrescentar), e as escolhas já usadas para
+// reaplicar. Só tela: o JSON das perguntas não muda.
+// 2026111787: Modal de perguntas — o painel "Aplicar às selecionadas" num bloco só ("Relacionar com e
+// avaliados", com "Manter" em cada campo) e sem os campos de relação e avaliados em cada pergunta Likert
+// (a pergunta mostra só o resumo do que tem). Só tela.
+// 2026111788: "Relacionar com" e avaliados em todos os tipos de pergunta da modalidade de formulário
+// do tipo Enquete (menos o rótulo), não só no Likert/escala; só as de escala geram nota no Perfil discente
+// (enquetes::TIPOS_COM_NOTA), nas demais ficam como metadado. Sem schema.
+// 2026111789: Modal de perguntas — o "Relacionar com" ganha Usuários (os antigos Avaliados) e os metadados
+// curriculares (curso, unidade didática, ementa e conteúdo; `curriculares` na pergunta e no snapshot,
+// validados em enquetes::curriculares_da_pergunta() e limpos na exclusão por informes::remover_curricular()),
+// aplicados um relacionamento por vez. Sem schema.
+$plugin->version = 2026111789;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

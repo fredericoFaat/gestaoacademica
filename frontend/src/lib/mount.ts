@@ -6,6 +6,8 @@ export interface ConfigApp {
     section: string;
     sesskey: string;
     apiUrl: string;
+    /** Usuário logado na sessão (usado para impedir seleção de si mesmo como avaliado). */
+    userid?: number;
     /** Endpoint do upload do ODT da gestão de conteúdo (irmão de `ajax/api.php`). */
     livroUrl?: string;
     [chave: string]: unknown;

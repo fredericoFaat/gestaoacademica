@@ -85,10 +85,17 @@ class enquetes {
     public const ESCALA_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
     /**
-     * Perguntas de escala que podem se relacionar com um item avaliado (a resposta
-     * vira nota 0–100 em `avaliacoes_formulario`).
+     * Tipos de pergunta **sem** "Relacionar com" e avaliados: só o rótulo (texto de
+     * apoio, sem resposta). Todos os demais aceitam os dois metadados.
      */
-    public const TIPOS_COM_RELACAO = ['likert5', 'escala10'];
+    public const TIPOS_SEM_RELACAO = ['rotulo'];
+
+    /**
+     * Perguntas de escala, as únicas cuja resposta vira nota 0–100 do item
+     * relacionado em `avaliacoes_formulario`; nas outras a relação e os avaliados
+     * ficam como metadado da pergunta (leitura e CSV).
+     */
+    public const TIPOS_COM_NOTA = ['likert5', 'escala10'];
 
     /** O que uma pergunta de escala pode avaliar: tipo da relação => tabela. */
     public const RELACOES_PERGUNTA = [
@@ -473,6 +480,8 @@ class enquetes {
         if (isset(self::METADADOS_MODALIDADE[$coluna])) {
             // Os metadados curriculares moram na modalidade de formulário do tipo Enquete.
             comum::remover_id_json(informes::TABELA_MODALIDADE_TEXTO, $coluna, $id, $userid);
+            // E das perguntas que o relacionam (senão a modalidade não regrava).
+            informes::remover_curricular($coluna, $id);
         }
     }
 
@@ -481,9 +490,10 @@ class enquetes {
      * alternativas fixas quando o tipo as exige.
      *
      * @param mixed $perguntas
+     * @param int $userid usuário que está salvando (não pode se escolher como avaliado)
      * @return array lista normalizada
      */
-    public static function validar_perguntas($perguntas): array {
+    public static function validar_perguntas($perguntas, int $userid = 0): array {
         if (!is_array($perguntas) || !$perguntas) {
             throw new \moodle_exception('erro_modalidade_sem_perguntas', 'local_gestaoacademica');
         }
@@ -513,11 +523,22 @@ class enquetes {
                 'enunciado' => $enunciado,
                 'alternativas' => $alternativas,
             ];
-            // Relação opcional da pergunta de escala com o que ela avalia
-            // (característica social, função cognitiva ou legenda).
+            // Relação opcional da pergunta com o que ela avalia (característica
+            // social, função cognitiva ou legenda); todos os tipos menos o rótulo.
             $relacao = self::relacao_da_pergunta($p, $tipo);
             if ($relacao !== null) {
                 $saida[count($saida) - 1]['relacao'] = $relacao;
+            }
+            // Metadados curriculares da pergunta (curso, unidade, ementa e conteúdo),
+            // relacionamentos do "Relacionar com" como os usuários (menos no rótulo).
+            $curriculares = self::curriculares_da_pergunta($p, $tipo);
+            if ($curriculares) {
+                $saida[count($saida) - 1]['curriculares'] = $curriculares;
+            }
+            // Avaliados opcionais da pergunta: usuários sobre quem ela é (menos no rótulo).
+            $avaliadoids = self::avaliados_da_pergunta($p, $tipo, $userid);
+            if ($avaliadoids) {
+                $saida[count($saida) - 1]['avaliadoids'] = $avaliadoids;
             }
             // O peso viaja junto da modalidade, para o relatório exportar a nota de cada
             // rótulo mesmo se a escala fixa mudar depois.
@@ -529,11 +550,76 @@ class enquetes {
     }
 
     /**
+     * Avaliados escolhidos na pergunta, validados.
+     *
+     * Todos os tipos guardam avaliados, menos o rótulo (`TIPOS_SEM_RELACAO`), que
+     * descarta o campo.
+     * Quem está cadastrando não pode escolher a si mesmo como avaliado.
+     *
+     * @param array $pergunta pergunta vinda do cliente
+     * @param string $tipo tipo já validado
+     * @param int $userid usuário que está salvando (0 dispensa a checagem de si mesmo)
+     * @return int[]
+     */
+    public static function avaliados_da_pergunta(array $pergunta, string $tipo, int $userid = 0): array {
+        if (in_array($tipo, self::TIPOS_SEM_RELACAO, true)) {
+            return [];
+        }
+        $avaliadoids = comum::ids_array($pergunta['avaliadoids'] ?? []);
+        if (!$avaliadoids) {
+            return [];
+        }
+        if ($userid > 0 && in_array($userid, $avaliadoids, true)) {
+            throw new \moodle_exception('erro_pergunta_avaliado_proprio_usuario', 'local_gestaoacademica');
+        }
+        if (count($avaliadoids) > informes::MAX_AVALIADOS) {
+            throw new \moodle_exception('erro_avaliados_limite', 'local_gestaoacademica', '', informes::MAX_AVALIADOS);
+        }
+        $existentes = array_map(static fn(array $u): int => (int) $u['id'], usuarios::por_ids($avaliadoids));
+        foreach ($avaliadoids as $uid) {
+            if ($uid <= 1 || !in_array($uid, $existentes, true)) {
+                throw new \moodle_exception('erro_pergunta_avaliado_invalido', 'local_gestaoacademica');
+            }
+        }
+        return $avaliadoids;
+    }
+
+    /**
+     * Metadados curriculares da pergunta (`curriculares`: cursoids, unidadeids,
+     * ementaids e conteudoids), validados contra os cadastros. Só as listas com ids
+     * ficam; o rótulo descarta o campo. Id inexistente é recusado.
+     *
+     * @param array $pergunta pergunta vinda do cliente
+     * @param string $tipo tipo já validado
+     * @return array<string, int[]> vazio sem metadado
+     */
+    public static function curriculares_da_pergunta(array $pergunta, string $tipo): array {
+        global $DB;
+        $dados = $pergunta['curriculares'] ?? null;
+        if (!is_array($dados) || in_array($tipo, self::TIPOS_SEM_RELACAO, true)) {
+            return [];
+        }
+        $saida = [];
+        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela]) {
+            $ids = comum::ids_array($dados[$coluna] ?? []);
+            if (!$ids) {
+                continue;
+            }
+            [$in, $params] = $DB->get_in_or_equal($ids);
+            if ($DB->count_records_select($tabela, "id $in", $params) !== count($ids)) {
+                throw new \moodle_exception('erro_pergunta_curricular_invalido', 'local_gestaoacademica');
+            }
+            $saida[$coluna] = $ids;
+        }
+        return $saida;
+    }
+
+    /**
      * Relação da pergunta com o item que ela avalia, validada.
      *
-     * Só as perguntas de escala (`TIPOS_COM_RELACAO`) se relacionam: na pergunta de
-     * outro tipo a relação é descartada (a tela pode ter trocado o tipo depois de
-     * escolher). Tipo de relação desconhecido ou id inexistente é recusado.
+     * Todos os tipos se relacionam, menos o rótulo (`TIPOS_SEM_RELACAO`), que
+     * descarta a relação. Só as de escala (`TIPOS_COM_NOTA`) geram nota; nas demais a
+     * relação é metadado. Tipo de relação desconhecido ou id inexistente é recusado.
      *
      * @param array $pergunta pergunta como veio do cliente
      * @param string $tipo tipo da pergunta, já validado
@@ -542,7 +628,7 @@ class enquetes {
     public static function relacao_da_pergunta(array $pergunta, string $tipo): ?array {
         global $DB;
         $relacao = $pergunta['relacao'] ?? null;
-        if (!is_array($relacao) || !in_array($tipo, self::TIPOS_COM_RELACAO, true)) {
+        if (!is_array($relacao) || in_array($tipo, self::TIPOS_SEM_RELACAO, true)) {
             return null;
         }
         $tiporelacao = (string) ($relacao['tipo'] ?? '');

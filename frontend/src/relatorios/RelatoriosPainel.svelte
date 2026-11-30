@@ -326,10 +326,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         respostas?: {
             id: number;
             usuario: string;
-            /** Formulário com avaliados: sobre quem é a resposta. */
-            avaliado?: string;
             timecreated: number;
-            itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number }[];
+            /** `avaliados`: sobre quem a pergunta é (metadado da pergunta). */
+            itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number; avaliados?: string[] }[];
         }[];
     }
 
@@ -343,7 +342,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return respostas.flatMap((resposta) => resposta.itens.map((item) => [
             formulario,
             resposta.usuario,
-            resposta.avaliado ?? '',
+            (item.avaliados ?? []).join(' | '),
             data(resposta.timecreated),
             String(item.ordem),
             item.enunciado,

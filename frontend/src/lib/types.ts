@@ -291,6 +291,9 @@ export interface CampoModalidadeInforme {
     categoriaid?: number;
     /** Alternativas do campo de escolha (perguntas da modalidade Enquete). */
     alternativas?: string[];
+    /** Avaliados opcionais da pergunta (ids e nomes resolvidos). */
+    avaliadoids?: number[];
+    avaliados?: { id: number; nome: string }[];
 }
 
 /** Coluna da modalidade de informe, com os campos na ordem. */
@@ -347,6 +350,11 @@ export interface ModalidadeInforme {
         alternativas?: string[];
         /** O que a pergunta de escala avalia (opcional). */
         relacao?: { tipo: TipoRelacaoPergunta; id: number } | null;
+        /** Usuários avaliados na pergunta (metadado opcional). */
+        avaliadoids?: number[];
+        avaliados?: { id: number; nome: string }[];
+        /** Metadados curriculares relacionados à pergunta (cursoids, unidadeids, ementaids, conteudoids). */
+        curriculares?: Partial<Record<'cursoids' | 'unidadeids' | 'ementaids' | 'conteudoids', number[]>>;
     }[];
     /** Peso da modalidade (tipo Enquete) como instrumento na consolidação das notas. */
     pesoinstrumento?: number;

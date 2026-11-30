@@ -187,8 +187,7 @@ class provider implements
         'local_gestaoacademica_turma' => ['userids'],
         'local_gestaoacademica_subturma' => ['userids'],
         // Destinatários da enquete: a lista final montada a partir das subturmas.
-        // Avaliados do formulário do tipo Enquete: os usuários escolhidos no envio.
-        'local_gestaoacademica_enquete' => ['userids', 'avaliadoids'],
+        'local_gestaoacademica_enquete' => ['userids'],
         // Docentes designados vinculados ao evento da programação.
         'local_gestaoacademica_programacao_evento' => ['docenteids'],
     ];
@@ -451,6 +450,7 @@ class provider implements
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_informe_modalidade_texto',
                 'areas' => 'privacy:metadata:local_gestaoacademica_informe_modalidade_texto:areas',
+                'perguntas' => 'privacy:metadata:local_gestaoacademica_informe_modalidade_texto:perguntas',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_informe_modalidade_texto'
@@ -843,7 +843,6 @@ class provider implements
             'local_gestaoacademica_resposta',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
-                'avaliadoid' => 'privacy:metadata:local_gestaoacademica:avaliadoid',
                 'respostas' => 'privacy:metadata:local_gestaoacademica:respostas',
             ],
             'privacy:metadata:local_gestaoacademica_resposta'
@@ -1083,11 +1082,8 @@ class provider implements
         // Acompanhante do informe fora do fluxo (§11).
         $userlist->add_from_sql('acompanhanteid',
             'SELECT acompanhanteid FROM {local_gestaoacademica_enquete} WHERE acompanhanteid > 0', []);
-        // Avaliado das respostas de um formulário com avaliados.
-        $userlist->add_from_sql('avaliadoid',
-            'SELECT avaliadoid FROM {local_gestaoacademica_resposta} WHERE avaliadoid > 0', []);
 
-        $ids = publicacoes::usuarios_citados();
+        $ids = array_merge(publicacoes::usuarios_citados(), informes::avaliados_citados());
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
             foreach ($campos as $campo) {
                 foreach ($DB->get_records($tabela, null, '', 'id, ' . $campo) as $registro) {
@@ -1166,7 +1162,6 @@ class provider implements
                 $dados[] = (object) [
                     'enquete' => $enquete ? $enquete->title : '',
                     'codigo' => $enquete ? $enquete->title : '',
-                    'avaliado' => (int) ($resposta->avaliadoid ?? 0),
                     'respostas' => json_decode((string) $resposta->respostas, true) ?: [],
                     'criado_em' => transform::datetime($resposta->timecreated),
                 ];
@@ -1177,20 +1172,36 @@ class provider implements
             );
         }
 
-        // Respostas de outros usuários sobre ele (formulário com avaliados), sem
-        // identificar quem respondeu.
-        $sobre = $DB->get_records('local_gestaoacademica_resposta', ['avaliadoid' => $userid], 'id');
-        if ($sobre) {
-            $enquetes = self::enquetes_por_ids(array_column($sobre, 'enqueteid'));
-            $dados = [];
-            foreach ($sobre as $resposta) {
-                $enquete = $enquetes[$resposta->enqueteid] ?? null;
+        // Respostas de outros usuários às perguntas sobre ele (avaliados da pergunta
+        // Likert 5), só as perguntas que o citam e sem identificar quem respondeu.
+        $dados = [];
+        $likeavaliados = $DB->sql_like('e.campos', ':avaliadosjson');
+        $sqlsobre = "SELECT r.id, r.enqueteid, r.respostas, r.timecreated, e.title, e.campos
+                       FROM {local_gestaoacademica_resposta} r
+                       JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
+                      WHERE r.userid <> :userid AND $likeavaliados
+                   ORDER BY r.id";
+        foreach ($DB->get_records_sql($sqlsobre, ['userid' => $userid, 'avaliadosjson' => '%"avaliadoids":[%']) as $resposta) {
+            $perguntas = informes::perguntas_do_informe((object) ['campos' => $resposta->campos]);
+            $valores = json_decode((string) $resposta->respostas, true) ?: [];
+            $itenssobre = [];
+            foreach ($perguntas as $indice => $pergunta) {
+                if (in_array($userid, $pergunta['avaliadoids'] ?? [], true)) {
+                    $itenssobre[] = [
+                        'enunciado' => $pergunta['enunciado'],
+                        'resposta' => $valores[$indice] ?? '',
+                    ];
+                }
+            }
+            if ($itenssobre) {
                 $dados[] = (object) [
-                    'enquete' => $enquete ? $enquete->title : '',
-                    'respostas' => json_decode((string) $resposta->respostas, true) ?: [],
+                    'enquete' => (string) $resposta->title,
+                    'respostas' => $itenssobre,
                     'criado_em' => transform::datetime($resposta->timecreated),
                 ];
             }
+        }
+        if ($dados) {
             $escritor->export_data(
                 [$plugin, get_string('privacy:export:respostas_sobre', 'local_gestaoacademica')],
                 (object) ['respostas' => $dados]
@@ -1741,12 +1752,13 @@ class provider implements
 
         // As linhas dos avisos guardam pessoa, ocupação e unidade pareados.
         publicacoes::remover_usuarios();
+        // Avaliados gravados por pergunta Likert nas modalidades e snapshots.
+        informes::remover_avaliado();
 
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0);
         }
         $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0);
-        $DB->set_field('local_gestaoacademica_enquete', 'avaliadoturmaid', 0);
     }
 
     /**
@@ -1788,8 +1800,6 @@ class provider implements
         foreach (self::TABELAS_COM_USERID as $tabela) {
             $DB->delete_records($tabela, ['userid' => $userid]);
         }
-        // As respostas sobre ele (formulário com avaliados) são dado pessoal dele.
-        $DB->delete_records('local_gestaoacademica_resposta', ['avaliadoid' => $userid]);
 
         // Fluxo: a etapa ainda pendente do usuário sai, para a enquete não parar
         // na mão de quem não existe mais. As já concluídas e a fila do tipo ficam,
@@ -1813,6 +1823,7 @@ class provider implements
                 self::remover_usuario_do_json($tabela, $campo, $userid);
             }
         }
+        informes::remover_avaliado($userid);
 
         // Lista de presença: a lista permanece como registro da unidade; só a
         // referência ao docente designado e a quem primeiro encaminhou é anulada.
@@ -1929,9 +1940,6 @@ class provider implements
         if ($DB->record_exists('local_gestaoacademica_enquete', ['acompanhanteid' => $userid])) {
             return true;
         }
-        if ($DB->record_exists('local_gestaoacademica_resposta', ['avaliadoid' => $userid])) {
-            return true;
-        }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             if ($DB->record_exists($tabela, ['usermodified' => $userid])) {
                 return true;
@@ -1948,7 +1956,7 @@ class provider implements
             }
         }
 
-        return publicacoes::usuario_citado($userid);
+        return publicacoes::usuario_citado($userid) || in_array($userid, informes::avaliados_citados(), true);
     }
 
     /**

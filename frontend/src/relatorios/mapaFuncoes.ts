@@ -199,7 +199,7 @@ export interface ItemAvaliadoFormulario {
     ep: number;
     respostas: number;
     suficiente: boolean;
-    /** origem: autoavaliação (uto) ou avaliação por pares (pares, formulário com avaliados). */
+    /** origem: autoavaliação (auto) ou avaliação por pares (pares, pergunta com avaliados). */
     instrumentos: { id: number; title: string; origem?: 'auto' | 'pares'; peso: number; media: number; respostas: number }[];
 }
 

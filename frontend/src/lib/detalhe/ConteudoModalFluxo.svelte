@@ -7,8 +7,8 @@
     import type { Situacao } from '../fluxo';
     import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../types';
 
-    type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string };
-    type RespostaResultado = { id: number; anonima: boolean; usuario: string; avaliado?: string; timecreated: number; itens: ItemResultado[] };
+    type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string; avaliados?: string[] };
+    type RespostaResultado = { id: number; anonima: boolean; usuario: string; timecreated: number; itens: ItemResultado[] };
     type Parecer = { usuario: string; parecer: string; timemodified: number };
 
     /**
@@ -132,7 +132,7 @@
     import { rotuloSituacao } from '../fluxo';
     import { dataDoCalendario, SEM_DATA, dataCurta as data, dataHora } from '../datas';
     import { rotuloLegenda } from '../legendas';
-    import { rotuloResposta } from '../respostas';
+    import { enunciadoComAvaliados, rotuloResposta } from '../respostas';
 
     let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao, somente = null }: {
         config: ConfigApp;
@@ -419,7 +419,7 @@
                                 </summary>
                                 <dl class="gs-relatorio-respostas">
                                     {#each resposta.itens as item (item.ordem)}
-                                        <dt>{item.enunciado}</dt>
+                                        <dt>{enunciadoComAvaliados(item)}</dt>
                                         <dd>{item.resposta || SEM_DATA}</dd>
                                     {/each}
                                 </dl>
@@ -641,7 +641,7 @@
                             </summary>
                             <dl class="gs-relatorio-respostas">
                                 {#each resposta.itens as item (item.ordem)}
-                                    <dt>{item.enunciado}</dt>
+                                    <dt>{enunciadoComAvaliados(item)}</dt>
                                     <dd>{item.resposta || SEM_DATA}</dd>
                                 {/each}
                             </dl>

@@ -173,15 +173,12 @@ final class acoes_fluxo {
 
             case 'caixa_responder':
                 $enqueterespondida = (int) ($payload['enqueteid'] ?? 0);
-                $avaliacoesrecebidas = is_array($payload['avaliacoes'] ?? null) ? $payload['avaliacoes'] : [];
                 caixas::responder($enqueterespondida, (int) $USER->id,
-                    is_array($payload['respostas'] ?? null) ? $payload['respostas'] : [], $avaliacoesrecebidas);
-                // Só a quantidade de respostas (e de avaliados): o conteúdo é dado pessoal
-                // e fica apenas na tabela de respostas.
+                    is_array($payload['respostas'] ?? null) ? $payload['respostas'] : []);
+                // Só a quantidade de respostas: o conteúdo é dado pessoal e fica apenas na tabela de respostas.
                 resposta::auditar('caixa_responder', 'enquete', $enqueterespondida, 'Enquete respondida.', [
                 'enqueteid' => $enqueterespondida,
                 'respostas' => is_array($payload['respostas'] ?? null) ? count($payload['respostas']) : 0,
-                'avaliados' => count($avaliacoesrecebidas),
                 ]);
                 resposta::enviar(['ok' => true]);
                 return true;

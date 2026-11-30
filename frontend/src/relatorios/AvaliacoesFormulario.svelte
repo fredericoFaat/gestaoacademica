@@ -6,9 +6,9 @@
      * social, função cognitiva ou legenda viram a nota 0–100 do item; o servidor
      * (`avaliacoes_formulario::por_discente()`) consolida as médias de cada
      * instrumento (modalidade de formulário) pelo peso dele, com o intervalo de
-     * 95%. O avaliado é quem respondeu (autoavaliação) ou, no formulário com avaliados,
-     * o usuário sobre quem os outros responderam (avaliação por pares) — as duas origens
-     * são instrumentos separados.
+     * 95%. O avaliado é quem respondeu (autoavaliação) ou, na pergunta com
+     * avaliados (metadado da pergunta), cada usuário sobre quem ela é (avaliação por
+     * pares) — as duas origens são instrumentos separados.
      */
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
@@ -49,8 +49,8 @@
             {avaliacoes.formularios} formulário(s) respondido(s). Cada resposta vira uma nota de 0 a 100 (Likert: discordo
             totalmente = 0, concordo totalmente = 100; escala de 1 a 10 proporcional). A nota é a média de cada
             instrumento (modalidade de formulário), ponderada pelo peso dele, com o intervalo de 95%. Avaliado: quem
-            respondeu (autoavaliação) ou, nos formulários com avaliados, o discente sobre quem os colegas responderam
-            (pares); as duas origens entram como instrumentos separados.
+            respondeu (autoavaliação) ou, nas perguntas com avaliados, o discente sobre quem a pergunta é, respondida
+            pelos colegas (pares); as duas origens entram como instrumentos separados.
         </p>
         {#each GRUPOS as grupo (grupo.chave)}
             {#if avaliacoes[grupo.chave].length}

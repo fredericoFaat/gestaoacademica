@@ -126,8 +126,8 @@
     };
 
     let enquetes = $state<Analise[]>([]);
-    type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string };
-    type RespostaResultado = { id: number; anonima: boolean; usuario: string; avaliado?: string; timecreated: number; itens: ItemResultado[] };
+    type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string; avaliados?: string[] };
+    type RespostaResultado = { id: number; anonima: boolean; usuario: string; timecreated: number; itens: ItemResultado[] };
     type Parecer = { usuario: string; parecer: string; timemodified: number };
     type Etapa = {
         id: number;

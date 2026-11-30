@@ -26,7 +26,7 @@
     import RegistrosRotina from '../RegistrosRotina.svelte';
     import type { ConteudoRotina } from '../types';
     import { rotuloLegenda } from '../legendas';
-    import { rotuloResposta } from '../respostas';
+    import { enunciadoComAvaliados, rotuloResposta } from '../respostas';
 
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
@@ -45,9 +45,7 @@
         id: number;
         usuario: string;
         timecreated: number;
-        /** Formulário com avaliados: sobre quem é a resposta. */
-        avaliado?: string;
-        itens: { ordem: number; tipo: string; enunciado: string; resposta: string }[];
+        itens: { ordem: number; tipo: string; enunciado: string; resposta: string; avaliados?: string[] }[];
     };
     /** O que as quatro telas devolvem (`analise_resultado`, `arquivo_resultado`, `caixa_historico` e `relatorio_detalhar`). */
     type Resultado = {
@@ -636,7 +634,7 @@
                             </summary>
                             <dl class="gs-relatorio-respostas">
                                 {#each resposta.itens as item (item.ordem)}
-                                    <dt>{item.enunciado}</dt>
+                                    <dt>{enunciadoComAvaliados(item)}</dt>
                                     <dd>{item.resposta || SEM_DATA}</dd>
                                 {/each}
                             </dl>

@@ -122,7 +122,7 @@ class informes {
     public const MAX_COLUNAS = 20;
     /** Limite de informes criados de uma vez pelo envio por subturma. */
     public const MAX_LOTE = 200;
-    /** Avaliados no máximo por formulário: cada destinatário responde sobre cada um. */
+    /** Avaliados no máximo por pergunta (metadado da pergunta). */
     public const MAX_AVALIADOS = 60;
     /** Limite de campos por coluna. */
     public const MAX_CAMPOS = 50;
@@ -351,11 +351,38 @@ class informes {
         // pela mesma leitura da modalidade de enquete.
         $titulosmetadados = enquetes::titulos_metadados($modalidades);
         $metadados = [];
+        $perguntaspor = [];
+        $todosavaliados = [];
         foreach ($modalidades as $modalidade) {
             $meta = (object) array_intersect_key((array) $modalidade, enquetes::METADADOS_MODALIDADE);
             enquetes::com_metadados($meta, $titulosmetadados);
             $metadados[(int) $modalidade->id] = (array) $meta;
+            $perguntas = self::natureza($modalidade->natureza ?? '') === 'enquete'
+                ? (json_decode((string) ($modalidade->perguntas ?? ''), true) ?: [])
+                : [];
+            $perguntaspor[(int) $modalidade->id] = $perguntas;
+            foreach ($perguntas as $pergunta) {
+                $todosavaliados = array_merge($todosavaliados, comum::ids_array($pergunta['avaliadoids'] ?? []));
+            }
         }
+        $nomesavaliados = usuarios::nomes_por_ids($todosavaliados);
+        $removido = get_string('usuario_removido', 'local_gestaoacademica');
+        $comavaliados = static function (array $perguntas) use ($nomesavaliados, $removido): array {
+            return array_map(static function ($pergunta) use ($nomesavaliados, $removido) {
+                if (!is_array($pergunta)) {
+                    return $pergunta;
+                }
+                $ids = comum::ids_array($pergunta['avaliadoids'] ?? []);
+                if ($ids) {
+                    $pergunta['avaliadoids'] = $ids;
+                    $pergunta['avaliados'] = array_map(static fn(int $uid): array => [
+                        'id' => $uid,
+                        'nome' => $nomesavaliados[$uid] ?? $removido,
+                    ], $ids);
+                }
+                return $pergunta;
+            }, $perguntas);
+        };
         $lista = array_values(array_map(static fn($modalidade): array => ($metadados[(int) $modalidade->id] ?? []) + [
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
@@ -367,9 +394,7 @@ class informes {
             'checklistitens' => $checklists[(int) ($modalidade->informemodalidadeid ?? 0)]['itens'] ?? [],
             // Tipo da modalidade: formulário (grade de campos) ou enquete (perguntas).
             'natureza' => self::natureza($modalidade->natureza ?? ''),
-            'perguntas' => self::natureza($modalidade->natureza ?? '') === 'enquete'
-                ? (json_decode((string) ($modalidade->perguntas ?? ''), true) ?: [])
-                : [],
+            'perguntas' => $comavaliados($perguntaspor[(int) $modalidade->id] ?? []),
             // Peso da modalidade como instrumento de avaliação (consolidação das notas).
             'pesoinstrumento' => (float) ($modalidade->pesoinstrumento ?? 1),
             'colunas' => self::decodificar_colunas($modalidade->colunas ?? ''),
@@ -473,10 +498,13 @@ class informes {
             // muda nada nela (§11).
             // As perguntas são as da modalidade de enquete (mesma validação); sem a
             // chave (CSV) a edição preserva as gravadas.
-            $perguntas = enquetes::validar_perguntas(array_key_exists('perguntas', $dados)
-                ? $dados['perguntas']
-                : (json_decode((string) ($id > 0
-                    ? $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perguntas', ['id' => $id]) : ''), true) ?: []));
+            $perguntas = enquetes::validar_perguntas(
+                array_key_exists('perguntas', $dados)
+                    ? $dados['perguntas']
+                    : (json_decode((string) ($id > 0
+                        ? $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perguntas', ['id' => $id]) : ''), true) ?: []),
+                array_key_exists('perguntas', $dados) ? $userid : 0
+            );
             $colunas = self::colunas_de_perguntas($perguntas);
         } else {
             $colunas = self::normalizar_colunas($dados['colunas'] ?? [], $dados['areas'] ?? [], $forafluxo);
@@ -605,11 +633,13 @@ class informes {
      * página é a linha da coluna "Página N".
      *
      * @param \stdClass $informe registro da `_enquete`
+     * @param bool $comnomes resolve os nomes dos avaliados de cada pergunta Likert
      * @return array
      */
-    public static function perguntas_do_informe(\stdClass $informe): array {
+    public static function perguntas_do_informe(\stdClass $informe, bool $comnomes = false): array {
         $tipos = array_flip(self::CAMPO_DA_PERGUNTA);
         $perguntas = [];
+        $todosavaliados = [];
         foreach (self::decodificar_campos($informe->campos ?? '') as $campo) {
             $tipo = (string) ($tipos[(string) $campo['tipo']] ?? 'curta');
             $pergunta = [
@@ -622,10 +652,34 @@ class informes {
             if ($tipo === 'likert5') {
                 $pergunta['pesos'] = enquetes::PESOS_LIKERT;
             }
+            // Metadados curriculares da pergunta (relacionamentos do "Relacionar com").
+            if (is_array($campo['curriculares'] ?? null) && !in_array($tipo, enquetes::TIPOS_SEM_RELACAO, true)) {
+                $pergunta['curriculares'] = $campo['curriculares'];
+            }
+            // Avaliados de qualquer pergunta respondível (o rótulo não tem).
+            $avaliadoids = in_array($tipo, enquetes::TIPOS_SEM_RELACAO, true)
+                ? [] : comum::ids_array($campo['avaliadoids'] ?? []);
+            if ($avaliadoids) {
+                $pergunta['avaliadoids'] = $avaliadoids;
+                $todosavaliados = array_merge($todosavaliados, $avaliadoids);
+            }
             if (is_array($campo['relacao'] ?? null)) {
                 $pergunta['relacao'] = $campo['relacao'];
             }
             $perguntas[] = $pergunta;
+        }
+        if ($comnomes && $todosavaliados) {
+            $nomes = usuarios::nomes_por_ids($todosavaliados);
+            $removido = get_string('usuario_removido', 'local_gestaoacademica');
+            foreach ($perguntas as &$pergunta) {
+                if (!empty($pergunta['avaliadoids'])) {
+                    $pergunta['avaliados'] = array_map(static fn(int $uid): array => [
+                        'id' => $uid,
+                        'nome' => $nomes[$uid] ?? $removido,
+                    ], $pergunta['avaliadoids']);
+                }
+            }
+            unset($pergunta);
         }
         return $perguntas;
     }
@@ -644,10 +698,16 @@ class informes {
         // Com `$userid`, só as respostas desse destinatário (ele lendo as próprias, §11).
         $filtro = ['enqueteid' => (int) $informe->id] + ($userid > 0 ? ['userid' => $userid] : []);
         $registros = $DB->get_records(enquetes::TABELA_RESPOSTA, $filtro, 'timecreated DESC, id DESC');
-        // O avaliado (formulário com avaliados) é nomeado junto do respondente.
+        $avaliadosperguntas = [];
+        foreach ($perguntas as $pergunta) {
+            if (!empty($pergunta['avaliadoids'])) {
+                $avaliadosperguntas = array_merge($avaliadosperguntas, $pergunta['avaliadoids']);
+            }
+        }
+        // Os avaliados de cada pergunta Likert são nomeados junto dos respondentes.
         $nomes = usuarios::nomes_por_ids(array_merge(
             array_map(static fn($r): int => (int) $r->userid, $registros),
-            array_map(static fn($r): int => (int) ($r->avaliadoid ?? 0), $registros)
+            $avaliadosperguntas
         ));
         $removido = get_string('usuario_removido', 'local_gestaoacademica');
         $saida = [];
@@ -664,6 +724,13 @@ class informes {
                 if ($pergunta['tipo'] === 'likert5' && $resposta !== '') {
                     $item['peso'] = (int) (enquetes::PESOS_LIKERT[$resposta] ?? 0);
                 }
+                // Sobre quem a pergunta é (metadado da pergunta Likert 5).
+                if (!empty($pergunta['avaliadoids'])) {
+                    $item['avaliados'] = array_map(
+                        static fn(int $uid): string => $nomes[$uid] ?? $removido,
+                        $pergunta['avaliadoids']
+                    );
+                }
                 $itens[] = $item;
             }
             $saida[] = [
@@ -671,10 +738,6 @@ class informes {
                 'enquete' => ['id' => (int) $informe->id, 'name' => (string) $informe->title, 'title' => (string) $informe->title],
                 'anonima' => false,
                 'usuario' => $nomes[(int) $registro->userid] ?? $removido,
-                // Sobre quem é a resposta: 0/'' quando o formulário não tem avaliados.
-                'avaliadoid' => (int) ($registro->avaliadoid ?? 0),
-                'avaliado' => (int) ($registro->avaliadoid ?? 0) > 0
-                    ? ($nomes[(int) $registro->avaliadoid] ?? $removido) : '',
                 'timecreated' => (int) $registro->timecreated,
                 'itens' => $itens,
             ];
@@ -683,14 +746,15 @@ class informes {
     }
 
     /**
-     * Turmas que quem encaminha pode usar para escolher os **avaliados** de um
-     * formulário do tipo Enquete, com os membros nomeados (sem e-mail).
+     * Turmas (com os membros nomeados, sem e-mail) que filtram a escolha dos
+     * **avaliados** de uma pergunta Likert 5 da modalidade de formulário do tipo
+     * Enquete — o filtro é só da tela; a pergunta grava os usuários.
      *
      * Com a leitura do plugin (`view`), todas as turmas não arquivadas; sem ela,
      * só as turmas de que o usuário participa — o id da turma sozinho não abre os
      * membros de outra turma (GA-03).
      *
-     * @param int $userid quem encaminha
+     * @param int $userid quem cadastra a modalidade
      * @return array<int, array{id: int, title: string, membros: array}>
      */
     public static function turmas_para_avaliacao(int $userid): array {
@@ -719,64 +783,177 @@ class informes {
     }
 
     /**
-     * Valida os avaliados do envio: a turma precisa estar no alcance de quem
-     * encaminha e cada avaliado precisa ser membro dela. Sem turma, o formulário
-     * não tem avaliados (cada destinatário responde sobre si, autoavaliação).
+     * Ids de usuários citados como avaliados nas perguntas Likert das modalidades
+     * de formulário ou nos snapshots dos formulários enviados (privacidade).
      *
-     * @param array $dados payload com `avaliadoturmaid` e `avaliadoids`
-     * @param int $userid quem encaminha
-     * @return array{0: int, 1: int[]} turma e avaliados
-     */
-    public static function avaliados_do_envio(array $dados, int $userid): array {
-        $turmaid = (int) ($dados['avaliadoturmaid'] ?? 0);
-        $avaliados = comum::ids_array($dados['avaliadoids'] ?? []);
-        if ($turmaid <= 0) {
-            if ($avaliados) {
-                throw new \moodle_exception('erro_avaliados_turma_obrigatoria', 'local_gestaoacademica');
-            }
-            return [0, []];
-        }
-        $permitidas = array_column(self::turmas_para_avaliacao($userid), null, 'id');
-        if (!isset($permitidas[$turmaid])) {
-            throw new \moodle_exception('erro_avaliados_turma_invalida', 'local_gestaoacademica');
-        }
-        if (!$avaliados) {
-            throw new \moodle_exception('erro_avaliados_obrigatorios', 'local_gestaoacademica');
-        }
-        if (count($avaliados) > self::MAX_AVALIADOS) {
-            throw new \moodle_exception('erro_avaliados_limite', 'local_gestaoacademica', '', self::MAX_AVALIADOS);
-        }
-        $membros = array_map(static fn(array $m): int => (int) $m['id'], $permitidas[$turmaid]['membros']);
-        foreach ($avaliados as $uid) {
-            if (!in_array($uid, $membros, true)) {
-                throw new \moodle_exception('erro_avaliados_fora_da_turma', 'local_gestaoacademica');
-            }
-        }
-        return [$turmaid, $avaliados];
-    }
-
-    /**
-     * Avaliados do formulário enviado (snapshot), na ordem gravada.
-     *
-     * @param \stdClass $informe registro da `_enquete`
      * @return int[]
      */
-    public static function avaliados_do_informe(\stdClass $informe): array {
-        return comum::ids_array($informe->avaliadoids ?? null);
+    public static function avaliados_citados(): array {
+        global $DB;
+        $ids = [];
+        foreach ($DB->get_records(self::TABELA_MODALIDADE_TEXTO, null, '', 'id, perguntas') as $m) {
+            foreach (json_decode((string) ($m->perguntas ?? ''), true) ?: [] as $p) {
+                if (is_array($p)) {
+                    $ids = array_merge($ids, comum::ids_array($p['avaliadoids'] ?? []));
+                }
+            }
+        }
+        foreach ($DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE], '', 'id, campos') as $e) {
+            foreach (json_decode((string) ($e->campos ?? ''), true) ?: [] as $c) {
+                if (is_array($c)) {
+                    $ids = array_merge($ids, comum::ids_array($c['avaliadoids'] ?? []));
+                }
+            }
+        }
+        return array_values(array_unique($ids));
     }
 
     /**
-     * Avaliados sobre quem um destinatário responde: todos, menos ele mesmo, nomeados.
+     * Remove um usuário (ou todos, quando `$userid === 0`) dos avaliados por
+     * pergunta Likert nas modalidades de formulário e nos snapshots enviados.
      *
-     * @param \stdClass $informe registro da `_enquete`
-     * @param int $userid o destinatário
-     * @return array<int, array{id: int, nome: string}>
+     * @param int $userid usuário a remover; 0 limpa todos
      */
-    public static function avaliados_para(\stdClass $informe, int $userid): array {
-        $ids = array_values(array_filter(self::avaliados_do_informe($informe), static fn(int $uid): bool => $uid !== $userid));
-        $nomes = usuarios::nomes_por_ids($ids);
-        $removido = get_string('usuario_removido', 'local_gestaoacademica');
-        return array_map(static fn(int $uid): array => ['id' => $uid, 'nome' => $nomes[$uid] ?? $removido], $ids);
+    /**
+     * Cascata da exclusão de um curso, unidade, ementa ou conteúdo curricular: tira o
+     * id dos metadados curriculares das perguntas das modalidades de formulário (as
+     * listas que ficam vazias saem). Os snapshots dos formulários enviados ficam como
+     * histórico; a leitura ignora o id que sumiu.
+     *
+     * @param string $coluna cursoids, unidadeids, ementaids ou conteudoids
+     * @param int $id registro excluído
+     */
+    public static function remover_curricular(string $coluna, int $id): void {
+        global $DB;
+        if (!isset(enquetes::METADADOS_MODALIDADE[$coluna]) || $id <= 0) {
+            return;
+        }
+        $limpar = static function (array $lista) use ($coluna, $id): array {
+            $mudou = false;
+            foreach ($lista as &$item) {
+                if (!is_array($item) || !is_array($item['curriculares'] ?? null)) {
+                    continue;
+                }
+                $ids = comum::ids_array($item['curriculares'][$coluna] ?? []);
+                if (!in_array($id, $ids, true)) {
+                    continue;
+                }
+                $mudou = true;
+                $restantes = array_values(array_filter($ids, static fn(int $i): bool => $i !== $id));
+                if ($restantes) {
+                    $item['curriculares'][$coluna] = $restantes;
+                } else {
+                    unset($item['curriculares'][$coluna]);
+                }
+                if (!$item['curriculares']) {
+                    unset($item['curriculares']);
+                }
+            }
+            unset($item);
+            return [$lista, $mudou];
+        };
+        foreach ($DB->get_records(self::TABELA_MODALIDADE_TEXTO, null, '', 'id, perguntas, colunas, areas') as $m) {
+            $update = ['id' => (int) $m->id];
+            foreach (['perguntas', 'areas'] as $col) {
+                $lista = json_decode((string) ($m->{$col} ?? ''), true);
+                if (is_array($lista)) {
+                    [$novos, $mudou] = $limpar($lista);
+                    if ($mudou) {
+                        $update[$col] = json_encode($novos, JSON_UNESCAPED_UNICODE);
+                    }
+                }
+            }
+            $colunas = json_decode((string) ($m->colunas ?? ''), true);
+            if (is_array($colunas)) {
+                $mudoucol = false;
+                foreach ($colunas as &$c) {
+                    if (is_array($c) && is_array($c['campos'] ?? null)) {
+                        [$c['campos'], $mudou] = $limpar($c['campos']);
+                        $mudoucol = $mudoucol || $mudou;
+                    }
+                }
+                unset($c);
+                if ($mudoucol) {
+                    $update['colunas'] = json_encode($colunas, JSON_UNESCAPED_UNICODE);
+                }
+            }
+            if (count($update) > 1) {
+                $DB->update_record(self::TABELA_MODALIDADE_TEXTO, (object) $update);
+            }
+        }
+    }
+
+    public static function remover_avaliado(int $userid = 0): void {
+        global $DB;
+        $limpar = static function (array $lista) use ($userid): array {
+            $mudou = false;
+            foreach ($lista as &$item) {
+                if (!is_array($item) || empty($item['avaliadoids']) || !is_array($item['avaliadoids'])) {
+                    continue;
+                }
+                $ids = comum::ids_array($item['avaliadoids']);
+                $novos = $userid > 0
+                    ? array_values(array_filter($ids, static fn(int $id): bool => $id !== $userid))
+                    : [];
+                if ($novos !== $ids) {
+                    $mudou = true;
+                    if ($novos) {
+                        $item['avaliadoids'] = $novos;
+                    } else {
+                        unset($item['avaliadoids']);
+                    }
+                }
+            }
+            unset($item);
+            return [$lista, $mudou];
+        };
+        foreach ($DB->get_records(self::TABELA_MODALIDADE_TEXTO, null, '', 'id, perguntas, colunas, areas') as $m) {
+            $update = ['id' => (int) $m->id];
+            $gravar = false;
+            foreach (['perguntas', 'areas'] as $col) {
+                $lista = json_decode((string) ($m->{$col} ?? ''), true);
+                if (!is_array($lista)) {
+                    continue;
+                }
+                [$novos, $mudou] = $limpar($lista);
+                if ($mudou) {
+                    $update[$col] = json_encode($novos, JSON_UNESCAPED_UNICODE);
+                    $gravar = true;
+                }
+            }
+            $colunas = json_decode((string) ($m->colunas ?? ''), true);
+            if (is_array($colunas)) {
+                $mudoucol = false;
+                foreach ($colunas as &$col) {
+                    if (!is_array($col) || empty($col['campos']) || !is_array($col['campos'])) {
+                        continue;
+                    }
+                    [$novoscampos, $mcampo] = $limpar($col['campos']);
+                    if ($mcampo) {
+                        $col['campos'] = $novoscampos;
+                        $mudoucol = true;
+                    }
+                }
+                unset($col);
+                if ($mudoucol) {
+                    $update['colunas'] = json_encode($colunas, JSON_UNESCAPED_UNICODE);
+                    $gravar = true;
+                }
+            }
+            if ($gravar) {
+                $DB->update_record(self::TABELA_MODALIDADE_TEXTO, (object) $update);
+            }
+        }
+        foreach ($DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE], '', 'id, campos') as $e) {
+            $campos = json_decode((string) ($e->campos ?? ''), true);
+            if (!is_array($campos)) {
+                continue;
+            }
+            [$novos, $mudou] = $limpar($campos);
+            if ($mudou) {
+                $DB->set_field(enquetes::TABELA_ENQUETE, 'campos', json_encode($novos, JSON_UNESCAPED_UNICODE), ['id' => $e->id]);
+            }
+        }
     }
 
     /**
@@ -1198,14 +1375,48 @@ class informes {
             ))],
             default => [],
         };
-        // A relação da pergunta de escala com o item avaliado (característica social,
-        // função cognitiva ou legenda) viaja pelo mesmo caminho das alternativas:
-        // perguntas → colunas → áreas → snapshot do formulário enviado. Editar a
-        // modalidade depois não muda o que um formulário já respondido avaliou.
+        // A relação da pergunta com o item avaliado (característica social, função
+        // cognitiva ou legenda) e os avaliados viajam pelo mesmo caminho das
+        // alternativas: perguntas → colunas → áreas → snapshot do formulário enviado.
+        // Editar a modalidade depois não muda o que um formulário já respondido
+        // avaliou. Todos os tipos menos o rótulo; a grade do tipo Formulário monta os
+        // campos sem essas chaves (`normalizar_colunas()`), então nada entra por ela.
+        $semrelacao = in_array($tipo, enquetes::TIPOS_SEM_RELACAO, true);
         $relacao = $campo['relacao'] ?? null;
-        if (in_array($tipo, enquetes::TIPOS_COM_RELACAO, true) && is_array($relacao)
+        if (!$semrelacao && is_array($relacao)
                 && isset(enquetes::RELACOES_PERGUNTA[(string) ($relacao['tipo'] ?? '')]) && (int) ($relacao['id'] ?? 0) > 0) {
             $saida['relacao'] = ['tipo' => (string) $relacao['tipo'], 'id' => (int) $relacao['id']];
+        }
+        if (!$semrelacao) {
+            $avaliadoids = comum::ids_array($campo['avaliadoids'] ?? []);
+            if ($avaliadoids) {
+                $saida['avaliadoids'] = $avaliadoids;
+            }
+            $curriculares = self::normalizar_curriculares($campo['curriculares'] ?? null);
+            if ($curriculares) {
+                $saida['curriculares'] = $curriculares;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Metadados curriculares de uma pergunta (curso, unidade, ementa e conteúdo),
+     * só as listas com ids (validados antes por `enquetes::curriculares_da_pergunta()`).
+     *
+     * @param mixed $dados
+     * @return array<string, int[]>
+     */
+    private static function normalizar_curriculares($dados): array {
+        if (!is_array($dados)) {
+            return [];
+        }
+        $saida = [];
+        foreach (array_keys(enquetes::METADADOS_MODALIDADE) as $coluna) {
+            $ids = comum::ids_array($dados[$coluna] ?? []);
+            if ($ids) {
+                $saida[$coluna] = $ids;
+            }
         }
         return $saida;
     }
@@ -1893,8 +2104,6 @@ class informes {
             : tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
         $destinatarios = [];
         $subturmasenquete = [];
-        $avaliadoturmaid = 0;
-        $avaliadoids = [];
         if ($ehenquete) {
             // Destinatários como na Nova enquete: subturmas, menos os retirados, mais
             // os acrescentados (usuários ativos); quem encaminha sai da lista.
@@ -1912,13 +2121,6 @@ class informes {
                 $destinatarios,
                 static fn(int $uid): bool => $uid !== $userid && in_array($uid, $existentes, true)
             ));
-            // Avaliados (opcional): cada destinatário responde as perguntas sobre cada
-            // um, menos sobre si. Com um avaliado só, ele não tem sobre quem responder
-            // e sai dos destinatários.
-            [$avaliadoturmaid, $avaliadoids] = self::avaliados_do_envio($dados, $userid);
-            if (count($avaliadoids) === 1) {
-                $destinatarios = array_values(array_diff($destinatarios, $avaliadoids));
-            }
             if (!$destinatarios) {
                 throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
             }
@@ -1984,9 +2186,6 @@ class informes {
             'subturmaids' => comum::ids_json($subturmasenquete),
             // Formulário do tipo Enquete: a lista final de quem responde.
             'userids' => json_encode($destinatarios),
-            // Avaliados (formulário do tipo Enquete): a turma e os usuários escolhidos.
-            'avaliadoturmaid' => $avaliadoturmaid,
-            'avaliadoids' => json_encode($avaliadoids),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'anonima' => 0,

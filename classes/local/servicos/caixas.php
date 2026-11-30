@@ -365,7 +365,7 @@ class caixas {
         if (!$informe) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
-        $perguntas = informes::perguntas_do_informe($enquete);
+        $perguntas = informes::perguntas_do_informe($enquete, true);
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -382,10 +382,9 @@ class caixas {
                 'situacao' => self::situacao($enquete),
                 'disponivel' => self::disponivel($enquete),
             ],
+            // A pergunta Likert 5 pode trazer os avaliados (metadado): o destinatário
+            // responde uma vez e a tela mostra sobre quem cada pergunta é.
             'perguntas' => $perguntas,
-            // Formulário com avaliados: o destinatário responde as perguntas sobre cada
-            // um (menos sobre si). Vazio = responde uma vez, sobre si (autoavaliação).
-            'avaliados' => informes::avaliados_para($enquete, $userid),
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
         ];
     }
@@ -1230,17 +1229,14 @@ class caixas {
      * A enquete só aceita resposta dentro do período de abertura/encerramento e as
      * respostas são validadas contra a modalidade antes de qualquer gravação.
      *
-     * Formulário com avaliados: as respostas vêm em `$avaliacoes`, uma lista
-     * `[{avaliadoid, respostas}]` que precisa cobrir **exatamente** os avaliados do
-     * snapshot menos o próprio respondente; cada uma vira uma linha de resposta com
-     * o `avaliadoid`. Sem avaliados vale `$respostas`, como antes.
+     * Uma linha de resposta por destinatário: os avaliados ficam na própria
+     * pergunta Likert 5 (snapshot dos campos), não na resposta.
      *
      * @param int $enqueteid
      * @param int $userid respondente
      * @param array $respostas perguntas respondidas (ordem => valor)
-     * @param array $avaliacoes respostas por avaliado (formulário com avaliados)
      */
-    public static function responder(int $enqueteid, int $userid, array $respostas, array $avaliacoes = []): void {
+    public static function responder(int $enqueteid, int $userid, array $respostas): void {
         global $DB;
         // Quem já respondeu mantém a linha de saída e pode ter ganhado a de análise;
         // sem esta guarda a atualização para saída colidiria com o índice único.
@@ -1281,42 +1277,16 @@ class caixas {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
         $perguntas = informes::perguntas_do_informe($enquete);
-        // Uma linha por avaliado (formulário com avaliados) ou uma só, sem avaliado.
-        $linhas = [];
-        $avaliados = array_map(static fn(array $a): int => $a['id'], informes::avaliados_para($enquete, $userid));
-        if ($avaliados) {
-            $recebidas = [];
-            foreach ($avaliacoes as $avaliacao) {
-                $avaliacao = (array) $avaliacao;
-                $avaliadoid = (int) ($avaliacao['avaliadoid'] ?? 0);
-                if (!in_array($avaliadoid, $avaliados, true) || isset($recebidas[$avaliadoid])) {
-                    throw new \moodle_exception('erro_avaliados_respostas', 'local_gestaoacademica');
-                }
-                $recebidas[$avaliadoid] = self::validar_respostas($perguntas,
-                    is_array($avaliacao['respostas'] ?? null) ? $avaliacao['respostas'] : []);
-            }
-            // Todos os avaliados respondidos: a resposta parcial não fecha a entrada.
-            if (count($recebidas) !== count($avaliados)) {
-                throw new \moodle_exception('erro_avaliados_respostas', 'local_gestaoacademica');
-            }
-            foreach ($avaliados as $avaliadoid) {
-                $linhas[] = [$avaliadoid, $recebidas[$avaliadoid]];
-            }
-        } else {
-            $linhas[] = [0, self::validar_respostas($perguntas, $respostas)];
-        }
+        $respostas = self::validar_respostas($perguntas, $respostas);
 
         $transacao = $DB->start_delegated_transaction();
         // Resposta: a enquete anônima não guarda o usuário junto da resposta.
-        foreach ($linhas as [$avaliadoid, $valores]) {
-            $DB->insert_record('local_gestaoacademica_resposta', (object) [
-                'enqueteid' => $enqueteid,
-                'userid' => $enquete->anonima ? 0 : $userid,
-                'avaliadoid' => $avaliadoid,
-                'respostas' => json_encode(array_values($valores)),
-                'timecreated' => time(),
-            ]);
-        }
+        $DB->insert_record('local_gestaoacademica_resposta', (object) [
+            'enqueteid' => $enqueteid,
+            'userid' => $enquete->anonima ? 0 : $userid,
+            'respostas' => json_encode(array_values($respostas)),
+            'timecreated' => time(),
+        ]);
 
         $agora = time();
         $DB->update_record(self::TABELA_CAIXA, (object) ['id' => $caixa->id, 'caixa' => self::SAIDA, 'timemodified' => $agora]);

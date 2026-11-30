@@ -75,6 +75,7 @@ if ($abrirfluxo === 'plano' && $abrirunidade > 0) {
 
 $config = [
     'section' => $section,
+    'userid' => (int) $USER->id,
     'abrir' => $abrir,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),

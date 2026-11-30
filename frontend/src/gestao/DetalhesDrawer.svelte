@@ -490,6 +490,18 @@
             {:else}
                 <p class="gs-detalhe-vazio">Nenhum campo.</p>
             {/if}
+            {#if (itemModalidadeInforme.perguntas ?? []).some((pergunta) => (pergunta.avaliados ?? []).length > 0)}
+                <!-- Tipo Enquete: os usuários avaliados são metadado da pergunta. -->
+                <h3 class="gs-detalhe-titulo">Avaliados por pergunta</h3>
+                <ul class="gs-detalhe-membros" aria-label="Usuários avaliados por pergunta">
+                    {#each (itemModalidadeInforme.perguntas ?? []).filter((pergunta) => (pergunta.avaliados ?? []).length > 0) as pergunta, indice (indice)}
+                        <li>
+                            {pergunta.enunciado}
+                            <span class="gs-detalhe-meta">sobre {(pergunta.avaliados ?? []).map((avaliado) => avaliado.nome).join(', ')}</span>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
         {:else if itemProgramacao}
             <dl>
                 {#if itemProgramacao.entidade === 'programacao'}

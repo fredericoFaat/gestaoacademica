@@ -198,6 +198,11 @@
                 pagina: Math.max(1, Number(p.pagina ?? 1)),
                 // O que a pergunta de escala avalia (característica social, função ou legenda).
                 relacao: p.relacao ? { tipo: p.relacao.tipo, id: Number(p.relacao.id) } : null,
+                // Usuários avaliados da pergunta (metadado), com os nomes para o seletor.
+                avaliadoids: (p.avaliadoids ?? []).map(Number),
+                avaliados: (p.avaliados ?? []).map((a) => ({ id: Number(a.id), nome: a.nome })),
+                // Metadados curriculares relacionados à pergunta.
+                curriculares: p.curriculares ? { ...p.curriculares } : {},
             }));
             pesoInstrumento = String(registro.pesoinstrumento ?? 1);
             totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
@@ -512,7 +517,9 @@
             natureza,
             // A enquete grava as perguntas e o servidor deriva as colunas delas.
             ...(ehEnquete ? {
-                perguntas,
+                // Só o que a pergunta grava: os nomes dos avaliados são da tela.
+                perguntas: perguntas.map(({ avaliados: _nomes, ...p }) =>
+                    ({ ...p, avaliadoids: p.tipo !== 'rotulo' ? (p.avaliadoids ?? []) : [] })),
                 pesoinstrumento: pesoInstrumento.trim(),
                 cursoids: metaCursoIds,
                 unidadeids: metaUnidadeIds,
@@ -827,7 +834,8 @@
 
 {#snippet perguntasDaEnquete()}
     <!-- Mesmo construtor da Nova enquete (modalidade de enquete). -->
-    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} {config} />
+    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} {config}
+        metadados={{ cursoids: metaCursoIds, unidadeids: metaUnidadeIds, ementaids: metaEmentaIds, conteudoids: metaConteudoIds }} />
     <!-- Peso desta modalidade como instrumento de avaliação: na consolidação das notas
          (Perfil cognitivo), as médias de cada instrumento entram com este peso. -->
     <label class="sys-label" for="gs-im-peso-instrumento">Peso do instrumento</label>

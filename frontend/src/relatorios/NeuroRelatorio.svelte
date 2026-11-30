@@ -42,7 +42,18 @@
     import CompatibilidadeConfiguracoes from './CompatibilidadeConfiguracoes.svelte';
     import OrientacaoPedagogica from './OrientacaoPedagogica.svelte';
     import AvaliacoesFormularioCard from './AvaliacoesFormulario.svelte';
-    import type { AvaliacoesFormulario, Compatibilidade, MapaFuncoes, Orientacao } from './mapaFuncoes';
+    import RadarChart from '../lib/graficos/RadarChart.svelte';
+    import type { SerieRadar } from '../lib/graficos/types';
+    import {
+        AwardOutline, BookOpenOutline, BrainOutline, CalendarMonthOutline, ChartLineUpOutline, CheckCircleOutline,
+        CheckOutline, ChevronRightOutline, DownloadOutline, ExclamationCircleOutline, FileLinesOutline, HomeOutline,
+        LayersOutline, PenOutline, QuestionCircleOutline, UserCircleOutline, UsersGroupOutline, UsersOutline,
+    } from 'flowbite-svelte-icons';
+    import {
+        ROTULOS_FAIXA, TONS_FAIXA,
+        type AvaliacoesFormulario, type Compatibilidade, type ConfiguracaoCompatibilidade, type MapaFuncoes,
+        type Orientacao,
+    } from './mapaFuncoes';
 
     let {
         config,
@@ -419,7 +430,34 @@
         outro: 'Outro',
     };
 
+    // ---------------------------------------------------------------- abas
+
+    /**
+     * Abas do perfil (desenho de perfilDiscente.png): a Visão geral resume o
+     * discente; as demais trazem os cartões completos de cada leitura.
+     */
+    type Aba = 'geral' | 'funcoes' | 'perfis' | 'sociais' | 'analises' | 'parecer';
+    const ABAS: { chave: Aba; rotulo: string }[] = [
+        { chave: 'geral', rotulo: 'Visão geral' },
+        { chave: 'funcoes', rotulo: 'Funções cognitivas' },
+        { chave: 'perfis', rotulo: 'Perfis cognitivos' },
+        { chave: 'sociais', rotulo: 'Características sociais' },
+        { chave: 'analises', rotulo: 'Análises detalhadas' },
+        { chave: 'parecer', rotulo: 'Parecer' },
+    ];
+
+    /** Ordem de gravidade da leitura (a tabela resumida começa pelas dificuldades). */
+    const ORDEM_CATEGORIA: Record<Categoria, number> = {
+        prolongada: 0, momentanea: 1, inconclusiva: 2, 'sem-dificuldade': 3, insuficiente: 4,
+    };
+
+    /** Encaminhamentos do parecer rápido da Visão geral (os demais ficam na aba Parecer). */
+    const ENCAMINHAMENTOS_RAPIDOS = ['investigar', 'monitorar', 'revisar_condicoes'];
+
     // ---------------------------------------------------------------- estado
+
+    let aba = $state<Aba>('geral');
+    let imprimindo = $state(false);
 
     let painel = $state<HTMLElement>();
     let usuarios = $state<Usuario[]>([]);
@@ -618,6 +656,109 @@
         evidencias?.evidencias.find((linha) => linha.tentativa === tentativaEvidencia) ?? null,
     );
 
+    /** Data da tentativa mais recente do recorte (a "última avaliação"). */
+    let ultimaAvaliacao = $derived(
+        relatorio && relatorio.ocasioes.length > 0 ? Math.max(...relatorio.ocasioes.map((ocasiao) => ocasiao.time)) : 0,
+    );
+
+    /** Funções com dificuldade (prolongada ou momentânea), para o primeiro indicador. */
+    let comDificuldade = $derived(
+        (relatorio?.resumo.categorias.prolongada ?? 0) + (relatorio?.resumo.categorias.momentanea ?? 0),
+    );
+
+    /**
+     * Tabela resumida da Visão geral: a leitura (estado × traço) com a medida do
+     * mapa (0–100, ±95%) e a posição em relação ao próprio discente.
+     */
+    let funcoesResumo = $derived.by(() => {
+        if (!relatorio) {
+            return [];
+        }
+        const mapa = new Map(relatorio.mapa.funcoes.map((funcao) => [funcao.id, funcao]));
+        return relatorio.funcoes
+            .map((funcao) => ({ funcao, mapa: mapa.get(funcao.id) ?? null }))
+            .sort((a, b) => ORDEM_CATEGORIA[a.funcao.categoria] - ORDEM_CATEGORIA[b.funcao.categoria]
+                || (a.mapa?.relativo?.diferenca ?? 0) - (b.mapa?.relativo?.diferenca ?? 0));
+    });
+
+    /** Radar da Visão geral: a medida de cada função e a habilidade geral. */
+    let radarResumo = $derived.by<SerieRadar[]>(() => {
+        const funcoes = (relatorio?.mapa.funcoes ?? []).filter((funcao) => funcao.escala !== null);
+        if (!relatorio || funcoes.length < 3) {
+            return [];
+        }
+        const eixo = (funcao: (typeof funcoes)[number]) => funcao.sigla || funcao.nome;
+        const series: SerieRadar[] = [{
+            id: 'funcoes',
+            rotulo: 'Medida na função',
+            cor: 'var(--sys-brand)',
+            pontos: funcoes.map((funcao) => ({ eixo: eixo(funcao), valor: funcao.escala?.medida ?? 0, max: 100 })),
+        }];
+        const geral = relatorio.mapa.geral;
+        if (geral) {
+            series.push({
+                id: 'geral',
+                rotulo: 'Habilidade geral',
+                cor: 'var(--sys-muted)',
+                pontos: funcoes.map((funcao) => ({ eixo: eixo(funcao), valor: geral.medida, max: 100 })),
+            });
+        }
+        return series;
+    });
+
+    /**
+     * Perfis com formato (o critério principal), do mais compatível ao menos: a
+     * Visão geral mostra os primeiros; a aba Perfis cognitivos traz todos.
+     */
+    function perfisOrdenados(compatibilidade: Compatibilidade | undefined): ConfiguracaoCompatibilidade[] {
+        return (compatibilidade?.configuracoes ?? [])
+            .filter((configuracao) => configuracao.valida && configuracao.formato.valido && configuracao.formato.r !== null)
+            .sort((a, b) => (b.formato.r ?? 0) - (a.formato.r ?? 0));
+    }
+
+    let perfisCognitivosResumo = $derived(perfisOrdenados(relatorio?.compatibilidade).slice(0, 3));
+
+    /** Características sociais com nota, da maior para a menor. */
+    let caracteristicasResumo = $derived(
+        [...(relatorio?.formularios.caracteristicas ?? [])].sort((a, b) => b.valor - a.valor).slice(0, 6),
+    );
+
+    /** Perfis sociais: a leitura predominante (ou combinada) e o formato do primeiro. */
+    let perfisSociaisResumo = $derived.by(() => {
+        const compatibilidade = relatorio?.perfissociais;
+        if (!compatibilidade || compatibilidade.predominante.tipo === 'nenhuma') {
+            return null;
+        }
+        const porId = new Map(compatibilidade.configuracoes.map((configuracao) => [configuracao.id, configuracao]));
+        const perfis = compatibilidade.predominante.ids
+            .map((id) => porId.get(id))
+            .filter((perfil): perfil is ConfiguracaoCompatibilidade => perfil !== undefined);
+        if (perfis.length === 0) {
+            return null;
+        }
+        return {
+            tipo: compatibilidade.predominante.tipo,
+            rotulo: perfis.map((perfil) => perfil.sigla || perfil.title).join(' / '),
+            formato: perfis[0].formato.r,
+        };
+    });
+
+    /** Metodologias indicadas nas funções a priorizar, sem repetir. */
+    let metodologiasResumo = $derived.by(() => {
+        const vistas = new Map<number, string>();
+        for (const prioridade of relatorio?.orientacao.prioridades ?? []) {
+            for (const metodologia of prioridade.metodologias) {
+                vistas.set(metodologia.id, metodologia.title);
+            }
+        }
+        return [...vistas.values()];
+    });
+
+    /** Parecer cognitivo publicado mais recente (leitura de quem não grava). */
+    let ultimoParecerPublicado = $derived(
+        pareceresCognitivos.find((parecer) => parecer.status === 'publicado') ?? null,
+    );
+
     // Pareceres acompanham o estudante escolhido.
     $effect(() => {
         const estudante = relatorio?.usuario.id ?? 0;
@@ -808,6 +949,7 @@
     async function analisar(funcaoid: number): Promise<void> {
         funcaoId = funcaoid;
         evidencias = null;
+        aba = 'analises';
         await tick();
         secaoAnalise?.focus();
     }
@@ -878,6 +1020,7 @@
      * @param tentativa tentativa específica (clique num ponto da série)
      */
     async function abrirEvidencias(funcaoid: number, tentativa = 0): Promise<void> {
+        aba = 'analises';
         evidencias = null;
         erroEvidencias = '';
         carregandoEvidencias = true;
@@ -970,6 +1113,7 @@
     /** Leva a função da análise para o parecer, já com o snapshot. */
     function redigirParecer(funcaoid: number): void {
         funcaoParecer = funcaoid;
+        aba = 'parecer';
         void carregarEvidenciasCognitivas().then(async () => {
             await tick();
             document.getElementById('gs-neuro-parecer-cognitivo')?.scrollIntoView({ block: 'start' });
@@ -1103,6 +1247,61 @@
         await carregar();
     }
 
+    // ---------------------------------------------------------------- visão geral
+
+    /** Troca de aba pelo teclado (setas, Home e End), como o padrão de abas da WAI. */
+    function teclarAba(evento: KeyboardEvent, indice: number): void {
+        const teclas: Record<string, number> = {
+            ArrowRight: (indice + 1) % ABAS.length,
+            ArrowLeft: (indice - 1 + ABAS.length) % ABAS.length,
+            Home: 0,
+            End: ABAS.length - 1,
+        };
+        const alvo = teclas[evento.key];
+        if (alvo === undefined) {
+            return;
+        }
+        evento.preventDefault();
+        aba = ABAS[alvo].chave;
+        void tick().then(() => document.getElementById(`gs-pd-aba-${ABAS[alvo].chave}`)?.focus());
+    }
+
+    /** "Editar parecer": leva à aba Parecer, no campo da interpretação. */
+    async function irParaParecer(): Promise<void> {
+        aba = 'parecer';
+        await tick();
+        document.getElementById('gs-neuro-interpretacao')?.focus();
+    }
+
+    /** O parecer rápido da Visão geral é da visão geral do discente (sem função). */
+    function pedirSalvarParecerGeral(evento: SubmitEvent): void {
+        if (!editandoParecer) {
+            funcaoParecer = 0;
+        }
+        pedirSalvarParecerCognitivo(evento);
+    }
+
+    /**
+     * "Baixar relatório (PDF)": imprime a Visão geral sozinha — a caixa do
+     * navegador oferece "Salvar como PDF". Com a marca no `<body>`, o CSS de
+     * impressão esconde o resto da página; ela sai no `afterprint`.
+     */
+    async function imprimirPerfil(): Promise<void> {
+        aba = 'geral';
+        imprimindo = true;
+        await tick();
+        // Um quadro para os gráficos (canvas) terminarem de desenhar na aba aberta.
+        await new Promise<void>((resolver) => requestAnimationFrame(() => requestAnimationFrame(() => resolver())));
+        document.body.classList.add('gs-imprimindo-perfil');
+        const limpar = (): void => {
+            document.body.classList.remove('gs-imprimindo-perfil');
+            imprimindo = false;
+            window.removeEventListener('afterprint', limpar);
+        };
+        window.addEventListener('afterprint', limpar);
+        window.print();
+    }
+
     // ---------------------------------------------------------------- casca
 
     function fechar(): void {
@@ -1152,7 +1351,7 @@
 <svelte:window onkeydown={aoTeclar} />
 
 {#snippet corpo()}
-        <label class="gs-filtro">
+        <label class="gs-filtro gs-pd-sem-impressao">
             <span>Discente</span>
             <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
                 disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
@@ -1177,31 +1376,78 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando o perfil…</p>
         {:else if relatorio}
             {@const criterios = relatorio.criterios}
+            <div class="gs-pd" aria-busy={imprimindo}>
+                <!-- Cabeçalho do discente: nome, recorte, última avaliação e ações. -->
+                <header class="sys-cartao gs-pd-cabecalho">
+                    <span class="gs-pd-avatar" aria-hidden="true"><UserCircleOutline /></span>
+                    <div class="gs-pd-identificacao">
+                        <h2 class="gs-pd-nome">{relatorio.usuario.nome}</h2>
+                        <div class="gs-pd-recorte">
+                            <label class="gs-pd-recorte-campo">
+                                <span>Curso:</span>
+                                <select class="sys-selecao sys-selecao-sm" value={cursoId} onchange={escolherCurso}
+                                    aria-label="Curso do relatório">
+                                    <option value={0}>Todos os cursos</option>
+                                    {#each relatorio.filtros.cursos as curso (curso.id)}
+                                        <option value={curso.id}>{curso.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-pd-recorte-campo">
+                                <span>Questionários:</span>
+                                <select class="sys-selecao sys-selecao-sm" value={quizId} onchange={escolherQuestionario}
+                                    aria-label="Questionário do relatório">
+                                    <option value={0}>Todos os questionários</option>
+                                    {#each questionariosFiltro as questionario (questionario.id)}
+                                        <option value={questionario.id}>{questionario.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="gs-pd-acoes-topo">
+                        <span class="gs-pd-ultima">
+                            <CalendarMonthOutline />
+                            Última avaliação: {ultimaAvaliacao ? dataCurta(ultimaAvaliacao) : SEM_DATA}
+                        </span>
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm gs-pd-sem-impressao"
+                            onclick={() => void imprimirPerfil()}>
+                            <DownloadOutline /> Baixar relatório (PDF)
+                        </button>
+                        {#if podeGerir}
+                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm gs-pd-sem-impressao"
+                                onclick={() => void irParaParecer()}>
+                                <PenOutline /> Editar parecer
+                            </button>
+                        {/if}
+                    </div>
+                </header>
 
+                <!-- Abas: a Visão geral resume; as outras trazem cada leitura completa. -->
+                <div class="sys-cartao gs-pd-abas gs-pd-sem-impressao" role="tablist" aria-label="Seções do perfil discente">
+                    {#each ABAS as item, indice (item.chave)}
+                        <button type="button" role="tab" id={`gs-pd-aba-${item.chave}`}
+                            class="gs-pd-aba" class:gs-pd-aba-ativa={aba === item.chave}
+                            aria-selected={aba === item.chave} aria-controls="gs-pd-painel"
+                            tabindex={aba === item.chave ? 0 : -1}
+                            onclick={() => (aba = item.chave)} onkeydown={(evento) => teclarAba(evento, indice)}>
+                            {#if item.chave === 'geral'}<HomeOutline />
+                            {:else if item.chave === 'funcoes'}<BrainOutline />
+                            {:else if item.chave === 'perfis'}<LayersOutline />
+                            {:else if item.chave === 'sociais'}<UsersOutline />
+                            {:else if item.chave === 'analises'}<ChartLineUpOutline />
+                            {:else}<FileLinesOutline />{/if}
+                            {item.rotulo}
+                        </button>
+                    {/each}
+                </div>
+
+                <div id="gs-pd-painel" class="gs-pd-painel" role="tabpanel" aria-labelledby={`gs-pd-aba-${aba}`}>
+                    {#if aba === 'geral'}
+                        {@render visaoGeral()}
+                    {:else if aba === 'funcoes'}
             <!-- 1. Leitura por função: a resposta do relatório, numa tabela só. -->
             <CartaoPainel titulo="Leitura por função cognitiva" id="gs-neuro-leitura">
-                <div class="gs-neuro-filtros">
-                    <label class="gs-filtro">
-                        <span>Curso</span>
-                        <select class="sys-selecao sys-selecao-sm" value={cursoId} onchange={escolherCurso}
-                            aria-label="Curso do relatório">
-                            <option value={0}>Todos os cursos</option>
-                            {#each relatorio.filtros.cursos as curso (curso.id)}
-                                <option value={curso.id}>{curso.nome}</option>
-                            {/each}
-                        </select>
-                    </label>
-                    <label class="gs-filtro">
-                        <span>Questionário</span>
-                        <select class="sys-selecao sys-selecao-sm" value={quizId} onchange={escolherQuestionario}
-                            aria-label="Questionário do relatório">
-                            <option value={0}>Todos os questionários</option>
-                            {#each questionariosFiltro as questionario (questionario.id)}
-                                <option value={questionario.id}>{questionario.nome}</option>
-                            {/each}
-                        </select>
-                    </label>
-                </div>
 
                 <ul class="gs-neuro-categorias" aria-label="Funções por leitura">
                     {#each Object.keys(ROTULOS_CATEGORIA) as categoria (categoria)}
@@ -1228,7 +1474,7 @@
                 {#if relatorio.resumo.itenscalibrados === 0}
                     <Alerta tom="aviso" papel="status">
                         Nenhum item tem dificuldade calibrada pela TRI: sem a régua não há leitura de
-                        traço nem de estado.{podeGerir ? ' Use “Calibrar” no cartão abaixo.' : ''}
+                        traço nem de estado.{podeGerir ? ' A calibração fica na aba Análises detalhadas.' : ''}
                     </Alerta>
                 {/if}
 
@@ -1346,12 +1592,14 @@
             <!-- Mapa das funções: medida de cada função na régua da TRI, faixa e evolução. -->
             <MapaFuncoesCognitivas mapa={relatorio.mapa} />
 
+                    {:else if aba === 'perfis'}
             <!-- Compatibilidade com as configurações cognitivas: pontuação, margem e predominante. -->
             <CompatibilidadeConfiguracoes compatibilidade={relatorio.compatibilidade} />
 
             <!-- Orientação pedagógica: funções a priorizar, metodologias e pontos de apoio. -->
             <OrientacaoPedagogica orientacao={relatorio.orientacao} {podeGerir} />
 
+                    {:else if aba === 'sociais'}
             <!-- Avaliações por formulário: características sociais, funções e legendas. -->
             <AvaliacoesFormularioCard avaliacoes={relatorio.formularios} />
 
@@ -1370,6 +1618,7 @@
                 semDado: 'sem resposta',
             }} />
 
+                    {:else if aba === 'analises'}
             <!-- 2. Análise da função escolhida: veredito, critérios, série e condições. -->
             {#if funcaoAtual}
                 {@const funcao = funcaoAtual}
@@ -1834,6 +2083,7 @@
                 </CartaoPainel>
             {/if}
 
+                    {:else}
             <!-- 5. Parecer cognitivo: a leitura congelada + a interpretação do professor. -->
             <CartaoPainel titulo="Parecer cognitivo" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
@@ -1884,7 +2134,7 @@
                     <form class="gs-campos" onsubmit={pedirSalvarParecerCognitivo}>
                         <label class="gs-campo">
                             <span class="sys-label">Interpretação do professor (obrigatória)</span>
-                            <textarea class="sys-area-texto" rows="5" bind:value={interpretacaoParecer}
+                            <textarea id="gs-neuro-interpretacao" class="sys-area-texto" rows="5" bind:value={interpretacaoParecer}
                                 placeholder="Escreva a leitura pedagógica — nunca um diagnóstico clínico."></textarea>
                         </label>
                         <fieldset class="gs-campos">
@@ -2022,7 +2272,328 @@
                     </ul>
                 {/if}
             </CartaoPainel>
+                    {/if}
+                </div>
+            </div>
         {/if}
+{/snippet}
+
+<!-- Visão geral (perfilDiscente.png): indicadores, mapa, funções, perfis, evolução,
+     orientação e parecer — cada bloco resume uma aba e leva a ela. -->
+{#snippet visaoGeral()}
+    {#if relatorio}
+        {@const geral = relatorio.mapa.geral}
+        <ul class="gs-pd-kpis" aria-label="Indicadores do perfil">
+            <li class="gs-pd-kpi gs-pd-kpi-marca">
+                <span class="gs-pd-kpi-icone" aria-hidden="true"><BrainOutline /></span>
+                <span class="gs-pd-kpi-texto">
+                    <span class="gs-pd-kpi-rotulo">Habilidade geral</span>
+                    <strong class="gs-pd-kpi-valor">{geral ? numero(geral.medida) : SEM_DATA}</strong>
+                    {#if geral}<span class="gs-pd-kpi-faixa">({numero(geral.inferior)} – {numero(geral.superior)})</span>{/if}
+                </span>
+            </li>
+            <li class="gs-pd-kpi gs-pd-kpi-erro">
+                <span class="gs-pd-kpi-icone" aria-hidden="true"><ExclamationCircleOutline /></span>
+                <span class="gs-pd-kpi-texto">
+                    <strong class="gs-pd-kpi-valor">{comDificuldade}</strong>
+                    <span class="gs-pd-kpi-rotulo">Funções com dificuldade</span>
+                </span>
+            </li>
+            <li class="gs-pd-kpi gs-pd-kpi-info">
+                <span class="gs-pd-kpi-icone" aria-hidden="true"><QuestionCircleOutline /></span>
+                <span class="gs-pd-kpi-texto">
+                    <strong class="gs-pd-kpi-valor">{relatorio.resumo.categorias.inconclusiva ?? 0}</strong>
+                    <span class="gs-pd-kpi-rotulo">Inconclusivas</span>
+                </span>
+            </li>
+            <li class="gs-pd-kpi gs-pd-kpi-sucesso">
+                <span class="gs-pd-kpi-icone" aria-hidden="true"><CheckCircleOutline /></span>
+                <span class="gs-pd-kpi-texto">
+                    <strong class="gs-pd-kpi-valor">{relatorio.resumo.categorias['sem-dificuldade'] ?? 0}</strong>
+                    <span class="gs-pd-kpi-rotulo">Sem dificuldade</span>
+                </span>
+            </li>
+            <li class="gs-pd-kpi gs-pd-kpi-neutro">
+                <span class="gs-pd-kpi-icone" aria-hidden="true"><LayersOutline /></span>
+                <span class="gs-pd-kpi-texto">
+                    <strong class="gs-pd-kpi-valor">{relatorio.resumo.categorias.insuficiente ?? 0}</strong>
+                    <span class="gs-pd-kpi-rotulo">Dados insuficientes</span>
+                </span>
+            </li>
+        </ul>
+
+        {#if relatorio.resumo.itenscalibrados === 0}
+            <Alerta tom="aviso" papel="status">
+                Nenhum item tem dificuldade calibrada pela TRI: sem a régua não há leitura de traço nem de
+                estado.{podeGerir ? ' A calibração fica na aba Análises detalhadas.' : ''}
+            </Alerta>
+        {/if}
+
+        <div class="gs-pd-grade">
+            <!-- Mapa das funções cognitivas (radar). -->
+            <section class="sys-cartao gs-pd-bloco gs-pd-area-mapa" aria-labelledby="gs-pd-mapa-titulo">
+                <h3 class="gs-pd-titulo" id="gs-pd-mapa-titulo">Mapa das funções cognitivas</h3>
+                {#if radarResumo.length > 0}
+                    <RadarChart series={radarResumo}
+                        ariaLabel="Medida do discente em cada função cognitiva, com a habilidade geral como referência" />
+                {:else}
+                    <p class="sys-vazio">São precisas ao menos três funções com medida para desenhar o mapa.</p>
+                {/if}
+            </section>
+
+            <!-- Funções cognitivas: leitura, medida e posição relativa. -->
+            <section class="sys-cartao gs-pd-bloco gs-pd-area-funcoes" aria-labelledby="gs-pd-funcoes-titulo">
+                <div class="gs-pd-titulo-linha">
+                    <h3 class="gs-pd-titulo" id="gs-pd-funcoes-titulo">Funções cognitivas ({relatorio.funcoes.length})</h3>
+                    <button type="button" class="gs-pd-link" onclick={() => (aba = 'funcoes')}>
+                        Ver todas <ChevronRightOutline />
+                    </button>
+                </div>
+                {#if funcoesResumo.length === 0}
+                    <p class="sys-vazio">Nenhuma função cognitiva nas respostas do recorte.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <Table hoverable={true} striped={false} border={false} class="sys-tabela gs-pd-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Função</th>
+                                    <th>Leitura</th>
+                                    <th class="gs-numero">Medida (95%)</th>
+                                    <th class="gs-numero">Em relação ao discente</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each funcoesResumo.slice(0, 5) as { funcao, mapa } (funcao.id)}
+                                    <TableBodyRow>
+                                        <td>
+                                            <button type="button" class="gs-pd-funcao" onclick={() => void analisar(funcao.id)}>
+                                                {#if funcao.sigla}<strong>{funcao.sigla}</strong> · {/if}{funcao.nome}
+                                                <span class="gs-oculto"> — abrir a análise</span>
+                                            </button>
+                                        </td>
+                                        <td><Selo tom={TONS_CATEGORIA[funcao.categoria]} tamanho="sm">{ROTULOS_CATEGORIA[funcao.categoria]}</Selo></td>
+                                        <td class="gs-numero">
+                                            {#if mapa?.escala}
+                                                <strong>{numero(mapa.escala.medida)}</strong>
+                                                <span class="gs-pd-intervalo">({numero(mapa.escala.inferior)} – {numero(mapa.escala.superior)})</span>
+                                            {:else}
+                                                <span class="sys-muted">{SEM_DATA}</span>
+                                            {/if}
+                                        </td>
+                                        <td class="gs-numero">
+                                            {#if mapa?.relativo}
+                                                <span class="gs-pd-diferenca"
+                                                    class:gs-pd-diferenca-negativa={mapa.relativo.diferenca < 0}
+                                                    class:gs-pd-diferenca-positiva={mapa.relativo.diferenca > 0}>
+                                                    {sinal(mapa.relativo.diferenca)} p.p.
+                                                </span>
+                                            {:else}
+                                                <span class="sys-muted">{SEM_DATA}</span>
+                                            {/if}
+                                        </td>
+                                    </TableBodyRow>
+                                {/each}
+                            </tbody>
+                        </Table>
+                    </div>
+                {/if}
+            </section>
+
+            <!-- Coluna lateral: compatibilidade, características e perfis sociais. -->
+            <div class="gs-pd-area-lateral">
+                <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-compat-titulo">
+                    <h3 class="gs-pd-titulo" id="gs-pd-compat-titulo">Compatibilidade com perfis cognitivos</h3>
+                    {#if perfisCognitivosResumo.length === 0}
+                        <p class="sys-vazio">Sem formato calculado: faltam perfis cognitivos ativos ou medidas suficientes.</p>
+                    {:else}
+                        <ul class="gs-pd-perfis">
+                            {#each perfisCognitivosResumo as perfil (perfil.id)}
+                                {@const percentual = Math.max(0, Math.round((perfil.formato.r ?? 0) * 100))}
+                                <li>
+                                    <span class="gs-pd-perfil-icone" aria-hidden="true"><AwardOutline /></span>
+                                    <span class="gs-pd-perfil-nome">
+                                        {#if perfil.sigla}<strong>{perfil.sigla}</strong> — {/if}{perfil.title}
+                                        {#if perfil.predominante}
+                                            <Selo tom="info" tamanho="sm">
+                                                {relatorio.compatibilidade.predominante.tipo === 'unica' ? 'predominante' : 'combinada'}
+                                            </Selo>
+                                        {/if}
+                                    </span>
+                                    <span class="gs-pd-barra" aria-hidden="true"><span style:width={`${percentual}%`}></span></span>
+                                    <span class="gs-pd-perfil-valor">
+                                        {percentual}%<span class="gs-oculto"> de formato (correlação {numero(perfil.formato.r, 2)})</span>
+                                    </span>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                    <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'perfis')}>
+                        Ver todos os perfis <ChevronRightOutline />
+                    </button>
+                </section>
+
+                <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-carac-titulo">
+                    <h3 class="gs-pd-titulo" id="gs-pd-carac-titulo">Características sociais</h3>
+                    {#if caracteristicasResumo.length === 0}
+                        <p class="sys-vazio">Nenhuma característica social avaliada por formulário.</p>
+                    {:else}
+                        <ul class="gs-pd-caracteristicas">
+                            {#each caracteristicasResumo as item (item.id)}
+                                <li>
+                                    <span class="gs-pd-carac-nome">
+                                        {#if item.sigla}<strong>{item.sigla}</strong> · {/if}{item.title}
+                                    </span>
+                                    <span class="gs-pd-barra" aria-hidden="true"><span style:width={`${Math.max(0, Math.min(100, item.valor))}%`}></span></span>
+                                    <span class="gs-pd-carac-valor">
+                                        {numero(item.valor)}
+                                        {#if !item.suficiente}<span class="gs-oculto"> (preliminar)</span>{/if}
+                                    </span>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                    <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'sociais')}>
+                        Ver as avaliações <ChevronRightOutline />
+                    </button>
+                </section>
+
+                <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-psoc-titulo">
+                    <h3 class="gs-pd-titulo" id="gs-pd-psoc-titulo">Perfis sociais sugeridos</h3>
+                    {#if perfisSociaisResumo}
+                        <div class="gs-pd-psoc">
+                            <span class="gs-pd-psoc-icone" aria-hidden="true"><UsersGroupOutline /></span>
+                            <span class="gs-pd-psoc-nome">
+                                <strong>{perfisSociaisResumo.rotulo}</strong>
+                                <span class="sys-muted">{perfisSociaisResumo.tipo === 'unica' ? 'predominante' : 'leitura combinada'}</span>
+                            </span>
+                            {#if perfisSociaisResumo.formato !== null}
+                                <span class="gs-pd-psoc-valor">
+                                    <strong>{Math.max(0, Math.round(perfisSociaisResumo.formato * 100))}%</strong>
+                                    <span>de compatibilidade</span>
+                                </span>
+                            {/if}
+                        </div>
+                    {:else}
+                        <p class="sys-vazio">Sem perfil social sugerido: faltam perfis ativos ou notas suficientes.</p>
+                    {/if}
+                </section>
+            </div>
+
+            <!-- Evolução da função: resíduo da ocasião × traço, com a margem. -->
+            <section class="sys-cartao gs-pd-bloco gs-pd-area-evolucao" aria-labelledby="gs-pd-evolucao-titulo">
+                <h3 class="gs-pd-titulo" id="gs-pd-evolucao-titulo">Evolução da função</h3>
+                <div class="gs-pd-evolucao">
+                    <label class="gs-campo gs-pd-evolucao-filtro">
+                        <span class="sys-label">Função</span>
+                        <select class="sys-selecao sys-selecao-sm" bind:value={funcaoId}>
+                            {#each relatorio.funcoes as funcao (funcao.id)}
+                                <option value={funcao.id}>{rotuloFuncao(funcao)}</option>
+                            {/each}
+                        </select>
+                    </label>
+                    <div class="gs-pd-evolucao-grafico">
+                        {#if seriesAtual.length > 0 && funcaoAtual}
+                            <LineChart series={seriesAtual} sufixo=" p.p." min={null} max={null} altura="15rem"
+                                ariaLabel={`Resíduo e traço de ${funcaoAtual.nome} por ocasião`} aoClicarPonto={clicarPonto} />
+                        {:else}
+                            <p class="sys-vazio">A função escolhida ainda não tem ocasiões com item calibrado.</p>
+                        {/if}
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="gs-pd-rodape">
+            <!-- Orientação pedagógica: funções a priorizar e metodologias indicadas. -->
+            <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-orientacao-titulo">
+                <h3 class="gs-pd-titulo" id="gs-pd-orientacao-titulo">
+                    <BookOpenOutline /> Orientação pedagógica
+                </h3>
+                <div class="gs-pd-orientacao">
+                    <div class="gs-pd-prioridades">
+                        <p class="gs-pd-subtitulo">Funções a priorizar ({relatorio.orientacao.prioridades.length})</p>
+                        {#if relatorio.orientacao.prioridades.length === 0}
+                            <p class="sys-muted">Nenhuma função a priorizar no recorte.</p>
+                        {:else}
+                            <ul>
+                                {#each relatorio.orientacao.prioridades.slice(0, 4) as prioridade (prioridade.funcaoid)}
+                                    <li>
+                                        <span>{#if prioridade.sigla}<strong>{prioridade.sigla}</strong> · {/if}{prioridade.nome}</span>
+                                        {#if prioridade.faixa}
+                                            <Selo tom={TONS_FAIXA[prioridade.faixa]} tamanho="sm">{ROTULOS_FAIXA[prioridade.faixa]}</Selo>
+                                        {/if}
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </div>
+                    <div class="gs-pd-metodologias">
+                        <p class="gs-pd-subtitulo">Metodologias indicadas</p>
+                        {#if metodologiasResumo.length === 0}
+                            <p class="sys-muted">Nenhuma metodologia indicada nas funções a priorizar.</p>
+                        {:else}
+                            <ul>
+                                {#each metodologiasResumo as metodologia (metodologia)}
+                                    <li><CheckOutline /> {metodologia}</li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </div>
+                </div>
+                <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'perfis')}>
+                    Ver a orientação completa <ChevronRightOutline />
+                </button>
+            </section>
+
+            <!-- Parecer cognitivo: o rápido da visão geral (a interpretação é do professor). -->
+            <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-parecer-titulo">
+                <h3 class="gs-pd-titulo" id="gs-pd-parecer-titulo"><FileLinesOutline /> Parecer cognitivo</h3>
+                {#if podeGerir}
+                    <form class="gs-pd-parecer" onsubmit={pedirSalvarParecerGeral}>
+                        <label class="gs-campo">
+                            <span class="gs-oculto">Interpretação do professor (visão geral)</span>
+                            <textarea class="sys-area-texto" rows="4" bind:value={interpretacaoParecer}
+                                placeholder="Escreva a leitura pedagógica — nunca um diagnóstico clínico."></textarea>
+                        </label>
+                        <fieldset class="gs-pd-encaminhamento">
+                            <legend><BookOpenOutline /> Encaminhamento (opcional)</legend>
+                            {#each ENCAMINHAMENTOS_RAPIDOS as codigo (codigo)}
+                                <label class="gs-neuro-check">
+                                    <input type="checkbox" value={codigo}
+                                        checked={encaminhamentosParecer.includes(codigo)}
+                                        onchange={(evento) => alternarEncaminhamento(codigo, evento.currentTarget.checked)} />
+                                    <span>{codigo === 'revisar_condicoes' ? 'Revisar condições de aplicação' : ROTULOS_ENCAMINHAMENTO[codigo]}</span>
+                                </label>
+                            {/each}
+                        </fieldset>
+                        {#if erroParecerCognitivo}
+                            <Alerta tom="erro" papel="alert">{erroParecerCognitivo}</Alerta>
+                        {/if}
+                        {#if avisoParecerCognitivo}
+                            <Alerta tom="sucesso" papel="status">{avisoParecerCognitivo}</Alerta>
+                        {/if}
+                        <div class="gs-pd-parecer-acoes gs-pd-sem-impressao">
+                            <button type="button" class="gs-pd-link" onclick={() => void irParaParecer()}>
+                                Mais opções na aba Parecer <ChevronRightOutline />
+                            </button>
+                            <button type="submit" class="sys-botao sys-botao-primario sys-botao-sm"
+                                disabled={salvandoParecerCognitivo} aria-busy={salvandoParecerCognitivo}>
+                                {salvandoParecerCognitivo ? 'Salvando…' : 'Salvar parecer'}
+                            </button>
+                        </div>
+                    </form>
+                {:else if ultimoParecerPublicado}
+                    <p class="gs-neuro-parecer-texto">{ultimoParecerPublicado.interpretacao}</p>
+                    <p class="sys-muted">
+                        {ultimoParecerPublicado.autor} ·
+                        {ultimoParecerPublicado.timemodified ? dataCurta(ultimoParecerPublicado.timemodified) : SEM_DATA}
+                    </p>
+                {:else}
+                    <p class="sys-vazio">Nenhum parecer cognitivo publicado para este discente.</p>
+                {/if}
+            </section>
+        </div>
+    {/if}
 {/snippet}
 
 {#if naPagina}
@@ -2388,5 +2959,641 @@
         margin: 0;
         white-space: pre-wrap;
         font-size: 0.85rem;
+    }
+
+    /* ------------------------------------------------ Perfil discente (perfilDiscente.png) */
+
+    .gs-pd {
+        display: grid;
+        gap: 0.9rem;
+        min-width: 0;
+    }
+
+    .gs-pd :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+        flex: none;
+    }
+
+    .gs-pd-cabecalho {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.9rem;
+        padding: 0.85rem 1.1rem;
+    }
+
+    .gs-pd-avatar {
+        display: grid;
+        place-items: center;
+        width: 3.4rem;
+        height: 3.4rem;
+        border-radius: 50%;
+        background: var(--color-primary-50);
+        color: var(--sys-brand);
+    }
+
+    .gs-pd .gs-pd-avatar :global(svg) {
+        width: 2.2rem;
+        height: 2.2rem;
+    }
+
+    .gs-pd-nome {
+        margin: 0 0 0.25rem;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-recorte {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1rem;
+        font-size: 0.85rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-pd-recorte-campo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin: 0;
+    }
+
+    .gs-pd-recorte-campo + .gs-pd-recorte-campo {
+        padding-left: 1rem;
+        border-left: 1px solid var(--color-base-300);
+    }
+
+    .gs-pd-acoes-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+
+    .gs-pd-acoes-topo :global(.sys-botao) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .gs-pd-ultima {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        font-size: 0.82rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-abas {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.25rem;
+        padding: 0.35rem;
+    }
+
+    .gs-pd-aba {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        padding: 0.6rem 0.5rem;
+        border: 0;
+        border-radius: var(--sys-raio);
+        background: transparent;
+        font: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--sys-texto);
+        cursor: pointer;
+    }
+
+    .gs-pd-aba:hover {
+        background: var(--sys-fundo-subtil);
+    }
+
+    .gs-pd-aba:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-pd-aba.gs-pd-aba-ativa {
+        background: var(--sys-brand);
+        color: #fff;
+    }
+
+    .gs-pd-painel {
+        display: grid;
+        gap: 0.9rem;
+        min-width: 0;
+    }
+
+    .gs-pd-kpis {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.75rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .gs-pd-kpi {
+        --gs-pd-tom: var(--sys-brand);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.8rem 0.9rem;
+        border: 1px solid color-mix(in oklab, var(--gs-pd-tom) 22%, transparent);
+        border-radius: var(--sys-raio-card);
+        background: color-mix(in oklab, var(--gs-pd-tom) 7%, var(--sys-superficie));
+        box-shadow: var(--sys-sombra-card);
+    }
+
+    .gs-pd-kpi-erro { --gs-pd-tom: var(--color-error); }
+    .gs-pd-kpi-info { --gs-pd-tom: var(--color-info); }
+    .gs-pd-kpi-sucesso { --gs-pd-tom: var(--color-success); }
+    .gs-pd-kpi-neutro { --gs-pd-tom: var(--sys-muted); }
+
+    .gs-pd-kpi-icone {
+        display: grid;
+        place-items: center;
+        width: 2.6rem;
+        height: 2.6rem;
+        border-radius: 50%;
+        background: color-mix(in oklab, var(--gs-pd-tom) 15%, var(--sys-superficie));
+        color: var(--gs-pd-tom);
+    }
+
+    .gs-pd .gs-pd-kpi-icone :global(svg) {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .gs-pd-kpi-texto {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.5rem;
+        min-width: 0;
+    }
+
+    .gs-pd-kpi-valor {
+        font-size: 1.6rem;
+        line-height: 1.1;
+        color: var(--gs-pd-tom);
+    }
+
+    .gs-pd-kpi-marca .gs-pd-kpi-valor {
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-kpi-rotulo {
+        flex-basis: 100%;
+        font-size: 0.85rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-kpi-marca .gs-pd-kpi-rotulo {
+        font-weight: 650;
+    }
+
+    .gs-pd-kpi-faixa {
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-pd-grade {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, 1.1fr);
+        grid-template-areas:
+            "mapa funcoes lateral"
+            "evolucao evolucao lateral";
+        gap: 0.9rem;
+        align-items: start;
+    }
+
+    .gs-pd-area-mapa { grid-area: mapa; }
+    .gs-pd-area-funcoes { grid-area: funcoes; }
+    .gs-pd-area-evolucao { grid-area: evolucao; }
+
+    .gs-pd-area-lateral {
+        grid-area: lateral;
+        display: grid;
+        gap: 0.9rem;
+        min-width: 0;
+    }
+
+    .gs-pd-bloco {
+        display: grid;
+        align-content: start;
+        gap: 0.6rem;
+        min-width: 0;
+        padding: 0.9rem 1rem;
+    }
+
+    .gs-pd-titulo {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-titulo-linha {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+
+    .gs-pd-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--sys-brand);
+        cursor: pointer;
+    }
+
+    .gs-pd-link:hover {
+        text-decoration: underline;
+    }
+
+    .gs-pd-link:focus-visible,
+    .gs-pd-funcao:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-pd-link-fim {
+        justify-self: end;
+    }
+
+    .gs-pd-funcao {
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.85rem;
+        color: var(--sys-texto);
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .gs-pd-funcao:hover {
+        color: var(--sys-brand);
+        text-decoration: underline;
+    }
+
+    .gs-pd-intervalo {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-pd-diferenca {
+        display: inline-block;
+        padding: 0.15rem 0.45rem;
+        border-radius: var(--sys-raio);
+        background: var(--color-base-200);
+        font-size: 0.8rem;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    .gs-pd-diferenca.gs-pd-diferenca-negativa {
+        background: color-mix(in oklab, var(--color-error) 12%, transparent);
+        color: var(--color-error);
+    }
+
+    .gs-pd-diferenca.gs-pd-diferenca-positiva {
+        background: color-mix(in oklab, var(--color-success) 14%, transparent);
+        color: var(--color-success);
+    }
+
+    .gs-pd-perfis,
+    .gs-pd-caracteristicas {
+        display: grid;
+        gap: 0.55rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .gs-pd-perfis li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "icone nome valor"
+            "icone barra valor";
+        align-items: center;
+        gap: 0.2rem 0.6rem;
+        font-size: 0.85rem;
+    }
+
+    .gs-pd-perfil-icone {
+        grid-area: icone;
+        color: var(--sys-laranja);
+    }
+
+    .gs-pd .gs-pd-perfil-icone :global(svg) {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .gs-pd-perfil-nome {
+        grid-area: nome;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .gs-pd-perfis .gs-pd-barra {
+        grid-area: barra;
+    }
+
+    .gs-pd-perfil-valor {
+        grid-area: valor;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-barra {
+        display: block;
+        height: 0.5rem;
+        border-radius: 999px;
+        background: var(--color-base-200);
+        overflow: hidden;
+    }
+
+    .gs-pd-barra > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--sys-brand);
+    }
+
+    .gs-pd-caracteristicas li {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 2.6rem;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.82rem;
+    }
+
+    .gs-pd-carac-valor {
+        font-weight: 700;
+        text-align: right;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-psoc {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 0.6rem 0.7rem;
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+    }
+
+    .gs-pd-psoc-icone {
+        color: var(--sys-brand);
+    }
+
+    .gs-pd .gs-pd-psoc-icone :global(svg) {
+        width: 1.6rem;
+        height: 1.6rem;
+    }
+
+    .gs-pd-psoc-nome {
+        display: grid;
+        gap: 0.1rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-size: 0.9rem;
+    }
+
+    .gs-pd-psoc-valor {
+        display: grid;
+        justify-items: center;
+        padding: 0.4rem 0.7rem;
+        border-radius: var(--sys-raio);
+        background: var(--sys-brand);
+        color: #fff;
+        font-size: 0.7rem;
+        text-align: center;
+    }
+
+    .gs-pd-psoc-valor strong {
+        font-size: 1.1rem;
+    }
+
+    .gs-pd-evolucao {
+        display: grid;
+        grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+        gap: 0.9rem;
+        align-items: start;
+    }
+
+    .gs-pd-evolucao-filtro {
+        margin: 0;
+    }
+
+    .gs-pd-evolucao-grafico {
+        min-width: 0;
+    }
+
+    .gs-pd-rodape {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+        align-items: start;
+    }
+
+    .gs-pd-orientacao {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        gap: 0.9rem;
+    }
+
+    .gs-pd-prioridades {
+        padding: 0.7rem 0.8rem;
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+    }
+
+    .gs-pd-subtitulo {
+        margin: 0 0 0.4rem;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: var(--sys-brand);
+    }
+
+    .gs-pd-prioridades ul,
+    .gs-pd-metodologias ul {
+        display: grid;
+        gap: 0.35rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.85rem;
+    }
+
+    .gs-pd-prioridades li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.35rem;
+    }
+
+    .gs-pd-metodologias li {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .gs-pd-metodologias :global(svg) {
+        color: var(--color-success);
+    }
+
+    .gs-pd-parecer {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+        gap: 0.6rem 0.9rem;
+    }
+
+    .gs-pd-parecer > :global(.gs-campo) {
+        margin: 0;
+    }
+
+    .gs-pd-encaminhamento {
+        display: grid;
+        align-content: start;
+        gap: 0.35rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .gs-pd-encaminhamento legend {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin-bottom: 0.35rem;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-pd-parecer > :global(.sys-alerta),
+    .gs-pd-parecer-acoes {
+        grid-column: 1 / -1;
+    }
+
+    .gs-pd-parecer-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+    }
+
+    @media (max-width: 1280px) {
+        .gs-pd-kpis {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .gs-pd-grade {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+            grid-template-areas:
+                "mapa funcoes"
+                "evolucao evolucao"
+                "lateral lateral";
+        }
+
+        .gs-pd-area-lateral {
+            grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        }
+    }
+
+    @media (max-width: 900px) {
+        .gs-pd-cabecalho {
+            grid-template-columns: auto minmax(0, 1fr);
+        }
+
+        .gs-pd-acoes-topo {
+            grid-column: 1 / -1;
+            justify-content: flex-start;
+        }
+
+        .gs-pd-abas {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .gs-pd-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .gs-pd-grade {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas: "mapa" "funcoes" "evolucao" "lateral";
+        }
+
+        .gs-pd-rodape,
+        .gs-pd-orientacao,
+        .gs-pd-parecer,
+        .gs-pd-evolucao {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    /*
+     * "Baixar relatório (PDF)": só a Visão geral sai na impressão. A marca vem do
+     * próprio componente (`imprimirPerfil()`), e as regras usam :global porque os
+     * elementos de fora são do Moodle e dos outros componentes (§21).
+     */
+    @media print {
+        :global(body.gs-imprimindo-perfil *) {
+            visibility: hidden;
+        }
+
+        :global(body.gs-imprimindo-perfil .gs-pd),
+        :global(body.gs-imprimindo-perfil .gs-pd *) {
+            visibility: visible;
+        }
+
+        :global(body.gs-imprimindo-perfil .gs-pd) {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+        }
+
+        :global(body.gs-imprimindo-perfil .gs-pd-sem-impressao) {
+            display: none !important;
+        }
+
+        :global(body.gs-imprimindo-perfil .gs-pd .sys-cartao),
+        :global(body.gs-imprimindo-perfil .gs-pd-kpi) {
+            box-shadow: none;
+            break-inside: avoid;
+        }
     }
 </style>

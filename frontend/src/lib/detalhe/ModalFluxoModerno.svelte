@@ -56,7 +56,7 @@
     import { ehNovo } from '../novidades';
     import { rotuloSituacao } from '../fluxo';
     import { SEM_DATA, dataHora } from '../datas';
-    import { rotuloResposta } from '../respostas';
+    import { enunciadoComAvaliados, rotuloResposta } from '../respostas';
 
     let {
         config, resultado, historico = null, sobrelinha, subtitulo = '', idTitulo,
@@ -331,7 +331,7 @@
                                     </summary>
                                     <dl class="gs-relatorio-respostas">
                                         {#each resposta.itens as item (item.ordem)}
-                                            <dt>{item.enunciado}</dt>
+                                            <dt>{enunciadoComAvaliados(item)}</dt>
                                             <dd>{item.resposta || SEM_DATA}</dd>
                                         {/each}
                                     </dl>

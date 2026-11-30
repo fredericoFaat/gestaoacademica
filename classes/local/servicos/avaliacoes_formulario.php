@@ -33,10 +33,12 @@ namespace local_gestaoacademica\local\servicos;
  *   do instrumento** da modalidade (`_informe_modalidade_texto.pesoinstrumento`),
  *   com o erro-padrão combinado e o intervalo de 95%.
  *
- * **Quem é avaliado**: no formulário sem avaliados, quem responde (autoavaliação);
- * no formulário com avaliados (turma + usuários escolhidos no envio), o usuário
- * sobre quem a resposta é (`_resposta.avaliadoid`), respondido pelos outros
- * (avaliação por pares). As duas origens são **instrumentos separados** — a
+ * **Quem é avaliado** (por pergunta): a pergunta Likert 5 pode trazer os usuários
+ * avaliados como metadado (`avaliadoids`, escolhidos na modalidade e copiados no
+ * snapshot). Com avaliados, a resposta de cada destinatário vale para cada um
+ * deles — avaliação por pares, ou autoavaliação quando quem responde é um dos
+ * avaliados; sem avaliados, vale para quem respondeu (autoavaliação). As duas
+ * origens são **instrumentos separados** — a
  * autoavaliação e a avaliação por pares da mesma modalidade não se misturam numa
  * média só —, cada uma com o peso do instrumento. Formulário anônimo não guarda o
  * respondente e fica de fora. Só leitura: nada é gravado.
@@ -70,17 +72,21 @@ class avaliacoes_formulario {
         if ($userid <= 0) {
             return $saida;
         }
-        // Autoavaliação (ele respondeu, sem avaliado) e avaliação por pares (outros
-        // responderam sobre ele).
-        $sql = "SELECT r.id, r.respostas, r.timecreated, r.avaliadoid, e.id AS enqueteid, e.title, e.campos,
+        // As respostas dele (autoavaliação, ou sobre outros nas perguntas com
+        // avaliados) e as dos outros nos formulários com avaliados por pergunta; a
+        // pergunta a pergunta decide abaixo o que vale para ele.
+        $likeavaliados = $DB->sql_like('e.campos', ':avaliadosjson');
+        $sql = "SELECT r.id, r.userid, r.respostas, r.timecreated, e.id AS enqueteid, e.title, e.campos,
                        e.informemodalidadetextoid
                   FROM {" . enquetes::TABELA_RESPOSTA . "} r
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = r.enqueteid
                  WHERE e.modalidade = :modalidade AND e.informemodalidadetextoid > 0
-                       AND ((r.userid = :userid AND r.avaliadoid = 0)
-                            OR (r.avaliadoid = :avaliado AND r.userid <> :respondente))";
-        $respostas = $DB->get_records_sql($sql, ['userid' => $userid, 'avaliado' => $userid,
-            'respondente' => $userid, 'modalidade' => informes::MODALIDADE]);
+                       AND (r.userid = :userid OR $likeavaliados)";
+        $respostas = $DB->get_records_sql($sql, [
+            'userid' => $userid,
+            'avaliadosjson' => '%"avaliadoids":[%',
+            'modalidade' => informes::MODALIDADE,
+        ]);
         if (!$respostas) {
             return $saida;
         }
@@ -100,13 +106,27 @@ class avaliacoes_formulario {
                 if (!is_array($relacao)) {
                     continue;
                 }
+                $avaliadospergunta = comum::ids_array($pergunta['avaliadoids'] ?? []);
+                $respondente = (int) $registro->userid;
+                if ($avaliadospergunta) {
+                    // Pergunta sobre usuários escolhidos: vale para ele só se ele é um deles.
+                    if (!in_array($userid, $avaliadospergunta, true)) {
+                        continue;
+                    }
+                    $origem = $respondente === $userid ? 'auto' : 'pares';
+                } else {
+                    // Sem avaliados, a pergunta é sobre quem respondeu.
+                    if ($respondente !== $userid) {
+                        continue;
+                    }
+                    $origem = 'auto';
+                }
                 $nota = self::nota((string) $pergunta['tipo'], $valores[$indice] ?? null);
                 if ($nota === null) {
                     continue;
                 }
                 $chave = $relacao['tipo'] . ':' . (int) $relacao['id'];
                 // Instrumento = modalidade + origem (autoavaliação ou pares).
-                $origem = (int) ($registro->avaliadoid ?? 0) > 0 ? 'pares' : 'auto';
                 $notas[$chave][(int) $registro->informemodalidadetextoid . ':' . $origem][] = $nota;
                 $formularios[(int) $registro->enqueteid] = true;
             }
