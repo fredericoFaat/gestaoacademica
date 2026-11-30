@@ -63,7 +63,7 @@ class enquetes {
      * A modalidade de fluxo é cadastrada uma vez e marcado para os fluxos em que pode
      * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
      */
-    public const MODALIDADES = ['informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    public const MODALIDADES = ['informe', 'publicacao', 'lista_presenca', 'rotina'];
 
     /**
      * Tipos de pergunta aceitos e o número de alternativas fixas de cada um.
@@ -284,7 +284,6 @@ class enquetes {
      *
      * Cada modalidade guarda o conteúdo em tabela própria: o aviso no post
      * (`_publicacao_post`), a lista de presença na lista, nos eventos e nos alunos
-     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`);
      * o informe guarda reenvios e arquivos (`informes::remover_conteudo()`).
      * A rotina é idempotente, então as exclusões por modalidade
      * (`publicacoes::excluir()` e `listas_presenca::excluir_lista()`) podem limpar
@@ -302,18 +301,6 @@ class enquetes {
         if ($modalidade === informes::MODALIDADE) {
             // Reenvios, marcas de leitura, anexo e uploads dos campos.
             informes::remover_conteudo($id);
-            return;
-        }
-        if ($modalidade === diarios::MODALIDADE) {
-            // O diário tem tabelas próprias: eventos, estudantes, fatos e a linha
-            // do próprio diário saem junto com a enquete (§16).
-            $diarioids = $DB->get_fieldset_select(diarios::TABELA, 'id', 'enqueteid = ?', [$id]);
-            foreach ($diarioids as $diarioid) {
-                $DB->delete_records(diarios::TABELA_FATO, ['diarioid' => (int) $diarioid]);
-                $DB->delete_records(diarios::TABELA_EVENTO, ['diarioid' => (int) $diarioid]);
-                $DB->delete_records(diarios::TABELA_ALUNO, ['diarioid' => (int) $diarioid]);
-            }
-            $DB->delete_records(diarios::TABELA, ['enqueteid' => $id]);
             return;
         }
         if ($modalidade === rotinas::MODALIDADE) {

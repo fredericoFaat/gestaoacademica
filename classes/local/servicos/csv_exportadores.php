@@ -39,31 +39,6 @@ trait csv_exportadores {
     }
 
     /**
-     * Linhas de exportação de neuro_atividade.
-     *
-     * @param string $entidade
-     * @return array
-     */
-    private static function exportar_neuro_atividade(string $entidade): array {
-        global $DB;
-        $linhas = [];
-        // Atividades especializadas: a tela mostra unidade, curso, área e as
-        // atividades pelo nome; o arquivo repete essas mesmas colunas.
-        foreach (neuro_atividades::listar() as $registro) {
-            $linhas[] = [
-                $entidade,
-                $registro['id'],
-                $registro['unidadenome'],
-                $registro['cursonome'],
-                $registro['areanome'],
-                implode('|', array_column($registro['quizzes'], 'nome')),
-                implode('|', array_column($registro['lessons'], 'nome')),
-            ];
-        }
-        return $linhas;
-    }
-
-    /**
      * Linhas de exportação de grupo, turma e subturma.
      *
      * @param string $entidade
@@ -435,6 +410,7 @@ trait csv_exportadores {
                 $funcao['title'],
                 (string) ($funcao['description'] ?? ''),
                 (string) ($funcao['sigla'] ?? ''),
+                implode('|', $funcao['metodologias'] ?? []),
             ];
         }
         return $linhas;
@@ -1043,85 +1019,6 @@ trait csv_exportadores {
         return $linhas;
     }
 
-    /**
-     * Linhas de exportação de diario.
-     *
-     * @param string $entidade
-     * @return array
-     */
-    private static function exportar_diario(string $entidade): array {
-        global $DB;
-        $linhas = [];
-        foreach (diarios::listar() as $resumo) {
-            $detalhe = diarios::detalhar((int) $resumo['id']);
-            // Os fatos do diário são o snapshot das legendas: o código do fato
-            // é o da legenda que o originou.
-            $codigos = [];
-            $siglas = [];
-            foreach ($detalhe['fatos'] as $fato) {
-                $codigos[(int) $fato['legendaid']] = (string) $fato['title'];
-                // A sigla acompanha a relação: é o rótulo curto que as telas usam
-                // (a importação ignora a chave).
-                $siglas[(int) $fato['legendaid']] = (string) ($fato['sigla'] ?? '');
-            }
-            $alunos = [];
-            foreach ($detalhe['alunos'] as $aluno) {
-                $marcados = [];
-                $marcadassiglas = [];
-                foreach ($aluno['fatolegendaids'] as $legendaid) {
-                    if (isset($codigos[$legendaid])) {
-                        $marcados[] = $codigos[$legendaid];
-                        $marcadassiglas[] = $siglas[$legendaid] ?? '';
-                    }
-                }
-                $alunos[] = [
-                    'usuario' => (string) $DB->get_field(
-                        'user',
-                        'username',
-                        ['id' => (int) $aluno['userid']]
-                    ),
-                    'observacao' => (string) $aluno['observacao'],
-                    'fatos' => $marcados,
-                    'fatossiglas' => $marcadassiglas,
-                ];
-            }
-            $eventos = [];
-            foreach ($detalhe['eventos'] as $evento) {
-                $eventos[] = [
-                    'data' => date('Y-m-d', (int) $evento['data']),
-                    'starttime' => (string) $evento['starttime'],
-                    'endtime' => (string) $evento['endtime'],
-                    'name' => (string) $evento['nome'],
-                ];
-            }
-            // Conteúdos curriculares do diário: o código do conteúdo é o título.
-            $conteudos = [];
-            foreach ($detalhe['conteudos'] ?? [] as $conteudo) {
-                $conteudos[] = (string) $conteudo['title'];
-            }
-            $metodologias = [];
-            foreach ($detalhe['metodologias'] ?? [] as $metodologia) {
-                $metodologias[] = (string) $metodologia['title'];
-            }
-            $ementas = [];
-            foreach ($detalhe['ementas'] ?? [] as $ementa) {
-                $ementas[] = (string) $ementa['title'];
-            }
-            $linhas[] = [
-                $entidade,
-                $resumo['id'],
-                (string) $detalhe['title'],
-                self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
-                self::token_curso((int) $detalhe['cursoid']),
-                json_encode($eventos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                implode('|', $ementas),
-                implode('|', $conteudos),
-                implode('|', $metodologias),
-                json_encode($alunos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ];
-        }
-        return $linhas;
-    }
 
     /**
      * Linhas de exportação do diário de rotina: um JSON de registros por diário,
@@ -1234,15 +1131,6 @@ trait csv_exportadores {
         return self::linhas_modalidade_diario($entidade, rotinas::listar_modalidades());
     }
 
-    /**
-     * Linhas de exportação de diario_modalidade (o mesmo formato da de rotina).
-     *
-     * @param string $entidade
-     * @return array
-     */
-    private static function exportar_diario_modalidade(string $entidade): array {
-        return self::linhas_modalidade_diario($entidade, diario_modalidades::listar_modalidades());
-    }
 
     /**
      * Linhas de exportação de lista_modalidade (o mesmo formato da de rotina).
@@ -1297,6 +1185,32 @@ trait csv_exportadores {
                 $modalidade['title'],
                 (string) ($modalidade['sigla'] ?? ''),
                 (string) ($modalidade['description'] ?? ''),
+            ];
+        }
+        return $linhas;
+    }
+
+    /**
+     * Linhas de exportação de configuracao_cognitiva: as funções em `SIGLA:peso`
+     * separadas por `|`, o mesmo formato que a importação lê.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_configuracao_cognitiva(string $entidade): array {
+        $linhas = [];
+        foreach (configuracoes_cognitivas::listar() as $configuracao) {
+            $funcoes = array_map(static function (array $f): string {
+                $rotulo = $f['sigla'] !== '' ? $f['sigla'] : $f['title'] . '#' . $f['funcaoid'];
+                return $rotulo . ':' . rtrim(rtrim(number_format((float) $f['peso'], 2, '.', ''), '0'), '.');
+            }, $configuracao['funcoes']);
+            $linhas[] = [
+                $entidade,
+                $configuracao['id'],
+                $configuracao['title'],
+                (string) ($configuracao['sigla'] ?? ''),
+                (string) ($configuracao['description'] ?? ''),
+                implode('|', $funcoes),
             ];
         }
         return $linhas;

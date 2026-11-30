@@ -460,7 +460,7 @@ class tarefas {
      * Modalidades em que o gestor do Moodle atua em qualquer etapa (§15): as que
      * o Relatório analisa e arquiva pela linha dos Cadastrados.
      */
-    public const MODALIDADES_GESTOR_ATUA = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    public const MODALIDADES_GESTOR_ATUA = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'rotina'];
 
     /**
      * O gestor do Moodle atua na etapa atual de **qualquer** enquete, formulário,

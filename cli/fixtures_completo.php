@@ -27,8 +27,6 @@
  *   administrador como docente designado, conclui a etapa do docente, a
  *   análise e o arquivamento — é o caminho que as listas do fixture de listas
  *   e diários não percorrem porque nascem com `docenteausente`;
- * - **atividades especializadas**: seleciona o questionário do fixture
- *   cognitivo e uma lesson criada no mesmo curso;
  * - **gestão de conteúdo**: importa um ODT pequeno, relaciona o capítulo e uma
  *   seleção de texto com unidade, ementa, conteúdo e avaliação.
  *
@@ -59,14 +57,12 @@ use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
 use local_gestaoacademica\local\servicos\caixas;
 use local_gestaoacademica\local\servicos\comum;
 use local_gestaoacademica\local\servicos\curriculos;
-use local_gestaoacademica\local\servicos\diarios;
 use local_gestaoacademica\local\servicos\docencias;
 use local_gestaoacademica\local\servicos\enquetes;
 use local_gestaoacademica\local\servicos\estrutura;
 use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\livro_digital;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 
 global $DB, $USER;
@@ -174,35 +170,11 @@ function gfx_limpar(): void {
         $DB->delete_records('lesson', ['id' => (int) $lesson->id]);
     }
 
-    // Atividades especializadas da unidade do fixture cognitivo.
-    $unidades = $DB->get_fieldset_select(
-        'local_gestaoacademica_unidade_curricular',
-        'id',
-        $DB->sql_like('title', ':prefixo'),
-        ['prefixo' => '[FIXTURE]%']
-    );
-    if ($unidades) {
-        [$insql, $inparams] = $DB->get_in_or_equal($unidades, SQL_PARAMS_NAMED, 'gfxu');
-        foreach (
-            $DB->get_records_select(
-                neuro_atividades::TABELA,
-                "unidadecurricularid $insql",
-                $inparams,
-                'id ASC',
-                'id'
-            ) as $atividade
-        ) {
-            neuro_atividades::excluir((int) $atividade->id);
-        }
-    }
-
     // Lista complementar (a exclusão limpa etapas, caixas e pareceres).
     [$like, $params] = $prefixo();
     foreach ($DB->get_records_select(enquetes::TABELA_ENQUETE, $like, $params, 'id ASC', 'id, modalidade') as $registro) {
         if ($registro->modalidade === listas_presenca::MODALIDADE) {
             listas_presenca::excluir_lista((int) $registro->id);
-        } else if ($registro->modalidade === diarios::MODALIDADE) {
-            diarios::excluir((int) $registro->id);
         }
     }
 
@@ -543,49 +515,6 @@ function gfx_lista_com_docente(array $contexto, int $autor): int {
 }
 
 /**
- * Cria a atividade especializada do fixture cognitivo.
- *
- * @param int $autor
- * @return array
- */
-function gfx_neuro_atividade(int $autor): array {
-    global $DB;
-
-    $unidade = $DB->get_record(
-        'local_gestaoacademica_unidade_curricular',
-        ['title' => '[FIXTURE] Unidade do fixture'],
-        '*',
-        MUST_EXIST
-    );
-    $curso = $DB->get_record('course', ['shortname' => 'GFIXCOG'], '*', MUST_EXIST);
-    $quiz = $DB->get_record('quiz', ['name' => '[FIXTURE] Questionário do fixture'], '*', MUST_EXIST);
-    $lessonid = gfx_inserir('lesson', [
-        'course' => (int) $curso->id,
-        'name' => GFX_PREFIXO . 'Lesson de atividades especializadas',
-        'intro' => '<p>Lesson criada pelo fixture completo.</p>',
-        'introformat' => FORMAT_HTML,
-        'grade' => 100,
-        'timemodified' => time(),
-    ]);
-
-    $resultado = neuro_atividades::salvar([
-        'unidadecurricularid' => (int) $unidade->id,
-        'courseid' => (int) $curso->id,
-        'area' => 'neuroaprendizagem',
-        'quizids' => [(int) $quiz->id],
-        'lessonids' => [$lessonid],
-    ], $autor);
-
-    return [
-        'id' => (int) $resultado['id'],
-        'unidade' => (string) $unidade->title,
-        'curso' => (string) $curso->fullname,
-        'quiz' => (string) $quiz->name,
-        'lessonid' => $lessonid,
-    ];
-}
-
-/**
  * Importa o livro digital e relaciona capítulo e seleção.
  *
  * @param array $contexto
@@ -668,9 +597,6 @@ function gfx_criar(): void {
     $lista = gfx_lista_com_docente($contexto, $autor);
     $digital = gfx_livro_digital($contexto, $livro['avaliacao'], $autor);
 
-    cli_writeln('Complementando o cenário `[FIXTURE]` (atividades especializadas)...');
-    $neuro = gfx_neuro_atividade($autor);
-
     $livros = avaliacao_aprendizagem::listar_livros();
     $listas = $DB->get_records_select(
         enquetes::TABELA_ENQUETE,
@@ -679,7 +605,6 @@ function gfx_criar(): void {
         'id ASC',
         'id, title, arquivadaem'
     );
-    $atividades = neuro_atividades::listar();
     $livrosdigitais = livro_digital::listar();
 
     cli_writeln('');
@@ -693,11 +618,8 @@ function gfx_criar(): void {
         cli_writeln('Lista: #' . $registro->id . ' — ' . $registro->title
             . ($registro->arquivadaem > 0 ? ' (arquivada)' : ' (em fluxo)'));
     }
-    cli_writeln('Atividades especializadas: #' . $neuro['id'] . ' — ' . $neuro['unidade']
-        . ' / ' . $neuro['curso'] . ' / quiz ' . $neuro['quiz'] . ' / lesson ' . $neuro['lessonid']);
     cli_writeln('Livro digital: #' . $digital['id'] . ' — ' . $digital['capitulos']
         . ' capítulo(s), ' . $digital['selecoes'] . ' seleção(ões).');
-    cli_writeln('Atividades especializadas listadas: ' . count($atividades) . '.');
     cli_writeln('Livros digitais listados: ' . count($livrosdigitais) . '.');
     cli_writeln('');
     cli_writeln('Logins de teste (senha ' . GFX_SENHA . '):');

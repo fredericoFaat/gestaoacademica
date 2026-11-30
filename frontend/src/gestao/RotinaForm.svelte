@@ -37,6 +37,7 @@
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
+    import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
 
     type CursoRotina = Opcao & { sigla: string; turmas: Opcao[] };
     type LegendaRotina = { id: number; title: string; sigla: string; description: string };
@@ -451,6 +452,13 @@
                                     Abrir diário de rotina
                                 </button>
                             </div>
+                            <!-- Evento cuja unidade ainda não tem plano de aprendizagem:
+                                 o aviso e o atalho abrem o serviço já na unidade. -->
+                            {#snippet avisoEvento(evento)}
+                                {#if evento.planomotivo === 'unidade'}
+                                    <AvisoSemPlano unidadeid={evento.unidadeids[0] ?? 0} />
+                                {/if}
+                            {/snippet}
                         </MatrizSelecaoEventos>
                     {/if}
                 {/if}

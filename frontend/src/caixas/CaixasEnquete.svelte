@@ -17,7 +17,7 @@
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import type { EtapaFluxo } from '../lib/fluxo';
-    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
+    import { dataDoCalendario, SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../lib/types';
     import VerFormulario from './VerFormulario.svelte';
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
@@ -36,7 +36,7 @@
     let { config }: { config: ConfigApp } = $props();
 
     type Caixa = 'entrada' | 'saida';
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     type Item = {
         id: number;
         enqueteid: number;
@@ -64,8 +64,6 @@
         arquivamento?: boolean;
         /** Lista de presença: só o responsável pela primeira tarefa informa os motivos. */
         podeMotivos?: boolean;
-        /** Diário de instrução: mesma modalidade, com o selo próprio da Caixa. */
-        diario?: boolean;
         /** O usuário tem etapa de análise/arquivamento: é quem abre os drawers do selo. */
         detalheAnalise?: boolean;
         /** Respondente da enquete identificada: o selo Enquete abre só as respostas dele. */
@@ -121,7 +119,7 @@
         informemodalidadetextonome?: string;
     };
 
-    type FiltroModalidade = 'todas' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    type FiltroModalidade = 'todas' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada' | 'acompanhamento';
@@ -192,7 +190,7 @@
         pagina: number;
     }
 
-    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    const FILTROS_MODALIDADE: FiltroModalidade[] = ['todas', 'informe', 'publicacao', 'lista_presenca', 'rotina'];
     /**
      * Disposição antiga, guardada só no navegador: lida uma vez, como reserva,
      * enquanto o usuário não salvou a disposição no servidor.
@@ -436,8 +434,6 @@
 
     // Registro que o anfitrião pediu para analisar ou arquivar: com o alvo
     // definido, o app da seção é montado embutido e abre direto no registro.
-    // O diário de instrução usa a modalidade da lista, mas tem a análise e o
-    // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
     /**
      * Formulário aberto no diálogo **Ver formulário** (§11): um botão e um modal
      * só, com os campos do acompanhante, a check-list em tabela e a troca de
@@ -477,12 +473,10 @@
     let analiseAlvo = $state<{
         modo: Modalidade;
         enqueteid: number;
-        diario: boolean;
         /** Seção do app embutido: o selo Analisada abre a lista em Analisadas. */
         secao: 'analise' | 'analisadas';
     } | null>(null);
     let arquivoAlvo = $state<Modalidade | null>(null);
-    let arquivoDiario = $state(false);
     /** Registro da linha: o informe abre direto a confirmação do arquivamento. */
     let arquivoRegistro = $state(0);
     let analiseGatilho: HTMLElement | null = null;
@@ -500,18 +494,16 @@
         analiseAlvo = {
             modo: item.modalidade ?? 'enquete',
             enqueteid: item.enqueteid,
-            diario: item.modalidade === 'diario',
             secao,
         };
     }
 
     /**
      * Modalidades em que, na saída, o selo da própria modalidade abre a análise
-     * (o selo Analisada vira só texto nelas): todas — formulário, aviso, diários de
-     * rotina e de instrução (inclusive o legado gravado como lista), lista de
-     * presença e enquete. Linha sem `modalidade` é enquete.
+     * (o selo Analisada vira só texto nelas): todas — formulário, aviso, diário de
+     * rotina, lista de presença e enquete. Linha sem `modalidade` é enquete.
      */
-    const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'diario', 'enquete'];
+    const SELO_MODALIDADE_ABRE_ANALISE = ['informe', 'publicacao', 'rotina', 'lista_presenca', 'enquete'];
 
 
     /** O selo da modalidade (Formulário/Aviso/Diário de rotina) abre a análise já concluída da saída. */
@@ -549,14 +541,12 @@
     function abrirArquivo(evento: MouseEvent, item: Item): void {
         arquivoGatilho = evento.currentTarget as HTMLElement;
         arquivoAlvo = item.modalidade ?? 'enquete';
-        arquivoDiario = item.modalidade === 'diario';
         arquivoRegistro = item.enqueteid;
     }
 
     /** Fechar o arquivo desmonta o app embutido e devolve o foco ao botão. */
     function fecharArquivo(): void {
         arquivoAlvo = null;
-        arquivoDiario = false;
         void tick().then(() => arquivoGatilho?.focus());
     }
 
@@ -620,8 +610,6 @@
             modalidade?: Modalidade;
             description?: string;
             informemodalidadetextonome?: string;
-            /** Diário de instrução: mesma modalidade da lista, com o rótulo próprio. */
-            diario?: boolean;
             datainicio: number;
             datafim: number;
             anonima: boolean;
@@ -644,7 +632,7 @@
     /** Entidade da trilha de auditoria (§10) por modalidade do registro. */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
-        lista_presenca: 'lista_presenca', diario: 'diario', rotina: 'rotina',
+        lista_presenca: 'lista_presenca', rotina: 'rotina',
     };
     let historico = $state<Historico | null>(null);
     /**
@@ -656,7 +644,7 @@
             id: historico.enquete.id,
             name: historico.enquete.name,
             title: historico.enquete.title,
-            modalidade: historico.enquete.diario ? 'diario' : historico.enquete.modalidade,
+            modalidade: historico.enquete.modalidade,
             datainicio: historico.enquete.datainicio,
             datafim: historico.enquete.datafim,
             anonima: historico.enquete.anonima,
@@ -1121,7 +1109,7 @@
 </script>
 
 <!-- Ícones dos selos (Lucide): cada selo é um badge do daisyUI com ícone + texto. -->
-{#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'diario' | 'enquete' | 'informe' | 'publicacao' | 'bloqueado')}
+{#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'rotina' | 'enquete' | 'informe' | 'publicacao' | 'bloqueado')}
     {#if nome === 'relogio'}
         <ClockOutline />
     {:else if nome === 'check'}
@@ -1130,7 +1118,7 @@
         <ArchiveOutline />
     {:else if nome === 'lista'}
         <ClipboardCheckOutline />
-    {:else if nome === 'diario'}
+    {:else if nome === 'rotina'}
         <BookOutline />
     {:else if nome === 'informe'}
         <FileLinesOutline />
@@ -1249,7 +1237,6 @@
                         <option value="informe">Formulários</option>
                         <option value="publicacao">Avisos</option>
                         <option value="lista_presenca">Listas de presença</option>
-                        <option value="diario">Diários de instrução</option>
                         <option value="rotina">Diários de rotina</option>
                     </select>
                 </label>
@@ -1286,19 +1273,9 @@
                                      abre o modal da análise (o mesmo que o selo Analisada abria). -->
                                 <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
                                     onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
-                                    rotulo={`Diário de rotina: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('diario')}Diário de rotina</Selo>
+                                    rotulo={`Diário de rotina: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('rotina')}Diário de rotina</Selo>
                             {:else}
-                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('diario')}Diário de rotina</Selo>
-                            {/if}
-                        {:else if (item.modalidade === 'lista_presenca' || item.modalidade === 'diario') && item.diario}
-                            {#if seloModalidadeAbreAnalise(cx, item)}
-                                <!-- Diário de instrução analisado na saída: o selo da modalidade
-                                     abre o modal da análise (o mesmo que o selo Analisada abria). -->
-                                <Selo como="button" tom="info" classe="gs-selo gs-selo-acao gs-selo-contorno"
-                                    onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
-                                    rotulo={`Diário de instrução: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('diario')}Diário de instrução</Selo>
-                            {:else}
-                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('diario')}Diário de instrução</Selo>
+                                <Selo tom="info" classe={cx === 'saida' ? 'gs-selo gs-selo-contorno' : 'gs-selo'}>{@render iconeSelo('rotina')}Diário de rotina</Selo>
                             {/if}
                         {:else if item.modalidade === 'lista_presenca'}
                             {#if seloModalidadeAbreAnalise(cx, item)}
@@ -1730,7 +1707,7 @@
                         {:else}
                             <ul class="gs-lista-simples">
                                 {#each listaPresenca.eventos as evento (evento.id)}
-                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                                    <li>{dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
                                         <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                                 {/each}
                             </ul>
@@ -1945,9 +1922,8 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={analiseAlvo.modo === 'diario' || analiseAlvo.modo === 'rotina' ? 'lista_presenca' : analiseAlvo.modo}
+        modoInicial={analiseAlvo.modo === 'rotina' ? 'lista_presenca' : analiseAlvo.modo}
         registroInicial={analiseAlvo.enqueteid}
-        diario={analiseAlvo.diario}
         rotina={analiseAlvo.modo === 'rotina'}
         secaoInicial={analiseAlvo.secao}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
@@ -1963,8 +1939,7 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={arquivoAlvo === 'diario' || arquivoAlvo === 'rotina' ? 'lista_presenca' : arquivoAlvo}
-        diario={arquivoDiario}
+        modoInicial={arquivoAlvo === 'rotina' ? 'lista_presenca' : arquivoAlvo}
         rotina={arquivoAlvo === 'rotina'}
         registroInicial={arquivoRegistro}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}

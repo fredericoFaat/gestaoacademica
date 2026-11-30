@@ -511,7 +511,13 @@ class classificador {
      */
     private static function catalogo(): array {
         $saida = [];
-        foreach (self::funcoes() as $funcao) {
+        // Ativas primeiro: quando uma sigla ou um nome se repete entre uma função
+        // ativa e uma arquivada (PLAN do modelo novo e do antigo), o rótulo
+        // resolve para a ativa. A arquivada só resolve por rótulo exclusivo dela, e
+        // a gravação recusa relacioná-la de novo (`salvar_relacoes()`).
+        $funcoes = self::funcoes();
+        usort($funcoes, static fn(array $a, array $b): int => (int) $a['arquivado'] <=> (int) $b['arquivado']);
+        foreach ($funcoes as $funcao) {
             foreach ([$funcao['sigla'], $funcao['title'], $funcao['name']] as $rotulo) {
                 $chave = self::chave((string) $rotulo);
                 if ($chave !== '') {
@@ -778,7 +784,11 @@ class classificador {
     }
 
     /**
-     * Catálogo de funções cognitivas para seleção.
+     * Catálogo de funções cognitivas, com as arquivadas marcadas (`arquivado`).
+     *
+     * Devolve todas: a função arquivada some da **escolha** (tela do classificador
+     * e upload de relações), mas continua nas relações já gravadas e nos
+     * relatórios enquanto tiver respostas — quem lê decide o recorte.
      *
      * @return array
      */
@@ -786,12 +796,13 @@ class classificador {
         global $DB;
 
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'title ASC, id ASC', 'id, title, sigla') as $registro) {
+        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'title ASC, id ASC', 'id, title, sigla, arquivado') as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'name' => format_string($registro->title),
                 'title' => (string) $registro->title,
                 'sigla' => (string) $registro->sigla,
+                'arquivado' => !empty($registro->arquivado),
             ];
         }
         return $saida;
@@ -971,6 +982,19 @@ class classificador {
         self::acesso_questao($questao, $userid);
         $funcoes = self::limpar($funcaoids, self::MAX_FUNCOES, 'erro_classificador_limite_funcoes');
         self::validar_ids(self::TABELA_FUNCAO, $funcoes, 'erro_classificador_funcao_invalida');
+        // Função arquivada não entra em relação nova: só fica a que a questão já
+        // tinha (desmarcar e salvar a retira de vez).
+        if ($funcoes) {
+            [$infca, $pfca] = $DB->get_in_or_equal($funcoes, SQL_PARAMS_NAMED, 'fca');
+            $arquivadas = $DB->get_fieldset_select(self::TABELA_FUNCAO, 'id', "arquivado = 1 AND id $infca", $pfca);
+            if ($arquivadas) {
+                $gravadas = array_map('intval', $DB->get_fieldset_select(self::TABELA, 'relacaoid',
+                    'questionid = :q AND tiporelacao = :t', ['q' => $questao, 't' => self::FUNCAO]));
+                if (array_diff(array_map('intval', $arquivadas), $gravadas)) {
+                    throw new \moodle_exception('erro_classificador_funcao_arquivada', 'local_gestaoacademica');
+                }
+            }
+        }
         $conteudos = null;
         if ($conteudoids !== null) {
             $conteudos = self::limpar($conteudoids, self::MAX_CONTEUDOS, 'erro_classificador_limite_conteudos');

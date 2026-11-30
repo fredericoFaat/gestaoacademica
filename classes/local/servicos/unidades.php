@@ -86,14 +86,59 @@ class unidades {
      *
      * O projeto didático não é um cadastro à parte: a ficha vive na própria
      * unidade didática (`projetocampos`, JSON) e só aparece com esta categoria.
-     * A ordem é a da etapa **Caracterização** da tela; o **Planejamento** (as
-     * etapas com os recursos e as atividades com o local) fica em
+     * Os três primeiros são a etapa **Caracterização** da tela; `recursos` é o
+     * campo único de recursos da etapa **Atividades**, que vale para todas as
+     * atividades. A lista de atividades (só o título) fica em
      * `projetoatividades`, porque é uma lista e não texto.
      */
     public const PROJETO_CAMPOS = [
         'contextualizacao',
         'relevancia',
         'problema',
+        'recursos',
+    ];
+    /**
+     * Categoria fixa da unidade didática que abre a ficha da atividade complementar.
+     */
+    public const TIPO_ATIVIDADE_COMPLEMENTAR = 'Atividade complementar';
+    /**
+     * Campos de texto da ficha da atividade complementar (espelhados em `UnidadesForm.svelte`).
+     *
+     * A mesma ficha do projeto didático, gravada nas mesmas colunas
+     * (`projetocampos`/`projetoatividades`), sem Relevância nem Problema
+     * identificado e com a **modalidade** da atividade, que vem antes da
+     * Contextualização na etapa Caracterização.
+     */
+    public const ATIVIDADE_CAMPOS = [
+        'modalidade',
+        'contextualizacao',
+        'recursos',
+    ];
+    /**
+     * Categoria fixa da unidade didática que abre a ficha do estágio supervisionado.
+     */
+    public const TIPO_ESTAGIO_SUPERVISIONADO = 'Estágio supervisionado';
+    /**
+     * Campos de texto da ficha do estágio supervisionado (espelhados em `UnidadesForm.svelte`).
+     *
+     * A ficha do projeto didático, nas mesmas colunas, sem Relevância nem
+     * Problema identificado, com o **Nome da organização concedente** antes da
+     * Contextualização e **sem Recursos** na etapa Atividades (só a lista).
+     */
+    public const ESTAGIO_CAMPOS = [
+        'organizacao',
+        'contextualizacao',
+    ];
+    /**
+     * Modalidades da atividade complementar (chave gravada → rótulo da tela).
+     */
+    public const MODALIDADES_ATIVIDADE = [
+        'curso' => 'Curso',
+        'palestra' => 'Palestra',
+        'oficina' => 'Oficina',
+        'evento' => 'Evento',
+        'visita_tecnica' => 'Visita técnica',
+        'outros' => 'Outros',
     ];
     /**
      * Cores da unidade didática na matriz da programação.
@@ -427,26 +472,35 @@ class unidades {
             'tipoid' => $tipoid,
             'cor' => $cor,
         ];
-        // Ficha do projeto didático: os textos da caracterização e o planejamento.
-        // A tela manda as duas chaves; o CSV (sem elas) e a unidade de outra
-        // categoria preservam o que está gravado.
+        // Ficha do projeto didático e da atividade complementar: os textos
+        // (caracterização e recursos) e as atividades, com os campos da categoria
+        // (`campos_da_ficha()`). A tela manda as duas chaves; o CSV (sem elas) e a
+        // unidade de outra categoria preservam o que está gravado.
         if (array_key_exists('projetocampos', $dados) || array_key_exists('projetoatividades', $dados)) {
             $nometipo = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $tipoid], IGNORE_MISSING);
-            if ($nometipo === self::TIPO_PROJETO_DIDATICO) {
+            $camposdaficha = self::campos_da_ficha($nometipo);
+            if ($camposdaficha !== null) {
                 $informados = $dados['projetocampos'] ?? [];
                 if (is_string($informados)) {
                     $decodificados = json_decode($informados, true);
                     $informados = is_array($decodificados) ? $decodificados : [];
                 }
                 $camposprojeto = [];
-                foreach (self::PROJETO_CAMPOS as $campoprojeto) {
+                foreach ($camposdaficha as $campoprojeto) {
                     $camposprojeto[$campoprojeto] = trim((string) (
                         is_array($informados) ? ($informados[$campoprojeto] ?? '') : ''
                     ));
                 }
-                // As atividades do planejamento não se relacionam com conteúdos
-                // curriculares: o JSON guarda a etapa com os recursos e as
-                // atividades com o título e o local.
+                // A modalidade da atividade complementar é uma das opções fixas
+                // (vazia = não escolhida): o seletor da tela não protege o payload.
+                if (
+                    isset($camposprojeto['modalidade']) && $camposprojeto['modalidade'] !== ''
+                        && !array_key_exists($camposprojeto['modalidade'], self::MODALIDADES_ATIVIDADE)
+                ) {
+                    throw new \moodle_exception('erro_atividade_modalidade_invalida', 'local_gestaoacademica');
+                }
+                // As atividades não se relacionam com conteúdos curriculares nem
+                // têm etapa ou local: o JSON guarda só o título de cada uma.
                 $atividades = self::normalizar_atividades($dados['projetoatividades'] ?? []);
                 $extras['projetocampos'] = json_encode($camposprojeto, JSON_UNESCAPED_UNICODE);
                 $extras['projetoatividades'] = json_encode($atividades, JSON_UNESCAPED_UNICODE);
@@ -819,13 +873,15 @@ class unidades {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             // Cor da unidade na matriz da programação (registro anterior sai sem cor).
             $saida['cor'] = (string) ($registro->cor ?? '');
-            // Ficha do projeto didático: os textos da caracterização e o
-            // planejamento. A unidade de outra categoria sai com a ficha vazia,
-            // para a tela não reaproveitar dados de um projeto.
+            // Ficha do projeto didático/atividade complementar: os textos e as
+            // atividades. A unidade sem ficha gravada sai com as chaves vazias,
+            // para a tela não reaproveitar dados de outro registro.
             $camposprojeto = json_decode((string) ($registro->projetocampos ?? ''), true);
             $camposprojeto = is_array($camposprojeto) ? $camposprojeto : [];
             $saida['projetocampos'] = [];
-            foreach (self::PROJETO_CAMPOS as $campoprojeto) {
+            // Todas as chaves das fichas: a tela lê as da categoria escolhida.
+            $todoscampos = array_unique(array_merge(self::PROJETO_CAMPOS, self::ATIVIDADE_CAMPOS, self::ESTAGIO_CAMPOS));
+            foreach ($todoscampos as $campoprojeto) {
                 $saida['projetocampos'][$campoprojeto] = trim((string) ($camposprojeto[$campoprojeto] ?? ''));
             }
             $saida['projetoatividades'] = self::normalizar_atividades($registro->projetoatividades ?? '');
@@ -855,14 +911,72 @@ class unidades {
 
 
     /**
-     * Normaliza o planejamento do projeto didático.
+     * Campos de texto da ficha da categoria da unidade.
      *
-     * A tela manda a lista de etapas e o serviço a regrava inteira; o JSON
-     * gravado é sempre uma lista de
-     * `{titulo, recursos, atividades[{titulo, local}]}`. Etapa sem título, sem
-     * recursos e sem atividade é linha vazia da tela: não é gravada.
+     * O Projeto didático, a Atividade complementar e o Estágio supervisionado
+     * têm ficha (caracterização e atividades) gravada nas mesmas colunas; a
+     * Disciplina não tem e devolve null.
      *
-     * @param mixed $valor lista de etapas (array ou JSON)
+     * @param string $nometipo nome da categoria da unidade
+     * @return string[]|null
+     */
+    public static function campos_da_ficha(string $nometipo): ?array {
+        if ($nometipo === self::TIPO_PROJETO_DIDATICO) {
+            return self::PROJETO_CAMPOS;
+        }
+        if ($nometipo === self::TIPO_ATIVIDADE_COMPLEMENTAR) {
+            return self::ATIVIDADE_CAMPOS;
+        }
+        if ($nometipo === self::TIPO_ESTAGIO_SUPERVISIONADO) {
+            return self::ESTAGIO_CAMPOS;
+        }
+        return null;
+    }
+
+    /**
+     * Regrava só a ficha de um projeto didático já cadastrado.
+     *
+     * Usado pela importação do documento do projeto (Arquivo) quando ele é
+     * relacionado com uma unidade existente: Título, tipo, sigla e demais
+     * campos ficam como estão. Unidade de outra categoria é recusada, para a
+     * ficha não ir parar numa disciplina.
+     *
+     * @param int $id unidade didática
+     * @param array $campos textos da ficha (chaves de `PROJETO_CAMPOS`)
+     * @param array $atividades lista de atividades
+     * @param int $userid
+     * @return void
+     */
+    public static function salvar_ficha_projeto(int $id, array $campos, array $atividades, int $userid): void {
+        global $DB;
+        $registro = $DB->get_record(self::TABELA_UNIDADE, ['id' => $id], 'id, tipoid', MUST_EXIST);
+        $nometipo = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => (int) $registro->tipoid]);
+        if ($nometipo !== self::TIPO_PROJETO_DIDATICO) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $camposprojeto = [];
+        foreach (self::PROJETO_CAMPOS as $campoprojeto) {
+            $camposprojeto[$campoprojeto] = trim((string) ($campos[$campoprojeto] ?? ''));
+        }
+        $DB->update_record(self::TABELA_UNIDADE, (object) [
+            'id' => $id,
+            'projetocampos' => json_encode($camposprojeto, JSON_UNESCAPED_UNICODE),
+            'projetoatividades' => json_encode(self::normalizar_atividades($atividades), JSON_UNESCAPED_UNICODE),
+            'timemodified' => time(),
+            'usermodified' => $userid,
+        ]);
+    }
+
+    /**
+     * Normaliza as atividades do projeto didático.
+     *
+     * A tela manda a lista de atividades e o serviço a regrava inteira; o JSON
+     * gravado é sempre uma lista de `{titulo}` — não há etapa nem local, e os
+     * recursos são um campo só da ficha (`projetocampos.recursos`). Atividade
+     * sem título é linha vazia da tela: não é gravada. O item pode vir como
+     * texto (`"Plantio"`) ou objeto (`{"titulo": "Plantio"}`).
+     *
+     * @param mixed $valor lista de atividades (array ou JSON)
      * @return array
      */
     private static function normalizar_atividades($valor): array {
@@ -874,30 +988,14 @@ class unidades {
             return [];
         }
         $saida = [];
-        foreach ($valor as $etapa) {
-            if (!is_array($etapa)) {
+        foreach ($valor as $atividade) {
+            $titulo = is_array($atividade)
+                ? trim((string) ($atividade['titulo'] ?? ''))
+                : (is_scalar($atividade) ? trim((string) $atividade) : '');
+            if ($titulo === '') {
                 continue;
             }
-            $atividades = [];
-            foreach ((array) ($etapa['atividades'] ?? []) as $atividade) {
-                if (!is_array($atividade)) {
-                    continue;
-                }
-                $atividades[] = [
-                    'titulo' => trim((string) ($atividade['titulo'] ?? '')),
-                    'local' => trim((string) ($atividade['local'] ?? '')),
-                ];
-            }
-            $titulo = trim((string) ($etapa['titulo'] ?? ''));
-            $recursos = trim((string) ($etapa['recursos'] ?? ''));
-            if ($titulo === '' && $recursos === '' && !$atividades) {
-                continue;
-            }
-            $saida[] = [
-                'titulo' => $titulo,
-                'recursos' => $recursos,
-                'atividades' => $atividades,
-            ];
+            $saida[] = ['titulo' => \core_text::substr($titulo, 0, 255)];
         }
         return $saida;
     }

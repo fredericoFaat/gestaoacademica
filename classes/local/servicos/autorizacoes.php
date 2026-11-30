@@ -181,7 +181,7 @@ class autorizacoes {
             ['chave' => 'publicacao', 'rotulo' => 'Aviso', 'grupo' => 'Serviços'],
             ['chave' => 'programacao', 'rotulo' => 'Programação', 'grupo' => 'Serviços'],
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
-            ['chave' => 'diario', 'rotulo' => 'Diário de instrução', 'grupo' => 'Serviços'],
+            ['chave' => 'diario', 'rotulo' => 'Diário de plano de aprendizagem', 'grupo' => 'Serviços'],
             ['chave' => 'rotina', 'rotulo' => 'Diário de rotina', 'grupo' => 'Serviços'],
             ['chave' => 'plano', 'rotulo' => 'Plano de aprendizagem', 'grupo' => 'Serviços'],
 
@@ -205,12 +205,11 @@ class autorizacoes {
             ['chave' => 'docencia', 'rotulo' => 'Designação', 'grupo' => 'Cadastros'],
             ['chave' => 'metodologia', 'rotulo' => 'Metodologia didática', 'grupo' => 'Cadastros'],
             ['chave' => 'competencia_modalidade', 'rotulo' => 'Modalidade de competência', 'grupo' => 'Cadastros'],
-            ['chave' => 'itens', 'rotulo' => 'Atividades especializadas', 'grupo' => 'Cadastros'],
+            ['chave' => 'configuracao_cognitiva', 'rotulo' => 'Configuração cognitiva', 'grupo' => 'Cadastros'],
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
             ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de formulário', 'grupo' => 'Cadastros'],
             ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],
             ['chave' => 'rotinamodalidade', 'rotulo' => 'Modalidade de diário de rotina', 'grupo' => 'Cadastros'],
-            ['chave' => 'diariomodalidade', 'rotulo' => 'Modalidade de diário de instrução', 'grupo' => 'Cadastros'],
             ['chave' => 'listamodalidade', 'rotulo' => 'Modalidade de lista de presença', 'grupo' => 'Cadastros'],
             ['chave' => 'autorizacoes', 'rotulo' => 'Autorizações', 'grupo' => 'Cadastros'],
 
@@ -233,7 +232,7 @@ class autorizacoes {
             ['chave' => 'rel_informe', 'rotulo' => 'Relatório de formulários', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_publicacao', 'rotulo' => 'Relatório de avisos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_lista_presenca', 'rotulo' => 'Relatório de listas de presença', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_diario', 'rotulo' => 'Relatório de diários de instrução', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_diario', 'rotulo' => 'Relatório do plano por evento', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_rotina', 'rotulo' => 'Relatório de diários de rotina', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_programacao', 'rotulo' => 'Relatório de programação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
@@ -549,7 +548,6 @@ class autorizacoes {
         'informe' => 'rel_informe',
         'publicacao' => 'rel_publicacao',
         'lista_presenca' => 'rel_lista_presenca',
-        'diario' => 'rel_diario',
         'rotina' => 'rel_rotina',
     ];
 

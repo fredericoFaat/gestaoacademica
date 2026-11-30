@@ -9,7 +9,7 @@
  * contêiner. Sem o contexto (outra página) ou fora da página (drawer fixo),
  * `voltar` é nulo, nada se registra e o cabeçalho do fluxo continua.
  */
-import { getContext, setContext } from 'svelte';
+import { getContext, setContext, untrack } from 'svelte';
 
 export type CabecalhoFluxo = {
     /** Ação do Voltar; nula quando o fluxo não está aberto na página. */
@@ -31,8 +31,16 @@ export function usarCabecalhoFluxo(): CabecalhoFluxo | undefined {
 /**
  * Para usar dentro de um `$effect` do formulário: registra o título enquanto o
  * fluxo está na página e devolve a limpeza (ou nada, fora da página).
+ *
+ * Tudo roda em `untrack`: o `registrar` do App **lê e grava** `titulosFormulario`
+ * (o `$state` da pilha de títulos). Sem o untrack, o efeito do formulário passaria
+ * a depender do estado que ele mesmo escreve, se reexecutaria a cada gravação e
+ * estouraria `effect_update_depth_exceeded` ao abrir o fluxo na página. A
+ * limpeza devolvida ao efeito desfaz o registro quando o formulário sai.
  */
 export function registrarTitulo(cabecalho: CabecalhoFluxo | undefined, idTitulo: string): (() => void) | undefined {
-    if (!cabecalho || !cabecalho.voltar) return undefined;
-    return cabecalho.registrar(idTitulo);
+    return untrack(() => {
+        if (!cabecalho || !cabecalho.voltar) return undefined;
+        return cabecalho.registrar(idTitulo);
+    });
 }

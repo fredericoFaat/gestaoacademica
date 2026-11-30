@@ -1,5 +1,6 @@
 import { mount, unmount } from 'svelte';
 import type { Component } from 'svelte';
+import { definirFusoSite } from './datas';
 
 export interface ConfigApp {
     section: string;
@@ -23,6 +24,8 @@ export function montarApp(
     if (!alvo) {
         throw new Error(`Contêiner ${containerId} não encontrado.`);
     }
+    // Fuso do site para as datas dos dias da programação (`dataDoCalendario`).
+    definirFusoSite(typeof config.fusoSite === 'string' ? config.fusoSite : null);
     const app = mount(componente, { target: alvo, props: { config } });
     return () => {
         void unmount(app);

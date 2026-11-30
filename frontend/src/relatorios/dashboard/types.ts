@@ -156,7 +156,7 @@ export interface Academico {
         media: number | null;
         mediaUnidade: number | null;
     } | null;
-    situacao: Record<'curso' | 'unidade' | 'ementa' | 'conteudo', SituacaoStatus> | null;
+    situacao: Record<'unidade' | 'ementa' | 'conteudo', SituacaoStatus> | null;
     conteudo: {
         livros: number;
         capitulos: number;

@@ -4,7 +4,7 @@
      * Cadastrados da modalidade de diário — de rotina ou de instrução (§16): o mesmo desenho das
      * demais listas — filtros por coluna, paginação de 5 em 5, seleção em lote,
      * Editar e Excluir com confirmação. Modalidade já usada por um diário não é
-     * excluída (`erro_modalidade_rotina_em_uso` / `erro_modalidade_diario_em_uso`).
+     * excluída (`erro_modalidade_rotina_em_uso` / `erro_modalidade_lista_em_uso`).
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';

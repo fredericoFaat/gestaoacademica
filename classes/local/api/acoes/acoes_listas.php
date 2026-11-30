@@ -29,7 +29,6 @@ use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
 use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\curriculos;
-use local_gestaoacademica\local\servicos\diario_modalidades;
 use local_gestaoacademica\local\servicos\diarios;
 use local_gestaoacademica\local\servicos\lista_modalidades;
 use local_gestaoacademica\local\servicos\docencias;
@@ -44,8 +43,8 @@ use local_gestaoacademica\local\servicos\informes;
 use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
+use local_gestaoacademica\local\servicos\planos_aprendizagem;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -137,6 +136,8 @@ final class acoes_listas {
                 // A lista carrega presenças individuais: a trilha guarda só o resumo.
                 $dadosauditorialista = $entidadelistasalva === listas_presenca::LISTA
                 ? [
+                    // Edição pela gestão (snapshot regravado, fluxo preservado).
+                    'edicao' => (int) ($payload['id'] ?? 0) > 0,
                     'tipoid' => (int) ($payload['tipoid'] ?? 0),
                     'projetoid' => (int) ($payload['projetoid'] ?? 0),
                     'eventos' => count(is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []),
@@ -275,13 +276,11 @@ final class acoes_listas {
                 return true;
 
             case 'diario_cursos':
-                // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila
-                // (os fatos observados são as legendas marcadas como fato observado).
-                resposta::enviar(['ok' => true, 'cursos' => diarios::cursos(),
-                'tipos' => diarios::tipos_fluxo(),
-                // Modalidades de diário de instrução que o perfil alcança: o diário
-                // escolhe uma e herda dela a modalidade de fluxo e a check-list.
-                'modalidades' => diario_modalidades::listar_modalidades(true, (int) $USER->id)]);
+                // Diário de plano de aprendizagem: a gestão vê todos os cursos
+                // acadêmicos; os demais, só os que têm unidade didática com designação
+                // vigente (sem modalidade nem fluxo — o serviço edita o plano dos
+                // presentes).
+                resposta::enviar(['ok' => true, 'cursos' => diarios::cursos((int) $USER->id)]);
                 return true;
 
             case 'diario_estudantes':
@@ -290,9 +289,14 @@ final class acoes_listas {
                 if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
-                resposta::enviar(['ok' => true, 'estudantes' => diarios::estudantes(
-                    (int) ($payload['cursoid'] ?? 0)
-                )]);
+                // Com eventos: todos os discentes do curso, com a presença na lista deles.
+                $dodiario = diarios::estudantes_do_diario(
+                    (int) ($payload['cursoid'] ?? 0),
+                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []
+                );
+                resposta::enviar(['ok' => true, 'estudantes' => $dodiario['estudantes'],
+                    'comlista' => $dodiario['comlista'], 'presentes' => $dodiario['presentes'],
+                    'ausentes' => $dodiario['ausentes']]);
                 return true;
 
             case 'diario_ementas':
@@ -317,6 +321,38 @@ final class acoes_listas {
                 resposta::enviar(['ok' => true, 'metodologias' => $metodologiasdiario]);
                 return true;
 
+            case 'diario_plano':
+                // Tópicos, metodologias, ementas e conteúdos que o plano de
+                // aprendizagem prevê para os eventos escolhidos no diário.
+                resposta::enviar(['ok' => true, 'plano' => planos_aprendizagem::plano_dos_eventos(
+                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                    (int) $USER->id
+                )]);
+                return true;
+
+            case 'diario_plano_situacoes':
+                // A situação é dado do discente: a mesma guarda dos inscritos do
+                // curso (GA-03), e só saem os discentes do curso do diário.
+                if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                $docurso = array_map(static fn(array $e): int => (int) $e['id'],
+                    diarios::estudantes((int) ($payload['cursoid'] ?? 0)));
+                $pedidos = array_values(array_intersect(
+                    array_map('intval', is_array($payload['alunos'] ?? null) ? $payload['alunos'] : []),
+                    $docurso
+                ));
+                resposta::enviar(['ok' => true, 'situacoes' => (object) planos_aprendizagem::situacoes_dos_discentes(
+                    $pedidos,
+                    [
+                        'unidade' => is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : [],
+                        'ementa' => is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : [],
+                        'conteudo' => is_array($payload['conteudoids'] ?? null) ? $payload['conteudoids'] : [],
+                    ],
+                    is_array($payload['cursoids'] ?? null) ? $payload['cursoids'] : []
+                )]);
+                return true;
+
             case 'diario_conteudos':
                 // Conteúdos das ementas escolhidas (só as unidades com aviso do
                 // usuário como docente em vigor).
@@ -327,60 +363,56 @@ final class acoes_listas {
                 )]);
                 return true;
 
-            case 'diario_proximo_codigo':
-                // O Título usa o projeto do curso dos eventos: a tela manda o curso e
-                // os eventos escolhidos, e sem eles a sugestão cai no prefixo interno.
-                resposta::enviar(['ok' => true, 'codigo' => diarios::proximo_titulo(
+            case 'diario_dados':
+                // Discentes presentes nos eventos e o plano já gravado de cada um. Os
+                // inscritos do curso só saem para quem participa do meio acadêmico (GA-03).
+                if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true] + diarios::dados(
                     (int) ($payload['cursoid'] ?? 0),
-                    $payload['eventos'] ?? []
-                )]);
-                return true;
-
-            case 'diario_listar':
-                resposta::enviar(['ok' => true, 'registros' => diarios::listar()]);
-                return true;
-
-            case 'diario_detalhar':
-                resposta::enviar(['ok' => true, 'registro' => diarios::detalhar(
-                    (int) ($payload['id'] ?? 0)
-                )]);
+                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                    (int) $USER->id
+                ));
                 return true;
 
             case 'diario_salvar':
-                // A edição do diário é da gestão; sem manage só o registro novo é aceito.
-                $editandodiario = (int) ($payload['id'] ?? 0) > 0;
-                if (!capabilities::can_manage() && $editandodiario) {
-                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
-                }
-                $iddiariosalvo = diarios::salvar($payload, (int) $USER->id);
-                // O diário carrega observações individuais: a trilha guarda só o resumo.
+                // Grava o plano de aprendizagem dos discentes presentes (a guarda é o
+                // serviço: designação e papel de docente nos eventos, lista de presença).
+                $totaldiario = diarios::salvar($payload, (int) $USER->id);
+                $eventosdiario = is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [];
+                // A trilha guarda só o resumo (sem observações nem fatos de cada discente).
                 resposta::auditar(
                     'diario_salvar',
-                    'diario',
-                    $iddiariosalvo,
-                    ($editandodiario ? 'Diário de instrução atualizado: ' : 'Diário de instrução montado: ')
-                    . count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : [])
-                    . ' fato(s) observado(s) e ' . count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])
-                    . ' estudante(s).',
-                    ['tipoid' => (int) ($payload['tipoid'] ?? 0),
-                    'cursoid' => (int) ($payload['cursoid'] ?? 0),
-                    'acompanhanteid' => tarefas::acompanhante_gravado($iddiariosalvo),
-                    'fatos' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
-                    'alunos' => count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])]
+                    'plano_discente_evento',
+                    (int) ($eventosdiario[0] ?? 0),
+                    'Diário de plano de aprendizagem: plano de ' . $totaldiario . ' discente(s) em '
+                        . count($eventosdiario) . ' evento(s).',
+                    ['cursoid' => (int) ($payload['cursoid'] ?? 0),
+                        'eventos' => array_map('intval', $eventosdiario), 'alunos' => $totaldiario]
                 );
-                resposta::enviar(['ok' => true, 'id' => $iddiariosalvo]);
+                resposta::enviar(['ok' => true, 'total' => $totaldiario]);
+                return true;
+
+            case 'diario_listar':
+                // Diários de plano de aprendizagem cadastrados, um por evento (gestão).
+                resposta::enviar(['ok' => true, 'diarios' => diarios::listar_diarios()]);
                 return true;
 
             case 'diario_excluir':
-                $iddiarioexcluido = (int) ($payload['id'] ?? 0);
-                diarios::excluir($iddiarioexcluido);
+                // Apaga o plano de todos os discentes nos eventos escolhidos.
+                $eventosexcluidos = array_map('intval',
+                    is_array($payload['eventoids'] ?? null) ? $payload['eventoids'] : []);
+                $totalexcluido = diarios::excluir_diarios($eventosexcluidos);
                 resposta::auditar(
                     'diario_excluir',
-                    'diario',
-                    $iddiarioexcluido,
-                    'Exclusão do diário de instrução #' . $iddiarioexcluido . '.'
+                    'plano_discente_evento',
+                    (int) ($eventosexcluidos[0] ?? 0),
+                    'Exclusão do diário de plano de aprendizagem de ' . count($eventosexcluidos)
+                        . ' evento(s) (' . $totalexcluido . ' registro(s) de discente).',
+                    ['eventos' => $eventosexcluidos, 'registros' => $totalexcluido]
                 );
-                resposta::enviar(['ok' => true]);
+                resposta::enviar(['ok' => true, 'total' => $totalexcluido]);
                 return true;
 
             case 'rotina_dados':
@@ -452,46 +484,6 @@ final class acoes_listas {
                     'lista_modalidade',
                     $idmodalidadelistaexcluida,
                     'Exclusão da modalidade de lista de presença #' . $idmodalidadelistaexcluida . '.'
-                );
-                resposta::enviar(['ok' => true]);
-                return true;
-
-            case 'diario_modalidade_listar':
-                resposta::enviar(['ok' => true, 'modalidades' => diario_modalidades::listar_modalidades()]);
-                return true;
-
-            case 'diario_modalidade_detalhar':
-                resposta::enviar(['ok' => true,
-                    'registro' => diario_modalidades::detalhar_modalidade((int) ($payload['id'] ?? 0))]);
-                return true;
-
-            case 'diario_modalidade_proximo_codigo':
-                resposta::enviar(['ok' => true, 'codigo' => diario_modalidades::proximo_codigo_modalidade()]);
-                return true;
-
-            case 'diario_modalidade_salvar':
-                $idmodalidadediario = diario_modalidades::salvar_modalidade($payload, (int) $USER->id);
-                resposta::auditar(
-                    'diario_modalidade_salvar',
-                    'diario_modalidade',
-                    $idmodalidadediario,
-                    ((int) ($payload['id'] ?? 0) > 0 ? 'Modalidade de diário de instrução editada: '
-                        : 'Modalidade de diário de instrução salva: ')
-                        . (string) $DB->get_field(diario_modalidades::TABELA_MODALIDADE, 'title',
-                            ['id' => $idmodalidadediario]),
-                    $payload
-                );
-                resposta::enviar(['ok' => true, 'id' => $idmodalidadediario]);
-                return true;
-
-            case 'diario_modalidade_excluir':
-                $idmodalidadediarioexcluida = (int) ($payload['id'] ?? 0);
-                diario_modalidades::excluir_modalidade($idmodalidadediarioexcluida);
-                resposta::auditar(
-                    'diario_modalidade_excluir',
-                    'diario_modalidade',
-                    $idmodalidadediarioexcluida,
-                    'Exclusão da modalidade de diário de instrução #' . $idmodalidadediarioexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

@@ -1,3 +1,4 @@
+import { isoNoFusoSite } from '../../lib/datas';
 /**
  * Fichas de presença à instrução do "Relatório em PDF" (modelo
  * `listaPresencaPDF.odt`).
@@ -61,12 +62,10 @@ export function dataFicha(iso: string): string {
     return ano && mes && dia ? `${dia}/${mes}/${ano}` : iso;
 }
 
-/** Data de calendário (`aaaa-mm-dd`) de um instante, no fuso do navegador. */
+/** Data de calendário (`aaaa-mm-dd`) de um instante, no fuso do site. */
 function isoDoInstante(instante: number): string {
-    const data = new Date(instante * 1000);
-    const mes = String(data.getMonth() + 1).padStart(2, '0');
-    const dia = String(data.getDate()).padStart(2, '0');
-    return `${data.getFullYear()}-${mes}-${dia}`;
+    // O dia da programação é a meia-noite do site: lido no fuso dele.
+    return isoNoFusoSite(instante);
 }
 
 /** Texto da célula: P, ou A com o motivo da ausência (sigla) entre parênteses. */

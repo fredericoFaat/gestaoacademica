@@ -103,8 +103,11 @@ class competencias {
     public static function listar_funcoes_cognitivas(): array {
         global $DB;
         $saida = [];
+        $nomes = self::nomes_metodologias();
         foreach ($DB->get_records(self::TABELA_FUNCAO_COGNITIVA, null, 'title ASC, id ASC') as $registro) {
-            $saida[] = self::formatar($registro, self::FUNCAO_COGNITIVA);
+            $funcao = self::formatar($registro, self::FUNCAO_COGNITIVA);
+            $funcao['metodologias'] = self::nomes_competencias($funcao['metodologiaids'], $nomes);
+            $saida[] = $funcao;
         }
         return $saida;
     }
@@ -147,6 +150,9 @@ class competencias {
         if ($campo === self::COMPETENCIA) {
             $modalidades = $DB->get_records_menu(competencia_modalidades::TABELA, null, '', 'id, title');
             $saida['modalidades'] = self::nomes_competencias($saida['modalidadeids'], $modalidades);
+        }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            $saida['metodologias'] = self::nomes_competencias($saida['metodologiaids'], self::nomes_metodologias());
         }
         return $saida;
     }
@@ -225,13 +231,49 @@ class competencias {
         if (\core_text::strlen($sigla) > 8) {
             throw new \moodle_exception('erro_funcao_cognitiva_sigla', 'local_gestaoacademica');
         }
+        $extras = ['sigla' => $sigla];
+        // Metodologias didáticas indicadas para desenvolver a função (orientação
+        // pedagógica do Perfil cognitivo), opcionais. Sem a chave no envio, o
+        // gravado é preservado.
+        if (array_key_exists('metodologiaids', $dados)) {
+            $metodologiaids = comum::ids_array($dados['metodologiaids']);
+            comum::validar_ids($metodologiaids, metodologias::TABELA, 'erro_referencia_invalida');
+            $extras['metodologiaids'] = json_encode($metodologiaids);
+        }
         return comum::salvar_cadastro(
             self::TABELA_FUNCAO_COGNITIVA,
             $dados,
             $userid,
             self::PREFIXO_FUNCAO_COGNITIVA,
-            ['nome_do_codigo' => true, 'extras' => ['sigla' => $sigla]]
+            ['nome_do_codigo' => true, 'extras' => $extras]
         );
+    }
+
+    /**
+     * Retira uma metodologia didática excluída das funções que a indicam.
+     *
+     * @param int $metodologiaid
+     */
+    public static function remover_metodologia(int $metodologiaid): void {
+        global $DB;
+        foreach ($DB->get_records_select(self::TABELA_FUNCAO_COGNITIVA, 'metodologiaids IS NOT NULL', null, '',
+                'id, metodologiaids') as $registro) {
+            $ids = comum::ids_array($registro->metodologiaids);
+            if (in_array($metodologiaid, $ids, true)) {
+                $DB->set_field(self::TABELA_FUNCAO_COGNITIVA, 'metodologiaids',
+                    json_encode(array_values(array_diff($ids, [$metodologiaid]))), ['id' => $registro->id]);
+            }
+        }
+    }
+
+    /**
+     * Títulos das metodologias didáticas por id.
+     *
+     * @return array<int, string>
+     */
+    public static function nomes_metodologias(): array {
+        global $DB;
+        return array_map('strval', $DB->get_records_menu(metodologias::TABELA, null, '', 'id, title'));
     }
 
     /**
@@ -276,6 +318,8 @@ class competencias {
             $transacao = $DB->start_delegated_transaction();
             try {
                 classificador::remover_relacao($id);
+                // A configuração cognitiva também cita a função (com o peso).
+                configuracoes_cognitivas::remover_funcao($id);
                 $DB->delete_records($tabela, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {
@@ -335,6 +379,9 @@ class competencias {
         }
         if ($campo === self::FUNCAO_COGNITIVA) {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
+            // Metodologias indicadas para desenvolver a função (orientação pedagógica).
+            $saida['metodologiaids'] = comum::ids_array($registro->metodologiaids ?? '');
+            $saida['metodologias'] = [];
         }
         return $saida;
     }

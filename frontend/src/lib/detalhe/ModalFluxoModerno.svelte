@@ -2,17 +2,16 @@
     import type { ResultadoModalFluxo as ResultadoModulo } from './ConteudoModalFluxo.svelte';
 
     /** Modalidades cujo modal de Analisar/Arquivar usa o padrão Moderno (gs-md). */
-    const MODALIDADES_MODERNAS = ['informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    const MODALIDADES_MODERNAS = ['informe', 'publicacao', 'lista_presenca', 'rotina'];
 
     /** O modal do registro é o Moderno? (A enquete segue no `ConteudoModalFluxo`.) */
     export function usaModalModerno(resultado: Pick<ResultadoModulo, 'enquete'>): boolean {
         return MODALIDADES_MODERNAS.includes(resultado.enquete.modalidade ?? 'enquete');
     }
 
-    /** Nome da modalidade para o cabeçalho ("formulário", "aviso", "diário de instrução"…). */
+    /** Nome da modalidade para o cabeçalho ("formulário", "aviso", "lista de presença"…). */
     export function nomeModalidadeFluxo(resultado: Pick<ResultadoModulo, 'enquete' | 'lista'>): string {
         const modalidade = resultado.enquete.modalidade ?? 'enquete';
-        if (modalidade === 'diario' || resultado.lista?.lista?.diario === true) return 'diário de instrução';
         return ({
             informe: 'formulário', publicacao: 'aviso', lista_presenca: 'lista de presença',
             rotina: 'diário de rotina',
@@ -86,8 +85,7 @@
 
     let modalidade = $derived(resultado.enquete.modalidade ?? 'enquete');
     let ehFormulario = $derived(modalidade === 'informe');
-    let ehDiario = $derived(modalidade === 'diario' || resultado.lista?.lista?.diario === true);
-    let ehLista = $derived(modalidade === 'lista_presenca' && !ehDiario);
+    let ehLista = $derived(modalidade === 'lista_presenca');
     let temChecklist = $derived(ehFormulario || modalidade === 'publicacao' || (resultado.checklist ?? []).length > 0);
     let eventos = $derived(resultado.lista?.eventos ?? []);
     let alunos = $derived(resultado.lista?.alunos ?? []);
@@ -146,12 +144,6 @@
         lista.push({ valor: 'dados', rotulo: 'Informações do registro', secoes: ['dados'] });
         if (modalidade === 'rotina') {
             lista.push({ valor: 'registros', rotulo: `Registros (${registrosRotina.length})`, secoes: ['registros'] });
-        } else if (ehDiario) {
-            lista.push(
-                { valor: 'eventos', rotulo: `Eventos (${eventos.length})`, secoes: ['eventos'] },
-                { valor: 'curricular', rotulo: 'Ementas, conteúdos e metodologias', secoes: ['ementas', 'conteudos', 'metodologias'] },
-                { valor: 'discentes', rotulo: `Discentes (${alunos.length})`, secoes: ['discentes'] },
-            );
         } else if (ehLista) {
             lista.push(
                 { valor: 'eventos', rotulo: `Eventos (${eventos.length})`, secoes: ['eventos'] },
@@ -198,7 +190,7 @@
 <div class="gs-md gs-analise-md">
     <header class="gs-md-cabecalho">
         <span class="gs-md-cabecalho-icone" aria-hidden="true">
-            <IconeModalidade {modalidade} diario={resultado.lista?.lista?.diario === true} />
+            <IconeModalidade {modalidade} />
         </span>
         <div class="gs-md-cabecalho-texto">
             <span class="gs-md-sobrelinha">{sobrelinha}</span>
@@ -298,8 +290,7 @@
                         {:else if item.valor === 'campos' || item.valor === 'dados'}<FileLinesOutline />
                         {:else if item.valor === 'reenvios'}<RefreshOutline />
                         {:else if item.valor === 'eventos'}<CalendarMonthOutline />
-                        {:else if item.valor === 'presencas' || item.valor === 'discentes'}<UsersOutline />
-                        {:else if item.valor === 'curricular'}<BookOpenOutline />
+                        {:else if item.valor === 'presencas'}<UsersOutline />
                         {:else if item.valor === 'registros'}<ListOutline />
                         {:else}<MessagesOutline />{/if}
                         {item.rotulo}
@@ -434,7 +425,7 @@
                         <dt><CalendarMonthOutline /> Dias</dt>
                         <dd>{(resultado.rotina?.dias ?? []).length}</dd>
                     </div>
-                {:else if ehLista || ehDiario}
+                {:else if ehLista}
                     <div class="gs-md-indicador">
                         <dt><CalendarMonthOutline /> Eventos</dt>
                         <dd>{eventos.length}</dd>

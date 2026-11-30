@@ -3,6 +3,7 @@
     import ReprogramacaoEvento from '../../lib/ReprogramacaoEvento.svelte';
     import type { Opcao } from '../../lib/types';
     import Selo from '../../lib/ui/Selo.svelte';
+    import AvisoSemPlano from './AvisoSemPlano.svelte';
     import { eventoPertenceAAgenda } from './gravacao';
     import type { DiaRascunho, EventoRascunho, SobreposicaoEvento } from './tipos';
 
@@ -11,6 +12,8 @@
         dia: DiaRascunho | null;
         agendaids: number[];
         resumo: string;
+        /** Plano de aprendizagem de cada evento gravado do dia, pelo id (`planomotivo` da matriz). */
+        planomotivos: Map<number, string>;
         unidades: Opcao[];
         nomesProjetos: Map<number, string>;
         nomesSubturmas: Map<number, string>;
@@ -30,6 +33,7 @@
         dia,
         agendaids,
         resumo,
+        planomotivos,
         unidades,
         nomesProjetos,
         nomesSubturmas,
@@ -84,6 +88,23 @@
             }))
             .filter((grupo) => grupo.eventos.length > 0);
     });
+
+    /**
+     * Motivo do evento fora do plano de aprendizagem, pelo id gravado do evento.
+     *
+     * O rascunho pode trazer evento ainda não salvo (sem id e sem plano possível)
+     * e o mesmo evento em mais de uma agenda: basta um id conhecido na matriz do
+     * dia. Só a unidade sem plano nenhum bloqueia o diário, então é o único motivo
+     * que o detalhe do dia repete.
+     */
+    function motivoPlano(evento: EventoRascunho): string {
+        for (const id of evento.ids ?? (evento.id ? [evento.id] : [])) {
+            if (planomotivos.get(id) === 'unidade') {
+                return 'unidade';
+            }
+        }
+        return '';
+    }
 
     function alternarSelecionado(indice: number): void {
         selecionados = selecionados.includes(indice)
@@ -170,6 +191,12 @@
                                             </span>
                                         {/if}
                                         <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} bloco />
+                                        {#if motivoPlano(evento) === 'unidade'}
+                                            <span class="gs-evento-unidades">
+                                                <AvisoSemPlano unidadeid={evento.unidadeids[0] ?? 0}
+                                                    motivo="unidade" />
+                                            </span>
+                                        {/if}
                                         {#if (evento.agendas ?? []).length > 1}
                                             <span class="gs-evento-unidades">
                                                 Também em: {(evento.agendas ?? [])

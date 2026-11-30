@@ -61,6 +61,7 @@
     let filtroSigla = $state('');
     let filtroCompetencias = $state('');
     let filtroModalidades = $state('');
+    let filtroMetodologias = $state('');
     let perfisFiltrados = $derived(perfis.filter((perfil) => casaFiltro(String(perfil.id), filtroId)
         && casaFiltro(textoArquivado(perfil.arquivado), filtroArquivado)
         && casaFiltro(perfil.title, filtroTitulo)
@@ -70,7 +71,8 @@
         && casaFiltro(textoArquivado(funcao.arquivado), filtroArquivado)
         && casaFiltro(funcao.title, filtroTitulo)
         && casaFiltro(funcao.description ?? '', filtroDescricao)
-        && casaFiltro(funcao.sigla ?? '', filtroSigla)));
+        && casaFiltro(funcao.sigla ?? '', filtroSigla)
+        && casaFiltro((funcao.metodologias ?? []).join(', '), filtroMetodologias)));
     let competenciasFiltradas = $derived(competencias.filter((competencia) => casaFiltro(String(competencia.id), filtroId)
         && casaFiltro(textoArquivado(competencia.arquivado), filtroArquivado)
         && casaFiltro(competencia.title, filtroTitulo)
@@ -87,6 +89,7 @@
         filtroSigla = '';
         filtroCompetencias = '';
         filtroModalidades = '';
+        filtroMetodologias = '';
     }
 
     // Trocar de etapa zera os filtros, porque os campos são de outra tabela; a
@@ -220,7 +223,7 @@
         {carregando}
         total={funcoescognitivas.length}
         itens={funcoesFiltradas}
-        colspan={7}
+        colspan={8}
         chave={entidade}
         vazio="Nenhuma função cognitiva cadastrada."
         bind:selecionados
@@ -234,6 +237,7 @@
                 <th scope="col">Sigla</th>
                 <th scope="col">Título</th>
                 <th scope="col">Descrição</th>
+                <th scope="col">Metodologias indicadas</th>
                 <th scope="col">Arquivado</th>
                 <th scope="col"><span class="sys-muted">Ações</span></th>
             </tr>
@@ -243,6 +247,7 @@
                 <FiltroColuna rotulo="Sigla" bind:valor={filtroSigla} />
                 <FiltroColuna rotulo="Título" bind:valor={filtroTitulo} />
                 <FiltroColuna rotulo="Descrição" bind:valor={filtroDescricao} />
+                <FiltroColuna rotulo="Metodologias indicadas" bind:valor={filtroMetodologias} />
                 <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                 <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
             </tr>
@@ -255,6 +260,7 @@
                 <td>{funcao.sigla || SEM_DATA}</td>
                 <td>{funcao.title}</td>
                 <td>{funcao.description || SEM_DATA}</td>
+                <td>{(funcao.metodologias ?? []).length ? (funcao.metodologias ?? []).join(', ') : SEM_DATA}</td>
                 <td>{textoArquivado(funcao.arquivado)}</td>
                 <td class="gs-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

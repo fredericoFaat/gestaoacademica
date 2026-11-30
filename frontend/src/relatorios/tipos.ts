@@ -178,12 +178,48 @@ export interface FiltroPdfListas {
     unidades: string[];
 }
 
+/** Item (id, título e sigla) do plano de aprendizagem por evento. */
+export interface ItemPlanoEvento {
+    id: number;
+    title: string;
+    sigla?: string;
+}
+
 /**
- * Linha do relatório de diários de instrução: mesma forma da lista de presença
- * (eventos, estudantes e fluxo), mas os estudantes trazem a observação e os
- * fatos observados em vez da presença P/A.
+ * Linha do Relatório do plano por evento (Diário de plano de aprendizagem,
+ * `relatorios::resumo_diarios()`): um evento da programação com o plano gravado de
+ * cada discente presente.
  */
-export type ResumoDiario = ResumoLista;
+export interface EventoPlano {
+    id: number;
+    name: string;
+    title: string;
+    data: number;
+    datacalendario: string;
+    starttime: string;
+    endtime: string;
+    agendaid: number;
+    agenda: string;
+    courseid: number;
+    curso: string;
+    unidades: ItemPlanoEvento[];
+    registradopor: string;
+    timecreated: number;
+    timemodified: number;
+    discentes: number;
+    alunos: {
+        userid: number;
+        nome: string;
+        email: string;
+        observacao: string;
+        fatos: ItemPlanoEvento[];
+        metodologias: ItemPlanoEvento[];
+        ementas: ItemPlanoEvento[];
+        conteudos: ItemPlanoEvento[];
+    }[];
+}
+
+export type ResumoDiario = EventoPlano;
 
 /** Linha do relatório de avisos: texto renderizado, fluxo e situação. */
 export interface ResumoPublicacao {

@@ -36,6 +36,57 @@ export function dataCurta(ts?: number | null): string {
 }
 
 /**
+ * Data de um dia da programação (dd/mm/aaaa) pela data do calendário
+ * (`aaaa-mm-dd`, no fuso do site). O dia é gravado como a meia-noite do site
+ * (Europe/London): formatar o timestamp no navegador em UTC−3 mostraria o dia
+ * anterior. Sem a data do calendário, cai no timestamp.
+ */
+export function dataDoCalendario(iso?: string | null, ts?: number | null): string {
+    const alvo = iso || (ts ? isoNoFusoSite(ts) : '');
+    const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(alvo);
+    return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : dataCurta(ts);
+}
+
+/** Data (dd/mm/aaaa) de um dia da programação dado só pelo timestamp (meia-noite do site). */
+export function dataDoDia(ts?: number | null): string {
+    return dataDoCalendario(null, ts);
+}
+
+// Fuso do site (config `fusoSite`, definido por `montarApp`). Sem ele, o do navegador.
+let fusoSite: string | null = null;
+
+/** Registra o fuso do site; fuso inválido é ignorado (vale o do navegador). */
+export function definirFusoSite(fuso: string | null): void {
+    if (!fuso) {
+        fusoSite = null;
+        return;
+    }
+    try {
+        new Intl.DateTimeFormat('en-CA', { timeZone: fuso });
+        fusoSite = fuso;
+    } catch {
+        fusoSite = null;
+    }
+}
+
+/**
+ * Data `aaaa-mm-dd` de um instante no fuso do site: é o dia da programação
+ * gravado como meia-noite do site, que no fuso do navegador pode ser o anterior.
+ */
+export function isoNoFusoSite(ts: number): string {
+    const data = new Date(ts * 1000);
+    if (fusoSite) {
+        // en-CA formata como aaaa-mm-dd.
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: fusoSite, year: 'numeric', month: '2-digit', day: '2-digit',
+        }).format(data);
+    }
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+/**
  * Data por extenso ("Terça-feira, 24 de novembro de 2026"), para o cabeçalho do
  * dia escolhido. A capitalização é feita aqui porque o locale devolve a semana
  * em minúsculas e `text-transform: capitalize` maiusculizaria cada palavra.

@@ -55,6 +55,7 @@ class historico_discente {
     public const ENTIDADE = 'historico_status';
 
     /** A situação mudou em um curso acadêmico. */
+    /** Curso acadêmico: só nas linhas antigas (a situação do curso saiu do plugin). */
     public const TIPO_CURSO = 'curso';
 
     /** A situação mudou em uma unidade didática. */
@@ -73,7 +74,7 @@ class historico_discente {
     public const STATUS_EM_ANDAMENTO = 'em_andamento';
 
     /** Tipos de referência aceitos (coluna `tiporef`). */
-    public const TIPOS_VALIDOS = [self::TIPO_CURSO, self::TIPO_UNIDADE, self::TIPO_EMENTA, self::TIPO_CONTEUDO];
+    public const TIPOS_VALIDOS = [self::TIPO_UNIDADE, self::TIPO_EMENTA, self::TIPO_CONTEUDO];
 
     /** Situações aceitas (coluna `status`). */
     public const STATUS_VALIDOS = [
@@ -594,95 +595,43 @@ class historico_discente {
     }
 
     /**
-     * Diários de instrução do estudante, com a observação, os fatos observados,
-     * os eventos, as ementas, os conteúdos e as metodologias do diário.
+     * Plano de aprendizagem do estudante em cada evento (Diário de plano de
+     * aprendizagem): a observação, os fatos observados, o evento, as ementas, os
+     * conteúdos e as metodologias, no formato que o Relatório discente já desenha
+     * (uma entrada por evento).
      *
      * @param int $userid
      * @return array
      */
     public static function diarios(int $userid): array {
-        global $DB;
-
-        $sql = "SELECT a.id, a.diarioid, a.observacao, a.fatolegendaids, a.timecreated,
-                       d.enqueteid, d.cursoid, d.ementaids, d.conteudoids, d.metodologiaids,
-                       e.title AS titulo, e.arquivadaem
-                  FROM {local_gestaoacademica_diario_aluno} a
-                  JOIN {local_gestaoacademica_diario} d ON d.id = a.diarioid
-                  JOIN {local_gestaoacademica_enquete} e ON e.id = d.enqueteid
-                 WHERE a.userid = :userid
-              ORDER BY e.timecreated DESC, a.id DESC";
-        $registros = $DB->get_records_sql($sql, ['userid' => $userid]);
-        if (!$registros) {
-            return [];
-        }
-
-        $cursos = self::cursos_moodle(array_column($registros, 'cursoid'));
-        $eventos = self::eventos_por_diario(array_column($registros, 'diarioid'));
-
-        // Fatos: o snapshot do diário (`_diario_fato`) é a fonte do texto e da sigla.
-        $fatosporlegenda = [];
-        [$insql, $params] = $DB->get_in_or_equal(
-            array_map('intval', array_column($registros, 'diarioid')),
-            SQL_PARAMS_NAMED,
-            'dia'
-        );
-        $fatos = $DB->get_records_select(
-            'local_gestaoacademica_diario_fato',
-            "diarioid $insql",
-            $params,
-            'id ASC',
-            'id, diarioid, legendaid, name, sigla'
-        );
-        foreach ($fatos as $fato) {
-            $fatosporlegenda[(int) $fato->diarioid][(int) $fato->legendaid] = [
-                'nome' => (string) $fato->name,
-                'sigla' => (string) $fato->sigla,
-            ];
-        }
-
-        // Ementas, conteúdos curriculares e metodologias: uma consulta por tabela.
-        $ementas = self::titulos(
-            'local_gestaoacademica_unidade_curricular_ementa',
-            self::ids_das_colunas(array_column($registros, 'ementaids'))
-        );
-        $conteudos = self::titulos(
-            'local_gestaoacademica_unidade_curricular_elemento',
-            self::ids_das_colunas(array_column($registros, 'conteudoids'))
-        );
-        $metodologias = self::titulos(
-            'local_gestaoacademica_metodologia_didatica',
-            self::ids_das_colunas(array_column($registros, 'metodologiaids'))
-        );
-
         $saida = [];
-        foreach ($registros as $registro) {
-            $diarioid = (int) $registro->diarioid;
-            $legendaids = comum::ids_array($registro->fatolegendaids);
-            $nomes = [];
-            $siglas = [];
-            foreach ($legendaids as $legendaid) {
-                if (!isset($fatosporlegenda[$diarioid][$legendaid])) {
-                    continue;
-                }
-                $nomes[] = $fatosporlegenda[$diarioid][$legendaid]['nome'];
-                $siglas[] = $fatosporlegenda[$diarioid][$legendaid]['sigla'];
-            }
+        $registros = diarios::registros(['userid' => $userid]);
+        $cursos = self::cursos_moodle(array_column($registros, 'courseid'));
+        foreach (array_reverse($registros) as $registro) {
             $saida[] = [
-                'id' => (int) $registro->id,
-                'diarioid' => $diarioid,
-                'enqueteid' => (int) $registro->enqueteid,
-                'titulo' => (string) $registro->titulo,
-                'cursoid' => (int) $registro->cursoid,
-                'curso' => (string) ($cursos[(int) $registro->cursoid] ?? ''),
-                'arquivado' => (int) $registro->arquivadaem > 0,
-                'data' => (int) $registro->timecreated,
-                'observacao' => (string) ($registro->observacao ?? ''),
-                'fatos' => $nomes,
-                'fatosiglas' => $siglas,
-                'eventos' => $eventos[$diarioid] ?? [],
-                'ementas' => self::nomes_dos_ids($ementas, comum::ids_array($registro->ementaids)),
-                'conteudos' => self::nomes_dos_ids($conteudos, comum::ids_array($registro->conteudoids)),
-                'metodologias' => self::nomes_dos_ids($metodologias, comum::ids_array($registro->metodologiaids)),
+                'id' => (int) $registro['id'],
+                'diarioid' => (int) $registro['id'],
+                'enqueteid' => 0,
+                'titulo' => trim($registro['evento'] . ($registro['agenda'] !== '' ? ' · ' . $registro['agenda'] : '')),
+                'cursoid' => (int) $registro['courseid'],
+                'curso' => (string) ($cursos[(int) $registro['courseid']] ?? ''),
+                'arquivado' => false,
+                'data' => (int) $registro['timemodified'],
+                'registradopor' => $registro['registradopor'],
+                'observacao' => $registro['observacao'],
+                'fatos' => array_map(static fn(array $f): string => $f['title'], $registro['fatos']),
+                'fatosiglas' => array_map(static fn(array $f): string => $f['sigla'], $registro['fatos']),
+                'eventos' => [[
+                    'id' => (int) $registro['eventoid'],
+                    'data' => (int) $registro['data'],
+                    'datacalendario' => $registro['datacalendario'],
+                    'nome' => $registro['evento'],
+                    'starttime' => $registro['starttime'],
+                    'endtime' => $registro['endtime'],
+                ]],
+                'ementas' => array_map(static fn(array $e): string => $e['title'], $registro['ementas']),
+                'conteudos' => array_map(static fn(array $c): string => $c['title'], $registro['conteudos']),
+                'metodologias' => array_map(static fn(array $m): string => $m['title'], $registro['metodologias']),
             ];
         }
         return $saida;
@@ -713,35 +662,6 @@ class historico_discente {
             ) as $evento
         ) {
             $saida[(int) $evento->listaid][] = self::evento($evento);
-        }
-        return $saida;
-    }
-
-    /**
-     * Eventos dos diários de instrução, por id do diário.
-     *
-     * @param array $diarioids
-     * @return array<int, array>
-     */
-    private static function eventos_por_diario(array $diarioids): array {
-        global $DB;
-
-        $diarioids = comum::ids_array($diarioids);
-        if (!$diarioids) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($diarioids, SQL_PARAMS_NAMED, 'dia');
-        $saida = [];
-        foreach (
-            $DB->get_records_select(
-                'local_gestaoacademica_diario_evento',
-                "diarioid $insql",
-                $params,
-                'data ASC, starttime ASC, id ASC',
-                'id, diarioid, data, name, starttime, endtime'
-            ) as $evento
-        ) {
-            $saida[(int) $evento->diarioid][] = self::evento($evento);
         }
         return $saida;
     }
@@ -1067,7 +987,6 @@ class historico_discente {
                 'nome' => (string) $curso->title,
                 'codigo' => (string) $curso->title,
                 'courseids' => array_values($moodlecursos),
-                'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
                 'vinculos' => self::detalhes_vinculos_pedagogicos($vinculoscurso[$cursoid] ?? []),
                 'unidades' => $listaunidades,
             ];
@@ -1349,129 +1268,6 @@ class historico_discente {
     }
 
     /**
-     * Grava a situação acadêmica de curso, unidade ou conteúdo (somente gestão).
-     *
-     * A trilha de auditoria **não** é gravada aqui (AGENTS.md §10): quem audita é
-     * a ação da API, uma linha por alteração. Não existe histórico próprio da
-     * situação — a trilha SHA-256 é a única.
-     *
-     * @param int $userid estudante
-     * @param string $tiporef curso|unidade|ementa|conteudo
-     * @param int $refid id do curso acadêmico, da unidade ou do conteúdo
-     * @param string $status concluido|nao_concluido|em_andamento
-     * @param string $observacao anotação opcional da gestão
-     * @param int $autor usuário que alterou
-     * @return int id da linha de situação
-     */
-    public static function salvar_status(
-        int $userid,
-        string $tiporef,
-        int $refid,
-        string $status,
-        string $observacao,
-        int $autor
-    ): int {
-        global $DB;
-
-        if (!in_array($tiporef, self::TIPOS_VALIDOS, true)) {
-            throw new \moodle_exception('erro_historico_tipo', 'local_gestaoacademica');
-        }
-        if (!in_array($status, self::STATUS_VALIDOS, true)) {
-            throw new \moodle_exception('erro_historico_status', 'local_gestaoacademica');
-        }
-        if (
-            !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])
-                || !$DB->record_exists(self::tabela_do_tipo($tiporef), ['id' => $refid])
-        ) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-
-        $agora = time();
-        $registro = (object) [
-            'userid' => $userid,
-            'tiporef' => $tiporef,
-            'refid' => $refid,
-            'status' => $status,
-            'observacao' => trim($observacao) === '' ? null : $observacao,
-            'usermodified' => $autor,
-            'timemodified' => $agora,
-        ];
-
-        $transacao = $DB->start_delegated_transaction();
-        $existente = $DB->get_record(self::TABELA, [
-            'userid' => $userid,
-            'tiporef' => $tiporef,
-            'refid' => $refid,
-        ], 'id');
-        if ($existente) {
-            $registro->id = (int) $existente->id;
-            $DB->update_record(self::TABELA, $registro);
-            $id = (int) $existente->id;
-        } else {
-            $registro->timecreated = $agora;
-            $id = (int) $DB->insert_record(self::TABELA, $registro);
-        }
-        $transacao->allow_commit();
-
-        return $id;
-    }
-
-    /**
-     * Grava a mesma situação em várias referências de uma vez (somente gestão).
-     *
-     * É a troca em lote da tela ("Selecionar todos os conteúdos da ementa"):
-     * todas as linhas entram na mesma transação e a API audita **uma** linha com
-     * a contagem. A validação de cada referência é a de `salvar_status()`.
-     *
-     * @param int $userid estudante
-     * @param string $tiporef curso|unidade|ementa|conteudo
-     * @param int[] $refids referências a alterar
-     * @param string $status concluido|nao_concluido|em_andamento
-     * @param string $observacao anotação opcional da gestão
-     * @param int $autor usuário que alterou
-     * @return int quantas referências foram gravadas
-     */
-    public static function salvar_status_lote(
-        int $userid,
-        string $tiporef,
-        array $refids,
-        string $status,
-        string $observacao,
-        int $autor
-    ): int {
-        global $DB;
-
-        $ids = comum::ids_array($refids);
-        if (!$ids) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-
-        $transacao = $DB->start_delegated_transaction();
-        foreach ($ids as $refid) {
-            self::salvar_status($userid, $tiporef, (int) $refid, $status, $observacao, $autor);
-        }
-        $transacao->allow_commit();
-
-        return count($ids);
-    }
-
-    /**
-     * Tabela da referência de cada tipo de situação.
-     *
-     * @param string $tiporef
-     * @return string
-     */
-    private static function tabela_do_tipo(string $tiporef): string {
-        return match ($tiporef) {
-            self::TIPO_CURSO => 'local_gestaoacademica_curso',
-            self::TIPO_UNIDADE => 'local_gestaoacademica_unidade_curricular',
-            self::TIPO_EMENTA => 'local_gestaoacademica_unidade_curricular_ementa',
-            self::TIPO_CONTEUDO => 'local_gestaoacademica_unidade_curricular_elemento',
-            default => throw new \moodle_exception('erro_historico_tipo', 'local_gestaoacademica'),
-        };
-    }
-
-    /**
      * Situação gravada de uma referência, com a situação padrão.
      *
      * Sem linha na tabela a referência ainda não foi avaliada pela gestão:
@@ -1664,11 +1460,6 @@ class historico_discente {
             'avaliacoes' => count($avaliacoes),
         ];
         foreach ($cursos as $curso) {
-            if ($curso['situacao'] === self::STATUS_CONCLUIDO) {
-                $resumo['concluidos']++;
-            } else if ($curso['situacao'] === self::STATUS_EM_ANDAMENTO) {
-                $resumo['em_andamento']++;
-            }
             foreach ($curso['unidades'] as $unidade) {
                 $resumo['unidades']++;
                 if ($unidade['situacao'] === self::STATUS_CONCLUIDO) {

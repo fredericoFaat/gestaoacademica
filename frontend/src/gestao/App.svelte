@@ -60,10 +60,14 @@
     import MetodologiaForm from './MetodologiaForm.svelte';
     // Modalidade de competência: cadastro de apoio das competências (§16).
     import CompetenciaModalidadeForm from './CompetenciaModalidadeForm.svelte';
+    // Configuração cognitiva: arquétipo de perfil com funções cognitivas e pesos (§16).
+    import ConfiguracaoCognitivaForm from './ConfiguracaoCognitivaForm.svelte';
+    import ListaConfiguracoesCognitivas from './ListaConfiguracoesCognitivas.svelte';
+    import DetalheConfiguracaoCognitiva from './DetalheConfiguracaoCognitiva.svelte';
     import ModalidadeDiarioForm from './ModalidadeDiarioForm.svelte';
     import ListaModalidadesDiario from './ListaModalidadesDiario.svelte';
-    import type { CompetenciaModalidade, ModalidadeDiario, ModalidadeRotina } from '../lib/types';
-    import { ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
+    import type { CompetenciaModalidade, ConfiguracaoCognitiva, ModalidadeDiario, ModalidadeRotina } from '../lib/types';
+    import { AtomOutline, ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
     // Designação: usuário docente, unidades didáticas e período de vigência.
     import DocenciaForm from './DocenciaForm.svelte';
     import InformeForm from './InformeForm.svelte';
@@ -85,28 +89,23 @@
     import ListaPublicacoes from './ListaPublicacoes.svelte';
     import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
-    import ListaDiarios from './ListaDiarios.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
-    import ListaPresencaForm from './ListaPresencaForm.svelte';
+    import ListaPresencaForm, { type ListaPresencaEdicao } from './ListaPresencaForm.svelte';
     // Diário de instrução: a lista de presença com fatos observados por discente.
     import Autorizacoes from './Autorizacoes.svelte';
     import PlanoAprendizagem from './PlanoAprendizagem.svelte';
 import DiarioForm from './DiarioForm.svelte';
-    import DetalheDiario from './DetalheDiario.svelte';
     import RotinaForm from './RotinaForm.svelte';
     import ListaRotinas from './ListaRotinas.svelte';
+    import ListaDiariosPlano from './ListaDiariosPlano.svelte';
     import DetalheRotinaDrawer from './DetalheRotina.svelte';
     import type { DetalheRotina, RotinaResumo } from '../lib/types';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import DetalheCompetenciaModalidade from './DetalheCompetenciaModalidade.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     import UploadRelacoes from './UploadRelacoes.svelte';
-    // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
-    // telas que eles alimentam (unidades didáticas e avaliação da aprendizagem).
-    import NeuroAtividadesForm from '../curricular/NeuroAtividadesForm.svelte';
-    import ListaNeuroAtividades from '../curricular/ListaNeuroAtividades.svelte';
     // Gestão curricular: as telas de unidades, currículo e cursos entraram no
     // mesmo drawer da Gestão (a seção própria e o seu bundle foram removidos).
     import UnidadesForm from '../curricular/UnidadesForm.svelte';
@@ -147,7 +146,7 @@ import DiarioForm from './DiarioForm.svelte';
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DetalheDiario as DiarioDetalhe, DiarioResumo, EntidadeDiario, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, CategoriaLegenda, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
+    import type { DadosDetalhe, EntidadeDiario, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, CategoriaLegenda, RegistroLegenda, RegistroProgramacao, TipoCadastro, TipoFluxo } from '../lib/types';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { dataHora } from '../lib/datas';
@@ -156,7 +155,8 @@ import DiarioForm from './DiarioForm.svelte';
     type PassoFluxo = TipoCadastro | Passo | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
-        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'rotina_modalidade'
+        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'configuracao_cognitiva'
+        | 'rotina_modalidade'
         | 'diario_modalidade' | 'lista_modalidade' | 'docencia' | 'rotina';
     /**
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
@@ -169,16 +169,17 @@ import DiarioForm from './DiarioForm.svelte';
     type EtapaCurricular = EntidadeUnidade | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico;
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'informe' | 'informefluxo' | 'especialidade'
-        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'rotina' | 'metodologia' | 'livro' | 'itens'
+        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'rotina' | 'metodologia' | 'livro'
+        | 'classificador'
         | 'competencia_modalidade'
+        | 'configuracao_cognitiva'
         | 'rotina_modalidade'
-        | 'diario_modalidade'
         | 'lista_modalidade'
         | 'docencia'
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
     // no tipo escolhido, com uma etapa só (a de cadastro).
-    type Modo = Exclude<Fluxo, 'itens'> | 'autorizacoes' | 'plano' | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
+    type Modo = Fluxo | 'autorizacoes' | 'plano' | 'grupo' | 'turma' | 'subturma'
         | 'setor' | 'ocupacao' | 'contexto' | 'quadro' | 'certificacao'
         | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'categoria' | 'legenda' | 'acao'
         | 'legenda_categoria'
@@ -208,12 +209,13 @@ import DiarioForm from './DiarioForm.svelte';
         'grupo', 'turma', 'subturma',
         'setor', 'ocupacao', 'contexto',
         'quadro', 'especialidade', 'certificacao',
-        'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade', 'rotina_modalidade',
-        'diario_modalidade', 'lista_modalidade',
+        'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade', 'configuracao_cognitiva',
+        'rotina_modalidade',
+        'lista_modalidade',
         'tipo', 'checklist', 'legenda', 'legenda_categoria',
         'metodologia', 'docencia', 'autorizacoes', 'plano',
         'informemodalidade', 'publicacaomodalidade',
-        'agenda', 'horariomodalidade', 'itens',
+        'agenda', 'horariomodalidade',
         'programacao', 'listapresenca', 'diario', 'rotina',
         // Serviços de envio: Formulário e Aviso.
         'informe', 'publicacao',
@@ -367,15 +369,18 @@ import DiarioForm from './DiarioForm.svelte';
     // Fluxo do diário de instrução: uma etapa, com os fatos observados por discente.
     let diarioAberto = $state(false);
     // Diário carregado pela lista de Cadastrados: o formulário abre em edição.
-    let diarioEditando = $state<DiarioDetalhe | null>(null);
+    // Lista de presença cadastrada aberta no formulário (só a gestão).
+    let listaPresencaEditando = $state<ListaPresencaEdicao | null>(null);
     // Link direto `gestao.php?abrir=diario|listapresenca&eventoid=N` (formato de curso
     // Moderno): o diário ou a lista nova abre com o evento já escolhido na matriz.
     // Consumido uma vez.
     type EventoInicialDiario = { eventoid: number; agendaid: number; data: string };
     let diarioEventoInicial = $state<EventoInicialDiario | null>(null);
     let listaEventoInicial = $state<EventoInicialDiario | null>(null);
+    // Link direto `gestao.php?abrir=plano&unidadeid=N` (atalho do diário de plano
+    // de aprendizagem): o Plano de aprendizagem abre na unidade didática pedida.
+    let planoUnidadeInicial = $state(0);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
-    let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
     // Diário de rotina: a mesma forma do diário de instrução (Novo com a lista
     // embutida, edição pela lista e detalhe elevado ao App).
     let rotinaAberta = $state(false);
@@ -406,22 +411,19 @@ import DiarioForm from './DiarioForm.svelte';
     let rotinaModalidadeAberta = $state(false);
     let rotinaModalidadeEditando = $state<ModalidadeRotina | null>(null);
     // Modalidade de diário de instrução: o mesmo cadastro, herdado pelo diário de instrução.
-    let diarioModalidadeAberta = $state(false);
-    let diarioModalidadeEditando = $state<ModalidadeDiario | null>(null);
     // Modalidade de lista de presença: o mesmo cadastro, herdado pela lista de presença.
     let listaModalidadeAberta = $state(false);
     let listaModalidadeEditando = $state<ModalidadeDiario | null>(null);
     let competenciaModalidadeEditando = $state<CompetenciaModalidade | null>(null);
+    // Configuração cognitiva: arquétipo de perfil (funções cognitivas com pesos).
+    let configuracaoCognitivaAberta = $state(false);
+    let configuracaoCognitivaEditando = $state<ConfiguracaoCognitiva | null>(null);
+    let detalheConfiguracaoCognitiva = $state<{ registro: ConfiguracaoCognitiva; gatilho: HTMLElement | null } | null>(null);
     let detalheCompetenciaModalidade = $state<{ registro: CompetenciaModalidade; gatilho: HTMLElement | null } | null>(null);
-    // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
-    // o classificador de itens (como estava) e as atividades especializadas.
-    // Os itens avaliativos têm atalho e drawer próprios: o classificador não se
-    // mistura com as atividades especializadas (§12).
-    let classificadorAberto = $state(false);
+    // Itens avaliativos: o classificador de questões e o upload em massa das
+    // relações, num drawer só, sem etapas (§12).
     let itensAberto = $state(false);
-    let itensSecao = $state<'classificador' | 'upload' | 'upload_neuro' | 'novo' | 'cadastrados'>('classificador');
-    // Atividade especializada em edição, vinda da lista.
-    let neuroEditando = $state<RegistroNeuroAtividade | null>(null);
+    let itensSecao = $state<'classificador' | 'upload'>('classificador');
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
     let fluxoCurricular = $state<FluxoCurricular | null>(null);
     let etapaCurricular = $state<EtapaCurricular>('unidade');
@@ -563,12 +565,12 @@ import DiarioForm from './DiarioForm.svelte';
     // formulário único do seu cadastro e a etapa não é escolha da tela.
 
     let fluxo: Fluxo = $derived(
-        itensAberto ? 'itens'
+        itensAberto ? 'classificador'
             : fluxoCurricular ?? (
             docenciaAberta ? 'docencia'
                 : competenciaModalidadeAberta ? 'competencia_modalidade'
+                : configuracaoCognitivaAberta ? 'configuracao_cognitiva'
                 : rotinaModalidadeAberta ? 'rotina_modalidade'
-                : diarioModalidadeAberta ? 'diario_modalidade'
                 : listaModalidadeAberta ? 'lista_modalidade'
                 : livroAberto ? 'livro'
                 : metodologiaAberta ? 'metodologia'
@@ -623,8 +625,8 @@ import DiarioForm from './DiarioForm.svelte';
         fluxo === 'docencia' ? 'docencia'
             : fluxo === 'metodologia' ? 'metodologia'
             : fluxo === 'competencia_modalidade' ? 'competencia_modalidade'
+            : fluxo === 'configuracao_cognitiva' ? 'configuracao_cognitiva'
             : fluxo === 'rotina_modalidade' ? 'rotina_modalidade'
-            : fluxo === 'diario_modalidade' ? 'diario_modalidade'
             : fluxo === 'lista_modalidade' ? 'lista_modalidade'
             : fluxo === 'diario' ? 'diario'
             : fluxo === 'rotina' ? 'rotina'
@@ -642,10 +644,10 @@ import DiarioForm from './DiarioForm.svelte';
     let rotuloEtapas = $derived(
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
             : fluxo === 'competencia_modalidade' ? 'Etapa da modalidade de competência'
+            : fluxo === 'configuracao_cognitiva' ? 'Etapa da configuração cognitiva'
             : fluxo === 'rotina_modalidade' ? 'Etapa da modalidade de diário de rotina'
-            : fluxo === 'diario_modalidade' ? 'Etapa da modalidade de diário de instrução'
             : fluxo === 'lista_modalidade' ? 'Etapa da modalidade de lista de presença'
-            : fluxo === 'diario' ? 'Etapas do diário de instrução'
+            : fluxo === 'diario' ? 'Diário de plano de aprendizagem'
             : fluxo === 'rotina' ? 'Etapas do diário de rotina'
             : fluxoCurricular === 'unidades' ? 'Etapas da unidade didática'
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
@@ -679,7 +681,7 @@ import DiarioForm from './DiarioForm.svelte';
         if (!podeVer || gestaoRestrita) {
             return false;
         }
-        return competenciaModalidadeAberta || rotinaModalidadeAberta || diarioModalidadeAberta || listaModalidadeAberta || docenciaAberta || metodologiaAberta
+        return competenciaModalidadeAberta || configuracaoCognitivaAberta || rotinaModalidadeAberta || listaModalidadeAberta || docenciaAberta || metodologiaAberta
             || programacaoAberta || diarioAberto || listaPresencaAberta
             || (informeAberto && etapaInforme === 'modalidade') || publicacaoAberta
             || fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
@@ -691,11 +693,11 @@ import DiarioForm from './DiarioForm.svelte';
         if (competenciaModalidadeAberta) {
             return 'Modalidades de competência cadastradas';
         }
+        if (configuracaoCognitivaAberta) {
+            return 'Configurações cognitivas cadastradas';
+        }
         if (rotinaModalidadeAberta) {
             return 'Modalidades de diário de rotina cadastradas';
-        }
-        if (diarioModalidadeAberta) {
-            return 'Modalidades de diário de instrução cadastradas';
         }
         if (listaModalidadeAberta) {
             return 'Modalidades de lista de presença cadastradas';
@@ -711,11 +713,11 @@ import DiarioForm from './DiarioForm.svelte';
                 : etapaProgramacao === 'modalidade' ? 'Modalidades de horário cadastradas'
                     : 'Programações cadastradas';
         }
-        if (diarioAberto) {
-            return 'Diários de instrução cadastrados';
-        }
         if (rotinaAberta) {
             return 'Diários de rotina cadastrados';
+        }
+        if (diarioAberto) {
+            return 'Diários de plano de aprendizagem cadastrados';
         }
         if (listaPresencaAberta) {
             return 'Listas de presença cadastradas';
@@ -730,6 +732,12 @@ import DiarioForm from './DiarioForm.svelte';
         if (fluxoCurricular === 'unidades') {
             if (etapaCurricular === 'unidade' && tipoUnidadeForm === 'Projeto didático') {
                 return 'Projetos didáticos cadastrados';
+            }
+            if (etapaCurricular === 'unidade' && tipoUnidadeForm === 'Atividade complementar') {
+                return 'Atividades complementares cadastradas';
+            }
+            if (etapaCurricular === 'unidade' && tipoUnidadeForm === 'Estágio supervisionado') {
+                return 'Estágios supervisionados cadastrados';
             }
             return etapaCurricular === 'unidade' ? 'Unidades didáticas cadastradas'
                 : etapaCurricular === 'ementa' ? 'Ementas cadastradas'
@@ -760,9 +768,6 @@ import DiarioForm from './DiarioForm.svelte';
         if (metodologiaAberta) {
             return 'Metodologias didáticas cadastradas';
         }
-        if (diarioAberto) {
-            return 'Diários de instrução cadastrados';
-        }
         if (rotinaAberta) {
             return 'Diários de rotina cadastrados';
         }
@@ -785,11 +790,8 @@ import DiarioForm from './DiarioForm.svelte';
     // Título do cabeçalho do drawer: uma função só, para os quatorzes fluxos e as
     // suas seções (antes era uma cadeia de ternários no markup).
     let titulo: string = $derived.by(() => {
-        if (classificadorAberto) {
-            return 'Itens avaliativos';
-        }
         if (itensAberto) {
-            return 'Atividades especializadas';
+            return 'Itens avaliativos';
         }
         if (docenciaAberta) {
             return secaoAtiva === 'cadastrados' ? 'Designações cadastradas'
@@ -849,15 +851,15 @@ import DiarioForm from './DiarioForm.svelte';
                 : (NOVO_UNIDADES[chave] ?? '');
         }
         return competenciaModalidadeAberta ? 'Modalidade de competência'
+            : configuracaoCognitivaAberta
+                ? (configuracaoCognitivaEditando ? 'Editar: Configuração cognitiva' : 'Configuração cognitiva')
             : rotinaModalidadeAberta
                 ? (rotinaModalidadeEditando ? 'Editar: Modalidade de diário de rotina' : 'Modalidade de diário de rotina')
-            : diarioModalidadeAberta
-                ? (diarioModalidadeEditando ? 'Editar: Modalidade de diário de instrução' : 'Modalidade de diário de instrução')
             : listaModalidadeAberta
                 ? (listaModalidadeEditando ? 'Editar: Modalidade de lista de presença' : 'Modalidade de lista de presença')
             : livroAberto ? 'Gestão de conteúdo'
             : metodologiaAberta ? 'Metodologia didática'
-            : diarioAberto ? 'Diário de instrução'
+            : diarioAberto ? 'Diário de plano de aprendizagem'
             : rotinaAberta ? (secaoAtiva === 'upload' ? 'Upload em massa: Diário de rotina' : 'Diário de rotina')
             : listaPresencaAberta ? 'Lista de presença'
             : publicacaoAberta ? (etapaPublicacao === 'modalidade'
@@ -906,8 +908,6 @@ import DiarioForm from './DiarioForm.svelte';
                     : etapaInformeFluxo === 'acao' ? 'acao'
                         : etapaInformeFluxo === 'categoria' ? 'legenda'
                             : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
-            // Diário de instrução: a etapa importa o registro entregue ao fluxo.
-            : fluxo === 'diario' ? 'diario'
             : fluxo === 'rotina' ? 'rotina'
             // O Informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
             // o informe (Informe_), cada uma com o seu arquivo.
@@ -942,9 +942,8 @@ import DiarioForm from './DiarioForm.svelte';
                             ? 'curriculos'
                             : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
                                 || modo === 'projeto' || modo === 'curso_vinculo' ? 'cursos' : null;
-        classificadorAberto = modo === 'classificador';
-        itensAberto = modo === 'itens' || classificadorAberto;
-        itensSecao = classificadorAberto ? 'classificador' : 'novo';
+        itensAberto = modo === 'classificador';
+        itensSecao = 'classificador';
         // A estrutura organizacional tem três atalhos: cada um abre o drawer na sua
         // etapa única (Setor, Ocupação ou Contexto).
         estruturaAberta = modo === 'estrutura' || modo === 'setor' || modo === 'ocupacao'
@@ -991,8 +990,8 @@ import DiarioForm from './DiarioForm.svelte';
         livroAberto = modo === 'livro';
         // Modalidade de competência: cadastro de apoio das competências.
         competenciaModalidadeAberta = modo === 'competencia_modalidade';
+        configuracaoCognitivaAberta = modo === 'configuracao_cognitiva';
         rotinaModalidadeAberta = modo === 'rotina_modalidade';
-        diarioModalidadeAberta = modo === 'diario_modalidade';
         listaModalidadeAberta = modo === 'lista_modalidade';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
@@ -1058,7 +1057,6 @@ import DiarioForm from './DiarioForm.svelte';
         drawerAberto = false;
         naPagina = false;
         itensAberto = false;
-        classificadorAberto = false;
         estruturaAberta = false;
         informeAberto = false;
         informeFluxoAberto = false;
@@ -1072,12 +1070,15 @@ import DiarioForm from './DiarioForm.svelte';
         metodologiaAberta = false;
         livroAberto = false;
         competenciaModalidadeAberta = false;
+        configuracaoCognitivaAberta = false;
         rotinaModalidadeAberta = false;
-        diarioModalidadeAberta = false;
         listaModalidadeAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
         planoAberto = false;
+        // O link direto do diário vale só na abertura em que chegou; reabrir o
+        // fluxo pelo atalho volta ao primeiro curso da lista.
+        planoUnidadeInicial = 0;
         unidadeSomente = false;
         ementaSomente = false;
         conteudoSomente = false;
@@ -1110,15 +1111,14 @@ import DiarioForm from './DiarioForm.svelte';
         competenciaEditando = null;
         programacaoEditando = null;
         publicacaoEditando = null;
-        neuroEditando = null;
         metodologiaEditando = null;
         competenciaModalidadeEditando = null;
+        configuracaoCognitivaEditando = null;
         rotinaModalidadeEditando = null;
-        diarioModalidadeEditando = null;
         listaModalidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
-        diarioEditando = null;
+        listaPresencaEditando = null;
         rotinaEditando = null;
     }
 
@@ -1156,22 +1156,6 @@ import DiarioForm from './DiarioForm.svelte';
         }
     }
 
-    /** Abre o detalhe somente leitura do diário, guardando o botão que o abriu. */
-    function abrirDetalheDiario(registro: DiarioResumo, gatilhoDetalhe: HTMLElement): void {
-        detalheDiario = { registro, gatilho: gatilhoDetalhe };
-    }
-
-    /** Fecha o detalhe do diário e devolve o foco ao botão "Detalhes". */
-    async function fecharDetalheDiario(): Promise<void> {
-        const alvo = detalheDiario?.gatilho ?? null;
-        detalheDiario = null;
-        await tick();
-        if (alvo?.isConnected) {
-            alvo.focus();
-        } else {
-            gatilho?.focus();
-        }
-    }
 
     /** Abre o detalhe somente leitura do diário de rotina, guardando o botão que o abriu. */
     function abrirDetalheRotina(registro: RotinaResumo, gatilhoDetalhe: HTMLElement): void {
@@ -1218,6 +1202,23 @@ import DiarioForm from './DiarioForm.svelte';
     async function fecharDetalheMetodologia(): Promise<void> {
         const alvo = detalheMetodologia?.gatilho ?? null;
         detalheMetodologia = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
+    /** Abre o detalhe somente leitura da configuração cognitiva, guardando o gatilho. */
+    function abrirDetalheConfiguracaoCognitiva(registro: ConfiguracaoCognitiva, gatilhoDetalhe: HTMLElement): void {
+        detalheConfiguracaoCognitiva = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe da configuração cognitiva e devolve o foco ao gatilho. */
+    async function fecharDetalheConfiguracaoCognitiva(): Promise<void> {
+        const alvo = detalheConfiguracaoCognitiva?.gatilho ?? null;
+        detalheConfiguracaoCognitiva = null;
         await tick();
         if (alvo?.isConnected) {
             alvo.focus();
@@ -1277,12 +1278,12 @@ import DiarioForm from './DiarioForm.svelte';
             void fecharDetalheCompetenciaModalidade();
             return;
         }
-        if (detalheMetodologia !== null) {
-            void fecharDetalheMetodologia();
+        if (detalheConfiguracaoCognitiva !== null) {
+            void fecharDetalheConfiguracaoCognitiva();
             return;
         }
-        if (detalheDiario !== null) {
-            void fecharDetalheDiario();
+        if (detalheMetodologia !== null) {
+            void fecharDetalheMetodologia();
             return;
         }
         if (detalheRotina !== null) {
@@ -1406,6 +1407,12 @@ import DiarioForm from './DiarioForm.svelte';
 
     function cancelarEdicaoCompetenciaModalidade(): void {
         competenciaModalidadeEditando = null;
+    }
+
+    /** Abre a configuração cognitiva escolhida na lista, já preenchida para edição. */
+    function editarConfiguracaoCognitiva(registro: ConfiguracaoCognitiva): void {
+        configuracaoCognitivaEditando = registro;
+        secaoAtiva = 'novo';
     }
 
     /** Abre a modalidade de informe (áreas de texto) na etapa Modalidade, já preenchido. */
@@ -1547,37 +1554,32 @@ import DiarioForm from './DiarioForm.svelte';
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Salvar o diário recarrega a lista de Cadastrados. */
+    /** Salvar o plano de aprendizagem pelo diário: toast e a lista de cadastrados relida. */
     function salvoDiario(mensagem: string): void {
-        // A edição termina no próprio formulário: a chave abaixo o remonta no Novo.
-        diarioEditando = null;
-        versaoCadastros++;
         toasts?.mostrar('success', mensagem);
+        versaoCadastros++;
     }
 
+
     /**
-     * Abre o formulário do diário com o snapshot carregado (Cadastrados).
-     *
-     * O detalhe já traz eventos, ementas, conteúdos, metodologias, fatos e
-     * observações; o formulário usa a mesma gravação do Novo com `id`.
+     * Abre a lista de presença cadastrada no formulário, com o snapshot carregado:
+     * eventos, presenças, motivos e observações. Grava com `id` (fluxo preservado).
      */
-    async function editarDiario(registro: DiarioResumo): Promise<void> {
-        const r = await operationApi<{ registro: DiarioDetalhe }>(
-            config.apiUrl, config.sesskey, 'diario_detalhar', { id: registro.id });
+    async function editarListaPresenca(lista: { enqueteid: number }): Promise<void> {
+        const r = await operationApi<{ registro: ListaPresencaEdicao }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_detalhar', { id: lista.enqueteid });
         if (!r.ok) {
             erro(r.error);
             return;
         }
-        diarioEditando = r.registro;
+        listaPresencaEditando = r.registro;
         secaoAtiva = 'novo';
-    }
-
-    function cancelarEdicaoDiario(): void {
-        diarioEditando = null;
     }
 
     /** Salvar os motivos ou a lista recarrega as listas. */
     function salvoListaPresenca(mensagem: string): void {
+        // A edição termina no próprio formulário: a chave abaixo o remonta no Novo.
+        listaPresencaEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -1585,23 +1587,6 @@ import DiarioForm from './DiarioForm.svelte';
     /** Salvar o quadro/especialidade limpa a edição e recarrega as listas. */
     function salvoEspecialidade(mensagem: string): void {
         especialidadeEditando = null;
-        versaoCadastros++;
-        toasts?.mostrar('success', mensagem);
-    }
-
-    /** Abre a atividade especializada na aba Novo, com os vínculos da lista. */
-    function editarNeuro(registro: RegistroNeuroAtividade): void {
-        itensSecao = 'novo';
-        neuroEditando = registro;
-    }
-
-    function cancelarEdicaoNeuro(): void {
-        neuroEditando = null;
-    }
-
-    /** Salvar a atividade especializada limpa a edição e recarrega a lista. */
-    function salvoNeuro(mensagem: string): void {
-        neuroEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -1637,8 +1622,9 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
-        if (fluxo === 'metodologia' || fluxo === 'competencia_modalidade' || fluxo === 'rotina_modalidade'
-            || fluxo === 'diario_modalidade' || fluxo === 'lista_modalidade') {
+        if (fluxo === 'metodologia' || fluxo === 'competencia_modalidade' || fluxo === 'configuracao_cognitiva'
+            || fluxo === 'rotina_modalidade'
+            || fluxo === 'lista_modalidade') {
             // Os cadastros de etapa única não trocam de etapa: clicar nela não faz nada.
             return;
         }
@@ -1748,9 +1734,9 @@ import DiarioForm from './DiarioForm.svelte';
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Salvar a modalidade de diário de instrução: o toast avisa e a lista recarrega. */
-    function salvoDiarioModalidade(mensagem: string): void {
-        diarioModalidadeEditando = null;
+    /** Salvar a configuração cognitiva: o toast avisa e a lista de Cadastrados recarrega. */
+    function salvoConfiguracaoCognitiva(mensagem: string): void {
+        configuracaoCognitivaEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -1794,10 +1780,32 @@ import DiarioForm from './DiarioForm.svelte';
     $effect(() => {
         if (abrirConsumido) return;
         abrirConsumido = true;
-        const pedido = (config as unknown as { abrir?: (EventoInicialDiario & { fluxo: string }) | null }).abrir;
-        if (!pedido || (pedido.fluxo !== 'diario' && pedido.fluxo !== 'listapresenca')) return;
+        const pedido = (config as unknown as {
+            abrir?: (Partial<EventoInicialDiario> & { fluxo: string; unidadeid?: number }) | null;
+        }).abrir;
+        if (!pedido) return;
+        // Atalho do diário de plano de aprendizagem: abre o Plano de aprendizagem
+        // já na unidade didática do evento, se o perfil alcançar o serviço.
+        if (pedido.fluxo === 'plano') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('abrir');
+            url.searchParams.delete('unidadeid');
+            window.history.replaceState(window.history.state, '', url);
+            if (!permiteAcesso('plano')) {
+                void tick().then(() => erro('Seu perfil não tem acesso ao Plano de aprendizagem.'));
+                return;
+            }
+            planoUnidadeInicial = Number(pedido.unidadeid ?? 0);
+            void tick().then(() => {
+                const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Plano de aprendizagem"]')
+                    ?? document.body;
+                void abrir(atalho, 'plano');
+            });
+            return;
+        }
+        if (pedido.fluxo !== 'diario' && pedido.fluxo !== 'listapresenca') return;
         const fluxo = pedido.fluxo;
-        const rotulo = fluxo === 'diario' ? 'Diário de instrução' : 'Lista de presença';
+        const rotulo = fluxo === 'diario' ? 'Diário de plano de aprendizagem' : 'Lista de presença';
         const url = new URL(window.location.href);
         url.searchParams.delete('abrir');
         url.searchParams.delete('eventoid');
@@ -1836,12 +1844,16 @@ import DiarioForm from './DiarioForm.svelte';
     function secaoVisivel(valor: Secao): boolean {
         // A lista de presença e o diário não têm Acesso: todos abrem o Novo, e o
         // Upload em massa (como o card de cadastrados) é só da gestão (`manage`).
-        if (listaPresencaAberta || diarioAberto || rotinaAberta) {
+        // Diário de plano de aprendizagem: sem registro próprio, sem lista nem CSV.
+        if (diarioAberto) {
+            return valor === 'novo';
+        }
+        if (listaPresencaAberta || rotinaAberta) {
             return valor === 'novo' || (valor === 'upload' && config.podeGerir === true);
         }
         // Modalidade de diário de rotina: Novo (com a lista embutida) e Upload em
         // massa (entidade `rotina_modalidade` de `csv::ENTIDADES`).
-        if (rotinaModalidadeAberta || diarioModalidadeAberta || listaModalidadeAberta) {
+        if (rotinaModalidadeAberta || listaModalidadeAberta) {
             return valor === 'novo' || valor === 'upload';
         }
         // Modalidade de legenda não tem CSV: só o Novo (com a lista embutida).
@@ -2120,16 +2132,16 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 7. Função cognitiva e atividades especializadas. -->
+        <!-- 7. Função cognitiva e configuração cognitiva. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('funcao_cognitiva')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Função cognitiva', aoAbrir: (elemento) => abrir(elemento, 'funcao_cognitiva') }} aria-label="Função cognitiva">
             <BrainOutline />
         </button>
         {/if}
-        {#if podeFluxo('itens')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Atividades especializadas', aoAbrir: (elemento) => abrir(elemento, 'itens') }} aria-label="Atividades especializadas">
-            <BrainOutline />
+        {#if podeFluxo('configuracao_cognitiva')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Configuração cognitiva', aoAbrir: (elemento) => abrir(elemento, 'configuracao_cognitiva') }} aria-label="Configuração cognitiva">
+            <AtomOutline />
         </button>
         {/if}
         </div>
@@ -2171,11 +2183,6 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('listamodalidade')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de lista de presença', aoAbrir: (elemento) => abrir(elemento, 'lista_modalidade') }} aria-label="Modalidade de lista de presença">
             <ClipboardCheckOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('diariomodalidade')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario_modalidade') }} aria-label="Modalidade de diário de instrução">
-            <BookOutline />
         </button>
         {/if}
         {#if podeFluxo('horariomodalidade')}
@@ -2325,9 +2332,9 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if permiteAcesso('diario')}
-        <!-- Diário de instrução: a lista de presença com fatos observados por
-             estudante. Ícone Lucide `notebook-pen`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label="Diário de instrução">
+        <!-- Diário de plano de aprendizagem: edita o plano dos discentes presentes
+             nos eventos escolhidos. Ícone Lucide `notebook-pen`. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Diário de plano de aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label="Diário de plano de aprendizagem">
             <BookOutline />
         </button>
         {/if}
@@ -2377,12 +2384,9 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         <div class="sys-painel-corpo gs-drawer-corpo">
             {#if itensAberto}
-                <!-- Itens avaliativos e atividades especializadas: a sidebar tem duas seções —
-                     o classificador de itens e as atividades especializadas. -->
-                <nav class="gs-menu" aria-label={classificadorAberto
-                    ? 'Seções dos itens avaliativos'
-                    : 'Seções das atividades especializadas'}>
-                    {#if classificadorAberto}
+                <!-- Itens avaliativos: o classificador de questões e o upload em massa
+                     das relações, sem etapas. -->
+                <nav class="gs-menu" aria-label="Seções dos itens avaliativos">
                     <div class="gs-menu-grupo" role="group" aria-label="Itens avaliativos">
                         <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'classificador'}
@@ -2399,24 +2403,6 @@ import DiarioForm from './DiarioForm.svelte';
                             <UploadOutline />
                         </button>
                     </div>
-                    {:else}
-                    <div class="gs-menu-grupo" role="group" aria-label="Atividades especializadas">
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
-                            class:gs-menu-ativo={itensSecao === 'novo'}
-                            aria-label="Nova atividade especializada" data-dica="Nova atividade"
-                            aria-current={itensSecao === 'novo' ? 'page' : undefined}
-                            onclick={() => (itensSecao = 'novo')}>
-                            <PlusOutline />
-                        </button>
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
-                            class:gs-menu-ativo={itensSecao === 'upload_neuro'}
-                            aria-label="Upload em massa das atividades especializadas" data-dica="Upload em massa"
-                            aria-current={itensSecao === 'upload_neuro' ? 'page' : undefined}
-                            onclick={() => (itensSecao = 'upload_neuro')}>
-                            <UploadOutline />
-                        </button>
-                    </div>
-                    {/if}
                 </nav>
             {:else}
                 <nav class="gs-menu" aria-label="Seções do cadastro">
@@ -2481,25 +2467,6 @@ import DiarioForm from './DiarioForm.svelte';
                         <ClassificadorItens {config} aoErro={erro} aoSucesso={salvoClassificador} />
                     {:else if itensSecao === 'upload'}
                         <UploadRelacoes {config} aoErro={erro} aoImportado={salvoClassificador} />
-                    {:else if itensSecao === 'upload_neuro'}
-                        <UploadMassa {config} entidade="neuro_atividade" aoImportado={salvoNeuro} />
-                    {:else}
-                        {#key neuroEditando?.id ?? 0}
-                            <NeuroAtividadesForm {config} registro={neuroEditando}
-                                aoSalvo={salvoNeuro} aoErro={erro} aoCancelar={cancelarEdicaoNeuro} />
-                        {/key}
-                        <!-- A lista da atividade especializada vem abaixo do formulário,
-                             como no Novo grupo: o fluxo não tem seção Cadastradas. -->
-                        <details class="sys-cartao gs-novo-card">
-                            <summary class="gs-novo-resumo gs-lista-resumo">
-                                <h4 class="gs-passo-subtitulo">Atividades especializadas cadastradas</h4>
-                                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
-                            </summary>
-                            <div class="sys-cartao-corpo gs-lista-corpo">
-                                <ListaNeuroAtividades {config} versao={versaoCadastros} aoEditar={editarNeuro}
-                                    aoErro={erro} aoSucesso={salvoNeuro} />
-                            </div>
-                        </details>
                     {/if}
                 {:else if fluxoCurricular !== null}
                     <!-- Gestão curricular: as telas de unidades, currículo e cursos, com
@@ -2609,7 +2576,8 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else if autorizacoesAberta && secaoAtiva === 'novo'}
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
                 {:else if planoAberto && secaoAtiva === 'novo'}
-                    <PlanoAprendizagem {config} aoErro={erro} aoSucesso={(mensagem) => toasts?.mostrar('success', mensagem)} />
+                    <PlanoAprendizagem {config} unidadeinicial={planoUnidadeInicial}
+                        aoErro={erro} aoSucesso={(mensagem) => toasts?.mostrar('success', mensagem)} />
                 {:else if metodologiaAberta && secaoAtiva === 'novo'}
                     {#key metodologiaEditando?.id ?? 0}
                         <MetodologiaForm {config} aoSalvo={salvoMetodologia} aoErro={erro}
@@ -2630,11 +2598,11 @@ import DiarioForm from './DiarioForm.svelte';
                             aoErro={erro} registro={listaModalidadeEditando}
                             aoCancelar={() => (listaModalidadeEditando = null)} />
                     {/key}
-                {:else if diarioModalidadeAberta && secaoAtiva === 'novo'}
-                    {#key diarioModalidadeEditando?.id ?? 0}
-                        <ModalidadeDiarioForm {config} diario="instrucao" aoSalvo={salvoDiarioModalidade}
-                            aoErro={erro} registro={diarioModalidadeEditando}
-                            aoCancelar={() => (diarioModalidadeEditando = null)} />
+                {:else if configuracaoCognitivaAberta && secaoAtiva === 'novo'}
+                    {#key configuracaoCognitivaEditando?.id ?? 0}
+                        <ConfiguracaoCognitivaForm {config} aoSalvo={salvoConfiguracaoCognitiva}
+                            aoErro={erro} registro={configuracaoCognitivaEditando}
+                            aoCancelar={() => (configuracaoCognitivaEditando = null)} />
                     {/key}
                 {:else if competenciaModalidadeAberta && secaoAtiva === 'novo'}
                     {#key competenciaModalidadeEditando?.id ?? 0}
@@ -2643,12 +2611,10 @@ import DiarioForm from './DiarioForm.svelte';
                             aoCancelar={cancelarEdicaoCompetenciaModalidade} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    {#key diarioEditando?.id ?? 0}
-                        <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
-                            eventoInicial={diarioEditando ? null : diarioEventoInicial}
+                    {#key 0}
+                        <DiarioForm {config} aoSalvo={salvoDiario}
+                            eventoInicial={diarioEventoInicial}
                             aoEventoInicial={() => (diarioEventoInicial = null)}
-                            versao={versaoCadastros} aoDetalhar={abrirDetalheDiario}
-                            registro={diarioEditando} aoCancelar={cancelarEdicaoDiario}
                             aoDetalharMetodologia={podeVer ? abrirDetalheMetodologia : undefined}
                             aoModal={(aberto) => (diarioModalAberto = aberto)}>
                             {#snippet detalhe()}
@@ -2665,9 +2631,13 @@ import DiarioForm from './DiarioForm.svelte';
                             registro={rotinaEditando} aoCancelar={() => (rotinaEditando = null)} />
                     {/key}
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
-                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca}
-                        eventoInicial={listaEventoInicial}
-                        aoEventoInicial={() => (listaEventoInicial = null)} />
+                    {#key listaPresencaEditando?.enqueteid ?? 0}
+                        <ListaPresencaForm {config} aoSalvo={salvoListaPresenca}
+                            eventoInicial={listaPresencaEditando ? null : listaEventoInicial}
+                            aoEventoInicial={() => (listaEventoInicial = null)}
+                            registro={listaPresencaEditando}
+                            aoCancelar={() => (listaPresencaEditando = null)} />
+                    {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
                     {#key publicacaoEditando?.id ?? 0}
                         <PublicacaoModalidadeForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}
@@ -2761,13 +2731,9 @@ import DiarioForm from './DiarioForm.svelte';
                     <ListaMetodologias {config} versao={versaoCadastros}
                         aoDetalhar={abrirDetalheMetodologia} aoEditar={editarMetodologia}
                         aoErro={erro} aoSucesso={salvoMetodologia} />
-                {:else if diarioAberto && secaoAtiva === 'cadastrados'}
-                    <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
-                        aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario}
-                        aoEditar={editarDiario} />
                 {:else if listaPresencaAberta && secaoAtiva === 'cadastrados'}
                     <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
-                        aoSucesso={salvoListaPresenca} {aoDetalhar} />
+                        aoSucesso={salvoListaPresenca} {aoDetalhar} aoEditar={editarListaPresenca} />
                 {:else if publicacaoAberta && secaoAtiva === 'cadastrados' && etapaPublicacao === 'modalidade'}
                     <ListaModalidadesPublicacao {config} versao={versaoCadastros}
                         aoEditar={(id) => editarPublicacao('modalidade', id)} aoErro={erro}
@@ -2821,11 +2787,12 @@ import DiarioForm from './DiarioForm.svelte';
                             <ListaModalidadesDiario {config} diario="lista" versao={versaoCadastros}
                                 aoEditar={(registro) => { listaModalidadeEditando = registro; secaoAtiva = 'novo'; }}
                                 aoErro={erro} aoSucesso={salvoListaModalidade} />
-                        {:else if diarioModalidadeAberta}
-                            <BotaoExportar {config} entidade="diario_modalidade" aoErro={erro} />
-                            <ListaModalidadesDiario {config} diario="instrucao" versao={versaoCadastros}
-                                aoEditar={(registro) => { diarioModalidadeEditando = registro; secaoAtiva = 'novo'; }}
-                                aoErro={erro} aoSucesso={salvoDiarioModalidade} />
+                        {:else if configuracaoCognitivaAberta}
+                            <BotaoExportar {config} entidade="configuracao_cognitiva" aoErro={erro} />
+                            <ListaConfiguracoesCognitivas {config} versao={versaoCadastros}
+                                aoDetalhar={abrirDetalheConfiguracaoCognitiva}
+                                aoEditar={editarConfiguracaoCognitiva}
+                                aoErro={erro} aoSucesso={salvoConfiguracaoCognitiva} />
                         {:else if competenciaModalidadeAberta}
                             <BotaoExportar {config} entidade="competencia_modalidade" aoErro={erro} />
                             <ListaModalidadesCompetencia {config} versao={versaoCadastros}
@@ -2859,16 +2826,15 @@ import DiarioForm from './DiarioForm.svelte';
                                     aoSucesso={salvoPublicacao} {aoDetalhar} />
                             {/if}
                         {:else if diarioAberto}
-                            <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
-                                aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario}
-                                aoEditar={editarDiario} />
+                            <ListaDiariosPlano {config} versao={versaoCadastros} aoErro={erro}
+                                aoSucesso={(mensagem) => toasts?.mostrar('success', mensagem)} />
                         {:else if rotinaAberta}
                             <ListaRotinas {config} versao={versaoCadastros} aoErro={erro}
                                 aoSucesso={salvoRotina} aoDetalhar={abrirDetalheRotina}
                                 aoEditar={editarRotina} />
                         {:else if listaPresencaAberta}
                             <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
-                                aoSucesso={salvoListaPresenca} {aoDetalhar} />
+                                aoSucesso={salvoListaPresenca} {aoDetalhar} aoEditar={editarListaPresenca} />
                         {:else if fluxoCurricular === 'curriculos'}
                             <ListaCurriculos {config} entidade={etapaCurricular as EntidadeCurriculo}
                                 versao={versaoCadastros} aoEditar={editarCurricular} aoErro={erro}
@@ -2905,12 +2871,6 @@ import DiarioForm from './DiarioForm.svelte';
         registro={alvoDetalhe.registro} aoFechar={fecharDetalhe} />
 {/if}
 
-<!-- Detalhe somente leitura do diário de instrução, elevado ao App como o curricular. -->
-{#if detalheDiario}
-    <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario}
-        aoDetalharMetodologia={abrirDetalheMetodologia} />
-{/if}
-
 <!-- Detalhe somente leitura do diário de rotina, elevado ao App como o do diário de instrução. -->
 {#if detalheRotina}
     <DetalheRotinaDrawer {config} registro={detalheRotina.registro} aoFechar={fecharDetalheRotina} />
@@ -2921,6 +2881,12 @@ import DiarioForm from './DiarioForm.svelte';
 {#if detalheMetodologia && !diarioModalAberto}
     <DetalheMetodologia {config} registro={detalheMetodologia.registro}
         aoFechar={fecharDetalheMetodologia} />
+{/if}
+
+<!-- Detalhe somente leitura da configuração cognitiva: funções, pesos e auditoria. -->
+{#if detalheConfiguracaoCognitiva}
+    <DetalheConfiguracaoCognitiva {config} registro={detalheConfiguracaoCognitiva.registro}
+        aoFechar={fecharDetalheConfiguracaoCognitiva} />
 {/if}
 
 <!-- Detalhe somente leitura da modalidade de competência, com a auditoria. -->
@@ -3075,8 +3041,7 @@ import DiarioForm from './DiarioForm.svelte';
         border: 0;
         border-top: 1px solid var(--color-base-300);
     }
-    /* Sidebar em seções (itens avaliativos x neuroaprendizagem): uma coluna só,
-       com o divisor entre os grupos. */
+    /* Sidebar de itens avaliativos: uma coluna só, com os dois atalhos. */
     .gs-menu-grupo {
         display: grid;
         gap: 0.35rem;

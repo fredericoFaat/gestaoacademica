@@ -44,6 +44,16 @@
 
     let pendencias: PendenciaArquivo[] = $derived(analise?.pendencias ?? []);
     let avisos = $derived(pendencias.filter((p) => p.tipo === 'aviso'));
+    /** Rótulos da Caracterização, espelho de `unidades::PROJETO_CAMPOS`. */
+    const CAMPOS_PROJETO: { chave: string; rotulo: string }[] = [
+        { chave: 'contextualizacao', rotulo: 'Contextualização' },
+        { chave: 'relevancia', rotulo: 'Relevância do projeto' },
+        { chave: 'problema', rotulo: 'Problema identificado' },
+    ];
+    /** Documento da ficha do projeto didático, e não o plano com ementas. */
+    function ehProjeto(plano: PlanoArquivo): boolean {
+        return plano.tipo === 'projeto';
+    }
     /** Erros que a seleção de uma referência já resolveu saem da lista. */
     const ERROS_REFERENCIA = new Set([
         'arquivo_erro_tipo_uc_inexistente',
@@ -52,10 +62,14 @@
     ]);
     let totalConteudos = $derived(
         (analise?.planos ?? []).reduce(
-            (soma, plano) => soma + plano.ementas.reduce((n, ementa) => n + ementa.conteudos.length, 0),
+            (soma, plano) => soma + (plano.ementas ?? []).reduce((n, ementa) => n + ementa.conteudos.length, 0),
             0,
         ),
     );
+    let totalEmentas = $derived(
+        (analise?.planos ?? []).reduce((soma, plano) => soma + (plano.ementas ?? []).length, 0),
+    );
+    let totalProjetos = $derived((analise?.planos ?? []).filter(ehProjeto).length);
 
     /** Referências que ainda precisam de uma escolha para liberar a gravação. */
     let faltamMapeamentos = $derived.by(() => {
@@ -64,7 +78,7 @@
             // não há unidade mapeada e o documento não o identificou.
             if (!plano.tiporesolvido && !unidadeDoPlano(plano)
                 && !mapeamentos.tipounidade[plano.tipochave]) return true;
-            for (const ementa of plano.ementas) {
+            for (const ementa of plano.ementas ?? []) {
                 for (const conteudo of ementa.conteudos) {
                     if (!conteudo.tiporesolvido && !mapeamentos.tipoconteudo[conteudo.tipochave]) return true;
                     if (conteudo.competenciasnaoidentificadas.some((ref) => !mapeamentos.competencia[ref])) {
@@ -81,7 +95,7 @@
     let haReferencias = $derived((analise?.planos ?? []).some((plano) =>
         !plano.tiporesolvido
         || !plano.unidadeexistente
-        || plano.ementas.some((ementa) =>
+        || (plano.ementas ?? []).some((ementa) =>
             !ementa.existente
             || ementa.conteudos.some((conteudo) =>
                 !conteudo.tiporesolvido || conteudo.competenciasnaoidentificadas.length > 0,
@@ -281,6 +295,14 @@
         encontrada, escolha nos cartões da prévia a unidade, a ementa, o tipo ou a competência
         já cadastrada antes de gravar.
     </p>
+    <p class="sys-muted">
+        O mesmo Arquivo lê a ficha do <strong>projeto didático</strong>: o documento com
+        <em>PROJETO DIDÁTICO</em>, a seção <em>CARACTERIZAÇÃO</em> (contextualização,
+        relevância e problema identificado), as <em>ATIVIDADES</em> (uma por linha da tabela)
+        e os <em>RECURSOS</em>. Sem ementas, ele é classificado como projeto didático, e não
+        como disciplina. O título do projeto vem do nome do arquivo; o projeto já cadastrado
+        tem a ficha substituída pelo documento.
+    </p>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -335,9 +357,10 @@
     {#if analise}
         <div class="gs-arquivo-preview">
             <p class="sys-muted" role="status">
-                {analise.arquivo}: {analise.planos.length} unidade(s), {analise.planos.reduce(
-                    (soma, plano) => soma + plano.ementas.length, 0,
-                )} ementa(s) e {totalConteudos} conteúdo(s) reconhecidos.
+                {analise.arquivo}: {totalProjetos > 0
+                    ? `${totalProjetos} projeto(s) didático(s)`
+                    : `${analise.planos.length} unidade(s), ${totalEmentas} ementa(s) e ${totalConteudos} conteúdo(s)`}
+                reconhecido(s).
             </p>
 
             {#if haReferencias}
@@ -395,7 +418,7 @@
                             Selecione as referências não identificadas na prévia para liberar a importação.
                         {:else if analise.estrutural}
                             Corrija no documento os itens que não dependem de um cadastro (Te/Pr, unidade sem
-                            nome ou documento sem ementa) e analise o arquivo de novo.
+                            nome, documento sem ementa ou ficha de projeto vazia) e analise o arquivo de novo.
                         {/if}
                     </p>
                 {/if}
@@ -407,7 +430,9 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Importar plano de unidade didática"
-    mensagem={`Confirmar a importação de ${analise?.planos.length ?? 0} unidade(s), ${totalConteudos} conteúdo(s)? A gravação será registrada no histórico de auditoria.`}
+    mensagem={totalProjetos > 0
+        ? `Confirmar a importação de ${totalProjetos} projeto(s) didático(s)? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar a importação de ${analise?.planos.length ?? 0} unidade(s), ${totalConteudos} conteúdo(s)? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Importar"
     aoConfirmar={importar}
     aoCancelar={() => (confirmar = false)}
@@ -415,28 +440,33 @@
 
 <!-- Cartão de uma unidade lida do documento. -->
 {#snippet cartaoPlano(plano: PlanoArquivo)}
-    <section class="sys-cartao" aria-label={`Unidade didática ${unidadeDoPlano(plano)?.title ?? plano.unidade}`}>
+    <section class="sys-cartao" aria-label={`${ehProjeto(plano) ? 'Projeto didático' : 'Unidade didática'} ${unidadeDoPlano(plano)?.title ?? plano.unidade}`}>
         <div class="sys-cartao-corpo">
             <h3 class="sys-cartao-titulo">
                 {unidadeDoPlano(plano)?.title ?? plano.unidade ?? 'Unidade sem nome'}
+                {#if ehProjeto(plano)}
+                    <Selo tom="info">Projeto didático</Selo>
+                {/if}
                 {#if unidadeVinculada(plano)}
                     <Selo tom="neutro">
                         {unidadeDoPlano(plano)?.title ?? plano.unidadecode ?? 'já cadastrada'} · já cadastrada
                     </Selo>
                 {:else}
-                    <Selo tom="aviso">nova unidade</Selo>
+                    <Selo tom="aviso">{ehProjeto(plano) ? 'novo projeto' : 'nova unidade'}</Selo>
                 {/if}
             </h3>
 
             {#if !plano.unidadeexistente}
                 <div class="gs-arquivo-escolha">
                     <label class="sys-label" for={`gs-arquivo-unidade-${plano.indice}`}>
-                        Unidade didática do arquivo
+                        {ehProjeto(plano) ? 'Projeto didático do arquivo' : 'Unidade didática do arquivo'}
                     </label>
                     <select id={`gs-arquivo-unidade-${plano.indice}`} class="sys-selecao"
                         value={mapeamentos.unidades[plano.indice] ?? 0}
                         onchange={(evento) => selecionarUnidade(plano.indice, evento)}>
-                        <option value={0}>Criar nova unidade: {plano.unidade || 'sem nome'}</option>
+                        <option value={0}>
+                            {ehProjeto(plano) ? 'Criar novo projeto' : 'Criar nova unidade'}: {plano.unidade || 'sem nome'}
+                        </option>
                         {#each catalogo?.unidades ?? [] as unidade (unidade.id)}
                             <option value={unidade.id}>{unidade.title} · {unidade.tiponome}</option>
                         {/each}
@@ -444,36 +474,71 @@
                 </div>
             {/if}
 
-            <dl class="gs-arquivo-ident">
-                <dt>Tipo de unidade didática</dt>
-                <dd>
-                    {#if !plano.tiporesolvido && !unidadeDoPlano(plano)}
-                        <div class="gs-arquivo-escolha gs-arquivo-escolha-inline">
-                            <p class="sys-muted">
-                                Tipo “{plano.tiporef || 'sem código'}” não identificado no cadastro.
-                            </p>
-                            <select class="sys-selecao"
-                                aria-label={`Tipo de unidade didática para ${plano.unidade || 'a unidade'}`}
-                                value={mapeamentos.tipounidade[plano.tipochave] ?? 0}
-                                onchange={(evento) => selecionarTipoUnidade(plano.tipochave, evento)}>
-                                <option value={0}>Selecione o tipo cadastrado…</option>
-                                {#each catalogo?.tipos ?? [] as tipo (tipo.id)}
-                                    <option value={tipo.id}>{tipo.name} · {tipo.title}</option>
-                                {/each}
-                            </select>
-                        </div>
-                    {:else}
-                        {unidadeDoPlano(plano)?.tiponome ?? plano.tiponome ?? plano.tiporef}
-                        {#if plano.tipocodigo}
-                            <span class="sys-muted">{plano.tipocodigo}</span>
+            {#if !ehProjeto(plano)}
+                <dl class="gs-arquivo-ident">
+                    <dt>Tipo de unidade didática</dt>
+                    <dd>
+                        {#if !plano.tiporesolvido && !unidadeDoPlano(plano)}
+                            <div class="gs-arquivo-escolha gs-arquivo-escolha-inline">
+                                <p class="sys-muted">
+                                    Tipo “{plano.tiporef || 'sem código'}” não identificado no cadastro.
+                                </p>
+                                <select class="sys-selecao"
+                                    aria-label={`Tipo de unidade didática para ${plano.unidade || 'a unidade'}`}
+                                    value={mapeamentos.tipounidade[plano.tipochave] ?? 0}
+                                    onchange={(evento) => selecionarTipoUnidade(plano.tipochave, evento)}>
+                                    <option value={0}>Selecione o tipo cadastrado…</option>
+                                    {#each catalogo?.tipos ?? [] as tipo (tipo.id)}
+                                        <option value={tipo.id}>{tipo.name} · {tipo.title}</option>
+                                    {/each}
+                                </select>
+                            </div>
+                        {:else}
+                            {unidadeDoPlano(plano)?.tiponome ?? plano.tiponome ?? plano.tiporef}
+                            {#if plano.tipocodigo}
+                                <span class="sys-muted">{plano.tipocodigo}</span>
+                            {/if}
+                            {#if plano.tipopadrao}
+                                <Selo tom="aviso">padrão do sistema</Selo>
+                            {/if}
                         {/if}
-                        {#if plano.tipopadrao}
-                            <Selo tom="aviso">padrão do sistema</Selo>
-                        {/if}
-                    {/if}
-                </dd>
-            </dl>
+                    </dd>
+                </dl>
+            {/if}
 
+            {#if ehProjeto(plano)}
+                <div class="gs-arquivo-projeto">
+                    <h4 class="gs-arquivo-ementa">Caracterização do projeto</h4>
+                    <dl class="gs-arquivo-ident">
+                        {#each CAMPOS_PROJETO as campo (campo.chave)}
+                            <dt>{campo.rotulo}</dt>
+                            <dd>{plano.projetocampos?.[campo.chave] || SEM_DATA}</dd>
+                        {/each}
+                    </dl>
+
+                    <h4 class="gs-arquivo-ementa">
+                        Atividades
+                        <span class="sys-muted">({(plano.projetoatividades ?? []).length} atividade(s))</span>
+                    </h4>
+                    {#if (plano.projetoatividades ?? []).length === 0}
+                        <p class="sys-vazio">Nenhuma atividade reconhecida no documento.</p>
+                    {:else}
+                        <ol class="gs-arquivo-lista">
+                            {#each plano.projetoatividades ?? [] as atividade, indice (indice)}
+                                <li>{atividade.titulo || SEM_DATA}</li>
+                            {/each}
+                        </ol>
+                    {/if}
+
+                    <h4 class="gs-arquivo-ementa">Recursos</h4>
+                    <p class="gs-arquivo-recursos">{plano.projetocampos?.recursos || SEM_DATA}</p>
+                    <p class="sys-muted">
+                        {plano.fichaatualizavel
+                            ? 'A importação substitui a ficha do projeto já cadastrado (caracterização, atividades e recursos).'
+                            : 'A ficha é gravada na própria unidade didática, com o tipo Projeto didático; não há ementa nem conteúdo curricular neste layout.'}
+                    </p>
+                </div>
+            {:else}
             {#each plano.ementas as ementa (ementa.indice)}
                 <h4 class="gs-arquivo-ementa">
                     {ementaDoPlano(plano, ementa)?.title ?? ementa.nome}
@@ -584,6 +649,7 @@
                     </div>
                 {/if}
             {/each}
+            {/if}
         </div>
     </section>
 {/snippet}
@@ -643,6 +709,18 @@
     .gs-arquivo-ementa {
         margin: 0.9rem 0 0.4rem;
         font-size: 1rem;
+    }
+    /* Ficha do projeto didático na prévia. */
+    .gs-arquivo-projeto {
+        display: grid;
+        gap: 0.5rem;
+    }
+    .gs-arquivo-recursos {
+        margin: 0;
+        padding: 0.55rem 0.75rem;
+        border-left: 3px solid var(--sys-acento);
+        background: var(--sys-fundo-subtil);
+        border-radius: var(--sys-raio);
     }
     .gs-arquivo-resumo {
         margin: 0.4rem 0;

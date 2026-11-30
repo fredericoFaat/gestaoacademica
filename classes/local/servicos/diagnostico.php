@@ -322,20 +322,16 @@ class diagnostico {
             $detalhes[$eventoid]['snapshot'] ??= self::snapshot($registro);
         }
 
-        $sql = "SELECT ev.eventoid, ev.data, ev.name, ev.starttime, ev.endtime, ev.unidadeids,
-                       d.id AS diarioid, d.metodologiaids, a.observacao, a.fatolegendaids,
-                       q.title AS titulo
-                  FROM {local_gestaoacademica_diario_aluno} a
-                  JOIN {local_gestaoacademica_diario} d ON d.id = a.diarioid
-                  JOIN {local_gestaoacademica_diario_evento} ev ON ev.diarioid = d.id
-                  JOIN {local_gestaoacademica_enquete} q ON q.id = d.enqueteid
-                 WHERE a.userid = :userid
-                   AND q.modalidade = :modalidade
-              ORDER BY ev.data ASC, ev.starttime ASC, ev.id ASC";
-        $registros = $DB->get_records_sql($sql, [
-            'userid' => $userid,
-            'modalidade' => diarios::MODALIDADE,
-        ]);
+        // Plano de aprendizagem do discente em cada evento (Diário de plano de
+        // aprendizagem): a observação, os fatos e as metodologias da aula.
+        $sql = "SELECT p.id AS diarioid, p.eventoid, p.data, COALESCE(pe.name, '') AS name, p.starttime, p.endtime,
+                       p.unidadeids, p.metodologiaids, p.observacao, p.fatolegendaids,
+                       COALESCE(pe.name, '') AS titulo
+                  FROM {" . diarios::TABELA . "} p
+             LEFT JOIN {local_gestaoacademica_programacao_evento} pe ON pe.id = p.eventoid
+                 WHERE p.userid = :userid
+              ORDER BY p.data ASC, p.starttime ASC, p.id ASC";
+        $registros = $DB->get_records_sql($sql, ['userid' => $userid]);
         foreach ($registros as $registro) {
             $eventoid = (int) $registro->eventoid;
             $metodologias = [];
@@ -525,10 +521,11 @@ class diagnostico {
     }
 
     /**
-     * Diários de instrução do estudante por unidade: metodologias e fatos.
+     * Plano de aprendizagem do estudante por unidade: metodologias e fatos.
      *
-     * A porcentagem de uma metodologia é a dos diários da unidade que a usaram;
-     * a de um fato observado, a dos diários em que ele foi marcado no estudante.
+     * Cada evento com plano gravado para o discente conta como um registro: a
+     * porcentagem de uma metodologia é a dos registros da unidade que a usaram; a
+     * de um fato observado, a dos registros em que ele foi marcado no estudante.
      *
      * @param int $userid
      * @param int[] $unidadeids
@@ -541,19 +538,11 @@ class diagnostico {
             return [];
         }
 
-        $sql = "SELECT d.id, d.metodologiaids, a.fatolegendaids,
-                       e.data, e.name, e.starttime, e.endtime, e.unidadeids
-                  FROM {local_gestaoacademica_diario_aluno} a
-                  JOIN {local_gestaoacademica_diario} d ON d.id = a.diarioid
-                  JOIN {local_gestaoacademica_diario_evento} e ON e.diarioid = d.id
-                  JOIN {local_gestaoacademica_enquete} q ON q.id = d.enqueteid
-                 WHERE a.userid = :userid
-                   AND q.modalidade = :modalidade
-              ORDER BY e.data ASC, e.starttime ASC, e.id ASC";
-        $registros = $DB->get_records_sql($sql, [
-            'userid' => $userid,
-            'modalidade' => diarios::MODALIDADE,
-        ]);
+        $sql = "SELECT p.id, p.metodologiaids, p.fatolegendaids, p.data, p.starttime, p.endtime, p.unidadeids
+                  FROM {" . diarios::TABELA . "} p
+                 WHERE p.userid = :userid
+              ORDER BY p.data ASC, p.starttime ASC, p.id ASC";
+        $registros = $DB->get_records_sql($sql, ['userid' => $userid]);
 
         $saida = [];
         foreach ($registros as $registro) {

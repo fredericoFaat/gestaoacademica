@@ -63,7 +63,10 @@ class cognitivo_parecer {
         $perfil = perfil_cognitivo::relatorio($userid);
         $resumo = $perfil['resumo'];
         $base = [
-            'versao' => 'perfil-cognitivo-2',
+            // Versão 3: o snapshot passa a congelar também o mapa das funções, a
+            // compatibilidade com as configurações cognitivas e a orientação
+            // pedagógica (fases 1, 3 e 4 do modelo de perfis por função).
+            'versao' => 'perfil-cognitivo-3',
             'estudante' => $perfil['usuario'],
             'criterios' => $perfil['criterios'],
             'resumo_geral' => [
@@ -73,6 +76,32 @@ class cognitivo_parecer {
                 'thetaep' => $resumo['thetaep'],
                 'categorias' => $resumo['categorias'],
             ],
+            'mapa' => array_values(array_map(static fn(array $f): array => [
+                'id' => $f['id'],
+                'nome' => $f['nome'],
+                'sigla' => $f['sigla'],
+                'respostas' => $f['respostas'],
+                'medida' => $f['escala']['medida'] ?? null,
+                'inferior' => $f['escala']['inferior'] ?? null,
+                'superior' => $f['escala']['superior'] ?? null,
+                'faixa' => $f['faixa'],
+                'relativo' => $f['relativo']['classe'] ?? null,
+            ], array_filter($perfil['mapa']['funcoes'], static fn(array $f): bool => $f['escala'] !== null))),
+            'compatibilidade' => [
+                'predominante' => $perfil['compatibilidade']['predominante'],
+                'configuracoes' => array_map(static fn(array $c): array => [
+                    'id' => $c['id'],
+                    'title' => $c['title'],
+                    'sigla' => $c['sigla'],
+                    'valida' => $c['valida'],
+                    'medida' => $c['medida'],
+                    'inferior' => $c['inferior'],
+                    'superior' => $c['superior'],
+                    'relativa' => $c['relativa'],
+                    'cobertura' => $c['cobertura'],
+                ], $perfil['compatibilidade']['configuracoes']),
+            ],
+            'orientacao' => $perfil['orientacao'],
         ];
 
         if ($funcaoid <= 0) {

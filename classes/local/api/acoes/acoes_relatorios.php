@@ -43,7 +43,6 @@ use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\perfil_cognitivo;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
@@ -600,6 +599,14 @@ final class acoes_relatorios {
                     )]);
                 return true;
 
+            case 'plano_aprendizagem_versao':
+                // Consulta leve da tela do plano: muda quando o diário de plano de
+                // aprendizagem, o plano da turma ou uma situação muda.
+                resposta::enviar(['ok' => true,
+                    'versao' => \local_gestaoacademica\local\servicos\planos_aprendizagem::versao(
+                        (int) ($payload['cursoid'] ?? 0), (int) ($payload['unidadeid'] ?? 0), (int) $USER->id)]);
+                return true;
+
             case 'plano_aprendizagem_topico_salvar':
                 $cursoplano = (int) ($payload['cursoid'] ?? 0);
                 $unidadeplano = (int) ($payload['unidadeid'] ?? 0);
@@ -618,64 +625,24 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'eventos' => $totalplano]);
                 return true;
 
-            case 'plano_aprendizagem_situacao_salvar':
-                // Execução do plano: a situação do discente na unidade, ementa ou
-                // conteúdo, a mesma do Relatório discente (uma linha de auditoria).
-                $discenteplano = (int) ($payload['discenteid'] ?? 0);
-                $tipoplano = (string) ($payload['tiporef'] ?? '');
-                $refplano = (int) ($payload['refid'] ?? 0);
-                $statusplano = (string) ($payload['status'] ?? '');
-                $idplano = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_situacao(
-                    (int) ($payload['cursoid'] ?? 0), (int) ($payload['unidadeid'] ?? 0), $discenteplano,
-                    $tipoplano, $refplano, $statusplano, (int) $USER->id);
+            case 'plano_aprendizagem_observacao_salvar':
+                // Observações e fatos do discente no evento (o registro do Diário de
+                // plano de aprendizagem); a trilha leva só ids e contagem, não o texto.
+                $discenteobs = (int) ($payload['discenteid'] ?? 0);
+                $eventoobs = (int) ($payload['eventoid'] ?? 0);
+                $fatosobs = (array) ($payload['fatolegendaids'] ?? []);
+                $idobs = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_observacao(
+                    (int) ($payload['cursoid'] ?? 0), (int) ($payload['unidadeid'] ?? 0), $discenteobs, $eventoobs,
+                    (string) ($payload['observacao'] ?? ''), $fatosobs, (int) $USER->id);
                 resposta::auditar(
-                    'plano_aprendizagem_situacao_salvar',
-                    historico_discente::ENTIDADE,
-                    $discenteplano,
-                    'Situação acadêmica alterada pelo Plano de aprendizagem: ' . $tipoplano . ' #' . $refplano . '.',
-                    ['userid' => $discenteplano, 'tiporef' => $tipoplano, 'refid' => $refplano, 'status' => $statusplano]
+                    'plano_aprendizagem_observacao_salvar',
+                    'plano_discente_evento',
+                    $idobs,
+                    'Observações e fatos observados do discente #' . $discenteobs . ' no evento #' . $eventoobs
+                        . ' alterados pelo Plano de aprendizagem.',
+                    ['userid' => $discenteobs, 'eventoid' => $eventoobs, 'fatos' => count($fatosobs)]
                 );
-                resposta::enviar(['ok' => true, 'id' => $idplano]);
-                return true;
-
-            case 'plano_aprendizagem_situacoes':
-                // Execução em lote: a situação dos discentes escolhidos na unidade,
-                // nas ementas e nos conteúdos dela (leitura; a guarda é do serviço).
-                resposta::enviar(['ok' => true,
-                    'situacoes' => \local_gestaoacademica\local\servicos\planos_aprendizagem::situacoes(
-                        (int) ($payload['cursoid'] ?? 0),
-                        (int) ($payload['unidadeid'] ?? 0),
-                        (array) ($payload['discentes'] ?? []),
-                        (int) $USER->id
-                    )]);
-                return true;
-
-            case 'plano_aprendizagem_situacoes_salvar':
-                // Execução em lote: várias referências para vários discentes numa
-                // transação; a trilha leva a lista de alterações numa linha só,
-                // porque a ação do usuário é uma (AGENTS.md §10).
-                $cursolote = (int) ($payload['cursoid'] ?? 0);
-                $unidadelote = (int) ($payload['unidadeid'] ?? 0);
-                $lotesituacoes = (array) ($payload['situacoes'] ?? []);
-                $totallote = \local_gestaoacademica\local\servicos\planos_aprendizagem::salvar_situacoes(
-                    $cursolote, $unidadelote, $lotesituacoes, (int) $USER->id);
-                resposta::auditar(
-                    'plano_aprendizagem_situacoes_salvar',
-                    historico_discente::ENTIDADE,
-                    $unidadelote,
-                    'Situações acadêmicas alteradas pelo Plano de aprendizagem: ' . $totallote
-                        . ' alteração(ões) em '
-                        . count(array_unique(array_map(static fn($linha): int => (int) ($linha['discenteid'] ?? 0),
-                            $lotesituacoes))) . ' discente(s).',
-                    ['cursoid' => $cursolote, 'unidadeid' => $unidadelote, 'total' => $totallote,
-                        'alteracoes' => array_map(static fn($linha): array => [
-                            'userid' => (int) ($linha['discenteid'] ?? 0),
-                            'tiporef' => (string) ($linha['tiporef'] ?? ''),
-                            'refid' => (int) ($linha['refid'] ?? 0),
-                            'status' => (string) ($linha['status'] ?? ''),
-                        ], $lotesituacoes)]
-                );
-                resposta::enviar(['ok' => true, 'total' => $totallote]);
+                resposta::enviar(['ok' => true, 'id' => $idobs]);
                 return true;
 
             case 'plano_aprendizagem_avaliacoes_salvar':
@@ -705,69 +672,6 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'informes' => historico_discente::informes(
                     $estudanteinformesalvo
                 )]);
-                return true;
-
-            case 'historico_status_salvar':
-                // Situação acadêmica (manage): uma linha de auditoria por alteração, sem
-                // linha do tempo própria (§10).
-                $estudantehistorico = (int) ($payload['userid'] ?? 0);
-                $tipohistorico = (string) ($payload['tiporef'] ?? '');
-                $refhistorico = (int) ($payload['refid'] ?? 0);
-                $statushistorico = (string) ($payload['status'] ?? '');
-                $idhistorico = historico_discente::salvar_status(
-                    $estudantehistorico,
-                    $tipohistorico,
-                    $refhistorico,
-                    $statushistorico,
-                    (string) ($payload['observacao'] ?? ''),
-                    (int) $USER->id
-                );
-                resposta::auditar(
-                    'historico_status_salvar',
-                    historico_discente::ENTIDADE,
-                    $estudantehistorico,
-                    'Situação acadêmica alterada: ' . $tipohistorico . ' #' . $refhistorico . '.',
-                    [
-                    'userid' => $estudantehistorico,
-                    'tiporef' => $tipohistorico,
-                    'refid' => $refhistorico,
-                    'status' => $statushistorico,
-                    ]
-                );
-                resposta::enviar(['ok' => true, 'id' => $idhistorico]);
-                return true;
-
-            case 'historico_status_lote':
-                // Troca em lote (§16): os selecionados de uma ementa mudam de uma vez,
-                // com **uma** linha de auditoria (a contagem), como a importação de CSV.
-                $estudantelote = (int) ($payload['userid'] ?? 0);
-                $tipolote = (string) ($payload['tiporef'] ?? '');
-                $statuslote = (string) ($payload['status'] ?? '');
-                $idslote = array_values(array_filter(
-                    array_map('intval', (array) ($payload['ids'] ?? [])),
-                    static fn(int $id): bool => $id > 0
-                ));
-                $totallote = historico_discente::salvar_status_lote(
-                    $estudantelote,
-                    $tipolote,
-                    $idslote,
-                    $statuslote,
-                    (string) ($payload['observacao'] ?? ''),
-                    (int) $USER->id
-                );
-                resposta::auditar(
-                    'historico_status_lote',
-                    historico_discente::ENTIDADE,
-                    $estudantelote,
-                    'Situação acadêmica alterada em lote: ' . $totallote . ' ' . $tipolote . '(s).',
-                    [
-                    'userid' => $estudantelote,
-                    'tiporef' => $tipolote,
-                    'status' => $statuslote,
-                    'total' => $totallote,
-                    ]
-                );
-                resposta::enviar(['ok' => true, 'total' => $totallote]);
                 return true;
 
             case 'historico_docente_usuarios':

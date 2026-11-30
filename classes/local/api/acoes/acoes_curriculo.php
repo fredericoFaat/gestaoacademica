@@ -43,7 +43,6 @@ use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -843,62 +842,6 @@ final class acoes_curriculo {
                     ]
                 );
                 resposta::enviar(['ok' => true] + $livrosexcluidos);
-                return true;
-
-            case 'neuro_unidades':
-                resposta::enviar(['ok' => true, 'unidades' => neuro_atividades::unidades()]);
-                return true;
-
-            case 'neuro_cursos':
-                resposta::enviar(['ok' => true, 'cursos' => neuro_atividades::cursos(
-                    (int) ($payload['unidadecurricularid'] ?? 0)
-                )]);
-                return true;
-
-            case 'neuro_quizzes':
-                resposta::enviar(['ok' => true, 'quizzes' => neuro_atividades::quizzes(
-                    (int) ($payload['courseid'] ?? 0)
-                )]);
-                return true;
-
-            case 'neuro_lessons':
-                resposta::enviar(['ok' => true, 'lessons' => neuro_atividades::lessons(
-                    (int) ($payload['courseid'] ?? 0)
-                )]);
-                return true;
-
-            case 'neuro_atividade_listar':
-                resposta::enviar(['ok' => true, 'atividades' => neuro_atividades::listar()]);
-                return true;
-
-            case 'neuro_atividade_salvar':
-                $salvaneuro = neuro_atividades::salvar($payload, (int) $USER->id);
-                resposta::auditar(
-                    'neuro_atividade_salvar',
-                    neuro_atividades::ENTIDADE,
-                    $salvaneuro['id'],
-                    'Atividades especializadas gravadas para a unidade #'
-                    . (int) ($payload['unidadecurricularid'] ?? 0) . '.',
-                    [
-                        'unidadecurricularid' => (int) ($payload['unidadecurricularid'] ?? 0),
-                        'courseid' => (int) ($payload['courseid'] ?? 0),
-                        'quizzes' => count($salvaneuro['registro']['quizids']),
-                        'lessons' => count($salvaneuro['registro']['lessonids']),
-                    ]
-                );
-                resposta::enviar(['ok' => true, 'registro' => $salvaneuro['registro']]);
-                return true;
-
-            case 'neuro_atividade_excluir':
-                $idneuroexcluido = (int) ($payload['id'] ?? 0);
-                neuro_atividades::excluir($idneuroexcluido);
-                resposta::auditar(
-                    'neuro_atividade_excluir',
-                    neuro_atividades::ENTIDADE,
-                    $idneuroexcluido,
-                    'Exclusão de atividades especializadas #' . $idneuroexcluido . '.'
-                );
-                resposta::enviar(['ok' => true]);
                 return true;
         }
 

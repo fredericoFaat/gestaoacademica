@@ -43,7 +43,6 @@ use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;

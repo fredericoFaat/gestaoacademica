@@ -36,7 +36,7 @@ final class caixas_disposicao {
     public const MAX_PAINEIS = 12;
 
     /** Filtros de tipo aceitos (os mesmos do seletor da tela). */
-    private const FILTROS = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    private const FILTROS = ['todas', 'enquete', 'informe', 'publicacao', 'lista_presenca', 'rotina'];
 
     /** Filtros de status aceitos em cada caixa (os mesmos selos da lista). */
     private const STATUS = [

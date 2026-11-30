@@ -9,6 +9,12 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoje:
 
+> **O Diário de instrução e a Modalidade de diário de instrução saíram do plugin**
+> (versão `2026111740`): o serviço virou o **Diário de plano de aprendizagem**, sem
+> fluxo, que edita o plano de cada discente presente nos eventos (§11). O que este
+> documento ainda diz sobre o diário de instrução como registro com fluxo (Caixa,
+> Análise, Arquivo, CSV, modalidade, ficha `diarioInstrucaoPDF`) é histórico.
+
 > **O serviço de enquete e a modalidade de enquete saíram do plugin** (versão
 > `2026111727`). Não existem mais os atalhos **Enquete** e **Modalidade de enquete**,
 > o `EnquetesForm`/`ListaEnquetes`/`ListaModalidadesEnquete`, o **Relatório de
@@ -65,7 +71,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (`src/relatorios/dashboard/` dentro de `RelatoriosPainel.svelte`), sem bundle,
   página ou seção próprios.
 - **Gestão** (`gestao`, página `gestao.php`): os serviços, os cadastros de base,
-  os itens avaliativos/neuroaprendizagem e a gestão curricular ficam **na mesma
+  os itens avaliativos e a gestão curricular ficam **na mesma
   página principal da Gestão** — não em seções nem em telas separadas: os atalhos
   moram ali e cada um abre o fluxo **na própria página** (o mesmo painel em
   fluxo normal, com **Voltar** no lugar do Fechar; o drawer fixo permanece só
@@ -79,8 +85,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **Modalidade de fluxo**,
   **Check-list** e **Legenda**; **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**,
   **Agenda**,
-  **Modalidade de horário**, **Designação**,
-  **Atividades especializadas** e **Autorizações**)
+  **Modalidade de horário**, **Designação** e **Autorizações**)
   e **Curricular**
   (**Unidade didática** — o fluxo de unidades na etapa única dele —,
   **Ementa** e **Conteúdo curricular** — cada um abre o mesmo fluxo na etapa única
@@ -105,19 +110,13 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (modalidade Modalidade_de_aviso_ com modalidade de fluxo, template e slots tipados e aviso com código Aviso_), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
-  assíncronas e os **fluxos Itens avaliativos** e **Atividades especializadas**, cada um
-  com o seu drawer próprio (o dos itens com a sidebar em
-  duas seções: na primeira, o **Classificador de itens avaliativos** (banco e categoria de
+  assíncronas e o **fluxo Itens avaliativos**, com o seu drawer próprio (a sidebar
+  tem os dois atalhos do **Classificador de itens avaliativos** — banco e categoria de
   questões do Moodle, lista por todas/pendentes/classificadas, enunciado com
   alternativas e gabarito e as relações da questão com até **quatro funções
   cognitivas** em `local_gestaoacademica_classificador_relacao` (`tiporelacao`
-  = `funcao`); as relações também entram por **Upload em massa** de CSV; a
-  seção é **somente leitura sem manage**). Na
-  segunda, as **atividades especializadas**: unidade didática → curso
-  do Moodle vinculado a ela → **quizzes** e **lessons** do curso em multiseleção,
-  com lista de cadastradas, em `local_gestaoacademica_neuro_atividade`
-  (`unidadecurricularid` + `courseid` são únicos e `quizids`/`lessonids` ficam em
-  JSON).
+  = `funcao`) — e do **Upload em massa** das relações em CSV; a tela é
+  **somente leitura sem manage**).
   O **tipo de
   enquete** e a **modalidade de fluxo** definem a fila de tarefas do fluxo (análises
   em ordem e a tarefa de arquivamento, obrigatória, por último), cada uma com um
@@ -464,7 +463,6 @@ gestaoacademica/
 │   │                           # dashboard.php (painel executivo),
 │   │                           # historico_discente.php (relatório discente),
 │   │                           # classificador.php (itens avaliativos),
-│   │                           # neuro_atividades.php (atividades especializadas),
 │   │                           # metodologias.php (metodologia didática Metodologia_)
 │   │                           # e explorador.php (grafo do Explorador de formação),
 │   │                           # tri.php (TRI: matriz, calibração Rasch, θ e parâmetros),
@@ -493,8 +491,8 @@ gestaoacademica/
 │       │   └── ui/             # adaptadores do kit sobre o Flowbite Svelte: Botao, Selo e Alerta
 │       ├── caixas/             # main.ts + app.css + CaixasEnquete.svelte
 │       ├── gestao/             # app do drawer da Gestão: serviços, cadastros e itens
-│       │                       # avaliativos/neuroaprendizagem (só o que é da seção)
-│       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem, Gestão de conteúdo e neuroaprendizagem (montados pela Gestão)
+│       │                       # avaliativos (só o que é da seção)
+│       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem e Gestão de conteúdo (montados pela Gestão)
 │       │   └── mapa/           # design da unidade didática em Svelte Flow (§12)
 │       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte (relatórios, Análise e Arquivo)
 │       │   ├── comum.ts        # período, tempo decorrido, etapa e rótulos do vínculo
@@ -611,13 +609,10 @@ gestaoacademica/
   Upload em massa (unidades, currículo e cursos) e Design, e a lista de
   cadastrados embutida no fim do Novo; o **Arquivo** (documento `.odt`) é só do
   fluxo de unidades — Ementa e Conteúdo curricular não têm Design nem Arquivo.
-- **Itens avaliativos e Atividades especializadas são dois fluxos da Gestão**
-  (**Itens avaliativos** no grupo Curricular e **Atividades especializadas**
-  no grupo Cadastros, cada um com o seu drawer): usa o drawer padrão do canto
-  esquerdo (sem `gs-drawer-design`), não tem etapas e a sidebar tem **duas seções** —
-  o classificador de itens avaliativos (a tela que já existia) e as atividades de
-  neuroaprendizagem (Nova atividade, com a lista de atividades abaixo do
-  formulário, sem seção Cadastradas). No classificador, o enunciado e as
+- **Itens avaliativos é um fluxo da Gestão** (grupo Curricular): usa o drawer
+  padrão do canto esquerdo (sem `gs-drawer-design`), não tem etapas e a sidebar
+  tem os dois atalhos do classificador de itens avaliativos (a tela que já
+  existia) e do upload em massa das relações. No classificador, o enunciado e as
   alternativas renderizam as fórmulas escritas em **TeX** do banco de questões —
   `\(...\)`, `\[...\]` e `$$...$$` — em **MathML** pelo `lib/tex.ts` (KaTeX com
   `output: 'mathml'`, sem CSS nem fontes do KaTeX no bundle); `$` sozinho não é
@@ -738,7 +733,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **no máximo 4 atalhos por coluna em Serviços** (`.gs-atalhos-colunas-4`) — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em grupos separados por divisor vertical, cada grupo com **no máximo 4 itens por coluna**, preenchidas de cima para baixo — `.gs-atalhos-grupo-cadastro`, grid com fluxo em coluna e 4 linhas; o grupo com mais itens (as modalidades) abre colunas lado a lado; rolagem horizontal quando não cabe e quebra de linha até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Agenda**, **Modalidade de horário** e **Designação** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cards na largura do card com o sidebar (todas as seções)**: as colunas de
@@ -921,7 +916,6 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Metodologia didática | `lightbulb` |
 | Designação | `user-graduate` |
 | Itens avaliativos | `list-checks` |
-| Atividades especializadas | `brain` |
 | Unidade didática | `book-open` |
 | Ementa | `scroll-text` |
 | Conteúdo curricular | `list` |
@@ -2221,187 +2215,140 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `userid` = o docente designado) e em `TABELAS_COM_USERID`, com metadados e
   exportação próprios (`privacy:metadata:local_gestaoacademica_docencia`).
 
-### Diário de instrução
+### Diário de plano de aprendizagem
 
-- **Atalho**: **Diário de instrução** (`notebook-pen`), no grupo **Serviços**
-  da home da Gestão, com a seção **Acesso** como os demais envios (sem `view` o
-  atalho vira **Acesso ao diário de instrução** e o drawer abre nele). Duplica a lista de
-  presença com as mudanças do diário: sem presença P/A e sem estudante responsável
-  pela primeira tarefa — quem responde é o responsável da **primeira tarefa da modalidade de fluxo**,como nas demais modalidades — a Caixa não oferece **Informar motivos** ao diário,
-  que percorre só as análises e o arquivamento do tipo. A **matriz agenda × evento** é a mesma da lista de presença (`programacao/MatrizSelecaoEventos.svelte`) e no diário aparece **depois de escolher o curso e uma ou mais agendas** (multiseleção “Agendas da programação”, como na lista de presença):
-  ela mostra os eventos da programação delas na semana do dia escolhido (o curso do diário vem dos eventos
-  escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
-- **Link direto no evento**: `gestao.php?abrir=diario&eventoid=N` (usado pelo
-  botão **Novo diário de instrução** de cada evento no modal de programação do
-  formato de curso Moderno, `course/format/modern`) abre o atalho do diário com o
-  evento já escolhido. O `gestao.php` resolve agenda e dia do evento por
-  `programacao::evento_da_programacao()` (config `abrir`), o `App` abre o atalho
-  depois do primeiro render (só com `permiteAcesso('diario')`; senão, toast de
-  erro) e tira os parâmetros da URL, e o `DiarioForm` (`eventoInicial`) escolhe
-  curso, agenda e dia e seleciona o evento lido por `lista_presenca_eventos` com
-  `alternarEvento()` — as mesmas regras do clique no card (designação em vigor e
-  papel de docente); evento fora delas não entra e a tela mostra o motivo. A
-  lista de presença usa o mesmo link com `abrir=listapresenca` (fluxoLista.md §5).
-- **Título**: `<sigla do projeto pedagógico>_<sigla da unidade didática (o Título quando não tem sigla)>_<data do
-  evento>_<título do evento>_` + 4 números crescentes desde `0000`, pelo mesmo
-  gerador da lista de presença (`listas_presenca::titulo_automatico()`, com o
-  sufixo contado na modalidade `diario`). O diário não escolhe projeto: ele vem
-  do curso do Moodle dos eventos, pelo vínculo do curso
-  (`_curso_vinculo.courseids` → `projetoid`); sem curso, vínculo ou evento, cai no
-  `Diário_de_instrução_` + número. A tela refaz a sugestão quando o curso ou os
-  eventos mudam e o valor continua editável na confirmação (§6).
-- **Etapa única** (fluxo `diario`): **Diário de instrução**, sem a antiga etapa
-  **Fato observado** — os fatos observados são as **legendas da categoria
-  Fatos observados** (atalho **Modalidade de legenda**)
-  (`legenda_listar` com `uso`), oferecidas direto no multiselect de cada
-  estudante; não existe catálogo intermediário. A etapa escolhe o curso (filtro)
-  e **uma ou mais agendas da programação** — o curso do Moodle vem dos eventos
-  escolhidos — e mostra na **matriz agenda × evento** os eventos dessas agendas
-  (uma linha por agenda), como a lista de presença (card com checkbox; os
-  escolhidos ficam em “Eventos selecionados”, podem ser de agendas diferentes e
-  tirar uma agenda da escolha tira só os eventos dela). A **multiseleção é de um
-  encontro só**, a mesma regra da lista de presença: os eventos precisam ser do
-  **mesmo dia**, com o **mesmo início e término** e ao menos uma **unidade
-  didática em comum** — a tela bloqueia o card que não combina (selo **Outro
-  encontro**, `mesmoEncontro()` no `DiarioForm`) e `diarios::salvar()` recusa
-  (`erro_diario_eventos_incompativeis`), inclusive na edição. O card de cada
-  evento mostra o selo **“N diário(s)”**: quantos **outros** diários de instrução
-  já registram o evento — `eventos_do_mes()` devolve `diarios` (só com
-  `diario: true`, por `diarios::por_eventos()`; na lista vai 0) e, na edição, o
-  `DiarioForm` desconta o próprio diário nos eventos dele (`outrosDiarios()`). Na edição, as agendas
-  voltam a ser as de todos os eventos gravados. O servidor não grava agenda: valida
-  cada evento (curso, designação e papel de docente). A etapa carrega os estudantes e, para cada um, pede a **observação**
-  (textarea) e o **multiselect das legendas** (`MultiSelect`) — sem legenda
-  marcada como fato observado a etapa recusa montar o diário. O formulário é
-  `frontend/src/gestao/DiarioForm.svelte`, e o diário grava o snapshot das
-  legendas em `_diario_fato` com o `diarioid` dele. O fluxo não tem seção
-  Cadastrados: a lista fica no fim do formulário Novo (§13). **Os cards
-  aparecem em sequência**: o **Eventos da programação** (com a matriz) só depois
-  de escolhida a **modalidade de fluxo**, e o **Discentes, observações e fatos
-  observados** só com **ao menos um evento selecionado** (vale para o Novo, a
-  edição e o Acesso, que usam o mesmo `DiarioForm`). Os botões **Limpar** e
-  **Encaminhar diário** (**Enviar diário** no Acesso; **Cancelar**/**Salvar
-  diário** na edição) aparecem **junto desse card**, logo abaixo dele.
-- **Ementas, conteúdos e metodologias**: escolhidos os eventos, a etapa mostra
-  **primeiro o multiselect das ementas** das unidades didáticas dos eventos
-  (as unidades em que o usuário tem designação em vigor), por `diario_ementas`
-  (`diarios::ementas()`), e **depois o multiselect dos conteúdos curriculares
-  das ementas selecionadas**, por `diario_conteudos` com `ementaids`
-  (`diarios::conteudos()` resolve unidade ← ementa ← conteúdo e filtra pelas
-  ementas escolhidas). Antes de escolher ementa o segundo multiselect fica
-  desabilitado. A **ementa é opcional** (na tela, em `diarios::salvar()` e no
-  CSV): quando vem, precisa ser das unidades dos eventos
-  (`erro_diario_ementa_invalida`) e vai em `ementaids` (JSON em
-  `_diario.ementaids`); os conteúdos são opcionais, vão em `conteudoids` (JSON em
-  `_diario.conteudoids`) e `diarios::salvar()` recusa conteúdo fora das ementas e
-  das unidades dos eventos (`erro_diario_conteudo_invalido`) — **sem ementa não há
-  conteúdo**: a lista vazia de ementas não filtra `diarios::conteudos()`, então o
-  serviço e o CSV recusam conteúdo quando nenhuma ementa foi escolhida. O **multiselect das metodologias
-  didáticas** (`diario_metodologias`, do cadastro `metodologias`) grava
-  `metodologiaids` em `_diario.metodologiaids` e recusa id inexistente
-  (`erro_diario_metodologia_invalida`). Abaixo dele, cada metodologia escolhida
-  tem o botão **Detalhes**, que abre o `DetalheMetodologia` do App (drawer da
-  direita, não modal, Esc em camadas e foco de volta ao botão) pela prop
-  `aoDetalharMetodologia` do `DiarioForm`; o App só passa a prop com `podeVer`
-  (`metodologia_detalhar` e `auditoria_listar` pedem `view`), então o Acesso sem
-  `view` não mostra o botão. `detalhar()`/`resultado()` devolvem
-  `conteudos` e `metodologias` com id e título para o detalhe, as telas de fluxo
-  e o CSV; as ementas são filtro de tela, não snapshot.
-- **Modalidade e tabelas próprias**: o diário é a modalidade **`diario`** em
-  `_enquete.modalidade` (e em `_fluxo_tipo.modalidades`), com tabelas próprias —
-  `local_gestaoacademica_diario` (enqueteid, tipoid, cursoid, `conteudoids`), `_diario_evento`
-  (eventos do calendário), `_diario_aluno` (observação e `fatolegendaids` por
-  estudante) e `_diario_fato` (snapshot das legendas marcadas como fato
-  observado). Ele **não** usa `_lista_presenca*`: `listas_presenca::MODALIDADE` é
-  só da lista, e a antiga coluna `_lista_presenca.diario` saiu do schema.
-- **Assinatura do diário**: o diário não tem etapa de docente designado (como a
-  lista): quem assina é o responsável pela **primeira etapa** do fluxo.
-  `diarios::resultado()` devolve `lista.assinatura` (nome, parecer e data da
-  conclusão da 1.ª etapa) e o relatório, o detalhe e a impressão mostram
-  “Assinatura (1ª etapa)”, parecer e data, ao lado da assinatura do docente na
-  lista.
-- **Nas telas de fluxo**: o diário chega à Análise, ao Arquivo, à Caixa e ao
-  Relatório pela modalidade `diario`. `diarios::resultado()` devolve a mesma
-  forma da lista (`lista`, `eventos`, `alunos`) com `diario = true`, cada
-  estudante com `observacao` e os fatos, então a seção troca **Presenças** por
-  **Fatos observados** e pela observação de cada estudante — sem Projeto, Tempo
-  limite nem presença P/A. Não voltar a mostrar um diário como lista com todos
-  “Presente”.
-- **Serviço**: `classes/local/servicos/diarios.php` — `cursos()`, `estudantes()`
-  (delegam para a lista de presença), `tipos_fluxo()`, `proximo_codigo()`
-  (`Diário_de_instrução_` + 4 números), `listar()`, `detalhar()`, `salvar()` e `excluir()`.
-  `salvar()` valida a modalidade de fluxo, as legendas escolhidas (todas marcadas como
-  fato observado), o curso, os **eventos** escolhidos (`erro_diario_eventos` sem
-  nenhum; `erro_diario_evento_invalido` para id inexistente;
-  `erro_diario_evento_curso` quando o evento não é do curso, conferido por
-  `listas_presenca::cursos_das_unidades()`), a **designação em vigor** nos eventos
-  (`erro_diario_sem_docencia`, a mesma de `publicacoes::unidades_em_vigor()` — o
-  calendário é filtro de tela, não autorização) **e o papel de docente no curso
-  do Moodle vinculado à unidade didática** (`erro_diario_sem_papel_docente`,
-  `listas_presenca::unidades_com_papel_docente()`: arquétipos `teacher` e
-  `editingteacher` no contexto do curso) e a lista de **todos** os
-  estudantes do curso — a observação e os fatos observados são opcionais em
-  cada um; grava
-  na mesma transação a `_enquete` (modalidade `diario`), a linha do diário, os
-  eventos, os fatos e os alunos, copia a fila do tipo
-  (`tarefas::copiar_para_enquete`) e entrega a etapa inicial
-  (`caixas::entregar_etapa_inicial`), **sem** trocar o responsável da primeira
-  tarefa. `salvar()` com `id` **edita** o snapshot — atualiza a `_enquete`, a
-  linha do diário, os fatos, os eventos e os alunos **sem** recopiar o fluxo
-  (etapas, caixa e pareceres da criação são preservados) e sem exigir a
-  designação do editor nos eventos, porque o escopo acadêmico já foi validado na
-  criação. `excluir()` apaga fatos, eventos, alunos, a linha do diário e a
-  `_enquete` (com etapas, caixas e pareceres).
-- **CSV**: a etapa tem **Exportar CSV** (`BotaoExportar` **só** no card
-  **Diários de instrução cadastrados**, `ListaDiarios`; o formulário não repete o botão) e
-  **Upload em massa** (`secaoVisivel`), com a entidade `diario` (Diário de
-  instrução, §16) — a legenda é importada no atalho da modalidade de fluxo,
-  check-list e legenda. Importar um diário
-  copia o fluxo do tipo e entrega a primeira tarefa, como o formulário, e recusa
-  o que ele recusa (legenda sem a marcação de fato observado, evento fora da
-  programação ou de outro curso, estudante fora do curso). O
-  cabeçalho tem a coluna **`eventos`** (`[{"data", "name", "starttime",
-  "endtime"}]`) antes de `alunos`.
-- **API**: `diario_cursos` (cursos + modalidades de fluxo), `diario_estudantes`,
-  `diario_proximo_codigo` e `diario_salvar` (`null` no mapa: a autorização fina é
-  o formulário, e sem `manage` só o registro novo é aceito; com `id` a edição
-  também exige `manage`), `diario_listar` e `diario_detalhar` (**`manage`**: os
-  cadastrados e o detalhe são da gestão; a exportação CSV da entidade `diario`
-  segue a mesma regra) e `diario_excluir` (`manage`), com auditoria
-  (`diario_salvar`/`diario_excluir`, entidade `diario`, só o resumo na trilha).
-- **Telas**: `ListaDiarios.svelte` é a **lista embutida no fim do formulário
-  Novo** (§13), **visível só com `manage`**, com Exportar CSV, exclusão em lote,
-  **Editar** (abre o próprio formulário com o snapshot: eventos, ementas,
-  conteúdos, metodologias, fatos e observações, e grava com `id`), Detalhes e
-  Excluir confirmado, como nas demais etapas; `DetalheDiario.svelte` (drawer da direita, não modal: descrição,
-  fatos observados, etapas do fluxo e cada estudante com observação e fatos), com
-  o Esc em camadas no App como no detalhe curricular.
-- **Privacidade**: `local_gestaoacademica_diario`, `_diario_evento` e
-  `_diario_fato` entram em `TABELAS_COM_USUARIO_MODIFICADOR` (não têm `userid`),
-  com metadados próprios; `_diario_aluno` entra também em `TABELAS_COM_USERID`
-  (é o estudante), com os metadados `observacao`/`fatolegendaids`.
-- **Modalidade de diário de instrução** (atalho **Modalidade de diário de instrução**,
-  `BookOutline`, grupo **Cadastros**, chave `diariomodalidade`; fluxo `diario_modalidade`, na
-  página, com **Novo** — lista embutida e Exportar CSV — e **Upload em massa**): o espelho da
-  modalidade de diário de rotina. Tabela `local_gestaoacademica_diario_modalidade` (passo
-  `2026111671`, `title` `Modalidade_de_diário_de_instrução_` + 4 números), serviço
-  `servicos/diario_modalidades.php` (os mesmos métodos da rotina, sobre a modalidade `diario`;
-  recusa excluir a usada, `erro_modalidade_diario_em_uso`), API `diario_modalidade_*`
-  (`view`/`manage`, auditadas na entidade `diario_modalidade`), CSV `diario_modalidade` (o
-  cabeçalho da de rotina) e exclusão em lote. As duas telas são os mesmos componentes,
-  `gestao/ModalidadeDiarioForm.svelte` e `gestao/ListaModalidadesDiario.svelte`, com
-  `diario="rotina" | "instrucao"` (definições em `gestao/modalidadesDiario.ts`).
-  **O diário de instrução escolhe a modalidade** (1º card do `DiarioForm`, no lugar do dropdown
-  de modalidade de fluxo, com o fluxo herdado; a check-list herdada fica no topo do modal
-  "Diário de instrução", no quadro `gs-fm-checklist`, como no modal do diário de rotina;
-  `diario_cursos` devolve `modalidades` recortadas pelo perfil): `diarios::salvar()` deriva o
-  `tipoid` da modalidade (ignora o do cliente), revalida perfil e arquivado
-  (`erro_modalidade_diario_fora_do_perfil`/`_invalida`) e grava `_enquete.modalidadeid`/
-  `informemodalidadeid` e o snapshot `checklist` (`cumprido: false`, marcado pelo analista;
-  `caixas::enquete_com_checklist()` cobre `diario`). Sem modalidade — o CSV do diário, com
-  `tipocodigo` — o tipo vem do payload, sem check-list. A edição preserva modalidade, fluxo e
-  check-list; `detalhar()` devolve `modalidadeid`/`modalidadenome`.
-A matriz mostra **todos** os eventos das agendas escolhidas na semana, mas no **diário de instrução** só são selecionáveis os que têm unidade didática com designação em vigor do usuário (cadastrada no atalho **Designação**, com início na data de início e término no fim do dia da data de término) **e** em que ele tem o papel de docente (`teacher`/`editingteacher`) no curso do Moodle vinculado à unidade didática — a mesma conjunção é revalidada em `diarios::salvar()`. Os demais aparecem com o selo **Sem designação/papel** (texto completo na dica; o card da matriz deixa o selo quebrar linha, para não alargar a coluna).
+> O antigo **Diário de instrução** (registro com modalidade, fluxo, Caixa, Análise,
+> Arquivo, CSV e lista de cadastrados) e a **Modalidade de diário de instrução**
+> saíram do plugin (passo `2026111740`): os 174 diários de teste, as tabelas
+> `_diario`, `_diario_evento`, `_diario_aluno`, `_diario_fato` e
+> `_diario_modalidade` e o fluxo dos registros (`_enquete` da modalidade `diario` e
+> as etapas, caixas, movimentos, respostas e pareceres) foram arquivados em
+> `moodledata/local_gestaoacademica/migracao/` (GA-07) e descartados; `diario` saiu
+> de `enquetes::MODALIDADES`, de `tarefas::MODALIDADES_GESTOR_ATUA`, de
+> `csv::ENTIDADES` (com `diario_modalidade`), da Caixa e dos relatórios de fluxo, e a
+> chave `diariomodalidade` saiu da matriz. **Não recriar.** As chaves `diario`
+> (atalho, Autorizações, `abrir=diario`) e `rel_diario` continuam, com o texto novo.
+
+- **O que é**: o serviço **Diário de plano de aprendizagem** (atalho do grupo
+  **Serviços**, `BookOutline`) **edita o plano de aprendizagem de cada discente
+  presente** nos eventos escolhidos. Não tem modalidade, fluxo, Título, check-list
+  nem Upload em massa (`secaoVisivel` só devolve o Novo); a lista de cadastrados é a do
+  item **Cadastrados** abaixo.
+- **Cursos do seletor**: a **gestão** (`manage`) vê **todos** os cursos acadêmicos
+  cadastrados; os demais só veem os cursos em que têm **designação vigente em
+  alguma unidade didática do curso** (`diarios::cursos($userid)`: sem `manage`,
+  unidades de `docencias::unidades_em_vigor()` → `_curriculo_vinculo` →
+  `_curso_vinculo`; sempre sem os cursos arquivados. A tela filtra as agendas do
+  `programacao_listar` pela leitura `diario_cursos`); sem curso na lista, a tela
+  avisa “Nenhum curso acadêmico tem designação vigente sua…” para quem não é
+  gestão.
+- **Reprogramação** (versão `2026111767`): evento com reprogramação registrada na lista
+  de presença é tratado no diário pela **unidade reprogramada** — `diarios::eventos_validos()`
+  e `unidades_dos_eventos()` usam `diarios::reprogramadas()` (designação, papel de docente,
+  encontro, ementas e conteúdos oferecidos e o snapshot `unidadeids` gravado), e
+  `listas_presenca::eventos_do_mes()` com `diario` calcula `unidadesdocente`/
+  `bloqueiodocencia` sobre ela. O curso do Moodle do evento é conferido pelas duas unidades.
+- **Escolha dos eventos**: curso → agendas → **matriz agenda × evento**
+  (`MatrizSelecaoEventos` com `diario`), com a regra do antigo diário — designação
+  em vigor **e** papel de docente no curso do Moodle da unidade (selos **Sem
+  designação vigente**/**Sem papel de docente**), o mesmo encontro (mesmo dia,
+  início, término e unidade em comum, selo **Outro encontro**), **só com lista de
+  presença** no evento (selo **Sem lista de presença**, a tela bloqueia e o serviço
+  recusa com `erro_diario_sem_lista`) e **só com plano de aprendizagem montado** no
+  evento (selo **Sem plano de aprendizagem**, a tela **não deixa selecionar**):
+  `planos_aprendizagem::eventos_planejados()` marca em lote os eventos que algum
+  tópico do plano cita e `eventos_do_mes()` devolve `planejado` mais o `planomotivo`
+  (`''` quando está; `'unidade'` quando nenhuma linha do plano cita as unidades do
+  evento — `planos_aprendizagem::unidades_com_plano()` — e `'evento'` quando a
+  unidade tem plano e nenhum tópico trabalha aquele evento). O card mostra o motivo
+  em texto e o atalho **Montar plano**, que abre o serviço
+  `gestao.php?abrir=plano&unidadeid=N` já na unidade do evento (`App` passa
+  `unidadeinicial` ao `PlanoAprendizagem`, que escolhe o curso da unidade). O
+  **Abrir diário de plano de aprendizagem** só habilita com **lista de presença e
+  plano em todos os eventos selecionados** (a tela avisa qual dos dois falta), e
+  `abrirDiario()` recusa a abertura fora dessa regra. O card mostra
+  “N no plano” (discentes com plano gravado, `diarios::contagem_por_eventos()` em
+  `eventos_do_mes()`). O selo é **reativo** (versão `2026111765`): o `DiarioForm` passa
+  `versao` à matriz, que relê os eventos da semana **sem** o "Carregando" (mesma semana e
+  agendas = releitura silenciosa no `MatrizSelecaoEventos`) depois de gravar o diário, ao aviso
+  `ouvirPlanoAlterado` (outra aba e a exclusão na lista de cadastrados, que chama
+  `avisarPlanoAlterado`) e a cada 30s com a aba visível (e ao voltar à aba).
+- **Modal** (“Abrir diário de plano de aprendizagem”): eventos selecionados, o plano
+  da turma nos eventos (`PlanoEventosDiario`, leitura) e **todos os discentes da lista
+  de presença** dos eventos, **presentes e ausentes** (`diarios::estudantes_do_diario()`
+  devolve cada um com `presenca` — `P` presente em ao menos uma lista, `A` só ausente —
+  e o `motivo` da ausência "SIGLA — Título"; quem a lista não marca, como a outra
+  subturma, fica de fora). O ausente aparece destacado (borda vermelha e selo
+  **Ausente · motivo**), o presente com o selo **Presente**, e o plano é gravado para
+  todos; a ausência não é gravada no plano, vem da lista.
+- **Divergência com o plano da turma** (`PlanoDiscenteDiario.svelte`): o bloco do plano
+  de cada discente compara as metodologias, ementas e conteúdos marcados para ele com o
+  plano da turma nos eventos (a união das linhas de `diario_plano`). O resumo mostra
+  **Diverge do plano da turma (N)** ou **Igual ao plano da turma**; o quadro
+  "Diferenças em relação ao plano de aprendizagem da turma" lista, por categoria, o que
+  está **fora do plano da turma** (`+`, azul) e o que a turma prevê e não foi marcado
+  para ele (`−`, riscado em vermelho, também riscado nas linhas do plano da turma). É só
+  sinalização da tela: a gravação não muda e a divergência é permitida. Em cada
+  discente: **Observações** e **Fatos observados** (legendas da modalidade “Fatos
+  observados”) e o recolhível **Plano de aprendizagem** (`PlanoDiscenteDiario`) com
+  as **metodologias**, **ementas** e **conteúdos** dele no evento e a **situação** na
+  unidade, nas ementas e nos conteúdos (só leitura: é automática, ver **Situação
+  acadêmica automática** no Plano de aprendizagem). Os campos de quem já tem plano gravado vêm do
+  gravado; os demais, do plano da turma (a união das linhas). **Salvar plano de
+  aprendizagem** (confirmação do §9) grava todos.
+- **Tabela** `local_gestaoacademica_plano_discente_evento` (passo `2026111740`): uma
+  linha por **evento × discente** (índice único `eventoid, userid`) com `courseid`,
+  o snapshot do dia (`data`, `starttime`, `endtime`), `unidadeids` (as designadas de
+  quem registrou), `observacao`, `fatolegendaids`, `metodologiaids`, `ementaids`,
+  `conteudoids` e `usermodified`. O encontro de vários eventos grava o mesmo plano em
+  cada um; regravar atualiza a linha (não duplica). Evento que sai da programação
+  leva as linhas (`diarios::remover_eventos()` em `programacao`). Privacidade:
+  `TABELAS_COM_USERID` e `TABELAS_COM_USUARIO_MODIFICADOR`.
+- **Serviço** `servicos/diarios.php` (classe `diarios`): `validar_eventos()`,
+  `dados()` (discentes da lista + plano gravado), `salvar()` (valida cada discente: na lista do evento, presente ou ausente,
+  fato da modalidade Fatos observados, ementa das unidades designadas, conteúdo de
+  uma ementa escolhida para ele, metodologia cadastrada; `erro_diario_estudante_ausente`),
+  `registros()` (a **leitura única** dos relatórios, com os nomes em lote),
+  `contagem_por_eventos()` e os helpers `cursos()`, `estudantes()`,
+  `estudantes_do_diario()`, `ementas()` e `conteudos()` (este devolve `ementaids`).
+- **API**: `diario_dados` e `diario_salvar` (`null` no mapa: a guarda é o serviço;
+  `diario_dados` também exige `listas_presenca::pode_ver_estudantes()`), mais as
+  leituras `diario_cursos`, `diario_estudantes`, `diario_ementas`, `diario_conteudos`,
+  `diario_metodologias`, `diario_plano` e `diario_plano_situacoes`. A gravação audita
+  uma linha (entidade `plano_discente_evento`, só contagens).
+- **Situação acadêmica no diário** (só leitura desde `2026111766`): cada discente tem o
+  recolhível **Situação acadêmica** (`PlanoDiscenteDiario.svelte`) com a unidade das linhas do
+  plano e as ementas e conteúdos das unidades dos eventos, em selos, e a nota de que ela é
+  atualizada ao salvar o diário. `diario_salvar` recalcula a situação dos discentes gravados
+  (`situacoes_academicas::recalcular_eventos()`, dentro da transação) e a tela relê
+  `diario_plano_situacoes` depois de gravar. A antiga edição (`diario_situacoes_salvar`,
+  `diarios::salvar_situacoes()`) saiu: não recriar.
+- **Cadastrados** (versão `2026111760`, só a gestão — `config.podeGerir`): no fim do
+  formulário, o card **Diários de plano de aprendizagem cadastrados**
+  (`gestao/ListaDiariosPlano.svelte`) lista **um diário por evento** (data e horário,
+  evento e agenda, unidades didáticas, nº de discentes, registrado por), paginado de 5
+  em 5, com filtros por coluna, **Detalhes** na própria linha (tabela dos discentes:
+  observações, fatos, metodologias, ementas e conteúdos), **Exportar CSV** (uma linha
+  por discente; a seleção ou a lista filtrada, `baixarCsv`), **Excluir selecionados** e
+  **Excluir** confirmados (§8). API `diario_listar` (`diarios::listar_diarios()`, sobre
+  `registros()`) e `diario_excluir` (`diarios::excluir_diarios($eventoids)`, apaga o plano
+  de todos os discentes nos eventos), ambas `manage`; a exclusão grava **uma** linha de
+  auditoria (entidade `plano_discente_evento`, eventos e contagem). Salvar o diário relê a
+  lista (`versaoCadastros`).
+- **Quem lê o plano**: Perfil cognitivo (`cognitivo::diarios_por_dia()`: fatos e
+  metodologias do dia como condições da aula), Diagnóstico discente (metodologias e
+  fatos por unidade, o plano do evento no detalhe), Relatório discente (card “Diário
+  de plano de aprendizagem”), Relatório docente (eventos em que registrou),
+  Dashboard (volume e cruzamento Programação × Plano) e o **Relatório do plano por
+  evento** (sidebar do Relatório detalhado, chave `rel_diario`,
+  `relatorios/paineis/PainelPlanoEventos.svelte` sobre `relatorios::resumo_diarios()`:
+  filtros, indicadores, eventos com os discentes, **Exportar CSV** — uma linha por
+  discente — e **Relatório em PDF** — uma ficha por evento, impressa sozinha por
+  `use:portal`). O **Plano de aprendizagem** (Visualização) mostra, em cada evento do
+  tópico, o plano do discente escolhido (observações, fatos, metodologias, ementas e
+  conteúdos; `planos_aprendizagem::plano()` devolve `discente` por evento).
+- **Formato Moderno**: o botão do evento (`abrir=diario&eventoid=N`) abre o diário de
+  plano de aprendizagem com o evento escolhido (strings `ui_programacao_novodiario*`).
 
 ### Relatórios de fluxo — padrão único (enquetes, formulários, avisos, listas de presença, diários de instrução e de rotina)
 
@@ -2628,7 +2575,7 @@ internas.
 - **Painel fixo à esquerda** (`.sys-painel`, `z-index: 1050`), largura
   `min(1120px, calc(100vw - 2.5rem))` — largura padrão de **todos** os drawers
   que abrem pelo canto esquerdo, inclusive o do diário de instrução e o de
-  atividades especializadas e o de avaliação da aprendizagem; só o Design do
+  avaliação da aprendizagem; só o Design do
   mapa (`gs-drawer-design`) usa `min(1320px, …)` —, fundo `--sys-superficie`, sombra
   `0 20px 45px rgb(15 23 42 / 0.3)`, `role="dialog"`, `aria-modal="true"`,
   `aria-labelledby` apontando para o `h2` do cabeçalho (cada seção tem o seu id,
@@ -2722,13 +2669,12 @@ internas.
   (lista de presença e diário de instrução), os atalhos de modalidade de enquete,
   de informe e de aviso, os de agenda e de modalidade de horário, os quatro
   atalhos de cursos e projetos pedagógicos e a avaliação da aprendizagem.
-- **Sidebar em duas seções (itens avaliativos e neuroaprendizagem)**: o fluxo
-  `itens` usa o drawer padrão do canto esquerdo (`sys-painel`) e a sidebar tem dois grupos
-  separados por `hr.gs-menu-divisor`, cada um com `role="group"` e
-  `aria-label` —**Itens avaliativos** (o classificador, item `list-checks`, e o **Upload em massa** das relações, `upload`) e **Neuroaprendizagem** (Nova atividade, `+`, o **Upload em massa** das atividades, `upload`, com a lista de atividades **embutida abaixo do formulário**, sem seção Cadastradas). O fluxo não
-  tem etapas (`passos` vazio) e o App monta cabeçalho, corpo e toast; cada tela
-  cuida só do conteúdo e recebe `aoErro`/`aoSucesso` (o classificador, também
-  `aoSucesso`).
+- **Sidebar de itens avaliativos**: o fluxo `classificador` usa o drawer padrão do
+  canto esquerdo (`sys-painel`) e a sidebar tem um grupo com `role="group"` e
+  `aria-label` — **Itens avaliativos** (o classificador, item `list-checks`, e o
+  **Upload em massa** das relações, `upload`). O fluxo não tem etapas (`passos`
+  vazio) e o App monta cabeçalho, corpo e toast; a tela cuida só do conteúdo e
+  recebe `aoErro`/`aoSucesso` (o classificador, também `aoSucesso`).
 - **Fluxo com sidebar e sem etapas (livro de notas)**: o fluxo `avaliacao`
   não tem etapas, mas usa a sidebar padrão com **Novo** (a tela
   `AvaliacaoAprendizagem.svelte`, com a lista de livros cadastrados embutida) e
@@ -3233,7 +3179,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `ListaPublicacoes`, `ListaModalidadesPublicacao`, `ListaPresencas`,
   `ListaDiarios`, `ListaMetodologias`, `ListaDocencias`, `ListaUnidades`,
   `ListaCurriculos`, `ListaCursos`, `ListaProjetos`,
-  `ListaModalidadesCompetencia` e `ListaNeuroAtividades`), com Exportar CSV,
+  `ListaModalidadesCompetencia`), com Exportar CSV,
   exclusão em lote, Editar, Detalhes e Excluir. Todas as listas são paginadas
   de 5 em 5 com o `lib/Paginacao.svelte`, e a seleção em lote considera apenas
   a **página visível**. Os formulários só salvam e emitem o toast; a lista é
@@ -3607,6 +3553,11 @@ intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
   `_curso.projetoids`/`turmaids`/`especialidadeids`. Os arquivos
   (`projeto_pedagogico`, `curso_vinculos`) trazem os vínculos antigos, que a
   gestão recria na etapa **Vínculo do curso**.
+- **Atividades especializadas (`2026111776`)**: as linhas de
+  `local_gestaoacademica_neuro_atividade` são arquivadas antes de a tabela ser
+  descartada, e a chave `itens` sai das linhas gravadas de
+  `local_gestaoacademica_autorizacao`. O classificador de itens avaliativos
+  continua (chave `classificador`).
 - **Relações questão → conteúdo (`2026110427`)**: as linhas
   `classificador_relacao.tiporelacao = 'conteudo'` são arquivadas antes de sair; o
   classificador só lê `funcao`.
@@ -3769,8 +3720,7 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   limite no quadro da direita, os horários herdados em **Usado por**; a lista
   ordenável dos eventos da modalidade no quadro), a designação (`DocenciaForm`,
   com a vigência em selo), a metodologia didática (`MetodologiaForm`, o passo a
-  passo no quadro), as atividades especializadas (`NeuroAtividadesForm`, sem
-  Título próprio), a modalidade de fluxo (`InformeTipoForm`, a fila e a prévia
+  passo no quadro), a modalidade de fluxo (`InformeTipoForm`, a fila e a prévia
   `FluxoTipo` no quadro), as modalidades de formulário (`InformeModalidadeForm`,
   a grade de colunas e campos no quadro), de aviso (`PublicacaoModalidadeForm`,
   template e slots no quadro), de diário de rotina, de diário de instrução e de
@@ -4178,9 +4128,8 @@ diário na etapa **Diário de instrução**.
   (`curso_tipo`, `curso`, `projeto`, `curso_vinculo`), lista de presença
   (`lista_presenca`; o tipo da lista não é entidade: é uma
   **modalidade de fluxo**, a mesma dos informes), diário de instrução (`legenda` e
-  `diario`), metodologia didática (`metodologia`), designação (`docencia`),
-  atividades especializadas (`neuro_atividade`) e livro de notas (`livro_notas`,
-  uma linha por nota).
+  `diario`), metodologia didática (`metodologia`), designação (`docencia`) e
+  livro de notas (`livro_notas`, uma linha por nota).
   Cada entidade tem o seu cabeçalho (`csv::CABECALHOS`) — **sempre `tipo`,
   `id` e os campos do formulário**: não há coluna que a tela não peça (Nome e
   Descrição só onde a etapa pede; o Título é o rótulo nos demais) e o `id` é só
@@ -4844,6 +4793,19 @@ vazia = ausente sem motivo, como no formulário).
     analista (`caixas::enquete_com_checklist()` cobre `lista_presenca`). Sem modalidade — o CSV
     da lista, com `tipocodigo` — o tipo vem do payload, sem check-list.
 
+    **Edição das listas cadastradas** (só a gestão, `manage` — a API já recusa `id`
+    sem ela): o **Editar** de `ListaPresencas` lê `lista_presenca_detalhar` e abre o
+    `ListaPresencaForm` com `registro` (Título, declarações, observações, os eventos
+    do snapshot — a matriz reabre nas agendas e no dia deles; `eventos_da_lista()`
+    devolve `agendaid` — e a marcação, o motivo e a observação de cada discente), com
+    o `AvisoEdicao`, **Cancelar** e **Salvar lista**. `salvar_lista()` com `id`
+    regrava a `_enquete` (Título), a linha da lista e o snapshot de eventos e
+    discentes (`gravar_snapshot()`, a mesma gravação da criação) **sem** recopiar o
+    fluxo: modalidade, modalidade de fluxo, check-list, etapas, caixas, pareceres e o
+    **docente designado** (dono da etapa 1) ficam como na criação, e a subturma e o
+    prazo não são exigidos de quem corrige. A retificação de presença do discente é
+    mantida quando a marcação dele não muda. A auditoria leva `edicao: true`.
+
     **Assinatura do docente**: quem assina a lista é o **docente designado** da
     unidade didática (`docencias` vigente + ocupação `Docente`), escolhido no
     formulário entre `listas_presenca::docentes_das_unidades()` (ação
@@ -4906,8 +4868,19 @@ vazia = ausente sem motivo, como no formulário).
     matriz é **igual à da Programação**: a semana do dia (segunda a domingo), um
     dia embaixo do outro, pela `GradeSemana` (entregue no snippet `conteudo` de
     `MatrizAgendaEvento`, sem as caixas de replicação), com o card de seleção e os
-    selos de cada formulário — na lista, listas, Sem subturma, Fora do prazo e
-    Outro encontro; no diário, Sem designação/papel —, a **caixa de marcação**
+    selos de cada formulário — na lista, listas, Sem subturma, Fora do prazo,
+    Outro encontro e, quando a unidade do evento ainda não tem plano, Sem plano de
+    aprendizagem com o atalho **Montar plano** (`gestao.php?abrir=plano&unidadeid=N`;
+    a lista não exige plano, o aviso é informativo); no diário, Sem designação
+    vigente ou Sem papel de docente —, a **caixa de marcação**. O aviso e o atalho
+    são **um componente só** (`programacao/AvisoSemPlano.svelte`: selo, motivo e
+    **Montar plano**), usado pela lista, pelo diário de plano, pelo **diário de
+    rotina** (snippet `avisoEvento` do `MatrizSelecaoEventos`, modo `selecaoDias`;
+    no diário de plano ele entra no card) e pela **Programação** — card e semana,
+    **abaixo** do card porque ele é um `<button>`, e o **detalhe do dia**
+    (`ModalDia`, pelo id gravado do evento). Na Programação o motivo vem de
+    `planomotivo` em `programacao::matriz()` (uma consulta de
+    `eventos_planejados()` e outra de `unidades_com_plano()` por dia).
     do card (`CartaoMatriz`: quadrado próprio, vazio ou preenchido em
     `--sys-brand` com o `CheckOutline` branco, sobre o checkbox nativo
     transparente que mantém teclado e leitor de tela, e o card marcado com anel
@@ -5115,13 +5088,16 @@ viram erro de prévia.
   e `projetoatividades`, passo `2026111732`). Com essa categoria a etapa única abre
   a ficha em **duas etapas** (barra numerada `.gs-md-etapas` no topo da coluna de
   conteúdo, pelo `CadastroModerno`): **Caracterização** (contextualização,
-  relevância do projeto e problema identificado, nesta ordem) e **Planejamento**
-  — uma lista de **etapas**, cada uma com **título**, **recursos necessários** e
-  uma ou mais **atividades** com **título** e **local** — as atividades **não**
-  relacionam conteúdos curriculares (passos `2026111733`/`2026111734`, que
-  arquivaram o cronograma antigo em GA-07 e inverteram a hierarquia). Os textos da
-  caracterização vão em JSON pelas chaves de `unidades::PROJETO_CAMPOS` e o
-  planejamento em `projetoatividades` (JSON de etapa → recursos/atividades),
+  relevância do projeto e problema identificado, nesta ordem) e **Atividades** —
+  uma lista **só de atividades** (o título de cada uma; **não há etapas nem
+  local**) e um campo **Recursos** único, que vale para todas as atividades. As
+  atividades **não** relacionam conteúdos curriculares. O antigo **Planejamento**
+  em etapas (passos `2026111733`/`2026111734`) foi convertido pelo passo
+  `2026111736`: as atividades das etapas entram na ordem (a etapa sem atividade
+  entra pelo título), os recursos das etapas se juntam por "; " no campo único e
+  o formato antigo foi arquivado em moodledata/migracao (GA-07). Os textos da
+  ficha vão em JSON pelas chaves de `unidades::PROJETO_CAMPOS` (a caracterização
+  e `recursos`) e as atividades em `projetoatividades` (`[{titulo}]`),
   espelhados em `UnidadesForm.svelte`;
   nenhum campo da ficha é obrigatório e o serviço só grava a ficha quando o tipo da
   unidade é **Projeto didático** — CSV e unidade de outra categoria preservam o
@@ -5131,6 +5107,31 @@ viram erro de prévia.
   a relevância do projeto. O cabeçalho passa a **Projeto didático /
   Novo projeto didático** e a coluna lateral continua com Título, tipo, sigla, cor,
   descrição e arquivado.
+- **Atividade complementar**: a categoria **Atividade complementar** abre a
+  **mesma ficha** do projeto didático (as duas etapas Caracterização e
+  Atividades, nas mesmas colunas `projetocampos`/`projetoatividades`), com duas
+  diferenças na Caracterização: **sem** Relevância e Problema identificado, e com
+  o seletor **Modalidade da atividade** **antes** da Contextualização —
+  `curso`, `palestra`, `oficina`, `evento`, `visita_tecnica` ou `outros`
+  (`unidades::MODALIDADES_ATIVIDADE`, espelho `MODALIDADES_ATIVIDADE` no
+  `UnidadesForm`; chave gravada em `projetocampos.modalidade`, vazia = não
+  escolhida, outra é recusada com `erro_atividade_modalidade_invalida`). Os
+  campos de cada ficha saem de `unidades::campos_da_ficha()` (`PROJETO_CAMPOS` ou
+  `ATIVIDADE_CAMPOS`): a gravação guarda só as chaves da categoria e a leitura
+  devolve as das duas. O cabeçalho passa a **Atividade complementar / Nova
+  atividade complementar**, a modalidade entra como selo e a lista embutida se
+  chama "Atividades complementares cadastradas". O Arquivo (ODT) continua só com
+  o documento do projeto didático.
+- **Estágio supervisionado**: a categoria **Estágio supervisionado** abre a
+  mesma ficha (Caracterização e Atividades, colunas `projetocampos`/
+  `projetoatividades`), com estas diferenças: na Caracterização **sem** Relevância
+  e Problema identificado e com o campo **Nome da organização concedente**
+  (linha de texto, `projetocampos.organizacao`) **antes** da Contextualização; em
+  Atividades **sem** o campo Recursos — só a lista de atividades
+  (`unidades::ESTAGIO_CAMPOS` = `organizacao` + `contextualizacao`, por
+  `campos_da_ficha()`). Cabeçalho **Estágio supervisionado / Novo estágio
+  supervisionado** e lista embutida "Estágios supervisionados cadastrados". Só a
+  **Disciplina** fica sem ficha.
 - **Códigos**: `unidade_proximo_codigo` gera `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_`
   + 4 dígitos crescentes, pelo maior sufixo já gravado (regra geral na §6).
 - **Conteúdo curricular**: exige ementas e oferece o tipo entre **Conceitual**,
@@ -5289,6 +5290,27 @@ ficam escondidos, como no Design, e o título do drawer é
   células; a segunda expande uma tabela de cada vez para reaproveitar a lógica
   de extração. Um lock Moodle impede análises simultâneas no plugin. A extensão
   é validada dentro de `ler()`, inclusive quando o arquivo vem do rascunho.
+- **Documento do projeto didático**: o mesmo Arquivo distingue os dois padrões
+  pelos campos. Com a tabela de identificação (seção A) e os blocos de ementa
+  (seção B) o documento é **disciplina** (plano de unidade com ementas e
+  conteúdos). Sem eles, com *PROJETO DIDÁTICO* ou *CARACTERIZAÇÃO* +
+  *ATIVIDADES*, é **projeto didático** (`extrair_projeto()`): Contextualização,
+  Relevância da atividade/do projeto e Problema identificado vão para
+  `projetocampos` (`unidades::PROJETO_CAMPOS`); a tabela da seção *ATIVIDADES*
+  (uma atividade por linha — cada parágrafo da célula conta como uma — ou, sem
+  tabela, os parágrafos da seção) vai para `projetoatividades`; e os itens da
+  seção *RECURSOS* entram juntos por "; " em `projetocampos.recursos`, sem
+  repetir (o ";"/"." do fim de cada item sai). O layout anterior, *PLANEJAMENTO*
+  com a tabela Etapa × Atividades × Recursos, continua lido do mesmo jeito (o
+  título da etapa sai). O documento não traz o nome do projeto: o Título vem do
+  nome do arquivo (`projeto_didatico_horta_escolar.odt` → "Projeto didático
+  Horta escolar"). A prévia mostra o selo **Projeto didático** e o aviso
+  `arquivo_aviso_projeto_didatico`; ficha vazia é `arquivo_erro_projeto_vazio`.
+  Relacionado a um projeto já cadastrado (`fichaatualizavel`, aviso
+  `arquivo_aviso_projeto_atualiza`), a importação **substitui a ficha** dele por
+  `unidades::salvar_ficha_projeto()` — Título, tipo e demais campos ficam; a
+  unidade de outra categoria não recebe a ficha
+  (`arquivo_aviso_projeto_outra_categoria`).
 - **Tela**: `frontend/src/curricular/ArquivoUnidades.svelte`, com input
   de arquivo no padrão do import (`.sys-campo`, como o CSV — não é anexo, então
   não usa `SeletorAnexo`), botão **Analisar arquivo**, cartões de prévia por
@@ -5687,7 +5709,7 @@ unidade).
   usuário remove capítulos, seleções (inclusive as criadas em livro de outra
   pessoa), relações e o ODT antes de apagar a linha do livro.
 
-### Itens avaliativos e atividades especializadas
+### Itens avaliativos
 
 - Tabela: `local_gestaoacademica_classificador_relacao` (`questionid`,
   `tiporelacao`, `relacaoid`, `usermodified` e as datas), com índice único por
@@ -5737,37 +5759,19 @@ unidade).
   nome (com `Nome#id`) e conteúdos pelo Título (até 4 de cada). Cada linha substitui as listas da questão
   (`classificador::importar_csv()` → `salvar_relacoes()`), e a ação
   `classificador_importar` (`manage`) entra na trilha de auditoria.
+- **Função cognitiva arquivada**: `classificador::funcoes()` devolve todas com `arquivado`. A tela
+  do classificador só oferece as ativas e, das arquivadas, as que a questão já tem (com o selo
+  "arquivada"); `salvar_relacoes()` recusa relacionar uma arquivada que a questão ainda não tinha
+  (`erro_classificador_funcao_arquivada`) e o upload de relações resolve a sigla/nome repetido para a
+  função **ativa** (`catalogo()` ordena as ativas primeiro). No **Perfil cognitivo** e no **mapa das
+  funções** entram as ativas e as arquivadas que ainda têm respostas, com o selo — elas saem quando as
+  questões forem reclassificadas.
 - **Privacidade**: a tabela entra em `TABELAS_COM_USUARIO_MODIFICADOR`; na
   exclusão do usuário o `usermodified` é zerado e a relação (que é da questão,
   não do usuário) permanece.
-- **Atividades especializadas**: tabela
-  `local_gestaoacademica_neuro_atividade` (`unidadecurricularid`, `courseid`,
-  `area` (neuroaprendizagem, psicopedagogia ou coordenação pedagógica —
-  seletor da tela, `neuro_atividades::AREAS`), `quizids`/`lessonids` em JSON,
-  `usermodified` e as datas) com **índice único
-  por unidade + curso**, porque a seleção é uma só por vínculo — `salvar()`
-  recusa o par repetido (`erro_neuro_atividade_duplicada`) e a edição reusa a
-  linha existente. `classes/local/servicos/neuro_atividades.php` é a porta de
-  leitura e escrita: `unidades()`, `cursos()` (os cursos do Moodle do
-  `courseids` do vínculo da unidade, em qualquer currículo), `quizzes()` e
-  `lessons()` do curso, `listar()`, `detalhar()`, `salvar()` e `excluir()`.
-  Os ids escolhidos são validados contra o curso escolhido
-  (`erro_neuro_unidade`, `erro_neuro_curso`, `erro_neuro_atividade_invalida`).
-- **API**: `neuro_unidades`, `neuro_cursos`, `neuro_quizzes`, `neuro_lessons` e
-  `neuro_atividade_listar` (leitura, `view`);
-  `neuro_atividade_salvar` e `neuro_atividade_excluir` (`manage`), com auditoria
-  das duas gravações. A tabela entra em `TABELAS_COM_USUARIO_MODIFICADOR`
-  (não tem `userid`: é da unidade, não do usuário), com metadados e exportação
-  próprios (`privacy:metadata:local_gestaoacademica_neuro_atividade`).
-- **CSV das atividades especializadas**: a etapa é a entidade `neuro_atividade`
-  (`tipo;id;unidade;curso;area;quizzes;lessons`), com **Exportar CSV** na lista
-  de cadastradas e **Upload em massa** (`upload`) no grupo
-  **Neuroaprendizagem** da sidebar. A unidade entra por Título e o curso do
-  Moodle por nome completo (ou `Nome#id`), a área pelo rótulo ou pela chave e
-  quizzes/lessons por nome ou id **do curso escolhido** — atividade de outro
-  curso é recusada e nome repetido no curso é ambíguo (use o id). O
-  classificador de itens avaliativos **não** é entidade de `csv::ENTIDADES`: as
-  relações têm o arquivo próprio e o upload em massa da seção Itens avaliativos.
+- **CSV das relações**: o classificador de itens avaliativos **não** é entidade
+  de `csv::ENTIDADES`: as relações têm o arquivo próprio e o upload em massa da
+  seção Itens avaliativos.
 
 ### Relatórios por estudante: Perfil cognitivo (estado × traço)
 
@@ -5803,6 +5807,9 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   rotina”) do dia **mais próximo** dentro da janela
   (`cognitivo::JANELA_DIAS`, o dia da tentativa ou até 10 dias antes — juntar
   todos os diários da janela daria todos os marcadores a quase toda ocasião).
+  O dia mais próximo é escolhido **por fonte** (`instrucao` = Diário de plano de
+  aprendizagem, `rotina` = diário de rotina, `perfil_cognitivo::contexto()`): a
+  rotina, registrada quase todo dia, não esconde o plano da aula de dias antes.
   Efeito = estado médio com o marcador − sem ele (pesos 1/EP²), com
   `MIN_OCASIOES_LADO` ocasiões de cada lado e **Bonferroni** pelo número de
   marcadores comparáveis. Ocasião sem diário fica fora dos dois lados.
@@ -5846,6 +5853,73 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   seletor, o item e o parecer livre; a leitura antiga (`neuro::relatorio()`/
   `evidencias()`, três camadas, resíduo por θ da tentativa e o modelo contextual
   logístico) saiu.
+- **Mapa das funções cognitivas** (fase 1 do modelo de perfis por função, card
+  `relatorios/MapaFuncoesCognitivas.svelte` logo depois da Leitura por função, tipos em
+  `relatorios/mapaFuncoes.ts`; chave `mapa` de `perfil_cognitivo::relatorio()`, calculada em
+  `perfil_cognitivo::mapa()`): a **medida** de cada função é a habilidade θ_f do discente na
+  **régua da TRI** — máxima verossimilhança com os `b` fixos, só com as respostas aos itens da
+  função —, **não o acerto bruto** (que aparece só como referência), convertida para 0–100 como
+  `100·P(θ, b = 0)` (chance de acerto num item de dificuldade média; a calibração centra os `b`)
+  com o intervalo de 95%. A **faixa** (`perfil_cognitivo::FAIXAS`: inicial 0, em desenvolvimento
+  40, consolidado 60, avançado 80 — hipotéticas, não são níveis oficiais de Feuerstein) sai da
+  medida, e quando o intervalo cruza duas faixas a função fica "entre" elas. **Em relação ao
+  discente**: θ_f contra θ₋f (a mesma referência da leitura), com Bonferroni pelo número de
+  funções comparadas — "mais desenvolvida", "a desenvolver" ou "na média do discente". Abaixo de
+  `MIN_RESPOSTAS` não há faixa nem comparação. Radar das medidas com a habilidade geral e
+  **evolução semanal** (θ_f só com as respostas da semana, segunda a domingo). Só leitura; o mapa
+  **não** entra no snapshot do Parecer cognitivo. As funções são as do cadastro (o modelo de
+  Feuerstein tem 29, importáveis pelo CSV de função cognitiva, que leva a `sigla`).
+- **Configuração cognitiva** (fase 2 do modelo de perfis por função; atalho **Configuração
+  cognitiva**, `AtomOutline`, no grupo **Cadastros** logo depois de Função cognitiva, chave
+  `configuracao_cognitiva` nas Autorizações; fluxo `configuracao_cognitiva`, etapa única na página,
+  com **Novo** — lista embutida e Exportar CSV — e **Upload em massa**): o **arquétipo** de perfil
+  (ex.: "Analítico-lógico"), tabela `local_gestaoacademica_configuracao_cognitiva` (passo
+  `2026111774`: `title` único `Configuração_cognitiva_` + 4 números, `sigla`, `description`,
+  `funcoes` JSON `[{funcaoid, peso}]`, `arquivado`). O nome evita colidir com o relatório "Perfil
+  cognitivo" e com o "Perfil por competências". Serviço `servicos/configuracoes_cognitivas.php`:
+  ao menos `MIN_FUNCOES` (2) funções, sem repetir, peso > 0 e ≤ `MAX_PESO` (100) com até duas casas
+  (vazio = 1, vírgula aceita); função **arquivada** só fica na configuração que já a tinha
+  (`erro_configuracao_cognitiva_funcao_arquivada`); sem a chave `funcoes` a edição preserva.
+  `listar()`/`detalhar()` devolvem cada função com `percentual` (peso ÷ soma). Excluir uma função
+  cognitiva a retira das configurações (`remover_funcao()`, em `competencias::excluir()`). API
+  `configuracao_cognitiva_listar`/`_detalhar`/`_proximo_codigo` (`view`) e `_salvar`/`_excluir`
+  (`manage`, auditadas na entidade `configuracao_cognitiva`), exclusão em lote por `excluir_lote`.
+  CSV `configuracao_cognitiva` = `tipo;id;codigo;sigla;descricao;funcoes` + `arquivado`, com
+  `funcoes` em `SIGLA:peso` separados por `|` (sigla, Título ou `Título#id`; a sigla repetida
+  resolve para a função ativa). Telas `gestao/ConfiguracaoCognitivaForm.svelte` (casca
+  `CadastroModerno`, quadro "Funções cognitivas e pesos" com a parte de cada peso),
+  `ListaConfiguracoesCognitivas.svelte` e `DetalheConfiguracaoCognitiva.svelte`. Só cadastro: a
+  compatibilidade do discente com cada configuração é a fase 3, e os arquétipos são hipotéticos.
+- **Compatibilidade com as configurações cognitivas** (fase 3; card
+  `relatorios/CompatibilidadeConfiguracoes.svelte` logo depois do mapa, tipos em
+  `relatorios/mapaFuncoes.ts`; chave `compatibilidade` de `perfil_cognitivo::relatorio()`,
+  calculada em `perfil_cognitivo::compatibilidade()` sobre `medidas_funcoes()`, a mesma medida do
+  mapa): para cada configuração **ativa**, a pontuação P_k é a média das medidas 0–100 das funções
+  dela, ponderada pelos pesos, só com as funções de medida suficiente (`MIN_RESPOSTAS`). A
+  **cobertura** é a parte do peso com medida: abaixo de `COBERTURA_MIN` (50%) ou com menos de 2
+  funções medidas, "dados insuficientes". O **intervalo de 95%** propaga a covariância entre as
+  medidas pelas respostas compartilhadas (item com várias funções conta em todas):
+  cov(θ̂_j, θ̂_l) ≈ Σ_comum p(1−p)/(I_j·I_l), método delta para a escala — sem ela o intervalo sai
+  estreito demais. "Em relação ao geral" = P_k − medida geral (a ordem não muda). **Predominante**
+  só quando a primeira se separa da segunda além de `Z` erros-padrão (com a covariância entre as
+  duas); senão, **combinada** — as que empatam com a primeira. Nenhum perfil é atribuído ao
+  discente; a compatibilidade **não** entra no snapshot do Parecer cognitivo (fase 4).
+- **Orientação pedagógica** (fase 4; card `relatorios/OrientacaoPedagogica.svelte` logo depois da
+  compatibilidade; chave `orientacao` de `perfil_cognitivo::relatorio()`, calculada em
+  `perfil_cognitivo::orientacao()`): **prioridade** é a função com medida suficiente e ao menos um
+  sinal — abaixo da habilidade do próprio discente (mapa, Bonferroni), intervalo inteiro na faixa
+  inicial, ou leitura `prolongada`/`momentanea` —, com os motivos, as **metodologias indicadas** no
+  cadastro da função, as **favoráveis** (metodologia com efeito positivo significativo nas condições
+  da aula do discente) e as **desfavoráveis** (a rever). **Pontos de apoio**: as funções acima do
+  próprio discente ou com o intervalo inteiro em consolidado/avançado. As metodologias indicadas
+  ficam na **função cognitiva** (`_funcao_cognitiva.metodologiaids`, JSON, passo `2026111777`;
+  multiselect "Metodologias indicadas" no `CompetenciasForm`, coluna na lista e coluna `metodologias`
+  no CSV `funcao_cognitiva`, pelo Título ou `Título#id`); sem a chave no envio a edição preserva, e
+  excluir a metodologia a retira das funções (`competencias::remover_metodologia()`, em
+  `metodologias::excluir()`). Sugestão para o professor, não prescrição.
+- **Snapshot do parecer (versão `perfil-cognitivo-3`)**: além da leitura estado × traço,
+  `cognitivo_parecer::evidencias()` congela o **mapa** (funções com medida: medida, intervalo, faixa,
+  posição relativa), a **compatibilidade** (predominante e cada configuração) e a **orientação**.
 - **Parecer cognitivo** (`cognitivo_parecer`, tabelas `_cognitivo_parecer` e
   `_cognitivo_parecer_rev`): o snapshot congela a leitura de
   `perfil_cognitivo::relatorio()` (versão `perfil-cognitivo-2`: categoria,
@@ -5886,30 +5960,24 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   ementa que aponta para as unidades (`unidadecurricularids`). A cadeia é
   resolvida em PHP por `elementos_por_unidade()`, uma vez por requisição — a
   consulta por `unidadecurricularid` no elemento não existe no schema.
-- **Situação acadêmica**: a mudança manual da gestão em curso acadêmico,
-  unidade didática e conteúdo curricular (`concluido`, `nao_concluido`,
-  `em_andamento`); a **ementa** tem situação própria e agrupa os conteúdos
-  curriculares da unidade. O antigo card **Situação Moodle** saiu da tela: o
+- **Situação acadêmica** (só leitura): a da unidade didática, das ementas e dos
+  conteúdos curriculares (`concluido`, `nao_concluido`, `em_andamento`), **automática**
+  pelo Diário de plano de aprendizagem (ver **Situação acadêmica automática** no Plano de
+  aprendizagem). O curso acadêmico **não tem situação** (saiu em `2026111766`). O antigo card **Situação Moodle** saiu da tela: o
   serviço ainda devolve `moodle` para leitura, mas o prontuário não mostra mais
   a conclusão do curso do Moodle.
-- **Tabela**: `_historico_status` (`userid`, `tiporef` = `curso`/`unidade`/
-  `ementa`/`conteudo`, `refid`, `status`, `observacao`, `usermodified` e datas), com
+- **Tabela**: `_historico_status` (`userid`, `tiporef` = `unidade`/
+  `ementa`/`conteudo` — `curso` só em instalações antigas —, `refid`, `status`, `observacao`, `usermodified` e datas), com
   índice único `userid + tiporef + refid`. Sem linha gravada, a situação é
   "não concluído".
-- **Sem linha do tempo**: a alteração entra **só** na trilha HMAC encadeada
-  (§10), uma linha por gravação (`historico_status_salvar`, entidade
-  `historico_status`). Não criar tabela de histórico da situação.
+- **Sem edição**: a tabela é escrita **só** por `situacoes_academicas` (derivada do
+  diário; a auditoria é a da ação que disparou o recálculo). As ações
+  `historico_status_salvar`/`historico_status_lote`, `historico_discente::salvar_status()`/
+  `salvar_status_lote()`, os seletores, o lote e os diálogos da tela saíram: não recriar.
 - **Conteúdos agrupados pela ementa**: `relatorio()` devolve, em cada unidade,
   `ementas` (id, nome, código, situação e os `conteudos` que a citam) além da
   lista plana `conteudos` que o resumo usa (um conteúdo pode estar em mais de
-  uma ementa). A tela mostra cada ementa com o seu seletor de situação e, sob
-  ela, os conteúdos; com `manage`, cada linha tem caixa de seleção e a ementa
-  tem **Selecionar todos os conteúdos da ementa**.
-- **Troca em lote**: **Aplicar aos selecionados** muda a situação dos conteúdos
-  marcados em uma chamada (`historico_status_lote`, `ids` + `status`), com a
-  mesma validação de `salvar_status()`, transação única e **uma** linha de
-  auditoria (ação `historico_status_lote`, entidade `historico_status`, a
-  contagem no lugar de uma linha por conteúdo).
+  uma ementa).
 - **Listas de presença e diários do estudante**: `relatorio()` devolve também
   `listas_presenca` (presença P/A, motivo da ausência com a sigla da legenda,
   curso, projeto, eventos, observações, data e se está arquivada) e `diarios`
@@ -5936,8 +6004,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   por unidade, por avaliação e por ementa, listas de presença e diários)
   continuam em seção própria, cada nota com a coluna **Ementa**.
 - **API**: `historico_usuarios`, `historico_relatorio` e `historico_informes`
-  (Acompanhamento, `RELATORIOS_COMUM` + `pode_ver`);
-  `historico_status_salvar` e `historico_status_lote` (`manage`).
+  (Acompanhamento, `RELATORIOS_COMUM` + `pode_ver`). Não há ação de gravação da situação.
 - **Privacidade**: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem alterou), com metadados próprios e
   exportação `privacy:export:historico_situacao`.
@@ -5958,12 +6025,38 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   para toda a turma do curso (`_curso_vinculo.turmaids`); cada discente recebe o seu
   plano pela **situação** da unidade, de cada ementa e de cada conteúdo — não
   concluído, em andamento ou concluído —, que é a de `_historico_status`, a mesma do
-  Relatório discente (gravada por `historico_discente::salvar_status()`).
+  Relatório discente, **automática** (abaixo).
 - **Quem edita e executa**: a gestão (`manage`) em qualquer unidade e o **docente
   designado** só nas unidades da designação em vigor
   (`planos_aprendizagem::pode_editar_unidade()`); o discente só **visualiza o
   próprio** plano (o servidor força `discenteid` = usuário e não devolve a lista de
   discentes). Todas as ações têm `null` no mapa: a guarda é do serviço.
+- **Situação acadêmica automática** (versão `2026111766`, serviço
+  `servicos/situacoes_academicas.php`): **não há controle manual** da situação em nenhuma
+  tela nem API — a Execução do plano, a edição no diário e no Relatório discente e a situação
+  do curso acadêmico saíram (as linhas manuais foram arquivadas em moodledata/migracao,
+  GA-07, e recalculadas no upgrade). A regra, por discente e unidade, sobre os eventos do
+  plano da turma (`_plano_evento`, nos cursos acadêmicos em cuja turma o discente está e
+  visíveis à subturma dele — evento sem subturma vale para a turma):
+  - **conteúdo**: diário do discente (`_plano_discente_evento`) em **todos** os eventos do
+    plano que trabalham o conteúdo = **concluído**; em alguns = **em andamento**; em nenhum
+    (ou conteúdo sem evento) = **não concluído**;
+  - **ementa**: pelos conteúdos dela na unidade (todos concluídos = concluído; algum
+    iniciado = em andamento); a ementa sem conteúdo usa os eventos dela;
+  - **unidade**: pelos conteúdos de todas as ementas da unidade (e as ementas sem conteúdo).
+  Exceções por evento (versão `2026111767`): **reprogramação** — evento com reprogramação
+  na lista de presença (`diarios::reprogramadas()`, sobre
+  `listas_presenca::reprogramacoes_por_eventos()`) conta só na **unidade reprogramada**
+  (sai da original; o diário dele, com `unidadeids` da reprogramada, entra nela mesmo sem
+  linha do plano); **divergência** — quando o diário do discente no evento registra
+  ementas ou conteúdos, o evento conta para **o que foi registrado para ele** (o previsto
+  no plano da turma e retirado dele deixa de pesar; o acrescentado passa a pesar);
+  registro sem ementa nem conteúdo (o criado pelas observações) usa o plano da turma.
+  "Não concluído" é o padrão e não deixa linha. Recalculam: `diarios::salvar()`
+  (`recalcular_eventos()`), `diarios::excluir_diarios()` e `remover_eventos()` (programação),
+  `planos_aprendizagem::salvar_observacao()` (registro novo) e `salvar_topico()` (o plano da
+  turma mudou: `recalcular_curso()`, todos os discentes da turma na unidade);
+  `recalcular_tudo()` é do upgrade. Não recriar edição manual nem a situação do curso.
 - **Leitura** (`plano_aprendizagem_plano` → `planos_aprendizagem::plano()`): a unidade
   (com a situação do discente escolhido), os **tópicos** dos cursos do Moodle do
   vínculo da unidade no currículo (`_curriculo_vinculo.courseids` → `course_sections`,
@@ -5982,42 +6075,121 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   curso Moderno (`format_modern_plano*`, tópico × evento × metodologia, com ementas e
   conteúdos por tópico nas opções da seção) continua independente. Privacidade:
   `TABELAS_COM_USUARIO_MODIFICADOR` e metadados próprios.
-- **Telas** (`gestao/PlanoAprendizagem.svelte` + `gestao/plano/`): três botões de modo
+- **Telas** (`gestao/PlanoAprendizagem.svelte` + `gestao/plano/`): dois botões de modo
+  (Visualização e Edição; a **Execução** saiu em `2026111766`)
   — só para quem edita a unidade; quem não edita cai direto na Visualização:
   - **Edição do plano** (`plano/EditorPlano.svelte`, na disposição da referência
-    `planoAprendizagem.png`): filtro de **agendas** e três colunas — os **tópicos**
-    do curso do Moodle à esquerda (agrupados pelo curso, com o número e a contagem de
-    eventos); no centro o **calendário** do mês (`lib/CalendarioMes.svelte`, com a
-    contagem dos eventos do dia), os **eventos do tópico** com a remoção e o
-    **currículo do tópico** (ementas e conteúdos escolhidos); à direita os **eventos
-    do dia** escolhido, cada um com marcação e, marcado, as **metodologias**,
-    **ementas** e **conteúdos curriculares das ementas escolhidas** (sem ementa o
-    seletor de conteúdos fica desabilitado; tirar uma ementa tira os conteúdos dela).
-    O rascunho é do tópico e vai ao servidor por `plano_aprendizagem_topico_salvar`
+    `planoAprendizagem.png`), em **dois passos e em ciclos**: primeiro as
+    **escolhas** — um ou mais **tópicos** do curso do Moodle (caixas de seleção à
+    esquerda, agrupados pelo curso, com Todos/Nenhum e a contagem do plano), as
+    **metodologias didáticas**, as **ementas** e os **conteúdos curriculares das
+    ementas escolhidas** (sem ementa o seletor de conteúdos fica desabilitado;
+    tirar uma ementa tira os conteúdos dela), no centro, com o **calendário** do mês
+    (    `lib/CalendarioMes.svelte`, com a contagem dos eventos do dia) e o filtro de
+    **agendas**; depois os **eventos** do dia escolhido, à direita, marcados em
+    **vários** — a marcação **atravessa os dias** (trocar de dia não desmarca; a
+    lista **N evento(s) marcado(s) em M dia(s)** mostra os marcados de todos os
+    dias, com a desmarcação de cada um) — e aplicados de uma vez pelo **Aplicar
+    aos N evento(s) marcado(s)**: cada evento entra em **cada** tópico escolhido
+    com aquelas metodologias, ementas e conteúdos, e a marcação é limpa para o
+    ciclo seguinte (as escolhas podem ser trocadas e repassadas a outros eventos). O rascunho é da unidade
+    (tópico → evento → escolhas), aparece em **Eventos no plano** (um accordion por
+    tópico, com as escolhas de cada evento, o **Editar** — troca as metodologias,
+    ementas e conteúdos **daquele evento naquele tópico**, sem reaplicar os demais —
+    e o Remover) e vai ao servidor por
+    `plano_aprendizagem_topico_salvar` — **uma chamada por tópico alterado, com a
+    lista completa do tópico**, porque o serviço substitui a lista dele
     (confirmação do §9, auditoria na entidade `plano_evento`), com **Desfazer**; as
-    **ementas e conteúdos** da unidade com os selos **No plano**/**Falta vincular**,
-    o aviso do que ainda falta vincular a um tópico e as competências de cada
-    conteúdo; e as **avaliações** seguem abaixo do editor.
-  - **Execução do plano de aprendizagem** (em lote): os **discentes da turma** são
-    uma lista com caixa de seleção (**Selecionar todos**/Limpar), e a unidade
-    didática, cada ementa e cada conteúdo têm caixa própria para a aplicação em
-    lote; a barra **Situação** + **Aplicar a N item(ns) de M discente(s)** deixa as
-    combinações pendentes (destacadas) até **Salvar situações**, com a confirmação
-    do §9. Com um discente marcado cada item mostra o seletor de situação dele; com
-    vários, o resumo por situação (o rótulo de cada uma e quantos discentes estão
-    nela).
-    A leitura é `plano_aprendizagem_situacoes`
-    (`planos_aprendizagem::situacoes()`, as situações de cada discente marcado na
-    unidade, nas ementas e nos conteúdos dela) e a gravação é uma chamada só,
-    `plano_aprendizagem_situacoes_salvar` (`planos_aprendizagem::salvar_situacoes()`),
-    que confere a turma do curso e que cada referência é da unidade, grava tudo numa
-    transação e audita **uma** linha (entidade do histórico discente) com a lista de
-    alterações em `dados`. A ação antiga `plano_aprendizagem_situacao_salvar`
-    (um discente, uma referência) continua no mapa, sem uso na tela.
+    **avaliações** seguem abaixo do editor.
   - **Visualização do plano de aprendizagem**: tópicos com os eventos e, em cada um,
     as metodologias, ementas e conteúdos; ementas e conteúdos com as competências e a
-    situação (do discente escolhido, opcional para quem edita); avaliações — tudo
-    somente leitura.
+    situação (do discente escolhido, opcional para quem edita); avaliações — somente
+    leitura, **exceto** as **observações** e os **fatos observados** do discente
+    escolhido em cada evento: quem edita a unidade (gestão e docente designado) abre
+    **Editar observações e fatos** no evento (ou **Registrar…**, quando ainda não há
+    registro e a lista de presença do evento marca o discente, presente ou ausente —
+    `presenca` P/A por evento em `plano()`, que a Visualização mostra como o selo
+    **Ausente**; com o catálogo `fatos` das legendas Fatos observados) e grava com a
+    confirmação do §9 por `plano_aprendizagem_observacao_salvar` (`null` no mapa) →
+    `planos_aprendizagem::salvar_observacao()`, que muda **só** `observacao` e
+    `fatolegendaids` de `_plano_discente_evento` (metodologias, ementas e conteúdos do
+    discente ficam), recusa discente fora da turma, evento fora da unidade, fato fora
+    da modalidade e, sem registro, discente que a lista do evento não marca (`erro_diario_estudante_ausente`);
+    auditoria na entidade `plano_discente_evento`, só ids e contagem. O discente não
+    edita o próprio plano.
+- **Discente vê só a própria subturma**: para quem não edita a unidade (o discente),
+  `planos_aprendizagem::plano()` recorta os eventos da unidade aos da **subturma do
+  discente** — o evento cujo `_programacao_evento.subturmaids` tem uma subturma dele
+  (`listas_presenca::subturmas_do_usuario()`); o evento **sem subturma** é da turma
+  inteira e continua visível. O recorte é no servidor, antes de montar os tópicos, o
+  plano do discente nos eventos e as marcas "no plano" das ementas e conteúdos — a
+  tela não recebe os eventos das outras subturmas. Quem edita (gestão e docente
+  designado) segue vendo todos.
+- **Reativo ao diário**: a tela relê o plano quando a **versão** dele muda —
+  `plano_aprendizagem_versao` (`null` no mapa) → `planos_aprendizagem::versao()`,
+  assinatura de contagem + maior `timemodified` + maior id do plano da turma
+  (`_plano_evento`), dos registros do Diário de plano de aprendizagem nos eventos do
+  plano (`_plano_discente_evento`; o discente pesa só os dele) e das situações
+  (`_historico_status` da turma, ou só do discente). A tela consulta a cada **30s** com a
+  aba visível e ao voltar à aba; o `DiarioForm`, o `PlanoDiscenteDiario` e as gravações
+  do próprio Plano chamam `avisarPlanoAlterado()` (`lib/planoAlterado.ts`,
+  `BroadcastChannel`), e a tela aberta em outra aba confere na hora. Não relê com
+  trabalho em andamento (modo Edição, situações pendentes ou marcadas, observações em
+  edição ou confirmação aberta): a mudança entra na consulta seguinte.
+- **Modo inicial**: o Plano abre na **Visualização** para todos (é o primeiro botão de
+  modo); o atalho **Montar plano** (`?abrir=plano&unidadeid=N`) abre na **Edição**.
+- **Desenho da Visualização — Calendário de aprendizagem** (`gestao/plano/VisualizacaoPlano.svelte`,
+  referência `PainelPlano.png`, versão `2026111759`): cabeçalho **sem ícone** cujo título é
+  "<curso acadêmico> | <unidade didática>" (com a sigla; o texto "Calendário de aprendizagem"
+  saiu do título na `2026111763`), a situação da unidade do discente escolhido abaixo e o
+  seletor **Discente** à direita para quem edita; à esquerda o **Progresso da unidade**
+  (anel em `conic-gradient` com os conteúdos concluídos/em andamento/pendentes — com
+  discente, pela situação dele; sem discente, pelos eventos do conteúdo já realizados) e os
+  **Filtros** (Eventos da unidade = os do plano, Avaliações e Outras atividades = eventos da
+  unidade fora do plano, desmarcado); à direita o **calendário** com as vistas **Mês**,
+  **Semana** (domingo a sábado do dia escolhido) e **Lista**, cada dia marcado por evento
+  (fundo azul-claro e ponto), avaliação (frasco; a data é a abertura do questionário de
+  `quizdatas`) ou concluído (todos os diários do dia registrados, verde). Abaixo, **Eventos de dd/mm/aaaa**
+  em linha do tempo (horário, "Tópico NN • <curso do Moodle>", metodologias e conteúdos; o
+  card abre o status do **Diário de aprendizagem**, o **Registrar diário**
+  `?abrir=diario&eventoid=N` e o "Plano do discente no evento" com a edição das observações
+  e fatos — o snippet do pai), ao lado **Avaliações no mês** (clicar leva ao dia), a
+  **legenda** e, por fim, os **Conteúdos da unidade** com a barra de progresso. A barra de cada conteúdo, **com discente**, vem do servidor (`progresso` `{feitos, total}` do conteúdo em `plano()`, por `situacoes_academicas::progresso_conteudos()`) e usa a **mesma** regra da situação gravada — subturma, reprogramação e divergência do diário (`eventos_que_valem()`, compartilhado com `recalcular()`) —, para não divergir do anel; sem discente, conta os eventos do plano que já aconteceram. Não recalcular o progresso do discente na tela. O
+  calendário trabalha com a data de calendário (`aaaa-mm-dd`, fuso do site), nunca com o
+  timestamp no fuso do navegador. A Edição segue com a seção "Ementas e
+  conteúdos curriculares da unidade" e as avaliações editáveis. A barra lateral do modelo
+  não foi reproduzida: a navegação é a do plugin. Os **Prazos (Diário de aprendizagem)** do
+  modelo (card, filtro, marca no dia e legenda) saíram a pedido (`2026111762`): não recriar.
+- **Evento reprogramado** (versão `2026111768`): o evento que uma lista de presença
+  reprogramou para outra unidade aparece **no plano da unidade reprogramada** —
+  `plano()` inclui os eventos de `eventos_reprogramados_para()` (lista com `reprogramacao`
+  e `unidadereprogramadaid` = a unidade) em `eventos` (com `reprogramadode`, as unidades
+  originais) e devolve em `reprogramados` os que nenhum tópico da unidade trabalha, com o
+  diário e a presença do discente; a Visualização os põe no calendário e na linha do tempo
+  como "Reprogramado de <unidade>" (sem comparação de divergência: o plano da turma deles é
+  o da unidade original). Na unidade original o evento continua nos tópicos (a Edição não
+  perde a linha do plano) com o selo **Reprogramado para <unidade>** (`reprogramadopara`).
+  O evento reprogramado **para** a unidade fica **fora da Edição** dela (versão
+  `2026111769`): o `EditorPlano` usa `eventosEditaveis` (sem `reprogramadode`),
+  `salvar_topico()` recusa o evento (`erro_plano_evento_invalido`) e `plano()` não o põe nos
+  tópicos da unidade — ele aparece só em `reprogramados`.
+  `salvar_observacao()` aceita os eventos reprogramados para a unidade.
+- **Divergência do diário com o plano da turma** (Visualização, versão `2026111764`): com um
+  discente escolhido (ou o próprio discente), cada evento compara o que o **Diário de plano de
+  aprendizagem** registrou para ele (`discente.metodologias/ementas/conteudos` de `plano()`) com
+  o plano da turma no evento (a união dos tópicos): o card do evento ganha o selo **Diverge do
+  plano da turma (N)** e o "Plano do discente no evento" o quadro "Diferenças em relação ao plano
+  de aprendizagem da turma" (`+` fora do plano da turma, azul; `−` previsto e não registrado,
+  riscado em vermelho — o mesmo desenho do diário), e a coluna da direita tem o card
+  **Divergências do plano da turma** com todos os eventos divergentes (de todos os meses, cada um
+  com o quadro e o **Mostrar no calendário**). Sem discente o card pede a escolha. Só leitura,
+  calculado na tela; a divergência é permitida.
+- **Relacionamentos do conteúdo com eventos**: em "Ementas e conteúdos curriculares da
+  unidade" (Edição; na Visualização, a ementa sem discente escolhido) cada **ementa** e cada **conteúdo** mostram o selo **N
+  evento(s)** — quantos eventos **distintos** do plano gravado os citam (o mesmo evento
+  em dois tópicos conta uma vez; `eventos` de cada ementa e de cada conteúdo em
+  `plano()`; a ementa conta pelos `ementaids` da linha do plano). Para o discente, a contagem
+  segue o recorte da subturma dele. O rascunho não salvo da Edição não entra.
 - **Avaliações compartilhadas**: as avaliações do plano são as **mesmas** do vínculo da
   unidade no currículo (aba Avaliações do formulário do currículo e modal do formato
   Moderno). `plano/AvaliacoesPlano.svelte` lista, acrescenta (modalidade obrigatória,
@@ -6352,6 +6524,9 @@ npm exec -- vite build --mode relatorios
   **é versionado**: o Moodle não compila nada em produção.
 - Rebuildar sempre que mudar `src/` ou `styles/theme.css`.
 - Após gerar arquivos: `chgrp www-data -R .` e `chmod g+s` nos diretórios.
+- O CSS do bundle é servido como arquivo estático (`shell::require_css()`), fora do
+  `jsrev` do requirejs: a URL leva `?v=<data do arquivo>` para o navegador não
+  reaproveitar o CSS antigo depois de um rebuild. Não tirar o parâmetro.
 - **Nunca** servir `styles/theme.css` por `$PAGE->requires->css()`: é a fonte do
   Tailwind (`@import "tailwindcss"; @plugin "flowbite/plugin"`), não CSS pronto. O
   navegador resolveria os `@import` relativos e daria 404 em
@@ -6435,6 +6610,7 @@ verificado.
 | PDF do “Relatório em PDF” com blocos repetidos e páginas em branco | impressão por `visibility`: os outros `.gs-relatorio-impressao` da página também aparecem (sobrepostos, `position: absolute`) e o que fica escondido continua ocupando altura | o documento vai para o fim do `<body>` (`use:portal`, `lib/portal.ts`) e, com a marca `body.gs-imprimindo-fichas` (posta antes do `print()` e tirada no `afterprint`), todo o resto sai com `display: none` — a impressão leva só as fichas |
 | PDF do card **Relatórios** (enquetes) e do **Relatório em PDF** do diário de rotina sai em branco ou com a 1ª folha vazia | a regra de impressão dependia da marca `gs-imprimindo-fichas`, que o `RelatoriosPainel` tira no `afterprint`, e o documento era apagado nesse evento: a pré-visualização montada depois pegava a página sem a marca (o Moodle invisível empurra o documento) ou sem o documento | a regra vale pela presença do documento (`body:has(> .gs-pdf-enquetes-doc)` / `.gs-pdf-rotinas-doc`), ele fica `position: absolute; top: 0` e só é descartado na próxima interação, numa nova exportação ou ao fechar o card |
 | Ao editar, o `<select>` da modalidade de fluxo abre vazio | `fluxo_tipo_listar` devolve `id` em texto (`"197"`) e o formulário guarda o `tipoid` como número: o `bind:value` compara estritamente | `<option value={Number(tipo.id)}>` nos selects de id |
+| Plano de aprendizagem (e listas de eventos) mostra o evento um dia antes (01/11 aparece em 31/10) | o dia da programação é a meia-noite do **site** (Europe/London) e a tela formatava o timestamp no fuso do navegador (UTC−3: 21:00 do dia anterior) | `shell::mount()` passa `fusoSite` (`core_date::get_server_timezone()`) e `montarApp` o registra (`definirFusoSite`); a tela usa `dataDoCalendario(datacalendario, ts)` (quando o serviço devolve `datacalendario`), `dataDoDia(ts)`, `isoNoFusoSite(ts)` e `diaDoEvento(evento)` de `lib/datas.ts`/`plano/tipos.ts`, que formatam no fuso do site; nunca `dataCurta(evento.data)` num dia de programação |
 | Botão do relatório mostra “Detalhes <título>” (e os cabeçalhos “Selecionar”/“Ações” aparecem) | `.gs-oculto` definido no `<style>` do `RelatoriosPainel` sem `:global`: o Svelte escopa a regra e ela não chega aos `paineis/*.svelte` | a regra é `:global(.gs-oculto)` no `RelatoriosPainel`; classe usada em componente filho precisa de `:global` (ou da classe do tema) |
 
 ## 22. Checklist de alteração
@@ -6476,9 +6652,8 @@ verificado.
   função cognitiva, **modalidade de fluxo, check-list e legenda**), cada um
   abrindo a etapa única do seu cadastro (Legenda_, com as checkboxes de motivo de
   ausência e fato observado), separado do **Informe** (etapas Modalidade de informe e Informe, com os campos da modalidade — textarea ou input — obrigatórios no formulário)
-- [ ] Itens avaliativos (drawer próprio: classificador e upload das relações) e
-  Atividades especializadas (drawer próprio: nova e cadastradas), unidade →
-  curso do Moodle do vínculo → quizzes/lessons, com salvar, lista, edição e exclusão confirmada
+- [ ] Itens avaliativos (drawer próprio: classificador e upload das relações), com a
+  relação das questões às funções cognitivas e à importação em massa do CSV
 - [ ] Páginas e hook de navegação verificados (sem página principal: as três
   seções com o menu horizontal e o item do menu do Moodle levando à Caixa)
 - [ ] Autorizações: matriz por perfil, padrão sem linha gravada e ponte de

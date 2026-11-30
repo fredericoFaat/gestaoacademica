@@ -8,7 +8,7 @@
     import DiarioForm from './DiarioForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
 
-    // Novo diário de instrução / nova lista de presença embutidos
+    // Diário de plano de aprendizagem / nova lista de presença embutidos
     // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
     // Moderno abre esta página em um iframe, no modal sobre a programação. Só o
     // card do serviço, com o evento já escolhido; o resto da Gestão fica de fora.
@@ -19,7 +19,7 @@
     let fluxo = $derived(config.embutido as Fluxo);
     let permitido = $derived(Boolean(config.permitido));
     let podeVer = $derived(config.podeVer !== false);
-    let rotulo = $derived(fluxo === 'diario' ? 'diário de instrução' : 'lista de presença');
+    let rotulo = $derived(fluxo === 'diario' ? 'diário de plano de aprendizagem' : 'lista de presença');
     // Consumido uma vez pelo formulário (aoEventoInicial).
     let eventoInicial = $state<EventoInicial | null>(untrack(() => {
         const pedido = config.abrir as EventoInicial | null | undefined;
@@ -77,7 +77,7 @@
     {#if !permitido}
         <Alerta tom="erro" papel="alert">Seu perfil não tem acesso a {rotulo}.</Alerta>
     {:else if fluxo === 'diario'}
-        <DiarioForm {config} aoSalvo={salvo} aoErro={erro} {versao} {eventoInicial}
+        <DiarioForm {config} aoSalvo={salvo} {eventoInicial}
             aoEventoInicial={() => (eventoInicial = null)}
             aoDetalharMetodologia={podeVer
                 ? (registro, gatilho) => (detalheMetodologia = { registro, gatilho })

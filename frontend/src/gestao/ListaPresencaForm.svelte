@@ -1,3 +1,32 @@
+<script module lang="ts">
+/** Lista cadastrada aberta para edição (`lista_presenca_detalhar`). */
+export interface ListaPresencaEdicao {
+    id: number;
+    enqueteid: number;
+    title: string;
+    name?: string;
+    tipoid: number;
+    tiponome?: string;
+    modalidadeid?: number;
+    modalidadenome?: string;
+    projetoid: number;
+    projetonome?: string;
+    docentenome?: string;
+    docenteid: number;
+    docenteausente: number;
+    acessoirregular: number;
+    presencadeturma: number;
+    reprogramacao: number;
+    unidadereprogramadaid: number;
+    observacoes: string;
+    eventos: {
+        eventoid: number; data: number; datacalendario?: string; nome: string; starttime: string;
+        endtime: string; unidadeids: number[]; courseids: number[]; agendaid?: number;
+    }[];
+    alunos: { userid: number; presenca: string; motivolegendaid: number; observacao: string }[];
+}
+</script>
+
 <script lang="ts">
     import PainelServico from './PainelServico.svelte';
     import { rotuloLegenda } from '../lib/legendas';
@@ -6,15 +35,17 @@
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { SEM_DATA, dataCurta, hojeInputData } from '../lib/datas';
+    import { SEM_DATA, dataCurta, dataDoCalendario, hojeInputData } from '../lib/datas';
     import { chaveDoDia } from '../lib/calendario';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
         Agenda,
         HorarioModalidade,
@@ -30,14 +61,24 @@
         username: string;
     }
 
+
     let {
         config,
         aoSalvo,
         eventoInicial = null,
         aoEventoInicial = () => {},
+        registro = null,
+        aoCancelar = () => {},
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        /**
+         * Lista cadastrada em edição (só a gestão): o formulário abre com o snapshot e
+         * grava com `id`. Modalidade, fluxo e docente designado ficam como na criação.
+         */
+        registro?: ListaPresencaEdicao | null;
+        /** Sai da edição (o App limpa o registro). */
+        aoCancelar?: () => void;
         /**
          * Evento da programação pedido pelo link direto
          * (`gestao.php?abrir=listapresenca&eventoid=N`): a lista nova abre com o curso,
@@ -178,8 +219,10 @@
     let tipoSelecionado = $derived(tipos.find((tipo) => Number(tipo.id) === Number(tipoid)) ?? null);
     // A modalidade de fluxo é a da modalidade escolhida: o servidor também a deriva e
     // ignora o `tipoid` do cliente.
+    let editando = $derived((registro?.enqueteid ?? 0) > 0);
     $effect(() => {
-        tipoid = Number(modalidadeSelecionada?.tipoid ?? 0);
+        // Na edição o fluxo já foi copiado: vale o tipo gravado na lista.
+        tipoid = editando ? Number(registro?.tipoid ?? 0) : Number(modalidadeSelecionada?.tipoid ?? 0);
     });
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
@@ -336,7 +379,8 @@
             return;
         }
         docentes = r.docentes;
-        if (!docentes.some((docente) => docente.id === docenteid)) {
+        // Na edição o docente é o gravado (dono da etapa 1): não é trocado aqui.
+        if (!editando && !docentes.some((docente) => docente.id === docenteid)) {
             docenteid = 0;
         }
     }
@@ -448,7 +492,7 @@
         evento.preventDefault();
         erro = '';
         aviso = '';
-        if (!modalidadeid) {
+        if (!modalidadeid && !editando) {
             erro = 'Selecione a modalidade de lista de presença.';
             return;
         }
@@ -460,12 +504,13 @@
             erro = 'Selecione ao menos um evento na matriz agenda × evento.';
             return;
         }
-        if (!dentroDoPrazo) {
+        // Na edição a subturma e o prazo já foram conferidos na criação.
+        if (!dentroDoPrazo && !editando) {
             erro = 'O tempo limite da agenda de um dos eventos escolhidos já passou: marque “Acesso irregular” ou remova-o da lista.';
             return;
         }
         // A opção que liberou um evento pode ter sido desmarcada depois da escolha.
-        if (!selecionados.every(pertenceAoEvento)) {
+        if (!editando && !selecionados.every(pertenceAoEvento)) {
             erro = 'Você não está na subturma de um dos eventos escolhidos: marque “Presença de turma” ou remova-o da lista.';
             return;
         }
@@ -489,7 +534,7 @@
             erro = 'Selecione a unidade didática da reprogramação.';
             return;
         }
-        if (!docenteausente && !docenteid) {
+        if (!editando && !docenteausente && !docenteid) {
             erro = 'Selecione o docente responsável que recebe a lista ou marque “Docente ausente”.';
             return;
         }
@@ -539,6 +584,8 @@
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
+            // Com id a API regrava o snapshot da lista (só a gestão); sem id, cria.
+            id: editando ? registro?.enqueteid : undefined,
             entidade: 'lista',
             // O servidor lê o Título em `title` (§6): só `name` fazia o valor
             // digitado ser trocado pelo automático.
@@ -565,6 +612,11 @@
         salvando = false;
         if (!r.ok) {
             erro = r.error;
+            return;
+        }
+        if (editando) {
+            listaAberta = false;
+            aoSalvo('Lista de presença atualizada.');
             return;
         }
         aoSalvo(docenteausente
@@ -598,6 +650,8 @@
      */
     async function carregarProximoTitulo(): Promise<void> {
         const requisicao = ++requisicaoTitulo;
+        // Na edição o Título é o gravado: a sugestão não o substitui.
+        if (editando) return;
         const r = await operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
             'lista_presenca_proximo_codigo', {
                 campo: 'lista',
@@ -642,12 +696,72 @@
         if (tituloLista.ok) {
             titulo = tituloLista.titulo ?? '';
         }
-        if (eventoInicial) {
+        if (registro) {
+            await aplicarRegistro(registro);
+        } else if (eventoInicial) {
             const pedido = eventoInicial;
             aoEventoInicial();
             await aplicarEventoInicial(pedido);
         }
     });
+
+    /**
+     * Abre a lista cadastrada para edição: Título, declarações, observações, os
+     * eventos do snapshot (a matriz reabre nas agendas e no dia deles) e a marcação
+     * de cada discente. Os eventos vêm do snapshot, com o projeto gravado, para o
+     * projeto herdado e os discentes serem os da lista.
+     */
+    async function aplicarRegistro(lista: ListaPresencaEdicao): Promise<void> {
+        titulo = lista.title;
+        modalidadeid = Number(lista.modalidadeid ?? 0);
+        observacoes = lista.observacoes ?? '';
+        docenteid = Number(lista.docenteid ?? 0);
+        docenteausente = Number(lista.docenteausente ?? 0) === 1;
+        acessoirregular = Number(lista.acessoirregular ?? 0) === 1;
+        presencadeturma = Number(lista.presencadeturma ?? 0) === 1;
+        reprogramacao = Number(lista.reprogramacao ?? 0) === 1;
+        unidadeReprogramadaId = Number(lista.unidadereprogramadaid ?? 0);
+        const projeto = { id: Number(lista.projetoid), name: lista.projetonome ?? '', title: lista.projetonome ?? '' };
+        const agendaids_ = [...new Set(lista.eventos.map((e) => Number(e.agendaid ?? 0)).filter((id) => id > 0))];
+        if (agendaids_.length > 0) {
+            const agenda = agendas.find((item) => Number(item.id) === agendaids_[0]);
+            const cursoDaAgenda = Number(agenda?.cursoid ?? 0);
+            cursoFiltro = cursoDaAgenda > 0 ? cursoDaAgenda : -1;
+            agendaids = agendaids_;
+        }
+        const primeiro = lista.eventos[0];
+        if (primeiro?.datacalendario) {
+            diaMatriz = primeiro.datacalendario;
+        }
+        selecionados = lista.eventos.map((evento) => ({
+            id: Number(evento.eventoid),
+            name: evento.nome,
+            data: evento.data,
+            datacalendario: evento.datacalendario,
+            starttime: evento.starttime,
+            endtime: evento.endtime,
+            agendaid: Number(evento.agendaid ?? 0),
+            agendanome: agendas.find((item) => Number(item.id) === Number(evento.agendaid ?? 0))?.title ?? '',
+            unidadeids: [...evento.unidadeids],
+            unidadesdocente: [],
+            // Já conferido na criação: a edição não volta a exigir subturma/prazo.
+            souestudante: true,
+            courseids: [...evento.courseids],
+            projetos: [projeto],
+        }));
+        const marcacoes: Record<number, 'P' | 'A'> = {};
+        const motivosGravados: Record<number, number> = {};
+        const observacoesGravadas: Record<number, string> = {};
+        for (const aluno of lista.alunos) {
+            marcacoes[aluno.userid] = aluno.presenca === 'A' ? 'A' : 'P';
+            if (aluno.motivolegendaid) motivosGravados[aluno.userid] = aluno.motivolegendaid;
+            if (aluno.observacao) observacoesGravadas[aluno.userid] = aluno.observacao;
+        }
+        alunos = marcacoes;
+        motivos = motivosGravados;
+        observacoesAlunos = observacoesGravadas;
+        await carregarEstudantes();
+    }
 
     /**
      * Link direto: escolhe o curso e a agenda do evento, abre o dia dele na matriz e
@@ -714,10 +828,14 @@
          Voltar no cabeçalho azul-marinho; o formulário do serviço no corpo. -->
     <PainelServico idTitulo="gs-acesso-titulo">
     {#snippet icone()}<ClipboardCheckOutline />{/snippet}
-    {#snippet titulo()}Lista de presença{/snippet}
+    {#snippet titulo()}{editando ? 'Editar lista de presença' : 'Lista de presença'}{/snippet}
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if registro}
+        <!-- Mesmo formulário do Novo: a faixa avisa que o Salvar substitui a lista. -->
+        <AvisoEdicao {registro} />
     {/if}
     {#if aviso}
         <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
@@ -731,7 +849,7 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if modalidadesLista.length === 0}
+    {:else if modalidadesLista.length === 0 && !editando}
         <p class="sys-vazio">
             Cadastre uma <strong>Modalidade de lista de presença</strong> (grupo Cadastros) antes de montar a
             lista: é dela que a lista herda a modalidade de fluxo e a check-list.
@@ -741,7 +859,8 @@
 
             {#snippet blocoDados()}
                 <label class="sys-label" for="gs-lp-modalidade">Modalidade de lista de presença</label>
-                <select id="gs-lp-modalidade" class="sys-selecao" required bind:value={modalidadeid}>
+                <select id="gs-lp-modalidade" class="sys-selecao" required={!editando} disabled={editando}
+                    bind:value={modalidadeid}>
                     <option value={0}>Selecione a modalidade de lista de presença…</option>
                     {#each modalidadesLista as modalidade (modalidade.id)}
                         <option value={Number(modalidade.id)}>{modalidade.title}</option>
@@ -750,6 +869,12 @@
                 {#if modalidadeSelecionada && modalidadeSelecionada.tarefas.length > 0}
                     <FluxoTipo tarefas={modalidadeSelecionada.tarefas}
                         rotulo={`Fluxo herdado da modalidade de fluxo “${modalidadeSelecionada.tiponome}”`} />
+                {/if}
+                {#if editando}
+                    <p class="sys-muted">
+                        Na edição a modalidade{registro?.modalidadenome ? ` “${registro.modalidadenome}”` : ''}, o fluxo
+                        {registro?.tiponome ? ` “${registro.tiponome}”` : ''} e o docente designado ficam como na criação.
+                    </p>
                 {/if}
                 <!-- A check-list herdada fica no modal "Lista de presença", como nos diários. -->
             {/snippet}
@@ -871,6 +996,14 @@
                 {/if}
 
                 <label class="sys-label" for="gs-lp-docente">Docente responsável</label>
+                {#if editando}
+                    <!-- O docente é dono da etapa 1 do fluxo: a edição o preserva. -->
+                    <p class="sys-muted">
+                        {Number(registro?.docenteausente ?? 0) === 1
+                            ? 'Docente ausente (definido na criação).'
+                            : `Docente responsável: ${registro?.docentenome || SEM_DATA} (definido na criação).`}
+                    </p>
+                {:else}
                 <select id="gs-lp-docente" class="sys-selecao" bind:value={docenteid}
                     disabled={docenteausente || docentes.length === 0}>
                     <option value={0}>
@@ -886,6 +1019,7 @@
                     <input type="checkbox" bind:checked={docenteausente} />
                     Docente ausente
                 </label>
+                {/if}
             {/snippet}
 
             {#snippet blocoObservacoes()}
@@ -935,6 +1069,12 @@
                                  horário ou unidade didática diferente). -->
                             {#if !marcado && !mesmoEncontro(evento)}
                                 <Selo tom="aviso" tamanho="sm">Outro encontro</Selo>
+                            {/if}
+                            <!-- A unidade didática do evento ainda não tem plano de
+                                 aprendizagem montado (a lista não exige plano): o mesmo
+                                 aviso e atalho do diário e da Programação. -->
+                            {#if !marcado && evento.planomotivo === 'unidade'}
+                                <AvisoSemPlano unidadeid={evento.unidadeids[0] ?? 0} motivo="unidade" />
                             {/if}
                         {/snippet}
 
@@ -1010,7 +1150,7 @@
                                      linha diz de qual agenda o evento veio. -->
                                 <span class="gs-evento-agenda">Agenda: {evento.agendanome || SEM_DATA}</span>
                                 <span class="sys-muted">
-                                    {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                    {dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime}
                                     {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                                 </span>
                             </span>
@@ -1088,13 +1228,20 @@
                             </fieldset>
                         {/if}
                         <div class="sys-dialogo-rodape">
-                            <button type="button" class="sys-botao sys-botao-contorno"
-                                onclick={() => { listaAberta = false; void reiniciar(); }}>
-                                Limpar
-                            </button>
+                            {#if editando}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={() => { listaAberta = false; aoCancelar(); }}>
+                                    Cancelar
+                                </button>
+                            {:else}
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    onclick={() => { listaAberta = false; void reiniciar(); }}>
+                                    Limpar
+                                </button>
+                            {/if}
                             <button type="submit" form="gs-lp-form" class="sys-botao sys-botao-primario"
                                 disabled={salvando || selecionados.length === 0} aria-busy={salvando}>
-                                Encaminhar lista
+                                {editando ? 'Salvar lista' : 'Encaminhar lista'}
                             </button>
                         </div>
                     </div>
@@ -1107,9 +1254,11 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista da modalidade "${modalidadeSelecionada?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente responsável'}? A ação será registrada no histórico de auditoria.`}
-    textoConfirmar="Encaminhar"
+    titulo={editando ? 'Salvar lista de presença' : 'Encaminhar lista de presença'}
+    mensagem={editando
+        ? `Salvar as alterações da lista com ${selecionados.length} evento(s) e ${discentes.length} discente(s)? O fluxo, as etapas e os pareceres da lista não mudam. A ação será registrada no histórico de auditoria.`
+        : `Registrar a lista da modalidade "${modalidadeSelecionada?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente responsável'}? A ação será registrada no histórico de auditoria.`}
+    textoConfirmar={editando ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >

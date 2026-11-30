@@ -1074,6 +1074,8 @@ class programacao {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
+            // O plano dos discentes no evento (Diário de plano de aprendizagem) sai junto.
+            diarios::remover_eventos([(int) $eventoid]);
             $DB->delete_records(self::TABELA_EVENTO, ['id' => $eventoid]);
             if ($auditar !== null) {
                 $auditar($programacaoid, [
@@ -1525,6 +1527,24 @@ class programacao {
                 if ((string) $dia['datacalendario'] !== $chave) {
                     continue;
                 }
+                // Plano de aprendizagem: quais eventos do dia algum tópico do plano
+                // cita e quais unidades têm alguma linha no plano (uma consulta por
+                // dia, não uma por evento). O card da matriz avisa e oferece o atalho
+                // quando a unidade do evento não tem plano nenhum.
+                $eventosdodia = [];
+                $unidadesdodia = [];
+                foreach ($dia['eventos'] as $eventododia) {
+                    $eventosdodia[(int) $eventododia['id']] = (int) $eventododia['id'];
+                    foreach ($eventododia['unidadeids'] as $unidadedodia) {
+                        $unidadesdodia[(int) $unidadedodia] = (int) $unidadedodia;
+                    }
+                }
+                $planejadosporevento = $eventosdodia
+                    ? planos_aprendizagem::eventos_planejados(array_values($eventosdodia))
+                    : [];
+                $unidadescomplano = $unidadesdodia
+                    ? planos_aprendizagem::unidades_com_plano(array_values($unidadesdodia))
+                    : [];
                 foreach ($dia['eventos'] as $evento) {
                     $coluna = $colunadohorario[$evento['starttime'] . '-' . $evento['endtime']] ?? null;
                     // Cada unidade do evento leva a sua cor da paleta; o card
@@ -1546,6 +1566,18 @@ class programacao {
                         $primeira > 0 ? (int) ($numeracao[(int) $evento['id']][$primeira] ?? 0) : 0,
                         $primeira > 0 ? (int) ($sequencia[$primeira] ?? 0) : 0,
                     );
+                    // Motivo do evento fora do plano: a unidade didática não tem plano
+                    // nenhum ('unidade') ou o plano dela não cita o evento ('evento').
+                    // Evento no plano ou sem unidade não mostra aviso ('').
+                    $unidadesdoevento = array_values(array_unique(array_map('intval', $evento['unidadeids'])));
+                    if (isset($planejadosporevento[(int) $evento['id']]) || $unidadesdoevento === []) {
+                        $eventomatriz['planomotivo'] = '';
+                    } else {
+                        $eventomatriz['planomotivo'] = array_intersect(
+                            $unidadesdoevento,
+                            array_keys($unidadescomplano)
+                        ) ? 'evento' : 'unidade';
+                    }
                     if ($coluna === null) {
                         $avulsos[] = $eventomatriz;
                         continue;
@@ -2297,10 +2329,13 @@ class programacao {
         // dia que ficou fora do rascunho.
         $sobras = array_values(array_diff(array_keys($existentes), array_keys($usados)));
         if ($sobras) {
+            diarios::remover_eventos($sobras);
             $DB->delete_records_list(self::TABELA_EVENTO, 'id', $sobras);
         }
         $diasfora = array_values(array_diff(array_map('intval', array_values($diasgravadospordata)), array_keys($diasdopayload)));
         if ($diasfora) {
+            diarios::remover_eventos($DB->get_fieldset_select(self::TABELA_EVENTO, 'id',
+                'diaid IN (' . implode(',', array_map('intval', $diasfora)) . ')'));
             $DB->delete_records_list(self::TABELA_EVENTO, 'diaid', $diasfora);
             $DB->delete_records_list(self::TABELA_DIA, 'id', $diasfora);
         }
@@ -2320,6 +2355,8 @@ class programacao {
             ['programacaoid' => $programacaoid]
         );
         if (count($dias) > 0) {
+            diarios::remover_eventos($DB->get_fieldset_select(self::TABELA_EVENTO, 'id',
+                'diaid IN (' . implode(',', array_map('intval', $dias)) . ')'));
             $DB->delete_records_list(self::TABELA_EVENTO, 'diaid', $dias);
         }
         $DB->delete_records(self::TABELA_DIA, ['programacaoid' => $programacaoid]);
@@ -2479,17 +2516,11 @@ class programacao {
             );
         }
         $eventoids = array_map(static fn($evento): int => (int) $evento->id, $eventos);
-        // Listas e diários vinculados a eventos: o diário tem tabela própria e
-        // sinaliza o vínculo do mesmo jeito na programação.
+        // Listas de presença vinculadas a eventos.
         $listasporevento = listas_presenca::por_eventos($eventoids);
         // Reprogramação registrada por lista de presença: a unidade didática
         // para a qual a presença do evento foi lançada.
         $reprogramacoesporevento = listas_presenca::reprogramacoes_por_eventos($eventoids);
-        foreach (diarios::por_eventos($eventoids) as $eventoid => $vinculos) {
-            foreach ($vinculos as $vinculo) {
-                $listasporevento[$eventoid][] = $vinculo;
-            }
-        }
 
         $saida = [];
         foreach ($dias as $dia) {

@@ -25,6 +25,7 @@ use local_gestaoacademica\local\servicos\cognitivo;
 use local_gestaoacademica\local\servicos\tentativas;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\competencia_modalidades;
+use local_gestaoacademica\local\servicos\configuracoes_cognitivas;
 use local_gestaoacademica\local\servicos\csv;
 use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
@@ -44,7 +45,6 @@ use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -148,12 +148,6 @@ final class acoes_cadastros {
 
             case 'exportar':
                 // Exporta só a entidade pedida, no mesmo formato que a importação aceita (§16).
-                // O diário carrega observações e fatos dos estudantes: a exportação
-                // acompanha a lista de cadastrados, que é da gestão.
-                if ($entidadecsv === 'diario' && !capabilities::can_manage()) {
-                    resposta::enviar(['ok' => false,
-                    'error' => get_string('api_erro_sem_permissao_exportar_diarios', 'local_gestaoacademica')], 403);
-                }
                 // O seletor **Legenda no CSV** da lista de informes restringe o
                 // arquivo à sigla escolhida (§16).
                 resposta::enviar(['ok' => true, 'csv' => csv::exportar(
@@ -491,6 +485,42 @@ final class acoes_cadastros {
                     'metodologia',
                     $idmetodologiaexcluida,
                     'Exclusão da metodologia didática #' . $idmetodologiaexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'configuracao_cognitiva_listar':
+                resposta::enviar(['ok' => true, 'registros' => configuracoes_cognitivas::listar()]);
+                return true;
+
+            case 'configuracao_cognitiva_detalhar':
+                resposta::enviar(['ok' => true, 'registro' => configuracoes_cognitivas::detalhar((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'configuracao_cognitiva_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => configuracoes_cognitivas::proximo_codigo()]);
+                return true;
+
+            case 'configuracao_cognitiva_salvar':
+                $idconfiguracao = configuracoes_cognitivas::salvar($payload, (int) $USER->id);
+                resposta::auditar(
+                    'configuracao_cognitiva_salvar',
+                    'configuracao_cognitiva',
+                    $idconfiguracao,
+                    'Configuração cognitiva salva: ' . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idconfiguracao]);
+                return true;
+
+            case 'configuracao_cognitiva_excluir':
+                $idconfiguracaoexcluida = (int) ($payload['id'] ?? 0);
+                configuracoes_cognitivas::excluir($idconfiguracaoexcluida, (int) $USER->id);
+                resposta::auditar(
+                    'configuracao_cognitiva_excluir',
+                    'configuracao_cognitiva',
+                    $idconfiguracaoexcluida,
+                    'Exclusão da configuração cognitiva #' . $idconfiguracaoexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

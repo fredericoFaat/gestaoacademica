@@ -57,17 +57,14 @@ class csv {
         // Lista de presença: a lista entregue às caixas. O tipo é uma modalidade de
         // fluxo e o motivo de ausente é a legenda, então nenhum dos dois tem entidade.
         'lista_presenca',
-        // Diário de instrução: o registro entregue ao fluxo, e a legenda (marcada
-        // como fato observado no atalho da modalidade de fluxo, check-list, legenda
-        // e ações).
-        'legenda', 'diario',
+        // Legenda (marcada como fato observado no atalho da modalidade de fluxo,
+        // check-list e legenda).
+        'legenda',
         // Diário de rotina: o curso acadêmico e os registros (data, descrição,
         // legenda de "Registros de rotina", turma, subturmas e unidades didáticas).
         'rotina',
         // Modalidade de diário de rotina: modalidade de fluxo, check-list e perfis.
         'rotina_modalidade',
-        // Modalidade de diário de instrução: o mesmo cadastro da de rotina.
-        'diario_modalidade',
         // Modalidade de lista de presença: o mesmo cadastro da de rotina.
         'lista_modalidade',
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
@@ -75,11 +72,10 @@ class csv {
         'metodologia',
         // Modalidade de competência: cadastro de apoio das competências.
         'competencia_modalidade',
+        // Configuração cognitiva: arquétipo de perfil com as funções cognitivas e os pesos.
+        'configuracao_cognitiva',
         // Designação: a designação do docente por unidade didática, com a vigência.
         'docencia',
-        // Atividades especializadas: o par unidade didática + curso do Moodle e as
-        // atividades (quizzes e lessons) escolhidas nele.
-        'neuro_atividade',
         // Livro de notas: uma linha por nota (contexto, discente, avaliação e nota),
         // o mesmo arquivo da lista de livros cadastrados e do upload em massa.
         'livro_notas',
@@ -132,7 +128,9 @@ class csv {
         'competencia' => ['tipo', 'id', 'codigo', 'descricao'],
         'perfil' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'competencias'],
         // A função cognitiva também não tem mais tipo: o próprio código a identifica.
-        'funcao_cognitiva' => ['tipo', 'id', 'codigo', 'descricao', 'sigla'],
+        // A função cognitiva leva as metodologias indicadas (orientação pedagógica),
+        // pelo Título ou `Título#id`, separadas por `|`.
+        'funcao_cognitiva' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'metodologias'],
         'contexto' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ocupacoes', 'competencias'],
         // Agenda e modalidade de horário são identificados pelo código: o arquivo não
         // tem coluna de nome (a gravação usa o código como rótulo).
@@ -185,12 +183,6 @@ class csv {
         // opcional e os campos da etapa.
         'legenda' => ['tipo', 'id', 'codigo', 'categoria', 'descricao', 'sigla', 'lista_presenca',
             'diario', 'informe', 'acompanhamento_discente', 'acompanhamento_docente'],
-        // Diário de instrução: também não tem nome (o código Diário_de_instrução_ é o rótulo).
-        // `eventos` é o JSON dos eventos da programação escolhidos no calendário e
-        // `alunos` um JSON com `usuario`, `observacao` e `fatos` (códigos das
-        // legendas marcadas no estudante), como as presenças da lista.
-        'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
-            'eventos', 'ementas', 'conteudos', 'metodologias', 'alunos'],
         // Diário de rotina: o código Diário_de_rotina_ é o rótulo; `curso` é o
         // Título do curso acadêmico e `registros` um JSON de lista com `data`
         // (aaaa-mm-dd), `descricao`, `legenda` (Título), `turma` (Título),
@@ -199,7 +191,6 @@ class csv {
         // Modalidade de diário de rotina: a modalidade de fluxo (`fluxo_tipo` da
         // modalidade rotina) e a check-list pelo Título; perfis vazio = todos.
         'rotina_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
-        'diario_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
         'lista_modalidade' => ['tipo', 'id', 'codigo', 'descricao', 'tipocodigo', 'checklist', 'perfis'],
         // Metodologia didática: a imagem do passo a passo é arquivo, não vai no CSV;
         // o código é editável no cadastro, então a coluna carrega o código do registro.
@@ -207,9 +198,9 @@ class csv {
         // Modalidade de competência: o Título (editável) é o rótulo, com sigla e
         // descrição opcionais.
         'competencia_modalidade' => ['tipo', 'id', 'codigo', 'sigla', 'descricao'],
-        // Atividade especializada: o par unidade + curso do Moodle e as atividades
-        // do curso, pelos nomes que a tela mostra (a área é o rótulo do seletor).
-        'neuro_atividade' => ['tipo', 'id', 'unidade', 'curso', 'area', 'quizzes', 'lessons'],
+        // Configuração cognitiva: Título (editável), sigla, descrição e as funções
+        // com o peso, `SIGLA:peso` separadas por `|` (peso vazio = 1).
+        'configuracao_cognitiva' => ['tipo', 'id', 'codigo', 'sigla', 'descricao', 'funcoes'],
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'descricao', 'docente', 'unidades', 'unidadesemvigor',
@@ -241,16 +232,15 @@ class csv {
         'perfil' => 'local_gestaoacademica_perfil',
         'funcao_cognitiva' => 'local_gestaoacademica_funcao_cognitiva',
         'competencia_modalidade' => 'local_gestaoacademica_competencia_modalidade',
+        'configuracao_cognitiva' => 'local_gestaoacademica_configuracao_cognitiva',
         'informe_modalidade' => 'local_gestaoacademica_informe_modalidade',
         'legenda' => 'local_gestaoacademica_legenda',
         'agenda' => 'local_gestaoacademica_agenda',
         'docencia' => 'local_gestaoacademica_docencia',
         'metodologia' => 'local_gestaoacademica_metodologia_didatica',
-        'neuro_atividade' => 'local_gestaoacademica_neuro_atividade',
         'fluxo_tipo' => 'local_gestaoacademica_fluxo_tipo',
         'publicacao_modalidade' => 'local_gestaoacademica_publicacao_modalidade',
         'rotina_modalidade' => 'local_gestaoacademica_rotina_modalidade',
-        'diario_modalidade' => 'local_gestaoacademica_diario_modalidade',
         'lista_modalidade' => 'local_gestaoacademica_lista_modalidade',
         'informe_modalidade_texto' => 'local_gestaoacademica_informe_modalidade_texto',
         'horario_modalidade' => 'local_gestaoacademica_horario_modalidade',
@@ -304,13 +294,12 @@ class csv {
         'projeto' => 'Projeto_',
         'lista_presenca' => listas_presenca::PREFIXO_LISTA,
         'legenda' => 'Legenda_',
-        'diario' => diarios::PREFIXO,
         'rotina' => rotinas::PREFIXO,
         'rotina_modalidade' => rotinas::PREFIXO_MODALIDADE,
-        'diario_modalidade' => diario_modalidades::PREFIXO_MODALIDADE,
         'lista_modalidade' => lista_modalidades::PREFIXO_MODALIDADE,
         'metodologia' => 'Metodologia_',
         'competencia_modalidade' => competencia_modalidades::PREFIXO,
+        'configuracao_cognitiva' => configuracoes_cognitivas::PREFIXO,
         'docencia' => docencias::PREFIXO,
     ];
 
@@ -326,17 +315,17 @@ class csv {
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'quadro', 'especialidade',
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
-        'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade',
-        'rotina_modalidade', 'diario_modalidade', 'lista_modalidade', 'publicacao',
+        'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade', 'configuracao_cognitiva',
+        'rotina_modalidade', 'lista_modalidade', 'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
         'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_campo', 'curriculo',
         'curriculo_vinculo', 'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
         'lista_presenca',
-        // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
+        // Legenda (Legenda_) e diário de rotina: o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
-        'legenda', 'diario', 'rotina',
+        'legenda', 'rotina',
         // Designação: o Título é editável na tela, mas o arquivo o traz como
         // referência — vazio, o serviço gera o próximo Designação_.
         'docencia',
@@ -355,6 +344,7 @@ class csv {
         'certificacao' => 'exportar_certificacao',
         'competencia' => 'exportar_competencia',
         'competencia_modalidade' => 'exportar_competencia_modalidade',
+        'configuracao_cognitiva' => 'exportar_configuracao_cognitiva',
         'contexto' => 'exportar_contexto',
         'curriculo' => 'exportar_curriculo',
         'curriculo_avaliacao' => 'exportar_curriculo_avaliacao',
@@ -367,10 +357,8 @@ class csv {
         'curso' => 'exportar_curso',
         'curso_tipo' => 'exportar_curso_tipo',
         'curso_vinculo' => 'exportar_curso_vinculo',
-        'diario' => 'exportar_diario',
         'rotina' => 'exportar_rotina',
         'rotina_modalidade' => 'exportar_rotina_modalidade',
-        'diario_modalidade' => 'exportar_diario_modalidade',
         'lista_modalidade' => 'exportar_lista_modalidade',
         'docencia' => 'exportar_docencia',
         'elemento' => 'exportar_elemento',
@@ -387,7 +375,6 @@ class csv {
         'lista_presenca' => 'exportar_lista_presenca',
         'livro_notas' => 'exportar_livro_notas',
         'metodologia' => 'exportar_metodologia',
-        'neuro_atividade' => 'exportar_neuro_atividade',
         'ocupacao' => 'exportar_ocupacao',
         'perfil' => 'exportar_perfil',
         'programacao' => 'exportar_programacao',
@@ -549,15 +536,13 @@ class csv {
                     'curso_vinculo' => cursos::salvar_vinculo($linha, $userid),
                     'lista_presenca' => listas_presenca::salvar_lista($linha, $userid),
                     'legenda' => legendas::salvar($linha, $userid),
-                    'diario' => diarios::salvar($linha, $userid),
                     'rotina' => rotinas::salvar($linha, $userid),
                     'rotina_modalidade' => rotinas::salvar_modalidade($linha, $userid),
-                    'diario_modalidade' => diario_modalidades::salvar_modalidade($linha, $userid),
                     'lista_modalidade' => lista_modalidades::salvar_modalidade($linha, $userid),
                     'metodologia' => metodologias::salvar($linha, $userid),
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
+                    'configuracao_cognitiva' => configuracoes_cognitivas::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
-                    'neuro_atividade' => neuro_atividades::salvar($linha, $userid),
                     'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
                 };
                 // Informe: a API audita uma linha por informe criado (§10), para o
@@ -618,8 +603,6 @@ class csv {
                 $linhas = self::filtrar_por_sigla_coluna($linhas, 'informe', 'legendas', $siglas);
             } else if ($entidade === 'lista_presenca') {
                 $linhas = self::filtrar_por_sigla_json($linhas, 'lista_presenca', 'presencas', 'motivosigla', $siglas);
-            } else if ($entidade === 'diario') {
-                $linhas = self::filtrar_por_sigla_json($linhas, 'diario', 'alunos', 'fatossiglas', $siglas);
             }
         }
         $servico = trim((string) ($filtros['servico'] ?? ''));
@@ -1144,20 +1127,6 @@ class csv {
                 'Sim',
                 'Não',
             ],
-            'diario' => [
-                $entidade,
-                '0',
-                'Diário_de_instrução_9001',
-                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'diario'),
-                (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
-                    ?: 'Curso exemplo'),
-                json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                '',
-                '',
-                '',
-                json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
-                    JSON_UNESCAPED_UNICODE),
-            ],
             'rotina' => self::exemplo_rotina($entidade),
             'rotina_modalidade' => [
                 $entidade,
@@ -1169,16 +1138,6 @@ class csv {
                 // Check-list opcional: vazio = sem check-list.
                 '',
                 // Perfis que veem a modalidade na escolha: vazio = todos.
-                '',
-            ],
-            'diario_modalidade' => [
-                $entidade,
-                '0',
-                $codigo,
-                'Modalidade de exemplo',
-                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade_de_fluxo_9001',
-                    diarios::MODALIDADE),
-                '',
                 '',
             ],
             'lista_modalidade' => [
@@ -1204,6 +1163,14 @@ class csv {
                 $codigo,
                 'MDC',
                 'Competência comportamental',
+            ],
+            'configuracao_cognitiva' => [
+                $entidade,
+                '0',
+                $codigo,
+                'ANLG',
+                'Predominância de raciocínio lógico e conduta comparativa',
+                self::exemplo_funcoes_configuracao(),
             ],
             'docencia' => [
                 $entidade,
@@ -1326,6 +1293,7 @@ class csv {
                 $codigo,
                 'Função cognitiva de exemplo',
                 'FCOG',
+                self::token_ou_exemplo(metodologias::TABELA, 'Metodologia_9001'),
             ],
             'contexto' => [
                 $entidade,
@@ -1358,16 +1326,6 @@ class csv {
             // agenda e o curso e as subturmas herdados dela; unidades e docentes, a
             // preencher.
             'programacao' => self::exemplo_programacao(),
-            'neuro_atividade' => [
-                $entidade,
-                '0',
-                self::token_ou_exemplo('local_gestaoacademica_unidade_curricular', 'Unidade_didática_9001'),
-                (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
-                    ?: 'Curso exemplo'),
-                neuro_atividades::AREAS[neuro_atividades::AREA_PADRAO],
-                '',
-                '',
-            ],
             'livro_notas' => array_merge([$entidade, '0'], avaliacao_aprendizagem::exemplo_csv()),
         };
     }
@@ -1526,7 +1484,7 @@ class csv {
         // (preenchida, o código digitado é o que fica — o campo é editável na tela).
         if (
             $entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
-                && !in_array($entidade, ['programacao', 'neuro_atividade', 'livro_notas'], true)
+                && !in_array($entidade, ['programacao', 'livro_notas'], true)
                 && $linha['codigo'] === ''
         ) {
             return ['dados' => [], 'erros' => ['Informe o código.']];
@@ -1578,15 +1536,13 @@ class csv {
             'curso_vinculo' => self::preparar_curso_vinculo($linha),
             'lista_presenca' => self::preparar_lista_presenca($linha),
             'legenda' => self::preparar_legenda($linha),
-            'diario' => self::preparar_diario($linha),
             'rotina' => self::preparar_rotina($linha),
             'rotina_modalidade' => self::preparar_rotina_modalidade($linha),
-            'diario_modalidade' => self::preparar_rotina_modalidade($linha, diarios::MODALIDADE),
             'lista_modalidade' => self::preparar_rotina_modalidade($linha, listas_presenca::MODALIDADE),
             'metodologia' => self::preparar_metodologia($linha),
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
+            'configuracao_cognitiva' => self::preparar_configuracao_cognitiva($linha),
             'docencia' => self::preparar_docencia($linha),
-            'neuro_atividade' => self::preparar_neuro_atividade($linha),
             'livro_notas' => self::preparar_livro_notas($linha),
             default => $entidade === 'programacao'
                 ? self::preparar_programacao($linha)
@@ -1619,10 +1575,6 @@ class csv {
             'lista_presenca' => 'lista_presenca',
             'lista de presenca' => 'lista_presenca',
             'lista de presença' => 'lista_presenca',
-            'diario' => 'diario',
-            'diário' => 'diario',
-            'diario de instrucao' => 'diario',
-            'diário de instrução' => 'diario',
             'rotina' => 'rotina',
             'diario de rotina' => 'rotina',
             'diário de rotina' => 'rotina',
@@ -1633,7 +1585,7 @@ class csv {
             $codigo = $mapa[\core_text::strtolower($token)] ?? '';
             if ($codigo === '') {
                 $erros[] = 'Modalidade inválida: ' . $token
-                    . ' (use enquete, informe, publicacao, lista_presenca ou diario).';
+                    . ' (use informe, publicacao, lista_presenca ou rotina).';
                 continue;
             }
             if (!in_array($codigo, $modalidades, true)) {
@@ -1780,10 +1732,8 @@ class csv {
             'horario_modalidade' => programacao::proximo_codigo(programacao::MODALIDADE),
             'publicacao_modalidade' => publicacoes::proximo_codigo(),
             'legenda' => legendas::proximo_codigo(),
-            'diario' => diarios::proximo_codigo(),
             'rotina' => rotinas::proximo_codigo(),
             'rotina_modalidade' => rotinas::proximo_codigo_modalidade(),
-            'diario_modalidade' => diario_modalidades::proximo_codigo_modalidade(),
             'lista_modalidade' => lista_modalidades::proximo_codigo_modalidade(),
             'docencia' => docencias::proximo_codigo(),
             default => '',
@@ -1928,68 +1878,6 @@ class csv {
     }
 
 
-
-    /**
-     * Área da atividade especializada: chave gravada, rótulo da tela ou vazio.
-     *
-     * @param string $valor
-     * @return string chave de `neuro_atividades::AREAS`, vazio quando desconhecido
-     */
-    private static function area_neuro_atividade(string $valor): string {
-        $valor = \core_text::strtolower(trim($valor));
-        if ($valor === '') {
-            return neuro_atividades::AREA_PADRAO;
-        }
-        $mapa = [];
-        foreach (neuro_atividades::AREAS as $chave => $rotulo) {
-            $mapa[$chave] = $chave;
-            $mapa[\core_text::strtolower($rotulo)] = $chave;
-        }
-        return $mapa[$valor] ?? '';
-    }
-
-    /**
-     * Resolve quizzes ou lessons do curso escolhido: id numérico, nome ou Nome#id.
-     *
-     * Nome repetido no mesmo curso é ambíguo e recusa a linha (use o id);
-     * atividade de outro curso também é recusada, como no serviço.
-     *
-     * @param int $courseid
-     * @param string $valor tokens separados por |
-     * @param array $validos id e name das atividades do curso
-     * @return array ['ids' => int[], 'erros' => string[]]
-     */
-    private static function resolver_atividades_neuro(int $courseid, string $valor, array $validos): array {
-        $ids = [];
-        $erros = [];
-        $pornome = [];
-        foreach ($validos as $item) {
-            $pornome[\core_text::strtolower(trim((string) $item['name']))][] = (int) $item['id'];
-        }
-        $permitidos = array_column($validos, 'id');
-        foreach (array_filter(array_map('trim', explode('|', $valor)), 'strlen') as $token) {
-            if (str_contains($token, '#')) {
-                $token = trim(substr($token, strrpos($token, '#') + 1));
-            }
-            if (ctype_digit($token)) {
-                if (in_array((int) $token, $permitidos, true)) {
-                    $ids[] = (int) $token;
-                } else {
-                    $erros[] = 'Atividade fora do curso: ' . $token . '.';
-                }
-                continue;
-            }
-            $encontrados = $pornome[\core_text::strtolower($token)] ?? [];
-            if (count($encontrados) === 1) {
-                $ids[] = $encontrados[0];
-            } else if (count($encontrados) > 1) {
-                $erros[] = 'Atividade ambígua no curso: ' . $token . ' (use o id).';
-            } else {
-                $erros[] = 'Atividade não encontrada no curso: ' . $token . '.';
-            }
-        }
-        return ['ids' => array_values(array_unique($ids)), 'erros' => $erros];
-    }
 
     /**
      * Título (código) de um registro para a coluna de referência do CSV.

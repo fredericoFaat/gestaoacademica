@@ -115,8 +115,6 @@ function gfld_limpar(): void {
     foreach ($DB->get_records_select(enquetes::TABELA_ENQUETE, $like('title'), $params, '', 'id, modalidade') as $registro) {
         if ($registro->modalidade === listas_presenca::MODALIDADE) {
             listas_presenca::excluir_lista((int) $registro->id);
-        } else if ($registro->modalidade === diarios::MODALIDADE) {
-            diarios::excluir((int) $registro->id);
         }
     }
 
@@ -463,7 +461,7 @@ if (count($eventos) !== GFLD_QUANTOS) {
 cli_writeln('Criando o fluxo, as legendas, a metodologia e a designação...');
 $tipo = enquetes::salvar_tipo([
     'title' => GFLD_PREFIXO . 'Fluxo da lista e do diário',
-    'modalidades' => [listas_presenca::MODALIDADE, diarios::MODALIDADE],
+    'modalidades' => [listas_presenca::MODALIDADE],
     'tarefas' => [
         ['tipo' => 'analise', 'userid' => $autor],
         ['tipo' => 'arquivamento', 'userid' => $autor],
@@ -531,34 +529,32 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     ], $autor);
 }
 
-cli_writeln('Criando os diários de instrução...');
+cli_writeln('Gravando o plano de aprendizagem dos presentes (Diário de plano de aprendizagem)...');
 for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     $unidadedoencontro = (($i - 1) % 2) + 1;
+    // Só os presentes na lista de presença do evento recebem o plano.
+    $presentes = diarios::estudantes_do_diario($courseid, [$eventos[$i - 1]])['estudantes'];
+    if (!$presentes) {
+        continue;
+    }
     $alunos = [];
-    foreach ($estudantesdassubturmas as $posicao => $estudante) {
+    foreach ($presentes as $posicao => $estudante) {
         $alunos[] = [
             'userid' => (int) $estudante['id'],
             'observacao' => 'Observação ' . $i . ' do estudante ' . ($posicao + 1) . '.',
             'fatolegendaids' => $posicao === 0 ? [$legendafato] : [],
+            'ementaids' => [$ementa[$unidadedoencontro]],
+            'conteudoids' => $conteudos[$unidadedoencontro],
+            'metodologiaids' => [$metodologia],
         ];
     }
-    diarios::salvar([
-        'title' => gfld_titulo('Diário de instrução', $i),
-        'tipoid' => $tipo,
-        'cursoid' => $courseid,
-        'eventos' => [$eventos[$i - 1]],
-        'ementaids' => [$ementa[$unidadedoencontro]],
-        'conteudoids' => $conteudos[$unidadedoencontro],
-        'metodologiaids' => [$metodologia],
-        'legendaids' => [$legendafato],
-        'alunos' => $alunos,
-    ], $autor);
+    diarios::salvar(['cursoid' => $courseid, 'eventos' => [$eventos[$i - 1]], 'alunos' => $alunos], $autor);
 }
 
 cli_writeln('');
 cli_writeln('Fixtures de listas e diários criadas:');
 cli_writeln('  listas de presença: ' . GFLD_QUANTOS);
-cli_writeln('  diários de instrução: ' . GFLD_QUANTOS);
+cli_writeln('  planos de aprendizagem gravados: ' . GFLD_QUANTOS . ' evento(s)');
 cli_writeln('  curso do Moodle de teste: ' . format_string($curso->fullname) . ' (id ' . $courseid . ')');
 cli_writeln('  estudantes matriculados: ' . GFLD_ALUNOS . ' (senha ' . GFLD_SENHA . ')');
 cli_writeln('');

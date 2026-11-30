@@ -24,7 +24,7 @@
             id: number;
             name: string;
             title: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
             description?: string;
             anonima: boolean;
             situacao: Situacao;
@@ -70,9 +70,6 @@
                 projetocode?: string;
                 cursonome: string;
                 observacoes: string;
-                /** Diário de instrução: a mesma modalidade da lista, sem presença. */
-                diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
                 /** Lista de presença: quem informa os motivos de ausência. */
                 responsavelid?: number;
                 responsavelnome?: string;
@@ -93,23 +90,15 @@
                     parecer: string;
                     data: number;
                 };
-                /** Diário: ementas, conteúdos curriculares e metodologias escolhidos. */
-                ementas?: { id: number; nome: string; codigo?: string }[];
-                conteudos?: { id: number; nome: string; codigo?: string }[];
-                metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
-            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string;
+            eventos: { id: number; data: number; datacalendario?: string; nome: string; starttime: string; endtime: string;
                 reprogramacoes?: Reprogramacao[] }[];
             alunos: {
                 id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string;
                 /** Sigla da legenda de motivo de ausência. */
                 motivosigla?: string;
-                /** Diário: observação do docente e fatos observados do discente. */
+                /** Observação do discente na lista. */
                 observacao?: string;
-                fatolegendaids?: number[];
-                fatos?: string[];
-                /** Siglas dos fatos, na mesma ordem dos nomes. */
-                fatosiglas?: string[];
             }[];
         };
         /** Diário de rotina: curso acadêmico e registros (somente leitura). */
@@ -141,7 +130,7 @@
     import ChecklistInforme from '../ChecklistInforme.svelte';
     import { ClipboardCheckOutline, FileLinesOutline, MessagesOutline, RefreshOutline } from 'flowbite-svelte-icons';
     import { rotuloSituacao } from '../fluxo';
-    import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
+    import { dataDoCalendario, SEM_DATA, dataCurta as data, dataHora } from '../datas';
     import { rotuloLegenda } from '../legendas';
 
     let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao, somente = null }: {
@@ -208,12 +197,6 @@
     // "Mostrar somente os ausentes".
     let somenteAusentesLista = $state(false);
 
-    // Lista de presença (não o diário legado gravado com a mesma modalidade).
-    const ehListaPura = (atual: ResultadoModalFluxo): boolean =>
-        atual.enquete.modalidade === 'lista_presenca' && atual.lista?.lista?.diario !== true;
-    // Diário de instrução, inclusive o legado gravado com a modalidade da lista.
-    const ehDiario = (atual: ResultadoModalFluxo): boolean =>
-        atual.enquete.modalidade === 'diario' || atual.lista?.lista?.diario === true;
 
     /**
      * Seções numeradas das modalidades que não são formulário (o formulário
@@ -229,11 +212,8 @@
         const modalidade = resultado.enquete.modalidade;
         if (modalidade === 'rotina') {
             lista.push('registros');
-        } else if (modalidade === 'lista_presenca' || modalidade === 'diario') {
-            lista.push('eventos');
-            lista.push(...(ehDiario(resultado)
-                ? ['ementas', 'conteudos', 'metodologias', 'discentes']
-                : ['presencas']));
+        } else if (modalidade === 'lista_presenca') {
+            lista.push('eventos', 'presencas');
         } else if (modalidade !== 'publicacao') {
             lista.push('resultados');
         }
@@ -255,7 +235,7 @@
         const enviado = atual.enquete.timecreated ? dataHora(atual.enquete.timecreated) : SEM_DATA;
         const cards: Card[] = [];
         const modalidade = atual.enquete.modalidade;
-        if (ehListaPura(atual)) {
+        if (modalidade === 'lista_presenca') {
             const lista = atual.lista?.lista;
             cards.push({
                 rotulo: 'Encaminhada por',
@@ -326,26 +306,7 @@
                 { rotulo: 'Encaminhado por', valor: atual.enquete.criadopor || SEM_DATA, nota: enviado },
                 { rotulo: 'Curso acadêmico', valor: atual.rotina?.cursonome || SEM_DATA },
             );
-        } else if (ehDiario(atual)) {
-            const lista = atual.lista?.lista;
-            cards.push({ rotulo: 'Encaminhado por', valor: atual.enquete.criadopor || SEM_DATA, nota: enviado });
-            if (lista) {
-                cards.push({ rotulo: 'Curso', valor: lista.cursonome || SEM_DATA });
-                if (lista.assinatura) {
-                    // O diário não tem etapa de docente designado: quem assina é o
-                    // responsável pela 1.ª etapa (§11).
-                    cards.push({
-                        rotulo: 'Assinatura (1.ª etapa)',
-                        valor: lista.assinatura.docentenome || SEM_DATA,
-                        nota: lista.assinatura.data ? `Assinado em ${data(lista.assinatura.data)}` : undefined,
-                    });
-                    if (lista.assinatura.parecer) {
-                        cards.push({ rotulo: 'Parecer da assinatura', valor: lista.assinatura.parecer, largo: true });
-                    }
-                }
-                cards.push({ rotulo: 'Observações', valor: lista.observacoes || SEM_DATA, largo: true });
-            }
-        } else if (modalidade !== 'lista_presenca' && modalidade !== 'diario' && historico) {
+        } else if (historico) {
             // Enquete: remetente e janela de resposta.
             cards.push(
                 { rotulo: 'Encaminhado por', valor: atual.enquete.criadopor || SEM_DATA, nota: enviado },
@@ -576,10 +537,7 @@
                 <RegistrosRotina registros={resultado.rotina?.registros ?? []} dias={resultado.rotina?.dias ?? []} />
             </section>
             {/if}
-        {:else if resultado.enquete.modalidade === 'lista_presenca'
-            || resultado.enquete.modalidade === 'diario'}
-            <!-- O diário de instrução é a mesma família da lista: sem presença P/A,
-                 o conteúdo é a observação e os fatos. -->
+        {:else if resultado.enquete.modalidade === 'lista_presenca'}
             {#if mostra('eventos')}
             <section class="gs-fm-secao" aria-label="Eventos">
                 <h3 class="gs-fm-secao-titulo">
@@ -590,107 +548,14 @@
                 {:else}
                     <ul class="gs-lista-simples">
                         {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                            <li>{dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
                                 <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                         {/each}
                     </ul>
                 {/if}
             </section>
             {/if}
-            {#if ehDiario(resultado)}
-            {#if mostra('ementas')}
-            <section class="gs-fm-secao" aria-label="Ementas">
-                <h3 class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('ementas')}</span> Ementas
-                </h3>
-                {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
-                    <p class="sys-muted">Nenhuma ementa registrada.</p>
-                {:else}
-                    <ul class="gs-lista-simples">
-                        {#each resultado.lista?.lista?.ementas ?? [] as ementa (ementa.id)}
-                            <li>{ementa.nome}</li>
-                        {/each}
-                    </ul>
-                {/if}
-            </section>
-            {/if}
-            {#if mostra('conteudos')}
-            <section class="gs-fm-secao" aria-label="Conteúdos curriculares">
-                <h3 class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('conteudos')}</span> Conteúdos curriculares
-                </h3>
-                {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
-                    <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
-                {:else}
-                    <ul class="gs-lista-simples">
-                        {#each resultado.lista?.lista?.conteudos ?? [] as conteudo (conteudo.id)}
-                            <li>{conteudo.nome}</li>
-                        {/each}
-                    </ul>
-                {/if}
-            </section>
-            {/if}
-            {#if mostra('metodologias')}
-            <section class="gs-fm-secao" aria-label="Metodologias didáticas">
-                <h3 class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('metodologias')}</span> Metodologias didáticas
-                </h3>
-                {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
-                    <p class="sys-muted">Nenhuma metodologia registrada.</p>
-                {:else}
-                    <ul class="gs-lista-simples">
-                        {#each resultado.lista?.lista?.metodologias ?? [] as metodologia (metodologia.id)}
-                            <li>{metodologia.nome}{metodologia.sigla ? ` (${metodologia.sigla})` : ''}</li>
-                        {/each}
-                    </ul>
-                {/if}
-            </section>
-            {/if}
-            <!-- Sem a seção "Fatos observados" (o catálogo de legendas do diário): os
-                 fatos aparecem por discente, na tabela abaixo. -->
-            {#if mostra('discentes')}
-            <section class="gs-fm-secao" aria-label="Discentes">
-                <h3 class="gs-fm-secao-titulo">
-                    <span class="gs-fm-numero" aria-hidden="true">{numeroSecao('discentes')}</span>
-                    Discentes ({(resultado.lista?.alunos ?? []).length})
-                </h3>
-                {#if (resultado.lista?.alunos ?? []).length === 0}
-                    <p class="sys-muted">Nenhum discente.</p>
-                {:else}
-                    <!-- Discentes em tabela (§6, Table do kit com .sys-tabela): fatos
-                         observados com a sigla e o título da legenda, e a observação. -->
-                    <div class="gs-lista-tabela gs-presencas-tabela">
-                        <Table striped={true} border={false} class="sys-tabela" aria-label="Discentes do diário">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Discente</th>
-                                    <th scope="col">Fatos observados</th>
-                                    <th scope="col">Observações</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                    <TableBodyRow>
-                                        <td>
-                                            <strong>{aluno.nome}</strong>
-                                            {#if aluno.email}<div class="sys-muted">{aluno.email}</div>{/if}
-                                        </td>
-                                        <td>
-                                            {(aluno.fatos ?? []).length > 0
-                                                ? aluno.fatos?.map((nome, indice) =>
-                                                    rotuloLegenda(aluno.fatosiglas?.[indice], nome)).join(', ')
-                                                : SEM_DATA}
-                                        </td>
-                                        <td class="gs-presenca-obs">{aluno.observacao || SEM_DATA}</td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
-                    </div>
-                {/if}
-            </section>
-            {/if}
-            {:else if mostra('presencas')}
+            {#if mostra('presencas')}
                 {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
                     (aluno) => !somenteAusentesLista || aluno.presenca === 'A',
                 )}

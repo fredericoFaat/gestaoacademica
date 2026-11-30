@@ -33,7 +33,7 @@
     // Rótulo dos perfis que veem o aviso no Avisos (mesma regra da Gestão).
     import { rotuloPerfis } from '../lib/publicacao';
     import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../lib/types';
-    import { SEM_DATA, dataCurta, dataHora as data, horaCurta, mesAno } from '../lib/datas';
+    import { dataDoDia, SEM_DATA, dataCurta, dataHora as data, horaCurta, mesAno } from '../lib/datas';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // Cálculos de período e de tempo decorrido dos relatórios (compartilhados
     // com os painéis por modalidade).
@@ -49,8 +49,6 @@
     import RelatorioDiscenteListas from './paineis/RelatorioDiscenteListas.svelte';
     import RelatorioUnidadeListas from './paineis/RelatorioUnidadeListas.svelte';
     import FichaPresencaPdf from './paineis/FichaPresencaPdf.svelte';
-    import FichaDiarioPdf from './paineis/FichaDiarioPdf.svelte';
-    import { montarFichasDiario } from './paineis/fichaDiario';
     import { montarFichas } from './paineis/fichaPresenca';
     import { antesDoCabecalho, portal } from '../lib/portal';
     import PainelProgramacao from './paineis/PainelProgramacao.svelte';
@@ -58,7 +56,7 @@
     import PainelInformes from './paineis/PainelInformes.svelte';
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
-    import PainelDiarios from './paineis/PainelDiarios.svelte';
+    import PainelPlanoEventos from './paineis/PainelPlanoEventos.svelte';
     import PainelRotinas from './paineis/PainelRotinas.svelte';
     import type { ResumoRotina } from './tipos';
     // Casca do cartão do Relatório: as listas de cada modalidade usam o mesmo
@@ -72,7 +70,6 @@
     import KpisInformes from './paineis/KpisInformes.svelte';
     import KpisPublicacoes from './paineis/KpisPublicacoes.svelte';
     import KpisListas from './paineis/KpisListas.svelte';
-    import KpisDiarios from './paineis/KpisDiarios.svelte';
     import KpisRotinas from './paineis/KpisRotinas.svelte';
     import RelatorioPdfRotinas from './paineis/RelatorioPdfRotinas.svelte';
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
@@ -117,7 +114,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'informe' | 'lista_presenca' | 'diario' | 'rotina' | 'publicacao' | 'programacao' | 'curso';
     /** Modalidades com tela de Análise e de Arquivo. */
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
     /** Seções internas do detalhe do curso acadêmico. */
     type SecaoCurso = 'resumo' | 'projeto' | 'curriculo' | 'unidades' | 'ementas' | 'avaliacoes'
         | 'perfil' | 'mapa';
@@ -210,7 +207,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             id: number;
             name: string;
             title: string;
-            modalidade: 'lista_presenca' | 'diario' | 'publicacao' | 'rotina';
+            modalidade: 'lista_presenca' | 'publicacao' | 'rotina';
             timecreated: number;
             arquivada: boolean;
             /** Data do arquivamento e quem arquivou (card "Arquivada por", §12). */
@@ -255,13 +252,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 /** Turmas e subturmas dos discentes (ficha de faltas impressa). */
                 turmas?: string[];
                 subturmas?: string[];
-                /** Diário de instrução: a mesma modalidade da lista, sem presença. */
-                diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
-                /** Diário: ementas, conteúdos curriculares e metodologias escolhidos. */
-                ementas?: { id: number; nome: string }[];
-                conteudos?: { id: number; nome: string }[];
-                metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
             eventos: {
                 id: number;
@@ -278,12 +268,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 userid: number; nome: string; email: string; presenca: string; motivo: string;
                 /** Sigla da legenda marcada como motivo de ausência. */
                 motivosigla: string;
-                /** Diário: observação do docente e fatos observados do discente. */
+                /** Observação do discente na lista. */
                 observacao?: string;
-                fatolegendaids?: number[];
-                fatos?: string[];
-                /** Siglas das legendas dos fatos observados, na ordem de `fatos`. */
-                fatosiglas?: string[];
             }[];
         } | null;
         etapas: EtapaInforme[];
@@ -448,8 +434,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let arquivoAlvo = $state<Modalidade | null>(null);
     // O diário de instrução usa a modalidade da lista de presença: estas marcas
     // separam as seções próprias dele das da lista na mesma modalidade (§1).
-    let analiseDiario = $state(false);
-    let arquivoDiario = $state(false);
     // Diário de rotina: a Análise/Arquivo abre como a do diário, na variante `rotina`.
     let analiseRotina = $state(false);
     let arquivoRotina = $state(false);
@@ -507,12 +491,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     });
     let buscaLista = $state('');
     /** Filtros próprios do relatório de diários: período, mínimos, etapa e busca. */
-    let filtroDiarioInicio = $state('');
-    let filtroDiarioFim = $state('');
-    let filtroDiarioEtapa = $state('todas');
-    let filtroDiarioEstudantes = $state(0);
-    let filtroDiarioEventos = $state(0);
-    let buscaDiario = $state('');
     // Filtros do relatório de diários de rotina: os do diário de instrução (período,
     // etapa e busca) mais o curso acadêmico, a legenda e o mínimo de registros.
     let filtroRotinaInicio = $state('');
@@ -567,7 +545,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Seleção de linhas dos relatórios de modalidade: o CSV leva o que está marcado. */
     let informesSelecionados = $state<number[]>([]);
     let listasSelecionadas = $state<number[]>([]);
-    let diariosSelecionados = $state<number[]>([]);
     let rotinasSelecionadas = $state<number[]>([]);
     let publicacoesSelecionadas = $state<number[]>([]);
     let programacoesSelecionadas = $state<number[]>([]);
@@ -612,17 +589,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // padrão, Analisar/Arquivar e Excluir selecionados na linha dos Cadastrados,
     // detalhe embaixo da tabela, sem impressão nem CSV no detalhe, e a bottom
     // navigation fechando o detalhe aberto.
-    const MODOS_PADRAO_AVISO: Modo[] = ['informe', 'publicacao', 'lista_presenca', 'diario', 'rotina'];
+    const MODOS_PADRAO_AVISO: Modo[] = ['informe', 'publicacao', 'lista_presenca', 'rotina'];
     // Programação e cursos seguem a UI do padrão (Indicadores por padrão, detalhe
     // embaixo da tabela, sem impressão nem CSV no detalhe, bottom navigation
     // fechando o detalhe e Excluir selecionados), sem Analisar/Arquivar: não têm fluxo.
     const MODOS_PADRAO_UI: Modo[] = [...MODOS_PADRAO_AVISO, 'programacao', 'curso'];
-    const MODOS_CARDS: Modo[] = ['informe', 'publicacao', 'diario', 'rotina', 'curso', 'lista_presenca', 'programacao'];
+    const MODOS_CARDS: Modo[] = ['informe', 'publicacao', 'rotina', 'curso', 'lista_presenca', 'programacao'];
     let modoComCards = $derived(MODOS_CARDS.includes(modo));
     // Relatórios em que o card de Cadastrados fica sempre na página, depois do de
     // Filtros, indicadores e gráficos (sem o item Cadastrados na bottom navigation).
     const MODOS_CADASTRADOS_FIXOS: Modo[] = ['informe', 'publicacao', 'programacao', 'lista_presenca',
-        'diario', 'rotina', 'curso'];
+        'rotina', 'curso'];
     let cadastradosFixos = $derived(MODOS_CADASTRADOS_FIXOS.includes(modo));
     // O item Relatórios/Relatório em PDF da bottom navigation mostra só o card
     // dele: os cards fixos de Indicadores e de Cadastrados saem da página.
@@ -650,7 +627,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // página); Relatórios na enquete, na lista e nos diários.
     let colunasBottomNav = $derived(COLUNAS_BOTTOM_NAV[
         (cadastradosFixos ? 1 : 2)
-        + (['lista_presenca', 'diario', 'rotina'].includes(modo) ? 1 : 0) - 1]);
+        + (['lista_presenca', 'rotina'].includes(modo) ? 1 : 0) - 1]);
 
     function alternarCardEnquete(card: CardEnquete): void {
         // Enquete, formulário e aviso: qualquer item da bottom navigation fecha o
@@ -685,7 +662,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // a página rola até ele.
         if (cadastradosFixos && (cardEnquete === 'pdf' || cardEnquete === 'relatorios')) {
             const alvo = modo === 'curso' ? 'gs-curso-relatorios'
-                : modo === 'diario' ? 'gs-diario-pdf' : modo === 'rotina' ? 'gs-rotina-pdf' : 'gs-lista-pdf';
+                : modo === 'rotina' ? 'gs-rotina-pdf' : 'gs-lista-pdf';
             void tick().then(() => document.getElementById(alvo)
                 ?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
         }
@@ -744,20 +721,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // Card "Relatório em PDF": catálogo curso → unidades e o que foi escolhido
     // nele, repetido no cabeçalho do documento (nulo no Imprimir/PDF da lista).
     let listasCursos = $state<CursoListas[]>([]);
-    // Mesmo catálogo para o "Relatório em PDF" dos diários de instrução.
-    let diariosCursos = $state<CursoListas[]>([]);
     let filtroImpressao = $state<FiltroPdfListas | null>(null);
-    // O "Relatório em PDF" em curso é o dos diários (modelo diarioInstrucaoPDF.odt)?
-    let impressaoDiarios = $state(false);
     // Fichas de presença do "Relatório em PDF" (modelo listaPresencaPDF.odt):
     // uma por dia e agenda, montadas dos detalhes das listas escolhidas.
-    let siglasUnidades = $derived(new Map([...listasCursos, ...diariosCursos].flatMap((curso) =>
+    let siglasUnidades = $derived(new Map(listasCursos.flatMap((curso) =>
         curso.unidades.map((unidade) => [unidade.id, unidade.sigla || unidade.nome] as [number, string]))));
-    let fichasPdf = $derived(filtroImpressao && !impressaoDiarios
+    let fichasPdf = $derived(filtroImpressao
         ? montarFichas(listasImpressao, listas, siglasUnidades) : []);
-    // Fichas do diário de instrução (modelo diarioInstrucaoPDF.odt), da mesma escolha.
-    let fichasDiarioPdf = $derived(filtroImpressao && impressaoDiarios
-        ? montarFichasDiario(listasImpressao, diarios, siglasUnidades) : []);
     let auditoria = $state<RegistroAuditoria[]>([]);
     let carregandoAuditoria = $state(false);
 
@@ -804,7 +774,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'publicacao', rotulo: 'Relatório de avisos' },
         { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
-        { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
+        { modo: 'diario', rotulo: 'Relatório do plano por evento' },
         { modo: 'rotina', rotulo: 'Relatório de diários de rotina' },
         { modo: 'curso', rotulo: 'Relatório de cursos' },
         { secao: 'historico', rotulo: 'Relatório discente', separador: true },
@@ -989,26 +959,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 filtroColunasListas.situacao);
     }
 
-    /** Filtros do relatório de diários: período, mínimos de estudantes/eventos, etapa e busca. */
-    function passaFiltrosDiario(diario: ResumoDiario, ignorarPeriodo = false): boolean {
-        if (!passaNosFiltros(diario)) {
-            return false;
-        }
-        if (!ignorarPeriodo && !dentroDoPeriodo(diario.timecreated, filtroDiarioInicio, filtroDiarioFim)) {
-            return false;
-        }
-        if ((filtroDiarioEstudantes ?? 0) > 0 && diario.estudantes < filtroDiarioEstudantes) {
-            return false;
-        }
-        if ((filtroDiarioEventos ?? 0) > 0 && diario.eventos < filtroDiarioEventos) {
-            return false;
-        }
-        if (filtroDiarioEtapa !== 'todas' && chaveEtapa(diario) !== filtroDiarioEtapa) {
-            return false;
-        }
-        return contemTermo(buscaDiario, diario.name, diario.title, diario.tipo);
-    }
-
     /** Legendas do registro do diário de rotina (as antigas têm só a primeira). */
     function legendasDoRegistro(registro: ResumoRotina['registros'][number]): { title: string; sigla: string }[] {
         return registro.legendas?.length
@@ -1046,7 +996,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtradasEnquetes = $derived(resumo.filter((item) => passaFiltrosEnquete(item)));
     let filtradasInformes = $derived(informes.filter((item) => passaFiltrosInforme(item)));
     let filtradasListas = $derived(listas.filter((item) => passaFiltrosLista(item)));
-    let filtradasDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item)));
     let filtradasRotinas = $derived(rotinas.filter((item) => passaFiltrosRotina(item)));
     let filtradasPublicacoes = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item)));
     let filtradasProgramacoes = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item)));
@@ -1055,7 +1004,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let baseComparacaoInformes = $derived(informes.filter((item) => passaFiltrosInforme(item, true)));
     let baseComparacaoAvisos = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item, true)));
     let baseComparacaoListas = $derived(listas.filter((item) => passaFiltrosLista(item, true)));
-    let baseComparacaoDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item, true)));
     let baseComparacaoRotinas = $derived(rotinas.filter((item) => passaFiltrosRotina(item, true)));
     let baseComparacaoProgramacao = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item, true)));
     let baseComparacaoCursos = $derived(filtradasCursos);
@@ -1089,7 +1037,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (modo === 'informe') registrosFluxo = filtradasInformes;
         else if (modo === 'publicacao') registrosFluxo = filtradasPublicacoes;
         else if (modo === 'lista_presenca') registrosFluxo = filtradasListas;
-        else if (modo === 'diario') registrosFluxo = filtradasDiarios;
         else if (modo === 'rotina') registrosFluxo = filtradasRotinas;
 
         const pendentes = registrosFluxo.filter((item) => !item.arquivada && item.etapaatual !== null && item.etapaatual !== undefined);
@@ -1141,30 +1088,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             if (integracoes.length) {
                 const semVinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
                 if (semVinculo) alertas.push({
-                    id: 'programacao-sem-diario', titulo: 'Eventos sem vínculo com diário',
-                    descricao: `${semVinculo} evento(s) programado(s) não possuem vínculo localizado em diário no recorte selecionado.`,
+                    id: 'programacao-sem-diario', titulo: 'Eventos sem plano de aprendizagem',
+                    descricao: `${semVinculo} evento(s) programado(s) não têm plano de aprendizagem registrado no recorte selecionado.`,
                     severidade: 'atencao', quantidade: semVinculo,
                 });
             } else if (filtradasProgramacoes.length) {
                 alertas.push({
-                    id: 'integracao-sem-permissao-diario', titulo: 'Cruzamento com diários indisponível',
-                    descricao: 'Para avaliar a cobertura dos vínculos, o perfil precisa ter também a permissão de relatório de diários.',
-                    severidade: 'info',
-                });
-            }
-        } else if (modo === 'diario') {
-            const integracoes = programacoes.map((item) => item.integracao).filter((item) => item !== null && item !== undefined);
-            if (integracoes.length) {
-                const semVinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
-                if (semVinculo) alertas.push({
-                    id: 'diario-programacao-pendente', titulo: 'Programação sem registro associado em diário',
-                    descricao: `${semVinculo} evento(s) da programação não possuem associação localizada com diário. O cruzamento considera todas as programações autorizadas.`,
-                    severidade: 'atencao', quantidade: semVinculo,
-                });
-            } else if (filtradasDiarios.length) {
-                alertas.push({
-                    id: 'integracao-sem-permissao-programacao', titulo: 'Cruzamento com programação indisponível',
-                    descricao: 'Para avaliar a cobertura dos vínculos, o perfil precisa ter também a permissão de relatório de programação.',
+                    id: 'integracao-sem-permissao-diario', titulo: 'Cruzamento com o plano indisponível',
+                    descricao: 'Para avaliar a cobertura, o perfil precisa ter também a permissão do Relatório do plano por evento.',
                     severidade: 'info',
                 });
             }
@@ -1251,7 +1182,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     let informesDaExportacao = $derived(linhasDaExportacao(filtradasInformes, informesSelecionados));
     let listasDaExportacao = $derived(linhasDaExportacao(filtradasListas, listasSelecionadas));
-    let diariosDaExportacao = $derived(linhasDaExportacao(filtradasDiarios, diariosSelecionados));
     let rotinasDaExportacao = $derived(linhasDaExportacao(filtradasRotinas, rotinasSelecionadas));
     let publicacoesDaExportacao = $derived(linhasDaExportacao(filtradasPublicacoes, publicacoesSelecionadas));
 
@@ -1360,7 +1290,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let tiposDoModo = $derived.by(() => {
         const itens = modo === 'informe' ? informes
                 : modo === 'lista_presenca' ? listas
-                    : modo === 'diario' ? diarios
                         : modo === 'rotina' ? rotinas
                         : modo === 'publicacao' ? publicacoes
                         : modo === 'programacao' ? []
@@ -1383,7 +1312,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let etapasDosInformes = $derived(etapasDisponiveis(informes));
     let etapasDasPublicacoes = $derived(etapasDisponiveis(publicacoes));
     let etapasDasListas = $derived(etapasDisponiveis(listas));
-    let etapasDosDiarios = $derived(etapasDisponiveis(diarios));
     let etapasDasRotinas = $derived(etapasDisponiveis(rotinas));
     let cursosDasRotinas = $derived([...new Set(rotinas.map((r) => r.curso).filter(Boolean))].sort());
     let legendasDasRotinas = $derived([...new Set(rotinas.flatMap((r) =>
@@ -1574,69 +1502,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             const chave = lista.tipo || 'Sem tipo';
             const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
             mapa.set(chave, { soma: atual.soma + percentualConcluido(lista), total: atual.total + 1 });
-        }
-        return [...mapa.entries()]
-            .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
-            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
-    });
-
-    /** Indicadores do relatório de diários de instrução, sobre a lista filtrada. */
-    let kpisDiario = $derived.by(() => {
-        const lista = filtradasDiarios;
-        const arquivados = lista.filter((item) => item.arquivada).length;
-        return {
-            total: lista.length,
-            andamento: lista.length - arquivados,
-            arquivados,
-            estudantes: lista.reduce((soma, item) => soma + item.estudantes, 0),
-            eventos: lista.reduce((soma, item) => soma + item.eventos, 0),
-            progresso: lista.length
-                ? Math.round(lista.reduce((soma, item) => soma + percentualConcluido(item), 0) / lista.length)
-                : 0,
-        };
-    });
-
-    let fatiasTipoDiario = $derived.by((): FatiaGrafico[] => {
-        const mapa = new Map<string, number>();
-        for (const diario of filtradasDiarios) {
-            const rotulo = diario.tipo || 'Sem tipo';
-            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
-        }
-        return [...mapa.entries()]
-            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
-            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
-    });
-
-    let fatiasSituacaoDiario = $derived.by((): FatiaGrafico[] => [
-        { rotulo: 'Em andamento', total: kpisDiario.andamento, cor: PALETA_GRAFICO[0] },
-        { rotulo: 'Arquivados', total: kpisDiario.arquivados, cor: PALETA_GRAFICO[1] },
-    ].filter((fatia) => fatia.total > 0));
-
-    /** Diários criados nos seis últimos meses. */
-    let volumeDiarios = $derived.by(() => {
-        const hoje = new Date();
-        const meses: { rotulo: string; total: number }[] = [];
-        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
-            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
-            const inicio = Math.floor(referencia.getTime() / 1000);
-            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
-            const fim = Math.floor(seguinte.getTime() / 1000);
-            meses.push({
-                rotulo: MESES_CURTOS[referencia.getMonth()],
-                total: filtradasDiarios.filter((diario) =>
-                    diario.timecreated >= inicio && diario.timecreated < fim).length,
-            });
-        }
-        return meses;
-    });
-
-    /** Progresso médio do fluxo por tipo de diário. */
-    let progressoPorTipoDiario = $derived.by(() => {
-        const mapa = new Map<string, { soma: number; total: number }>();
-        for (const diario of filtradasDiarios) {
-            const chave = diario.tipo || 'Sem tipo';
-            const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
-            mapa.set(chave, { soma: atual.soma + percentualConcluido(diario), total: atual.total + 1 });
         }
         return [...mapa.entries()]
             .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
@@ -2233,13 +2098,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 : 'Nenhuma lista de presença cadastrada.',
     );
 
-    /** Filtros do diário que mudam a mensagem de lista vazia. */
-    let filtrosDiarioAtivos = $derived(
-        filtro !== 'todas' || filtroTipo !== 'todos' || filtroDiarioInicio !== '' || filtroDiarioFim !== ''
-            || filtroDiarioEtapa !== 'todas' || (filtroDiarioEstudantes ?? 0) > 0
-            || (filtroDiarioEventos ?? 0) > 0 || buscaDiario.trim() !== '',
-    );
-
     let filtrosRotinaAtivos = $derived(
         filtro !== 'todas' || filtroTipo !== 'todos' || filtroRotinaInicio !== '' || filtroRotinaFim !== ''
             || filtroRotinaEtapa !== 'todas' || (filtroRotinaRegistros ?? 0) > 0
@@ -2256,15 +2114,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 : 'Nenhum diário de rotina cadastrado.',
     );
 
-    let textoVazioDiarios = $derived(
-        filtrosDiarioAtivos
-            ? 'Nenhum diário de instrução com os filtros selecionados.'
-            : filtro === 'arquivadas'
-              ? 'Nenhum diário de instrução arquivado.'
-              : filtro === 'ativas'
-                ? 'Nenhum diário de instrução em andamento.'
-                : 'Nenhum diário de instrução cadastrado.',
-    );
 
     /** Indicadores do relatório de avisos, sempre sobre a lista filtrada. */
     let kpisPublicacao = $derived.by(() => {
@@ -2526,7 +2375,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Cabeçalho do drawer: cada atalho abre a sua modalidade. */
     let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de formulário'
         : modo === 'lista_presenca' ? 'Relatório de lista de presença'
-            : modo === 'diario' ? 'Relatório de diário de instrução'
+            : modo === 'diario' ? 'Relatório do plano por evento'
                 : modo === 'publicacao' ? 'Relatório de aviso'
                     : modo === 'programacao' ? 'Relatório de programação'
                         : modo === 'curso' ? 'Relatório de cursos'
@@ -2536,7 +2385,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         : modo === 'lista_presenca'
             ? 'Listas de presença, eventos, discentes e pareceres registrados.'
             : modo === 'diario'
-                ? 'Diários de instrução, eventos, discentes, fatos observados e pareceres registrados.'
+                ? 'Plano de aprendizagem dos discentes presentes em cada evento.'
                 : modo === 'publicacao'
                 ? 'Avisos, texto renderizado, fluxo e pareceres registrados.'
                 : modo === 'programacao'
@@ -2601,7 +2450,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 listas: ResumoLista[];
                 listascursos?: CursoListas[];
                 diarios: ResumoDiario[];
-                diarioscursos?: CursoListas[];
                 rotinas?: ResumoRotina[];
                 publicacoes: ResumoPublicacao[];
                 programacoes: ResumoProgramacao[];
@@ -2644,10 +2492,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
             if (JSON.stringify(novosDiarios) !== JSON.stringify(diarios)) {
                 diarios = novosDiarios;
-            }
-            const novosCursosDiarios = resposta.diarioscursos ?? [];
-            if (JSON.stringify(novosCursosDiarios) !== JSON.stringify(diariosCursos)) {
-                diariosCursos = novosCursosDiarios;
             }
             if (JSON.stringify(novasPublicacoes) !== JSON.stringify(publicacoes)) {
                 publicacoes = novasPublicacoes;
@@ -2727,7 +2571,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     carregarRegistro(registroid, true),
                     carregarAuditoria(registroid, true,
                         modo === 'lista_presenca' ? 'lista_presenca'
-                            : modo === 'diario' ? 'diario' : modo === 'rotina' ? 'rotina' : 'publicacao'),
+                            : modo === 'rotina' ? 'rotina' : 'publicacao'),
                 ]);
             }
             const programacaoid = programacaoAbertaId;
@@ -2782,7 +2626,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         const encerrarImpressao = (): void => {
             listasImpressao = [];
             filtroImpressao = null;
-            impressaoDiarios = false;
             document.body.classList.remove('gs-imprimindo-fichas');
         };
         window.addEventListener('afterprint', encerrarImpressao);
@@ -2807,15 +2650,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         informesSelecionados = [];
         listasSelecionadas = [];
         listasImpressao = [];
-        diariosSelecionados = [];
         publicacoesSelecionadas = [];
         programacoesSelecionadas = [];
         secaoAtiva = 'relatorios';
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
         void carregar();
@@ -2840,9 +2680,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function voltarAoDashboard(): void {
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'dashboard';
     }
@@ -2861,7 +2699,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     type TarefaAviso = { analise: boolean; analisada: boolean; arquivo: boolean; arquivada: boolean };
     let analiseAvisoAlvo = $state(0);
     // Modalidade do registro aberto no modal (a do relatório no momento do clique).
-    type ModoTarefa = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    type ModoTarefa = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     let modoTarefa = $state<ModoTarefa>('publicacao');
     let arquivoAvisoAlvo = $state(0);
     let gatilhoAviso: HTMLElement | null = null;
@@ -2936,12 +2774,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let excluindoAvisos = $state(false);
     const NOMES_EXCLUSAO: Record<string, string> = {
         enquete: 'enquete(s)', informe: 'formulário(s)', publicacao: 'aviso(s)',
-        lista_presenca: 'lista(s) de presença', diario: 'diário(s) de instrução', rotina: 'diário(s) de rotina',
+        lista_presenca: 'lista(s) de presença', rotina: 'diário(s) de rotina',
         programacao: 'programação(ões)', curso: 'curso(s) acadêmico(s)',
     };
     const TITULOS_EXCLUSAO: Record<string, string> = {
         enquete: 'Excluir enquetes', informe: 'Excluir formulários', publicacao: 'Excluir avisos',
-        lista_presenca: 'Excluir listas de presença', diario: 'Excluir diários de instrução',
+        lista_presenca: 'Excluir listas de presença',
         rotina: 'Excluir diários de rotina',
         programacao: 'Excluir programações', curso: 'Excluir cursos acadêmicos',
     };
@@ -2952,7 +2790,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     };
     let selecaoExclusao = $derived(modo === 'informe' ? informesSelecionados
             : modo === 'lista_presenca' ? listasSelecionadas
-                : modo === 'diario' ? diariosSelecionados
                     : modo === 'rotina' ? rotinasSelecionadas
                     : modo === 'programacao' ? programacoesSelecionadas
                         : modo === 'curso' ? cursosSelecionados : publicacoesSelecionadas);
@@ -2985,8 +2822,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             informesSelecionados = [];
         } else if (tipo === 'lista_presenca') {
             listasSelecionadas = [];
-        } else if (tipo === 'diario') {
-            diariosSelecionados = [];
         } else if (tipo === 'rotina') {
             rotinasSelecionadas = [];
         } else if (tipo === 'publicacao') {
@@ -3017,9 +2852,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function voltarAoRelatorio(): void {
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         secaoAtiva = 'relatorios';
         vista = 'detalhado';
@@ -3131,10 +2964,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         // A linha do Relatório de enquetes abre a Análise já no registro (0 = lista).
         analiseRegistro = enqueteid;
         analiseAlvo = modalidade;
-        analiseDiario = false;
         analiseRotina = false;
         arquivoAlvo = null;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
     }
@@ -3144,38 +2975,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gatilho = evento.currentTarget as HTMLElement;
         arquivoRegistro = enqueteid;
         arquivoAlvo = modalidade;
-        arquivoDiario = false;
         arquivoRotina = false;
         analiseAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
         vista = 'detalhado';
     }
 
-    /**
-     * Análise do diário de instrução: mesmo app, na modalidade da lista, com o
-     * filtro `diario` ligado — a lista de presença e o diário não se misturam.
-     */
-    function abrirAnaliseDiario(evento: MouseEvent): void {
-        gatilho = evento.currentTarget as HTMLElement;
-        analiseAlvo = 'lista_presenca';
-        analiseDiario = true;
-        arquivoAlvo = null;
-        arquivoDiario = false;
-        arquivoRotina = false;
-        vista = 'detalhado';
-    }
 
-    /** Arquivo do diário de instrução: arquivo próprio, separado do da lista. */
-    function abrirArquivoDiario(evento: MouseEvent): void {
-        gatilho = evento.currentTarget as HTMLElement;
-        arquivoAlvo = 'lista_presenca';
-        arquivoDiario = true;
-        analiseAlvo = null;
-        analiseDiario = false;
-        analiseRotina = false;
-        vista = 'detalhado';
-    }
 
     /**
      * Perfil cognitivo na página: seção própria do Relatório
@@ -3186,9 +2992,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'neuro';
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
     }
@@ -3202,9 +3006,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'explorador';
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
     }
@@ -3218,9 +3020,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'historico';
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
     }
@@ -3234,9 +3034,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'docente';
         analiseAlvo = null;
         arquivoAlvo = null;
-        analiseDiario = false;
         analiseRotina = false;
-        arquivoDiario = false;
         arquivoRotina = false;
         vista = 'detalhado';
     }
@@ -3325,7 +3123,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             );
             // O detalhe aberto define a trilha ativa: informe, lista/aviso ou enquete.
             const ativo = entidade === 'informe' ? informeAbertoId === itemid
-                : (entidade === 'lista_presenca' || entidade === 'diario' || entidade === 'publicacao')
+                : (entidade === 'lista_presenca' || entidade === 'publicacao')
                     ? registroAbertoId === itemid
                     : enqueteAbertaId === itemid;
             if (resposta.ok && ativo) {
@@ -3455,7 +3253,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             carregarRegistro(enqueteid),
             carregarAuditoria(enqueteid, false,
                 modo === 'lista_presenca' ? 'lista_presenca'
-                    : modo === 'diario' ? 'diario' : modo === 'rotina' ? 'rotina' : 'publicacao'),
+                    : modo === 'rotina' ? 'rotina' : 'publicacao'),
         ]);
         await tick();
         // O detalhe abre na própria página: o foco vai para o cartão dele.
@@ -3606,24 +3404,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         linhas.push([]);
 
         if (registro.lista) {
-            const diario = registro.lista.lista?.diario === true;
             linhas.push(['Eventos']);
             for (const evento of registro.lista.eventos) {
-                linhas.push([evento.nome, dataCurta(evento.data), evento.starttime, evento.endtime]);
+                linhas.push([evento.nome, dataDoDia(evento.data), evento.starttime, evento.endtime]);
             }
             linhas.push([]);
-            if (diario) {
-                // O diário não tem presença: as colunas são a observação e os fatos.
-                linhas.push(['Fatos observados']);
-                for (const fato of registro.lista.lista?.fatos ?? []) {
-                    linhas.push([fato.sigla, fato.name, fato.title]);
-                }
-                linhas.push([]);
-                linhas.push(['Discente', 'E-mail', 'Observação', 'Fatos observados']);
-                for (const aluno of registro.lista.alunos) {
-                    linhas.push([aluno.nome, aluno.email, aluno.observacao ?? '', (aluno.fatos ?? []).join(' | ')]);
-                }
-            } else {
+            {
                 linhas.push(['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo', 'Observação']);
                 for (const aluno of registro.lista.alunos) {
                     linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
@@ -3750,32 +3536,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
         }
         baixarCsv('relatorio-diarios-de-rotina.csv', linhas);
-    }
-
-    function exportarDiariosCsv(): void {
-        const linhas: string[][] = [[
-            'Diário de instrução', 'Título', 'Tipo', 'Criado em', 'Eventos', 'Discentes', 'Etapa atual',
-            'Etapas concluídas', 'Total de etapas', 'Progresso (%)', 'Tempo na etapa (dias)', 'Situação',
-        ]];
-        const agora = Math.floor(Date.now() / 1000);
-        for (const diario of diariosDaExportacao) {
-            const fluxo = valoresFluxo(diario, agora, 'Arquivado');
-            linhas.push([
-                diario.name,
-                diario.title,
-                diario.tipo,
-                data(diario.timecreated),
-                String(diario.eventos),
-                String(diario.estudantes),
-                fluxo.etapa,
-                fluxo.concluidas,
-                fluxo.total,
-                fluxo.progresso,
-                fluxo.tempo,
-                fluxo.situacao,
-            ]);
-        }
-        baixarCsv('relatorio-diarios.csv', linhas);
     }
 
     /**
@@ -3942,17 +3702,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * presença à instrução (modelo listaPresencaPDF.odt, uma por dia e agenda) e
      * abre a caixa de impressão. O bloco é descartado no `afterprint`, para a
      * impressão seguinte não herdar as listas desta.
-     *
-     * Com `diarios`, é o "Relatório em PDF" dos diários de instrução: os mesmos
-     * passos, com as fichas do modelo diarioInstrucaoPDF.odt.
      */
-    async function imprimirListas(origem: ResumoLista[], filtro: FiltroPdfListas, diarios = false): Promise<void> {
+    async function imprimirListas(origem: ResumoLista[], filtro: FiltroPdfListas): Promise<void> {
         if (!origem.length) {
             return;
         }
         preparandoImpressao = true;
         erroImpressao = '';
-        impressaoDiarios = diarios;
         // Curso escolhido no card: vai para o "Nome do curso" da ficha.
         filtroImpressao = filtro;
         try {
@@ -3970,9 +3726,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }));
             listasImpressao = detalhes.filter((detalhe) => detalhe.lista !== null);
             if (!listasImpressao.length) {
-                erroImpressao = diarios
-                    ? 'Nenhum dos diários selecionados tem dados para imprimir.'
-                    : 'Nenhuma das listas selecionadas tem dados para imprimir.';
+                erroImpressao = 'Nenhuma das listas selecionadas tem dados para imprimir.';
                 return;
             }
             await tick();
@@ -3984,9 +3738,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             document.body.classList.remove('gs-imprimindo-fichas');
             erroImpressao = erro instanceof Error && erro.message
                 ? erro.message
-                : (diarios
-                    ? 'Não foi possível preparar os diários para impressão.'
-                    : 'Não foi possível preparar as listas para impressão.');
+                : 'Não foi possível preparar as listas para impressão.';
         } finally {
             preparandoImpressao = false;
         }
@@ -4046,7 +3798,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     : aluno.presenca === 'A' ? 'A' as const : undefined,
                 motivo: aluno.motivo,
                 observacao: aluno.observacao,
-                fatos: aluno.fatos,
             })),
         } : undefined,
         rotina: registro.rotina ?? null,
@@ -4221,9 +3972,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
                                 podeGerir: config.podeGerir }}
                             naPagina
-                            modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
+                            modoInicial={analiseAlvo}
                             registroInicial={analiseRegistro}
-                            diario={analiseDiario}
                             rotina={analiseRotina}
                             aoAtualizar={atualizarRelatorios}
                             aoAbrirRelatorio={voltarAoRelatorio} />
@@ -4238,9 +3988,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
                                 podeGerir: config.podeGerir }}
                             naPagina
-                            modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
+                            modoInicial={arquivoAlvo}
                             registroInicial={arquivoRegistro}
-                            diario={arquivoDiario}
                             rotina={arquivoRotina}
                             aoAtualizar={atualizarRelatorios}
                             aoAbrirRelatorio={voltarAoRelatorio} />
@@ -4342,27 +4091,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
-                    {#if modo === 'diario'}
-                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
-                             Svelte, fixa no rodapé), com o Relatório em PDF depois de
-                             Cadastrados: um card de cada vez, item ativo marcado. -->
-                        <BottomNav position="fixed" class="gs-bottom-nav"
-                            classes={{ inner: colunasBottomNav }}
-                            aria-label="Ações do relatório de diários de instrução">
-                            <!-- Sem Análise nem Arquivo (padrão do relatório de avisos):
-                                 Analisar/Arquivar ficam na linha dos Cadastrados. -->
-                            <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
-                                aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
-                                <GridOutline />
-                                <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatórios" active={pdfAberto}
-                                aria-pressed={pdfAberto} aria-controls="gs-diario-pdf" onclick={alternarPdf}>
-                                <FilePdfOutline />
-                                <span class="gs-bn-rotulo">Relatórios</span>
-                            </BottomNavItem>
-                        </BottomNav>
-                    {/if}
                     {#if modo === 'rotina'}
                         <!-- Mesma bottom navigation do diário de instrução: Indicadores,
                              Cadastrados e Relatório em PDF, um card de cada vez. -->
@@ -4426,7 +4154,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Análise de enquete no mesmo lugar do card de filtros,
                              indicadores e gráficos: o relatório continua na página. -->
                         <section id="gs-enquete-analise" class="sys-cartao gs-cartao-filtros"
-                            aria-label={modo === 'informe' ? 'Análise de formulário' : modo === 'lista_presenca' ? 'Análise de lista de presença' : modo === 'publicacao' ? 'Análise de aviso' : modo === 'diario' ? 'Análise de diário de instrução' : 'Análise de enquete'}>
+                            aria-label={modo === 'informe' ? 'Análise de formulário' : modo === 'lista_presenca' ? 'Análise de lista de presença' : modo === 'publicacao' ? 'Análise de aviso' : 'Análise de enquete'}>
                             <div class="sys-cartao-corpo">
                                 {#key `${modo}-${analiseEnqueteRegistro}`}
                                     <AnalisesEnquete
@@ -4436,7 +4164,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         semCabecalho
                                         modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : 'lista_presenca'}
                                         registroInicial={analiseEnqueteRegistro}
-                                        diario={modo === 'diario'}
                                         aoAtualizar={atualizarRelatorios} />
                                 {/key}
                             </div>
@@ -4447,7 +4174,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Arquivo de enquete no mesmo lugar do card de filtros,
                              indicadores e gráficos: o relatório continua na página. -->
                         <section id="gs-enquete-arquivo" class="sys-cartao gs-cartao-filtros"
-                            aria-label={modo === 'informe' ? 'Arquivo de formulário' : modo === 'lista_presenca' ? 'Arquivo de lista de presença' : modo === 'publicacao' ? 'Arquivo de aviso' : modo === 'diario' ? 'Arquivo de diário de instrução' : 'Arquivo de enquete'}>
+                            aria-label={modo === 'informe' ? 'Arquivo de formulário' : modo === 'lista_presenca' ? 'Arquivo de lista de presença' : modo === 'publicacao' ? 'Arquivo de aviso' : 'Arquivo de enquete'}>
                             <div class="sys-cartao-corpo">
                                 {#key `${modo}-${arquivoEnqueteRegistro}`}
                                     <ArquivoEnquete
@@ -4457,7 +4184,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         semCabecalho
                                         modoInicial={modo === 'informe' || modo === 'publicacao' || modo === 'lista_presenca' ? modo : 'lista_presenca'}
                                         registroInicial={arquivoEnqueteRegistro}
-                                        diario={modo === 'diario'}
                                         aoAtualizar={atualizarRelatorios} />
                                 {/key}
                             </div>
@@ -4676,41 +4402,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     placeholder="Título ou descrição" bind:value={buscaLista} />
                             </label>
                         {/if}
-                        {#if modo === 'diario'}
-                            <label class="gs-filtro">
-                                <span>Período</span>
-                                <span class="gs-barra-datas">
-                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados a partir de"
-                                        bind:value={filtroDiarioInicio} />
-                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados até"
-                                        bind:value={filtroDiarioFim} />
-                                </span>
-                            </label>
-                            <label class="gs-filtro">
-                                <span>Etapa atual</span>
-                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroDiarioEtapa}>
-                                    <option value="todas">Todas as etapas</option>
-                                    {#each etapasDosDiarios as etapa (etapa.valor)}
-                                        <option value={etapa.valor}>{etapa.rotulo}</option>
-                                    {/each}
-                                </select>
-                            </label>
-                            <label class="gs-filtro gs-filtro-numero">
-                                <span>Discentes (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
-                                    aria-label="Mínimo de discentes" bind:value={filtroDiarioEstudantes} />
-                            </label>
-                            <label class="gs-filtro gs-filtro-numero">
-                                <span>Eventos (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
-                                    aria-label="Mínimo de eventos" bind:value={filtroDiarioEventos} />
-                            </label>
-                            <label class="gs-filtro gs-filtro-busca">
-                                <span>Buscar</span>
-                                <input type="search" class="sys-campo sys-campo-sm"
-                                    placeholder="Título ou descrição" bind:value={buscaDiario} />
-                            </label>
-                        {/if}
                         {#if modo === 'rotina'}
                             <label class="gs-filtro">
                                 <span>Período</span>
@@ -4787,8 +4478,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} registrosComparacao={baseComparacaoAvisos.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="avisos" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'lista_presenca'}
                                     <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} registrosComparacao={baseComparacaoListas.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos" aoDetalhe={abrirDetalheGrafico} />
-                                {:else if modo === 'diario'}
-                                    <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} registrosComparacao={baseComparacaoDiarios.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos de instrução" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'rotina'}
                                     <KpisRotinas kpis={kpisRotina} fatiasTipo={fatiasTipoRotina} fatiasSituacao={fatiasSituacaoRotina} volume={volumeRotinas} progresso={progressoPorTipoRotina} legendas={registrosPorLegendaRotina} cursos={rotinasPorCurso} registrosComparacao={baseComparacaoRotinas.map((item) => ({ timestamp: item.timecreated, valor: item.totalregistros }))} rotuloComparacao="registros de rotina" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'programacao'}
@@ -4860,7 +4549,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if erroImpressao}
                             <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
                         {/if}
-                        {#if listasImpressao.length && filtroImpressao && !impressaoDiarios}
+                        {#if listasImpressao.length && filtroImpressao}
                             <!-- "Relatório em PDF": só as fichas de presença à instrução do
                                  modelo listaPresencaPDF.odt (uma por dia e agenda). -->
                             <!-- `use:portal`: o bloco vai para o fim do <body> e a impressão
@@ -4952,54 +4641,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Detalhes da lista: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'diario'}
-                        {#if erroImpressao}
-                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
-                        {/if}
-                        {#if listasImpressao.length && filtroImpressao && impressaoDiarios}
-                            <!-- "Relatório em PDF" dos diários: só as fichas do modelo
-                                 diarioInstrucaoPDF.odt, impressas sozinhas (`use:portal`). -->
-                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
-                                aria-label="Diários de instrução para impressão">
-                                <FichaDiarioPdf fichas={fichasDiarioPdf} curso={filtroImpressao.curso} />
-                            </section>
-                        {/if}
-                        <!-- Relatório em PDF: o mesmo card das listas de presença
-                             (curso → unidades → data do evento → diários). -->
-                        {#if cadastradosAbertos || listasFixasVisiveis}
-                        <!-- Card em accordion: o item Cadastrados da bottom navigation mostra o
-                             card já aberto e o resumo recolhe a lista. -->
-                        <section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de instrução cadastrados">
-                            <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
-                            <summary class="gs-acordeao-resumo">Diários de instrução cadastrados</summary>
-                            <div class="sys-cartao-corpo gs-acordeao-corpo">
-                            <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
-                                textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
-                                contagemExportacao={diariosDaExportacao.length}
-                                aoAlternarTodas={(ids) => { diariosSelecionados = alternarLote(diariosSelecionados, ids); }}
-                                aoAlternar={(id) => { diariosSelecionados = alternarSelecionado(diariosSelecionados, id); }}
-                                aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro}
-                                tarefas={tarefasAviso}
-                                aoAnalisar={abrirAnaliseAviso} aoArquivar={abrirArquivoAviso}
-                                excluindo={excluindoAvisos}
-                                aoExcluirSelecionadas={config.podeGerir
-                                    ? () => pedirExclusao() : null} />
-                            </div>
-                            </details>
-                        </section>
-                        {/if}
-                        {#if pdfAberto}
-                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
-                        <section id="gs-diario-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                            <RelatorioPdfListas cursos={diariosCursos} listas={diarios} gerando={preparandoImpressao}
-                                rotuloItens="Diários de instrução" nomeItens="diário(s) de instrução"
-                                nenhum="Nenhum diário de instrução" idBase="gs-pdf-diario"
-                                aoGerar={(escolhidos, filtro) => void imprimirListas(escolhidos, filtro, true)} />
-                            </div>
-                        </section>
-                        {/if}
-                        <!-- Detalhes do diário: embaixo da tabela de Cadastrados. -->
-                        {@render detalheRegistroPagina()}
+                        <!-- Relatório do plano por evento (Diário de plano de aprendizagem):
+                             filtros, indicadores, eventos com o plano de cada discente, CSV e
+                             PDF num componente próprio — não é registro com fluxo. -->
+                        <PainelPlanoEventos eventos={diarios} />
                     {:else if modo === 'rotina'}
                         {#if cadastradosAbertos || listasFixasVisiveis}
                         <section id="gs-lista-rotinas" class="sys-cartao" aria-label="Diários de rotina cadastrados">
@@ -5963,9 +5608,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <h3 id="gs-relatorio-registro-detalhe-titulo">
                         {modo === 'publicacao'
                             ? 'Detalhes do aviso'
-                            : modo === 'diario'
-                                ? 'Detalhes do diário de instrução'
-                                : modo === 'rotina'
+                            : modo === 'rotina'
                                     ? 'Detalhes do diário de rotina'
                                     : 'Detalhes da lista de presença'}
                     </h3>
@@ -6112,7 +5755,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <tbody>
                         {#each dados.eventos as evento (evento.id)}
                             <TableBodyRow>
-                                <td>{dataCurta(evento.data)}</td>
+                                <td>{dataDoDia(evento.data)}</td>
                                 <td>{evento.starttime}</td>
                                 <td>{evento.endtime}</td>
                                 <td>{evento.nome}</td>
@@ -6281,7 +5924,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {#if registro.lista}
             {@const dados = registro.lista}
             {@const cabecalho = dados.lista}
-            {@const datas = [...new Set(dados.eventos.map((evento) => dataCurta(evento.data)))]}
+            {@const datas = [...new Set(dados.eventos.map((evento) => dataDoDia(evento.data)))]}
             {@const ano = dados.eventos.length
                 ? new Date(dados.eventos[0].data * 1000).getFullYear()
                 : new Date().getFullYear()}
@@ -6507,8 +6150,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={modoTarefa === 'diario' || modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
-        diario={modoTarefa === 'diario'}
+        modoInicial={modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
         rotina={modoTarefa === 'rotina'}
         registroInicial={analiseAvisoAlvo}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
@@ -6521,8 +6163,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={modoTarefa === 'diario' || modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
-        diario={modoTarefa === 'diario'}
+        modoInicial={modoTarefa === 'rotina' ? 'lista_presenca' : modoTarefa}
         rotina={modoTarefa === 'rotina'}
         registroInicial={arquivoAvisoAlvo}
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}

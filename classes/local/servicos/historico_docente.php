@@ -382,8 +382,50 @@ class historico_docente {
             'eventos' => self::eventos($unidadeids),
             'informes' => $fluxos[informes::MODALIDADE] ?? null,
             'listas_presenca' => $fluxos[listas_presenca::MODALIDADE] ?? null,
-            'diarios' => $fluxos[diarios::MODALIDADE] ?? null,
+            // Diário de plano de aprendizagem: os eventos em que o docente registrou o
+            // plano dos discentes (sem fluxo: "encaminhado" = registrou).
+            'diarios' => self::diarios_registrados($userid),
             'publicacoes' => self::citacoes($userid),
+        ];
+    }
+
+    /**
+     * Eventos em que o docente registrou o plano de aprendizagem dos discentes.
+     *
+     * @param int $userid
+     * @return array{resumo: array, itens: array[]}
+     */
+    private static function diarios_registrados(int $userid): array {
+        $porevento = [];
+        foreach (diarios::registros(['usermodified' => $userid]) as $registro) {
+            $eventoid = (int) $registro['eventoid'];
+            if (!isset($porevento[$eventoid])) {
+                $porevento[$eventoid] = [
+                    'id' => $eventoid,
+                    'titulo' => trim($registro['evento'] . ($registro['agenda'] !== '' ? ' · ' . $registro['agenda'] : ''))
+                        . ' (0 discente(s))',
+                    'modalidade' => 'diario',
+                    'data' => (int) $registro['data'],
+                    'datacalendario' => $registro['datacalendario'],
+                    'encaminhado' => true,
+                    'respondido' => false,
+                    'analisado' => false,
+                    'arquivado' => false,
+                    'discentes' => 0,
+                    'base' => trim($registro['evento'] . ($registro['agenda'] !== '' ? ' · ' . $registro['agenda'] : '')),
+                ];
+            }
+            $porevento[$eventoid]['discentes']++;
+        }
+        $itens = [];
+        foreach ($porevento as $item) {
+            $item['titulo'] = $item['base'] . ' (' . $item['discentes'] . ' discente(s))';
+            unset($item['base']);
+            $itens[] = $item;
+        }
+        return [
+            'resumo' => ['encaminhados' => count($itens), 'respondidos' => 0, 'analisados' => 0, 'arquivados' => 0],
+            'itens' => array_reverse($itens),
         ];
     }
 

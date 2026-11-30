@@ -50,7 +50,7 @@
         { nome: 'Formulários', valor: kpis.informesAndamento, nota: areasDisponiveis.informes ? 'em tramitação' : 'sem acesso', chave: 'informes', disponivel: areasDisponiveis.informes },
         { nome: 'Avisos', valor: kpis.publicacoes, nota: areasDisponiveis.avisos ? 'no período' : 'sem acesso', chave: 'avisos', disponivel: areasDisponiveis.avisos },
         { nome: 'Listas de presença', valor: kpis.listas, nota: areasDisponiveis.listas ? 'no período' : 'sem acesso', chave: 'listas', disponivel: areasDisponiveis.listas },
-        { nome: 'Diários de instrução', valor: kpis.diarios, nota: areasDisponiveis.diarios ? 'no período' : 'sem acesso', chave: 'diarios', disponivel: areasDisponiveis.diarios },
+        { nome: 'Planos por evento', valor: kpis.diarios, nota: areasDisponiveis.diarios ? 'no período' : 'sem acesso', chave: 'diarios', disponivel: areasDisponiveis.diarios },
         { nome: 'Diários de rotina', valor: kpis.rotinas, nota: areasDisponiveis.rotinas ? 'no período' : 'sem acesso', chave: 'rotinas', disponivel: areasDisponiveis.rotinas },
         { nome: 'Programações', valor: kpis.programacoes, nota: areasDisponiveis.programacoes ? 'no período' : 'sem acesso', chave: 'programacoes', disponivel: areasDisponiveis.programacoes },
         { nome: 'Cursos', valor: kpis.cursosTotal, nota: areasDisponiveis.cursos ? `${kpis.cursosVinculados} com vínculo completo` : 'sem acesso', chave: 'cursos', disponivel: areasDisponiveis.cursos },
@@ -89,7 +89,7 @@
         <article class="exec-sinal">
             <span>Fluxos em aberto</span>
             <strong>{kpis.fluxosPendentes}</strong>
-            <small>Formulários, avisos, listas e diários de instrução e de rotina</small>
+            <small>Formulários, avisos, listas, planos por evento e diários de rotina</small>
         </article>
         <article class="exec-sinal">
             <span>Ocorrências de frequência</span>

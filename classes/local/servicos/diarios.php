@@ -17,13 +17,16 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Diário de instrução: modalidade própria, com tabelas próprias (AGENTS.md §11).
+ * Diário de plano de aprendizagem (AGENTS.md §11): edita o plano de aprendizagem de
+ * cada discente presente nos eventos escolhidos da programação.
  *
- * O diário **não é uma lista de presença**: tem modalidade `diario` em
- * `_enquete.modalidade` e guarda o conteúdo em `_diario`, `_diario_evento`,
- * `_diario_aluno` e `_diario_fato` — sem presença P/A e sem o estudante
- * responsável pela primeira tarefa. O fluxo é o da modalidade de fluxo
- * escolhida (tipo), como nas demais modalidades.
+ * Não é registro com fluxo (sem modalidade, Caixa, Análise ou Arquivo): grava, por
+ * discente e evento, a observação, os fatos observados (legendas da modalidade
+ * Fatos observados), as metodologias, as ementas e os conteúdos curriculares em
+ * `local_gestaoacademica_plano_discente_evento`. Escolhe os eventos com a regra do
+ * antigo diário de instrução — designação em vigor e papel de docente no curso do
+ * Moodle da unidade — e só abre com lista de presença nos eventos: os discentes são
+ * os marcados presentes.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -31,61 +34,83 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class diarios {
-    /** Modalidade do diário em `_enquete.modalidade` e em `_fluxo_tipo.modalidades`. */
-    public const MODALIDADE = 'diario';
+    /** Chave do serviço (Autorizações `diario`, link `abrir=diario`). */
+    public const SERVICO = 'diario';
 
-    /** Tabela do diário. */
-    public const TABELA = 'local_gestaoacademica_diario';
-    /** Tabela dos eventos escolhidos no calendário. */
-    public const TABELA_EVENTO = 'local_gestaoacademica_diario_evento';
-    /** Tabela dos estudantes, da observação e dos fatos marcados. */
-    public const TABELA_ALUNO = 'local_gestaoacademica_diario_aluno';
-    /** Tabela dos fatos observados do diário. */
-    public const TABELA_FATO = 'local_gestaoacademica_diario_fato';
+    /** Plano de aprendizagem do discente em cada evento. */
+    public const TABELA = 'local_gestaoacademica_plano_discente_evento';
 
-    /** Tabela das ementas (o conteúdo aponta para a ementa, não para a unidade). */
+    /** Ementas (das unidades didáticas dos eventos). */
     public const TABELA_EMENTA = 'local_gestaoacademica_unidade_curricular_ementa';
-    /** Tabela dos conteúdos curriculares. */
+
+    /** Conteúdos curriculares (das ementas). */
     public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
-    /** Tabela das unidades didáticas (nome exibido ao lado do conteúdo). */
+
+    /** Unidades didáticas. */
     public const TABELA_UNIDADE = 'local_gestaoacademica_unidade_curricular';
 
-    /** Prefixo do código do diário. */
-    public const PREFIXO = 'Diário_de_instrução_';
+    /** Vínculo da unidade didática no currículo (carga, módulo, período e cursos). */
+    public const TABELA_CURRICULO_VINCULO = 'local_gestaoacademica_curriculo_vinculo';
+
+    /** Vínculo do curso acadêmico (projeto, currículo, perfil, turmas e especialidades). */
+    public const TABELA_CURSO_VINCULO = 'local_gestaoacademica_curso_vinculo';
+
+    /** Curso acadêmico (o `curso` do seletor do diário). */
+    public const TABELA_CURSO = 'local_gestaoacademica_curso';
 
     /**
-     * Cursos do Moodle que podem receber um diário.
+     * Cursos acadêmicos que o usuário pode diariar. A **gestão** (`manage`) vê
+     * **todos** os cursos cadastrados (ela monta o plano e o diário de qualquer
+     * unidade, sem depender da própria designação); para os demais, só entram os
+     * cursos cujo currículo (vínculo do curso) tem **alguma unidade didática em que
+     * ele tem designação vigente** — é isso que autoriza o diário.
      *
-     * @return array [{id, fullname, shortname}]
+     * @param int $userid usuário da sessão
+     * @return array [{id, title, sigla}]
      */
-    public static function cursos(): array {
+    public static function cursos(int $userid): array {
         global $DB;
+        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+            $cursos = $DB->get_records(self::TABELA_CURSO, ['arquivado' => 0],
+                'title ASC, id ASC', 'id, title, sigla');
+            return array_values(array_map(static fn(\stdClass $curso): array => [
+                'id' => (int) $curso->id,
+                'title' => (string) $curso->title,
+                'sigla' => (string) ($curso->sigla ?? ''),
+            ], $cursos));
+        }
+        $unidades = docencias::unidades_em_vigor($userid);
+        if (!$unidades) {
+            return [];
+        }
+        // Unidade → currículo (vínculo da unidade no currículo) → curso (vínculo
+        // do curso), que é a cadeia do Relatório discente e do plano.
+        [$insql, $params] = $DB->get_in_or_equal($unidades, SQL_PARAMS_NAMED, 'dun');
+        $curriculoids = $DB->get_fieldset_select(self::TABELA_CURRICULO_VINCULO,
+            'DISTINCT curriculoid', "unidadecurricularid $insql", $params);
+        if (!$curriculoids) {
+            return [];
+        }
+        [$incur, $pcur] = $DB->get_in_or_equal(array_map('intval', $curriculoids), SQL_PARAMS_NAMED, 'dcu');
+        $cursoids = $DB->get_fieldset_select(self::TABELA_CURSO_VINCULO,
+            'DISTINCT cursoid', "curriculoid $incur", $pcur);
+        $cursoids = comum::ids_array($cursoids);
+        if (!$cursoids) {
+            return [];
+        }
         $saida = [];
-        foreach (
-            $DB->get_records_select(
-                'course',
-                'id > 1 AND visible = 1',
-                null,
-                'fullname ASC',
-                'id, fullname, shortname'
-            ) as $curso
-        ) {
+        foreach ($DB->get_records_list(self::TABELA_CURSO, 'id', $cursoids,
+            'title ASC, id ASC', 'id, title, sigla, arquivado') as $curso) {
+            if (!empty($curso->arquivado)) {
+                continue;
+            }
             $saida[] = [
                 'id' => (int) $curso->id,
-                'fullname' => (string) $curso->fullname,
-                'shortname' => (string) $curso->shortname,
+                'title' => (string) $curso->title,
+                'sigla' => (string) ($curso->sigla ?? ''),
             ];
         }
         return $saida;
-    }
-
-    /**
-     * Modalidades de fluxo oferecidas no formulário: só as marcadas para o diário.
-     *
-     * @return array
-     */
-    public static function tipos_fluxo(): array {
-        return enquetes::listar_tipos(self::MODALIDADE);
     }
 
     /**
@@ -99,71 +124,69 @@ class diarios {
     }
 
     /**
-     * Próximo código do diário (Diário_de_instrução_ + 4 números).
+     * Discentes do diário: os do curso que a lista de presença dos eventos marca,
+     * **presentes e ausentes**.
      *
-     * @return string
+     * O diário grava o plano de aprendizagem de todos eles; a lista diz quem faltou.
+     * Cada discente leva `presenca`: `P` quando está presente em ao menos uma lista
+     * dos eventos e `A` quando só aparece ausente (com o `motivo` da ausência, "SIGLA —
+     * Título"). Quem a lista não marca (a outra subturma, que não estava prevista no
+     * evento) fica de fora. Sem lista nos eventos, `comlista = false` e a lista sai com
+     * todos os do curso, sem presença (a tela avisa e o serviço recusa a gravação).
+     *
+     * @param int $cursoid curso do Moodle dos eventos
+     * @param int[] $eventoids eventos da programação escolhidos
+     * @return array{estudantes: array[], comlista: bool, presentes: int, ausentes: int}
      */
-    public static function proximo_codigo(): string {
-        return comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO);
-    }
-
-    /**
-     * Título automático do diário de instrução (§6).
-     *
-     * Formato: `<sigla do projeto pedagógico>_<título da unidade didática>_<data
-     * do evento>_<título do evento>_` + 4 números crescentes, começando em 0000.
-     * O diário não escolhe projeto: ele vem do curso do Moodle dos eventos, pelo
-     * vínculo do curso (`_curso_vinculo.courseids` → `projetoid`). Sem curso, sem
-     * vínculo ou sem evento (tela recém-aberta), cai no prefixo interno
-     * `Diário_de_instrução_` de sempre.
-     *
-     * @param int $cursoid curso do Moodle dos eventos escolhidos
-     * @param int[] $eventoids eventos escolhidos no calendário
-     * @return string
-     */
-    public static function proximo_titulo(int $cursoid = 0, array $eventoids = []): string {
+    public static function estudantes_do_diario(int $cursoid, array $eventoids): array {
         global $DB;
-
-        $projetoid = 0;
-        if ($cursoid > 0) {
-            // O curso do Moodle aparece só no vínculo do **currículo**
-            // (`_curriculo_vinculo.courseids`); dele sai o currículo e, no vínculo do
-            // curso acadêmico (`_curso_vinculo`), o projeto pedagógico. As duas
-            // listas são JSON e a comparação é em PHP (§16).
-            $curriculoids = [];
-            foreach (
-                $DB->get_records(
-                    curriculos::TABELA_VINCULO,
-                    null,
-                    'id ASC',
-                    'id, curriculoid, courseids'
-                ) as $vinculo
-            ) {
-                if (in_array($cursoid, comum::ids_array($vinculo->courseids), true)) {
-                    $curriculoids[(int) $vinculo->curriculoid] = true;
-                }
-            }
-            foreach (
-                $DB->get_records(
-                    cursos::TABELA_VINCULO,
-                    null,
-                    'id ASC',
-                    'id, projetoid, curriculoid'
-                ) as $vinculo
-            ) {
-                if (
-                    (int) $vinculo->projetoid > 0
-                    && isset($curriculoids[(int) $vinculo->curriculoid])
-                ) {
-                    $projetoid = (int) $vinculo->projetoid;
-                    break;
+        $todos = array_map(static fn(array $e): array => $e + ['presenca' => '', 'motivo' => ''],
+            self::estudantes($cursoid));
+        $ids = comum::ids_array($eventoids);
+        $listaids = [];
+        if ($ids) {
+            [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'dle');
+            $listaids = array_map('intval', $DB->get_fieldset_select(listas_presenca::TABELA_EVENTO,
+                'DISTINCT listaid', "eventoid $insql", $params));
+        }
+        if (!$listaids) {
+            return ['estudantes' => $todos, 'comlista' => false, 'presentes' => 0, 'ausentes' => 0];
+        }
+        [$inlista, $plista] = $DB->get_in_or_equal($listaids, SQL_PARAMS_NAMED, 'dll');
+        $marcas = [];
+        $motivos = [];
+        foreach ($DB->get_records_select(listas_presenca::TABELA_ALUNO, "listaid $inlista", $plista, 'id ASC',
+                'id, userid, presenca, motivolegendaid') as $linha) {
+            $uid = (int) $linha->userid;
+            if ($linha->presenca === 'P') {
+                $marcas[$uid] = 'P';
+            } else if (($marcas[$uid] ?? '') !== 'P') {
+                $marcas[$uid] = 'A';
+                if ((int) $linha->motivolegendaid > 0) {
+                    $motivos[$uid] = (int) $linha->motivolegendaid;
                 }
             }
         }
-        $titulo = $projetoid > 0
-            ? listas_presenca::titulo_automatico($projetoid, $eventoids, self::MODALIDADE)
-            : '';
-        return $titulo !== '' ? $titulo : self::proximo_codigo();
+        $legendas = $motivos ? $DB->get_records_list('local_gestaoacademica_legenda', 'id',
+            array_values(array_unique($motivos)), '', 'id, title, sigla') : [];
+        $presentes = 0;
+        $naLista = [];
+        foreach ($todos as $estudante) {
+            $uid = (int) $estudante['id'];
+            if (!isset($marcas[$uid])) {
+                continue;
+            }
+            $estudante['presenca'] = $marcas[$uid];
+            if ($marcas[$uid] === 'P') {
+                $presentes++;
+            } else if (isset($motivos[$uid], $legendas[$motivos[$uid]])) {
+                $legenda = $legendas[$motivos[$uid]];
+                $estudante['motivo'] = ($legenda->sigla ? $legenda->sigla . ' — ' : '') . $legenda->title;
+            }
+            $naLista[] = $estudante;
+        }
+        return ['estudantes' => $naLista, 'comlista' => true, 'presentes' => $presentes,
+            'ausentes' => count($naLista) - $presentes];
     }
 
     /**
@@ -245,9 +268,13 @@ class diarios {
         }
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'cev');
         $unidadeids = [];
+        $reprogramadas = self::reprogramadas($ids);
         $sql = "SELECT id, unidadeids FROM {" . programacao::TABELA_EVENTO . "} WHERE id $insql";
         foreach ($DB->get_records_sql($sql, $params) as $evento) {
-            foreach (comum::ids_array(json_decode((string) $evento->unidadeids, true)) as $unidadeid) {
+            // Evento reprogramado: as ementas e os conteúdos são da unidade reprogramada.
+            $doevento = $reprogramadas[(int) $evento->id]
+                ?? comum::ids_array(json_decode((string) $evento->unidadeids, true));
+            foreach ($doevento as $unidadeid) {
                 $unidadeids[$unidadeid] = $unidadeid;
             }
         }
@@ -256,587 +283,6 @@ class diarios {
             $unidadeids = array_intersect_key($unidadeids, $docencia);
         }
         return $unidadeids;
-    }
-
-    /**
-     * Diários cadastrados, do mais recente para o mais antigo.
-     *
-     * @return array
-     */
-    public static function listar(): array {
-        global $DB;
-        $sql = "SELECT e.id, e.title, e.arquivadaem, e.timecreated, e.tipoid,
-                       t.title AS tiponome, d.cursoid, c.fullname AS cursonome,
-                       (SELECT COUNT(1) FROM {" . self::TABELA_ALUNO . "} a
-                         WHERE a.diarioid = d.id) AS estudantes
-                  FROM {" . enquetes::TABELA_ENQUETE . "} e
-                  JOIN {" . self::TABELA . "} d ON d.enqueteid = e.id
-             LEFT JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
-             LEFT JOIN {course} c ON c.id = d.cursoid
-                 WHERE e.modalidade = :modalidade
-              ORDER BY e.timecreated DESC, e.id DESC";
-        $registros = $DB->get_records_sql($sql, ['modalidade' => self::MODALIDADE]);
-        if (!$registros) {
-            return [];
-        }
-        $ids = array_map(static fn($registro): int => (int) $registro->id, $registros);
-        $fluxos = tarefas::fluxo_por_enquetes($ids);
-        $saida = [];
-        foreach ($registros as $registro) {
-            $enqueteid = (int) $registro->id;
-            $saida[] = [
-                'id' => $enqueteid,
-                'title' => (string) $registro->title,
-                'name' => (string) $registro->title,
-                'tipoid' => (int) $registro->tipoid,
-                'tiponome' => (string) ($registro->tiponome ?? ''),
-                'cursoid' => (int) $registro->cursoid,
-                'cursonome' => (string) ($registro->cursonome ?? ''),
-                'estudantes' => (int) $registro->estudantes,
-                'arquivado' => (int) $registro->arquivadaem > 0,
-                'timecreated' => (int) $registro->timecreated,
-                'etapaatual' => $fluxos[$enqueteid]['atual'] ?? null,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Detalhe do diário: fatos observados, eventos, estudantes e fluxo.
-     *
-     * @param int $enqueteid
-     * @return array
-     */
-    public static function detalhar(int $enqueteid): array {
-        global $DB;
-        $diario = self::diario_do_registro($enqueteid);
-        $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
-
-        $fatos = [];
-        foreach ($DB->get_records(self::TABELA_FATO, ['diarioid' => (int) $diario->id], 'id ASC') as $fato) {
-            $fatos[] = [
-                'id' => (int) $fato->id,
-                'legendaid' => (int) $fato->legendaid,
-                'name' => (string) $fato->name,
-                'sigla' => (string) $fato->sigla,
-                'title' => (string) $fato->title,
-            ];
-        }
-
-        $alunos = [];
-        $sql = "SELECT a.id, a.userid, a.observacao, a.fatolegendaids,
-                       " . $DB->sql_fullname('u.firstname', 'u.lastname') . " AS nome, u.email
-                  FROM {" . self::TABELA_ALUNO . "} a
-                  JOIN {user} u ON u.id = a.userid
-                 WHERE a.diarioid = :diarioid
-              ORDER BY u.lastname ASC, u.firstname ASC";
-        foreach ($DB->get_records_sql($sql, ['diarioid' => (int) $diario->id]) as $aluno) {
-            $alunos[] = [
-                'id' => (int) $aluno->id,
-                'userid' => (int) $aluno->userid,
-                'nome' => (string) $aluno->nome,
-                'email' => (string) $aluno->email,
-                'observacao' => (string) ($aluno->observacao ?? ''),
-                'fatolegendaids' => comum::ids_array($aluno->fatolegendaids ?? '[]'),
-            ];
-        }
-
-        $etapas = [];
-        $etapaatual = null;
-        foreach (tarefas::listar_etapas($enqueteid) as $etapa) {
-            $etapas[] = $etapa;
-            if ($etapaatual === null && $etapa['situacao'] === tarefas::PENDENTE) {
-                $etapaatual = $etapa;
-            }
-        }
-
-        return [
-            'id' => $enqueteid,
-            'title' => (string) $enquete->title,
-            // Modalidade de diário de instrução escolhida na criação (0 = diário antigo).
-            'modalidadeid' => (int) ($enquete->modalidadeid ?? 0),
-            'modalidadenome' => (int) ($enquete->modalidadeid ?? 0) > 0
-                ? (string) ($DB->get_field(diario_modalidades::TABELA_MODALIDADE, 'title',
-                    ['id' => (int) $enquete->modalidadeid]) ?: '')
-                : '',
-            'tipoid' => (int) $diario->tipoid,
-            'tiponome' => (string) ($DB->get_field(
-                enquetes::TABELA_TIPO,
-                'title',
-                ['id' => (int) $diario->tipoid]
-            ) ?: ''),
-            'cursoid' => (int) $diario->cursoid,
-            'cursonome' => (string) ($DB->get_field(
-                'course',
-                'fullname',
-                ['id' => (int) $diario->cursoid]
-            ) ?: ''),
-            'fatos' => $fatos,
-            // Ementas e conteúdos curriculares registrados no diário (snapshot de ids).
-            'ementas' => self::ementas_por_ids(comum::ids_array($diario->ementaids ?? '[]')),
-            'conteudos' => self::conteudos_por_ids(comum::ids_array($diario->conteudoids ?? '[]')),
-            'metodologias' => self::metodologias_por_ids(comum::ids_array($diario->metodologiaids ?? '[]')),
-            'eventos' => self::eventos_do_diario((int) $diario->id),
-            'alunos' => $alunos,
-            'etapas' => $etapas,
-            'etapaatual' => $etapaatual,
-            'arquivadaem' => (int) $enquete->arquivadaem,
-            'timecreated' => (int) $enquete->timecreated,
-        ];
-    }
-
-    /**
-     * Grava o diário, os fatos, os eventos e as observações e entrega a primeira tarefa.
-     *
-     * @param array $dados tipoid, legendaids, cursoid, eventos e alunos
-     * @param int $userid
-     * @return int id em `_enquete`
-     */
-    public static function salvar(array $dados, int $userid): int {
-        global $DB;
-        // Edição (Cadastrados): atualiza o diário existente. O fluxo já copiado é
-        // snapshot, então a modalidade de fluxo não muda e as etapas, a caixa e os
-        // pareceres continuam os da criação.
-        $enqueteid = (int) ($dados['id'] ?? 0);
-        $editando = $enqueteid > 0;
-        $diarioexistente = null;
-        // Modalidade de diário de instrução e check-list herdada: só no registro novo
-        // (a edição preserva o que foi copiado no encaminhamento).
-        $modalidadeid = 0;
-        $checklistid = 0;
-        // Edição não muda o acompanhamento: ele foi decidido no encaminhamento.
-        $acompanhamento = ['semfluxo' => 0, 'acompanhanteid' => 0];
-        if ($editando) {
-            $diarioexistente = self::diario_do_registro($enqueteid);
-            $tipoid = (int) $diarioexistente->tipoid;
-        } else {
-            // A **modalidade de diário de instrução** escolhida define a modalidade de
-            // fluxo e a check-list (como o diário de rotina, §11): o tipo do cliente é
-            // ignorado. Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem do
-            // payload, sem check-list.
-            $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
-            if ($modalidadeid > 0) {
-                $modalidade = $DB->get_record(diario_modalidades::TABELA_MODALIDADE, ['id' => $modalidadeid]);
-                if (!$modalidade || !empty($modalidade->arquivado)) {
-                    throw new \moodle_exception('erro_modalidade_diario_invalida', 'local_gestaoacademica');
-                }
-                // A lista recortada na tela não protege o payload: revalida o perfil.
-                if (!comum::perfil_alcanca(comum::perfis_gravados($modalidade->perfis ?? ''), $userid)) {
-                    throw new \moodle_exception('erro_modalidade_diario_fora_do_perfil', 'local_gestaoacademica');
-                }
-                $tipoid = (int) $modalidade->tipoid;
-                $checklistid = diario_modalidades::checklist_da_modalidade($modalidadeid);
-            } else {
-                $tipoid = (int) ($dados['tipoid'] ?? 0);
-            }
-            if ($tipoid <= 0) {
-                throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
-            }
-            if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
-                throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
-            }
-            // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
-            $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
-        }
-
-        $legendaids = comum::ids_array($dados['legendaids'] ?? []);
-        if (!$legendaids) {
-            throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
-        }
-        // Só as legendas da categoria Fatos observados viram fato do diário.
-        $legendasvalidas = array_column(legendas::listar(legendas::SERVICO_DIARIO), 'id');
-        if (array_diff($legendaids, $legendasvalidas)) {
-            throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
-        }
-        // Legendas escolhidas: o snapshot do diário (`_diario_fato`) guarda o título e a
-        // sigla de cada uma. Sem esta leitura o laço da gravação percorria uma variável
-        // inexistente e o diário ficava sem fatos — o modal de Análise não mostrava os
-        // fatos nem as siglas, nem os de cada discente.
-        $legendas = $DB->get_records_list(legendas::TABELA_LEGENDA, 'id', $legendaids, 'title ASC, id ASC',
-            'id, title, sigla');
-
-        $cursoid = (int) ($dados['cursoid'] ?? 0);
-        if ($cursoid <= 0) {
-            throw new \moodle_exception('erro_diario_curso_obrigatorio', 'local_gestaoacademica');
-        }
-        if (!$DB->record_exists('course', ['id' => $cursoid])) {
-            throw new \moodle_exception('erro_diario_curso_invalido', 'local_gestaoacademica');
-        }
-        $eventoids = comum::ids_array($dados['eventos'] ?? []);
-        if (!$eventoids) {
-            throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
-        }
-        $eventos = self::eventos_validos($eventoids, $cursoid);
-        // Vários eventos (de agendas diferentes) formam **um** encontro: mesmo dia,
-        // mesmo início e término e ao menos uma unidade didática em comum — a
-        // mesma regra da lista de presença (`listas_presenca::salvar_lista()`).
-        $encontro = null;
-        $unidadescomuns = null;
-        foreach ($eventos as $evento) {
-            $chave = date('Y-m-d', (int) $evento['data']) . '|' . $evento['starttime'] . '|' . $evento['endtime'];
-            $unidadescomuns = $unidadescomuns === null
-                ? $evento['unidadeids']
-                : array_values(array_intersect($unidadescomuns, $evento['unidadeids']));
-            if (($encontro !== null && $encontro !== $chave) || !$unidadescomuns) {
-                throw new \moodle_exception('erro_diario_eventos_incompativeis', 'local_gestaoacademica');
-            }
-            $encontro = $chave;
-        }
-        // Designação em vigor: o calendário é filtro de tela, não autorização.
-        // Na edição o escopo acadêmico já foi validado na criação; exigir a
-        // designação do editor impediria a gestão de corrigir o registro.
-        if (!$editando) {
-            $unidadesdocente = docencias::unidades_em_vigor($userid);
-            foreach ($eventos as $evento) {
-                $unidadesdesignadas = array_values(array_intersect($evento['unidadeids'], $unidadesdocente));
-                if (!$unidadesdesignadas) {
-                    throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
-                }
-                // O diário exige também o papel de docente no curso do Moodle da
-                // unidade didática: a designação sozinha não caracteriza quem leciona
-                // no curso vinculado a ela.
-                if (!listas_presenca::unidades_com_papel_docente($unidadesdesignadas, $userid)) {
-                    throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
-                }
-            }
-        }
-
-        // Ementas: opcionais — quando vêm, precisam ser das unidades didáticas dos
-        // eventos escolhidos.
-        $ementaids = comum::ids_array($dados['ementaids'] ?? []);
-        $ementaspermitidas = [];
-        foreach (self::ementas($eventoids, $editando ? 0 : $userid) as $ementa) {
-            $ementaspermitidas[(int) $ementa['id']] = true;
-        }
-        foreach ($ementaids as $ementaid) {
-            if (!isset($ementaspermitidas[$ementaid])) {
-                throw new \moodle_exception('erro_diario_ementa_invalida', 'local_gestaoacademica');
-            }
-        }
-
-        // Conteúdos curriculares: só os das ementas escolhidas, com designação em vigor.
-        // Sem ementa não há conteúdo: `conteudos()` com a lista vazia devolveria
-        // todos os das unidades, e o conteúdo deixaria de vir da ementa.
-        $conteudoids = comum::ids_array($dados['conteudoids'] ?? []);
-        if ($conteudoids && !$ementaids) {
-            throw new \moodle_exception('erro_diario_conteudo_invalido', 'local_gestaoacademica');
-        }
-        if ($conteudoids) {
-            $permitidos = [];
-            foreach (self::conteudos($eventoids, $editando ? 0 : $userid, $ementaids) as $conteudo) {
-                $permitidos[(int) $conteudo['id']] = true;
-            }
-            foreach ($conteudoids as $conteudoid) {
-                if (!isset($permitidos[$conteudoid])) {
-                    throw new \moodle_exception('erro_diario_conteudo_invalido', 'local_gestaoacademica');
-                }
-            }
-        }
-
-        // Metodologias didáticas usadas na aula: multiseleção opcional do cadastro.
-        $metodologiaids = comum::ids_array($dados['metodologiaids'] ?? []);
-        if ($metodologiaids) {
-            comum::validar_ids(
-                $metodologiaids,
-                metodologias::TABELA,
-                'erro_diario_metodologia_invalida'
-            );
-        }
-
-        $estudantes = self::estudantes($cursoid);
-        if (!$estudantes) {
-            throw new \moodle_exception('erro_diario_sem_estudantes', 'local_gestaoacademica');
-        }
-        $porid = [];
-        foreach ($estudantes as $estudante) {
-            $porid[(int) $estudante['id']] = $estudante;
-        }
-        $recebidos = [];
-        foreach ((array) ($dados['alunos'] ?? []) as $aluno) {
-            $alunoid = (int) ($aluno['userid'] ?? 0);
-            if (!isset($porid[$alunoid])) {
-                throw new \moodle_exception('erro_diario_estudante_invalido', 'local_gestaoacademica');
-            }
-            $fatos = comum::ids_array($aluno['fatolegendaids'] ?? []);
-            foreach ($fatos as $fato) {
-                if (!in_array($fato, $legendaids, true)) {
-                    throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
-                }
-            }
-            // Observação e fatos são opcionais em cada estudante.
-            $recebidos[$alunoid] = [
-                'observacao' => trim((string) ($aluno['observacao'] ?? '')),
-                'fatolegendaids' => $fatos,
-            ];
-        }
-        foreach (array_keys($porid) as $alunoid) {
-            if (!isset($recebidos[$alunoid])) {
-                throw new \moodle_exception('erro_diario_estudante_incompleto', 'local_gestaoacademica');
-            }
-        }
-
-        $agora = time();
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            if ($editando) {
-                $codigo = trim((string) ($dados['title'] ?? ''));
-                if ($codigo === '') {
-                    $codigo = (string) $DB->get_field(
-                        enquetes::TABELA_ENQUETE,
-                        'title',
-                        ['id' => $enqueteid],
-                        MUST_EXIST
-                    );
-                }
-                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo, $enqueteid);
-                $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
-                    'id' => $enqueteid,
-                    'name' => $codigo,
-                    'title' => $codigo,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-
-                $diarioid = (int) $diarioexistente->id;
-                $DB->update_record(self::TABELA, (object) [
-                    'id' => $diarioid,
-                    'cursoid' => $cursoid,
-                    'ementaids' => json_encode($ementaids),
-                    'conteudoids' => json_encode($conteudoids),
-                    'metodologiaids' => json_encode($metodologiaids),
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-
-                // Fatos, eventos e alunos são o snapshot do registro: a edição os
-                // regrava por inteiro, como o snapshot da modalidade de fluxo é
-                // preservado.
-                $DB->delete_records(self::TABELA_FATO, ['diarioid' => $diarioid]);
-                $DB->delete_records(self::TABELA_EVENTO, ['diarioid' => $diarioid]);
-                $DB->delete_records(self::TABELA_ALUNO, ['diarioid' => $diarioid]);
-            } else {
-                $codigo = trim((string) ($dados['title'] ?? ''));
-                if ($codigo === '') {
-                    // Sugestão do formato `<sigla>_<unidade>_<data>_<evento>_0000`; o
-                    // valor editado na confirmação continua prevalecendo.
-                    $codigo = self::proximo_titulo($cursoid, $eventoids);
-                }
-                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
-                // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
-                // analista na Análise (o mesmo das demais modalidades, §11).
-                $itenschecklist = $checklistid > 0
-                    ? tarefas::normalizar_checklist(informes::itens_da_modalidade($checklistid))
-                    : [];
-                $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
-                    'name' => $codigo,
-                    'title' => $codigo,
-                    'tipoid' => $tipoid,
-                    'modalidadeid' => $modalidadeid,
-                    'informemodalidadeid' => $checklistid,
-                    'checklist' => json_encode($itenschecklist, JSON_UNESCAPED_UNICODE),
-                    'groupids' => '[]',
-                    'datainicio' => 0,
-                    'datafim' => 0,
-                    'anonima' => 0,
-                    'modalidade' => self::MODALIDADE,
-                    'arquivadaem' => 0,
-                    'arquivadapor' => 0,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-
-                $diarioid = (int) $DB->insert_record(self::TABELA, (object) [
-                    'enqueteid' => $enqueteid,
-                    'tipoid' => $tipoid,
-                    'cursoid' => $cursoid,
-                    'ementaids' => json_encode($ementaids),
-                    'conteudoids' => json_encode($conteudoids),
-                    'metodologiaids' => json_encode($metodologiaids),
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-            }
-
-            foreach ($legendas as $legenda) {
-                $DB->insert_record(self::TABELA_FATO, (object) [
-                    'diarioid' => $diarioid,
-                    'legendaid' => (int) $legenda->id,
-                    'name' => \core_text::substr((string) $legenda->title, 0, 255),
-                    'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
-                    'title' => \core_text::substr((string) $legenda->title, 0, 32),
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-            }
-
-            $ordem = 0;
-            foreach ($eventos as $evento) {
-                $DB->insert_record(self::TABELA_EVENTO, (object) [
-                    'diarioid' => $diarioid,
-                    'eventoid' => $evento['id'],
-                    'data' => $evento['data'],
-                    'name' => $evento['name'],
-                    'starttime' => $evento['starttime'],
-                    'endtime' => $evento['endtime'],
-                    'unidadeids' => json_encode($evento['unidadeids']),
-                    'courseids' => json_encode($evento['courseids']),
-                    'sortorder' => $ordem++,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                ]);
-            }
-
-            foreach ($recebidos as $alunoid => $aluno) {
-                $DB->insert_record(self::TABELA_ALUNO, (object) [
-                    'diarioid' => $diarioid,
-                    'userid' => $alunoid,
-                    'observacao' => $aluno['observacao'],
-                    'fatolegendaids' => json_encode($aluno['fatolegendaids']),
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-            }
-
-            if (!$editando) {
-                tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
-                // A primeira tarefa continua com o responsável do tipo: o diário não
-                // tem estudante responsável pelos motivos.
-                caixas::entregar_etapa_inicial($enqueteid, $userid);
-                tarefas::aplicar_acompanhamento($enqueteid, $acompanhamento, $userid);
-            }
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
-        }
-        return $enqueteid;
-    }
-
-    /**
-     * Exclui o diário, os fatos, os eventos, os estudantes e o fluxo.
-     *
-     * @param int $enqueteid
-     */
-    public static function excluir(int $enqueteid): void {
-        global $DB;
-        $diario = self::diario_do_registro($enqueteid);
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            $DB->delete_records(self::TABELA_FATO, ['diarioid' => (int) $diario->id]);
-            $DB->delete_records(self::TABELA_EVENTO, ['diarioid' => (int) $diario->id]);
-            $DB->delete_records(self::TABELA_ALUNO, ['diarioid' => (int) $diario->id]);
-            $DB->delete_records(self::TABELA, ['id' => (int) $diario->id]);
-            enquetes::excluir('enquete', $enqueteid);
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
-        }
-    }
-
-    /**
-     * Resultado do diário para Análise, Arquivo, Relatório e detalhe somente leitura.
-     *
-     * Mantém a forma da lista de presença (`lista`, `eventos`, `alunos`) para as
-     * telas de fluxo mostrarem o diário sem presença P/A, com a observação e os
-     * fatos observados de cada estudante.
-     *
-     * @param int $enqueteid
-     * @return array
-     */
-    /**
-     * Assinatura do diário: a **primeira etapa** do fluxo (responsável, parecer e
-     * data de conclusão).
-     *
-     * O diário não tem etapa de docente designado como a lista de presença: quem
-     * assina é o responsável pela primeira tarefa da modalidade de fluxo.
-     *
-     * @param int $enqueteid
-     * @return array
-     */
-    private static function assinatura(int $enqueteid): array {
-        global $DB;
-        $etapas = $DB->get_records(
-            tarefas::TABELA_ETAPA,
-            ['enqueteid' => $enqueteid],
-            'ordem ASC, id ASC',
-            'id, userid, situacao, timeconcluida'
-        );
-        $etapa = $etapas ? reset($etapas) : null;
-        $parecer = $etapa ? $DB->get_record(
-            'local_gestaoacademica_parecer',
-            ['enqueteid' => $enqueteid, 'etapaid' => (int) $etapa->id],
-            'parecer, timemodified'
-        ) : null;
-        $userid = (int) ($etapa->userid ?? 0);
-        $nomes = $userid > 0 ? usuarios::nomes_por_ids([$userid]) : [];
-        return [
-            'docenteid' => $userid,
-            'docentenome' => (string) ($nomes[$userid] ?? ''),
-            'parecer' => $parecer ? (string) $parecer->parecer : '',
-            'data' => $etapa && (string) $etapa->situacao === 'concluida'
-                ? (int) $etapa->timeconcluida : 0,
-        ];
-    }
-
-    /**
-     * Resultado do diário para as telas de fluxo (Análise, Arquivo, Caixa e Relatório).
-     *
-     * @param int $enqueteid id da _enquete do diário
-     * @return array
-     */
-    public static function resultado(int $enqueteid): array {
-        global $DB;
-        $diario = $DB->get_record(self::TABELA, ['enqueteid' => $enqueteid]);
-        if (!$diario) {
-            return ['lista' => null, 'eventos' => [], 'alunos' => [], 'diario' => true];
-        }
-        $detalhe = self::detalhar($enqueteid);
-        $fatosporlegenda = [];
-        foreach ($detalhe['fatos'] as $fato) {
-            $fatosporlegenda[(int) $fato['legendaid']] = $fato;
-        }
-        $alunos = [];
-        foreach ($detalhe['alunos'] as $aluno) {
-            $nomes = [];
-            $siglas = [];
-            foreach ($aluno['fatolegendaids'] as $legendaid) {
-                if (!isset($fatosporlegenda[$legendaid])) {
-                    continue;
-                }
-                $nomes[] = (string) $fatosporlegenda[$legendaid]['name'];
-                $siglas[] = (string) ($fatosporlegenda[$legendaid]['sigla'] ?? '');
-            }
-            $alunos[] = $aluno + [
-                'presenca' => '',
-                'motivo' => '',
-                'motivosigla' => '',
-                'fatos' => $nomes,
-                'fatosiglas' => $siglas,
-            ];
-        }
-        return [
-            'lista' => [
-                'tempo_limite' => 0,
-                'projetonome' => '',
-                'projetocode' => '',
-                'cursonome' => $detalhe['cursonome'],
-                'observacoes' => '',
-                'diario' => true,
-                'fatos' => $detalhe['fatos'],
-                'ementas' => $detalhe['ementas'],
-                'conteudos' => $detalhe['conteudos'],
-                'metodologias' => $detalhe['metodologias'],
-                // Quem assina o diário: o responsável pela primeira etapa do fluxo.
-                'assinatura' => self::assinatura($enqueteid),
-            ],
-            'eventos' => $detalhe['eventos'],
-            'alunos' => $alunos,
-        ];
     }
 
     /**
@@ -904,193 +350,33 @@ class diarios {
                 'codigo' => (string) $elemento->title,
                 'unidadeid' => $unidadeid,
                 'unidadenome' => $nomes[$unidadeid],
+                // Ementas do conteúdo: o formulário filtra, por discente, os conteúdos
+                // das ementas escolhidas para ele.
+                'ementaids' => $elementoementas,
             ];
         }
         return $saida;
     }
 
     /**
-     * Conteúdos de um diário já gravado, pelo snapshot de ids.
+     * Unidade reprogramada de cada evento, pela lista de presença que registrou a
+     * reprogramação (`listas_presenca::reprogramacoes_por_eventos()`, fonte única).
      *
-     * @param int[] $ids
-     * @return array [{id, title, nome, codigo}]
-     */
-    private static function conteudos_por_ids(array $ids): array {
-        global $DB;
-
-        $lista = comum::ids_array($ids);
-        if (!$lista) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'cue');
-        $saida = [];
-        foreach (
-            $DB->get_records_select(
-                self::TABELA_ELEMENTO,
-                "id $insql",
-                $params,
-                'title ASC, id ASC',
-                'id, title'
-            ) as $conteudo
-        ) {
-            $saida[] = [
-                'id' => (int) $conteudo->id,
-                'title' => (string) $conteudo->title,
-                'nome' => (string) $conteudo->title,
-                'codigo' => (string) $conteudo->title,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Ementas de um diário já gravado, pelo snapshot de ids.
-     *
-     * @param int[] $ids
-     * @return array [{id, title, nome, codigo}]
-     */
-    private static function ementas_por_ids(array $ids): array {
-        global $DB;
-
-        $lista = comum::ids_array($ids);
-        if (!$lista) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'eme');
-        $saida = [];
-        foreach (
-            $DB->get_records_select(
-                self::TABELA_EMENTA,
-                "id $insql",
-                $params,
-                'title ASC, id ASC',
-                'id, title'
-            ) as $ementa
-        ) {
-            $saida[] = [
-                'id' => (int) $ementa->id,
-                'title' => (string) $ementa->title,
-                'nome' => (string) $ementa->title,
-                'codigo' => (string) $ementa->title,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Metodologias didáticas de um diário já gravado, pelo snapshot de ids.
-     *
-     * @param int[] $ids
-     * @return array [{id, title, nome, sigla}]
-     */
-    private static function metodologias_por_ids(array $ids): array {
-        global $DB;
-
-        $lista = comum::ids_array($ids);
-        if (!$lista) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'mtd');
-        $saida = [];
-        foreach (
-            $DB->get_records_select(
-                metodologias::TABELA,
-                "id $insql",
-                $params,
-                'title ASC, id ASC',
-                'id, title, sigla'
-            ) as $metodologia
-        ) {
-            $saida[] = [
-                'id' => (int) $metodologia->id,
-                'title' => (string) $metodologia->title,
-                'nome' => (string) $metodologia->title,
-                'sigla' => (string) ($metodologia->sigla ?? ''),
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Eventos de um diário, com os dados que as telas mostram.
-     *
-     * @param int $diarioid
-     * @return array
-     */
-    public static function eventos_do_diario(int $diarioid): array {
-        global $DB;
-        // A agenda e o nome dela vêm da programação do evento (o snapshot do
-        // diário guarda só o evento): o formulário de edição precisa deles para
-        // reabrir a agenda e o mês no calendário.
-        $sql = "SELECT de.id, de.eventoid, de.data, de.name, de.starttime, de.endtime,
-                       de.unidadeids, de.courseids,
-                       p.agendaid, a.title AS agendanome
-                  FROM {" . self::TABELA_EVENTO . "} de
-             LEFT JOIN {" . programacao::TABELA_EVENTO . "} ev ON ev.id = de.eventoid
-             LEFT JOIN {" . programacao::TABELA_DIA . "} pd ON pd.id = ev.diaid
-             LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = pd.programacaoid
-             LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                 WHERE de.diarioid = :diarioid
-              ORDER BY de.data ASC, de.starttime ASC, de.id ASC";
-        $registros = $DB->get_records_sql($sql, ['diarioid' => $diarioid]);
-        // Reprogramações das listas de presença nos mesmos eventos da programação.
-        $reprogramacoes = listas_presenca::reprogramacoes_por_eventos(array_map(
-            static fn($evento): int => (int) $evento->eventoid,
-            array_values($registros)
-        ));
-        $saida = [];
-        foreach ($registros as $evento) {
-            $saida[] = [
-                'id' => (int) $evento->id,
-                'eventoid' => (int) $evento->eventoid,
-                'reprogramacoes' => $reprogramacoes[(int) $evento->eventoid] ?? [],
-                'data' => (int) $evento->data,
-                'nome' => (string) $evento->name,
-                'name' => (string) $evento->name,
-                'starttime' => (string) $evento->starttime,
-                'endtime' => (string) $evento->endtime,
-                'unidadeids' => comum::ids_array(json_decode((string) $evento->unidadeids, true)),
-                'courseids' => comum::ids_array(json_decode((string) $evento->courseids, true)),
-                // Dia no fuso do site: a edição reabre o mês do calendário sem
-                // depender do fuso do navegador. `date()` garante o zero à
-                // esquerda (o `%d` do userdate desta instalação não preenche).
-                'datacalendario' => date('Y-m-d', (int) $evento->data),
-                'agendaid' => (int) ($evento->agendaid ?? 0),
-                'agendanome' => (string) ($evento->agendanome ?? ''),
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Diários vinculados a eventos, para sinalizar o vínculo na programação.
+     * Com reprogramação, o diário de plano de aprendizagem do evento é da unidade
+     * reprogramada (ementas, conteúdos, designação e snapshot) e a situação
+     * acadêmica conta o evento nela, não na unidade original.
      *
      * @param int[] $eventoids
-     * @return array eventoid => [{id, name, title}]
+     * @return array<int, int[]> eventoid => unidades reprogramadas (só os eventos com reprogramação)
      */
-    public static function por_eventos(array $eventoids): array {
-        global $DB;
-        $ids = comum::ids_array($eventoids);
-        if (!$ids) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'dev');
-        $sql = "SELECT de.eventoid, d.enqueteid, e.title
-                  FROM {" . self::TABELA_EVENTO . "} de
-                  JOIN {" . self::TABELA . "} d ON d.id = de.diarioid
-                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = d.enqueteid
-                 WHERE de.eventoid $insql
-              ORDER BY e.title ASC";
+    public static function reprogramadas(array $eventoids): array {
         $saida = [];
-        $registros = $DB->get_recordset_sql($sql, $params);
-        foreach ($registros as $registro) {
-            $saida[(int) $registro->eventoid][] = [
-                'id' => (int) $registro->enqueteid,
-                'name' => (string) $registro->title,
-                'title' => (string) $registro->title,
-            ];
+        foreach (listas_presenca::reprogramacoes_por_eventos($eventoids) as $eventoid => $lista) {
+            $unidades = comum::ids_array(array_column($lista, 'unidadeid'));
+            if ($unidades) {
+                $saida[(int) $eventoid] = $unidades;
+            }
         }
-        $registros->close();
         return $saida;
     }
 
@@ -1103,6 +389,7 @@ class diarios {
      */
     private static function eventos_validos(array $eventoids, int $cursoid): array {
         global $DB;
+        $reprogramadas = self::reprogramadas($eventoids);
         [$insql, $params] = $DB->get_in_or_equal($eventoids, SQL_PARAMS_NAMED, 'evt');
         $sql = "SELECT ev.id, ev.name, ev.starttime, ev.endtime, ev.unidadeids, d.data
                   FROM {" . programacao::TABELA_EVENTO . "} ev
@@ -1115,8 +402,10 @@ class diarios {
                 throw new \moodle_exception('erro_diario_evento_invalido', 'local_gestaoacademica');
             }
             $evento = $registros[$eventoid];
-            $unidades = comum::ids_array(json_decode((string) $evento->unidadeids, true));
-            $cursos = listas_presenca::cursos_das_unidades($unidades);
+            $originais = comum::ids_array(json_decode((string) $evento->unidadeids, true));
+            // Reprogramação na lista de presença: o diário é da unidade reprogramada.
+            $unidades = $reprogramadas[(int) $evento->id] ?? $originais;
+            $cursos = listas_presenca::cursos_das_unidades(array_values(array_unique(array_merge($unidades, $originais))));
             if (!in_array($cursoid, $cursos, true)) {
                 throw new \moodle_exception('erro_diario_evento_curso', 'local_gestaoacademica');
             }
@@ -1127,6 +416,7 @@ class diarios {
                 'starttime' => (string) $evento->starttime,
                 'endtime' => (string) $evento->endtime,
                 'unidadeids' => $unidades,
+                'unidadesoriginais' => $originais,
                 'courseids' => $cursos,
             ];
         }
@@ -1136,17 +426,455 @@ class diarios {
     }
 
     /**
-     * Linha do diário de uma enquete (recusa registro de outra modalidade).
+     * Eventos escolhidos, validados pela regra do diário: existem, são do curso do
+     * Moodle, formam um encontro (mesmo dia, início e término e unidade em comum) e
+     * o usuário tem designação em vigor **e** papel de docente na unidade de cada um.
      *
-     * @param int $enqueteid
-     * @return \stdClass
+     * @param int[] $eventoids
+     * @param int $cursoid curso do Moodle
+     * @param int $userid
+     * @return array eventos (com `unidadesdesignadas`)
      */
-    private static function diario_do_registro(int $enqueteid): \stdClass {
+    public static function validar_eventos(array $eventoids, int $cursoid, int $userid): array {
         global $DB;
-        $diario = $DB->get_record(self::TABELA, ['enqueteid' => $enqueteid]);
-        if (!$diario) {
-            throw new \moodle_exception('erro_diario_invalido', 'local_gestaoacademica');
+        if ($cursoid <= 0 || !$DB->record_exists('course', ['id' => $cursoid])) {
+            throw new \moodle_exception('erro_diario_curso_invalido', 'local_gestaoacademica');
         }
-        return $diario;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
+        }
+        $eventos = self::eventos_validos($ids, $cursoid);
+        $encontro = null;
+        $unidadescomuns = null;
+        foreach ($eventos as $evento) {
+            $chave = date('Y-m-d', (int) $evento['data']) . '|' . $evento['starttime'] . '|' . $evento['endtime'];
+            $unidadescomuns = $unidadescomuns === null
+                ? $evento['unidadeids']
+                : array_values(array_intersect($unidadescomuns, $evento['unidadeids']));
+            if (($encontro !== null && $encontro !== $chave) || !$unidadescomuns) {
+                throw new \moodle_exception('erro_diario_eventos_incompativeis', 'local_gestaoacademica');
+            }
+            $encontro = $chave;
+        }
+        $unidadesdocente = docencias::unidades_em_vigor($userid);
+        foreach ($eventos as $indice => $evento) {
+            $designadas = array_values(array_intersect($evento['unidadeids'], $unidadesdocente));
+            if (!$designadas) {
+                throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
+            }
+            if (!listas_presenca::unidades_com_papel_docente($designadas, $userid)) {
+                throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
+            }
+            $eventos[$indice]['unidadesdesignadas'] = $designadas;
+        }
+        return $eventos;
+    }
+
+    /**
+     * Discentes presentes e o plano já gravado de cada um nos eventos (o do
+     * primeiro evento, porque o encontro grava o mesmo em todos).
+     *
+     * @param int $cursoid curso do Moodle
+     * @param int[] $eventoids
+     * @param int $userid
+     * @return array{estudantes: array[], registros: array, comlista: bool, ausentes: int}
+     */
+    public static function dados(int $cursoid, array $eventoids, int $userid): array {
+        global $DB;
+        $eventos = self::validar_eventos($eventoids, $cursoid, $userid);
+        $presentes = self::estudantes_do_diario($cursoid, array_column($eventos, 'id'));
+        $registros = [];
+        if ($presentes['estudantes']) {
+            $userids = array_map(static fn(array $e): int => (int) $e['id'], $presentes['estudantes']);
+            [$inu, $pu] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'pdu');
+            $primeiro = (int) $eventos[0]['id'];
+            foreach ($DB->get_records_select(self::TABELA, "eventoid = :e AND userid $inu", $pu + ['e' => $primeiro]) as $linha) {
+                $registros[(int) $linha->userid] = self::formatar($linha);
+            }
+        }
+        return $presentes + ['registros' => (object) $registros];
+    }
+
+    /**
+     * Grava o plano de aprendizagem dos discentes do curso nos eventos.
+     *
+     * Exige lista de presença nos eventos (`erro_diario_sem_lista`) e aceita os
+     * discentes da lista, **presentes e ausentes** (a ausência vem da lista, não é
+     * gravada aqui). Cada discente tem observação, fatos observados, metodologias,
+     * ementas (das unidades designadas dos eventos) e conteúdos (de uma ementa
+     * escolhida para ele); o mesmo vale para todos os eventos do encontro. Linha
+     * existente (evento × discente) é atualizada.
+     *
+     * @param array $dados cursoid, eventos, alunos [{userid, observacao, fatolegendaids, metodologiaids, ementaids, conteudoids}]
+     * @param int $userid
+     * @return int discentes gravados
+     */
+    public static function salvar(array $dados, int $userid): int {
+        global $DB;
+        $cursoid = (int) ($dados['cursoid'] ?? 0);
+        $eventos = self::validar_eventos(comum::ids_array($dados['eventos'] ?? []), $cursoid, $userid);
+        $eventoids = array_column($eventos, 'id');
+        $presentes = self::estudantes_do_diario($cursoid, $eventoids);
+        if (!$presentes['comlista']) {
+            throw new \moodle_exception('erro_diario_sem_lista', 'local_gestaoacademica');
+        }
+        if (!$presentes['estudantes']) {
+            throw new \moodle_exception('erro_diario_sem_presentes', 'local_gestaoacademica');
+        }
+        // Entram os discentes da lista, presentes e ausentes.
+        $porid = [];
+        foreach ($presentes['estudantes'] as $estudante) {
+            $porid[(int) $estudante['id']] = true;
+        }
+
+        $fatosvalidos = array_flip(array_map('intval', array_column(legendas::listar(legendas::SERVICO_DIARIO), 'id')));
+        $ementaspermitidas = [];
+        foreach (self::ementas($eventoids, $userid) as $ementa) {
+            $ementaspermitidas[(int) $ementa['id']] = true;
+        }
+        $conteudoementas = [];
+        foreach (self::conteudos($eventoids, $userid) as $conteudo) {
+            $conteudoementas[(int) $conteudo['id']] = $conteudo['ementaids'] ?? [];
+        }
+        $metodologias = array_flip(array_map('intval', $DB->get_fieldset_select(metodologias::TABELA, 'id', '1 = 1')));
+
+        $linhas = [];
+        foreach ((array) ($dados['alunos'] ?? []) as $aluno) {
+            $aluno = (array) $aluno;
+            $alunoid = (int) ($aluno['userid'] ?? 0);
+            if (!isset($porid[$alunoid])) {
+                throw new \moodle_exception('erro_diario_estudante_ausente', 'local_gestaoacademica');
+            }
+            $fatos = comum::ids_array($aluno['fatolegendaids'] ?? []);
+            $ementas = comum::ids_array($aluno['ementaids'] ?? []);
+            $conteudos = comum::ids_array($aluno['conteudoids'] ?? []);
+            $metodos = comum::ids_array($aluno['metodologiaids'] ?? []);
+            foreach ($fatos as $id) {
+                if (!isset($fatosvalidos[$id])) {
+                    throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
+                }
+            }
+            foreach ($ementas as $id) {
+                if (!isset($ementaspermitidas[$id])) {
+                    throw new \moodle_exception('erro_diario_ementa_invalida', 'local_gestaoacademica');
+                }
+            }
+            foreach ($conteudos as $id) {
+                if (!isset($conteudoementas[$id]) || !array_intersect($conteudoementas[$id], $ementas)) {
+                    throw new \moodle_exception('erro_diario_conteudo_invalido', 'local_gestaoacademica');
+                }
+            }
+            foreach ($metodos as $id) {
+                if (!isset($metodologias[$id])) {
+                    throw new \moodle_exception('erro_diario_metodologia_invalida', 'local_gestaoacademica');
+                }
+            }
+            $linhas[$alunoid] = [
+                'observacao' => trim((string) ($aluno['observacao'] ?? '')),
+                'fatolegendaids' => json_encode($fatos),
+                'metodologiaids' => json_encode($metodos),
+                'ementaids' => json_encode($ementas),
+                'conteudoids' => json_encode($conteudos),
+            ];
+        }
+        if (!$linhas) {
+            throw new \moodle_exception('erro_diario_sem_presentes', 'local_gestaoacademica');
+        }
+
+        $agora = time();
+        $transacao = $DB->start_delegated_transaction();
+        foreach ($eventos as $evento) {
+            [$inu, $pu] = $DB->get_in_or_equal(array_keys($linhas), SQL_PARAMS_NAMED, 'psu');
+            $existentes = [];
+            foreach ($DB->get_records_select(self::TABELA, "eventoid = :e AND userid $inu",
+                    $pu + ['e' => (int) $evento['id']], '', 'id, userid') as $linha) {
+                $existentes[(int) $linha->userid] = (int) $linha->id;
+            }
+            foreach ($linhas as $alunoid => $campos) {
+                $registro = (object) ($campos + [
+                    'eventoid' => (int) $evento['id'],
+                    'userid' => $alunoid,
+                    'courseid' => $cursoid,
+                    'data' => (int) $evento['data'],
+                    'starttime' => (string) $evento['starttime'],
+                    'endtime' => (string) $evento['endtime'],
+                    'unidadeids' => json_encode($evento['unidadesdesignadas']),
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+                if (isset($existentes[$alunoid])) {
+                    $registro->id = $existentes[$alunoid];
+                    $DB->update_record(self::TABELA, $registro);
+                } else {
+                    $registro->timecreated = $agora;
+                    $DB->insert_record(self::TABELA, $registro);
+                }
+            }
+        }
+        // Situação acadêmica automática dos discentes gravados (unidade, ementas, conteúdos).
+        situacoes_academicas::recalcular_eventos($eventoids, array_keys($linhas), $userid);
+        $transacao->allow_commit();
+        return count($linhas);
+    }
+
+    /**
+     * Uma linha gravada, com os ids decodificados.
+     *
+     * @param \stdClass $linha
+     * @return array
+     */
+    public static function formatar(\stdClass $linha): array {
+        return [
+            'id' => (int) $linha->id,
+            'eventoid' => (int) $linha->eventoid,
+            'userid' => (int) $linha->userid,
+            'courseid' => (int) $linha->courseid,
+            'data' => (int) $linha->data,
+            'datacalendario' => date('Y-m-d', (int) $linha->data),
+            'starttime' => (string) $linha->starttime,
+            'endtime' => (string) $linha->endtime,
+            'unidadeids' => comum::ids_array(json_decode((string) $linha->unidadeids, true)),
+            'observacao' => (string) ($linha->observacao ?? ''),
+            'fatolegendaids' => comum::ids_array(json_decode((string) $linha->fatolegendaids, true)),
+            'metodologiaids' => comum::ids_array(json_decode((string) $linha->metodologiaids, true)),
+            'ementaids' => comum::ids_array(json_decode((string) $linha->ementaids, true)),
+            'conteudoids' => comum::ids_array(json_decode((string) $linha->conteudoids, true)),
+            'usermodified' => (int) $linha->usermodified,
+            'timemodified' => (int) $linha->timemodified,
+        ];
+    }
+
+    /**
+     * Quantos discentes têm plano gravado em cada evento (selo da matriz e do
+     * formato Moderno).
+     *
+     * @param int[] $eventoids
+     * @return array<int, int> eventoid => discentes
+     */
+    public static function contagem_por_eventos(array $eventoids): array {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pce');
+        return array_map('intval', $DB->get_records_sql_menu(
+            "SELECT eventoid, COUNT(1) FROM {" . self::TABELA . "} WHERE eventoid $insql GROUP BY eventoid", $params));
+    }
+
+    /**
+     * Registros do plano por discente e evento, com os nomes resolvidos em lote.
+     *
+     * É a leitura única dos relatórios (discente, docente, diagnóstico, perfil
+     * cognitivo, Dashboard e o relatório do plano por evento).
+     *
+     * @param array $filtro userid, usermodified, eventoids, desde (data mínima)
+     * @return array[] linhas de {@see formatar()} + evento, agenda, fatos, metodologias, ementas, conteudos, nome, registradopor
+     */
+    public static function registros(array $filtro = []): array {
+        global $DB;
+        $where = ['1 = 1'];
+        $params = [];
+        if (!empty($filtro['userid'])) {
+            $where[] = 'p.userid = :userid';
+            $params['userid'] = (int) $filtro['userid'];
+        }
+        if (!empty($filtro['usermodified'])) {
+            $where[] = 'p.usermodified = :usermodified';
+            $params['usermodified'] = (int) $filtro['usermodified'];
+        }
+        if (!empty($filtro['eventoids'])) {
+            [$ine, $pe] = $DB->get_in_or_equal(comum::ids_array($filtro['eventoids']), SQL_PARAMS_NAMED, 'pre');
+            $where[] = "p.eventoid $ine";
+            $params += $pe;
+        }
+        if (!empty($filtro['desde'])) {
+            $where[] = 'p.data >= :desde';
+            $params['desde'] = (int) $filtro['desde'];
+        }
+        $sql = "SELECT p.*, ev.name AS evento, a.id AS agendaid, a.title AS agenda,
+                       " . $DB->sql_fullname('u.firstname', 'u.lastname') . " AS nome, u.email
+                  FROM {" . self::TABELA . "} p
+             LEFT JOIN {" . programacao::TABELA_EVENTO . "} ev ON ev.id = p.eventoid
+             LEFT JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+             LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} pg ON pg.id = d.programacaoid
+             LEFT JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = pg.agendaid
+             LEFT JOIN {user} u ON u.id = p.userid
+                 WHERE " . implode(' AND ', $where) . "
+              ORDER BY p.data ASC, p.starttime ASC, p.eventoid ASC, u.lastname ASC, u.firstname ASC";
+        $linhas = $DB->get_records_sql($sql, $params);
+        if (!$linhas) {
+            return [];
+        }
+        $todos = ['fatolegendaids' => [], 'metodologiaids' => [], 'ementaids' => [], 'conteudoids' => [],
+            'unidadeids' => [], 'usuarios' => []];
+        $formatadas = [];
+        foreach ($linhas as $linha) {
+            $f = self::formatar($linha);
+            foreach (['fatolegendaids', 'metodologiaids', 'ementaids', 'conteudoids', 'unidadeids'] as $campo) {
+                foreach ($f[$campo] as $id) {
+                    $todos[$campo][$id] = $id;
+                }
+            }
+            $todos['usuarios'][(int) $linha->usermodified] = (int) $linha->usermodified;
+            $formatadas[] = [$f, $linha];
+        }
+        $buscar = static function (string $tabela, array $ids, string $campos) use ($DB): array {
+            return $ids ? $DB->get_records_list($tabela, 'id', array_values($ids), '', $campos) : [];
+        };
+        $fatos = $buscar(legendas::TABELA_LEGENDA, $todos['fatolegendaids'], 'id, title, sigla');
+        $metodos = $buscar(metodologias::TABELA, $todos['metodologiaids'], 'id, title, sigla');
+        $ementas = $buscar(self::TABELA_EMENTA, $todos['ementaids'], 'id, title');
+        $conteudos = $buscar(self::TABELA_ELEMENTO, $todos['conteudoids'], 'id, title');
+        $unidades = $buscar(self::TABELA_UNIDADE, $todos['unidadeids'], 'id, title, sigla');
+        $nomes = usuarios::nomes_por_ids(array_values($todos['usuarios']));
+        $itens = static function (array $ids, array $registros): array {
+            $saida = [];
+            foreach ($ids as $id) {
+                if (isset($registros[$id])) {
+                    $saida[] = ['id' => (int) $id, 'title' => (string) $registros[$id]->title,
+                        'sigla' => (string) ($registros[$id]->sigla ?? '')];
+                }
+            }
+            return $saida;
+        };
+        $saida = [];
+        foreach ($formatadas as [$f, $linha]) {
+            $saida[] = $f + [
+                'evento' => (string) ($linha->evento ?? ''),
+                'agendaid' => (int) ($linha->agendaid ?? 0),
+                'agenda' => (string) ($linha->agenda ?? ''),
+                'nome' => (string) ($linha->nome ?? ''),
+                'email' => (string) ($linha->email ?? ''),
+                'registradopor' => (string) ($nomes[(int) $linha->usermodified] ?? ''),
+                'fatos' => $itens($f['fatolegendaids'], $fatos),
+                'metodologias' => $itens($f['metodologiaids'], $metodos),
+                'ementas' => $itens($f['ementaids'], $ementas),
+                'conteudos' => $itens($f['conteudoids'], $conteudos),
+                'unidades' => $itens($f['unidadeids'], $unidades),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Diários cadastrados: um por evento, com os discentes registrados nele.
+     *
+     * É a lista "Diários de plano de aprendizagem cadastrados" do fim do
+     * formulário (só a gestão). Lê pela {@see registros()} e agrupa por evento.
+     *
+     * @return array[] eventoid, data, datacalendario, starttime, endtime, evento, agenda,
+     *                 unidades, registradopor, timemodified e discentes
+     */
+    public static function listar_diarios(): array {
+        $grupos = [];
+        foreach (self::registros() as $linha) {
+            $id = (int) $linha['eventoid'];
+            if (!isset($grupos[$id])) {
+                $grupos[$id] = [
+                    'eventoid' => $id,
+                    'data' => $linha['data'],
+                    'datacalendario' => $linha['datacalendario'],
+                    'starttime' => $linha['starttime'],
+                    'endtime' => $linha['endtime'],
+                    'evento' => $linha['evento'],
+                    'agenda' => $linha['agenda'],
+                    'unidades' => [],
+                    'registradopor' => [],
+                    'timemodified' => 0,
+                    'discentes' => [],
+                ];
+            }
+            $g = &$grupos[$id];
+            foreach ($linha['unidades'] as $unidade) {
+                $g['unidades'][$unidade['id']] = $unidade;
+            }
+            if ($linha['registradopor'] !== '') {
+                $g['registradopor'][$linha['registradopor']] = $linha['registradopor'];
+            }
+            $g['timemodified'] = max($g['timemodified'], (int) $linha['timemodified']);
+            $g['discentes'][] = [
+                'userid' => $linha['userid'],
+                'nome' => $linha['nome'],
+                'observacao' => $linha['observacao'],
+                'fatos' => $linha['fatos'],
+                'metodologias' => $linha['metodologias'],
+                'ementas' => $linha['ementas'],
+                'conteudos' => $linha['conteudos'],
+            ];
+            unset($g);
+        }
+        foreach ($grupos as &$g) {
+            $g['unidades'] = array_values($g['unidades']);
+            $g['registradopor'] = array_values($g['registradopor']);
+        }
+        unset($g);
+        // Os mais recentes primeiro.
+        $lista = array_values($grupos);
+        usort($lista, static fn(array $a, array $b): int =>
+            [$b['datacalendario'], $b['starttime']] <=> [$a['datacalendario'], $a['starttime']]);
+        return $lista;
+    }
+
+    /**
+     * Exclui o diário de um ou mais eventos (o plano de todos os discentes neles).
+     *
+     * @param int[] $eventoids
+     * @return int linhas apagadas
+     */
+    public static function excluir_diarios(array $eventoids): int {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        global $USER;
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'exd');
+        $total = $DB->count_records_select(self::TABELA, "eventoid $insql", $params);
+        $discentes = $DB->get_fieldset_select(self::TABELA, 'DISTINCT userid', "eventoid $insql", $params);
+        $DB->delete_records_select(self::TABELA, "eventoid $insql", $params);
+        // Sem o diário, a situação automática dos discentes desses eventos volta a ser recalculada.
+        situacoes_academicas::recalcular_eventos($ids, $discentes, (int) $USER->id);
+        return $total;
+    }
+
+    /**
+     * Cascata: evento que sai da programação leva o plano gravado nele.
+     *
+     * @param int[] $eventoids
+     */
+    public static function remover_eventos(array $eventoids): void {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if ($ids) {
+            global $USER;
+            [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pre');
+            $discentes = $DB->get_fieldset_select(self::TABELA, 'DISTINCT userid', "eventoid $insql", $params);
+            $DB->delete_records_select(self::TABELA, "eventoid $insql", $params);
+            situacoes_academicas::recalcular_eventos($ids, $discentes, (int) ($USER->id ?? 0));
+        }
+    }
+
+    /**
+     * Cascata: legenda, metodologia, ementa ou conteúdo excluído sai do JSON das linhas.
+     *
+     * @param string $campo fatolegendaids, metodologiaids, ementaids ou conteudoids
+     * @param int $id
+     */
+    public static function remover_referencia(string $campo, int $id): void {
+        global $DB;
+        if (!in_array($campo, ['fatolegendaids', 'metodologiaids', 'ementaids', 'conteudoids'], true) || $id <= 0) {
+            return;
+        }
+        $linhas = $DB->get_records_select(self::TABELA, $DB->sql_like($campo, ':p'), ['p' => '%' . $id . '%'], '',
+            'id, ' . $campo);
+        foreach ($linhas as $linha) {
+            $ids = comum::ids_array(json_decode((string) $linha->{$campo}, true));
+            if (in_array($id, $ids, true)) {
+                $DB->set_field(self::TABELA, $campo, json_encode(array_values(array_diff($ids, [$id]))),
+                    ['id' => $linha->id]);
+            }
+        }
     }
 }

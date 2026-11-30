@@ -718,8 +718,8 @@
    cadastrados (ou o botão de exportar) são irmãos aqui, então o respiro entre
    eles é o mesmo `.gs-acesso { gap: 1rem }` dos demais drawers. Sem isso os
    dois cards ficavam encostados nos fluxos que deixam a lista fora do
-   componente do formulário (Agenda, Modalidade de horário, Atividades
-   especializadas, Modalidades de informe/aviso/enquete, Programação). */
+   componente do formulário (Agenda, Modalidade de horário, Modalidades de
+   informe/aviso/enquete, Programação). */
 .gs-drawer-corpo .gs-conteudo {
     display: grid;
     gap: 1rem;

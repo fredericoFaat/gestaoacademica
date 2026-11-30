@@ -63,7 +63,6 @@ class provider implements
         'local_gestaoacademica_publicacao_modalidade',
         'local_gestaoacademica_plano_evento',
         'local_gestaoacademica_rotina_modalidade',
-        'local_gestaoacademica_diario_modalidade',
         'local_gestaoacademica_lista_modalidade',
         'local_gestaoacademica_informe_modalidade',
         'local_gestaoacademica_informe_modalidade_texto',
@@ -71,6 +70,7 @@ class provider implements
         'local_gestaoacademica_legenda_categoria',
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_competencia_modalidade',
+        'local_gestaoacademica_configuracao_cognitiva',
         'local_gestaoacademica_docencia',
         'local_gestaoacademica_livro_digital',
         'local_gestaoacademica_livro_capitulo_conteudo',
@@ -106,7 +106,6 @@ class provider implements
         'local_gestaoacademica_curso',
         'local_gestaoacademica_curso_vinculo',
         'local_gestaoacademica_avaliacao_nota',
-        'local_gestaoacademica_neuro_atividade',
         'local_gestaoacademica_movimento',
         'local_gestaoacademica_enquete_tarefa',
         'local_gestaoacademica_enquete_etapa',
@@ -116,10 +115,7 @@ class provider implements
         'local_gestaoacademica_lista_presenca_tipo',
         'local_gestaoacademica_lista_presenca',
         'local_gestaoacademica_lista_presenca_aluno',
-        'local_gestaoacademica_diario',
-        'local_gestaoacademica_diario_evento',
-        'local_gestaoacademica_diario_aluno',
-        'local_gestaoacademica_diario_fato',
+        'local_gestaoacademica_plano_discente_evento',
         'local_gestaoacademica_rotina',
         'local_gestaoacademica_rotina_registro',
         'local_gestaoacademica_classificador_relacao',
@@ -152,7 +148,7 @@ class provider implements
         'local_gestaoacademica_cognitivo_parecer_rev',
         'local_gestaoacademica_auditoria',
         'local_gestaoacademica_lista_presenca_aluno',
-        'local_gestaoacademica_diario_aluno',
+        'local_gestaoacademica_plano_discente_evento',
         'local_gestaoacademica_avaliacao_nota',
         'local_gestaoacademica_tri_pessoa',
         'local_gestaoacademica_tri_medida',
@@ -300,14 +296,6 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_diario_modalidade',
-            [
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_diario_modalidade'
-        );
-
-        $collection->add_database_table(
             'local_gestaoacademica_lista_modalidade',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
@@ -358,6 +346,15 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_competencia_modalidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_configuracao_cognitiva',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_configuracao_cognitiva',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_configuracao_cognitiva'
         );
 
         $collection->add_database_table(
@@ -545,14 +542,6 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_avaliacao_nota'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_neuro_atividade',
-            [
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_neuro_atividade'
         );
 
         $collection->add_database_table(
@@ -957,43 +946,17 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_diario',
-            [
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_diario'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_diario_evento',
-            [
-                'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
-                'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
-                'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
-                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids_evento',
-            ],
-            'privacy:metadata:local_gestaoacademica_diario_evento'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_diario_aluno',
+            'local_gestaoacademica_plano_discente_evento',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
                 'observacao' => 'privacy:metadata:local_gestaoacademica:observacao',
                 'fatolegendaids' => 'privacy:metadata:local_gestaoacademica:fatolegendaids',
+                'metodologiaids' => 'privacy:metadata:local_gestaoacademica:diario_metodologiaids',
+                'ementaids' => 'privacy:metadata:local_gestaoacademica:diario_ementaids',
+                'conteudoids' => 'privacy:metadata:local_gestaoacademica:diario_conteudoids',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_diario_aluno'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_diario_fato',
-            [
-                'sigla' => 'privacy:metadata:local_gestaoacademica:sigla',
-                'title' => 'privacy:metadata:local_gestaoacademica:code',
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_diario_fato'
+            'privacy:metadata:local_gestaoacademica_plano_discente_evento'
         );
 
         $collection->add_database_table(

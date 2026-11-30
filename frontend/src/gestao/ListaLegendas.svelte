@@ -94,7 +94,7 @@
     /** Serviços que usam a legenda, na ordem em que aparecem nas telas. */
     const SERVICOS: { chave: string; rotulo: string }[] = [
         { chave: 'lista_presenca', rotulo: 'Lista de presença' },
-        { chave: 'diario', rotulo: 'Diário de instrução' },
+        { chave: 'diario', rotulo: 'Diário de plano de aprendizagem' },
         { chave: 'informe', rotulo: 'Formulário' },
     ];
 

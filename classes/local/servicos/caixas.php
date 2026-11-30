@@ -466,9 +466,6 @@ class caixas {
         if ($informe && $participa) {
             informes::marcar_reenvios_vistos($enqueteid, $userid);
         }
-        // Diário de instrução: a mesma modalidade da lista, com o rótulo próprio no
-        // drawer Detalhes (a coluna `diario` vive na linha da lista).
-        $diario = (string) $enquete->modalidade === diarios::MODALIDADE;
         // A check-list é do informe, do aviso e da enquete cuja modalidade a
         // escolheu (a coluna e a modalidade de check-list são as mesmas).
         $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE
@@ -495,7 +492,6 @@ class caixas {
                     ]),
                 'timecreated' => (int) $enquete->timecreated,
                 'criadopor' => $criadopor,
-                'diario' => $diario,
                 'rotina' => (string) $enquete->modalidade === rotinas::MODALIDADE,
             ] + informes::dados_sem_fluxo($enquete),
             // Diário de rotina: os registros no drawer Detalhes (somente leitura).
@@ -577,9 +573,6 @@ class caixas {
         if ($modalidade === listas_presenca::MODALIDADE) {
             return listas_presenca::resultado($enqueteid);
         }
-        if ($modalidade === diarios::MODALIDADE) {
-            return diarios::resultado($enqueteid);
-        }
         return null;
     }
 
@@ -620,7 +613,6 @@ class caixas {
         global $DB;
         $modalidade = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $enqueteid]);
         $chave = match ($modalidade) {
-            diarios::MODALIDADE => 'erro_diario_nao_disponivel',
             rotinas::MODALIDADE => 'erro_rotina_nao_disponivel',
             informes::MODALIDADE => 'erro_informe_nao_disponivel',
             publicacoes::MODALIDADE => 'erro_publicacao_nao_disponivel',
@@ -674,31 +666,22 @@ class caixas {
      * @param bool $vertudo gestão vê todas as enquetes com etapa de arquivamento
      * @return array
      */
-    public static function arquivadas(int $userid, bool $vertudo = false, ?bool $diario = null, string $modalidade = ''): array {
+    public static function arquivadas(int $userid, bool $vertudo = false, string $modalidade = ''): array {
         global $DB;
         $filtro = $vertudo ? '' : ' AND t.userid = :userid';
-        // Modalidade pedida pela tela (o diário de rotina): vale no lugar do `diario`.
+        // Modalidade pedida pela tela (o diário de rotina).
         if ($modalidade !== '' && in_array($modalidade, enquetes::MODALIDADES, true)) {
             $filtro .= ' AND e.modalidade = :modalidadetela';
-            $diario = null;
         } else {
             $modalidade = '';
         }
-        // O diário de instrução usa a modalidade da lista de presença e tem a sua própria
-        // tela de arquivo: a coluna `diario` separa as duas (null devolve as duas).
-        // O diário tem modalidade própria (`diario`): a tela dele filtra por
-        // modalidade, não pela antiga coluna da lista de presença.
-        $sqldiario = $diario === null ? '' : ' AND e.modalidade = :modalidaddiario';
         $sql = "SELECT t.id AS etapaid, t.timemodified, t.timeconcluida, e.id AS enqueteid, e.title,
                        e.datainicio, e.datafim, e.arquivadaem, e.modalidade
                   FROM {" . tarefas::TABELA_ETAPA . "} t
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = t.enqueteid
-                 WHERE t.tipo = :tipo$filtro$sqldiario
+                 WHERE t.tipo = :tipo$filtro
               ORDER BY e.title";
         $params = ['tipo' => tarefas::ARQUIVAMENTO];
-        if ($diario !== null) {
-            $params['modalidaddiario'] = $diario ? diarios::MODALIDADE : listas_presenca::MODALIDADE;
-        }
         if ($modalidade !== '') {
             $params['modalidadetela'] = $modalidade;
         }
@@ -713,8 +696,6 @@ class caixas {
                 'name' => (string) $registro->title,
                 'title' => (string) $registro->title,
                 'modalidade' => (string) ($registro->modalidade ?? 'enquete'),
-                // Diário de instrução: a mesma modalidade da lista, com tela própria.
-                'diario' => (string) ($registro->modalidade ?? '') === diarios::MODALIDADE,
                 'rotina' => (string) ($registro->modalidade ?? '') === rotinas::MODALIDADE,
                 'datainicio' => (int) $registro->datainicio,
                 'datafim' => (int) $registro->datafim,
@@ -871,8 +852,6 @@ class caixas {
                 unset($params['informe']);
             }
         }
-        // O `diario` diz se a linha de lista é o diário de instrução: o diário não tem
-        // tarefa de motivos, ele segue só as análises e o arquivamento do tipo.
         $sql = "SELECT c.id, c.enqueteid, c.caixa, e.title, e.modalidadeid, e.datainicio, e.datafim,
                        e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid, e.usermodified,
                        e.checklist, e.semfluxo, e.acompanhanteid, e.anonima
@@ -1072,9 +1051,6 @@ class caixas {
                 'podeMotivos' => $donoetapa && $etapa && (int) $etapa->ordem === 1
                     && (string) ($registro->modalidade ?? 'enquete') === listas_presenca::MODALIDADE
                     && !$arquivada,
-                // Diário de instrução: mesma modalidade da lista, mas o selo da Caixa é
-                // "Diário de instrução" (o registro é da modalidade `diario`).
-                'diario' => (string) ($registro->modalidade ?? '') === diarios::MODALIDADE,
                 'rotina' => (string) ($registro->modalidade ?? '') === rotinas::MODALIDADE,
                 'arquivamento' => $paraarquivar || ($caixa === self::SAIDA && ($arquivada || $analisada)),
                 // Só abre os drawers da modalidade quem tem a etapa correspondente: o
@@ -1163,7 +1139,6 @@ class caixas {
                 'destinatario' => false,
                 'paraAnalisar' => false,
                 'podeMotivos' => false,
-                'diario' => $situacaoenquete === diarios::MODALIDADE,
                 'rotina' => $situacaoenquete === rotinas::MODALIDADE,
                 'arquivamento' => $arquivada || $analisada,
                 // Quem acompanha (o criador ou o acompanhante fora do fluxo) lê a
@@ -1221,7 +1196,6 @@ class caixas {
                     'paraAnalisar' => false,
                     'disponivel' => false,
                     'podeMotivos' => false,
-                    'diario' => (string) ($pendente['modalidade'] ?? '') === diarios::MODALIDADE,
                     'rotina' => (string) ($pendente['modalidade'] ?? '') === rotinas::MODALIDADE,
                     // A etapa atual é o arquivamento dele (o payload não expõe
                     // `paraArquivar`: as telas usam `arquivamento`).
@@ -1446,21 +1420,15 @@ class caixas {
      * @param bool $vertudo gestão vê todas as enquetes com etapa de análise
      * @return array
      */
-    public static function analise_listar(int $userid, bool $vertudo = false, ?bool $diario = null, string $modalidade = ''): array {
+    public static function analise_listar(int $userid, bool $vertudo = false, string $modalidade = ''): array {
         global $DB;
         $filtro = $vertudo ? '' : ' AND t.userid = :userid';
-        // Modalidade pedida pela tela (o diário de rotina): vale no lugar do `diario`.
+        // Modalidade pedida pela tela (o diário de rotina).
         if ($modalidade !== '' && in_array($modalidade, enquetes::MODALIDADES, true)) {
             $filtro .= ' AND e.modalidade = :modalidadetela';
-            $diario = null;
         } else {
             $modalidade = '';
         }
-        // O diário usa a modalidade da lista de presença: a coluna `diario` da linha da
-        // lista separa as telas quando o chamador pede (null devolve as duas).
-        // O diário tem modalidade própria (`diario`): a tela dele filtra por
-        // modalidade, não pela antiga coluna da lista de presença.
-        $sqldiario = $diario === null ? '' : ' AND e.modalidade = :modalidaddiario';
         // `pendentesdeste` conta só as etapas de análise do usuário da sessão; o
         // total geral só decide “Analisada” para a gestão que não tem etapa na
         // enquete. Antes, com $vertudo, a contagem era a da enquete inteira e a
@@ -1475,7 +1443,7 @@ class caixas {
                            AS concluidasdeste
                   FROM {" . tarefas::TABELA_ETAPA . "} t
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = t.enqueteid
-                 WHERE t.tipo = :tipo$filtro$sqldiario
+                 WHERE t.tipo = :tipo$filtro
               GROUP BY e.id, e.title, e.datainicio, e.datafim, e.arquivadaem, e.modalidade
               ORDER BY e.title";
         // Nomes sem prefixo comum: o Moodle troca o placeholder por nome e um
@@ -1490,9 +1458,6 @@ class caixas {
             // duas vezes precisa de um nome por ocorrência.
             'analistab' => $userid,
         ];
-        if ($diario !== null) {
-            $params['modalidaddiario'] = $diario ? diarios::MODALIDADE : listas_presenca::MODALIDADE;
-        }
         if ($modalidade !== '') {
             $params['modalidadetela'] = $modalidade;
         }
@@ -1551,8 +1516,6 @@ class caixas {
             'datainicio' => (int) $enquete->datainicio,
             'datafim' => (int) $enquete->datafim,
             'arquivado' => (int) $enquete->arquivadaem > 0,
-            // Diário de instrução: a mesma modalidade da lista, separado na sidebar.
-            'diario' => (string) ($enquete->modalidade ?? '') === diarios::MODALIDADE,
             'rotina' => (string) ($enquete->modalidade ?? '') === rotinas::MODALIDADE,
             'enviado' => $enviado,
             'enviados' => (int) ($totais[$id]['enviados'] ?? 0),
@@ -1622,9 +1585,6 @@ class caixas {
         }
         $publicacao = $modalidade === publicacoes::MODALIDADE;
         $listapresenca = $modalidade === listas_presenca::MODALIDADE;
-        // O diário tem modalidade própria e não é respondido: entra na mesma regra
-        // da lista de presença, senão a análise dele caía no teste de respostas.
-        $diario = $modalidade === diarios::MODALIDADE;
         // O diário de rotina também não é respondido: o conteúdo são os registros.
         $rotina = $modalidade === rotinas::MODALIDADE;
         $temchecklist = !$somenterespostas && ($informe || $publicacao || self::enquete_com_checklist($enquete));
@@ -1632,7 +1592,7 @@ class caixas {
         // conteúdo é o anexo/descrição, os campos da modalidade, as presenças e os
         // motivos, ou os eventos e os fatos observados.
         // Registro de modalidade que não existe mais (a enquete saiu do plugin) não abre.
-        if (!($informe || $publicacao || $listapresenca || $diario || $rotina)) {
+        if (!($informe || $publicacao || $listapresenca || $rotina)) {
             throw self::erro_indisponivel($enqueteid);
         }
         // Só o formulário do tipo Enquete tem respostas (as estatísticas da enquete saíram).
@@ -2124,10 +2084,9 @@ class caixas {
      * @return bool
      */
     private static function enquete_com_checklist(\stdClass $enquete): bool {
-        // Diários de rotina e de instrução e lista de presença herdam a check-list
-        // da modalidade (§11).
+        // Diário de rotina e lista de presença herdam a check-list da modalidade (§11).
         return in_array((string) ($enquete->modalidade ?? ''),
-            [rotinas::MODALIDADE, diarios::MODALIDADE, listas_presenca::MODALIDADE], true)
+            [rotinas::MODALIDADE, listas_presenca::MODALIDADE], true)
             && (int) ($enquete->informemodalidadeid ?? 0) > 0;
     }
 }

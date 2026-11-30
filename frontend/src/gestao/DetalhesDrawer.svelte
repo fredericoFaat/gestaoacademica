@@ -33,7 +33,7 @@
         TipoCadastro,
         TipoFluxo,
     } from '../lib/types';
-    import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
+    import { dataDoCalendario, SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
     import { rotuloPerfis } from '../lib/publicacao';
     import { rotulosPerfis } from '../lib/perfis';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -688,7 +688,7 @@
                 {:else}
                     <ul class="gs-detalhe-membros" aria-label="Eventos da lista de presença">
                         {#each itemListaPresenca.eventos ?? [] as evento (evento.id)}
-                            <li>{dataCurta(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                            <li>{dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
                         {/each}
                     </ul>
                 {/if}

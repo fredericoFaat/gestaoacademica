@@ -24,29 +24,29 @@
     const percentual = $derived(Math.max(0, Math.min(100, dados.percentualvinculado)));
 </script>
 
-<section class="gs-integracao-diario" aria-label="Integração entre programação e diário de instrução">
+<section class="gs-integracao-diario" aria-label="Integração entre programação e plano de aprendizagem">
     <div class="gs-integracao-cabecalho">
         <div>
-            <h3>Programação × Diário de instrução</h3>
-            <p>Rastreabilidade dos eventos programados que possuem vínculo registrado em diário · {escopo}.</p>
+            <h3>Programação × Plano de aprendizagem</h3>
+            <p>Rastreabilidade dos eventos programados com plano de aprendizagem registrado · {escopo}.</p>
         </div>
         <strong class="gs-integracao-percentual">{percentual.toLocaleString('pt-BR')}%</strong>
     </div>
-    <div class="gs-integracao-barra" role="img" aria-label={`${percentual}% dos eventos programados possuem vínculo com diário`}>
+    <div class="gs-integracao-barra" role="img" aria-label={`${percentual}% dos eventos programados têm plano de aprendizagem registrado`}>
         <span style={`width:${percentual}%`}></span>
     </div>
     <div class="gs-integracao-kpis">
         <div><strong>{dados.eventostotais}</strong><span>Eventos programados</span></div>
-        <div><strong>{dados.eventosvinculados}</strong><span>Com vínculo em diário</span></div>
-        <div><strong>{dados.eventossemvinculo}</strong><span>Sem vínculo localizado</span></div>
-        <div><strong>{dados.diariosvinculados}</strong><span>Associações diário/programação</span></div>
+        <div><strong>{dados.eventosvinculados}</strong><span>Com plano registrado</span></div>
+        <div><strong>{dados.eventossemvinculo}</strong><span>Sem plano registrado</span></div>
+        <div><strong>{dados.diariosvinculados}</strong><span>Discentes com plano</span></div>
     </div>
     {#if dados.eventossemvinculo > 0}
-        <p class="gs-integracao-aviso">Há {dados.eventossemvinculo} evento(s) sem vínculo localizado com diário. Verifique se o registro é obrigatório para a atividade e se o diário correspondente foi cadastrado.</p>
+        <p class="gs-integracao-aviso">Há {dados.eventossemvinculo} evento(s) sem plano de aprendizagem registrado. Verifique se o registro é obrigatório para a atividade.</p>
     {:else if dados.eventostotais > 0}
-        <p class="gs-integracao-ok">Todos os eventos deste recorte possuem ao menos um vínculo registrado em diário.</p>
+        <p class="gs-integracao-ok">Todos os eventos deste recorte têm plano de aprendizagem registrado.</p>
     {:else}
         <p class="gs-alertas-vazio">Não há eventos programados no recorte para realizar o cruzamento.</p>
     {/if}
-    <p class="gs-alertas-nota">Um vínculo indica que o evento foi associado a um diário; não comprova, isoladamente, que a instrução ocorreu ou que o diário foi concluído. A contagem de associações pode incluir o mesmo diário em programações distintas.</p>
+    <p class="gs-alertas-nota">O plano registrado no evento indica o que foi trabalhado com os discentes presentes; não comprova, isoladamente, que a instrução ocorreu.</p>
 </section>

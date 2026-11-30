@@ -2183,7 +2183,158 @@ $plugin->component = 'local_gestaoacademica';
 // e local); a Caracterização começa pela contextualização e a relevância passa a se chamar
 // relevância do projeto. O cronograma antigo é arquivado em moodledata/migracao (GA-07)
 // antes de `projetoatividades` ser reescrito no formato novo (passo 2026111734).
-$plugin->version = 2026111734;
+// 2026111735: o Arquivo da unidade didática reconhece também o documento do projeto
+// didático (PROJETO DIDÁTICO / CARACTERIZAÇÃO / PLANEJAMENTO com a tabela Etapa ×
+// Atividades × Recursos): a unidade entra com o tipo Projeto didático e a ficha
+// preenchida. Strings novas de aviso/erro da prévia; sem mudança de schema.
+// 2026111736: o Planejamento do projeto didático vira Atividades — lista só de títulos,
+// sem etapas nem local — e os recursos passam a ser um campo único da ficha
+// (projetocampos.recursos). As fichas no formato de etapas são arquivadas em
+// moodledata/migracao (GA-07) e convertidas. O Arquivo lê o documento novo
+// (ATIVIDADES em tabela + RECURSOS).
+// 2026111737: a unidade didática da categoria Atividade complementar ganha a ficha do
+// projeto didático (Caracterização e Atividades, nas mesmas colunas projetocampos/
+// projetoatividades), sem Relevância nem Problema identificado e com a modalidade da
+// atividade (curso, palestra, oficina, evento, visita técnica ou outros) antes da
+// Contextualização. String nova de erro; sem mudança de schema.
+// 2026111738: a categoria Estágio supervisionado ganha a ficha do projeto didático
+// (Caracterização e Atividades, nas colunas projetocampos/projetoatividades), sem
+// Relevância nem Problema identificado, com o Nome da organização concedente antes da
+// Contextualização e sem Recursos nas atividades. Sem mudança de schema.
+// 2026111739: diário de instrução com metodologias, ementas e conteúdos por discente
+// (`_diario_aluno.metodologiaids`/`ementaids`/`conteudoids`, JSON), iniciados com o plano
+// de aprendizagem do evento; os diários gravados recebem a seleção do diário.
+// 2026111740: o Diário de instrução vira o Diário de plano de aprendizagem — sem modalidade
+// nem fluxo, edita o plano de cada discente presente nos eventos (tabela nova
+// `_plano_discente_evento`: observação, fatos observados, metodologias, ementas e conteúdos
+// por discente e evento). Os diários de instrução (dados de teste), as tabelas `_diario*` e a
+// modalidade de diário de instrução são arquivados em moodledata/migracao e descartados.
+// 2026111741: diário de plano de aprendizagem — `diario_dados` deixa a chave vazia de
+// cada discente antes do plano da turma (os campos são ligados por `bind`). E o
+// registro do título no cabeçalho do fluxo (`cabecalhoFluxo.ts`) passa a rodar em
+// `untrack`: o `registrar` do App lia e gravava `titulosFormulario`, e o efeito do
+// formulário se reexecutava para sempre (`effect_update_depth_exceeded` ao abrir o
+// serviço na página). Só frontend.
+// 2026111744: Plano de aprendizagem — a Edição do plano passa a escolher primeiro os
+// tópicos (vários), as metodologias, as ementas e os conteúdos e só depois os eventos
+// que recebem essas escolhas, em ciclos; o Salvar envia a lista completa de cada tópico
+// alterado (`plano_aprendizagem_topico_salvar` substitui a lista do tópico). Cada evento
+// do plano ganhou o Editar das próprias escolhas, sem reaplicar os demais, e a marcação
+// de eventos atravessa os dias (o Aplicar leva as escolhas aos marcados de vários dias
+// de uma vez).
+// 2026111745: Diário de plano de aprendizagem — o Abrir diário só habilita com lista de
+// presença **e** plano de aprendizagem em todos os eventos selecionados
+// (`planos_aprendizagem::eventos_planejados()` → `planejado` em `eventos_do_mes()`, com
+// o selo Sem plano de aprendizagem na matriz). Sem schema.
+// 2026111746: Diário de plano de aprendizagem — o evento sem plano não é mais
+// selecionável, o card mostra o motivo (unidade sem plano × evento fora do plano,
+// `planomotivo` em `eventos_do_mes()`) e o atalho que abre o Plano de aprendizagem
+// na unidade (`?abrir=plano&unidadeid=N`); o seletor de curso lista só os cursos
+// do Moodle com designação vigente em alguma unidade (`diarios::cursos()` recebe o
+// usuário). Sem schema.
+// 2026111747: Diário de plano de aprendizagem — a gestão (`manage`) vê todos os cursos
+// acadêmicos no seletor (`diarios::cursos()`); a lista de presença mostra o aviso e o
+// atalho Montar plano quando a unidade do evento ainda não tem plano de aprendizagem
+// (`eventos_do_mes()` calcula `planejado`/`planomotivo` também na leitura da lista).
+// 2026111748: o mesmo aviso e atalho Montar plano chega ao diário de rotina (snippet
+// `avisoEvento` do `MatrizSelecaoEventos`) e à Programação (`planomotivo` em
+// `programacao::matriz()`), no componente `programacao/AvisoSemPlano.svelte`.
+// 2026111749: o aviso de evento sem plano vira um componente único (lista, diário de
+// plano, diário de rotina e Programação) e chega ao detalhe do dia da Programação.
+// Sem schema.
+// 2026111750: Plano de aprendizagem — na Visualização, quem edita a unidade (gestão e
+// docente designado) corrige as observações e os fatos observados do discente escolhido em
+// cada evento (`plano_aprendizagem_observacao_salvar` → `planos_aprendizagem::salvar_observacao()`,
+// só esses dois campos de `_plano_discente_evento`); sem registro, ele nasce se o discente
+// estiver presente numa lista do evento. Sem schema.
+// 2026111751: Plano de aprendizagem — o discente (quem não edita a unidade) só vê os
+// eventos da sua subturma (`_programacao_evento.subturmaids` com uma subturma dele; o
+// evento sem subturma é da turma inteira e continua visível), recortados no servidor em
+// `planos_aprendizagem::plano()`. Sem schema.
+// 2026111752: Plano de aprendizagem — cada conteúdo curricular da unidade mostra quantos
+// eventos distintos do plano gravado o trabalham (`eventos` em `plano()`). Sem schema.
+// 2026111753: Plano de aprendizagem — cada ementa também mostra quantos eventos distintos
+// do plano gravado a trabalham (`eventos` da ementa em `plano()`). Sem schema.
+// 2026111754: Plano de aprendizagem — a Visualização ganha o desenho de
+// planoAprendizagemModelo.png (`plano/VisualizacaoPlano.svelte`): faixa da unidade, tópicos
+// com a linha do tempo dos eventos e o status do diário, conteúdos com progresso e as
+// avaliações em cards. `plano()` devolve `registros` por evento e `quizdatas`. Sem schema.
+// 2026111755: o Plano de aprendizagem abre na Visualização para todos (o atalho Montar
+// plano continua na Edição), e `shell::require_css()` põe a data do CSS na URL (`?v=`):
+// sem ela o navegador reaproveitava o CSS antigo depois de um rebuild. Sem schema.
+// 2026111756: Plano de aprendizagem reativo — `plano_aprendizagem_versao`
+// (`planos_aprendizagem::versao()`: plano da turma, diários dos eventos do plano e
+// situações) consultada a cada 30s com a aba visível e ao voltar à aba, mais o aviso
+// imediato entre abas (`lib/planoAlterado.ts`) quando o diário é gravado. Sem schema.
+// 2026111757: Diário de plano de aprendizagem — grava o plano de todos os discentes da
+// lista de presença dos eventos, presentes e ausentes (`diarios::estudantes_do_diario()`
+// devolve `presenca` P/A e o `motivo`), com o ausente destacado; o Plano mostra
+// "Ausente" no evento e registra observações de ausentes. Sem schema.
+// 2026111758: Diário de plano de aprendizagem — o plano de cada discente sinaliza as
+// metodologias, ementas e conteúdos que divergem do plano da turma nos eventos (a mais:
+// fora do plano da turma; a menos: previstos e não marcados). Só frontend; sem schema.
+// 2026111759: Plano de aprendizagem — a Visualização vira o Calendário de aprendizagem
+// (`PainelPlano.png`): progresso da unidade, filtros, calendário Mês/Semana/Lista, eventos
+// do dia, avaliações no mês, prazos do diário e legenda. Só frontend; sem schema.
+// 2026111760: Diário de plano de aprendizagem — lista "Diários de plano de aprendizagem
+// cadastrados" no fim do formulário (gestão): um diário por evento com os discentes,
+// Detalhes na linha, Exportar CSV, exclusão em lote e Excluir (`diario_listar`/
+// `diario_excluir`, `manage`, auditado em `plano_discente_evento`). Sem schema.
+// 2026111761: Situação acadêmica sai do Relatório discente (agora só leitura) e fica no
+// Plano de aprendizagem — a Execução ganha a situação do curso acadêmico — e no Diário de
+// plano de aprendizagem, que edita a situação do discente nas ementas e nos conteúdos das
+// unidades dos eventos (`diario_situacoes_salvar` → `diarios::salvar_situacoes()`,
+// auditado em `historico_status`). Sem schema.
+// 2026111762: Plano de aprendizagem — a Visualização perde os Prazos (Diário de
+// aprendizagem): card, filtro, marca no calendário e legenda. Só frontend; sem schema.
+// 2026111763: Plano de aprendizagem — o cabeçalho da Visualização perde o ícone e o título
+// passa a ser "curso acadêmico | unidade didática". Só frontend; sem schema.
+// 2026111764: Plano de aprendizagem — a Visualização mostra o que o Diário de plano de
+// aprendizagem registrou para o discente fora do plano da turma (selo no evento, quadro de
+// diferenças e o card Divergências do plano da turma). Só frontend; sem schema.
+// 2026111765: Diário de plano de aprendizagem — o selo "N no plano" da matriz fica reativo
+// (relê ao gravar, ao excluir, ao aviso entre abas e a cada 30s, sem piscar). Só frontend.
+// 2026111766: Situação acadêmica automática — sai todo controle manual (Relatório
+// discente, Execução do plano, Diário e as APIs de gravação) e a situação do curso; a
+// situação da unidade, das ementas e dos conteúdos é recalculada pelo Diário de plano de
+// aprendizagem sobre os eventos do plano (`situacoes_academicas`). As linhas manuais são
+// arquivadas em moodledata/migracao e o recálculo roda no upgrade.
+// 2026111767: Diário de plano de aprendizagem — evento com reprogramação na lista de
+// presença usa a unidade reprogramada (ementas, conteúdos, designação e snapshot); a
+// situação automática conta o evento na unidade reprogramada e, com ementa/conteúdo
+// divergente no diário do discente, conta o registrado para ele. Recalcula no upgrade.
+// 2026111768: Plano de aprendizagem — o evento reprogramado pela lista de presença aparece
+// na unidade reprogramada (`plano()` devolve `reprogramados` e, por evento,
+// `reprogramadode`/`reprogramadopara`); a original o mostra com "Reprogramado para". Sem schema.
+// 2026111769: Plano de aprendizagem — o evento reprogramado para a unidade fica fora da
+// Edição (calendário do editor e `salvar_topico()`) e dos tópicos dela. Sem schema.
+// 2026111770: Plano de aprendizagem — a barra de progresso de cada conteúdo, com discente,
+// vem do servidor (`progresso` do conteúdo em `plano()`, `situacoes_academicas::
+// progresso_conteudos()`), pela mesma regra da situação gravada. Sem schema.
+// 2026111771: Perfil cognitivo — o dia mais próximo com registro é escolhido por fonte
+// (plano de aprendizagem e rotina), para a rotina do dia não esconder o plano da aula
+// anterior; o CLI apagar_eventos_agenda confere o diário de plano. Sem schema.
+// 2026111772: Perfil cognitivo — Mapa das funções cognitivas (fase 1): a habilidade em cada
+// função na régua da TRI (θ_f, escala 0–100 com intervalo de 95%), faixa hipotética, posição
+// em relação ao próprio discente (Bonferroni) e evolução semanal; o CSV de função cognitiva
+// passa a importar a sigla. Sem schema.
+// 2026111773: Funções cognitivas arquivadas — o classificador não as oferece para relação nova
+// (`erro_classificador_funcao_arquivada`; o upload prefere a ativa na sigla repetida) e o
+// Perfil/mapa mostram só as ativas e as arquivadas com respostas, com o selo. Sem schema.
+// 2026111774: Configuração cognitiva (fase 2): cadastro dos arquétipos de perfil — Título, sigla,
+// descrição e as funções cognitivas com pesos —, com CSV, Autorizações e a cascata ao excluir
+// uma função. Tabela nova `local_gestaoacademica_configuracao_cognitiva`.
+// 2026111775: Perfil cognitivo — Compatibilidade com as configurações cognitivas (fase 3):
+// pontuação ponderada sobre o mapa das funções, intervalo com a covariância das respostas
+// compartilhadas, cobertura mínima e predominante só com separação além do erro. Sem schema.
+// 2026111776: O cadastro de atividades especializadas saiu do plugin (tela, serviço, API, CSV,
+// Dashboard e chave `itens` da matriz): a tabela `local_gestaoacademica_neuro_atividade` é
+// arquivada em moodledata/migracao e descartada (passo 2026111776).
+// 2026111777: Perfil cognitivo — Orientação pedagógica (fase 4): a função cognitiva guarda as
+// metodologias didáticas indicadas (`metodologiaids`, também no CSV); o Perfil mostra as funções a
+// priorizar e os pontos de apoio, e o snapshot do Parecer cognitivo (versão 3) congela o mapa, a
+// compatibilidade e a orientação.
+$plugin->version = 2026111777;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

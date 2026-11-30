@@ -68,6 +68,13 @@ export interface EventoMatriz {
     total: number;
     /** Reprogramações registradas por listas de presença no evento. */
     reprogramacoes?: Reprogramacao[];
+    /**
+     * O evento no plano de aprendizagem: `''` quando está (ou o evento não tem
+     * unidade), `'unidade'` quando a unidade didática não tem plano nenhum e
+     * `'evento'` quando o plano da unidade não cita o evento. O card da matriz
+     * avisa e oferece o atalho **Montar plano** no caso `'unidade'`.
+     */
+    planomotivo?: '' | 'evento' | 'unidade';
 }
 
 /** Coluna da matriz: um tempo cadastrado na modalidade de horário. */

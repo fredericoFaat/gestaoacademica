@@ -21,69 +21,24 @@ export type EntidadeCsv =
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
     | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
     | 'lista_presenca'
-    // Diário de instrução (registro entregue ao fluxo) e a legenda, importada no
-    // atalho da modalidade de fluxo, check-list, legenda e ações.
-    | 'legenda' | 'diario'
+    // Legenda, importada no atalho da modalidade de fluxo, check-list e legenda.
+    | 'legenda'
     // Diário de rotina: curso acadêmico e os registros.
     | 'rotina'
     // Modalidade de diário de rotina: modalidade de fluxo, check-list e perfis.
     | 'rotina_modalidade'
-    // Modalidade de diário de instrução: o mesmo cadastro da de rotina.
-    | 'diario_modalidade'
     // Modalidade de lista de presença: o mesmo cadastro da de rotina.
     | 'lista_modalidade'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia'
     // Modalidade de competência: cadastro de apoio das competências.
     | 'competencia_modalidade'
-    // Atividades especializadas: unidade didática + curso do Moodle e as
-    // atividades escolhidas nele.
-    | 'neuro_atividade'
+    // Configuração cognitiva: arquétipo de perfil com as funções cognitivas e os pesos.
+    | 'configuracao_cognitiva'
     // Designação: a designação do docente por unidade didática, com a vigência.
     | 'docencia'
     // Livro de notas: uma linha por nota, no contexto do vínculo do curso.
     | 'livro_notas';
-
-/**
- * Curso do Moodle vinculado à unidade didática (dropdown da neuroaprendizagem
- * e demais telas que escolhem o curso vinculado).
- */
-export interface CursoMoodleNeuro {
-    id: number;
-    fullname: string;
-    shortname: string;
-}
-
-/** Atividade escolhida (quiz ou lesson) com o nome resolvido pelo backend. */
-export interface AtividadeNeuro {
-    id: number;
-    nome: string;
-}
-
-/**
- * Atividades especializadas: a unidade didática, o curso do Moodle
- * vinculado a ela e os quizzes/lessons escolhidos (§16).
- */
-export interface RegistroNeuroAtividade {
-    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
-    arquivado?: boolean | string | number;
-    id: number;
-    unidadecurricularid: number;
-    unidadenome: string;
-    unidadecodigo: string;
-    courseid: number;
-    /** Área da seleção: neuroaprendizagem, psicopedagogia ou coordenação pedagógica. */
-    area: string;
-    areanome: string;
-    cursonome: string;
-    cursoshortname: string;
-    quizids: number[];
-    lessonids: number[];
-    quizzes: AtividadeNeuro[];
-    lessons: AtividadeNeuro[];
-    timecreated: number;
-    timemodified: number;
-}
 
 export interface Usuario {
     id: number;
@@ -505,6 +460,9 @@ export interface FuncaoCognitiva {
     description?: string;
     /** Sigla curta da função (até 8 caracteres), opcional. */
     sigla: string;
+    /** Metodologias didáticas indicadas para desenvolver a função (orientação pedagógica). */
+    metodologiaids?: number[];
+    metodologias?: string[];
     timecreated: number;
     timemodified: number;
 }
@@ -1088,7 +1046,7 @@ export interface TipoFluxo {
     name: string;
     title: string;
     description?: string;
-    /** Modalidades que o tipo atende (enquete, informe, publicacao, lista_presenca, diario). */
+    /** Modalidades que o tipo atende (informe, publicacao, lista_presenca, rotina). */
     modalidades?: string[];
     /** "Fora do fluxo" (§11): o registro encaminhado pede quem acompanha o fluxo. Chega como 0/1. */
     forafluxo?: boolean | string | number;
@@ -1112,12 +1070,19 @@ export interface ListaPresencaEventoMoodle {
     unidadeids: number[];
     /** Diário: unidades com designação em vigor e papel de docente (habilita a seleção). */
     unidadesdocente: number[];
+    /** Diário: motivo do bloqueio — sem designação vigente ou sem papel de docente ('' quando selecionável). */
+    bloqueiodocencia?: '' | 'designacao' | 'papel';
     /** Lista de presença: o usuário é discente da subturma do evento (habilita a seleção). */
     souestudante?: boolean;
     /** Quantidade de listas de presença que já registram o evento. */
     listas?: number;
-    /** Quantidade de diários de instrução que já registram o evento (leitura do diário). */
+    /** Diário de plano de aprendizagem: discentes com plano gravado no evento. */
     diarios?: number;
+    /** Diário: o evento tem plano de aprendizagem montado (algum tópico do plano cita o evento). */
+    planejado?: boolean;
+    /** Por que o evento não está no plano: 'unidade' (a unidade não tem plano) ou
+     * 'evento' (o plano da unidade não cita o evento); vazio quando está. */
+    planomotivo?: '' | 'evento' | 'unidade';
     /** Reprogramações (unidade didática escolhida) já registradas no evento. */
     reprogramacoes?: Reprogramacao[];
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
@@ -1290,6 +1255,35 @@ export interface Metodologia {
     timemodified?: number;
 }
 
+/** Função cognitiva de uma configuração cognitiva, com o peso e a parte no total. */
+export interface FuncaoConfiguracao {
+    funcaoid: number;
+    peso: number;
+    /** Parte do peso no total da configuração (%), calculada pelo servidor. */
+    percentual: number;
+    title: string;
+    sigla: string;
+    arquivado: boolean;
+}
+
+/**
+ * Configuração cognitiva (Configuração_cognitiva_): arquétipo de perfil formado
+ * por um núcleo de funções cognitivas, cada uma com um peso (fase 2 do modelo de
+ * perfis por função).
+ */
+export interface ConfiguracaoCognitiva {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
+    id: number;
+    name: string;
+    title: string;
+    sigla: string;
+    description: string;
+    funcoes: FuncaoConfiguracao[];
+    timecreated?: number;
+    timemodified?: number;
+}
+
 /**
  * Modalidade de competência (Modalidade_de_competência_): cadastro de apoio das
  * competências, com o Título (código editável), sigla e descrição opcionais.
@@ -1306,82 +1300,14 @@ export interface CompetenciaModalidade {
     timemodified?: number;
 }
 
-/** O diário de instrução tem uma etapa só: o registro montado. */
+/** O Diário de plano de aprendizagem tem uma etapa só. */
 export type EntidadeDiario = 'diario';
 
-/** Fato observado do diário: o snapshot da legenda marcada como fato observado. */
-export interface DiarioFato {
-    id: number;
-    /** Legenda que originou o fato. */
-    legendaid: number;
-    /** Id da lista do diário (o snapshot do fato). */
-    listaid?: number;
-    name: string;
-    sigla: string;
-    title: string;
-    timecreated?: number;
-    timemodified?: number;
-}
-
-/** Estudante do diário, com a observação e os fatos observados dele. */
-export interface DiarioAluno {
-    userid: number;
-    nome: string;
-    email: string;
-    observacao: string;
-    /** Ids das legendas marcadas como fato observado do estudante. */
-    fatolegendaids: number[];
-}
-
-/** Diário de instrução encaminhado, como sai em Cadastrados. */
-export interface DiarioResumo {
-    id: number;
-    title: string;
-    name: string;
-    tipoid: number;
-    tiponome: string;
-    cursoid: number;
-    cursonome: string;
-    estudantes: number;
-    arquivado: boolean;
-    timecreated: number;
-    etapaatual?: EtapaEnquete | null;
-}
-
-/** Conteúdo curricular registrado no diário (snapshot do cadastro). */
-export interface DiarioConteudo {
-    id: number;
-    title: string;
-    nome: string;
-    codigo: string;
-}
-
-/** Metodologia didática registrada no diário (snapshot do cadastro). */
-export interface DiarioMetodologia {
-    id: number;
-    title: string;
-    nome: string;
-    sigla: string;
-}
-
-/** Diário completo para o detalhe somente leitura. */
-export interface DetalheDiario extends DiarioResumo {
-    arquivadaem: number;
-    /** Modalidade de diário de instrução escolhida na criação (0 = diário antigo). */
-    modalidadeid?: number;
-    modalidadenome?: string;
-    fatos: DiarioFato[];
-    /** Ementas trabalhadas na aula (obrigatórias no envio). */
-    ementas: DiarioConteudo[];
-    /** Conteúdos curriculares das ementas escolhidas. */
-    conteudos: DiarioConteudo[];
-    /** Metodologias didáticas usadas na aula. */
-    metodologias: DiarioMetodologia[];
-    /** Eventos da programação escolhidos no calendário (a aula registrada). */
-    eventos: ListaPresencaEvento[];
-    alunos: DiarioAluno[];
-    etapas?: EtapaEnquete[];
-    etapaatual?: EtapaEnquete | null;
+/** Metodologias, ementas e conteúdos de um discente no evento (Diário de plano de aprendizagem). */
+export interface SelecaoDiscenteDiario {
+    metodologiaids: number[];
+    ementaids: number[];
+    conteudoids: number[];
 }
 
 /** Item com id e nome (turma, subturma ou unidade didática do registro de rotina). */

@@ -40,6 +40,8 @@
         metodologia_excluir: 'Metodologia didática excluída',
         competencia_modalidade_salvar: 'Modalidade de competência salva',
         competencia_modalidade_excluir: 'Modalidade de competência excluída',
+        configuracao_cognitiva_salvar: 'Configuração cognitiva salva',
+        configuracao_cognitiva_excluir: 'Configuração cognitiva excluída',
     };
 </script>
 

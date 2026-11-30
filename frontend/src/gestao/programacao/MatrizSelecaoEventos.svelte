@@ -47,6 +47,7 @@
         aoErro = () => {},
         descricao,
         selos,
+        avisoEvento,
         children,
         selecaoAbaixo = false,
         selecaoConteudo,
@@ -74,6 +75,11 @@
         descricao?: string;
         /** Selos do card (quantas listas, sem designação...). */
         selos?: Snippet<[ListaPresencaEventoMoodle, boolean]>;
+        /**
+         * Aviso abaixo do card no modo `selecaoDias` (o card não tem caixa nem
+         * selos): o diário de rotina avisa que a unidade do evento não tem plano.
+         */
+        avisoEvento?: Snippet<[ListaPresencaEventoMoodle]>;
         /** Conteúdo ao fim do bloco da matriz (opções do formulário). */
         children?: Snippet;
         /**
@@ -243,6 +249,10 @@
     }
 
     /** Eventos da semana nas agendas escolhidas, com as regras de seleção do usuário. */
+    // Semana e agendas da última leitura: a releitura da mesma semana (gravação ou
+    // atualização periódica) é silenciosa, sem trocar a matriz pelo "Carregando".
+    let chaveLida = '';
+
     async function carregarEventos(datas: string[], ids: number[]): Promise<void> {
         const pedido = ++requisicao;
         erro = '';
@@ -250,9 +260,12 @@
         if (ids.length === 0 || inicio <= 0) {
             eventosDaSemana = [];
             carregando = false;
+            chaveLida = '';
             return;
         }
-        carregando = true;
+        const chave = `${datas.join(',')}|${ids.join(',')}`;
+        carregando = chave !== chaveLida;
+        chaveLida = chave;
         const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
             config.apiUrl, config.sesskey, 'lista_presenca_eventos', {
                 agendaids: ids, inicio, fim: chaveDoDia(datas[6]) + 86399,
@@ -390,9 +403,11 @@
 {#snippet cartaoSelecao(eventoMatriz: EventoMatriz)}
     {@const evento = eventoPorId.get(eventoMatriz.id)}
     {#if evento && selecaoDias}
-        <!-- Seleção por dia: o card só mostra o evento (sem caixa). -->
+        <!-- Seleção por dia: o card só mostra o evento (sem caixa) e o aviso do
+             formulário fica abaixo dele (o card é um botão, sem conteúdo interativo). -->
         <CartaoMatriz evento={eventoMatriz}
             titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`} />
+        {@render avisoEvento?.(evento)}
     {:else if evento}
         {@const marcado = idsSelecionados.has(evento.id)}
         <CartaoMatriz evento={eventoMatriz}

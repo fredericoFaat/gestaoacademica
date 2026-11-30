@@ -157,26 +157,11 @@ function gfc_limpar(): array {
 
     $removidos = [];
 
-    // Diários e os registros do fluxo ligados a eles.
+    // Registros do fluxo criados pelo script (listas de presença).
     $enquetes = gfc_ids('local_gestaoacademica_enquete');
     if ($enquetes) {
         [$insql, $params] = $DB->get_in_or_equal($enquetes, SQL_PARAMS_NAMED, 'enq');
-        $diarios = $DB->get_records_select_menu(
-            'local_gestaoacademica_diario',
-            "enqueteid $insql",
-            $params,
-            '',
-            'id, id'
-        );
-        if ($diarios) {
-            [$dinsql, $dparams] = $DB->get_in_or_equal(array_keys($diarios), SQL_PARAMS_NAMED, 'dia');
-            $DB->delete_records_select('local_gestaoacademica_diario_aluno', "diarioid $dinsql", $dparams);
-            $DB->delete_records_select('local_gestaoacademica_diario_fato', "diarioid $dinsql", $dparams);
-            $DB->delete_records_select('local_gestaoacademica_diario_evento', "diarioid $dinsql", $dparams);
-            $DB->delete_records_select('local_gestaoacademica_diario', "id $dinsql", $dparams);
-        }
         $DB->delete_records_select('local_gestaoacademica_enquete', "id $insql", $params);
-        $removidos['diarios'] = count($diarios);
     }
 
     // Listas de presença: as linhas filhas saem pela lista que referencia a
@@ -221,6 +206,11 @@ function gfc_limpar(): array {
             );
             if ($dias) {
                 [$dinsql, $dparams] = $DB->get_in_or_equal(array_keys($dias), SQL_PARAMS_NAMED, 'pdia');
+                // O plano dos discentes nos eventos (Diário de plano de aprendizagem).
+                $eventosfixture = $DB->get_fieldset_select('local_gestaoacademica_programacao_evento', 'id',
+                    "diaid $dinsql", $dparams);
+                $removidos['diarios'] = count($eventosfixture);
+                diarios::remover_eventos($eventosfixture);
                 $DB->delete_records_select('local_gestaoacademica_programacao_evento', "diaid $dinsql", $dparams);
                 $DB->delete_records_select('local_gestaoacademica_programacao_dia', "id $dinsql", $dparams);
             }
@@ -762,7 +752,7 @@ function gfc_criar(int $alunos, int $aulas): array {
         $eventos[$a] = ['id' => $eventoid, 'data' => $dia];
     }
 
-    // 10. Diário de instrução por aula, com metodologia alternada e o fato
+    // 10. Plano de aprendizagem por aula, com metodologia alternada e o fato
     // `Sono` em blocos de duas aulas a cada quatro — o que cruza o marcador
     // com as duas metodologias e ainda dá seis aulas (24 itens) de cada
     // lado, o mínimo que a comparação contextual aceita.
@@ -772,42 +762,25 @@ function gfc_criar(int $alunos, int $aulas): array {
             $aulascomsono[] = $a;
         }
     }
+    // Plano de aprendizagem de cada estudante na aula (Diário de plano de
+    // aprendizagem): a metodologia alternada e o fato `Sono` nos blocos acima.
     foreach ($eventos as $a => $evento) {
-        $titulo = GFC_PREFIXO . 'Diário da aula ' . ($a + 1);
-        $enquete = gfc_inserir('local_gestaoacademica_enquete', [
-            'title' => $titulo,
-            'tipoid' => 0,
-            'modalidadeid' => 0,
-            'modalidade' => diarios::MODALIDADE,
-            'datainicio' => $evento['data'],
-            'datafim' => $evento['data'] + DAYSECS,
-            'timecreated' => $agora,
-            'timemodified' => $agora,
-        ]);
         $comsono = in_array($a, $aulascomsono, true);
-        $diario = gfc_inserir('local_gestaoacademica_diario', [
-            'enqueteid' => $enquete,
-            'metodologiaids' => json_encode([$a % 2 === 0 ? $metodologia1 : $metodologia2]),
-            'timecreated' => $agora,
-            'timemodified' => $agora,
-        ]);
-        gfc_inserir('local_gestaoacademica_diario_evento', [
-            'diarioid' => $diario,
-            'eventoid' => $evento['id'],
-            'data' => $evento['data'],
-            'name' => GFC_PREFIXO . 'Aula ' . ($a + 1),
-            'starttime' => '08:00',
-            'endtime' => '08:50',
-            'unidadeids' => json_encode([$unidade]),
-        ]);
         foreach ($userids as $userid) {
-            gfc_inserir('local_gestaoacademica_diario_aluno', [
-                'diarioid' => $diario,
+            gfc_inserir(diarios::TABELA, [
+                'eventoid' => $evento['id'],
                 'userid' => $userid,
+                'data' => $evento['data'],
+                'starttime' => '08:00',
+                'endtime' => '08:50',
+                'unidadeids' => json_encode([$unidade]),
                 'observacao' => $comsono
                     ? 'Turma com sinais de sonolência durante a atividade.'
                     : 'Aula sem ocorrências registradas.',
                 'fatolegendaids' => json_encode($comsono ? [$legenda] : []),
+                'metodologiaids' => json_encode([$a % 2 === 0 ? $metodologia1 : $metodologia2]),
+                'ementaids' => '[]',
+                'conteudoids' => '[]',
                 'timecreated' => $agora,
                 'timemodified' => $agora,
             ]);

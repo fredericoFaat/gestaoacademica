@@ -14,22 +14,21 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-namespace local_gestaoacademica\local\servicos;
-
 /**
- * Modalidade de diário de instrução (§16): fluxo, check-list e perfis herdados pelo diário.
- *
- * O cadastro e as regras são os de `modalidades_registro`.
+ * Situação acadêmica automática: o evento reprogramado pela lista de presença conta
+ * na unidade reprogramada e a ementa/conteúdo divergente do diário do discente conta
+ * no lugar do plano da turma. Recalcula todas as situações com a regra nova (a tabela
+ * é derivada do diário; nada manual é perdido).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class diario_modalidades extends modalidades_registro {
-    public const TABELA_MODALIDADE = 'local_gestaoacademica_diario_modalidade';
-    public const PREFIXO_MODALIDADE = 'Modalidade_de_diário_de_instrução_';
-    public const MODALIDADE_FLUXO = diarios::MODALIDADE;
-    public const ERRO_TIPO_OBRIGATORIO = 'erro_diario_tipo_fluxo_obrigatorio';
-    public const ERRO_TIPO_INVALIDO = 'erro_diario_tipo_fluxo_invalido';
-    public const ERRO_EM_USO = 'erro_modalidade_diario_em_uso';
+
+defined('MOODLE_INTERNAL') || die();
+
+if ($oldversion < 2026111767) {
+    $alteradas = \local_gestaoacademica\local\servicos\situacoes_academicas::recalcular_tudo((int) get_admin()->id);
+    mtrace('Situação acadêmica: ' . $alteradas . ' situação(ões) recalculada(s) (reprogramação e divergência).');
+    upgrade_plugin_savepoint(true, 2026111767, 'local', 'gestaoacademica');
 }

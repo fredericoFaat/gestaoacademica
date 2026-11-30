@@ -10,6 +10,7 @@
     import ModalDia from './programacao/ModalDia.svelte';
     import ModalEvento from './programacao/ModalEvento.svelte';
     import CartaoMatriz from './programacao/CartaoMatriz.svelte';
+    import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
     import MatrizAgendaEvento from './programacao/MatrizAgendaEvento.svelte';
     import MatrizSemana from './programacao/MatrizSemana.svelte';
     import {
@@ -352,6 +353,29 @@
      * tempos da modalidade) e unidades didáticas distintas — a mesma leitura do
      * título da matriz, agora sobre o rascunho do dia aberto.
      */
+    /**
+     * Plano de aprendizagem de cada evento **gravado** do dia, pelo id.
+     *
+     * O detalhe do dia repete o aviso do card da matriz (`planomotivo` de
+     * `programacao::matriz()`). Evento criado só no rascunho ainda não tem id — e
+     * portanto não tem plano — e fica sem aviso.
+     */
+    let planosDaMatriz = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const linha of matriz?.linhas ?? []) {
+            const eventos = [
+                ...linha.celulas.flatMap((celula) => celula.eventos),
+                ...(linha.avulsos ?? []),
+            ];
+            for (const evento of eventos) {
+                if (evento.planomotivo) {
+                    mapa.set(evento.id, evento.planomotivo);
+                }
+            }
+        }
+        return mapa;
+    });
+
     // `$derived.by`: o dia e a modalidade são declarados mais abaixo no script.
     let textoResumoDiaDetalhe = $derived.by(() => (diaDetalhe
         ? textoResumo(resumoDosDias([diaDetalhe], modalidadeEscolhido?.eventos ?? []))
@@ -1735,6 +1759,11 @@
                 {#snippet card(linha: LinhaMatriz, evento: EventoMatriz)}
                     <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
                         aoAbrir={() => void abrirEventoDaMatriz(linha, evento)} />
+                    <!-- Unidade do evento ainda sem plano de aprendizagem: o aviso
+                         fica fora do card (ele é um botão) e o atalho abre o plano. -->
+                    {#if evento.planomotivo === 'unidade'}
+                        <AvisoSemPlano unidadeid={evento.unidadesinfo[0]?.id ?? 0} />
+                    {/if}
                 {/snippet}
             </MatrizAgendaEvento>
 
@@ -1742,6 +1771,9 @@
             {#snippet cardDaSemana(linha: LinhaMatriz, evento: EventoMatriz, data: string)}
                 <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
                     aoAbrir={() => void abrirEventoDaMatriz(linha, evento, data)} />
+                {#if evento.planomotivo === 'unidade'}
+                    <AvisoSemPlano unidadeid={evento.unidadesinfo[0]?.id ?? 0} />
+                {/if}
             {/snippet}
 
             {/if}
@@ -1751,6 +1783,7 @@
 </div>
 
 <ModalDia aberto={diaAberto !== null && !diaPelaMatriz} dia={diaDetalhe} {agendaids} resumo={textoResumoDiaDetalhe}
+    planomotivos={planosDaMatriz}
     {unidades} {nomesProjetos} {nomesSubturmas} {nomeAgenda} conflitos={sobreposicoesDoEvento}
     podeCriarEventos={!!modalidadeEscolhido && modalidadeEscolhido.eventos.length > 0}
     aoFechar={fecharDia} aoEditar={(indice) => void abrirEvento(indice)}

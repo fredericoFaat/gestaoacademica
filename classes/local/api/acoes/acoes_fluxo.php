@@ -30,7 +30,6 @@ use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
 use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\curriculos;
-use local_gestaoacademica\local\servicos\diarios;
 use local_gestaoacademica\local\servicos\docencias;
 use local_gestaoacademica\local\servicos\enquetes;
 use local_gestaoacademica\local\servicos\especialidades;
@@ -44,7 +43,6 @@ use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
 use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
-use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\servicos\projetos;
 use local_gestaoacademica\local\servicos\publicacoes;
@@ -125,7 +123,6 @@ final class acoes_fluxo {
                 'enquetes' => caixas::arquivadas(
                     (int) $USER->id,
                     capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null,
                     (string) ($payload['modalidade'] ?? '')
                 )]);
                 return true;
@@ -135,7 +132,6 @@ final class acoes_fluxo {
                 'enquetes' => caixas::analise_listar(
                     (int) $USER->id,
                     capabilities::can_manage(),
-                    isset($payload['diario']) ? (bool) $payload['diario'] : null,
                     (string) ($payload['modalidade'] ?? '')
                 )]);
                 return true;

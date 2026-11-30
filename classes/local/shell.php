@@ -46,10 +46,15 @@ class shell {
      */
     public static function require_css(string $name): void {
         global $PAGE, $CFG;
-        if (!file_exists($CFG->dirroot . '/local/gestaoacademica/amd/build/' . $name . '.min.css')) {
+        $arquivo = $CFG->dirroot . '/local/gestaoacademica/amd/build/' . $name . '.min.css';
+        if (!file_exists($arquivo)) {
             return;
         }
-        $PAGE->requires->css(new \moodle_url('/local/gestaoacademica/amd/build/' . $name . '.min.css'));
+        // A URL leva a data do arquivo: o CSS é servido como arquivo estático, sem o
+        // `jsrev` do requirejs, e o navegador reaproveitaria a versão antiga depois de
+        // um rebuild (a tela nova com o CSS velho).
+        $PAGE->requires->css(new \moodle_url('/local/gestaoacademica/amd/build/' . $name . '.min.css',
+            ['v' => (int) filemtime($arquivo)]));
     }
 
     /**
@@ -62,6 +67,9 @@ class shell {
      */
     public static function mount(string $name, array $config): void {
         global $PAGE;
+        // Fuso do site: os dias da programação são gravados como a meia-noite do
+        // site, e a tela os formata nele (o navegador pode estar em outro fuso).
+        $config['fusoSite'] = \core_date::get_server_timezone();
         $PAGE->requires->js_call_amd('local_gestaoacademica/' . $name, 'init', [$config]);
     }
 

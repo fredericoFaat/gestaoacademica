@@ -58,6 +58,8 @@
         title: string;
         /** Sigla da função cognitiva: é o rótulo mostrado no classificador. */
         sigla: string;
+        /** Função arquivada: só aparece na questão que já a tinha. */
+        arquivado?: boolean;
     }
     /** Conteúdo curricular para a relação, com a unidade e a ementa (o Título se repete). */
     interface ConteudoOpcao {
@@ -101,6 +103,8 @@
     let confirmando = $state(false);
 
     let funcoesSelecionadas = $state<number[]>([]);
+    /** Funções gravadas na questão aberta: a arquivada só fica visível se estiver aqui. */
+    let funcoesGravadas = $state<number[]>([]);
     let maxFuncoes = $state(4);
     // Conteúdos curriculares relacionados à questão (até `maxConteudos`).
     let conteudos = $state<ConteudoOpcao[]>([]);
@@ -155,6 +159,13 @@
     let totalPendentes = $derived(questoes.filter((questao) => questao.pendente).length);
     // Resolve os ids relacionados no catálogo, com reserva para o id quando a
     // entidade não está mais na lista carregada.
+    /**
+     * Funções oferecidas na questão: as ativas e, das arquivadas, só as que a
+     * questão já tem gravadas (o servidor recusa relação nova com arquivada).
+     */
+    let funcoesOpcoes = $derived(funcoes.filter((funcao) =>
+        !funcao.arquivado || funcoesGravadas.includes(funcao.id) || funcoesSelecionadas.includes(funcao.id)));
+
     let funcoesRelacionadas = $derived(funcoesSelecionadas.map((id) =>
         funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, title: '', sigla: '' }));
 
@@ -237,6 +248,7 @@
         questaoId = 0;
         questoes = [];
         funcoesSelecionadas = [];
+        funcoesGravadas = [];
         conteudosSelecionados = [];
         aviso = '';
         void carregarQuestoes();
@@ -273,6 +285,7 @@
         questaoId = id;
         detalhe = null;
         funcoesSelecionadas = [];
+        funcoesGravadas = [];
         conteudosSelecionados = [];
         buscaConteudo = '';
         aviso = '';
@@ -294,6 +307,7 @@
         detalhe = rDetalhe.questao;
         if (rRelacoes.ok) {
             funcoesSelecionadas = rRelacoes.funcaoids ?? [];
+            funcoesGravadas = [...funcoesSelecionadas];
             conteudosSelecionados = rRelacoes.conteudoids ?? [];
         } else {
             aoErro(rRelacoes.error);
@@ -333,6 +347,7 @@
             return;
         }
         funcoesSelecionadas = r.funcaoids ?? [];
+        funcoesGravadas = [...funcoesSelecionadas];
         conteudosSelecionados = r.conteudoids ?? [];
         await recarregarQuestoes();
         aoSucesso('Relações salvas.');
@@ -503,7 +518,7 @@
                                         </p>
                                     {:else}
                                         <ul class="gs-classificador-opcoes gs-classificador-opcoes-funcoes">
-                                            {#each funcoes as funcao (funcao.id)}
+                                            {#each funcoesOpcoes as funcao (funcao.id)}
                                                 {@const marcada = funcoesSelecionadas.includes(funcao.id)}
                                                 {@const bloqueada = !marcada && funcoesSelecionadas.length >= maxFuncoes}
                                                 <li>
@@ -513,6 +528,9 @@
                                                             onchange={() => alternarFuncao(funcao.id)} />
                                                         <span class="gs-classificador-codigo">{funcao.sigla || SEM_DATA}</span>
                                                         <span>{funcao.name}</span>
+                                                        {#if funcao.arquivado}
+                                                            <Selo tom="neutro" tamanho="sm">arquivada</Selo>
+                                                        {/if}
                                                     </label>
                                                 </li>
                                             {/each}

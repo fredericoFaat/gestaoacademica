@@ -14,7 +14,7 @@ export function usoDaCategoria(categoria: Pick<CategoriaLegenda, 'tipo' | 'restr
         return 'Lista de presença (motivo de ausência)';
     }
     if (categoria.tipo === 'fatoobservado') {
-        return 'Diário de instrução (fato observado)';
+        return 'Diário de plano de aprendizagem (fato observado)';
     }
     return categoria.restrita ? 'Formulário (categoria restrita)' : 'Formulário';
 }

@@ -19,8 +19,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
-    import { dataCurta, SEM_DATA } from '../lib/datas';
-    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { dataDoDia, dataCurta, SEM_DATA } from '../lib/datas';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Kpi from './paineis/Kpi.svelte';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
@@ -32,13 +31,13 @@
 
     let {
         config,
-        podeGerir,
         naPagina = false,
         aoFechar = () => {},
         mostrarDiagnostico = false,
     }: {
         config: ConfigApp;
-        podeGerir: boolean;
+        /** Mantido por compatibilidade: a situação acadêmica é só leitura aqui. */
+        podeGerir?: boolean;
         /**
          * Mostra o Diagnóstico discente no fim do
          * histórico. A leitura segue a chave do Perfil cognitivo (`rel_neuro`,
@@ -55,7 +54,6 @@
     } = $props();
 
     type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
-    type TipoRef = 'curso' | 'unidade' | 'ementa' | 'conteudo';
 
     interface Usuario {
         id: number;
@@ -120,7 +118,6 @@
         codigo: string;
         /** Cursos do Moodle dos currículos do curso — ponte com listas e diários. */
         courseids?: number[];
-        situacao: Situacao;
         vinculos: VinculoPedagogico[];
         unidades: Unidade[];
     }
@@ -228,7 +225,6 @@
         nao_concluido: 'Não concluído',
     };
 
-    const OPCOES: Situacao[] = ['nao_concluido', 'em_andamento', 'concluido'];
 
     let painel = $state<HTMLElement>();
     let usuarios = $state<Usuario[]>([]);
@@ -243,16 +239,6 @@
     // Acompanhamento (informes ligados ao discente escolhido).
     let aba = $state<'historico' | 'acompanhamento'>('historico');
 
-
-    /** Alteração pendente de confirmação (§9): sem senha, só o diálogo. */
-    let pendente = $state<{ tiporef: TipoRef; refid: number; status: Situacao; nome: string } | null>(null);
-    let salvando = $state(false);
-
-    // Troca em lote dos conteúdos marcados: os ids ficam no estado da tela e o
-    // diálogo só guarda o lote pendente de confirmação (§9).
-    let selecionados = $state<number[]>([]);
-    let loteStatus = $state<Situacao>('concluido');
-    let lotePendente = $state<{ ids: number[]; status: Situacao } | null>(null);
 
     // Filtro por curso acadêmico do discente (0 = todos). Restringe a situação
     // acadêmica, as notas às unidades do curso e as listas/diários pelo curso
@@ -298,7 +284,6 @@
             }
         };
         for (const curso of cursosVisiveis) {
-            contar(curso.situacao);
             for (const unidade of curso.unidades) {
                 resumo.unidades++;
                 contar(unidade.situacao);
@@ -418,7 +403,6 @@
     async function carregar(): Promise<void> {
         erro = '';
         relatorio = null;
-        selecionados = [];
         if (!usuarioId) {
             return;
         }
@@ -447,126 +431,6 @@
         paginaDiarios = 1;
     }
 
-    function pedirSituacao(tiporef: TipoRef, refid: number, evento: Event, nome: string): void {
-        const alvo = evento.currentTarget as HTMLSelectElement;
-        const status = alvo.value as Situacao;
-        if (!podeGerir || status === situacaoAtual(tiporef, refid)) {
-            return;
-        }
-        pendente = { tiporef, refid, status, nome };
-    }
-
-    async function confirmarSituacao(): Promise<void> {
-        if (!pendente || !usuarioId) {
-            return;
-        }
-        const alvo = pendente;
-        pendente = null;
-        salvando = true;
-        erro = '';
-        aviso = '';
-        const resposta = await operationApi(config.apiUrl, config.sesskey, 'historico_status_salvar', {
-            userid: usuarioId,
-            tiporef: alvo.tiporef,
-            refid: alvo.refid,
-            status: alvo.status,
-        });
-        salvando = false;
-        if (!resposta.ok) {
-            erro = resposta.error;
-            await carregar();
-            return;
-        }
-        aviso = 'Situação acadêmica atualizada.';
-        await carregar();
-    }
-
-    function estaSelecionado(id: number): boolean {
-        return selecionados.includes(id);
-    }
-
-    function alternarSelecionado(id: number, marcado: boolean): void {
-        selecionados = marcado ? [...new Set([...selecionados, id])] : selecionados.filter((item) => item !== id);
-    }
-
-    function todosDaEmenta(ementa: Ementa): boolean {
-        return ementa.conteudos.length > 0 && ementa.conteudos.every((conteudo) => selecionados.includes(conteudo.id));
-    }
-
-    /** Marca/desmarca **todos** os conteúdos da ementa de uma vez. */
-    function selecionarEmenta(ementa: Ementa, marcado: boolean): void {
-        const ids = ementa.conteudos.map((conteudo) => conteudo.id);
-        selecionados = marcado
-            ? [...new Set([...selecionados, ...ids])]
-            : selecionados.filter((id) => !ids.includes(id));
-    }
-
-    /** Selecionados desta unidade (o estado é da tela e atravessa as unidades). */
-    function selecionadosNaUnidade(unidade: Unidade): number[] {
-        const ids = new Set(unidade.ementas.flatMap((ementa) => ementa.conteudos.map((conteudo) => conteudo.id)));
-        return selecionados.filter((id) => ids.has(id));
-    }
-
-    function pedirLote(unidade: Unidade): void {
-        const ids = selecionadosNaUnidade(unidade);
-        if (!ids.length) {
-            return;
-        }
-        lotePendente = { ids, status: loteStatus };
-    }
-
-    async function aplicarLote(): Promise<void> {
-        if (!lotePendente || !usuarioId) {
-            return;
-        }
-        const alvo = lotePendente;
-        lotePendente = null;
-        salvando = true;
-        erro = '';
-        aviso = '';
-        const resposta = await operationApi(config.apiUrl, config.sesskey, 'historico_status_lote', {
-            userid: usuarioId,
-            tiporef: 'conteudo',
-            ids: alvo.ids,
-            status: alvo.status,
-        });
-        salvando = false;
-        if (!resposta.ok) {
-            erro = resposta.error;
-            await carregar();
-            return;
-        }
-        aviso = `Situação acadêmica atualizada em ${alvo.ids.length} conteúdo(s).`;
-        await carregar();
-    }
-
-    function situacaoAtual(tiporef: TipoRef, refid: number): Situacao {
-        if (!relatorio) {
-            return 'nao_concluido';
-        }
-        if (tiporef === 'curso') {
-            return relatorio.cursos.find((curso) => curso.id === refid)?.situacao ?? 'nao_concluido';
-        }
-        for (const curso of relatorio.cursos) {
-            for (const unidade of curso.unidades) {
-                if (tiporef === 'unidade' && unidade.id === refid) {
-                    return unidade.situacao;
-                }
-                if (tiporef === 'ementa') {
-                    const ementa = unidade.ementas.find((item) => item.id === refid);
-                    if (ementa) {
-                        return ementa.situacao;
-                    }
-                }
-                const conteudo = unidade.conteudos.find((item) => item.id === refid);
-                if (tiporef === 'conteudo' && conteudo) {
-                    return conteudo.situacao;
-                }
-            }
-        }
-        return 'nao_concluido';
-    }
-
     /** Tom do selo da situação acadêmica (AGENTS.md §6). */
     function tomBadge(situacao: Situacao): 'sucesso' | 'aviso' | 'neutro' {
         if (situacao === 'concluido') {
@@ -581,7 +445,7 @@
     /** Eventos da lista/diário em uma linha: data, horário e nome. */
     function formatarEventos(eventos: Evento[]): string {
         return eventos
-            .map((evento) => `${dataCurta(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`)
+            .map((evento) => `${dataDoDia(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`)
             .join(' · ');
     }
 
@@ -759,12 +623,8 @@
 
             <CartaoPainel titulo="Situação acadêmica" id="gs-historico-academica">
                 <p class="sys-muted gs-historico-nota">
-                    Curso acadêmico, unidade didática e conteúdo curricular.
-                    {#if podeGerir}
-                        A alteração é registrada na trilha de auditoria.
-                    {:else}
-                        Somente leitura.
-                    {/if}
+                    Unidade didática, ementa e conteúdo curricular. Somente leitura: a situação é atualizada
+                    automaticamente pelo Diário de plano de aprendizagem, sobre os eventos do plano de aprendizagem.
                 </p>
 
                 {#if cursosVisiveis.length === 0}
@@ -779,7 +639,6 @@
                                 <span class="gs-historico-nome">
                                     {curso.nome} <span class="sys-muted">({curso.codigo})</span>
                                 </span>
-                                <Selo tom={tomBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</Selo>
                             </summary>
 
                             {#if curso.vinculos?.length}
@@ -830,19 +689,6 @@
                                 </div>
                             {/if}
 
-                            {#if podeGerir}
-                                <label class="gs-historico-seletor">
-                                    <span class="sys-label">Situação acadêmica do curso</span>
-                                    <select class="sys-selecao sys-selecao-sm" value={curso.situacao}
-                                        onchange={(evento) => pedirSituacao('curso', curso.id, evento, curso.nome)}
-                                        aria-label={`Situação acadêmica de ${curso.nome}`}>
-                                        {#each OPCOES as opcao (opcao)}
-                                            <option value={opcao}>{ROTULOS[opcao]}</option>
-                                        {/each}
-                                    </select>
-                                </label>
-                            {/if}
-
                             {#if curso.unidades.length === 0}
                                 <p class="sys-vazio">Nenhuma unidade didática no currículo deste curso.</p>
                             {:else}
@@ -869,44 +715,9 @@
                                             </span>
                                         </summary>
 
-                                        {#if podeGerir}
-                                            <label class="gs-historico-seletor">
-                                                <span class="sys-label">Situação acadêmica da unidade</span>
-                                                <select class="sys-selecao sys-selecao-sm" value={unidade.situacao}
-                                                    onchange={(evento) => pedirSituacao('unidade', unidade.id, evento, unidade.nome)}
-                                                    aria-label={`Situação acadêmica de ${unidade.nome}`}>
-                                                    {#each OPCOES as opcao (opcao)}
-                                                        <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                    {/each}
-                                                </select>
-                                            </label>
-                                        {/if}
-
                                         {#if unidade.ementas.length === 0}
                                             <p class="sys-vazio">Sem ementas com conteúdos curriculares nesta unidade.</p>
                                         {:else}
-                                            {#if podeGerir}
-                                                <div class="gs-historico-lote">
-                                                    <span class="sys-muted">
-                                                        {selecionadosNaUnidade(unidade).length} conteúdo(s) selecionado(s)
-                                                    </span>
-                                                    <label class="gs-historico-seletor">
-                                                        <span class="sys-label">Nova situação</span>
-                                                        <select class="sys-selecao sys-selecao-sm" bind:value={loteStatus}
-                                                            aria-label="Nova situação dos conteúdos selecionados">
-                                                            {#each OPCOES as opcao (opcao)}
-                                                                <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                            {/each}
-                                                        </select>
-                                                    </label>
-                                                    <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                                                        disabled={salvando || selecionadosNaUnidade(unidade).length === 0}
-                                                        onclick={() => pedirLote(unidade)}>
-                                                        Aplicar aos selecionados ({selecionadosNaUnidade(unidade).length})
-                                                    </button>
-                                                </div>
-                                            {/if}
-
                                             {#each unidade.ementas as ementa (ementa.id)}
                                                 <div class="gs-historico-ementa">
                                                     <div class="gs-historico-ementa-topo">
@@ -916,39 +727,15 @@
                                                             {#if ementa.descricao}<small class="gs-historico-descricao">{ementa.descricao}</small>{/if}
                                                         </span>
                                                         <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
-                                                        {#if podeGerir}
-                                                            <label class="gs-historico-seletor">
-                                                                <span class="sys-label">Situação acadêmica da ementa</span>
-                                                                <select class="sys-selecao sys-selecao-sm" value={ementa.situacao}
-                                                                    onchange={(evento) => pedirSituacao('ementa', ementa.id, evento, ementa.nome)}
-                                                                    aria-label={`Situação acadêmica de ${ementa.nome}`}>
-                                                                    {#each OPCOES as opcao (opcao)}
-                                                                        <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                    {/each}
-                                                                </select>
-                                                            </label>
-                                                        {/if}
                                                     </div>
 
                                                     {#if ementa.conteudos.length === 0}
                                                         <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
                                                     {:else}
-                                                        {#if podeGerir}
-                                                            <label class="gs-historico-selecionar-todos">
-                                                                <input type="checkbox" checked={todosDaEmenta(ementa)}
-                                                                    onchange={(evento) => selecionarEmenta(ementa, evento.currentTarget.checked)} />
-                                                                Selecionar todos os conteúdos da ementa
-                                                            </label>
-                                                        {/if}
                                                         <div class="overflow-x-auto">
                                                             <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                                                 <thead>
                                                                     <tr>
-                                                                        {#if podeGerir}
-                                                                            <th scope="col" class="gs-historico-selecao-col">
-                                                                                <span class="sr-only">Selecionar</span>
-                                                                            </th>
-                                                                        {/if}
                                                                         <th>Conteúdo curricular</th>
                                                                         <th>Situação acadêmica</th>
                                                                     </tr>
@@ -956,14 +743,6 @@
                                                                 <tbody>
                                                                     {#each ementa.conteudos as conteudo (conteudo.id)}
                                                                         <TableBodyRow>
-                                                                            {#if podeGerir}
-                                                                                <td class="gs-historico-selecao-col">
-                                                                                    <input type="checkbox"
-                                                                                        checked={estaSelecionado(conteudo.id)}
-                                                                                        onchange={(evento) => alternarSelecionado(conteudo.id, evento.currentTarget.checked)}
-                                                                                        aria-label={`Selecionar ${conteudo.nome}`} />
-                                                                                </td>
-                                                                            {/if}
                                                                             <td>
                                                                                 {conteudo.nome}
                                                                                 <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
@@ -974,15 +753,6 @@
                                                                                 <Selo tom={tomBadge(conteudo.situacao)}>
                                                                                     {ROTULOS[conteudo.situacao]}
                                                                                 </Selo>
-                                                                                {#if podeGerir}
-                                                                                    <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
-                                                                                        onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
-                                                                                        aria-label={`Situação acadêmica de ${conteudo.nome}`}>
-                                                                                        {#each OPCOES as opcao (opcao)}
-                                                                                            <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                                        {/each}
-                                                                                    </select>
-                                                                                {/if}
                                                                             </td>
                                                                         </TableBodyRow>
                                                                     {/each}
@@ -1090,15 +860,15 @@
                 {/if}
             </CartaoPainel>
 
-            <CartaoPainel titulo="Diários de instrução" id="gs-historico-diarios">
+            <CartaoPainel titulo="Diário de plano de aprendizagem" id="gs-historico-diarios">
                 <p class="sys-muted gs-historico-nota">
-                    Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
+                    Plano de aprendizagem do discente em cada evento: observações, fatos observados, ementas, conteúdos e metodologias.
                 </p>
                 {#if diariosFiltrados.length === 0}
                     <p class="sys-vazio">
                         {cursoFiltro
-                            ? 'Nenhum diário de instrução deste discente no curso selecionado.'
-                            : 'Nenhum diário de instrução para este discente.'}
+                            ? 'Nenhum plano de aprendizagem por evento deste discente no curso selecionado.'
+                            : 'Nenhum plano de aprendizagem por evento para este discente.'}
                     </p>
                 {:else}
                     {#each diariosVisiveis as diario (diario.id)}
@@ -1108,9 +878,6 @@
                                 <span class="sys-muted gs-historico-codigo">{dataCurta(diario.data)}</span>
                                 {#if diario.curso}
                                     <span class="sys-muted gs-historico-codigo">{diario.curso}</span>
-                                {/if}
-                                {#if diario.arquivado}
-                                    <Selo tom="neutro">Arquivado</Selo>
                                 {/if}
                             </summary>
                             <dl class="gs-historico-diario-campos">
@@ -1129,7 +896,7 @@
                             </dl>
                         </details>
                     {/each}
-                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="diários de instrução"
+                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="eventos com plano de aprendizagem"
                         aoMudar={(nova) => (paginaDiarios = nova)} />
                 {/if}
             </CartaoPainel>
@@ -1210,7 +977,7 @@
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-historico-titulo">Relatório discente</h2>
-                <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
+                <p class="sys-muted">Situação acadêmica (leitura) e resultados das avaliações por discente.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
@@ -1219,24 +986,6 @@
         </div>
     </div>
 {/if}
-
-<DialogoConfirmacao
-    aberto={pendente !== null}
-    titulo="Alterar situação acadêmica"
-    mensagem={`Definir "${pendente?.nome ?? ''}" como ${pendente ? ROTULOS[pendente.status].toLowerCase() : ''}? A alteração será registrada na trilha de auditoria.`}
-    textoConfirmar="Alterar"
-    aoConfirmar={confirmarSituacao}
-    aoCancelar={() => (pendente = null)}
-/>
-
-<DialogoConfirmacao
-    aberto={lotePendente !== null}
-    titulo="Alterar situação dos conteúdos"
-    mensagem={`Definir ${lotePendente?.ids.length ?? 0} conteúdo(s) selecionado(s) como ${lotePendente ? ROTULOS[lotePendente.status].toLowerCase() : ''}? A alteração será registrada na trilha de auditoria.`}
-    textoConfirmar="Aplicar"
-    aoConfirmar={aplicarLote}
-    aoCancelar={() => (lotePendente = null)}
-/>
 
 <style>
     .gs-historico-nota {
@@ -1330,13 +1079,6 @@
         font-weight: 400;
     }
 
-    .gs-historico-seletor {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        margin: 0.4rem 0;
-        max-width: 16rem;
-    }
 
     .gs-historico-celula {
         display: flex;
@@ -1392,21 +1134,7 @@
         color: var(--sys-texto);
     }
 
-    .gs-historico-lote {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-end;
-        gap: 0.5rem 0.75rem;
-        margin: 0.5rem 0 0.6rem;
-        padding: 0.5rem 0.6rem;
-        background: var(--sys-fundo-subtil);
-        border-radius: var(--sys-raio);
-    }
 
-    .gs-historico-lote .gs-historico-seletor {
-        margin: 0;
-        max-width: 12rem;
-    }
 
     .gs-historico-ementa {
         border-top: 1px dashed var(--color-base-300);
@@ -1421,25 +1149,8 @@
         margin-bottom: 0.35rem;
     }
 
-    .gs-historico-ementa-topo .gs-historico-seletor {
-        margin: 0;
-        max-width: 14rem;
-    }
 
-    .gs-historico-selecionar-todos {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        margin: 0 0 0.35rem;
-        font-size: 0.8rem;
-        color: var(--sys-texto);
-        cursor: pointer;
-    }
 
-    .gs-historico-selecao-col {
-        width: 2.5rem;
-        text-align: center;
-    }
     .gs-historico-curso-frequencia {
         margin: 0.25rem 0 0.5rem;
         font-size: 1rem;

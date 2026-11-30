@@ -130,14 +130,16 @@ if (!$eventos) {
     exit(0);
 }
 
-// Eventos citados por listas de presença e diários (snapshots): apagar o evento
-// não apaga o registro, mas é bom saber antes de mexer.
+// Eventos citados por listas de presença (snapshot) e pelo Diário de plano de
+// aprendizagem (plano de cada discente no evento): apagar o evento não apaga a
+// lista, mas é bom saber antes de mexer. O antigo diário de instrução
+// (`_diario_evento`) saiu do plugin (2026111740).
 $referencias = [];
 [$insql, $params] = $DB->get_in_or_equal($eventids, SQL_PARAMS_NAMED, 'ev');
 foreach (
     [
     'listas de presença' => 'local_gestaoacademica_lista_presenca_evento',
-    'diários de instrução' => 'local_gestaoacademica_diario_evento',
+    'diários de plano de aprendizagem' => 'local_gestaoacademica_plano_discente_evento',
     ] as $rotulo => $tabela
 ) {
     try {

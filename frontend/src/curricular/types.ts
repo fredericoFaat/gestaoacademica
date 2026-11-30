@@ -33,17 +33,8 @@ export interface TipoUnidadeCurricular {
 
 /** Atividade de uma etapa do planejamento do projeto didático. */
 export interface ProjetoAtividade {
+    /** Título da atividade; o projeto não tem etapas nem local. */
     titulo: string;
-    /** Onde a atividade acontece. */
-    local: string;
-}
-
-/** Etapa do planejamento do projeto didático, com os recursos e as atividades. */
-export interface ProjetoEtapa {
-    titulo: string;
-    /** Recursos necessários para executar a etapa. */
-    recursos: string;
-    atividades: ProjetoAtividade[];
 }
 
 /** Unidade didática (`Unidade_didática_` + 4 dígitos), ligada a um único tipo. */
@@ -60,10 +51,13 @@ export interface UnidadeCurricular {
     sigla: string;
     /** Cor da unidade na matriz da programação (chave da paleta). */
     cor?: string;
-    /** Caracterização do projeto didático, por chave de `PROJETO_CAMPOS` do serviço. */
+    /**
+     * Textos da ficha do projeto didático, por chave de `PROJETO_CAMPOS` do serviço:
+     * a caracterização e o campo único `recursos` das atividades.
+     */
     projetocampos?: Record<string, string>;
-    /** Planejamento do projeto didático (etapas com recursos e atividades). */
-    projetoatividades?: ProjetoEtapa[];
+    /** Atividades do projeto didático (só o título). */
+    projetoatividades?: ProjetoAtividade[];
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;
@@ -530,6 +524,11 @@ export interface EmentaArquivo {
 
 /** Unidade didática lida do documento. */
 export interface PlanoArquivo {
+    /**
+     * `projeto` quando o documento traz a ficha do projeto didático
+     * (Caracterização, Atividades e Recursos) em vez do plano de unidade com ementas.
+     */
+    tipo?: 'unidade' | 'projeto';
     /** Índice do plano na análise, usado na seleção da prévia. */
     indice: number;
     tipocodigo: string;
@@ -547,6 +546,12 @@ export interface PlanoArquivo {
     unidadecode: string;
     unidadeexistente: boolean;
     ementas: EmentaArquivo[];
+    /** Textos da ficha (chaves de `unidades::PROJETO_CAMPOS`, com `recursos`); só no projeto. */
+    projetocampos?: Record<string, string>;
+    /** Atividades da ficha (só o título); só no projeto. */
+    projetoatividades?: ProjetoAtividade[];
+    /** Projeto já cadastrado cuja ficha a importação vai substituir. */
+    fichaatualizavel?: boolean;
 }
 
 /** Pendência da análise: `erro` bloqueia a importação; `aviso` só informa. */

@@ -31,7 +31,7 @@ drill-down de evidências e os pareceres, e quais são os limites de leitura.
   estudantes de **subturma** e este relatório lista os de **turma**, o estudante
   do relatório é acrescentado ao seletor quando não está nele.
 - Não existe tela de configuração: tudo é leitura sobre o que já está cadastrado
-  (classificador, TRI, diários, atividades especializadas).
+  (classificador, TRI e diários).
 
 ---
 
@@ -43,7 +43,6 @@ drill-down de evidências e os pareceres, e quais são os limites de leitura.
 | Funções cognitivas e a relação questão → função | `classificador::funcoes()` (catálogo inteiro) e `classificador::funcoes_por_questao()` sobre `local_gestaoacademica_classificador_relacao` (`tiporelacao = 'funcao'`, até 4 funções por questão) |
 | Dificuldade dos itens (*b*) | `local_gestaoacademica_tri_item` via `tri::parametros($quizid)` e `tri::parametros(0)` (conjunto global) |
 | Habilidade da tentativa (θ) | Calculada na hora, com `tri::estimar_theta()` sobre o *b* calibrado — não depende de `_tri_medida` |
-| Área do questionário | `local_gestaoacademica_neuro_atividade` (quizzes × área: neuroaprendizagem, psicopedagogia ou coordenação pedagógica) |
 | Fatos observados e metodologias da aula | `local_gestaoacademica_diario`, `_diario_aluno.fatolegendaids` (legendas marcadas como fato observado) e `_diario.metodologiaids` |
 | Pareceres | `local_gestaoacademica_neuro_parecer` (texto livre) e `_cognitivo_parecer` / `_cognitivo_parecer_rev` (parecer orientado por evidência) |
 | Turmas do estudante | Snapshots `userids` de `local_gestaoacademica_turma` (`gestor::usuarios_em_turmas()`) |
@@ -483,10 +482,9 @@ cria tabela, cache ou log.
    as camadas 4–5 e o estado-traço ficam sem número.
 9. **O curso importa para o *b*.** O *b* do questionário tem prioridade sobre o
    global; recortar por curso/questionário muda o conjunto de itens calibrados.
-10. **A área vem das Atividades especializadas**, não do nome do questionário.
-11. **Só estudantes em turma aparecem no seletor** (e com tentativa finalizada);
+10. **Só estudantes em turma aparecem no seletor** (e com tentativa finalizada);
     fora da turma, o estudante não é listado.
-12. **Questões não classificadas ficam fora** dos percentuais e do contexto — a
+11. **Questões não classificadas ficam fora** dos percentuais e do contexto — a
     correção é classificar no Classificador (Gestão › Itens avaliativos).
 
 ---

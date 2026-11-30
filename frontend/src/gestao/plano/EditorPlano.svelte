@@ -1,14 +1,31 @@
 <script lang="ts">
     /**
      * Edição do plano de aprendizagem (AGENTS.md §16) na disposição da referência
-     * `planoAprendizagem.png`: **tópicos** à esquerda, **calendário** e o
-     * **currículo do tópico** no centro e os **eventos do dia** à direita.
+     * `planoAprendizagem.png`, em **dois passos**:
      *
-     * O tópico escolhe os **eventos** da programação da unidade e, por evento, as
-     * **metodologias didáticas**, as **ementas** e os **conteúdos curriculares
-     * das ementas escolhidas** (sem ementa não há conteúdo — a mesma regra do
-     * serviço). O rascunho é do tópico e só vai ao servidor no **Salvar tópico**
-     * (`plano_aprendizagem_topico_salvar`), com a confirmação do §9.
+     * 1. as **escolhas** — um ou mais **tópicos** dos cursos do Moodle e as
+     *    **metodologias didáticas**, as **ementas** e os **conteúdos curriculares
+     *    das ementas escolhidas** (sem ementa não há conteúdo — a mesma regra do
+     *    serviço);
+     * 2. os **eventos** da unidade que recebem essas escolhas, marcados no dia do
+     *    calendário — a marcação **atravessa os dias**: trocar de dia não desmarca, e
+     *    a lista **N evento(s) marcado(s) em M dia(s)** mostra o que está marcado em
+     *    todos eles, com desmarcação individual. O **Aplicar** leva as escolhas a
+     *    todos os marcados de uma vez: cada evento entra em **cada** tópico escolhido
+     *    com as metodologias, ementas e conteúdos do momento. Depois de aplicar, a
+     *    marcação é limpa e o ciclo recomeça — as escolhas podem ser trocadas e
+     *    repassadas a outros eventos.
+     *
+     * A lista **Eventos no plano** mostra o rascunho por tópico e cada evento pode
+     * ser **editado no lugar** (Editar → metodologias, ementas e conteúdos → Salvar
+     * escolha do evento): a troca vale só para aquele evento naquele tópico, sem
+     * reaplicar as escolhas aos demais.
+     *
+     * O rascunho é da unidade (tópico → evento → escolhas) e só vai ao servidor no
+     * **Salvar plano** (`plano_aprendizagem_topico_salvar`, uma chamada por tópico
+     * alterado, com a confirmação do §9): o serviço substitui a lista do tópico,
+     * então a gravação manda a lista **completa** de cada tópico alterado — os
+     * eventos que não mudaram continuam no plano.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../../lib/api';
@@ -17,11 +34,16 @@
     import MultiSelect from '../../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../../lib/DialogoConfirmacao.svelte';
     import Selo from '../../lib/ui/Selo.svelte';
-    import { SEM_DATA, dataCurta, dataPorExtenso, mesAno } from '../../lib/datas';
+    import { SEM_DATA, dataCurta, dataDoCalendario, dataPorExtenso, mesAno } from '../../lib/datas';
     import { inicioDoMes, mesAnterior, mesSeguinte, montarCalendario } from '../../lib/calendario';
-    import {
-        comSigla, diaDoEvento, type EventoProgramacao, type EventoTopico, type Plano, type Topico,
-    } from './tipos';
+    import { comSigla, diaDoEvento, type EventoProgramacao, type Plano, type Topico } from './tipos';
+
+    /** Metodologias, ementas e conteúdos de um evento num tópico. */
+    interface Escolha {
+        metodologiaids: number[];
+        ementaids: number[];
+        conteudoids: number[];
+    }
 
     let {
         config, cursoid, unidadeid, plano, versao, aoSalvo, aoErro,
@@ -36,24 +58,38 @@
         aoErro: (mensagem: string) => void;
     } = $props();
 
-    // Tópico escolhido (sectionid do curso do Moodle) e dia do calendário.
-    let sectionid = $state(0);
+    // Dia do calendário (o mesmo das agendas filtradas).
     let dia = $state(0);
     let mes = $state(inicioDoMes(new Date()));
     // Filtro das agendas da programação (vazio = todas).
     let agendas = $state<string[]>([]);
-    // Rascunho do tópico: os eventos escolhidos e a configuração de cada um.
-    let eventoids = $state<number[]>([]);
-    let porEvento = $state<Record<number, EventoTopico>>({});
+    // Passo 1: os tópicos que recebem as escolhas e as próprias escolhas.
+    let topicosAlvo = $state<number[]>([]);
+    let metodologiaids = $state<number[]>([]);
+    let ementaids = $state<number[]>([]);
+    let conteudoids = $state<number[]>([]);
+    // Passo 2: os eventos do dia marcados para receber as escolhas.
+    let eventosAlvo = $state<number[]>([]);
+    // Edição das escolhas de um evento já aplicado, no próprio lugar do plano.
+    let edicaoTopico = $state<number | null>(null);
+    let edicaoEvento = $state<number | null>(null);
+    let edicaoMetodologiaids = $state<number[]>([]);
+    let edicaoEmentaids = $state<number[]>([]);
+    let edicaoConteudoids = $state<number[]>([]);
+    // Rascunho da unidade: sectionid → eventoid → escolhas.
+    let draft = $state<Record<number, Record<number, Escolha>>>({});
+    let aplicado = $state('');
     let confirmando = $state(false);
     let salvando = $state(false);
 
     const eventoPorId = $derived(new Map(plano.eventos.map((e) => [e.id, e])));
+    // O evento reprogramado para esta unidade pela lista de presença fica fora da
+    // Edição: o plano da turma dele é o da unidade original (a Visualização o mostra).
+    const eventosEditaveis = $derived(plano.eventos.filter((e) => !(e.reprogramadode?.length)));
     const metodologiaPorId = $derived(new Map(plano.metodologias.map((m) => [m.id, m.sigla || m.titulo])));
     const ementaPorId = $derived(new Map(plano.ementas.map((e) => [e.id, e.titulo])));
     const conteudoPorId = $derived(new Map(plano.ementas
         .flatMap((e) => e.conteudos.map((c) => [c.id, c.titulo] as [number, string]))));
-    const topicoAtual = $derived(plano.topicos.find((t) => t.sectionid === sectionid) ?? null);
     const grupos = $derived.by(() => {
         const mapa = new Map<number, { curso: string; topicos: Topico[] }>();
         for (const topico of plano.topicos) {
@@ -64,41 +100,65 @@
         return [...mapa.values()];
     });
     // Agendas oferecidas no filtro, na ordem em que aparecem nos eventos.
-    const agendaOpcoes = $derived([...new Set(plano.eventos.map((e) => e.agenda).filter(Boolean))]);
+    const agendaOpcoes = $derived([...new Set(eventosEditaveis.map((e) => e.agenda).filter(Boolean))]);
     const celulas = $derived(montarCalendario(mes));
-    const eventosDoDia = $derived(plano.eventos
-        .filter((e) => diaDoEvento(e.data) === dia && (agendas.length === 0 || agendas.includes(e.agenda)))
+    const eventosDoDia = $derived(eventosEditaveis
+        .filter((e) => diaDoEvento(e) === dia && (agendas.length === 0 || agendas.includes(e.agenda)))
         .sort((a, b) => a.starttime.localeCompare(b.starttime)));
-    const eventosDoTopico = $derived(eventoids
-        .map((id) => eventoPorId.get(id))
-        .filter((e): e is EventoProgramacao => !!e)
-        .sort((a, b) => a.data - b.data || a.starttime.localeCompare(b.starttime)));
-    const ementasDoTopico = $derived.by(() => {
-        const ids = new Set<number>();
-        for (const id of eventoids) {
-            for (const ementaid of porEvento[id]?.ementaids ?? []) ids.add(ementaid);
+    /** Eventos marcados agrupados pelo dia: a marcação vale para vários dias. */
+    const marcadosPorDia = $derived.by(() => {
+        const grupos = new Map<number, EventoProgramacao[]>();
+        for (const evento of eventosEditaveis) {
+            if (!eventosAlvo.includes(evento.id)) continue;
+            const data = diaDoEvento(evento);
+            grupos.set(data, [...(grupos.get(data) ?? []), evento]);
         }
-        return plano.ementas.filter((e) => ids.has(e.id));
+        return [...grupos.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([data, eventos]) => ({
+                data,
+                eventos: eventos.sort((a, b) => a.starttime.localeCompare(b.starttime)
+                    || a.nome.localeCompare(b.nome)),
+            }));
     });
-    const conteudosDoTopico = $derived.by(() => {
-        const ids = new Set<number>();
-        for (const id of eventoids) {
-            for (const conteudoid of porEvento[id]?.conteudoids ?? []) ids.add(conteudoid);
+    /** Tópicos do rascunho que já têm o evento (para o cartão do dia). */
+    const topicosPorEvento = $derived.by(() => {
+        const mapa = new Map<number, Topico[]>();
+        for (const topico of plano.topicos) {
+            for (const id of Object.keys(draft[topico.sectionid] ?? {}).map(Number)) {
+                const lista = mapa.get(id) ?? [];
+                lista.push(topico);
+                mapa.set(id, lista);
+            }
         }
-        return [...ids].map((id) => conteudoPorId.get(id)).filter((t): t is string => !!t);
+        return mapa;
     });
-    const alterado = $derived.by(() => {
-        if (!topicoAtual) return false;
-        if (!mesmoConjunto(eventoids, topicoAtual.eventos.map((e) => e.eventoid))) return true;
-        return eventoids.some((id) => {
-            const gravado = topicoAtual.eventos.find((e) => e.eventoid === id);
-            const atual = porEvento[id];
-            if (!gravado || !atual) return !!gravado !== !!atual;
-            return !mesmoConjunto(gravado.metodologiaids, atual.metodologiaids)
-                || !mesmoConjunto(gravado.ementaids, atual.ementaids)
-                || !mesmoConjunto(gravado.conteudoids, atual.conteudoids);
-        });
+    const totalNoPlano = $derived(Object.values(draft).reduce((total, mapa) => total + Object.keys(mapa).length, 0));
+    const podeAplicar = $derived(topicosAlvo.length > 0
+        && eventosAlvo.length > 0
+        && (metodologiaids.length + ementaids.length + conteudoids.length) > 0);
+    /** Tópicos cujo rascunho difere do gravado: só eles são enviados no Salvar. */
+    const topicosAlterados = $derived.by(() => {
+        const saida: number[] = [];
+        for (const topico of plano.topicos) {
+            const rascunho = draft[topico.sectionid] ?? {};
+            const gravado = new Map(topico.eventos.map((e) => [e.eventoid, e]));
+            const ids = new Set([...Object.keys(rascunho).map(Number), ...gravado.keys()]);
+            for (const id of ids) {
+                const atual = rascunho[id];
+                const anterior = gravado.get(id);
+                if (!atual || !anterior
+                    || !mesmoConjunto(atual.metodologiaids, anterior.metodologiaids)
+                    || !mesmoConjunto(atual.ementaids, anterior.ementaids)
+                    || !mesmoConjunto(atual.conteudoids, anterior.conteudoids)) {
+                    saida.push(topico.sectionid);
+                    break;
+                }
+            }
+        }
+        return saida;
     });
+    const alterado = $derived(topicosAlterados.length > 0);
 
     function mesmoConjunto(a: number[], b: number[]): boolean {
         if (a.length !== b.length) return false;
@@ -106,41 +166,52 @@
         return a.every((id) => conjunto.has(Number(id)));
     }
 
-    /** Carrega o rascunho do tópico escolhido (sem gravar nada). */
-    function carregarTopico(novo: number): void {
-        sectionid = novo;
-        const topico = plano.topicos.find((t) => t.sectionid === novo);
-        const eventos = topico?.eventos ?? [];
-        eventoids = eventos.map((e) => e.eventoid);
-        porEvento = Object.fromEntries(eventos.map((e) => [e.eventoid, { ...e }]));
+    /** Relê o rascunho do plano gravado (primeira carga, Desfazer e depois de salvar). */
+    function carregarRascunho(): void {
+        const novo: Record<number, Record<number, Escolha>> = {};
+        for (const topico of plano.topicos) {
+            novo[topico.sectionid] = Object.fromEntries(topico.eventos.map((evento) => [evento.eventoid, {
+                metodologiaids: [...evento.metodologiaids],
+                ementaids: [...evento.ementaids],
+                conteudoids: [...evento.conteudoids],
+            }]));
+        }
+        draft = novo;
+        aplicado = '';
+        eventosAlvo = [];
+        fecharEdicao();
+        // Escolhas e tópicos que sumiram da unidade saem da seleção.
+        const secoes = new Set(plano.topicos.map((topico) => topico.sectionid));
+        topicosAlvo = topicosAlvo.filter((id) => secoes.has(id));
+        const ementas = new Set(plano.ementas.map((ementa) => ementa.id));
+        const metodologias = new Set(plano.metodologias.map((metodologia) => metodologia.id));
+        ementaids = ementaids.filter((id) => ementas.has(id));
+        metodologiaids = metodologiaids.filter((id) => metodologias.has(id));
+        conteudoids = conteudoids.filter((id) => opcoesConteudos(ementaids).some((c) => c.id === id));
     }
 
-    // Primeira carga e depois de cada gravação: mantém o tópico escolhido e volta
-    // ao primeiro com eventos quando ele não existe mais.
+    // Primeira carga e depois de cada gravação: relê o rascunho e volta ao primeiro
+    // dia com eventos quando o calendário ainda não tem dia escolhido.
     $effect(() => {
         if (versao >= 0) {
             untrack(() => {
-                const existe = plano.topicos.some((t) => t.sectionid === sectionid);
-                const alvo = existe
-                    ? sectionid
-                    : (plano.topicos.find((t) => t.eventos.length > 0) ?? plano.topicos[0])?.sectionid ?? 0;
-                carregarTopico(alvo);
+                carregarRascunho();
                 if (dia === 0) {
-                    const primeiro = plano.eventos[0];
+                    const primeiro = eventosEditaveis[0];
                     if (primeiro) {
-                        dia = diaDoEvento(primeiro.data);
-                        mes = inicioDoMes(new Date(primeiro.data * 1000));
+                        dia = diaDoEvento(primeiro);
+                        mes = inicioDoMes(new Date(dia * 1000));
                     }
                 }
             });
         }
     });
 
-    /** Conteúdos das ementas escolhidas no evento (o rótulo leva as competências). */
-    function opcoesConteudos(ementaids: number[]): { id: number; nome: string }[] {
+    /** Conteúdos das ementas escolhidas (o rótulo leva as competências). */
+    function opcoesConteudos(ids: number[]): { id: number; nome: string }[] {
         const vistos = new Set<number>();
         const saida: { id: number; nome: string }[] = [];
-        for (const ementa of plano.ementas.filter((e) => ementaids.includes(e.id))) {
+        for (const ementa of plano.ementas.filter((e) => ids.includes(e.id))) {
             for (const conteudo of ementa.conteudos) {
                 if (vistos.has(conteudo.id)) continue;
                 vistos.add(conteudo.id);
@@ -151,47 +222,158 @@
         return saida;
     }
 
-    /** Ao tirar uma ementa do evento, os conteúdos dela saem também. */
-    function aoTrocarEmentas(id: number): void {
-        const permitidos = new Set(opcoesConteudos(porEvento[id].ementaids).map((c) => c.id));
-        porEvento[id].conteudoids = porEvento[id].conteudoids.filter((c) => permitidos.has(c));
+    /** Ao tirar uma ementa, os conteúdos dela saem da escolha. */
+    function trocarEmentas(ids: number[]): void {
+        ementaids = ids;
+        const permitidos = new Set(opcoesConteudos(ids).map((conteudo) => conteudo.id));
+        conteudoids = conteudoids.filter((id) => permitidos.has(id));
+    }
+
+    /** Abre a edição das escolhas de um evento aplicado, sem mexer nos outros. */
+    function editar(sectionid: number, eventoid: number): void {
+        const escolha = draft[sectionid]?.[eventoid];
+        if (!escolha) return;
+        edicaoTopico = sectionid;
+        edicaoEvento = eventoid;
+        edicaoMetodologiaids = [...escolha.metodologiaids];
+        edicaoEmentaids = [...escolha.ementaids];
+        edicaoConteudoids = [...escolha.conteudoids];
+    }
+
+    function editandoEvento(sectionid: number, eventoid: number): boolean {
+        return edicaoTopico === sectionid && edicaoEvento === eventoid;
+    }
+
+    function fecharEdicao(): void {
+        edicaoTopico = null;
+        edicaoEvento = null;
+        edicaoMetodologiaids = [];
+        edicaoEmentaids = [];
+        edicaoConteudoids = [];
+    }
+
+    /** Ao tirar uma ementa da edição, os conteúdos dela saem da escolha do evento. */
+    function trocarEmentasEdicao(ids: number[]): void {
+        edicaoEmentaids = ids;
+        const permitidos = new Set(opcoesConteudos(ids).map((conteudo) => conteudo.id));
+        edicaoConteudoids = edicaoConteudoids.filter((id) => permitidos.has(id));
+    }
+
+    /** Grava as escolhas editadas só no evento aberto (os demais ficam como estão). */
+    function salvarEdicao(): void {
+        if (edicaoTopico === null || edicaoEvento === null) return;
+        const sectionid = edicaoTopico;
+        const eventoid = edicaoEvento;
+        const doTopico = { ...(draft[sectionid] ?? {}) };
+        doTopico[eventoid] = {
+            metodologiaids: [...edicaoMetodologiaids],
+            ementaids: [...edicaoEmentaids],
+            conteudoids: [...edicaoConteudoids],
+        };
+        draft = { ...draft, [sectionid]: doTopico };
+        const topico = plano.topicos.find((t) => t.sectionid === sectionid);
+        fecharEdicao();
+        aplicado = `Escolhas de ${rotuloDoEvento(eventoid)} atualizadas`
+            + (topico ? ` no tópico ${topico.numero}. ${topico.nome}` : '') + '.';
+    }
+
+    function alternarTopico(sectionid: number): void {
+        topicosAlvo = topicosAlvo.includes(sectionid)
+            ? topicosAlvo.filter((id) => id !== sectionid)
+            : [...topicosAlvo, sectionid];
     }
 
     function alternarEvento(id: number): void {
-        if (eventoids.includes(id)) {
-            eventoids = eventoids.filter((x) => x !== id);
-            return;
-        }
-        eventoids = [...eventoids, id];
-        if (!porEvento[id]) {
-            porEvento[id] = { eventoid: id, metodologiaids: [], ementaids: [], conteudoids: [] };
-        }
+        eventosAlvo = eventosAlvo.includes(id) ? eventosAlvo.filter((x) => x !== id) : [...eventosAlvo, id];
+    }
+
+    /** Junta o dia visível à marcação (a dos outros dias fica). */
+    function selecionarDia(): void {
+        eventosAlvo = [...new Set([...eventosAlvo, ...eventosDoDia.map((evento) => evento.id)])];
     }
 
     function alternarAgenda(agenda: string): void {
         agendas = agendas.includes(agenda) ? agendas.filter((a) => a !== agenda) : [...agendas, agenda];
     }
 
+    /** Passo 2: as escolhas do momento vão para cada evento marcado, em cada tópico escolhido. */
+    function aplicar(): void {
+        if (!podeAplicar) return;
+        const novo: Record<number, Record<number, Escolha>> = { ...draft };
+        for (const sectionid of topicosAlvo) {
+            const doTopico = { ...(novo[sectionid] ?? {}) };
+            for (const eventoid of eventosAlvo) {
+                doTopico[eventoid] = {
+                    metodologiaids: [...metodologiaids],
+                    ementaids: [...ementaids],
+                    conteudoids: [...conteudoids],
+                };
+            }
+            novo[sectionid] = doTopico;
+        }
+        draft = novo;
+        // A aplicação grava por cima: um editor aberto ficaria com valores velhos.
+        fecharEdicao();
+        aplicado = `Escolhas aplicadas a ${eventosAlvo.length} evento(s) em ${marcadosPorDia.length} dia(s), `
+            + `em ${topicosAlvo.length} tópico(s).`;
+        eventosAlvo = [];
+    }
+
+    /** Tira o evento do tópico no rascunho (some no Salvar). */
+    function remover(sectionid: number, eventoid: number): void {
+        if (!draft[sectionid]?.[eventoid]) return;
+        const doTopico = { ...draft[sectionid] };
+        delete doTopico[eventoid];
+        draft = { ...draft, [sectionid]: doTopico };
+        // O evento removido não pode continuar aberto para edição.
+        if (editandoEvento(sectionid, eventoid)) fecharEdicao();
+        aplicado = '';
+    }
+
     function contagemDoDia(ts: number): number {
-        return plano.eventos.filter((e) => diaDoEvento(e.data) === ts
+        return eventosEditaveis.filter((e) => diaDoEvento(e) === ts
             && (agendas.length === 0 || agendas.includes(e.agenda))).length;
     }
 
+    function rotuloDoEvento(eventoid: number): string {
+        const evento = eventoPorId.get(eventoid);
+        if (!evento) return `Evento #${eventoid} (fora da programação)`;
+        return `${dataDoCalendario(evento.datacalendario, evento.data)} · ${evento.starttime}–${evento.endtime} · ${evento.nome}`;
+    }
+
+    function nomesMetodologias(ids: number[]): string {
+        return ids.map((id) => metodologiaPorId.get(id)).filter((nome): nome is string => !!nome).join(', ');
+    }
+
+    function nomesEmentas(ids: number[]): string {
+        return ids.map((id) => ementaPorId.get(id)).filter((nome): nome is string => !!nome).join(', ');
+    }
+
+    function nomesConteudos(ids: number[]): string {
+        return ids.map((id) => conteudoPorId.get(id)).filter((nome): nome is string => !!nome).join(', ');
+    }
+
     async function salvar(): Promise<void> {
-        if (!topicoAtual) return;
         confirmando = false;
+        const sections = topicosAlterados;
+        if (sections.length === 0) return;
         salvando = true;
-        const r = await operationApi<{ eventos: number }>(config.apiUrl, config.sesskey, 'plano_aprendizagem_topico_salvar', {
-            cursoid, unidadeid, sectionid,
-            eventos: eventoids.map((id) => porEvento[id]
-                ?? { eventoid: id, metodologiaids: [], ementaids: [], conteudoids: [] }),
-        });
-        salvando = false;
-        if (!r.ok) {
-            aoErro(r.error);
-            return;
+        let gravados = 0;
+        for (const sectionid of sections) {
+            // O serviço substitui a lista do tópico: manda a lista completa dele.
+            const eventos = Object.entries(draft[sectionid] ?? {})
+                .map(([id, escolha]) => ({ eventoid: Number(id), ...escolha }));
+            const r = await operationApi<{ eventos: number }>(config.apiUrl, config.sesskey,
+                'plano_aprendizagem_topico_salvar', { cursoid, unidadeid, sectionid, eventos });
+            if (!r.ok) {
+                salvando = false;
+                aoErro(r.error);
+                return;
+            }
+            gravados += r.eventos;
         }
-        await aoSalvo(`Tópico "${topicoAtual.nome}" salvo com ${r.eventos} evento(s).`);
+        salvando = false;
+        await aoSalvo(`Plano de aprendizagem salvo: ${gravados} evento(s) em ${sections.length} tópico(s).`);
     }
 </script>
 
@@ -211,30 +393,38 @@
     </div>
 
     <div class="gs-pl-ed">
-        <!-- Tópicos do curso do Moodle -->
+        <!-- Passo 1a: os tópicos que recebem as escolhas -->
         <aside class="gs-pl-ed-coluna gs-pl-ed-topicos" aria-label="Tópicos do curso">
-            <h5 class="gs-pl-ed-titulo">Tópicos</h5>
+            <h5 class="gs-pl-ed-titulo">1. Tópicos</h5>
+            <p class="gs-pl-ed-ajuda">
+                Marque um ou mais tópicos: as escolhas e os eventos valem para cada um deles.
+            </p>
+            <div class="gs-pl-ed-chips">
+                <button type="button" class="gs-pl-ed-chip"
+                    onclick={() => (topicosAlvo = plano.topicos.map((topico) => topico.sectionid))}>Todos</button>
+                <button type="button" class="gs-pl-ed-chip" onclick={() => (topicosAlvo = [])}>Nenhum</button>
+            </div>
             {#each grupos as grupo (grupo.curso)}
                 <p class="gs-pl-ed-curso">{grupo.curso}</p>
                 <ul class="gs-pl-ed-lista-topicos">
                     {#each grupo.topicos as topico (topico.sectionid)}
-                        {@const total = topico.sectionid === sectionid ? eventoids.length : topico.eventos.length}
+                        {@const total = Object.keys(draft[topico.sectionid] ?? {}).length}
                         <li>
-                            <button type="button" class="gs-pl-ed-topico"
-                                class:gs-pl-ed-topico-ativo={topico.sectionid === sectionid}
-                                aria-pressed={topico.sectionid === sectionid}
-                                onclick={() => carregarTopico(topico.sectionid)}>
+                            <label class="gs-pl-ed-topico"
+                                class:gs-pl-ed-topico-ativo={topicosAlvo.includes(topico.sectionid)}>
+                                <input type="checkbox" checked={topicosAlvo.includes(topico.sectionid)}
+                                    onchange={() => alternarTopico(topico.sectionid)} />
                                 <span class="gs-pl-ed-topico-num">{topico.numero}</span>
                                 <span class="gs-pl-ed-topico-nome">{topico.nome}</span>
                                 {#if total}<Selo tom="info" tamanho="sm">{total}</Selo>{/if}
-                            </button>
+                            </label>
                         </li>
                     {/each}
                 </ul>
             {/each}
         </aside>
 
-        <!-- Calendário, eventos do tópico e currículo do tópico -->
+        <!-- Passo 1b: metodologias, ementas e conteúdos + calendário -->
         <div class="gs-pl-ed-coluna gs-pl-ed-centro">
             <CalendarioMes titulo="Calendário da unidade" rotulo={mesAno(mes)} {celulas}
                 aoAnterior={() => (mes = mesAnterior(mes))} aoSeguinte={() => (mes = mesSeguinte(mes))}
@@ -245,56 +435,44 @@
                 Dia com eventos da unidade didática
             </p>
 
-            <h5 class="gs-pl-ed-titulo">Eventos do tópico ({eventosDoTopico.length})</h5>
-            {#if eventosDoTopico.length === 0}
-                <p class="sys-muted">Nenhum evento marcado: escolha os eventos do dia à direita.</p>
-            {:else}
-                <ul class="gs-pl-ed-lista-eventos">
-                    {#each eventosDoTopico as evento (evento.id)}
-                        <li class="gs-pl-ed-mini">
-                            <div class="gs-pl-ed-mini-texto">
-                                <strong>{dataCurta(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</strong>
-                                <span class="sys-muted">{evento.agenda || SEM_DATA}</span>
-                                {#if porEvento[evento.id]?.metodologiaids.length}
-                                    <span class="gs-pl-ed-mini-metodos">
-                                        {porEvento[evento.id].metodologiaids.map((id) => metodologiaPorId.get(id)).filter(Boolean).join(', ')}
-                                    </span>
-                                {/if}
-                            </div>
-                            <button type="button" class="gs-pl-ed-remover"
-                                aria-label={`Remover o evento ${evento.nome} de ${dataCurta(evento.data)}`}
-                                onclick={() => alternarEvento(evento.id)}>×</button>
-                        </li>
-                    {/each}
-                </ul>
+            <h5 class="gs-pl-ed-titulo">2. Metodologias, ementas e conteúdos</h5>
+            <div class="gs-pl-ed-escolhas">
+                <div class="gs-pl-ed-grupo">
+                    <MultiSelect rotulo={`Metodologias didáticas (${metodologiaids.length})`}
+                        opcoes={plano.metodologias.map((m) => ({ id: m.id, nome: comSigla(m.titulo, m.sigla) }))}
+                        bind:selecionados={metodologiaids}
+                        textoVazio="Nenhuma metodologia cadastrada." />
+                </div>
+                <div class="gs-pl-ed-grupo">
+                    <MultiSelect rotulo={`Ementas (${ementaids.length})`}
+                        opcoes={plano.ementas.map((e) => ({ id: e.id, nome: e.titulo }))}
+                        bind:selecionados={() => ementaids, (v) => trocarEmentas(v)}
+                        textoVazio="A unidade didática não tem ementas." />
+                </div>
+                <div class="gs-pl-ed-grupo">
+                    <MultiSelect rotulo={`Conteúdos curriculares (${conteudoids.length})`}
+                        opcoes={opcoesConteudos(ementaids)}
+                        bind:selecionados={conteudoids}
+                        desabilitado={ementaids.length === 0}
+                        textoVazio="Escolha antes uma ementa." />
+                </div>
+            </div>
+            <p class="gs-pl-ed-resumo" role="status">
+                {metodologiaids.length} metodologia(s) · {ementaids.length} ementa(s) · {conteudoids.length} conteúdo(s)
+                escolhidos
+            </p>
+            {#if aplicado}
+                <p class="gs-pl-ed-aplicado" role="status">{aplicado} {alterado ? 'Alterações não salvas.' : ''}</p>
             {/if}
-
-            <h5 class="gs-pl-ed-titulo">Currículo do tópico</h5>
-            <details class="gs-pl-ed-detalhe" open>
-                <summary>Ementas ({ementasDoTopico.length})</summary>
-                {#if ementasDoTopico.length === 0}
-                    <p class="sys-muted">Nenhuma ementa escolhida nos eventos do tópico.</p>
-                {:else}
-                    <ul class="gs-pl-ed-lista-simples">
-                        {#each ementasDoTopico as ementa (ementa.id)}<li>{ementa.titulo}</li>{/each}
-                    </ul>
-                {/if}
-            </details>
-            <details class="gs-pl-ed-detalhe" open>
-                <summary>Conteúdos curriculares ({conteudosDoTopico.length})</summary>
-                {#if conteudosDoTopico.length === 0}
-                    <p class="sys-muted">Nenhum conteúdo curricular escolhido nos eventos do tópico.</p>
-                {:else}
-                    <ul class="gs-pl-ed-lista-simples">
-                        {#each conteudosDoTopico as titulo (titulo)}<li>{titulo}</li>{/each}
-                    </ul>
-                {/if}
-            </details>
         </div>
 
-        <!-- Eventos do dia escolhido -->
+        <!-- Passo 2: os eventos do dia que recebem as escolhas -->
         <div class="gs-pl-ed-coluna gs-pl-ed-dia">
             <h5 class="gs-pl-ed-dia-titulo" aria-live="polite">{dia ? dataPorExtenso(dia) : 'Escolha um dia no calendário'}</h5>
+            <p class="gs-pl-ed-ajuda">
+                Marque os eventos deste dia e troque de dia para marcar outros: o Aplicar leva as escolhas a
+                todos os marcados de uma vez.
+            </p>
             {#if !dia}
                 <p class="sys-muted">Escolha um dia no calendário para ver e marcar os eventos.</p>
             {:else if eventosDoDia.length === 0}
@@ -302,8 +480,15 @@
                     Nenhum evento da unidade didática neste dia{agendas.length ? ' nas agendas escolhidas' : ''}.
                 </p>
             {:else}
+                <div class="gs-pl-ed-chips">
+                    <button type="button" class="gs-pl-ed-chip" onclick={selecionarDia}>Selecionar todos do dia</button>
+                    {#if eventosAlvo.length > 0}
+                        <button type="button" class="gs-pl-ed-chip" onclick={() => (eventosAlvo = [])}>Limpar seleção</button>
+                    {/if}
+                </div>
                 {#each eventosDoDia as evento (evento.id)}
-                    {@const marcado = eventoids.includes(evento.id)}
+                    {@const marcado = eventosAlvo.includes(evento.id)}
+                    {@const nosTopicos = topicosPorEvento.get(evento.id) ?? []}
                     <article class="gs-pl-ed-evento" class:gs-pl-ed-evento-marcado={marcado}>
                         <label class="gs-pl-ed-evento-cabecalho">
                             <input type="checkbox" checked={marcado} onchange={() => alternarEvento(evento.id)} />
@@ -318,50 +503,150 @@
                                 {/if}
                             </span>
                         </label>
-                        {#if marcado && porEvento[evento.id]}
-                            <div class="gs-pl-ed-grupos">
-                                <div class="gs-pl-ed-grupo">
-                                    <MultiSelect rotulo={`Metodologias didáticas (${porEvento[evento.id].metodologiaids.length})`}
-                                        opcoes={plano.metodologias.map((m) => ({ id: m.id, nome: comSigla(m.titulo, m.sigla) }))}
-                                        bind:selecionados={porEvento[evento.id].metodologiaids}
-                                        textoVazio="Nenhuma metodologia cadastrada." />
-                                </div>
-                                <div class="gs-pl-ed-grupo">
-                                    <MultiSelect rotulo={`Ementas (${porEvento[evento.id].ementaids.length})`}
-                                        opcoes={plano.ementas.map((e) => ({ id: e.id, nome: e.titulo }))}
-                                        bind:selecionados={() => porEvento[evento.id].ementaids,
-                                            (v) => { porEvento[evento.id].ementaids = v; aoTrocarEmentas(evento.id); }}
-                                        textoVazio="A unidade didática não tem ementas." />
-                                </div>
-                                <div class="gs-pl-ed-grupo">
-                                    <MultiSelect rotulo={`Conteúdos curriculares (${porEvento[evento.id].conteudoids.length})`}
-                                        opcoes={opcoesConteudos(porEvento[evento.id].ementaids)}
-                                        bind:selecionados={porEvento[evento.id].conteudoids}
-                                        desabilitado={porEvento[evento.id].ementaids.length === 0}
-                                        textoVazio="Escolha antes uma ementa do evento." />
-                                </div>
-                            </div>
+                        {#if nosTopicos.length > 0}
+                            <p class="gs-pl-ed-evento-plano">
+                                No plano: {nosTopicos.map((topico) => `${topico.numero}. ${topico.nome}`).join(' · ')}
+                            </p>
                         {/if}
                     </article>
                 {/each}
             {/if}
+
+            <!-- A marcação atravessa os dias: os eventos de todos eles recebem as escolhas de uma vez. -->
+            <div class="gs-pl-ed-marcados">
+                <p class="gs-pl-ed-marcados-resumo" role="status">
+                    {eventosAlvo.length} evento(s) marcado(s) em {marcadosPorDia.length} dia(s)
+                </p>
+                {#if marcadosPorDia.length > 0}
+                    <ul class="gs-pl-ed-marcados-lista">
+                        {#each marcadosPorDia as grupo (grupo.data)}
+                            <li class="gs-pl-ed-marcados-dia">
+                                <p class="gs-pl-ed-marcados-data">{dataPorExtenso(grupo.data)}</p>
+                                <div class="gs-pl-ed-chips">
+                                    {#each grupo.eventos as evento (evento.id)}
+                                        <button type="button" class="gs-pl-ed-chip gs-pl-ed-chip-marcado"
+                                            aria-label={`Desmarcar ${evento.starttime} ${evento.nome} de ${dataCurta(grupo.data)}`}
+                                            onclick={() => alternarEvento(evento.id)}>
+                                            {evento.starttime} {evento.nome}
+                                            <span aria-hidden="true">×</span>
+                                        </button>
+                                    {/each}
+                                </div>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+                <button type="button" class="sys-botao sys-botao-primario sys-botao-sm gs-pl-ed-aplicar"
+                    disabled={!podeAplicar || salvando} onclick={aplicar}>
+                    {eventosAlvo.length === 0
+                        ? 'Aplicar aos eventos marcados'
+                        : `Aplicar aos ${eventosAlvo.length} evento(s) marcado(s)`}
+                </button>
+                {#if eventosAlvo.length > 0 && topicosAlvo.length === 0}
+                    <p class="sys-muted">Marque ao menos um tópico no passo 1.</p>
+                {:else if eventosAlvo.length > 0 && (metodologiaids.length + ementaids.length + conteudoids.length) === 0}
+                    <p class="sys-muted">Escolha ao menos uma metodologia, ementa ou conteúdo no passo 2.</p>
+                {/if}
+            </div>
         </div>
     </div>
 
+    <!-- O plano do rascunho, tópico a tópico (o que o Salvar grava) -->
+    <section class="gs-pl-ed-plano" aria-labelledby="gs-pl-ed-plano-titulo">
+        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Eventos no plano ({totalNoPlano})</h5>
+        {#if totalNoPlano === 0}
+            <p class="sys-muted">Nenhum evento no plano: escolha tópicos, metodologias, ementas e conteúdos e depois os eventos.</p>
+        {:else}
+            {#each plano.topicos as topico (topico.sectionid)}
+                {@const entradas = Object.entries(draft[topico.sectionid] ?? {})}
+                {#if entradas.length > 0}
+                    <details class="gs-pl-ed-detalhe" open>
+                        <summary>{topico.numero}. {topico.nome} · {topico.curso} ({entradas.length})</summary>
+                        <ul class="gs-pl-ed-lista-eventos">
+                            {#each entradas as [id, escolha] (id)}
+                                {@const eventoid = Number(id)}
+                                {@const aberto = editandoEvento(topico.sectionid, eventoid)}
+                                <li class="gs-pl-ed-mini">
+                                    <div class="gs-pl-ed-mini-texto">
+                                        <strong>{rotuloDoEvento(eventoid)}</strong>
+                                        {#if escolha.metodologiaids.length > 0}
+                                            <span class="gs-pl-ed-mini-metodos">Metodologias: {nomesMetodologias(escolha.metodologiaids)}</span>
+                                        {/if}
+                                        {#if escolha.ementaids.length > 0}
+                                            <span>Ementas: {nomesEmentas(escolha.ementaids)}</span>
+                                        {/if}
+                                        {#if escolha.conteudoids.length > 0}
+                                            <span>Conteúdos: {nomesConteudos(escolha.conteudoids)}</span>
+                                        {/if}
+                                    </div>
+                                    <div class="gs-pl-ed-mini-acoes">
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                            aria-expanded={aberto}
+                                            onclick={() => (aberto ? fecharEdicao() : editar(topico.sectionid, eventoid))}>
+                                            {aberto ? 'Fechar' : 'Editar'}
+                                        </button>
+                                        <button type="button" class="gs-pl-ed-remover"
+                                            aria-label={`Remover ${rotuloDoEvento(eventoid)} do tópico ${topico.nome}`}
+                                            onclick={() => remover(topico.sectionid, eventoid)}>×</button>
+                                    </div>
+                                    {#if aberto}
+                                        <form class="gs-pl-ed-editor"
+                                            aria-label={`Escolhas de ${rotuloDoEvento(eventoid)} no tópico ${topico.nome}`}
+                                            onsubmit={(evento) => { evento.preventDefault(); salvarEdicao(); }}>
+                                            <div class="gs-pl-ed-grupo">
+                                                <MultiSelect rotulo={`Metodologias didáticas (${edicaoMetodologiaids.length})`}
+                                                    opcoes={plano.metodologias.map((m) => ({ id: m.id, nome: comSigla(m.titulo, m.sigla) }))}
+                                                    bind:selecionados={edicaoMetodologiaids}
+                                                    textoVazio="Nenhuma metodologia cadastrada." />
+                                            </div>
+                                            <div class="gs-pl-ed-grupo">
+                                                <MultiSelect rotulo={`Ementas (${edicaoEmentaids.length})`}
+                                                    opcoes={plano.ementas.map((e) => ({ id: e.id, nome: e.titulo }))}
+                                                    bind:selecionados={() => edicaoEmentaids, (v) => trocarEmentasEdicao(v)}
+                                                    textoVazio="A unidade didática não tem ementas." />
+                                            </div>
+                                            <div class="gs-pl-ed-grupo">
+                                                <MultiSelect rotulo={`Conteúdos curriculares (${edicaoConteudoids.length})`}
+                                                    opcoes={opcoesConteudos(edicaoEmentaids)}
+                                                    bind:selecionados={edicaoConteudoids}
+                                                    desabilitado={edicaoEmentaids.length === 0}
+                                                    textoVazio="Escolha antes uma ementa." />
+                                            </div>
+                                            <div class="gs-pl-ed-editor-acoes">
+                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                    onclick={fecharEdicao}>Cancelar</button>
+                                                <button type="submit" class="sys-botao sys-botao-primario sys-botao-xs">
+                                                    Salvar escolha do evento
+                                                </button>
+                                            </div>
+                                        </form>
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ul>
+                    </details>
+                {/if}
+            {/each}
+        {/if}
+    </section>
+
     <div class="gs-pl-ed-acoes">
-        <p class="sys-muted">{eventoids.length} evento(s) no tópico · {alterado ? 'alterações não salvas' : 'sem alterações'}</p>
+        <p class="sys-muted">
+            {totalNoPlano} evento(s) no plano · {topicosAlterados.length} tópico(s) com
+            {alterado ? 'alterações não salvas' : 'sem alterações'}
+        </p>
         <div class="gs-pl-ed-botoes">
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={!alterado || salvando}
-                onclick={() => carregarTopico(sectionid)}>Desfazer</button>
+                onclick={carregarRascunho}>Desfazer</button>
             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                 disabled={!alterado || salvando} aria-busy={salvando}
-                onclick={() => (confirmando = true)}>Salvar tópico</button>
+                onclick={() => (confirmando = true)}>Salvar plano</button>
         </div>
     </div>
 {/if}
 
-<DialogoConfirmacao aberto={confirmando} titulo="Salvar tópico do plano"
-    mensagem={`Gravar os ${eventoids.length} evento(s) do tópico "${topicoAtual?.nome ?? ''}" com as metodologias, ementas e conteúdos escolhidos? A ação será registrada no histórico de auditoria.`}
+<DialogoConfirmacao aberto={confirmando} titulo="Salvar o plano de aprendizagem"
+    mensagem={`Gravar ${totalNoPlano} evento(s) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas e conteúdos do plano? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmando = false)} />
 
 <style>
@@ -415,6 +700,11 @@
         text-transform: uppercase;
         color: var(--sys-muted);
     }
+    .gs-pl-ed-ajuda {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+    }
     .gs-pl-ed-curso {
         margin: 0.25rem 0 0;
         font-size: 0.78rem;
@@ -437,11 +727,8 @@
         padding: 0.35rem 0.45rem;
         border: 1px solid transparent;
         border-radius: var(--sys-raio);
-        background: transparent;
         color: var(--sys-texto);
-        font: inherit;
         font-size: 0.88rem;
-        text-align: left;
         cursor: pointer;
     }
     .gs-pl-ed-topico:hover {
@@ -450,6 +737,10 @@
     .gs-pl-ed-topico-ativo {
         border-color: var(--color-primary-700);
         background: var(--sys-fundo-subtil);
+    }
+    .gs-pl-ed-topico input {
+        flex: 0 0 auto;
+        margin: 0;
     }
     .gs-pl-ed-topico-num {
         min-width: 1.35rem;
@@ -475,6 +766,22 @@
         height: 0.7rem;
         background: var(--color-success);
     }
+    .gs-pl-ed-escolhas {
+        display: grid;
+        gap: 0.45rem;
+    }
+    .gs-pl-ed-resumo {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+    }
+    .gs-pl-ed-aplicado {
+        margin: 0;
+        padding: 0.35rem 0.55rem;
+        border-inline-start: 3px solid var(--color-success);
+        background: var(--sys-fundo-subtil);
+        font-size: 0.8rem;
+    }
     .gs-pl-ed-lista-eventos {
         display: grid;
         gap: 0.35rem;
@@ -483,14 +790,35 @@
         list-style: none;
     }
     .gs-pl-ed-mini {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
         gap: 0.4rem;
+        min-width: 0;
         padding: 0.4rem 0.5rem;
         border: 1px solid var(--color-base-300);
         border-inline-start: 3px solid var(--color-primary-700);
         background: var(--sys-superficie);
+    }
+    .gs-pl-ed-mini-acoes {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+    /* Edição no lugar das escolhas de um evento, sem reaplicar os demais. */
+    .gs-pl-ed-editor {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.45rem;
+        min-width: 0;
+        padding-top: 0.4rem;
+        border-top: 1px dashed var(--color-base-300);
+    }
+    .gs-pl-ed-editor-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.4rem;
     }
     .gs-pl-ed-mini-texto {
         display: grid;
@@ -522,6 +850,12 @@
         background: var(--color-base-200);
         color: var(--color-error);
     }
+    .gs-pl-ed-plano {
+        display: grid;
+        gap: 0.5rem;
+        margin-top: 0.9rem;
+        min-width: 0;
+    }
     .gs-pl-ed-detalhe {
         border: 1px solid var(--color-base-300);
         padding: 0.35rem 0.6rem;
@@ -532,13 +866,8 @@
         font-size: 0.82rem;
         font-weight: 600;
     }
-    .gs-pl-ed-lista-simples {
-        display: grid;
-        gap: 0.25rem;
-        margin: 0.4rem 0 0;
-        padding: 0 0 0 1rem;
-        font-size: 0.82rem;
-        overflow-wrap: anywhere;
+    .gs-pl-ed-detalhe .gs-pl-ed-lista-eventos {
+        margin-top: 0.4rem;
     }
     .gs-pl-ed-dia-titulo {
         margin: 0;
@@ -584,10 +913,12 @@
     .gs-pl-ed-evento-unidade {
         justify-self: start;
     }
-    .gs-pl-ed-grupos {
-        display: grid;
-        gap: 0.45rem;
-        padding: 0 0.6rem 0.6rem;
+    .gs-pl-ed-evento-plano {
+        margin: 0;
+        padding: 0 0.6rem 0.5rem 2.1rem;
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+        overflow-wrap: anywhere;
     }
     .gs-pl-ed-grupo {
         display: grid;
@@ -604,12 +935,57 @@
         text-transform: uppercase;
         color: var(--sys-muted);
     }
+    /* Marcação de eventos de vários dias, que o Aplicar leva de uma vez. */
+    .gs-pl-ed-marcados {
+        display: grid;
+        gap: 0.4rem;
+        min-width: 0;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--color-base-300);
+    }
+    .gs-pl-ed-marcados-resumo {
+        margin: 0;
+        font-size: 0.8rem;
+        color: var(--sys-muted);
+    }
+    .gs-pl-ed-marcados-lista {
+        display: grid;
+        gap: 0.35rem;
+        margin: 0;
+        padding: 0;
+        max-height: 12rem;
+        overflow: auto;
+        list-style: none;
+    }
+    .gs-pl-ed-marcados-dia {
+        display: grid;
+        gap: 0.2rem;
+        min-width: 0;
+    }
+    .gs-pl-ed-marcados-data {
+        margin: 0;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--sys-brand);
+    }
+    .gs-pl-ed-chip-marcado {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        text-align: start;
+    }
+    .gs-pl-ed-aplicar {
+        justify-self: start;
+    }
     .gs-pl-ed-acoes {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
+        margin-top: 0.75rem;
         padding-top: 0.75rem;
         border-top: 1px solid var(--color-base-300);
     }
@@ -621,7 +997,7 @@
         display: flex;
         gap: 0.5rem;
     }
-    /* Telas estreitas: as três colunas empilham na ordem tópicos → calendário → dia. */
+    /* Telas estreitas: as três colunas empilham na ordem tópicos → escolhas → dia. */
     @media (max-width: 860px) {
         .gs-pl-ed {
             grid-template-columns: minmax(0, 1fr);

@@ -13,7 +13,7 @@
     import { operationApi } from '../../lib/api';
     import type { ConfigApp } from '../../lib/mount';
     import { baixarCsv } from '../../lib/csv';
-    import { SEM_DATA, dataCurta } from '../../lib/datas';
+    import { dataDoDia, SEM_DATA, dataCurta } from '../../lib/datas';
     import Alerta from '../../lib/ui/Alerta.svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     import FiltroColuna from '../../lib/FiltroColuna.svelte';
@@ -235,7 +235,7 @@
 
     function textoEventos(linha: LinhaDiscente): string {
         return linha.eventos.map((evento) =>
-            `${dataCurta(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`).join(' / ') || SEM_DATA;
+            `${dataDoDia(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`).join(' / ') || SEM_DATA;
     }
 
     function textoDocente(linha: LinhaDiscente): string {

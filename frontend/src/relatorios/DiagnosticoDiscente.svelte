@@ -25,7 +25,7 @@
     import { baixarCsv } from '../lib/csv';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Botao from '../lib/ui/Botao.svelte';
-    import { SEM_DATA, dataCurta } from '../lib/datas';
+    import { dataDoDia, SEM_DATA, dataCurta } from '../lib/datas';
     import BarChart from '../lib/graficos/BarChart.svelte';
     import RadarChart from '../lib/graficos/RadarChart.svelte';
     import type { Barra, SerieRadar } from '../lib/graficos/types';
@@ -634,7 +634,7 @@
                                     <li>
                                         <details class="gs-diag-evento">
                                             <summary>
-                                                <span class="gs-diag-evento-data">{dataCurta(evento.data)}</span>
+                                                <span class="gs-diag-evento-data">{dataDoDia(evento.data)}</span>
                                                 <span class="gs-diag-evento-hora">{evento.starttime}–{evento.endtime}</span>
                                                 <span class="gs-diag-evento-nome">{evento.nome}</span>
                                                 <span class="gs-diag-evento-selo">{resumoPresenca(evento)}</span>
@@ -666,10 +666,10 @@
                                                     </ul>
                                                 {/if}
 
-                                                <h5 class="gs-passo-subtitulo">Diário de instrução</h5>
+                                                <h5 class="gs-passo-subtitulo">Plano de aprendizagem no evento</h5>
                                                 {#if evento.diarios.length === 0}
                                                     <p class="sys-muted">
-                                                        Sem diário de instrução do estudante para este evento.
+                                                        Sem plano de aprendizagem do estudante registrado neste evento.
                                                     </p>
                                                 {:else}
                                                     {#each evento.diarios as diario (diario.id)}
@@ -699,7 +699,7 @@
                         {/if}
                     </div>
 
-                    {@render tabelaPercentuais('Metodologias didáticas', 'Nenhum diário de instrução registrado nos eventos da unidade.', unidade.metodologias, (item) => String((item as Metodologia).diarios))}
+                    {@render tabelaPercentuais('Metodologias didáticas', 'Nenhum plano de aprendizagem registrado nos eventos da unidade.', unidade.metodologias, (item) => String((item as Metodologia).diarios))}
                     {@render tabelaPercentuais('Fatos observados', 'Nenhum fato observado registrado nos diários da unidade.', unidade.fatos, (item) => String((item as Fato).ocorrencias))}
 
                     <div class="gs-diag-bloco">

@@ -15,10 +15,10 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Apaga todos os diários de instrução e todas as listas de presença do site.
+ * Apaga todas as listas de presença do site e/ou o plano dos discentes nos
+ * eventos (Diário de plano de aprendizagem).
  *
- * A exclusão passa pelos serviços (`listas_presenca::excluir_lista()` e
- * `diarios::excluir()`), que apagam as tabelas da modalidade, a linha da
+ * A exclusão das listas passa pelo serviço (`listas_presenca::excluir_lista()`), que apaga as tabelas da modalidade, a linha da
  * `_enquete` e o rastro do fluxo (etapas, caixas, pareceres, movimentos,
  * respostas) na mesma transação. Linhas órfãs — filhos sem a `_enquete`, que um
  * apagamento anterior pode ter deixado — são limpas no fim.
@@ -73,9 +73,8 @@ $modalidades = [];
 if ($tipo === 'todos' || $tipo === 'listas') {
     $modalidades[listas_presenca::MODALIDADE] = 'Lista de presença';
 }
-if ($tipo === 'todos' || $tipo === 'diarios') {
-    $modalidades[diarios::MODALIDADE] = 'Diário de instrução';
-}
+// Os diários de instrução saíram do plugin (passo 2026111740): `--tipo=diarios`
+// apaga o plano dos discentes nos eventos (Diário de plano de aprendizagem).
 
 /**
  * Ids das enquetes de uma modalidade.
@@ -100,16 +99,6 @@ function gs_ids(string $modalidade): array {
  * @return array{tabela: string, filhos: array<string, string>}
  */
 function gs_tabelas(string $modalidade): array {
-    if ($modalidade === diarios::MODALIDADE) {
-        return [
-            'tabela' => diarios::TABELA,
-            'filhos' => [
-                diarios::TABELA_FATO => 'diarioid',
-                diarios::TABELA_EVENTO => 'diarioid',
-                diarios::TABELA_ALUNO => 'diarioid',
-            ],
-        ];
-    }
     return [
         'tabela' => listas_presenca::TABELA_LISTA,
         'filhos' => [
@@ -171,11 +160,7 @@ function gs_apagar(string $modalidade, int $enqueteid): void {
     global $DB;
     $tabelas = gs_tabelas($modalidade);
     if ($DB->record_exists($tabelas['tabela'], ['enqueteid' => $enqueteid])) {
-        if ($modalidade === diarios::MODALIDADE) {
-            diarios::excluir($enqueteid);
-        } else {
-            listas_presenca::excluir_lista($enqueteid);
-        }
+        listas_presenca::excluir_lista($enqueteid);
         return;
     }
     // Sem a linha da modalidade: sobra a `_enquete` e o fluxo dela.
@@ -190,7 +175,7 @@ function gs_apagar(string $modalidade, int $enqueteid): void {
 function gs_limpar_orfas(): int {
     global $DB;
     $removidas = 0;
-    foreach ([diarios::MODALIDADE, listas_presenca::MODALIDADE] as $modalidade) {
+    foreach ([listas_presenca::MODALIDADE] as $modalidade) {
         $tabelas = gs_tabelas($modalidade);
         $sql = "SELECT t.id
                   FROM {" . $tabelas['tabela'] . "} t
@@ -219,6 +204,15 @@ function gs_limpar_orfas(): int {
 }
 
 $confirmar = !empty($opcoes['confirmar']);
+// Plano dos discentes nos eventos (antigo diário de instrução).
+if ($tipo === 'todos' || $tipo === 'diarios') {
+    $planos = $DB->count_records(diarios::TABELA);
+    mtrace('Plano de aprendizagem por evento: ' . $planos . ' linha(s).');
+    if ($confirmar && $planos > 0) {
+        $DB->delete_records(diarios::TABELA);
+        mtrace('  apagadas.');
+    }
+}
 $antes = [];
 foreach ($modalidades as $modalidade => $rotulo) {
     $antes[$modalidade] = gs_contar($modalidade, gs_ids($modalidade));

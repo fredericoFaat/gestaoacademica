@@ -33,7 +33,7 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        diario = false, rotina = false, semCabecalho = false, secaoInicial = null,
+        rotina = false, semCabecalho = false, secaoInicial = null,
         aoFechar = null, aoAtualizar = null, aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
         embutido?: boolean;
@@ -48,11 +48,6 @@
         naPagina?: boolean;
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
         registroInicial?: number;
-        /**
-         * Diário de instrução: usa a modalidade da lista de presença, mas a tela é
-         * própria (§1) e a lista filtra a coluna `diario` no servidor.
-         */
-        diario?: boolean;
         /**
          * Diário de rotina: chega como o diário (`lista_presenca` + variante) e a
          * lista pede a modalidade `rotina` ao servidor; o conteúdo são os registros.
@@ -87,8 +82,7 @@
      * Enquete, informe, aviso e lista de presença embutidos (Caixa): o botão Analisar abre
      * **só o modal** da análise, sem o drawer da lista (Em análise/Analisadas) —
      * o relatório da modalidade já traz o que a lista mostrava. Fechar o modal
-     * devolve a página ao anfitrião (`aoFechar`). Vale também para o diário de
-     * instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     * devolve a página ao anfitrião (`aoFechar`).
      */
     let somenteModal = $derived(embutido && !naPagina
         && (modoInicial === 'enquete' || modoInicial === 'informe' || modoInicial === 'lista_presenca'
@@ -107,13 +101,11 @@
         enqueteid: number;
         name: string;
         title: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
         description?: string;
         datainicio: number;
         datafim: number;
         arquivado: boolean;
-        /** Diário de instrução: mesma modalidade da lista, com o selo próprio. */
-        diario?: boolean;
         /** Já foi analisada e enviada por este analista para o arquivo. */
         enviado: boolean;
         enviados: number;
@@ -156,7 +148,7 @@
             id: number;
             name: string;
             title: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
             description?: string;
             anonima: boolean;
             situacao: Situacao;
@@ -197,9 +189,6 @@
                 projetocode?: string;
                 cursonome: string;
                 observacoes: string;
-                /** Diário de instrução: a mesma modalidade da lista, sem presença. */
-                diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
                 /** Lista de presença: quem informa os motivos de ausência. */
                 responsavelid?: number;
                 responsavelnome?: string;
@@ -231,12 +220,8 @@
                 id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string;
                 /** Sigla da legenda de motivo de ausência. */
                 motivosigla?: string;
-                /** Diário: observação do docente e fatos observados do discente. */
+                /** Observação do discente na lista. */
                 observacao?: string;
-                fatolegendaids?: number[];
-                fatos?: string[];
-                /** Siglas dos fatos, na mesma ordem dos nomes. */
-                fatosiglas?: string[];
             }[];
         };
         /** Diário de rotina: curso acadêmico e registros (somente leitura). */
@@ -284,10 +269,10 @@
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('informe');
     /** Itens da modalidade do atalho aberto. */
-    // O diário tem modalidade própria (`diario`): a tela dele filtra pela
-    // modalidade do registro, e não pela modalidade do atalho.
+    // O diário de rotina tem modalidade própria: a tela dele filtra pela modalidade
+    // do registro, e não pela modalidade do atalho.
     let itensDoModo = $derived(enquetes.filter((item) =>
-        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : diario ? 'diario' : modo)));
+        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : modo)));
     /** Itens que ainda aguardam análise deste analista. */
     let pendentes = $derived(itensDoModo.filter((item) => !item.enviado && !item.arquivado));
     /** Itens já analisados, enviados para o arquivo ou arquivados. */
@@ -302,7 +287,6 @@
     $effect(() => {
         secaoAtiva;
         modo;
-        diario;
         rotina;
         pagina = 1;
     });
@@ -313,14 +297,13 @@
     let rotuloRelatorio = $derived(ehInforme ? 'Relatório de formulários'
         : ehPublicacao ? 'Relatório de avisos'
         : ehListaPresenca
-            ? (rotina ? 'Relatório de diários de rotina'
-                : diario ? 'Relatório de diários de instrução' : 'Relatório de listas de presença')
+            ? (rotina ? 'Relatório de diários de rotina' : 'Relatório de listas de presença')
             : 'Relatório de enquetes');
     /** Nome da modalidade, usado no subtítulo do modal e no cabeçalho do drawer. */
     let nomeModalidade = $derived(ehInforme ? 'Formulário'
         : ehPublicacao ? 'Aviso'
         : ehListaPresenca
-            ? (rotina ? 'Diário de rotina' : diario ? 'Diário de instrução' : 'Lista de presença')
+            ? (rotina ? 'Diário de rotina' : 'Lista de presença')
             : 'Enquete');
     /** Rótulo do subtítulo do modal de análise (a enquete diz o modo de resposta). */
     let rotuloModalidade = $derived(modo === 'enquete'
@@ -366,8 +349,7 @@
     let tituloSecao = $derived(ehInforme ? 'Análise de formulário'
         : ehPublicacao ? 'Análise de aviso'
             : ehListaPresenca
-                ? (rotina ? 'Análise de diário de rotina'
-                    : diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
+                ? (rotina ? 'Análise de diário de rotina' : 'Análise de lista de presença')
                 : 'Análise de enquete');
     let descricaoSecao = $derived(ehInforme
         ? 'Formulários recebidos para análise e os já analisados.'
@@ -376,8 +358,6 @@
             : ehListaPresenca
                 ? (rotina
                     ? 'Diários de rotina recebidos para análise e os já analisados.'
-                    : diario
-                    ? 'Diários de instrução recebidos para análise e os já analisados.'
                     : 'Listas de presença recebidas para análise e as já analisadas.')
                 : 'Enquetes recebidas para análise e as já analisadas.');
 
@@ -385,9 +365,8 @@
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ enquetes: Analise[] }>(config.apiUrl, config.sesskey,
-            // Só o diário manda o filtro: `false` fazia o backend filtrar a lista de
-            // presença e descartar enquete, informe e aviso (§14).
-            'analise_listar', rotina ? { modalidade: 'rotina' } : diario ? { diario: true } : {});
+            // Só o diário de rotina manda o filtro de modalidade (§14).
+            'analise_listar', rotina ? { modalidade: 'rotina' } : {});
         carregando = false;
         if (r.ok) {
             enquetes = r.enquetes;
@@ -500,7 +479,7 @@
         const entidadeAuditoria = item.modalidade === 'informe' ? 'informe'
             : item.modalidade === 'publicacao' ? 'publicacao'
                 : item.modalidade === 'rotina' ? 'rotina'
-                : (item.modalidade === 'lista_presenca' || item.modalidade === 'diario')
+                : item.modalidade === 'lista_presenca'
                     ? 'lista_presenca'
                     : 'enquete';
         const [r, res, aud] = await Promise.all([
@@ -639,8 +618,6 @@
                             ? 'Este aviso não está mais na sua análise.'
                         : rotina
                             ? 'Este diário de rotina não está mais na sua análise.'
-                        : diario
-                            ? 'Este diário de instrução não está mais na sua análise.'
                             : 'Esta lista de presença não está mais na sua análise.');
                 }
                 aoFechar?.();
@@ -668,23 +645,23 @@
         secaoAtiva = 'analise';
     });
 
-    // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
-    // alternar entre elas, senão a tela continuaria com os itens da outra.
-    let diarioCarregado: string | null = null;
+    // A seção do diário de rotina e a da lista compartilham o modo: recarrega a lista
+    // ao alternar entre elas, senão a tela continuaria com os itens da outra.
+    let secaoCarregada: string | null = null;
     $effect(() => {
-        const alvo = rotina ? 'rotina' : diario ? 'diario' : 'lista';
+        const alvo = rotina ? 'rotina' : 'lista';
         if (!naPagina) {
             return;
         }
         // Primeira execução só registra a seção aberta (a lista já veio do onMount).
-        if (diarioCarregado === null) {
-            diarioCarregado = alvo;
+        if (secaoCarregada === null) {
+            secaoCarregada = alvo;
             return;
         }
-        if (alvo === diarioCarregado) {
+        if (alvo === secaoCarregada) {
             return;
         }
-        diarioCarregado = alvo;
+        secaoCarregada = alvo;
         void carregar();
     });
 </script>
@@ -794,10 +771,8 @@
                                             {#if item.modalidade === 'rotina'}
                                                 <Selo tom="info">Diário de rotina</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
-                                            {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
-                                                <Selo tom="info">{item.diario
-                                                    ? 'Diário de instrução'
-                                                    : 'Lista de presença'}</Selo>
+                                            {:else if item.modalidade === 'lista_presenca'}
+                                                <Selo tom="info">Lista de presença</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
                                                 <Selo tom="info">Formulário</Selo>
@@ -931,8 +906,7 @@
             <div class="sys-faixa-escura">
                 <h2 id="gs-analise-detalhe-titulo" class="gs-fm-titulo">
                     <span class="gs-fm-icone" aria-hidden="true">
-                        <IconeModalidade modalidade={resultado.enquete.modalidade}
-                            diario={resultado.lista?.lista?.diario === true} />
+                        <IconeModalidade modalidade={resultado.enquete.modalidade} />
                     </span>
                     {resultado.enquete.name}
                 </h2>

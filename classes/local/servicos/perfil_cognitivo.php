@@ -103,6 +103,19 @@ class perfil_cognitivo {
     /** Desvio-padrão da priori de θ (escala logit): só segura resultados extremos. */
     private const PRIORI_THETA = 2.0;
 
+    /**
+     * Faixas do **mapa das funções** sobre a escala 0–100 (piso de cada faixa).
+     * Hipotéticas, como a proposta que as originou: não são níveis oficiais de
+     * Feuerstein e precisam de validação antes de virar critério.
+     */
+    public const FAIXAS = ['inicial' => 0.0, 'desenvolvimento' => 40.0, 'consolidado' => 60.0, 'avancado' => 80.0];
+
+    /**
+     * Parte mínima do peso de uma configuração cognitiva que precisa ter medida
+     * para a compatibilidade valer (fase 3).
+     */
+    public const COBERTURA_MIN = 0.5;
+
     /** Categorias da leitura, na ordem de gravidade. */
     public const CATEGORIAS = ['prolongada', 'momentanea', 'inconclusiva', 'sem-dificuldade', 'insuficiente'];
 
@@ -172,9 +185,22 @@ class perfil_cognitivo {
             $quedas[$ocasiao['tentativa']] = $ocasiao['quedageral'];
         }
 
+        // Medida de cada função na régua da TRI: a base do mapa e da compatibilidade.
+        $medidas = self::medidas_funcoes($base);
+
+        // Funções ativas, mais as arquivadas que ainda têm respostas (as questões
+        // continuam ligadas a elas até a reclassificação): a arquivada sem dado não
+        // é leitura nenhuma e só alongaria a lista.
         $funcoes = [];
+        $mantidas = [];
         foreach ($catalogo as $funcao) {
-            $funcoes[] = self::ler_funcao($funcao, $base, $quedas);
+            $leitura = self::ler_funcao($funcao, $base, $quedas);
+            if (!empty($funcao['arquivado']) && $leitura['respostas'] === 0) {
+                continue;
+            }
+            $leitura['arquivado'] = !empty($funcao['arquivado']);
+            $funcoes[] = $leitura;
+            $mantidas[] = $funcao;
         }
         $ordem = array_flip(self::CATEGORIAS);
         usort($funcoes, static function (array $a, array $b) use ($ordem): int {
@@ -182,6 +208,8 @@ class perfil_cognitivo {
                 ?: (($a['nivel']['valor'] ?? 99) <=> ($b['nivel']['valor'] ?? 99))
                 ?: strcasecmp($a['nome'], $b['nome']);
         });
+
+        $mapa = self::mapa($mantidas, $base, $geral, $funcoes, $medidas);
 
         $contagem = array_fill_keys(self::CATEGORIAS, 0);
         foreach ($funcoes as $funcao) {
@@ -220,6 +248,9 @@ class perfil_cognitivo {
                 'corte' => tri::CORTE,
             ],
             'funcoes' => $funcoes,
+            'mapa' => $mapa,
+            'compatibilidade' => self::compatibilidade($geral, $medidas),
+            'orientacao' => self::orientacao($funcoes, $mapa),
             'ocasioes' => $ocasioes,
             'pareceres' => neuro::pareceres($userid),
         ];
@@ -781,8 +812,15 @@ class perfil_cognitivo {
     }
 
     /**
-     * Contexto da ocasião: os diários do dia **mais próximo** com registro, do dia
-     * da tentativa até `cognitivo::JANELA_DIAS` dias antes.
+     * Contexto da ocasião: para **cada fonte** (Diário de plano de aprendizagem,
+     * `instrucao`, e diário de rotina, `rotina`), os registros do dia **mais
+     * próximo** com registro daquela fonte, do dia da tentativa até
+     * `cognitivo::JANELA_DIAS` dias antes.
+     *
+     * A busca é por fonte porque o diário de rotina costuma ter registro quase todo
+     * dia: com um "dia mais próximo" único, a rotina do dia da prova escondia o
+     * plano de aprendizagem da aula de um ou dois dias antes. Juntar todos os dias
+     * da janela, por outro lado, daria todos os marcadores a quase toda ocasião.
      *
      * @param int $time término da tentativa
      * @param array $diarios dia => diários (`cognitivo::diarios_por_dia`)
@@ -790,13 +828,27 @@ class perfil_cognitivo {
      */
     private static function contexto(int $time, array $diarios): array {
         $dia = (int) strtotime(date('Y-m-d', $time));
+        // fonte => [dia, registros do dia daquela fonte]
+        $porfonte = [];
         for ($passo = 0; $passo <= cognitivo::JANELA_DIAS; $passo++) {
             $alvo = $passo === 0 ? $dia : (int) strtotime('-' . $passo . ' day', $dia);
-            if (empty($diarios[$alvo])) {
-                continue;
+            foreach ($diarios[$alvo] ?? [] as $diario) {
+                $fonte = (string) ($diario['fonte'] ?? 'instrucao');
+                if (isset($porfonte[$fonte]) && $porfonte[$fonte]['dia'] !== $alvo) {
+                    continue;
+                }
+                $porfonte[$fonte]['dia'] = $alvo;
+                $porfonte[$fonte]['diarios'][] = $diario;
             }
-            $marcadores = [];
-            foreach ($diarios[$alvo] as $diario) {
+        }
+        if (!$porfonte) {
+            return ['registro' => false, 'diadiario' => 0, 'marcadores' => [], 'marcadoreschaves' => [], 'diarios' => []];
+        }
+        $marcadores = [];
+        $escolhidos = [];
+        foreach ($porfonte as $grupo) {
+            foreach ($grupo['diarios'] as $diario) {
+                $escolhidos[] = $diario;
                 foreach ($diario['fatos'] as $fato) {
                     $marcadores['fato:' . $fato] = $fato;
                 }
@@ -808,16 +860,520 @@ class perfil_cognitivo {
                     $marcadores['rotina:' . $legenda] = $legenda;
                 }
             }
-            ksort($marcadores);
-            return [
-                'registro' => true,
-                'diadiario' => $alvo,
-                'marcadores' => $marcadores,
-                'marcadoreschaves' => array_keys($marcadores),
-                'diarios' => array_values($diarios[$alvo]),
+        }
+        ksort($marcadores);
+        return [
+            'registro' => true,
+            // O dia mais recente entre as fontes (o mais próximo da tentativa).
+            'diadiario' => max(array_column($porfonte, 'dia')),
+            'marcadores' => $marcadores,
+            'marcadoreschaves' => array_keys($marcadores),
+            'diarios' => $escolhidos,
+        ];
+    }
+
+    /**
+     * Mapa das funções cognitivas: a **habilidade do discente em cada função** na
+     * régua da TRI, não o acerto bruto.
+     *
+     * - **Medida da função**: θ_f por máxima verossimilhança (b fixos, priori fraca)
+     *   só com as respostas aos itens da função. O acerto bruto depende de quais
+     *   itens caíram — uma função medida só por itens difíceis pareceria fraca —; θ
+     *   não, porque o `b` de cada item já desconta a dificuldade.
+     * - **Escala 0–100**: `100·P(θ, b = 0)`, a chance de acerto num item de
+     *   dificuldade média do banco (a calibração centra os `b` em zero). O intervalo
+     *   de 95% é a mesma conversão de θ ± 1,96·EP.
+     * - **Faixa** (`FAIXAS`): a da medida, e o intervalo diz se a faixa é firme ou se
+     *   a função fica "entre" duas faixas.
+     * - **Em relação ao próprio discente**: θ_f contra θ₋f (a habilidade sem os itens
+     *   da função, a mesma referência da leitura estado × traço). Itens disjuntos, EP
+     *   da diferença = √(EP_f² + EP₋f²), com Bonferroni pelo número de funções
+     *   comparadas: "mais desenvolvida", "a desenvolver" ou "na média do discente".
+     * - **Evolução**: θ_f por semana (segunda a domingo), com o intervalo.
+     *
+     * Abaixo de `MIN_RESPOSTAS` respostas com `b` a medida aparece, mas sem faixa nem
+     * comparação: o intervalo ainda é largo demais para classificar.
+     *
+     * @param array $catalogo funções do relatório (ativas e as arquivadas com respostas)
+     * @param array $base ocasiões de `base()`
+     * @param array $geral θ geral do discente (`estimar()`)
+     * @param array $leituras saída de `ler_funcao()` (o acerto bruto de cada função)
+     * @param array $medidas medida de cada função (`medidas_funcoes()`)
+     * @return array
+     */
+    private static function mapa(array $catalogo, array $base, array $geral, array $leituras, array $medidas): array {
+        $brutos = [];
+        foreach ($leituras as $leitura) {
+            $brutos[(int) $leitura['id']] = $leitura['bruto'];
+        }
+        $funcoes = [];
+        foreach ($catalogo as $funcao) {
+            $fid = (int) $funcao['id'];
+            $respostas = $medidas[$fid]['respostas'] ?? [];
+            $medida = $medidas[$fid]['medida'] ?? self::estimar([]);
+            $referencia = self::estimar(self::respostas_com_b($base['ocasioes'], $fid));
+            $suficiente = $medidas[$fid]['suficiente'] ?? false;
+            $escala = self::escala($medida);
+            $faixa = null;
+            if ($suficiente && $escala) {
+                $faixa = [
+                    'valor' => self::faixa($escala['medida']),
+                    'inferior' => self::faixa($escala['inferior']),
+                    'superior' => self::faixa($escala['superior']),
+                ];
+                $faixa['firme'] = $faixa['inferior'] === $faixa['superior'];
+            }
+            $relativo = null;
+            if ($suficiente && $referencia['theta'] !== null) {
+                $diferenca = (float) $medida['theta'] - (float) $referencia['theta'];
+                $ep = sqrt((float) $medida['ep'] ** 2 + (float) $referencia['ep'] ** 2);
+                $relativo = [
+                    'referencia' => self::escala($referencia),
+                    'diferenca' => round(100 * (tri::prob((float) $medida['theta'], 0.0)
+                        - tri::prob((float) $referencia['theta'], 0.0)), 1),
+                    'z' => $ep > 0 ? $diferenca / $ep : 0.0,
+                    'classe' => 'media',
+                ];
+            }
+            $funcoes[] = [
+                'id' => $fid,
+                'nome' => (string) $funcao['title'],
+                'sigla' => (string) $funcao['sigla'],
+                'arquivado' => !empty($funcao['arquivado']),
+                'respostas' => count($respostas),
+                'suficiente' => $suficiente,
+                'theta' => $medida['theta'] === null ? null : round((float) $medida['theta'], 2),
+                'ep' => $medida['ep'] === null ? null : round((float) $medida['ep'], 2),
+                'escala' => $escala,
+                'faixa' => $faixa,
+                'relativo' => $relativo,
+                'bruto' => $brutos[$fid] ?? null,
+                'evolucao' => self::evolucao($respostas),
             ];
         }
-        return ['registro' => false, 'diadiario' => 0, 'marcadores' => [], 'marcadoreschaves' => [], 'diarios' => []];
+
+        // Bonferroni pelo número de funções comparadas: com 29 funções, um corte de
+        // 1,96 acharia uma função "forte" ou "fraca" por acaso em quase todo discente.
+        $comparadas = count(array_filter($funcoes, static fn(array $f): bool => $f['relativo'] !== null));
+        $zcritico = self::quantil_normal(1 - 0.05 / (2 * max(1, $comparadas)));
+        foreach ($funcoes as $indice => $funcao) {
+            if ($funcao['relativo'] === null) {
+                continue;
+            }
+            $z = (float) $funcao['relativo']['z'];
+            $funcoes[$indice]['relativo']['classe'] = $z >= $zcritico ? 'forte' : ($z <= -$zcritico ? 'desenvolver' : 'media');
+            $funcoes[$indice]['relativo']['z'] = round($z, 2);
+        }
+        usort($funcoes, static fn(array $a, array $b): int
+            => (($b['escala']['medida'] ?? -1) <=> ($a['escala']['medida'] ?? -1)) ?: strcasecmp($a['nome'], $b['nome']));
+
+        return [
+            'faixas' => self::FAIXAS,
+            'minrespostas' => self::MIN_RESPOSTAS,
+            'zcritico' => round($zcritico, 2),
+            'comparadas' => $comparadas,
+            'geral' => self::escala($geral),
+            'funcoes' => $funcoes,
+        ];
+    }
+
+    /**
+     * Medida de cada função na régua da TRI, com as respostas identificadas.
+     *
+     * A chave de cada resposta (`ocasião:item`) é o que permite achar as respostas
+     * **compartilhadas** entre duas funções — um item classificado em várias
+     * funções conta em todas —, base da covariância da compatibilidade.
+     *
+     * @param array $base ocasiões de `base()`
+     * @return array funcaoid => ['respostas' => [chave => [b,x,time]], 'medida' => estimar(), 'suficiente' => bool]
+     */
+    private static function medidas_funcoes(array $base): array {
+        $porfuncao = [];
+        foreach ($base['ocasioes'] as $o => $ocasiao) {
+            foreach ($ocasiao['itens'] as $i => $item) {
+                if ($item['b'] === null) {
+                    continue;
+                }
+                foreach ($item['funcoes'] as $fid) {
+                    $porfuncao[(int) $fid][$o . ':' . $i] = [
+                        'b' => (float) $item['b'],
+                        'x' => (int) $item['x'],
+                        'time' => (int) $ocasiao['time'],
+                    ];
+                }
+            }
+        }
+        $saida = [];
+        foreach ($porfuncao as $fid => $respostas) {
+            $medida = self::estimar(array_values($respostas));
+            $saida[$fid] = [
+                'respostas' => $respostas,
+                'medida' => $medida,
+                'suficiente' => $medida['theta'] !== null && count($respostas) >= self::MIN_RESPOSTAS,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Compatibilidade do discente com cada configuração cognitiva (fase 3).
+     *
+     * - **Pontuação** P_k: a média das medidas das funções da configuração (escala
+     *   0–100 do mapa) ponderada pelos pesos, só com as funções de medida
+     *   suficiente. A **cobertura** é a parte do peso que tem medida; abaixo de
+     *   `COBERTURA_MIN` (ou com menos de duas funções medidas) a configuração fica
+     *   sem pontuação.
+     * - **Margem de erro**: as medidas das funções não são independentes — o item
+     *   com várias funções conta em todas —, então a variância de P_k usa a
+     *   covariância entre as medidas pelas respostas em comum
+     *   (cov(θ̂_j, θ̂_l) ≈ Σ_comum p(1−p) / (I_j·I_l), método delta para a escala).
+     *   Ignorá-la estreitaria o intervalo.
+     * - **Em relação à habilidade geral**: P_k − medida geral. Um discente forte
+     *   pontua alto em todas; a ordem entre as configurações não muda, mas a
+     *   diferença diz se o arquétipo está acima ou abaixo do próprio discente.
+     * - **Predominante**: a primeira só é "predominante" quando se separa da
+     *   segunda além do erro (z ≥ `Z`, com a covariância entre as duas). Senão a
+     *   leitura é a **combinação** das que empatam com a primeira.
+     *
+     * Configuração arquivada não entra. Leitura para investigação: os arquétipos
+     * são hipotéticos e o perfil não é atribuído ao discente.
+     *
+     * @param array $geral θ geral do discente (`estimar()`)
+     * @param array $medidas medida de cada função (`medidas_funcoes()`)
+     * @return array
+     */
+    private static function compatibilidade(array $geral, array $medidas): array {
+        $escalageral = self::escala($geral);
+        // Derivada da escala 0–100 e informação de cada função medida.
+        $derivada = [];
+        $informacao = [];
+        $variancias = [];
+        foreach ($medidas as $fid => $m) {
+            if (!$m['suficiente']) {
+                continue;
+            }
+            $theta = (float) $m['medida']['theta'];
+            $p0 = tri::prob($theta, 0.0);
+            $derivada[$fid] = 100 * $p0 * (1 - $p0);
+            $variancias[$fid] = [];
+            foreach ($m['respostas'] as $chave => $r) {
+                $p = tri::prob($theta, $r['b']);
+                $variancias[$fid][$chave] = $p * (1 - $p);
+            }
+            $informacao[$fid] = array_sum($variancias[$fid]) + 1 / (self::PRIORI_THETA ** 2);
+        }
+        $cov = static function (int $j, int $l) use ($medidas, $variancias, $informacao): float {
+            if ($j === $l) {
+                return (float) $medidas[$j]['medida']['ep'] ** 2;
+            }
+            $soma = 0.0;
+            foreach (array_intersect_key($variancias[$j], $variancias[$l]) as $chave => $vj) {
+                $soma += sqrt($vj * $variancias[$l][$chave]);
+            }
+            return $soma / ($informacao[$j] * $informacao[$l]);
+        };
+
+        $configuracoes = [];
+        $coeficientes = [];
+        foreach (configuracoes_cognitivas::listar() as $configuracao) {
+            if (!empty($configuracao['arquivado'])) {
+                continue;
+            }
+            $total = array_sum(array_column($configuracao['funcoes'], 'peso'));
+            $medidos = [];
+            $funcoes = [];
+            foreach ($configuracao['funcoes'] as $f) {
+                $fid = (int) $f['funcaoid'];
+                $suficiente = isset($derivada[$fid]);
+                $escala = $suficiente ? self::escala($medidas[$fid]['medida']) : null;
+                if ($suficiente) {
+                    $medidos[$fid] = (float) $f['peso'];
+                }
+                $funcoes[] = [
+                    'funcaoid' => $fid,
+                    'title' => $f['title'],
+                    'sigla' => $f['sigla'],
+                    'peso' => (float) $f['peso'],
+                    'parte' => (float) $f['percentual'],
+                    'medida' => $escala['medida'] ?? null,
+                    'faixa' => $escala ? self::faixa($escala['medida']) : null,
+                    'respostas' => count($medidas[$fid]['respostas'] ?? []),
+                ];
+            }
+            $somamedidos = array_sum($medidos);
+            $cobertura = $total > 0 ? $somamedidos / $total : 0.0;
+            $saida = [
+                'id' => (int) $configuracao['id'],
+                'title' => $configuracao['title'],
+                'sigla' => $configuracao['sigla'],
+                'description' => $configuracao['description'],
+                'cobertura' => round($cobertura, 3),
+                'funcoesmedidas' => count($medidos),
+                'valida' => false,
+                'motivo' => '',
+                'medida' => null,
+                'inferior' => null,
+                'superior' => null,
+                'ep' => null,
+                'relativa' => null,
+                'funcoes' => $funcoes,
+            ];
+            if (count($medidos) < configuracoes_cognitivas::MIN_FUNCOES || $cobertura < self::COBERTURA_MIN) {
+                $saida['motivo'] = count($medidos) === 0 ? 'sem-medida' : 'cobertura';
+                $configuracoes[] = $saida;
+                continue;
+            }
+            // Coeficiente de cada função na pontuação: (peso / soma medida) · derivada da escala.
+            $a = [];
+            $pontuacao = 0.0;
+            foreach ($medidos as $fid => $peso) {
+                $a[$fid] = ($peso / $somamedidos) * $derivada[$fid];
+                $pontuacao += ($peso / $somamedidos) * 100 * tri::prob((float) $medidas[$fid]['medida']['theta'], 0.0);
+            }
+            $variancia = 0.0;
+            foreach ($a as $j => $aj) {
+                foreach ($a as $l => $al) {
+                    $variancia += $aj * $al * $cov($j, $l);
+                }
+            }
+            $ep = sqrt(max(0.0, $variancia));
+            $coeficientes[$saida['id']] = $a;
+            $saida['valida'] = true;
+            $saida['medida'] = round($pontuacao, 1);
+            $saida['ep'] = round($ep, 2);
+            $saida['inferior'] = round(max(0.0, $pontuacao - self::Z * $ep), 1);
+            $saida['superior'] = round(min(100.0, $pontuacao + self::Z * $ep), 1);
+            $saida['relativa'] = $escalageral ? round($pontuacao - $escalageral['medida'], 1) : null;
+            $saida['_pontuacao'] = $pontuacao;
+            $configuracoes[] = $saida;
+        }
+
+        $validas = array_values(array_filter($configuracoes, static fn(array $c): bool => $c['valida']));
+        usort($validas, static fn(array $x, array $y): int => $y['_pontuacao'] <=> $x['_pontuacao']);
+        $predominante = ['tipo' => 'nenhuma', 'ids' => [], 'z' => null,
+            'motivo' => count($validas) === 0 ? 'sem-configuracao-valida' : 'uma-configuracao'];
+        if (count($validas) >= 2) {
+            // Covariância entre as pontuações de duas configurações (funções em comum
+            // e respostas compartilhadas entre funções diferentes).
+            $covk = static function (array $a1, array $a2) use ($cov): float {
+                $soma = 0.0;
+                foreach ($a1 as $j => $x) {
+                    foreach ($a2 as $l => $y) {
+                        $soma += $x * $y * $cov($j, $l);
+                    }
+                }
+                return $soma;
+            };
+            $primeira = $validas[0];
+            $a1 = $coeficientes[$primeira['id']];
+            $grupo = [$primeira['id']];
+            $zsegunda = null;
+            foreach (array_slice($validas, 1) as $indice => $outra) {
+                $a2 = $coeficientes[$outra['id']];
+                $var = $covk($a1, $a1) + $covk($a2, $a2) - 2 * $covk($a1, $a2);
+                $z = $var > 0 ? ($primeira['_pontuacao'] - $outra['_pontuacao']) / sqrt($var) : INF;
+                if ($indice === 0) {
+                    $zsegunda = is_finite($z) ? round($z, 2) : null;
+                }
+                if ($z < self::Z) {
+                    $grupo[] = $outra['id'];
+                }
+            }
+            $predominante = [
+                'tipo' => count($grupo) === 1 ? 'unica' : 'combinada',
+                'ids' => $grupo,
+                'z' => $zsegunda,
+                'motivo' => '',
+            ];
+        }
+        $ordem = array_flip(array_column($validas, 'id'));
+        usort($configuracoes, static fn(array $x, array $y): int
+            => ($ordem[$x['id']] ?? PHP_INT_MAX) <=> ($ordem[$y['id']] ?? PHP_INT_MAX) ?: strcasecmp($x['title'], $y['title']));
+        foreach ($configuracoes as $indice => $c) {
+            unset($configuracoes[$indice]['_pontuacao']);
+            $configuracoes[$indice]['predominante'] = in_array($c['id'], $predominante['ids'], true);
+        }
+        return [
+            'geral' => $escalageral,
+            'z' => self::Z,
+            'coberturamin' => self::COBERTURA_MIN,
+            'minrespostas' => self::MIN_RESPOSTAS,
+            'predominante' => $predominante,
+            'configuracoes' => $configuracoes,
+        ];
+    }
+
+    /**
+     * Orientação pedagógica (fase 4): as funções a priorizar e os pontos de apoio.
+     *
+     * Uma função é **prioridade** quando tem medida suficiente e ao menos um sinal:
+     * fica abaixo da habilidade do próprio discente (mapa, com Bonferroni), o
+     * intervalo inteiro está na faixa inicial, ou a leitura estado × traço aponta
+     * dificuldade prolongada ou momentânea. Para cada uma vão os motivos, as
+     * **metodologias indicadas** no cadastro da função e, das condições da aula,
+     * as **favoráveis** (metodologia com efeito positivo significativo para este
+     * discente) e as **desfavoráveis** (a rever). **Pontos de apoio** são as
+     * funções mais desenvolvidas que o próprio discente ou com o intervalo inteiro
+     * em consolidado/avançado. É sugestão para o professor, não prescrição.
+     *
+     * @param array $leituras saída de `ler_funcao()` (categoria e condições)
+     * @param array $mapa saída de `mapa()`
+     * @return array
+     */
+    private static function orientacao(array $leituras, array $mapa): array {
+        global $DB;
+        $porleitura = [];
+        foreach ($leituras as $leitura) {
+            $porleitura[(int) $leitura['id']] = $leitura;
+        }
+        $nomes = competencias::nomes_metodologias();
+        $indicadas = [];
+        foreach ($DB->get_records_select(competencias::TABELA_FUNCAO_COGNITIVA, 'metodologiaids IS NOT NULL', null, '',
+                'id, metodologiaids') as $registro) {
+            foreach (comum::ids_array($registro->metodologiaids) as $mid) {
+                if (isset($nomes[$mid])) {
+                    $indicadas[(int) $registro->id][] = ['id' => $mid, 'title' => $nomes[$mid]];
+                }
+            }
+        }
+        $prioridades = [];
+        $apoios = [];
+        foreach ($mapa['funcoes'] as $funcao) {
+            if (!$funcao['suficiente'] || !$funcao['escala']) {
+                continue;
+            }
+            $fid = (int) $funcao['id'];
+            $leitura = $porleitura[$fid] ?? null;
+            $motivos = [];
+            if (($funcao['relativo']['classe'] ?? '') === 'desenvolver') {
+                $motivos[] = 'abaixo-do-discente';
+            }
+            if (($funcao['faixa']['superior'] ?? '') === 'inicial') {
+                $motivos[] = 'faixa-inicial';
+            }
+            if ($leitura && in_array($leitura['categoria'], ['prolongada', 'momentanea'], true)) {
+                $motivos[] = $leitura['categoria'];
+            }
+            $base = [
+                'funcaoid' => $fid,
+                'nome' => $funcao['nome'],
+                'sigla' => $funcao['sigla'],
+                'medida' => $funcao['escala']['medida'],
+                'faixa' => $funcao['faixa']['valor'] ?? null,
+            ];
+            if ($motivos) {
+                $condicoes = $leitura['condicoes'] ?? [];
+                $prioridades[] = $base + [
+                    'motivos' => $motivos,
+                    'metodologias' => $indicadas[$fid] ?? [],
+                    'favoraveis' => array_values(array_map(static fn(array $c): array => [
+                        'rotulo' => $c['rotulo'], 'efeito' => $c['efeito'],
+                    ], array_filter($condicoes, static fn(array $c): bool => $c['favoravel'] && $c['tipo'] === 'metodologia'))),
+                    'desfavoraveis' => array_values(array_map(static fn(array $c): array => [
+                        'rotulo' => $c['rotulo'], 'tipo' => $c['tipo'], 'efeito' => $c['efeito'],
+                    ], array_filter($condicoes, static fn(array $c): bool => $c['desfavoravel']))),
+                ];
+                continue;
+            }
+            $forte = ($funcao['relativo']['classe'] ?? '') === 'forte';
+            $alta = in_array($funcao['faixa']['inferior'] ?? '', ['consolidado', 'avancado'], true);
+            if ($forte || $alta) {
+                $apoios[] = $base + ['motivos' => array_values(array_filter([
+                    $forte ? 'acima-do-discente' : null,
+                    $alta ? 'faixa-alta' : null,
+                ]))];
+            }
+        }
+        usort($prioridades, static fn(array $a, array $b): int
+            => (count($b['motivos']) <=> count($a['motivos'])) ?: ($a['medida'] <=> $b['medida']));
+        usort($apoios, static fn(array $a, array $b): int => $b['medida'] <=> $a['medida']);
+        return [
+            'prioridades' => $prioridades,
+            'apoios' => $apoios,
+            'semindicacao' => count(array_filter($prioridades, static fn(array $p): bool => !$p['metodologias'])),
+        ];
+    }
+
+    /**
+     * θ na escala 0–100: chance de acerto num item de dificuldade média (b = 0),
+     * com o intervalo de 95%.
+     *
+     * @param array $medida ['theta','ep','n'] de `estimar()`
+     * @return array|null ['medida','inferior','superior']
+     */
+    private static function escala(array $medida): ?array {
+        if ($medida['theta'] === null) {
+            return null;
+        }
+        $theta = (float) $medida['theta'];
+        $banda = self::Z * (float) $medida['ep'];
+        return [
+            'medida' => round(100 * tri::prob($theta, 0.0), 1),
+            'inferior' => round(100 * tri::prob($theta - $banda, 0.0), 1),
+            'superior' => round(100 * tri::prob($theta + $banda, 0.0), 1),
+        ];
+    }
+
+    /**
+     * Faixa de um valor da escala 0–100 (`FAIXAS`).
+     *
+     * @param float $valor
+     * @return string
+     */
+    private static function faixa(float $valor): string {
+        $saida = array_key_first(self::FAIXAS);
+        foreach (self::FAIXAS as $chave => $piso) {
+            if ($valor >= $piso) {
+                $saida = $chave;
+            }
+        }
+        return (string) $saida;
+    }
+
+    /**
+     * θ da função semana a semana (segunda a domingo, no fuso do site), só nas
+     * semanas com ao menos três respostas.
+     *
+     * @param array $respostas lista de ['b','x','time']
+     * @return array lista de ['data','medida','inferior','superior','respostas']
+     */
+    private static function evolucao(array $respostas): array {
+        $porsemana = [];
+        foreach ($respostas as $resposta) {
+            $dia = (int) strtotime(date('Y-m-d', $resposta['time']));
+            $segunda = (int) strtotime('-' . ((int) date('N', $dia) - 1) . ' day', $dia);
+            $porsemana[$segunda][] = $resposta;
+        }
+        ksort($porsemana);
+        $saida = [];
+        foreach ($porsemana as $segunda => $lista) {
+            $escala = self::escala(self::estimar($lista));
+            if ($escala === null) {
+                continue;
+            }
+            $saida[] = ['data' => $segunda, 'respostas' => count($lista)] + $escala;
+        }
+        return $saida;
+    }
+
+    /**
+     * Quantil da normal padrão (busca binária sobre `normal()`).
+     *
+     * @param float $p probabilidade acumulada, entre 0 e 1
+     * @return float
+     */
+    private static function quantil_normal(float $p): float {
+        $baixo = -10.0;
+        $alto = 10.0;
+        for ($passo = 0; $passo < 80; $passo++) {
+            $meio = ($baixo + $alto) / 2;
+            if (self::normal($meio) < $p) {
+                $baixo = $meio;
+            } else {
+                $alto = $meio;
+            }
+        }
+        return ($baixo + $alto) / 2;
     }
 
     /**

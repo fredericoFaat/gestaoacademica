@@ -2,8 +2,8 @@
  * Tipos do Plano de aprendizagem editável (AGENTS.md §16): o retorno de
  * `planos_aprendizagem::plano()` e dos catálogos de curso e unidade didática.
  */
-import { chave } from '../../lib/calendario';
-import { SEM_DATA, dataCurta } from '../../lib/datas';
+import { chaveDoDia } from '../../lib/calendario';
+import { SEM_DATA, dataDoCalendario, isoNoFusoSite } from '../../lib/datas';
 
 export type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
 
@@ -43,11 +43,39 @@ export interface UnidadePlano {
 }
 
 /** Um evento do tópico com o que o plano escolheu para ele. */
+/** Item com Título (e sigla) do plano do discente no evento. */
+export interface ItemPlanoDiscente {
+    id: number;
+    title: string;
+    sigla?: string;
+}
+
+/** Plano do discente no evento, gravado pelo Diário de plano de aprendizagem. */
+export interface PlanoDiscenteEvento {
+    observacao: string;
+    /** Ids das legendas de fatos observados (a edição pelo Plano). */
+    fatolegendaids?: number[];
+    fatos: ItemPlanoDiscente[];
+    metodologias: ItemPlanoDiscente[];
+    ementas: ItemPlanoDiscente[];
+    conteudos: ItemPlanoDiscente[];
+    registradopor: string;
+    timemodified: number;
+}
+
 export interface EventoTopico {
     eventoid: number;
     metodologiaids: number[];
     ementaids: number[];
     conteudoids: number[];
+    /** Plano do discente escolhido no evento (null sem registro ou sem discente). */
+    discente?: PlanoDiscenteEvento | null;
+    /** O discente escolhido está presente numa lista do evento (o registro pode nascer pelo plano). */
+    presente?: boolean;
+    /** Presença do discente no evento pela lista: 'P', 'A' ou '' (sem marcação). */
+    presenca?: string;
+    /** Quantos discentes têm o diário registrado no evento (só para quem edita). */
+    registros?: number;
 }
 
 export interface Topico {
@@ -63,9 +91,15 @@ export interface EventoProgramacao {
     id: number;
     nome: string;
     data: number;
+    /** Data do calendário (`aaaa-mm-dd`) no fuso do site: é ela que decide o dia. */
+    datacalendario?: string;
     starttime: string;
     endtime: string;
     agenda: string;
+    /** Unidades para as quais a lista de presença reprogramou o evento (saiu desta). */
+    reprogramadopara?: string[];
+    /** Unidades originais do evento reprogramado para esta unidade. */
+    reprogramadode?: string[];
 }
 
 export interface Competencia {
@@ -83,6 +117,13 @@ export interface ConteudoPlano {
     situacao: Situacao;
     /** Algum evento de algum tópico já trabalha o conteúdo. */
     noplano: boolean;
+    /** Quantos eventos distintos do plano (gravado) trabalham o conteúdo. */
+    eventos: number;
+    /**
+     * Progresso do discente escolhido (null sem discente), pela mesma regra da
+     * situação gravada: eventos que valem para ele e quantos têm o diário dele.
+     */
+    progresso?: { feitos: number; total: number } | null;
     competencias: Competencia[];
 }
 
@@ -92,6 +133,8 @@ export interface EmentaPlano {
     descricao: string;
     situacao: Situacao;
     noplano: boolean;
+    /** Quantos eventos distintos do plano (gravado) trabalham a ementa. */
+    eventos: number;
     conteudos: ConteudoPlano[];
 }
 
@@ -132,11 +175,17 @@ export interface Plano {
     discenteid: number;
     discentes: { id: number; nome: string }[];
     topicos: Topico[];
+    /** Eventos reprogramados para esta unidade que nenhum tópico dela trabalha. */
+    reprogramados?: EventoTopico[];
     eventos: EventoProgramacao[];
     metodologias: { id: number; titulo: string; sigla: string }[];
     ementas: EmentaPlano[];
     avaliacoes: { vinculos: VinculoAvaliacoes[]; tipos: { id: number; title: string }[] };
     podeeditar: boolean;
+    /** Legendas da modalidade Fatos observados (só para quem edita a unidade). */
+    fatos?: { id: number; titulo: string; sigla: string }[];
+    /** Abertura e fechamento dos questionários das avaliações (0 = sem data). */
+    quizdatas?: Record<number, { timeopen: number; timeclose: number }>;
 }
 
 /**
@@ -146,9 +195,10 @@ export interface Plano {
  * meia-noite local, então a data passa pelo calendário do navegador antes de
  * virar chave (§6: fuso do site ≠ fuso do navegador).
  */
-export function diaDoEvento(ts: number): number {
-    const data = new Date(ts * 1000);
-    return chave(new Date(data.getFullYear(), data.getMonth(), data.getDate()));
+export function diaDoEvento(evento: { data: number; datacalendario?: string }): number {
+    // A data do calendário vem no fuso do site; o timestamp, lido no fuso do
+    // navegador, cairia no dia anterior (00:00 de Londres = 21:00 em Brasília).
+    return chaveDoDia(evento.datacalendario || isoNoFusoSite(evento.data));
 }
 
 /** Rótulo do evento: data, horário, nome e agenda. */
@@ -156,7 +206,7 @@ export function rotuloEvento(evento: EventoProgramacao | undefined): string {
     if (!evento) {
         return 'Evento que saiu da programação';
     }
-    const data = evento.data ? dataCurta(evento.data) : SEM_DATA;
+    const data = evento.data ? dataDoCalendario(evento.datacalendario, evento.data) : SEM_DATA;
     return `${data} · ${evento.starttime}–${evento.endtime} · ${evento.nome}${evento.agenda ? ` (${evento.agenda})` : ''}`;
 }
 

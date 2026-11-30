@@ -595,9 +595,6 @@ class listas_presenca {
                 'motivosigla' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['sigla'] ?? ''),
                 // Observação opcional do discente, registrada na criação da lista.
                 'observacao' => (string) ($aluno->observacao ?? ''),
-                'fatolegendaids' => [],
-                'fatos' => [],
-                'fatosiglas' => [],
             ];
         }
         // Turmas e subturmas dos discentes da lista: é o "esquadrão/esquadrilha"
@@ -718,8 +715,6 @@ class listas_presenca {
             'cursoid' => (int) $lista->cursoid,
             'cursonome' => $curso ? $curso->fullname : '',
             'observacoes' => (string) ($lista->observacoes ?? ''),
-            'diario' => false,
-            'fatos' => [],
             'timecreated' => (int) $enquete->timecreated,
             'eventos' => self::eventos_da_lista((int) $lista->id),
             'alunos' => $alunos,
@@ -759,7 +754,16 @@ class listas_presenca {
     public static function eventos_da_lista(int $listaid): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_EVENTO, ['listaid' => $listaid], 'data ASC, starttime ASC, id ASC') as $evento) {
+        // A agenda do evento da programação (0 = o evento saiu dela): a edição da
+        // lista reabre a matriz nas agendas dos eventos gravados.
+        $sql = "SELECT le.*, COALESCE(p.agendaid, 0) AS agendaid
+                  FROM {" . self::TABELA_EVENTO . "} le
+             LEFT JOIN {" . programacao::TABELA_EVENTO . "} ev ON ev.id = le.eventoid
+             LEFT JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+             LEFT JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = d.programacaoid
+                 WHERE le.listaid = :listaid
+              ORDER BY le.data ASC, le.starttime ASC, le.id ASC";
+        foreach ($DB->get_records_sql($sql, ['listaid' => $listaid]) as $evento) {
             $saida[] = self::formatar_evento_lista($evento);
         }
         return $saida;
@@ -776,11 +780,14 @@ class listas_presenca {
             'id' => (int) $evento->id,
             'eventoid' => (int) $evento->eventoid,
             'data' => (int) $evento->data,
+            // Data do calendário no fuso do site (o dia é a meia-noite do site).
+            'datacalendario' => date('Y-m-d', (int) $evento->data),
             'nome' => (string) $evento->name,
             'starttime' => (string) $evento->starttime,
             'endtime' => (string) $evento->endtime,
             'unidadeids' => comum::ids_array(json_decode((string) $evento->unidadeids, true)),
             'courseids' => comum::ids_array(json_decode((string) $evento->courseids, true)),
+            'agendaid' => (int) ($evento->agendaid ?? 0),
         ];
     }
 
@@ -822,10 +829,13 @@ class listas_presenca {
         // do Moodle: o evento só entra com o papel de docente no curso vinculado
         // à unidade didática dele.
         $unidadesdocente = [];
+        // Unidades só com a designação em vigor (antes do papel no curso): separa o
+        // motivo do bloqueio no selo do evento — sem designação vigente ou sem papel.
+        $unidadesdesignadas = [];
         if ($exigepapeldocente) {
-            $unidadesdocente = docencias::unidades_em_vigor($userid);
-            if ($unidadesdocente) {
-                $unidadesdocente = self::unidades_com_papel_docente($unidadesdocente, $userid);
+            $unidadesdesignadas = docencias::unidades_em_vigor($userid);
+            if ($unidadesdesignadas) {
+                $unidadesdocente = self::unidades_com_papel_docente($unidadesdesignadas, $userid);
             }
         }
         // Uma ou mais agendas: a lista de presença monta o encontro a partir de
@@ -882,24 +892,49 @@ class listas_presenca {
         // lista e evento em TABELA_EVENTO).
         $idsdoseventos = array_map(static fn(\stdClass $evento): int => (int) $evento->id, $registros);
         $listasporevento = self::listas_por_evento($idsdoseventos);
-        // Diário de instrução: quantos diários já registram cada evento (a matriz
-        // do diário mostra a contagem no card, como a de listas na lista).
-        $diariosporevento = [];
-        if ($exigepapeldocente && $idsdoseventos) {
-            foreach (diarios::por_eventos(array_values($idsdoseventos)) as $eventoid => $vinculos) {
-                $diariosporevento[(int) $eventoid] = count($vinculos);
+        // Diário de plano de aprendizagem: quantos discentes já têm o plano gravado
+        // em cada evento (a matriz do diário mostra a contagem no card).
+        $diariosporevento = $exigepapeldocente && $idsdoseventos
+            ? diarios::contagem_por_eventos(array_values($idsdoseventos))
+            : [];
+        // Diário de plano de aprendizagem: quais eventos têm plano montado no serviço
+        // Plano de aprendizagem (ao menos um tópico cita o evento). A matriz mostra o
+        // selo e a tela só habilita o Abrir diário com todos os eventos planejados.
+        // Na lista de presença o plano não é exigido, mas a mesma leitura alimenta o
+        // aviso/atalho "Montar plano" quando a unidade do evento ainda não tem plano.
+        $planejadosporevento = $idsdoseventos
+            ? planos_aprendizagem::eventos_planejados(array_values($idsdoseventos))
+            : [];
+        // Quais unidades dos eventos têm alguma linha no plano: separa "a unidade
+        // ainda não tem plano" de "o plano da unidade não cita este evento".
+        $unidadesdoseventos = [];
+        foreach ($registros as $evento) {
+            foreach (comum::ids_array(json_decode((string) $evento->unidadeids, true)) as $unidadeid) {
+                $unidadesdoseventos[$unidadeid] = $unidadeid;
             }
         }
+        $unidadescomplano = $unidadesdoseventos
+            ? planos_aprendizagem::unidades_com_plano(array_values($unidadesdoseventos))
+            : [];
         // Reprogramações registradas por listas de presença em cada evento.
         $reprogramacoesporevento = self::reprogramacoes_por_eventos($idsdoseventos);
         // As unidades permitidas de cada evento decidem o curso e o projeto herdado:
         // resolve as duas relações em lote, não uma consulta por evento.
         $permitidasporevento = [];
         $docenciaporevento = [];
+        $bloqueioporevento = [];
         $estudanteporevento = [];
         $unidadespermitidas = [];
         foreach ($registros as $evento) {
             $unidadesdoevento = comum::ids_array(json_decode((string) $evento->unidadeids, true));
+            if ($exigepapeldocente) {
+                // Diário: com reprogramação na lista de presença, a designação e o
+                // diário são da unidade reprogramada (`diarios::reprogramadas()`).
+                $reprogramadas = comum::ids_array(array_column($reprogramacoesporevento[(int) $evento->id] ?? [], 'unidadeid'));
+                if ($reprogramadas) {
+                    $unidadesdoevento = $reprogramadas;
+                }
+            }
             $docencia = array_values(array_intersect($unidadesdoevento, $unidadesdocente));
             $subturmasevento = comum::ids_array(json_decode((string) ($evento->subturmaids ?? ''), true));
             $souestudante = (bool) array_intersect($subturmasevento, $minhassubturmas);
@@ -911,6 +946,12 @@ class listas_presenca {
             // evento definem curso e projeto. Diário: só a unidade da designação.
             $permitidas = $exigepapeldocente ? $docencia : $unidadesdoevento;
             $docenciaporevento[(int) $evento->id] = $docencia;
+            // Diário sem unidade habilitada: 'designacao' quando nenhuma unidade do
+            // evento tem designação vigente do usuário; 'papel' quando tem, mas sem o
+            // papel de docente no curso do Moodle vinculado a ela.
+            $bloqueioporevento[(int) $evento->id] = (!$exigepapeldocente || $docencia)
+                ? ''
+                : (array_intersect($unidadesdoevento, $unidadesdesignadas) ? 'papel' : 'designacao');
             $estudanteporevento[(int) $evento->id] = $souestudante;
             $permitidasporevento[(int) $evento->id] = $permitidas;
             $unidadespermitidas = array_merge($unidadespermitidas, $permitidas);
@@ -950,6 +991,8 @@ class listas_presenca {
                 'tempolimite' => self::tempo_limite_da_agenda($evento->tempolimite ?? 0),
                 'unidadeids' => $unidades,
                 'unidadesdocente' => $docenciaporevento[(int) $evento->id],
+                // Diário: por que o evento não é selecionável ('' quando é).
+                'bloqueiodocencia' => $bloqueioporevento[(int) $evento->id],
                 // Discente da subturma do evento: é quem monta a lista (§11).
                 'souestudante' => $souestudante,
                 // Quantidade de listas de presença que já registram este evento.
@@ -957,6 +1000,15 @@ class listas_presenca {
                 // Quantidade de diários de instrução que já registram este evento
                 // (só na leitura do diário; na lista vai 0).
                 'diarios' => $diariosporevento[(int) $evento->id] ?? 0,
+                // O evento está no plano de aprendizagem (o diário exige; a lista só
+                // avisa).
+                'planejado' => isset($planejadosporevento[(int) $evento->id]),
+                // Por que o evento não está no plano ('' quando está): a unidade
+                // didática não tem plano nenhum ('unidade') ou o plano dela não
+                // cita o evento ('evento'). O diário mostra o motivo e o atalho; a
+                // lista mostra o atalho quando a unidade não tem plano.
+                'planomotivo' => isset($planejadosporevento[(int) $evento->id]) ? ''
+                    : (array_intersect($unidades, array_keys($unidadescomplano)) ? 'evento' : 'unidade'),
                 // Reprogramações (unidade didática escolhida) já registradas no evento.
                 'reprogramacoes' => $reprogramacoesporevento[(int) $evento->id] ?? [],
                 'unidades' => array_values(array_map(
@@ -1487,10 +1539,13 @@ class listas_presenca {
     /**
      * Ids das subturmas em que o usuário é estudante, em lote.
      *
+     * Também é o recorte do Plano de aprendizagem do discente
+     * (`planos_aprendizagem::plano()`).
+     *
      * @param int $userid
      * @return int[]
      */
-    private static function subturmas_do_usuario(int $userid): array {
+    public static function subturmas_do_usuario(int $userid): array {
         global $DB;
         $saida = [];
         foreach ($DB->get_records('local_gestaoacademica_subturma', null, '', 'id, userids') as $subturma) {
@@ -1632,13 +1687,30 @@ class listas_presenca {
      */
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
+        // Edição (só a gestão, conferido na API): regrava o snapshot — Título,
+        // eventos, presenças, motivos, observações e as declarações — sem recopiar
+        // o fluxo. Modalidade, fluxo, check-list e docente designado ficam como na
+        // criação (o docente é dono de uma etapa); a subturma e o prazo, conferidos
+        // na criação, não são exigidos de quem corrige.
+        $enqueteid = (int) ($dados['id'] ?? 0);
+        $editando = $enqueteid > 0;
+        $listaexistente = null;
+        if ($editando) {
+            $listaexistente = $DB->get_record(self::TABELA_LISTA, ['enqueteid' => $enqueteid]);
+            if (!$listaexistente || !$DB->record_exists(enquetes::TABELA_ENQUETE,
+                    ['id' => $enqueteid, 'modalidade' => self::MODALIDADE])) {
+                throw new \moodle_exception('erro_lista_presenca_invalida', 'local_gestaoacademica');
+            }
+        }
         // A **modalidade de lista de presença** escolhida define a modalidade de fluxo
         // e a check-list (como o diário de rotina, §11): o tipo do cliente é ignorado.
         // Sem modalidade — o CSV, que traz `tipocodigo` — o tipo vem do payload, sem
         // check-list.
-        $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+        $modalidadeid = $editando ? 0 : (int) ($dados['modalidadeid'] ?? 0);
         $checklistid = 0;
-        if ($modalidadeid > 0) {
+        if ($editando) {
+            $tipoid = (int) $listaexistente->tipoid;
+        } else if ($modalidadeid > 0) {
             $modalidade = $DB->get_record(lista_modalidades::TABELA_MODALIDADE, ['id' => $modalidadeid]);
             if (!$modalidade || !empty($modalidade->arquivado)) {
                 throw new \moodle_exception('erro_modalidade_lista_invalida', 'local_gestaoacademica');
@@ -1655,11 +1727,12 @@ class listas_presenca {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_lista_presenca_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
+        // Na edição o fluxo já foi copiado: a modalidade de fluxo não é revalidada.
+        if (!$editando && !enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
         }
         // "Fora do fluxo" (§11) é só do formulário: aqui o fluxo é sempre o normal.
-        $acompanhamento = tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
+        $acompanhamento = $editando ? null : tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid);
         // O tempo limite vem da agenda do primeiro evento (abaixo) e a lista grava
         // o snapshot na gravação.
         $tempolimite = self::TEMPO_LIMITE;
@@ -1714,7 +1787,7 @@ class listas_presenca {
             // turma" declarada. A designação de docente não é critério — o
             // docente designado é quem **recebe** a lista.
             if (
-                !$presencadeturma
+                !$editando && !$presencadeturma
                     && !self::usuario_em_subturmas($userid, comum::ids_array($evento->subturmaids ?? []))
             ) {
                 throw new \moodle_exception('erro_lista_presenca_sem_docencia', 'local_gestaoacademica');
@@ -1723,7 +1796,7 @@ class listas_presenca {
             // o tempo limite; antes de começar também é fora do prazo. Fora dela,
             // só com "Acesso irregular" declarado.
             $inicioevento = (int) $evento->data + self::segundos_do_horario((string) $evento->starttime);
-            if (!$acessoirregular && !self::dentro_do_prazo($evento, time())) {
+            if (!$editando && !$acessoirregular && !self::dentro_do_prazo($evento, time())) {
                 throw new \moodle_exception('erro_lista_presenca_fora_do_prazo', 'local_gestaoacademica');
             }
             $permitidas = $unidadesevento;
@@ -1817,9 +1890,14 @@ class listas_presenca {
         }
         // Docente designado para a unidade didática: é ele que recebe a lista,
         // registra o parecer (ou não) e encaminha para a primeira tarefa do fluxo.
-        $docenteid = (int) ($dados['docenteid'] ?? 0);
-        $docenteausente = (int) ($dados['docenteausente'] ?? 0) ? 1 : 0;
-        if ($docenteid > 0) {
+        $docenteid = $editando ? (int) $listaexistente->docenteid : (int) ($dados['docenteid'] ?? 0);
+        $docenteausente = $editando
+            ? (int) $listaexistente->docenteausente
+            : ((int) ($dados['docenteausente'] ?? 0) ? 1 : 0);
+        if ($editando) {
+            // O docente designado é dono da etapa 1 do fluxo: a edição o preserva.
+            $docenteid = (int) $listaexistente->docenteid;
+        } else if ($docenteid > 0) {
             $docentes = array_column(self::docentes_das_unidades($unidadesregistro), 'id');
             if (!in_array($docenteid, $docentes, true)) {
                 throw new \moodle_exception('erro_lista_presenca_docente', 'local_gestaoacademica');
@@ -1835,12 +1913,52 @@ class listas_presenca {
             // confirmação (§6). Vazio, o servidor monta o automático:
             // `<sigla do projeto>_<sigla da unidade>_<data do evento>_<evento>_` + 4 números.
             $codigo = trim((string) ($dados['title'] ?? ''));
+            if ($codigo === '' && $editando) {
+                // Edição sem Título: preserva o gravado (§6).
+                $codigo = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'title', ['id' => $enqueteid], MUST_EXIST);
+            }
             if ($codigo === '') {
                 $codigo = self::proximo_titulo(
                     $projetoid,
                     array_map(static fn($evento): int => (int) $evento->id, $eventos),
                     $unidadereprogramadaid
                 );
+            }
+            if ($editando) {
+                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo, $enqueteid);
+                $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
+                    'id' => $enqueteid,
+                    'title' => $codigo,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+                $listaid = (int) $listaexistente->id;
+                $DB->update_record(self::TABELA_LISTA, (object) [
+                    'id' => $listaid,
+                    'tempolimite' => $tempolimite,
+                    'projetoid' => $projetoid,
+                    'cursoid' => $cursoid,
+                    'acessoirregular' => $acessoirregular,
+                    'presencadeturma' => $presencadeturma,
+                    'reprogramacao' => $reprogramacao,
+                    'unidadereprogramadaid' => $unidadereprogramadaid,
+                    'observacoes' => (string) ($dados['observacoes'] ?? ''),
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+                // A retificação de presença (Relatório por discente) fica com o
+                // discente quando a marcação não muda na edição.
+                $retificacoes = [];
+                foreach ($DB->get_records(self::TABELA_ALUNO, ['listaid' => $listaid], '',
+                        'id, userid, presenca, retificada, presencaoriginal, timecreated') as $antigo) {
+                    $retificacoes[(int) $antigo->userid] = $antigo;
+                }
+                $DB->delete_records(self::TABELA_EVENTO, ['listaid' => $listaid]);
+                $DB->delete_records(self::TABELA_ALUNO, ['listaid' => $listaid]);
+                self::gravar_snapshot($listaid, $eventos, $reprogramacao, $unidadesregistro,
+                    $permitidasporevento, $presencas, $motivos, $observacoesalunos, $userid, $agora, $retificacoes);
+                $transacao->allow_commit();
+                return $enqueteid;
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             // Check-list da modalidade: snapshot com `cumprido: false`, marcado pelo
@@ -1886,39 +2004,8 @@ class listas_presenca {
                 'usermodified' => $userid,
             ]);
 
-            $ordem = 0;
-            foreach ($eventos as $evento) {
-                // Com reprogramação, o snapshot do evento leva a unidade escolhida:
-                // é dele que frequência, diagnóstico e histórico leem a presença.
-                $permitidas = $reprogramacao
-                    ? $unidadesregistro
-                    : ($permitidasporevento[(int) $evento->id] ?? []);
-                $DB->insert_record(self::TABELA_EVENTO, (object) [
-                    'listaid' => $listaid,
-                    'eventoid' => (int) $evento->id,
-                    'data' => (int) $evento->data,
-                    'name' => (string) $evento->name,
-                    'starttime' => (string) $evento->starttime,
-                    'endtime' => (string) $evento->endtime,
-                    'unidadeids' => json_encode($permitidas),
-                    'courseids' => json_encode(self::cursos_das_unidades($permitidas)),
-                    'sortorder' => $ordem++,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                ]);
-            }
-            foreach ($presencas as $alunoid => $presenca) {
-                $DB->insert_record(self::TABELA_ALUNO, (object) [
-                    'listaid' => $listaid,
-                    'userid' => $alunoid,
-                    'presenca' => $presenca,
-                    'motivolegendaid' => (int) ($motivos[$alunoid] ?? 0),
-                    'observacao' => $observacoesalunos[$alunoid] ?? null,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-            }
+            self::gravar_snapshot($listaid, $eventos, $reprogramacao, $unidadesregistro,
+                $permitidasporevento, $presencas, $motivos, $observacoesalunos, $userid, $agora);
 
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
             // O docente escolhido ganha uma tarefa **nova**, a primeira do fluxo
@@ -1935,6 +2022,64 @@ class listas_presenca {
             throw $e;
         }
         return $enqueteid;
+    }
+
+    /**
+     * Grava os eventos e as presenças da lista (criação e edição).
+     *
+     * @param int $listaid
+     * @param array $eventos eventos da programação carregados
+     * @param int $reprogramacao 1 = o snapshot leva a unidade da reprogramação
+     * @param int[] $unidadesregistro unidade(s) da lista
+     * @param array $permitidasporevento evento => unidades do encontro
+     * @param array $presencas userid => P/A
+     * @param array $motivos userid => legenda do motivo
+     * @param array $observacoesalunos userid => observação
+     * @param int $userid
+     * @param int $agora
+     * @param array $retificacoes userid => linha anterior (edição): preserva a retificação
+     */
+    private static function gravar_snapshot(int $listaid, array $eventos, int $reprogramacao, array $unidadesregistro,
+            array $permitidasporevento, array $presencas, array $motivos, array $observacoesalunos, int $userid,
+            int $agora, array $retificacoes = []): void {
+        global $DB;
+        $ordem = 0;
+        foreach ($eventos as $evento) {
+            // Com reprogramação, o snapshot do evento leva a unidade escolhida:
+            // é dele que frequência, diagnóstico e histórico leem a presença.
+            $permitidas = $reprogramacao
+                ? $unidadesregistro
+                : ($permitidasporevento[(int) $evento->id] ?? []);
+            $DB->insert_record(self::TABELA_EVENTO, (object) [
+                'listaid' => $listaid,
+                'eventoid' => (int) $evento->id,
+                'data' => (int) $evento->data,
+                'name' => (string) $evento->name,
+                'starttime' => (string) $evento->starttime,
+                'endtime' => (string) $evento->endtime,
+                'unidadeids' => json_encode($permitidas),
+                'courseids' => json_encode(self::cursos_das_unidades($permitidas)),
+                'sortorder' => $ordem++,
+                'timecreated' => $agora,
+                'timemodified' => $agora,
+            ]);
+        }
+        foreach ($presencas as $alunoid => $presenca) {
+            $antigo = $retificacoes[$alunoid] ?? null;
+            $mantem = $antigo && (string) $antigo->presenca === $presenca;
+            $DB->insert_record(self::TABELA_ALUNO, (object) [
+                'listaid' => $listaid,
+                'userid' => $alunoid,
+                'presenca' => $presenca,
+                'motivolegendaid' => (int) ($motivos[$alunoid] ?? 0),
+                'observacao' => $observacoesalunos[$alunoid] ?? null,
+                'retificada' => $mantem ? (int) ($antigo->retificada ?? 0) : 0,
+                'presencaoriginal' => $mantem ? ($antigo->presencaoriginal ?? null) : null,
+                'timecreated' => $antigo ? (int) $antigo->timecreated : $agora,
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ]);
+        }
     }
 
     /**
@@ -2127,8 +2272,6 @@ class listas_presenca {
                 // Assinatura da lista: docente, parecer e data, para o relatório e
                 // a impressão/PDF mostrarem quem assinou.
                 'assinatura' => self::assinatura($enqueteid, $detalhe),
-                'diario' => false,
-                'fatos' => [],
             ],
             'eventos' => $detalhe['eventos'],
             'alunos' => $detalhe['alunos'],

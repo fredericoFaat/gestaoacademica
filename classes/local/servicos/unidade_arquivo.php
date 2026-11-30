@@ -133,7 +133,9 @@ class unidade_arquivo {
         try {
             $temporario = self::materializar_xml($caminho);
             self::validar_xml_em_fluxo($temporario);
-            $planos = self::extrair_planos_em_fluxo($temporario);
+            // O nome do arquivo original identifica o projeto didático, que não
+            // traz o nome da unidade no documento.
+            $planos = self::extrair_planos_em_fluxo($temporario, basename($caminho));
             if (!$planos) {
                 throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
             }
@@ -167,13 +169,23 @@ class unidade_arquivo {
         // sem nome, documento sem ementa) não pode ser resolvido por seleção.
         $estrutural = false;
         foreach ($planos as $indiceplano => $plano) {
+            // O plano do projeto didático tem a ficha na própria unidade (sem
+            // identificação de disciplina, sem ementas): o tipo é sempre o fixo.
+            $ehprojeto = (($plano['tipo'] ?? '') === 'projeto');
             // Tipo de unidade: código (documentos antigos), nome do tipo numa linha
             // própria, ou nenhum — o padrão atual não repete o tipo no documento.
             $tipocodigo = (string) ($plano['tipocodigo'] ?? '');
             $tiponomeinformado = trim((string) ($plano['tiponome'] ?? ''));
             $tiporef = $tipocodigo !== '' ? $tipocodigo : $tiponomeinformado;
             $tipo = false;
-            if ($tipocodigo !== '') {
+            if ($ehprojeto) {
+                $tipo = $DB->get_record(
+                    unidades::TABELA_TIPO,
+                    ['name' => unidades::TIPO_PROJETO_DIDATICO],
+                    'id, name, title',
+                    IGNORE_MULTIPLE
+                );
+            } else if ($tipocodigo !== '') {
                 $tipo = $DB->get_record(unidades::TABELA_TIPO, ['title' => $tipocodigo], 'id, name, title', IGNORE_MULTIPLE);
             } else if ($tiponomeinformado !== '') {
                 $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $tiponomeinformado], 'id, name, title', IGNORE_MULTIPLE);
@@ -236,7 +248,7 @@ class unidade_arquivo {
             }
 
             $tipopadrao = false;
-            if (!$tipo && $tiporef === '') {
+            if (!$ehprojeto && !$tipo && $tiporef === '') {
                 // A unidade nova assume a primeira categoria fixa: o documento
                 // padrão não traz o tipo e a gravação precisa de um.
                 $padrao = unidades::TIPOS_UNIDADE[0];
@@ -244,9 +256,60 @@ class unidade_arquivo {
                 $tipopadrao = true;
                 $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_tipo_uc_padrao', $padrao);
             }
-            $tiponome = $tipo ? (string) $tipo->name : ($tiporef !== ''
-                ? $tiporef
-                : unidades::TIPOS_UNIDADE[0]);
+            $tiponome = $ehprojeto
+                ? unidades::TIPO_PROJETO_DIDATICO
+                : ($tipo ? (string) $tipo->name : ($tiporef !== '' ? $tiporef : unidades::TIPOS_UNIDADE[0]));
+
+            // Projeto didático: a ficha (caracterização e atividades) vive na
+            // própria unidade — não há ementa nem conteúdo para resolver.
+            if ($ehprojeto) {
+                $campos = (array) ($plano['projetocampos'] ?? []);
+                $atividadesprojeto = (array) ($plano['projetoatividades'] ?? []);
+                // Informa por que o documento virou projeto didático, e não
+                // disciplina: ele tem a ficha (caracterização/atividades) e não
+                // a identificação com ementas.
+                $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_projeto_didatico');
+                $fichaatualizavel = false;
+                if ($unidadeexistente) {
+                    $tipoexistente = (string) $DB->get_field(
+                        unidades::TABELA_TIPO,
+                        'name',
+                        ['id' => (int) ($unidadeexistente->tipoid ?? 0)]
+                    );
+                    $fichaatualizavel = $tipoexistente === unidades::TIPO_PROJETO_DIDATICO;
+                    $pendencias[] = self::pendencia(
+                        'aviso',
+                        $fichaatualizavel ? 'arquivo_aviso_projeto_atualiza' : 'arquivo_aviso_projeto_outra_categoria',
+                        (string) ($unidadeexistente->title ?? $nomeunidade)
+                    );
+                }
+                if (!$campos && !$atividadesprojeto) {
+                    $pendencias[] = self::pendencia('erro', 'arquivo_erro_projeto_vazio');
+                    $estrutural = true;
+                }
+                $resolvidos[] = [
+                    'indice' => $indiceplano,
+                    'tipo' => 'projeto',
+                    'tipocodigo' => '',
+                    'tiporef' => '',
+                    'tipochave' => '',
+                    'tiporesolvido' => true,
+                    'tipoid' => $tipo ? (int) $tipo->id : 0,
+                    'tiponome' => $tiponome,
+                    'tipopadrao' => false,
+                    'unidade' => $nomeunidade,
+                    'unidadeid' => $unidadeexistente ? (int) $unidadeexistente->id : 0,
+                    'unidadecode' => $unidadeexistente ? (string) $unidadeexistente->title : '',
+                    'unidadeexistente' => (bool) $unidadeexistente,
+                    'ementas' => [],
+                    'projetocampos' => $campos,
+                    'projetoatividades' => $atividadesprojeto,
+                    // Relacionado a um projeto já cadastrado, a importação
+                    // regrava a ficha dele; a uma unidade de outra categoria, não.
+                    'fichaatualizavel' => $fichaatualizavel,
+                ];
+                continue;
+            }
 
             // A seção A manda na lista de ementas; um bloco B sem correspondência
             // acrescenta a ementa pelo próprio título.
@@ -444,6 +507,7 @@ class unidade_arquivo {
 
             $resolvidos[] = [
                 'indice' => $indiceplano,
+                'tipo' => 'unidade',
                 'tipocodigo' => $tipocodigo,
                 'tiporef' => $tiporef,
                 'tipochave' => $tiporef,
@@ -580,9 +644,15 @@ class unidade_arquivo {
                         'title' => (string) $plano['unidade'],
                     ];
                     if ((int) $plano['tipoid'] <= 0) {
-                        // Tipo fixo (Disciplina) ainda sem cadastro: salvar_unidade
-                        // cria a categoria pelo nome.
+                        // Tipo fixo (Disciplina/Projeto didático) ainda sem cadastro:
+                        // salvar_unidade cria a categoria pelo nome.
                         $dadosunidade['tiponome'] = (string) $plano['tiponome'];
+                    }
+                    if (($plano['tipo'] ?? '') === 'projeto') {
+                        // A ficha do projeto didático é da própria unidade: a
+                        // caracterização, as atividades e os recursos entram na gravação.
+                        $dadosunidade['projetocampos'] = (array) ($plano['projetocampos'] ?? []);
+                        $dadosunidade['projetoatividades'] = (array) ($plano['projetoatividades'] ?? []);
                     }
                     $unidadeid = unidades::salvar_unidade($dadosunidade, $userid);
                     $titulo = (string) $DB->get_field(unidades::TABELA_UNIDADE, 'title', ['id' => $unidadeid]);
@@ -593,6 +663,17 @@ class unidade_arquivo {
                         'novo' => true,
                     ];
                 } else {
+                    if (($plano['tipo'] ?? '') === 'projeto' && !empty($plano['fichaatualizavel'])) {
+                        // Projeto já cadastrado: o documento atualiza a ficha dele
+                        // (caracterização, atividades e recursos), sem mexer no
+                        // Título nem no tipo.
+                        unidades::salvar_ficha_projeto(
+                            $unidadeid,
+                            (array) ($plano['projetocampos'] ?? []),
+                            (array) ($plano['projetoatividades'] ?? []),
+                            $userid
+                        );
+                    }
                     $criados['unidades'][] = [
                         'id' => $unidadeid,
                         'name' => (string) $plano['unidade'],
@@ -815,20 +896,54 @@ class unidade_arquivo {
 
     /**
      * Segunda passagem: mantém apenas uma tabela limitada no DOM de cada vez.
+     *
+     * A leitura é em fluxo: as tabelas são expandidas uma a uma e os parágrafos
+     * de topo (filhos diretos de `office:text`) são lidos no lugar, sem montar o
+     * documento inteiro em memória (GA-10). Os parágrafos e as tabelas que não
+     * são a identificação nem um bloco de ementa alimentam a ficha do **projeto
+     * didático** quando o documento não tem o padrão da disciplina.
+     *
+     * @param string $caminho XML materializado
+     * @param string $nomearquivo nome do documento original (origem do Título)
+     * @return array
      */
-    private static function extrair_planos_em_fluxo(string $caminho): array {
+    private static function extrair_planos_em_fluxo(string $caminho, string $nomearquivo = ''): array {
         $anterior = libxml_use_internal_errors(true);
         libxml_clear_errors();
         $reader = self::abrir_xmlreader($caminho);
         $ancestrais = [];
         $planos = [];
         $atual = null;
+        $paragrafos = [];
+        $tabelasprojeto = [];
         try {
             while ($reader->read()) {
                 self::checar_prazo();
                 $profundidade = $reader->depth;
                 while ($ancestrais && end($ancestrais)['depth'] >= $profundidade) {
                     array_pop($ancestrais);
+                }
+                if (
+                    $reader->nodeType === \XMLReader::ELEMENT && $reader->namespaceURI === self::NS_TEXT
+                        && in_array($reader->localName, ['p', 'h'], true) && !$reader->isEmptyElement
+                ) {
+                    // Parágrafo de topo do corpo: título, seção ou texto da ficha
+                    // do projeto. O texto de dentro das tabelas é lido pela
+                    // própria tabela, então só o filho direto de `office:text`
+                    // interessa.
+                    $pai = end($ancestrais);
+                    $avo = count($ancestrais) > 1 ? $ancestrais[count($ancestrais) - 2] : null;
+                    if (
+                        $pai && $avo && $pai['ns'] === self::NS_OFFICE && $pai['name'] === 'text'
+                            && $avo['ns'] === self::NS_OFFICE && $avo['name'] === 'body'
+                    ) {
+                        $doc = new \DOMDocument();
+                        $nodo = $reader->expand($doc);
+                        $texto = $nodo ? self::normalizar($nodo->textContent) : '';
+                        if ($texto !== '') {
+                            $paragrafos[] = $texto;
+                        }
+                    }
                 }
                 if (
                     $reader->nodeType === \XMLReader::ELEMENT && $reader->namespaceURI === self::NS_TABLE
@@ -856,8 +971,14 @@ class unidade_arquivo {
                                     $planos[] = $atual;
                                 }
                                 $atual = self::extrair_identificacao($linhas);
+                                // Documento no padrão da disciplina: o que veio
+                                // antes da identificação é capa, não ficha.
+                                $paragrafos = [];
+                                $tabelasprojeto = [];
                             } else if (self::e_bloco_ementa($linhas) && $atual !== null) {
                                 $atual['blocos'][] = self::extrair_bloco($linhas);
+                            } else {
+                                $tabelasprojeto[] = $linhas;
                             }
                         }
                     }
@@ -869,6 +990,14 @@ class unidade_arquivo {
             if ($atual !== null) {
                 $planos[] = $atual;
             }
+            if (!$planos) {
+                // Sem identificação nem ementas, o documento pode ser a ficha do
+                // projeto didático (Caracterização + Atividades + Recursos).
+                $projeto = self::extrair_projeto($paragrafos, $tabelasprojeto, $nomearquivo);
+                if ($projeto !== null) {
+                    $planos[] = $projeto;
+                }
+            }
             self::checar_erros_xml();
         } finally {
             $reader->close();
@@ -876,6 +1005,239 @@ class unidade_arquivo {
             libxml_use_internal_errors($anterior);
         }
         return $planos;
+    }
+
+    /**
+     * Lê a ficha do projeto didático quando o documento não tem o padrão da
+     * disciplina.
+     *
+     * O documento do projeto traz a seção **Caracterização** (Contextualização,
+     * Relevância da atividade e Problema identificado), a seção **Atividades**
+     * (uma tabela com uma atividade por linha, ou uma lista de parágrafos) e a
+     * seção **Recursos** (os itens em parágrafos) — os mesmos campos da ficha
+     * da unidade didática de categoria *Projeto didático*. O layout anterior,
+     * com **Planejamento** e a tabela Etapa × Atividades × Recursos, continua
+     * lido: as atividades das etapas entram na ordem e os recursos se juntam no
+     * campo único. O documento não repete o nome da unidade: o Título sai do
+     * nome do arquivo.
+     *
+     * @param string[] $paragrafos parágrafos de topo do corpo
+     * @param array $tabelas tabelas de topo que não são identificação nem ementa
+     * @param string $nomearquivo nome do documento original
+     * @return array|null null quando o documento não é um projeto didático
+     */
+    private static function extrair_projeto(array $paragrafos, array $tabelas, string $nomearquivo): ?array {
+        $rotulos = array_map(static fn(string $texto): string => self::rotulo([$texto]), $paragrafos);
+        $ehprojeto = in_array('projetodidatico', $rotulos, true)
+            || (in_array('caracterizacao', $rotulos, true)
+                && (in_array('atividades', $rotulos, true) || in_array('planejamento', $rotulos, true)));
+        if (!$ehprojeto) {
+            return null;
+        }
+
+        // Rótulo do documento → campo de texto da ficha (`unidades::PROJETO_CAMPOS`).
+        $mapa = [
+            'contextualizacao' => 'contextualizacao',
+            'relevanciadaatividade' => 'relevancia',
+            'relevanciadoprojeto' => 'relevancia',
+            'relevancia' => 'relevancia',
+            'problemaidentificado' => 'problema',
+            'problema' => 'problema',
+        ];
+        // Seções que encerram o campo em leitura. `atividades` e `recursos` abrem
+        // as listas da segunda etapa da ficha.
+        $secoes = ['projetodidatico', 'caracterizacao', 'planejamento', 'etapaseatividades', 'atividades',
+            'recursos', 'recursosnecessarios'];
+        $campos = [];
+        $atividadesemparagrafo = [];
+        $recursos = [];
+        $atual = null;
+        foreach ($paragrafos as $indice => $paragrafo) {
+            $chave = $rotulos[$indice];
+            if (isset($mapa[$chave])) {
+                $atual = $mapa[$chave];
+                $campos[$atual] = '';
+                continue;
+            }
+            if (in_array($chave, $secoes, true)) {
+                $atual = in_array($chave, ['atividades', 'recursos', 'recursosnecessarios'], true)
+                    ? ($chave === 'atividades' ? '#atividades' : '#recursos')
+                    : null;
+                continue;
+            }
+            if ($atual === null) {
+                continue;
+            }
+            if ($atual === '#atividades') {
+                // Atividades escritas em parágrafos (sem tabela): uma por linha.
+                $item = self::item_de_lista($paragrafo);
+                if ($item !== '') {
+                    $atividadesemparagrafo[] = $item;
+                }
+            } else if ($atual === '#recursos') {
+                $item = self::item_de_lista($paragrafo);
+                if ($item !== '') {
+                    $recursos[] = $item;
+                }
+            } else {
+                $campos[$atual] = self::normalizar($campos[$atual] . ' ' . $paragrafo);
+            }
+        }
+
+        // Atividades: a tabela do documento (uma por linha) ou, no layout
+        // antigo, a coluna Atividades da tabela de etapas.
+        $atividades = [];
+        foreach ($tabelas as $linhas) {
+            $lidas = self::atividades_da_tabela($linhas);
+            if ($lidas['atividades']) {
+                $atividades = $lidas['atividades'];
+                array_push($recursos, ...$lidas['recursos']);
+                break;
+            }
+        }
+        if (!$atividades) {
+            $atividades = $atividadesemparagrafo;
+        }
+        // O mesmo recurso repetido em várias etapas do layout antigo entra uma vez.
+        $vistos = [];
+        $unicos = [];
+        foreach ($recursos as $recurso) {
+            $chaverecurso = self::chave($recurso);
+            if (!isset($vistos[$chaverecurso])) {
+                $vistos[$chaverecurso] = true;
+                $unicos[] = $recurso;
+            }
+        }
+        if ($unicos) {
+            $campos['recursos'] = implode('; ', $unicos);
+        }
+        $campos = array_map('trim', $campos);
+        $campos = array_filter($campos, static fn($valor): bool => $valor !== '');
+
+        if (!$campos && !$atividades) {
+            return null;
+        }
+
+        return [
+            'tipo' => 'projeto',
+            'tipocodigo' => '',
+            'tiponome' => '',
+            'unidade' => self::titulo(self::titulo_do_arquivo($nomearquivo)),
+            'ementas' => [],
+            'blocos' => [],
+            'projetocampos' => $campos,
+            'projetoatividades' => array_map(
+                static fn(string $titulo): array => ['titulo' => \core_text::substr($titulo, 0, 255)],
+                $atividades
+            ),
+        ];
+    }
+
+    /**
+     * Atividades (e recursos) de uma tabela do documento do projeto.
+     *
+     * No layout atual a tabela tem uma atividade por linha (cada parágrafo da
+     * célula também conta como uma). No layout antigo, com o cabeçalho
+     * Etapa × Atividades × Recursos, valem a coluna Atividades e a de Recursos;
+     * o título da etapa sai, porque o projeto não tem mais etapas.
+     *
+     * @param array $linhas
+     * @return array{atividades: string[], recursos: string[]}
+     */
+    private static function atividades_da_tabela(array $linhas): array {
+        $atividades = [];
+        $recursos = [];
+        $colunas = null;
+        foreach ($linhas as $posicao => $linha) {
+            $rotulos = array_map(static fn($celula): string => self::rotulo((array) $celula), $linha);
+            if ($posicao === 0 && $colunas === null) {
+                $coluna = array_search('atividades', $rotulos, true);
+                if ($coluna !== false && count(array_filter($rotulos)) > 1) {
+                    $colunas = [
+                        'atividades' => (int) $coluna,
+                        'recursos' => array_search('recursos', $rotulos, true),
+                    ];
+                    continue;
+                }
+            }
+            $celulasatividade = $colunas === null
+                ? $linha
+                : [$linha[$colunas['atividades']] ?? []];
+            foreach ($celulasatividade as $celula) {
+                foreach ((array) $celula as $paragrafo) {
+                    // Cabeçalho de uma coluna só ("Atividades") não é atividade.
+                    if (self::rotulo([$paragrafo]) === 'atividades') {
+                        continue;
+                    }
+                    $item = self::item_de_lista(self::sem_numeracao($paragrafo));
+                    if ($item !== '') {
+                        $atividades[] = $item;
+                    }
+                }
+            }
+            if ($colunas !== null && $colunas['recursos'] !== false) {
+                foreach ((array) ($linha[$colunas['recursos']] ?? []) as $paragrafo) {
+                    $item = self::item_de_lista($paragrafo);
+                    if ($item !== '') {
+                        $recursos[] = $item;
+                    }
+                }
+            }
+        }
+        return ['atividades' => $atividades, 'recursos' => $recursos];
+    }
+
+    /**
+     * Primeira letra em maiúscula, preservando o UTF-8 (o `core_text` não tem
+     * `ucfirst`).
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function primeira_maiuscula(string $texto): string {
+        if ($texto === '') {
+            return '';
+        }
+        return \core_text::strtoupper(\core_text::substr($texto, 0, 1)) . \core_text::substr($texto, 1);
+    }
+
+    /**
+     * Item de uma lista escrita na célula: sem o ";", "," ou "." do fim.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function item_de_lista(string $texto): string {
+        return self::normalizar((string) preg_replace('/[;,.]+\s*$/u', '', $texto));
+    }
+
+    /**
+     * Título da unidade a partir do nome do arquivo.
+     *
+     * `projeto_didatico_horta_escolar.odt` → "Projeto didático Horta escolar".
+     * O documento do projeto não repete o nome da unidade e o título que ele
+     * traz ("PROJETO DIDÁTICO") é o nome do padrão, não o do projeto.
+     *
+     * @param string $nomearquivo
+     * @return string
+     */
+    private static function titulo_do_arquivo(string $nomearquivo): string {
+        $base = pathinfo($nomearquivo, PATHINFO_FILENAME);
+        $base = self::normalizar((string) preg_replace('/[_\-.]+/u', ' ', $base));
+        if ($base === '') {
+            return '';
+        }
+        $minusculas = self::minusculas($base);
+        $prefixo = 'projeto didatico';
+        $restante = $base;
+        if (str_starts_with($minusculas, $prefixo)) {
+            $restante = trim(\core_text::substr($base, \core_text::strlen($prefixo)));
+            if ($restante === '') {
+                return 'Projeto didático';
+            }
+            return 'Projeto didático ' . self::primeira_maiuscula($restante);
+        }
+        return self::primeira_maiuscula($restante);
     }
 
     /**

@@ -22,12 +22,15 @@
         aoErro,
         aoSucesso,
         aoDetalhar,
+        aoEditar,
     }: {
         config: ConfigApp;
         versao?: number;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+        /** Abre a lista no formulário para edição (só a gestão). */
+        aoEditar?: (lista: ListaPresencaResumo) => void;
     } = $props();
 
     let listas = $state<ListaPresencaResumo[]>([]);
@@ -164,6 +167,12 @@
                             </td>
                             <td>{etapaAtual(lista)}</td>
                             <td class="gs-acoes">
+                                {#if config.podeGerir === true && aoEditar}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={() => aoEditar?.(lista)}>
+                                    Editar<span class="sr-only"> {lista.name || lista.title}</span>
+                                </button>
+                                {/if}
                                 {#if config.podeGerir === true}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar(

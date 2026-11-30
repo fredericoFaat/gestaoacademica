@@ -638,8 +638,9 @@ class cognitivo {
      * estudante → curso → unidade → evento e o snapshot do evento já moram lá.
      * Aqui só se achata o resultado para dia → fatos observados e metodologias.
      *
-     * O que conta como contexto é o **diário de instrução** do dia — é nele que
-     * ficam os fatos observados e a metodologia — e o **diário de rotina** que
+     * O que conta como contexto é o **plano de aprendizagem** do discente no evento
+     * do dia (Diário de plano de aprendizagem) — é nele que ficam os fatos
+     * observados e a metodologia — e o **diário de rotina** que
      * alcança o estudante no dia (as legendas dos registros, `rotinas_por_dia()`). Uma lista de presença sem
      * diário não diz nada sobre sono, então não transforma "sem registro" em
      * "sem condição".
@@ -674,7 +675,7 @@ class cognitivo {
     }
 
     /**
-     * Diários de instrução do estudante agrupados pelo dia do evento.
+     * Plano de aprendizagem do estudante por evento, agrupado pelo dia do evento.
      *
      * É a leitura única do pareamento tentativa ↔ aula: `contexto_por_dia()`
      * tira daqui os marcadores e o drill-down de evidências do relatório de
@@ -686,35 +687,23 @@ class cognitivo {
      */
     public static function diarios_por_dia(int $userid): array {
         $saida = [];
-        foreach (diagnostico::relatorio($userid)['unidades'] ?? [] as $unidade) {
-            foreach ($unidade['eventos'] ?? [] as $evento) {
-                $dia = (int) strtotime(date('Y-m-d', (int) $evento['data']));
-                foreach ($evento['diarios'] ?? [] as $diario) {
-                    $fatos = [];
-                    foreach ($diario['fatos'] ?? [] as $fato) {
-                        $fato = trim((string) $fato);
-                        if ($fato !== '') {
-                            $fatos[] = $fato;
-                        }
-                    }
-                    $metodologias = [];
-                    foreach ($diario['metodologias'] ?? [] as $metodologia) {
-                        $metodologia = trim((string) $metodologia);
-                        if ($metodologia !== '') {
-                            $metodologias[] = $metodologia;
-                        }
-                    }
-                    $saida[$dia][] = [
-                        'id' => (int) ($diario['id'] ?? 0),
-                        'fonte' => 'instrucao',
-                        'titulo' => (string) ($diario['titulo'] ?? ''),
-                        'observacao' => (string) ($diario['observacao'] ?? ''),
-                        'fatos' => $fatos,
-                        'metodologias' => $metodologias,
-                        'rotinas' => [],
-                    ];
-                }
+        // Diário de plano de aprendizagem: o plano do discente em cada evento
+        // (observação, fatos observados e metodologias), lido direto do plano.
+        foreach (diarios::registros(['userid' => $userid]) as $registro) {
+            $dia = (int) strtotime(date('Y-m-d', (int) $registro['data']));
+            $fatos = [];
+            foreach ($registro['fatos'] as $fato) {
+                $fatos[] = $fato['sigla'] !== '' ? $fato['sigla'] . ' — ' . $fato['title'] : $fato['title'];
             }
+            $saida[$dia][] = [
+                'id' => (int) $registro['id'],
+                'fonte' => 'instrucao',
+                'titulo' => trim($registro['evento'] . ($registro['agenda'] !== '' ? ' · ' . $registro['agenda'] : '')),
+                'observacao' => $registro['observacao'],
+                'fatos' => $fatos,
+                'metodologias' => array_map(static fn(array $m): string => $m['title'], $registro['metodologias']),
+                'rotinas' => [],
+            ];
         }
         // Diários de rotina do estudante: entram no mesmo dia, como mais uma fonte
         // das condições da aula (as legendas dos registros que o alcançam).

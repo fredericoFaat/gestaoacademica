@@ -88,6 +88,10 @@
     // Modalidades de competência: multiselect do cadastro de competência.
     let modalidadeids = $state<number[]>([]);
     let modalidades = $state<CompetenciaModalidade[]>([]);
+    // Metodologias didáticas indicadas para desenvolver a função cognitiva (orientação
+    // pedagógica do Perfil cognitivo).
+    let metodologiaids = $state<number[]>([]);
+    let metodologias = $state<{ id: number; title: string }[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -109,6 +113,9 @@
     let opcoesModalidades = $derived<Opcao[]>(
         modalidades.map((modalidade) => ({ id: modalidade.id, nome: modalidade.title })),
     );
+    let opcoesMetodologias = $derived<Opcao[]>(
+        metodologias.map((metodologia) => ({ id: Number(metodologia.id), nome: metodologia.title })),
+    );
     // Sem a base da etapa não há como cadastrar: o perfil exige competência.
     let semBase = $derived(ehPerfil && competencias.length === 0);
 
@@ -117,8 +124,8 @@
     // Padrão do formato de curso Moderno (CadastroModerno): relação escolhida à
     // esquerda, seletor e "Usado por" à direita.
     let idEditado = $derived(editando && registro ? Number(registro.id) : 0);
-    let relacaoIds = $derived(ehPerfil ? competenciaids : ehCompetencia ? modalidadeids : []);
-    let relacaoOpcoes = $derived(ehPerfil ? opcoesCompetencias : ehCompetencia ? opcoesModalidades : []);
+    let relacaoIds = $derived(ehPerfil ? competenciaids : ehCompetencia ? modalidadeids : metodologiaids);
+    let relacaoOpcoes = $derived(ehPerfil ? opcoesCompetencias : ehCompetencia ? opcoesModalidades : opcoesMetodologias);
     let relacaoEscolhida = $derived(relacaoOpcoes.filter((opcao) => relacaoIds.includes(opcao.id)));
     let usadoPorCompetencia = $derived(
         idEditado > 0
@@ -126,25 +133,31 @@
             : [],
     );
     // Campos opcionais que a etapa pede: descrição, sigla (perfil e função) e a relação.
-    let camposTotal = $derived(ehFuncaoCognitiva ? 2 : ehPerfil ? 3 : 2);
+    let camposTotal = $derived(ehCompetencia ? 2 : 3);
     let camposPreenchidos = $derived(
         [descricao.trim() !== '',
             ...(ehCompetencia ? [] : [sigla.trim() !== '']),
-            ...(ehFuncaoCognitiva ? [] : [relacaoIds.length > 0])].filter(Boolean).length,
+            relacaoIds.length > 0].filter(Boolean).length,
     );
 
     function removerRelacao(id: number): void {
         if (ehPerfil) competenciaids = competenciaids.filter((item) => item !== id);
-        else modalidadeids = modalidadeids.filter((item) => item !== id);
+        else if (ehCompetencia) modalidadeids = modalidadeids.filter((item) => item !== id);
+        else metodologiaids = metodologiaids.filter((item) => item !== id);
     }
 
     /** Carrega as competências do perfil e prepara o código do registro. */
     onMount(async () => {
-        const [lista, listaModalidades] = await Promise.all([
+        const [lista, listaModalidades, listaMetodologias] = await Promise.all([
             operationApi<{ competencias: Competencia[]; perfis?: { title: string; competenciaids: number[] }[] }>(
                 config.apiUrl, config.sesskey, 'competencia_listar'),
             operationApi<{ registros: CompetenciaModalidade[] }>(config.apiUrl, config.sesskey,
                 'competencia_modalidade_listar'),
+            // Só a função cognitiva indica metodologias; a leitura é leve e não bloqueia as demais.
+            entidade === 'funcao_cognitiva'
+                ? operationApi<{ registros: { id: number; title: string }[] }>(config.apiUrl, config.sesskey,
+                    'metodologia_listar')
+                : Promise.resolve({ ok: true as const, registros: [] }),
         ]);
         carregando = false;
         if (!lista.ok) {
@@ -159,6 +172,9 @@
         if (listaModalidades.ok) {
             modalidades = listaModalidades.registros;
         }
+        if (listaMetodologias.ok) {
+            metodologias = listaMetodologias.registros;
+        }
 
         if (registro && registro.entidade === entidade) {
             codigo = registro.title;
@@ -170,6 +186,9 @@
             }
             if (registro.entidade === 'competencia') {
                 modalidadeids = [...(registro.modalidadeids ?? [])];
+            }
+            if (registro.entidade === 'funcao_cognitiva') {
+                metodologiaids = (registro.metodologiaids ?? []).map(Number);
             }
             return;
         }
@@ -246,6 +265,10 @@
             // Modalidades de competência: opcionais, como no cadastro.
             dados.modalidadeids = modalidadeids;
         }
+        if (ehFuncaoCognitiva) {
+            // Metodologias indicadas (orientação pedagógica): opcionais.
+            dados.metodologiaids = metodologiaids;
+        }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
         }
@@ -264,6 +287,7 @@
             descricao = '';
             arquivado = false;
             competenciaids = [];
+            metodologiaids = [];
             modalidadeids = [];
             await atualizarCodigo();
         }
@@ -276,6 +300,7 @@
         descricao = '';
         arquivado = false;
         competenciaids = [];
+        metodologiaids = [];
         modalidadeids = [];
         erro = '';
         void atualizarCodigo();
@@ -321,23 +346,25 @@
             ]}
             nota={descricao.trim()}
             preenchidos={camposPreenchidos} campos={camposTotal}
-            relacao={ehFuncaoCognitiva ? null : {
-                titulo: ehPerfil ? 'Competências' : 'Modalidades de competência',
+            relacao={{
+                titulo: ehPerfil ? 'Competências' : ehCompetencia ? 'Modalidades de competência' : 'Metodologias indicadas',
                 itens: relacaoEscolhida,
                 vazio: '',
                 aoRemover: removerRelacao,
             }}
-            seletor={ehFuncaoCognitiva ? undefined : seletorRelacao}
-            tituloSeletor={ehPerfil ? 'Competências do perfil' : 'Modalidades da competência'}
+            seletor={seletorRelacao}
+            tituloSeletor={ehPerfil ? 'Competências do perfil' : ehCompetencia ? 'Modalidades da competência'
+                : 'Metodologias indicadas para desenvolver a função'}
             usadoPor={ehCompetencia ? {
                 titulo: 'Perfis que usam a competência',
                 itens: usadoPorCompetencia,
                 vazio: editando ? 'Nenhum perfil usa esta competência.' : '',
             } : null}
             indicadores={[
-                ...(ehFuncaoCognitiva ? [] : [{
-                    rotulo: ehPerfil ? 'Competências' : 'Modalidades', texto: String(relacaoIds.length),
-                }]),
+                {
+                    rotulo: ehPerfil ? 'Competências' : ehCompetencia ? 'Modalidades' : 'Metodologias',
+                    texto: String(relacaoIds.length),
+                },
                 ...(ehCompetencia ? [{ rotulo: 'Perfis', texto: String(usadoPorCompetencia.length) }] : []),
                 { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
                     percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
@@ -391,6 +418,12 @@
     {#if ehPerfil}
         <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
             bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+    {:else if ehFuncaoCognitiva}
+        <!-- Metodologias didáticas indicadas: a orientação pedagógica do Perfil
+             cognitivo sugere estas quando a função é prioridade. -->
+        <MultiSelect rotulo="Metodologias didáticas" opcoes={opcoesMetodologias}
+            bind:selecionados={metodologiaids}
+            textoVazio="Nenhuma metodologia didática cadastrada." />
     {:else}
         <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
         <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}

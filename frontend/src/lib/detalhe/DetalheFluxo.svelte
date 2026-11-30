@@ -14,7 +14,7 @@
     import PieChart from '../graficos/PieChart.svelte';
     import type { Barra, Fatia } from '../graficos/types';
     import Selo from '../ui/Selo.svelte';
-    import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
+    import { dataDoCalendario, SEM_DATA, dataCurta as data, dataHora } from '../datas';
     import { passosDoFluxo, type EtapaFluxo, type Situacao } from '../fluxo';
     import type { ConfigApp } from '../mount';
     import { linhaSecundaria } from '../registros';
@@ -27,7 +27,7 @@
     import type { ConteudoRotina } from '../types';
     import { rotuloLegenda } from '../legendas';
 
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
     /** Estatística de uma pergunta: distribuição, textos e média (Relatório de enquetes). */
     type Pergunta = {
@@ -103,8 +103,6 @@
                 projetonome?: string;
                 cursonome: string;
                 observacoes: string;
-                diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
                 /** Lista de presença: quem informa os motivos de ausência. */
                 responsavelid?: number;
                 responsavelnome?: string;
@@ -128,7 +126,7 @@
                 conteudos?: { id: number; nome: string; codigo?: string }[];
                 metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
-            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string;
+            eventos: { id: number; data: number; datacalendario?: string; nome: string; starttime: string; endtime: string;
                 reprogramacoes?: Reprogramacao[] }[];
             alunos: {
                 id: number;
@@ -138,8 +136,6 @@
                 /** Sigla da legenda de motivo de ausência. */
                 motivosigla?: string;
                 observacao?: string;
-                fatos?: string[];
-                fatosiglas?: string[];
             }[];
         };
         pareceres?: Parecer[];
@@ -205,21 +201,24 @@
     });
 
     let modalidade = $derived<Modalidade>((resultado?.enquete.modalidade ?? 'enquete') as Modalidade);
-    let ehDiario = $derived(modalidade === 'diario' || resultado?.lista?.lista?.diario === true);
     let ehLista = $derived(modalidade === 'lista_presenca');
     let ehRotina = $derived(modalidade === 'rotina');
     // O Relatório de enquetes (`relatorio_detalhar`) manda o **nome** da
     // modalidade de enquete, não o slug do fluxo: o que não é informe, aviso,
-    // lista nem diário continua sendo enquete e mostra perguntas e respostas.
-    let ehEnquete = $derived(!ehDiario && !ehLista && !ehRotina && modalidade !== 'informe'
+    // lista nem diário de rotina continua sendo enquete e mostra perguntas e respostas.
+    let ehEnquete = $derived(!ehLista && !ehRotina && modalidade !== 'informe'
         && modalidade !== 'publicacao');
     // Detalhes no drawer (Caixa, Análise e Arquivo) da lista de presença, do
     // formulário, do aviso e da enquete: os cards de identificação, o mapa do fluxo e
     // a trilha de auditoria.
-    // O detalhe embutido do Relatório e os dos diários seguem completos.
-    let somenteFluxo = $derived(!embutido && !ehDiario && !ehRotina
+    // O detalhe embutido do Relatório e o do diário de rotina seguem completos.
+    let somenteFluxo = $derived(!embutido && !ehRotina
         && (ehLista || ehEnquete || modalidade === 'informe' || modalidade === 'publicacao'));
-    let rotuloTipo = $derived(ehRotina ? 'Diário de rotina' : ehDiario ? 'Diário de instrução'
+    // Presenças da lista com o filtro do detalhe (todos, presentes ou ausentes).
+    let alunosVisiveis = $derived((resultado?.lista?.alunos ?? []).filter(
+        (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
+    ));
+    let rotuloTipo = $derived(ehRotina ? 'Diário de rotina'
         : ehLista ? 'Lista de presença'
             : modalidade === 'informe' ? 'Formulário'
                 : modalidade === 'publicacao' ? 'Aviso' : 'Enquete');
@@ -445,21 +444,16 @@
                 </dl>
                 <RegistrosRotina registros={resultado.rotina?.registros ?? []} dias={resultado.rotina?.dias ?? []} />
             </section>
-        {:else if ehLista || ehDiario}
+        {:else if ehLista}
             <hr class="gs-detalhe-divisor" />
             <section aria-labelledby="gs-detalhe-lista-titulo">
-                <!-- Diário de instrução: mesma modalidade da lista, com fatos
-                     observados e a observação de cada estudante. -->
                 <h4 id="gs-detalhe-lista-titulo" class="sys-cartao-titulo">{rotuloTipo}</h4>
                 {#if resultado.lista?.lista}
                     <dl class="gs-relatorio-respostas">
-                        {#if !ehDiario}
-                            <dt>Projeto pedagógico</dt>
-                            <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
-                        {/if}
+                        <dt>Projeto pedagógico</dt>
+                        <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
                         <dt>Curso</dt>
                         <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
-                        {#if !ehDiario}
                             <dt>Tempo limite</dt>
                             <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
                             <dt>Acesso irregular (fora do prazo)</dt>
@@ -485,23 +479,8 @@
                                 <dt>Assinado em</dt>
                                 <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
                             {/if}
-                        {/if}
                         <dt>Observações</dt>
                         <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
-                        {#if ehDiario && resultado.lista.lista.assinatura}
-                            <!-- O diário não tem etapa de docente designado: quem assina é
-                                 o responsável pela 1.ª etapa do fluxo (§11). -->
-                            <dt>Assinatura (1.ª etapa)</dt>
-                            <dd>{resultado.lista.lista.assinatura.docentenome || SEM_DATA}</dd>
-                            {#if resultado.lista.lista.assinatura.parecer}
-                                <dt>Parecer da assinatura</dt>
-                                <dd>{resultado.lista.lista.assinatura.parecer}</dd>
-                            {/if}
-                            {#if resultado.lista.lista.assinatura.data}
-                                <dt>Assinado em</dt>
-                                <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
-                            {/if}
-                        {/if}
                     </dl>
                 {/if}
                 <hr class="gs-detalhe-divisor" />
@@ -511,83 +490,11 @@
                 {:else}
                     <ul class="gs-lista-simples">
                         {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
+                            <li>{dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}
                                 <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} /></li>
                         {/each}
                     </ul>
                 {/if}
-                {#if ehDiario}
-                    <!-- O diário registra ementas, conteúdos curriculares e
-                         metodologias didáticas, além dos fatos observados. -->
-                    <hr class="gs-detalhe-divisor" />
-                    <h4 class="sys-cartao-titulo">Ementas</h4>
-                    {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
-                        <p class="sys-muted">Nenhuma ementa registrada.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each resultado.lista?.lista?.ementas ?? [] as ementa (ementa.id)}
-                                <li>{ementa.nome}</li>
-                            {/each}
-                        </ul>
-                    {/if}
-                    <hr class="gs-detalhe-divisor" />
-                    <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
-                    {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
-                        <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each resultado.lista?.lista?.conteudos ?? [] as conteudo (conteudo.id)}
-                                <li>{conteudo.nome}</li>
-                            {/each}
-                        </ul>
-                    {/if}
-                    <hr class="gs-detalhe-divisor" />
-                    <h4 class="sys-cartao-titulo">Metodologias didáticas</h4>
-                    {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
-                        <p class="sys-muted">Nenhuma metodologia registrada.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each resultado.lista?.lista?.metodologias ?? [] as metodologia (metodologia.id)}
-                                <li>{metodologia.nome}{metodologia.sigla ? ` (${metodologia.sigla})` : ''}</li>
-                            {/each}
-                        </ul>
-                    {/if}
-                    <hr class="gs-detalhe-divisor" />
-                    <h4 class="sys-cartao-titulo">Fatos observados</h4>
-                    {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
-                        <p class="sys-muted">Nenhum fato observado registrado.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                <li>{rotuloLegenda(fato.sigla, fato.name)}</li>
-                            {/each}
-                        </ul>
-                    {/if}
-                    <hr class="gs-detalhe-divisor" />
-                    <h4 class="sys-cartao-titulo">Discentes</h4>
-                    {#if (resultado.lista?.alunos ?? []).length === 0}
-                        <p class="sys-muted">Nenhum discente.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                <li>
-                                    <strong>{aluno.nome}</strong>
-                                    {#if aluno.observacao}
-                                        <span class="sys-muted"> — {aluno.observacao}</span>
-                                    {/if}
-                                    {#if (aluno.fatos ?? []).length > 0}
-                                        <!-- A sigla da legenda acompanha o fato observado do estudante. -->
-                                        <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
-                                            rotuloLegenda(aluno.fatosiglas?.[indice], nome)).join(', ')}</span>
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                {:else}
-                    {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
-                        (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
-                    )}
                     <hr class="gs-detalhe-divisor" />
                     <h4 class="sys-cartao-titulo">Presenças</h4>
                     <label class="sys-label" for="gs-detalhe-filtro-presenca">Filtrar por presença</label>
@@ -617,7 +524,6 @@
                             {/each}
                         </ul>
                     {/if}
-                {/if}
             </section>
         {:else}
             <!-- Enquete: sem o bloco de período, modo e resposta no detalhe. -->

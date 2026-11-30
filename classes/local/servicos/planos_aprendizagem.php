@@ -67,6 +67,60 @@ class planos_aprendizagem {
     }
 
     /**
+     * Versão do plano de uma unidade no curso: a consulta leve que deixa a tela reativa.
+     *
+     * Muda quando o plano da turma (`_plano_evento`), os registros do Diário de plano
+     * de aprendizagem nos eventos do plano (`_plano_discente_evento`) ou as situações
+     * dos discentes (`_historico_status`, gravadas também pelo diário) mudam: entram a
+     * contagem, o maior `timemodified` e o maior id de cada tabela, então criar,
+     * alterar e apagar mudam o valor. O discente (quem não edita a unidade) só pesa os
+     * próprios registros, como no `plano()`. A tela só relê o plano quando ela muda.
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @param int $userid usuário da sessão
+     * @return string
+     */
+    public static function versao(int $cursoid, int $unidadeid, int $userid): string {
+        global $DB;
+        $curso = self::acesso_ao_curso($cursoid, $userid);
+        $podeeditar = self::pode_editar_unidade($unidadeid, $userid);
+        if (!$podeeditar && !$curso['discente']) {
+            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        }
+        $partes = [];
+        $plano = $DB->get_record_sql('SELECT COUNT(1) AS n, MAX(timemodified) AS t, MAX(id) AS i
+            FROM {' . self::TABELA_EVENTO . '} WHERE cursoid = :c AND unidadeid = :u',
+            ['c' => $cursoid, 'u' => $unidadeid]);
+        $partes[] = $plano->n . ':' . (int) $plano->t . ':' . (int) $plano->i;
+
+        $eventoids = array_map('intval', $DB->get_fieldset_select(self::TABELA_EVENTO, 'DISTINCT eventoid',
+            'cursoid = :c AND unidadeid = :u', ['c' => $cursoid, 'u' => $unidadeid]));
+        if ($eventoids) {
+            [$ine, $pe] = $DB->get_in_or_equal($eventoids, SQL_PARAMS_NAMED, 'pve');
+            $filtro = '';
+            if (!$podeeditar) {
+                $filtro = ' AND userid = :uid';
+                $pe['uid'] = $userid;
+            }
+            $diario = $DB->get_record_sql('SELECT COUNT(1) AS n, MAX(timemodified) AS t, MAX(id) AS i
+                FROM {' . diarios::TABELA . "} WHERE eventoid $ine" . $filtro, $pe);
+            $partes[] = $diario->n . ':' . (int) $diario->t . ':' . (int) $diario->i;
+        }
+
+        $discentes = $podeeditar
+            ? gestor::participantes_das_turmas(self::vinculos_do_curso($cursoid)['turmas'])
+            : [$userid];
+        if ($discentes) {
+            [$inu, $pu] = $DB->get_in_or_equal($discentes, SQL_PARAMS_NAMED, 'pvu');
+            $situacoes = $DB->get_record_sql('SELECT COUNT(1) AS n, MAX(timemodified) AS t, MAX(id) AS i
+                FROM {' . historico_discente::TABELA . "} WHERE userid $inu", $pu);
+            $partes[] = $situacoes->n . ':' . (int) $situacoes->t . ':' . (int) $situacoes->i;
+        }
+        return sha1(implode('|', $partes));
+    }
+
+    /**
      * Planos de aprendizagem do usuário, um por curso acadêmico.
      *
      * @param int $userid discente
@@ -320,7 +374,7 @@ class planos_aprendizagem {
      * @param int $cursoid
      * @return array{turmas: int[], curriculos: int[]}
      */
-    private static function vinculos_do_curso(int $cursoid): array {
+    public static function vinculos_do_curso(int $cursoid): array {
         global $DB;
         $turmas = [];
         $curriculos = [];
@@ -507,19 +561,30 @@ class planos_aprendizagem {
      * @param int $unidadeid
      * @return array[] id, nome, data, starttime, endtime, agenda
      */
-    private static function eventos_da_unidade(int $cursoid, int $unidadeid): array {
+    private static function eventos_da_unidade(int $cursoid, int $unidadeid, array $extras = []): array {
         global $DB;
-        $sql = "SELECT e.id, e.name, e.starttime, e.endtime, e.unidadeids, e.cursoid, d.data,
+        // Os eventos da unidade e, em `$extras`, os reprogramados para ela por uma
+        // lista de presença (a unidade original deles é outra).
+        $extras = comum::ids_array($extras);
+        $params = ['padrao' => '%' . $unidadeid . '%'];
+        $comextras = '';
+        if ($extras) {
+            [$inx, $px] = $DB->get_in_or_equal($extras, SQL_PARAMS_NAMED, 'eux');
+            $comextras = " OR e.id $inx";
+            $params += $px;
+        }
+        $sql = "SELECT e.id, e.name, e.starttime, e.endtime, e.unidadeids, e.subturmaids, e.cursoid, d.data,
                        a.title AS agenda, a.cursoid AS agendacursoid
                   FROM {local_gestaoacademica_programacao_evento} e
                   JOIN {local_gestaoacademica_programacao_dia} d ON d.id = e.diaid
                   JOIN {local_gestaoacademica_programacao} p ON p.id = d.programacaoid
                   JOIN {local_gestaoacademica_agenda} a ON a.id = p.agendaid
-                 WHERE a.arquivado = 0 AND " . $DB->sql_like('e.unidadeids', ':padrao') . "
+                 WHERE a.arquivado = 0 AND (" . $DB->sql_like('e.unidadeids', ':padrao') . $comextras . ")
               ORDER BY d.data ASC, e.starttime ASC, e.sortorder ASC, e.id ASC";
         $saida = [];
-        foreach ($DB->get_records_sql($sql, ['padrao' => '%' . $unidadeid . '%']) as $evento) {
-            if (!in_array($unidadeid, comum::ids_array($evento->unidadeids), true)) {
+        foreach ($DB->get_records_sql($sql, $params) as $evento) {
+            if (!in_array((int) $evento->id, $extras, true)
+                    && !in_array($unidadeid, comum::ids_array($evento->unidadeids), true)) {
                 continue;
             }
             $cursodoevento = (int) $evento->cursoid ?: (int) $evento->agendacursoid;
@@ -530,12 +595,35 @@ class planos_aprendizagem {
                 'id' => (int) $evento->id,
                 'nome' => (string) $evento->name,
                 'data' => (int) $evento->data,
+                // Data do calendário no fuso do site: o dia é a meia-noite do site, e
+                // o navegador em outro fuso (UTC−3) o leria como o dia anterior.
+                'datacalendario' => date('Y-m-d', (int) $evento->data),
                 'starttime' => (string) $evento->starttime,
                 'endtime' => (string) $evento->endtime,
                 'agenda' => (string) $evento->agenda,
+                'subturmaids' => comum::ids_array(json_decode((string) ($evento->subturmaids ?? ''), true)),
+                'unidadeids' => comum::ids_array($evento->unidadeids),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Eventos reprogramados **para** a unidade pela lista de presença
+     * (`_lista_presenca.reprogramacao` + `unidadereprogramadaid`).
+     *
+     * @param int $unidadeid
+     * @return int[] eventoids
+     */
+    private static function eventos_reprogramados_para(int $unidadeid): array {
+        global $DB;
+        return array_map('intval', $DB->get_fieldset_sql(
+            "SELECT DISTINCT le.eventoid
+               FROM {" . listas_presenca::TABELA_EVENTO . "} le
+               JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = le.listaid
+              WHERE l.reprogramacao = 1 AND l.unidadereprogramadaid = :u",
+            ['u' => $unidadeid]
+        ));
     }
 
     /**
@@ -595,16 +683,52 @@ class planos_aprendizagem {
             }
         }
         $topicos = self::topicos(array_values($courseids));
-        $eventos = self::eventos_da_unidade($cursoid, $unidadeid);
+        // Reprogramação (lista de presença): o evento reprogramado **para** esta
+        // unidade entra no plano dela; o reprogramado desta unidade para outra fica,
+        // marcado com a unidade de destino (`reprogramadopara`).
+        $reprogramadosaqui = self::eventos_reprogramados_para($unidadeid);
+        $eventos = self::eventos_da_unidade($cursoid, $unidadeid, $reprogramadosaqui);
+        $destinos = diarios::reprogramadas(array_column($eventos, 'id'));
+        $nomesunidade = [];
+        $unidadesnomes = array_merge(array_merge([], ...array_values($destinos ?: [[]])),
+            ...array_map(static fn(array $e): array => $e['unidadeids'], $eventos ?: [['unidadeids' => []]]));
+        if ($unidadesnomes) {
+            foreach ($DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
+                    array_values(array_unique($unidadesnomes)), '', 'id, title, sigla') as $u) {
+                $nomesunidade[(int) $u->id] = $u->sigla ? $u->sigla . ' — ' . $u->title : (string) $u->title;
+            }
+        }
+        $nomes = static fn(array $ids): array => array_values(array_filter(array_map(
+            static fn(int $id): string => $nomesunidade[$id] ?? '', $ids)));
+        foreach ($eventos as $i => $evento) {
+            $para = $destinos[$evento['id']] ?? [];
+            $eventos[$i]['reprogramadopara'] = ($para && !in_array($unidadeid, $para, true)) ? $nomes($para) : [];
+            $eventos[$i]['reprogramadode'] = (in_array($evento['id'], $reprogramadosaqui, true)
+                && !in_array($unidadeid, $evento['unidadeids'], true)) ? $nomes($evento['unidadeids']) : [];
+        }
+        if (!$podeeditar) {
+            // O discente só vê os eventos da **sua subturma**: o evento cujas
+            // subturmas incluem uma das dele. O evento sem subturma é da turma
+            // inteira do curso (a mesma regra dos discentes da lista de presença)
+            // e continua visível. O recorte é aqui, no servidor: os tópicos, o
+            // plano do discente e as marcas "no plano" saem dos eventos filtrados.
+            $minhas = listas_presenca::subturmas_do_usuario($userid);
+            $eventos = array_values(array_filter($eventos, static fn(array $evento): bool =>
+                !$evento['subturmaids'] || array_intersect($evento['subturmaids'], $minhas)));
+        }
         $eventosvalidos = array_flip(array_column($eventos, 'id'));
         $secoesvalidas = array_flip(array_column($topicos, 'sectionid'));
+        // Reprogramados para esta unidade ficam fora dos tópicos dela (fora da Edição).
+        $foradostopicos = array_flip(array_column(array_filter($eventos,
+            static fn(array $e): bool => !empty($e['reprogramadode'])), 'id'));
 
         // Relações gravadas: só tópicos e eventos que ainda existem.
         $porsecao = [];
         $ementasnoplano = [];
         $conteudosnoplano = [];
         foreach ($DB->get_records(self::TABELA_EVENTO, ['cursoid' => $cursoid, 'unidadeid' => $unidadeid], 'id ASC') as $linha) {
-            if (!isset($secoesvalidas[(int) $linha->sectionid], $eventosvalidos[(int) $linha->eventoid])) {
+            if (!isset($secoesvalidas[(int) $linha->sectionid], $eventosvalidos[(int) $linha->eventoid])
+                    || isset($foradostopicos[(int) $linha->eventoid])) {
                 continue;
             }
             $ementaids = comum::ids_array($linha->ementaids);
@@ -615,15 +739,74 @@ class planos_aprendizagem {
                 'ementaids' => $ementaids,
                 'conteudoids' => $conteudoids,
             ];
+            // Eventos distintos que trabalham cada ementa (como nos conteúdos).
             foreach ($ementaids as $id) {
-                $ementasnoplano[$id] = true;
+                $ementasnoplano[$id][(int) $linha->eventoid] = true;
             }
+            // Eventos distintos que trabalham cada conteúdo (o mesmo evento em dois
+            // tópicos conta uma vez): a contagem de relacionamentos da tela.
             foreach ($conteudoids as $id) {
-                $conteudosnoplano[$id] = true;
+                $conteudosnoplano[$id][(int) $linha->eventoid] = true;
             }
         }
+        // Plano do discente em cada evento (Diário de plano de aprendizagem):
+        // observações, fatos observados, metodologias, ementas e conteúdos.
+        $dodiscente = [];
+        if ($discenteid > 0 && $eventosvalidos) {
+            foreach (diarios::registros(['userid' => $discenteid, 'eventoids' => array_keys($eventosvalidos)]) as $registro) {
+                $dodiscente[(int) $registro['eventoid']] = [
+                    'observacao' => $registro['observacao'],
+                    'fatolegendaids' => $registro['fatolegendaids'],
+                    'fatos' => $registro['fatos'],
+                    'metodologias' => $registro['metodologias'],
+                    'ementas' => $registro['ementas'],
+                    'conteudos' => $registro['conteudos'],
+                    'registradopor' => $registro['registradopor'],
+                    'timemodified' => (int) $registro['timemodified'],
+                ];
+            }
+        }
+        // Presença do discente escolhido (ou do próprio discente) em cada evento, pela
+        // lista de presença: a tela informa quando ele estava ausente.
+        $presencaem = ($discenteid > 0 && $eventosvalidos)
+            ? self::presenca_nos_eventos(array_keys($eventosvalidos), $discenteid) : [];
+        // Quantos discentes já têm o diário registrado em cada evento (visão de quem
+        // edita, sem discente escolhido: o status "Diário de aprendizagem" da linha).
+        $registrosporevento = ($podeeditar && $eventosvalidos)
+            ? diarios::contagem_por_eventos(array_keys($eventosvalidos)) : [];
         foreach ($topicos as $i => $topico) {
-            $topicos[$i]['eventos'] = $porsecao[$topico['sectionid']] ?? [];
+            $topicos[$i]['eventos'] = array_map(static fn(array $evento): array => $evento + [
+                'discente' => $dodiscente[$evento['eventoid']] ?? null,
+                'presente' => ($presencaem[$evento['eventoid']] ?? '') === 'P',
+                // 'P' presente, 'A' ausente, '' sem lista que o marque.
+                'presenca' => $presencaem[$evento['eventoid']] ?? '',
+                'registros' => (int) ($registrosporevento[$evento['eventoid']] ?? 0),
+            ], $porsecao[$topico['sectionid']] ?? []);
+        }
+        // Eventos reprogramados para esta unidade que nenhum tópico dela trabalha: a
+        // Visualização os mostra à parte (o plano da turma deles é o da unidade original;
+        // o que vale para o discente é o diário dele).
+        $notopico = [];
+        foreach ($porsecao as $linhas) {
+            foreach ($linhas as $linha) {
+                $notopico[$linha['eventoid']] = true;
+            }
+        }
+        $reprogramados = [];
+        foreach ($eventos as $evento) {
+            if (!$evento['reprogramadode'] || isset($notopico[$evento['id']])) {
+                continue;
+            }
+            $reprogramados[] = [
+                'eventoid' => (int) $evento['id'],
+                'metodologiaids' => [],
+                'ementaids' => [],
+                'conteudoids' => [],
+                'discente' => $dodiscente[$evento['id']] ?? null,
+                'presente' => ($presencaem[$evento['id']] ?? '') === 'P',
+                'presenca' => $presencaem[$evento['id']] ?? '',
+                'registros' => (int) ($registrosporevento[$evento['id']] ?? 0),
+            ];
         }
 
         // Competências de cada conteúdo curricular.
@@ -649,6 +832,11 @@ class planos_aprendizagem {
                 'id, title, sigla, arquivado')
             : [];
 
+        // Progresso do discente em cada conteúdo, pela mesma regra da situação
+        // gravada (subturma, reprogramação e divergência do diário): a barra do
+        // conteúdo na Visualização não diverge do anel da unidade.
+        $progresso = $discenteid > 0 ? situacoes_academicas::progresso_conteudos($discenteid, $unidadeid) : [];
+
         $ementas = [];
         foreach ($unidade['ementas'] as $ementa) {
             $ementas[] = [
@@ -657,8 +845,9 @@ class planos_aprendizagem {
                 'descricao' => (string) $ementa['descricao'],
                 'situacao' => (string) $ementa['situacao'],
                 'noplano' => isset($ementasnoplano[(int) $ementa['id']]),
+                'eventos' => count($ementasnoplano[(int) $ementa['id']] ?? []),
                 'conteudos' => array_map(static function (array $conteudo) use ($competenciasdoconteudo, $competencias,
-                        $conteudosnoplano): array {
+                        $conteudosnoplano, $progresso, $discenteid): array {
                     $itens = [];
                     foreach ($competenciasdoconteudo[(int) $conteudo['id']] ?? [] as $id) {
                         if (isset($competencias[$id]) && (int) $competencias[$id]->arquivado === 0) {
@@ -674,6 +863,10 @@ class planos_aprendizagem {
                         'pratica' => (bool) $conteudo['pratica'],
                         'situacao' => (string) $conteudo['situacao'],
                         'noplano' => isset($conteudosnoplano[(int) $conteudo['id']]),
+                        'eventos' => count($conteudosnoplano[(int) $conteudo['id']] ?? []),
+                        // Só com discente: eventos que valem para ele e os com diário dele.
+                        'progresso' => $discenteid > 0
+                            ? ($progresso[(int) $conteudo['id']] ?? ['feitos' => 0, 'total' => 0]) : null,
                         'competencias' => $itens,
                     ];
                 }, $ementa['conteudos']),
@@ -683,6 +876,25 @@ class planos_aprendizagem {
         $metodologias = [];
         foreach ($DB->get_records(metodologias::TABELA, ['arquivado' => 0], 'title ASC', 'id, title, sigla') as $m) {
             $metodologias[] = ['id' => (int) $m->id, 'titulo' => (string) $m->title, 'sigla' => (string) ($m->sigla ?? '')];
+        }
+
+        $avaliacoes = curriculos::avaliacoes_dos_vinculos(array_map(static fn(\stdClass $v): int => (int) $v->id,
+            array_values($vinculos)));
+        // Abertura e fechamento dos questionários das avaliações (cards de Avaliações
+        // da Visualização); 0 = sem data no Moodle.
+        $quizids = [];
+        foreach ($avaliacoes['vinculos'] as $vinculo) {
+            foreach ($vinculo['avaliacoes'] as $avaliacao) {
+                foreach ($avaliacao['quizids'] as $id) {
+                    $quizids[(int) $id] = (int) $id;
+                }
+            }
+        }
+        $quizdatas = [];
+        if ($quizids) {
+            foreach ($DB->get_records_list('quiz', 'id', array_values($quizids), '', 'id, timeopen, timeclose') as $quiz) {
+                $quizdatas[(int) $quiz->id] = ['timeopen' => (int) $quiz->timeopen, 'timeclose' => (int) $quiz->timeclose];
+            }
         }
 
         $nomes = $podeeditar ? usuarios::por_ids($discentes) : [];
@@ -702,13 +914,136 @@ class planos_aprendizagem {
             'discentes' => array_map(static fn(array $u): array => ['id' => (int) $u['id'], 'nome' => (string) $u['nome']],
                 $nomes),
             'topicos' => $topicos,
+            'reprogramados' => $reprogramados,
             'eventos' => $eventos,
             'metodologias' => $metodologias,
             'ementas' => $ementas,
-            'avaliacoes' => curriculos::avaliacoes_dos_vinculos(array_map(static fn(\stdClass $v): int => (int) $v->id,
-                array_values($vinculos))),
+            'avaliacoes' => $avaliacoes,
+            'quizdatas' => (object) $quizdatas,
             'podeeditar' => $podeeditar,
+            // Catálogo dos fatos observados, só para quem edita as observações.
+            'fatos' => $podeeditar ? array_values(array_map(static fn($legenda): array => [
+                'id' => (int) ((array) $legenda)['id'],
+                'titulo' => (string) (((array) $legenda)['title'] ?? ((array) $legenda)['name'] ?? ''),
+                'sigla' => (string) (((array) $legenda)['sigla'] ?? ''),
+            ], legendas::listar(legendas::SERVICO_DIARIO))) : [],
         ];
+    }
+
+    /**
+     * Presença do discente em cada evento pela lista de presença: `P` quando alguma
+     * lista do evento o marca presente, `A` quando só o marca ausente; o evento sem
+     * marcação dele fica de fora.
+     *
+     * @param int[] $eventoids
+     * @param int $userid discente
+     * @return array<int, string> eventoid => 'P'|'A'
+     */
+    private static function presenca_nos_eventos(array $eventoids, int $userid): array {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids || $userid <= 0) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pep');
+        $sql = "SELECT la.id, le.eventoid, la.presenca
+                  FROM {" . listas_presenca::TABELA_EVENTO . "} le
+                  JOIN {" . listas_presenca::TABELA_ALUNO . "} la ON la.listaid = le.listaid
+                 WHERE le.eventoid $insql AND la.userid = :uid";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params + ['uid' => $userid]) as $linha) {
+            $evento = (int) $linha->eventoid;
+            if ($linha->presenca === 'P' || !isset($saida[$evento])) {
+                $saida[$evento] = $linha->presenca === 'P' ? 'P' : 'A';
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Grava as observações e os fatos observados de um discente num evento do plano.
+     *
+     * É a edição pela tela do Plano de aprendizagem: muda **só** esses dois campos
+     * do registro do Diário de plano de aprendizagem (`_plano_discente_evento`),
+     * sem tocar nas metodologias, ementas e conteúdos do discente. Sem registro, ele
+     * nasce aqui para o discente que a lista de presença do evento marca, presente ou
+     * ausente (a mesma regra do diário). Quem grava é a gestão ou
+     * o docente designado na unidade.
+     *
+     * @param int $cursoid curso acadêmico
+     * @param int $unidadeid unidade didática
+     * @param int $discenteid
+     * @param int $eventoid evento da programação que o plano da unidade trabalha
+     * @param string $observacao
+     * @param int[] $fatoids legendas da modalidade Fatos observados
+     * @param int $userid usuário da sessão
+     * @return int id do registro
+     */
+    public static function salvar_observacao(int $cursoid, int $unidadeid, int $discenteid, int $eventoid,
+            string $observacao, array $fatoids, int $userid): int {
+        global $DB;
+        self::acesso_ao_curso($cursoid, $userid);
+        if (!self::pode_editar_unidade($unidadeid, $userid)) {
+            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        }
+        $vinculoscurso = self::vinculos_do_curso($cursoid);
+        if ($discenteid <= 0 || !in_array($discenteid, gestor::participantes_das_turmas($vinculoscurso['turmas']), true)) {
+            throw new \moodle_exception('erro_plano_discente_invalido', 'local_gestaoacademica');
+        }
+        $evento = null;
+        foreach (self::eventos_da_unidade($cursoid, $unidadeid, self::eventos_reprogramados_para($unidadeid)) as $item) {
+            if ((int) $item['id'] === $eventoid) {
+                $evento = $item;
+            }
+        }
+        if ($evento === null) {
+            throw new \moodle_exception('erro_plano_evento_invalido', 'local_gestaoacademica');
+        }
+        $fatos = comum::ids_array($fatoids);
+        $validos = array_flip(array_map(static fn($l): int => (int) ((array) $l)['id'],
+            legendas::listar(legendas::SERVICO_DIARIO)));
+        foreach ($fatos as $id) {
+            if (!isset($validos[$id])) {
+                throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
+            }
+        }
+
+        $agora = time();
+        $campos = [
+            'observacao' => trim($observacao),
+            'fatolegendaids' => json_encode($fatos),
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ];
+        $existente = $DB->get_record(diarios::TABELA, ['eventoid' => $eventoid, 'userid' => $discenteid], 'id');
+        if ($existente) {
+            $DB->update_record(diarios::TABELA, (object) (['id' => (int) $existente->id] + $campos));
+            return (int) $existente->id;
+        }
+        if (!self::presenca_nos_eventos([$eventoid], $discenteid)) {
+            // Sem marcação na lista do evento: não estava previsto nele (outra subturma).
+            throw new \moodle_exception('erro_diario_estudante_ausente', 'local_gestaoacademica');
+        }
+        // O curso do Moodle do registro é o do tópico do plano que trabalha o evento.
+        $courseid = (int) $DB->get_field_select(self::TABELA_EVENTO, 'MIN(courseid)',
+            'cursoid = :c AND unidadeid = :u AND eventoid = :e',
+            ['c' => $cursoid, 'u' => $unidadeid, 'e' => $eventoid]);
+        $id = (int) $DB->insert_record(diarios::TABELA, (object) ($campos + [
+            'eventoid' => $eventoid,
+            'userid' => $discenteid,
+            'courseid' => $courseid,
+            'data' => (int) $evento['data'],
+            'starttime' => (string) $evento['starttime'],
+            'endtime' => (string) $evento['endtime'],
+            'unidadeids' => json_encode([$unidadeid]),
+            'metodologiaids' => '[]',
+            'ementaids' => '[]',
+            'conteudoids' => '[]',
+            'timecreated' => $agora,
+        ]));
+        // Registro novo do discente no evento: a situação automática dele muda.
+        situacoes_academicas::recalcular_eventos([$eventoid], [$discenteid], $userid);
+        return $id;
     }
 
     /**
@@ -738,7 +1073,10 @@ class planos_aprendizagem {
         if ($topico === null) {
             throw new \moodle_exception('erro_plano_topico_invalido', 'local_gestaoacademica');
         }
-        $eventosvalidos = array_flip(array_column($plano['eventos'], 'id'));
+        // O evento reprogramado para a unidade (lista de presença) não entra no plano da
+        // turma dela: fica de fora da Edição (o plano dele é o da unidade original).
+        $eventosvalidos = array_flip(array_column(array_filter($plano['eventos'],
+            static fn(array $e): bool => empty($e['reprogramadode'])), 'id'));
         $metodologiasvalidas = array_flip(array_column($plano['metodologias'], 'id'));
         $conteudosdaementa = [];
         foreach ($plano['ementas'] as $ementa) {
@@ -793,144 +1131,9 @@ class planos_aprendizagem {
                 'usermodified' => $userid,
             ]);
         }
+        // O plano da turma mudou: a situação automática dos discentes na unidade também.
+        situacoes_academicas::recalcular_curso($cursoid, $unidadeid, $userid);
         $transacao->allow_commit();
-        return count($linhas);
-    }
-
-    /**
-     * Grava a situação de um discente na unidade, numa ementa ou num conteúdo dela
-     * (Execução do plano de aprendizagem): a mesma situação do Relatório discente.
-     *
-     * @param int $cursoid
-     * @param int $unidadeid
-     * @param int $discenteid discente da turma do curso
-     * @param string $tiporef unidade, ementa ou conteudo
-     * @param int $refid
-     * @param string $status
-     * @param int $userid quem altera
-     * @return int id da linha de situação
-     */
-    public static function salvar_situacao(int $cursoid, int $unidadeid, int $discenteid, string $tiporef, int $refid,
-            string $status, int $userid): int {
-        if (!self::pode_editar_unidade($unidadeid, $userid)) {
-            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
-        }
-        $plano = self::plano($cursoid, $unidadeid, $discenteid, $userid);
-        $validos = [historico_discente::TIPO_UNIDADE => [$unidadeid]];
-        foreach ($plano['ementas'] as $ementa) {
-            $validos[historico_discente::TIPO_EMENTA][] = $ementa['id'];
-            foreach ($ementa['conteudos'] as $conteudo) {
-                $validos[historico_discente::TIPO_CONTEUDO][] = $conteudo['id'];
-            }
-        }
-        if ($discenteid <= 0 || !in_array($refid, $validos[$tiporef] ?? [], true)) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        return historico_discente::salvar_status($discenteid, $tiporef, $refid, $status, '', $userid);
-    }
-
-    /**
-     * Situações dos discentes escolhidos na unidade, nas ementas e nos conteúdos.
-     *
-     * A execução em lote da tela mostra a mesma referência para **vários**
-     * discentes de uma vez; `plano()` traz a situação de um só.
-     *
-     * @param int $cursoid
-     * @param int $unidadeid
-     * @param int[] $discentes discentes da turma do curso
-     * @param int $userid
-     * @return array discenteid → {unidade, ementas, conteudos}
-     */
-    public static function situacoes(int $cursoid, int $unidadeid, array $discentes, int $userid): array {
-        $plano = self::plano($cursoid, $unidadeid, 0, $userid);
-        if (!$plano['podeeditar']) {
-            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
-        }
-        $turma = array_map(static fn(array $d): int => (int) $d['id'], $plano['discentes']);
-        $saida = [];
-        foreach (comum::ids_array($discentes) as $discenteid) {
-            if (!in_array($discenteid, $turma, true)) {
-                throw new \moodle_exception('erro_plano_discente_invalido', 'local_gestaoacademica');
-            }
-            $situacoes = historico_discente::situacoes_do_usuario($discenteid);
-            $ementas = [];
-            $conteudos = [];
-            foreach ($plano['ementas'] as $ementa) {
-                $ementas[$ementa['id']] = $situacoes[historico_discente::TIPO_EMENTA][$ementa['id']]
-                    ?? historico_discente::STATUS_NAO_CONCLUIDO;
-                foreach ($ementa['conteudos'] as $conteudo) {
-                    $conteudos[$conteudo['id']] = $situacoes[historico_discente::TIPO_CONTEUDO][$conteudo['id']]
-                        ?? historico_discente::STATUS_NAO_CONCLUIDO;
-                }
-            }
-            $saida[$discenteid] = [
-                'unidade' => $situacoes[historico_discente::TIPO_UNIDADE][$unidadeid]
-                    ?? historico_discente::STATUS_NAO_CONCLUIDO,
-                'ementas' => $ementas,
-                'conteudos' => $conteudos,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Grava, numa transação, as situações escolhidas para os discentes da turma
-     * (Execução em lote do plano de aprendizagem).
-     *
-     * Cada linha é (discente, referência, situação): o discente precisa ser da
-     * turma do curso e a referência, da unidade. A API audita **uma** linha com a
-     * lista de alterações — a ação do usuário é uma só (§10).
-     *
-     * @param int $cursoid
-     * @param int $unidadeid
-     * @param array $situacoes [{discenteid, tiporef, refid, status}]
-     * @param int $userid
-     * @return int quantas situações foram gravadas
-     */
-    public static function salvar_situacoes(int $cursoid, int $unidadeid, array $situacoes, int $userid): int {
-        global $DB;
-
-        if (!self::pode_editar_unidade($unidadeid, $userid)) {
-            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
-        }
-        $plano = self::plano($cursoid, $unidadeid, 0, $userid);
-        $turma = array_map(static fn(array $d): int => (int) $d['id'], $plano['discentes']);
-        $validos = [historico_discente::TIPO_UNIDADE => [$unidadeid]];
-        foreach ($plano['ementas'] as $ementa) {
-            $validos[historico_discente::TIPO_EMENTA][] = $ementa['id'];
-            foreach ($ementa['conteudos'] as $conteudo) {
-                $validos[historico_discente::TIPO_CONTEUDO][] = $conteudo['id'];
-            }
-        }
-
-        // A mesma referência do mesmo discente entra uma vez só, com a última
-        // situação enviada (o cliente não manda a lista em duplicidade).
-        $linhas = [];
-        foreach ($situacoes as $linha) {
-            if (!is_array($linha)) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $discenteid = (int) ($linha['discenteid'] ?? 0);
-            $tiporef = (string) ($linha['tiporef'] ?? '');
-            $refid = (int) ($linha['refid'] ?? 0);
-            $status = (string) ($linha['status'] ?? '');
-            if (!in_array($discenteid, $turma, true)
-                    || !in_array($refid, $validos[$tiporef] ?? [], true)
-                    || !in_array($status, historico_discente::STATUS_VALIDOS, true)) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $linhas[$discenteid . ':' . $tiporef . ':' . $refid] = [$discenteid, $tiporef, $refid, $status];
-        }
-        if (!$linhas) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-
-        $transacao = $DB->start_delegated_transaction();
-        foreach ($linhas as [$discenteid, $tiporef, $refid, $status]) {
-            historico_discente::salvar_status($discenteid, $tiporef, $refid, $status, '', $userid);
-        }
-        $transacao->allow_commit();
-
         return count($linhas);
     }
 
@@ -958,6 +1161,215 @@ class planos_aprendizagem {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         return curriculos::salvar_avaliacoes_de_vinculo($vinculoid, $avaliacoes, $userid, 'pelo Plano de aprendizagem');
+    }
+
+    /**
+     * Quais eventos têm plano de aprendizagem montado (ao menos um tópico do plano
+     * cita o evento em `TABELA_EVENTO`). É a checagem do diário de plano de
+     * aprendizagem: o diário só abre para eventos planejados. Lido em lote — uma
+     * consulta por lista de eventos, não uma por evento.
+     *
+     * @param int[] $eventoids
+     * @return array<int, bool> eventoid => true
+     */
+    public static function eventos_planejados(array $eventoids): array {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pev');
+        // Tópico que saiu do curso do Moodle não conta: é a mesma regra da leitura
+        // do plano (`plano_dos_eventos()`), que o diário mostra.
+        $sql = "SELECT DISTINCT pe.eventoid
+                  FROM {" . self::TABELA_EVENTO . "} pe
+                  JOIN {course_sections} s ON s.id = pe.sectionid AND s.course = pe.courseid
+                 WHERE pe.eventoid $insql";
+        $eventoids = $DB->get_fieldset_sql($sql, $params);
+        return array_fill_keys(array_map('intval', $eventoids), true);
+    }
+
+    /**
+     * Quais das unidades didáticas têm **alguma** linha no plano de aprendizagem
+     * (qualquer evento, qualquer tópico — inclusive os que saíram do curso do
+     * Moodle). Serve para o diário explicar o motivo da falta de plano: unidade sem
+     * plano nenhum é diferente de unidade com plano que não cita o evento.
+     *
+     * @param int[] $unidadeids
+     * @return array<int, bool> unidadeid => true
+     */
+    public static function unidades_com_plano(array $unidadeids): array {
+        global $DB;
+        $ids = comum::ids_array($unidadeids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pun');
+        $unidades = $DB->get_fieldset_select(self::TABELA_EVENTO, 'DISTINCT unidadeid', "unidadeid $insql", $params);
+        return array_fill_keys(array_map('intval', $unidades), true);
+    }
+
+    /**
+     * O que o plano de aprendizagem prevê para os eventos da programação.
+     *
+     * Leitura do diário de instrução: para cada evento escolhido, as linhas do
+     * plano (curso acadêmico × unidade didática × tópico do curso do Moodle) com
+     * as metodologias, ementas e conteúdos curriculares planejados. Tópico que
+     * saiu do curso do Moodle não entra, como na leitura do próprio plano.
+     *
+     * @param int[] $eventoids
+     * @param int $userid usuário da sessão: diz se ele edita a situação dos discentes na unidade
+     * @return array[] eventoid, cursoid, curso, unidadeid, unidade, podeeditar, topico, metodologias, ementas, conteudos
+     */
+    public static function plano_dos_eventos(array $eventoids, int $userid = 0): array {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/lib.php');
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pev');
+        $linhas = $DB->get_records_select(self::TABELA_EVENTO, "eventoid $insql", $params, 'eventoid ASC, id ASC');
+        if (!$linhas) {
+            return [];
+        }
+        // Os nomes saem em lote: uma consulta por tabela, não por linha.
+        $coletar = static function (string $campo) use ($linhas): array {
+            $todos = [];
+            foreach ($linhas as $linha) {
+                foreach (comum::ids_array(json_decode((string) $linha->{$campo}, true)) as $id) {
+                    $todos[$id] = $id;
+                }
+            }
+            return array_values($todos);
+        };
+        $nomes = static function (string $tabela, array $ids, string $campos = 'id, title') use ($DB): array {
+            return $ids ? $DB->get_records_list($tabela, 'id', $ids, '', $campos) : [];
+        };
+        $metodologias = $nomes(metodologias::TABELA, $coletar('metodologiaids'), 'id, title, sigla');
+        $ementas = $nomes(diarios::TABELA_EMENTA, $coletar('ementaids'));
+        $conteudos = $nomes(diarios::TABELA_ELEMENTO, $coletar('conteudoids'));
+        $unidades = $nomes(diarios::TABELA_UNIDADE, array_map(fn($l) => (int) $l->unidadeid, array_values($linhas)),
+            'id, title, sigla');
+        $cursos = $nomes(cursos::TABELA_CURSO, array_map(fn($l) => (int) $l->cursoid, array_values($linhas)));
+
+        $topicos = [];
+        foreach ($linhas as $linha) {
+            $topicos[(int) $linha->courseid] = true;
+        }
+        $nomestopicos = [];
+        foreach (array_keys($topicos) as $courseid) {
+            $course = $DB->get_record('course', ['id' => $courseid], 'id, fullname, format');
+            if (!$course) {
+                continue;
+            }
+            $formato = course_get_format($course);
+            foreach ($DB->get_records('course_sections', ['course' => $courseid], 'section ASC', 'id, section, name, course') as $secao) {
+                $nomestopicos[(int) $secao->id] = [
+                    'curso' => format_string((string) $course->fullname),
+                    'numero' => (int) $secao->section,
+                    'nome' => (string) $formato->get_section_name($secao),
+                ];
+            }
+        }
+
+        $lista = static function (array $ids, array $registros, bool $comsigla = false): array {
+            $saida = [];
+            foreach ($ids as $id) {
+                if (!isset($registros[$id])) {
+                    continue;
+                }
+                $item = ['id' => (int) $id, 'nome' => (string) $registros[$id]->title];
+                if ($comsigla) {
+                    $item['sigla'] = (string) ($registros[$id]->sigla ?? '');
+                }
+                $saida[] = $item;
+            }
+            return $saida;
+        };
+        $editaveis = [];
+        $saida = [];
+        foreach ($linhas as $linha) {
+            $topico = $nomestopicos[(int) $linha->sectionid] ?? null;
+            if (!$topico) {
+                continue;
+            }
+            $unidade = $unidades[(int) $linha->unidadeid] ?? null;
+            $saida[] = [
+                'eventoid' => (int) $linha->eventoid,
+                'curso' => isset($cursos[(int) $linha->cursoid]) ? (string) $cursos[(int) $linha->cursoid]->title : '',
+                'cursoid' => (int) $linha->cursoid,
+                'unidadeid' => (int) $linha->unidadeid,
+                // Quem edita a unidade no plano (gestão ou docente designado) muda a
+                // situação dos discentes pelo diário; a gravação revalida.
+                'podeeditar' => $editaveis[(int) $linha->unidadeid]
+                    ??= self::pode_editar_unidade((int) $linha->unidadeid, $userid),
+                'unidade' => $unidade ? (string) $unidade->title : '',
+                'unidadesigla' => $unidade ? (string) ($unidade->sigla ?? '') : '',
+                'topico' => $topico,
+                'metodologias' => $lista(comum::ids_array(json_decode((string) $linha->metodologiaids, true)),
+                    $metodologias, true),
+                'ementas' => $lista(comum::ids_array(json_decode((string) $linha->ementaids, true)), $ementas),
+                'conteudos' => $lista(comum::ids_array(json_decode((string) $linha->conteudoids, true)), $conteudos),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Situação de cada discente nas unidades, ementas e conteúdos do plano.
+     *
+     * Leitura do diário de instrução: o plano é o mesmo para a turma, o que é de
+     * cada discente é a situação (`_historico_status`, a do Relatório discente).
+     * Lê em lote, uma consulta só; referência sem linha gravada vale "não
+     * concluído", como no plano.
+     *
+     * `cursos` diz em quais cursos acadêmicos (dos pedidos) o discente está na
+     * turma do vínculo (a situação é automática, {@see situacoes_academicas}).
+     *
+     * @param int[] $userids discentes (já conferidos pelo chamador)
+     * @param array $refs ['unidade' => int[], 'ementa' => int[], 'conteudo' => int[]]
+     * @param int[] $cursoids cursos acadêmicos das linhas do plano
+     * @return array<int, array> userid => ['unidade' => [id => status], 'ementa' => [...], 'conteudo' => [...], 'cursos' => int[]]
+     */
+    public static function situacoes_dos_discentes(array $userids, array $refs, array $cursoids = []): array {
+        global $DB;
+        $usuarios = comum::ids_array($userids);
+        $tipos = [
+            historico_discente::TIPO_UNIDADE => comum::ids_array($refs['unidade'] ?? []),
+            historico_discente::TIPO_EMENTA => comum::ids_array($refs['ementa'] ?? []),
+            historico_discente::TIPO_CONTEUDO => comum::ids_array($refs['conteudo'] ?? []),
+        ];
+        $turmapor = [];
+        foreach (comum::ids_array($cursoids) as $cursoid) {
+            $turmapor[$cursoid] = array_flip(gestor::participantes_das_turmas(self::vinculos_do_curso($cursoid)['turmas']));
+        }
+        $saida = [];
+        foreach ($usuarios as $userid) {
+            $saida[$userid]['cursos'] = array_values(array_keys(array_filter(
+                $turmapor, static fn(array $turma): bool => isset($turma[$userid]))));
+            foreach ($tipos as $tipo => $ids) {
+                foreach ($ids as $id) {
+                    $saida[$userid][$tipo][$id] = historico_discente::STATUS_NAO_CONCLUIDO;
+                }
+            }
+        }
+        $todas = array_merge(...array_values($tipos));
+        if (!$usuarios || !$todas) {
+            return $saida;
+        }
+        [$inu, $pu] = $DB->get_in_or_equal($usuarios, SQL_PARAMS_NAMED, 'sdu');
+        [$inr, $pr] = $DB->get_in_or_equal(array_values(array_unique($todas)), SQL_PARAMS_NAMED, 'sdr');
+        $registros = $DB->get_recordset_select(historico_discente::TABELA, "userid $inu AND refid $inr",
+            $pu + $pr, '', 'id, userid, tiporef, refid, status');
+        foreach ($registros as $registro) {
+            $tipo = (string) $registro->tiporef;
+            if (isset($saida[(int) $registro->userid][$tipo][(int) $registro->refid])) {
+                $saida[(int) $registro->userid][$tipo][(int) $registro->refid] = (string) $registro->status;
+            }
+        }
+        $registros->close();
+        return $saida;
     }
 
     /**

@@ -334,6 +334,9 @@ class metodologias {
             self::FILEAREA,
             $id
         );
+        // A função cognitiva indica metodologias (orientação pedagógica): sem a
+        // limpeza ela guardaria um id órfão.
+        competencias::remover_metodologia($id);
         $DB->delete_records(self::TABELA, ['id' => $id]);
     }
 

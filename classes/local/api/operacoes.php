@@ -188,6 +188,11 @@ final class operacoes {
         'competencia_modalidade_proximo_codigo' => capabilities::VIEW,
         'competencia_modalidade_salvar' => capabilities::MANAGE,
         'competencia_modalidade_excluir' => capabilities::MANAGE,
+        'configuracao_cognitiva_listar' => capabilities::VIEW,
+        'configuracao_cognitiva_detalhar' => capabilities::VIEW,
+        'configuracao_cognitiva_proximo_codigo' => capabilities::VIEW,
+        'configuracao_cognitiva_salvar' => capabilities::MANAGE,
+        'configuracao_cognitiva_excluir' => capabilities::MANAGE,
         // Designação: usuário docente, unidades didáticas e período de vigência.
         'docencia_listar' => capabilities::VIEW,
         'docencia_detalhar' => capabilities::VIEW,
@@ -244,19 +249,24 @@ final class operacoes {
         // Lista de presença na Caixa: a autorização é a linha da caixa/primeira etapa.
         'lista_presenca_obter' => null,
         'lista_presenca_motivos_salvar' => null,
-        // Diário de instrução: o formulário consulta cursos e estudantes e envia o
-        // registro novo; excluir é da gestão.
+        // Diário de plano de aprendizagem: o formulário consulta cursos, eventos,
+        // discentes presentes e o plano; não há registro próprio nem fluxo.
         'diario_cursos' => null,
         'diario_estudantes' => null,
         'diario_ementas' => null,
         'diario_conteudos' => null,
         'diario_metodologias' => null,
-        'diario_proximo_codigo' => null,
-        // Os diários cadastrados são da gestão: a lista (e o detalhe que ela abre)
-        // fica restrita a quem tem `manage`.
-        'diario_listar' => capabilities::MANAGE,
-        'diario_detalhar' => capabilities::MANAGE,
+        // O que o plano de aprendizagem prevê para os eventos escolhidos: leitura
+        // curricular do formulário do diário, sem dado de pessoa.
+        'diario_plano' => null,
+        // Situação de cada discente do curso no plano: guarda dos inscritos (GA-03).
+        'diario_plano_situacoes' => null,
+        // Diário de plano de aprendizagem: dados (presentes + plano) e gravação; a
+        // guarda é o serviço (designação, papel de docente e lista de presença).
+        'diario_dados' => null,
         'diario_salvar' => null,
+        // Diários cadastrados (um por evento) e a exclusão: só a gestão.
+        'diario_listar' => capabilities::MANAGE,
         'diario_excluir' => capabilities::MANAGE,
         // Diário de rotina: o formulário lê cursos/turmas e envia o registro novo
         // (a guarda da turma é o serviço); a lista, o detalhe e excluir são da gestão.
@@ -266,11 +276,6 @@ final class operacoes {
         'rotina_modalidade_proximo_codigo' => capabilities::VIEW,
         'rotina_modalidade_salvar' => capabilities::MANAGE,
         'rotina_modalidade_excluir' => capabilities::MANAGE,
-        'diario_modalidade_listar' => capabilities::VIEW,
-        'diario_modalidade_detalhar' => capabilities::VIEW,
-        'diario_modalidade_proximo_codigo' => capabilities::VIEW,
-        'diario_modalidade_salvar' => capabilities::MANAGE,
-        'diario_modalidade_excluir' => capabilities::MANAGE,
         'lista_modalidade_listar' => capabilities::VIEW,
         'lista_modalidade_detalhar' => capabilities::VIEW,
         'lista_modalidade_proximo_codigo' => capabilities::VIEW,
@@ -344,13 +349,6 @@ final class operacoes {
         'avaliacao_aprendizagem_livro' => capabilities::VIEW,
         'avaliacao_aprendizagem_livro_salvar' => capabilities::MANAGE,
         'avaliacao_aprendizagem_livro_excluir' => capabilities::MANAGE,
-        'neuro_unidades' => capabilities::VIEW,
-        'neuro_cursos' => capabilities::VIEW,
-        'neuro_quizzes' => capabilities::VIEW,
-        'neuro_lessons' => capabilities::VIEW,
-        'neuro_atividade_listar' => capabilities::VIEW,
-        'neuro_atividade_salvar' => capabilities::MANAGE,
-        'neuro_atividade_excluir' => capabilities::MANAGE,
         // Teoria de Resposta ao Item: ler a matriz, os parâmetros e as habilidades com
         // view; calibrar (que grava) com manage. A calibração não tem capability de
         // análise/arquivo: é leitura psicométrica, não etapa de fluxo.
@@ -366,7 +364,6 @@ final class operacoes {
         // Acompanhamento do discente: informes ligados a ele (criador, acompanhante,
         // etapa ou troca de informações), com a mesma guarda por aluno do histórico.
         'historico_informes' => capabilities::RELATORIOS_COMUM,
-        'historico_status_salvar' => capabilities::MANAGE,
         // Plano de aprendizagem: o discente lê só os próprios planos (os vínculos
         // de curso das turmas dele). Sem capability: o alvo é sempre o usuário da
         // sessão, e quem não tem perfil já é barrado pelo roteador (§15).
@@ -378,14 +375,13 @@ final class operacoes {
         'plano_aprendizagem_cursos' => null,
         'plano_aprendizagem_unidades' => null,
         'plano_aprendizagem_plano' => null,
+        // Versão do plano (consulta leve da tela reativa; a guarda é do serviço).
+        'plano_aprendizagem_versao' => null,
         'plano_aprendizagem_topico_salvar' => null,
-        'plano_aprendizagem_situacao_salvar' => null,
-        // Execução em lote: a situação de vários discentes em várias ementas e
-        // conteúdos (leitura e gravação com a guarda do serviço).
-        'plano_aprendizagem_situacoes' => null,
-        'plano_aprendizagem_situacoes_salvar' => null,
+        // Observações e fatos observados do discente num evento, editados pelo Plano
+        // (gestão e docente designado; a guarda é do serviço).
+        'plano_aprendizagem_observacao_salvar' => null,
         'plano_aprendizagem_avaliacoes_salvar' => null,
-        'historico_status_lote' => capabilities::MANAGE,
         // Relatório docente: leitura do docente com designação (unidades,
         // eventos, participação nos fluxos e avisos em que é citado).
         'historico_docente_usuarios' => capabilities::RELATORIOS_COMUM,

@@ -27,7 +27,7 @@
      * `modoInicial`; ao fechar o drawer, avisa o anfitrião por `aoFechar` em vez
      * de devolver o foco a um botão daqui (não existe).
      */
-    let { config, embutido = false, naPagina = false, modoInicial = null, diario = false, rotina = false,
+    let { config, embutido = false, naPagina = false, modoInicial = null, rotina = false,
         registroInicial = 0, semCabecalho = false, aoFechar = null, aoAtualizar = null,
         aoAbrirRelatorio = null, aoAviso = null }: {
         config: ConfigApp;
@@ -44,9 +44,7 @@
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
         /** Registro aberto direto da linha do relatório (0 = só a lista). */
         registroInicial?: number;
-        /** Diário de instrução: usa a modalidade da lista, com a tela de arquivo própria. */
-        diario?: boolean;
-        /** Diário de rotina: como o diário, com a lista na modalidade `rotina`. */
+        /** Diário de rotina: a tela de arquivo própria, com a lista na modalidade `rotina`. */
         rotina?: boolean;
         aoFechar?: (() => void) | null;
         /**
@@ -73,8 +71,7 @@
      * modal** de confirmação do arquivamento, sem o drawer da lista — o
      * relatório da modalidade já traz o que a lista mostrava. Registro já
      * arquivado (selo Arquivada) abre o detalhe do fluxo, somente leitura.
-     * Fechar devolve a página ao anfitrião (`aoFechar`). Vale também para o
-     * diário de instrução, que chega com o mesmo modo (`lista_presenca` + `diario`).
+     * Fechar devolve a página ao anfitrião (`aoFechar`).
      */
     let somenteModal = $derived(embutido && !naPagina
         && (modoInicial === 'enquete' || modoInicial === 'informe' || modoInicial === 'lista_presenca'
@@ -105,15 +102,13 @@
         enqueteid: number;
         name: string;
         title: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario' | 'rotina';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
         description?: string;
         datainicio: number;
         datafim: number;
         timemodified: number;
         status: 'pendente' | 'arquivado';
         podearquivar: boolean;
-        /** Diário de instrução: mesma modalidade da lista, com o selo próprio. */
-        diario?: boolean;
         /** Fluxo completo e quem está com a etapa atual. */
         etapas: Etapa[];
         etapaatual: Etapa | null;
@@ -148,10 +143,10 @@
     let carregandoHistorico = $state(false);
     /** Trilha de auditoria do registro (§10): `null` enquanto não carregada. */
     let auditoriaDetalhe = $state<Auditoria[] | null>(null);
-    /** Entidade da trilha por modalidade (o diário tem a sua própria). */
+    /** Entidade da trilha por modalidade (o diário de rotina tem a sua própria). */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
-        lista_presenca: 'lista_presenca', diario: 'diario', rotina: 'rotina',
+        lista_presenca: 'lista_presenca', rotina: 'rotina',
     };
     let detalheGatilho: HTMLElement | null = null;
     /**
@@ -166,14 +161,12 @@
     let dialogoArquivo: HTMLDialogElement | undefined = $state();
     const NOME_MODALIDADE: Record<string, string> = {
         informe: 'Formulário', publicacao: 'Aviso', lista_presenca: 'Lista de presença',
-        diario: 'Diário de instrução', rotina: 'Diário de rotina',
+        rotina: 'Diário de rotina',
     };
     let rotuloModalidade = $derived(!modalResultado ? ''
         : (modalResultado.enquete.modalidade ?? 'enquete') === 'enquete'
             ? (modalResultado.enquete.anonima ? 'Anônima' : 'Identificada')
-            : modalResultado.lista?.lista?.diario === true
-                ? 'Diário de instrução'
-                : NOME_MODALIDADE[modalResultado.enquete.modalidade ?? ''] ?? '');
+            : NOME_MODALIDADE[modalResultado.enquete.modalidade ?? ''] ?? '');
     /** O registro pedido pelo anfitrião já foi aberto (só uma vez por montagem). */
     let abriuRegistroInicial = false;
     let painelDetalhe: HTMLElement | null = $state(null);
@@ -187,10 +180,10 @@
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('informe');
     /** Itens da modalidade do atalho aberto. */
-    // O diário tem modalidade própria (`diario`): a tela dele filtra pela
-    // modalidade do registro, e não pela modalidade do atalho.
+    // O diário de rotina tem modalidade própria: a tela dele filtra pela modalidade
+    // do registro, e não pela modalidade do atalho.
     let itensDoModo = $derived(arquivadas.filter((item) =>
-        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : diario ? 'diario' : modo)));
+        (item.modalidade ?? 'enquete') === (rotina ? 'rotina' : modo)));
     /** Itens que ainda aguardam arquivamento. */
     let pendentes = $derived(itensDoModo.filter((item) => item.status === 'pendente'));
     /** Itens já arquivados. */
@@ -205,32 +198,26 @@
     $effect(() => {
         secaoAtiva;
         modo;
-        diario;
         rotina;
         pagina = 1;
     });
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
-    // Diário de instrução: usa a mesma lista por dentro, mas os rótulos da tela
-    // são os do diário — nunca "lista de presença" (§1).
-    let ehDiario = $derived(diario === true);
-    // Diário de rotina: a mesma forma do diário, com os rótulos próprios.
+    // Diário de rotina: usa a lista por dentro, com os rótulos próprios.
     let ehRotina = $derived(rotina === true);
     /** Rótulo do botão que volta ao relatório da modalidade (um por modalidade). */
     let rotuloRelatorio = $derived(ehInforme ? 'Relatório de formulários'
         : ehPublicacao ? 'Relatório de avisos'
         : ehRotina ? 'Relatório de diários de rotina'
-        : ehDiario ? 'Relatório de diários de instrução'
         : ehListaPresenca ? 'Relatório de listas de presença'
         : 'Relatório de enquetes');
     /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
     let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'avisos'
         : ehRotina ? 'diários de rotina'
-        : ehDiario ? 'diários de instrução'
             : ehListaPresenca ? 'listas de presença' : 'enquetes');
     /** Concordância dos rótulos com o plural da modalidade (informe e diário são masculinos). */
-    let rotuloConcluido = $derived(ehInforme || ehDiario || ehRotina ? 'arquivados' : 'arquivadas');
+    let rotuloConcluido = $derived(ehInforme || ehRotina ? 'arquivados' : 'arquivadas');
     let rotuloTabela = $derived(
         `${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ` +
         (secaoAtiva === 'pendentes' ? 'pendentes de arquivamento' : rotuloConcluido),
@@ -246,11 +233,6 @@
             return secaoAtiva === 'pendentes'
                 ? 'Nenhum diário de rotina aguardando arquivamento.'
                 : 'Nenhum diário de rotina arquivado ainda.';
-        }
-        if (ehDiario) {
-            return secaoAtiva === 'pendentes'
-                ? 'Nenhum diário de instrução aguardando arquivamento.'
-                : 'Nenhum diário de instrução arquivado ainda.';
         }
         if (ehListaPresenca) {
             return secaoAtiva === 'pendentes'
@@ -271,7 +253,6 @@
     let tituloSecao = $derived(ehInforme ? 'Arquivo de formulário'
         : ehPublicacao ? 'Arquivo de aviso'
             : ehRotina ? 'Arquivo de diário de rotina'
-            : ehDiario ? 'Arquivo de diário de instrução'
                 : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete');
     let descricaoSecao = $derived(ehInforme
         ? 'Formulários pendentes de arquivamento e já arquivados.'
@@ -279,8 +260,6 @@
             ? 'Avisos pendentes de arquivamento e já arquivados.'
             : ehRotina
                 ? 'Diários de rotina pendentes de arquivamento e já arquivados.'
-            : ehDiario
-                ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
                 : ehListaPresenca
                     ? 'Listas de presença pendentes de arquivamento e já arquivadas.'
                     : 'Enquetes pendentes de arquivamento e já arquivadas.');
@@ -289,9 +268,8 @@
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ enquetes: Arquivada[] }>(config.apiUrl, config.sesskey,
-            // Só o diário manda o filtro: `false` fazia o backend filtrar a lista de
-            // presença e descartar as demais modalidades (§14).
-            'arquivo_listar', rotina ? { modalidade: 'rotina' } : diario ? { diario: true } : {});
+            // Só o diário de rotina manda o filtro de modalidade (§14).
+            'arquivo_listar', rotina ? { modalidade: 'rotina' } : {});
         carregando = false;
         if (r.ok) {
             arquivadas = r.enquetes;
@@ -538,8 +516,6 @@
                         ? 'Este aviso não está mais no seu arquivamento.'
                     : rotina
                         ? 'Este diário de rotina não está mais no seu arquivamento.'
-                    : diario
-                        ? 'Este diário de instrução não está mais no seu arquivamento.'
                         : 'Esta lista de presença não está mais no seu arquivamento.');
                 aoFechar?.();
             }
@@ -566,23 +542,23 @@
         secaoAtiva = 'pendentes';
     });
 
-    // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
-    // alternar entre elas.
-    let diarioCarregado: string | null = null;
+    // A seção do diário de rotina e a da lista compartilham o modo: recarrega a lista
+    // ao alternar entre elas.
+    let secaoCarregada: string | null = null;
     $effect(() => {
-        const alvo = rotina ? 'rotina' : diario ? 'diario' : 'lista';
+        const alvo = rotina ? 'rotina' : 'lista';
         if (!naPagina) {
             return;
         }
         // Primeira execução só registra a seção aberta (a lista já veio do onMount).
-        if (diarioCarregado === null) {
-            diarioCarregado = alvo;
+        if (secaoCarregada === null) {
+            secaoCarregada = alvo;
             return;
         }
-        if (alvo === diarioCarregado) {
+        if (alvo === secaoCarregada) {
             return;
         }
-        diarioCarregado = alvo;
+        secaoCarregada = alvo;
         void carregar();
     });
 
@@ -686,10 +662,8 @@
                                             {item.name}
                                             {#if item.modalidade === 'rotina'}
                                                 <Selo tom="info">Diário de rotina</Selo>
-                                            {:else if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
-                                                <Selo tom="info">{item.diario
-                                                    ? 'Diário de instrução'
-                                                    : 'Lista de presença'}</Selo>
+                                            {:else if item.modalidade === 'lista_presenca'}
+                                                <Selo tom="info">Lista de presença</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
                                                 <Selo tom="info">Formulário</Selo>
@@ -802,8 +776,7 @@
                 <!-- Desenho do modal de Análise do formulário: ícone da modalidade. -->
                 <h2 id="gs-arquivo-modal-titulo" class="gs-fm-titulo">
                     <span class="gs-fm-icone" aria-hidden="true">
-                        <IconeModalidade modalidade={modalResultado.enquete.modalidade}
-                            diario={modalResultado.lista?.lista?.diario === true} />
+                        <IconeModalidade modalidade={modalResultado.enquete.modalidade} />
                     </span>
                     {modalResultado.enquete.name}
                 </h2>

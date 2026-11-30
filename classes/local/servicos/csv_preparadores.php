@@ -662,10 +662,21 @@ trait csv_preparadores {
      * @return array
      */
     private static function preparar_funcao_cognitiva(array $linha): array {
+        // A sigla está no cabeçalho e na exportação: sem ela aqui a importação
+        // gravava a função sem sigla, e a sigla é o eixo do mapa das funções.
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
+        $erros = \core_text::strlen($sigla) > 8 ? ['A sigla tem no máximo 8 caracteres.'] : [];
+        // Metodologias indicadas para a função, pelo Título ou `Título#id`.
+        $metodologias = self::resolver_ids((string) ($linha['metodologias'] ?? ''), metodologias::TABELA, 'title');
+        foreach ($metodologias['nao_encontrados'] as $token) {
+            $erros[] = 'Metodologia didática não encontrada: ' . $token;
+        }
         return ['dados' => [
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
-        ], 'erros' => []];
+            'sigla' => $sigla,
+            'metodologiaids' => $metodologias['ids'],
+        ], 'erros' => $erros];
     }
 
     /**
@@ -1234,214 +1245,6 @@ trait csv_preparadores {
         ], 'erros' => []];
     }
 
-    /**
-     * Diário de instrução: modalidade de fluxo, curso e estudantes.
-     *
-     * `alunos` é um JSON de lista com `usuario`, `observacao` e `fatos` — os
-     * códigos das legendas marcadas no estudante (ou a lista separada por `|`).
-     * Como no formulário, todos os estudantes do curso precisam estar no arquivo:
-     * a falta de um deles é recusada pelo próprio serviço do diário.
-     *
-     * @param array $linha
-     * @return array
-     */
-    private static function preparar_diario(array $linha): array {
-        $erros = [];
-        $tipoid = self::id_por_token_modalidade(
-            enquetes::TABELA_TIPO,
-            (string) $linha['tipocodigo'],
-            'diario'
-        );
-        if (!$tipoid) {
-            $erros[] = 'Modalidade de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
-        }
-        $cursos = self::resolver_ids((string) $linha['curso'], 'course', 'fullname', false);
-        foreach ($cursos['nao_encontrados'] as $token) {
-            $erros[] = 'Curso não encontrado: ' . $token;
-        }
-        $cursoid = (int) ($cursos['ids'][0] ?? 0);
-        if (!$cursoid && !$cursos['nao_encontrados']) {
-            $erros[] = 'Informe o curso do Moodle.';
-        }
-
-        // Os fatos observados são as legendas marcadas como fato observado: o código
-        // da legenda vale como código do fato.
-        $porcodigo = [];
-        $legendaids = [];
-        foreach (legendas::listar(legendas::SERVICO_DIARIO) as $legenda) {
-            $porcodigo[(string) $legenda['title']] = (int) $legenda['id'];
-            $legendaids[] = (int) $legenda['id'];
-        }
-        if (!$legendaids) {
-            $erros[] = 'Nenhuma legenda marcada como fato observado.';
-        }
-
-        // Eventos da programação: localizados pelo dia, horário e nome, como na lista.
-        $eventos = json_decode((string) $linha['eventos'], true);
-        if (!is_array($eventos) || !$eventos) {
-            $erros[] = 'Eventos inválidos: informe um JSON de lista com data, name, starttime e endtime.';
-            $eventos = [];
-        }
-        $eventoids = [];
-        foreach ($eventos as $evento) {
-            if (!is_array($evento)) {
-                $erros[] = 'Evento inválido: cada item precisa de data, name, starttime e endtime.';
-                continue;
-            }
-            $eventoid = self::id_evento_programacao($evento);
-            if ($eventoid <= 0) {
-                $erros[] = 'Evento não encontrado na programação: '
-                    . trim((string) ($evento['data'] ?? '') . ' ' . (string) ($evento['name'] ?? ''));
-                continue;
-            }
-            $eventoids[] = $eventoid;
-        }
-
-        $lista = json_decode((string) $linha['alunos'], true);
-        if (!is_array($lista) || !$lista) {
-            $erros[] = 'Estudantes inválidos: informe um JSON de lista com usuario, observacao e fatos.';
-            $lista = [];
-        }
-        $alunos = [];
-        foreach ($lista as $aluno) {
-            if (!is_array($aluno)) {
-                $erros[] = 'Estudante inválido: cada item precisa de usuario, observacao e fatos.';
-                continue;
-            }
-            $username = trim((string) ($aluno['usuario'] ?? ''));
-            $userid = self::usuario_por_token($username);
-            if (!$userid) {
-                $erros[] = 'Estudante não encontrado: ' . ($username ?: '(vazio)');
-                continue;
-            }
-            $fatos = $aluno['fatos'] ?? [];
-            if (is_string($fatos)) {
-                $fatos = array_filter(array_map('trim', explode('|', $fatos)), 'strlen');
-            }
-            $fatosids = [];
-            foreach ((array) $fatos as $codigo) {
-                $codigo = trim((string) $codigo);
-                if ($codigo === '') {
-                    continue;
-                }
-                if (!isset($porcodigo[$codigo])) {
-                    $erros[] = 'Fato observado não encontrado nas legendas: ' . $codigo;
-                    continue;
-                }
-                $fatosids[] = $porcodigo[$codigo];
-            }
-            $alunos[] = [
-                'userid' => $userid,
-                'observacao' => (string) ($aluno['observacao'] ?? ''),
-                'fatolegendaids' => $fatosids,
-            ];
-        }
-
-        // Ementas: opcionais, as das unidades didáticas dos eventos, por título
-        // (ou `Título#id`), separadas por `|`.
-        $ementaids = [];
-        $porementa = [];
-        $porementaid = [];
-        foreach (diarios::ementas($eventoids) as $ementa) {
-            $porementa[(string) $ementa['codigo']] = (int) $ementa['id'];
-            $porementaid[(int) $ementa['id']] = (int) $ementa['id'];
-        }
-        $tokensementa = array_filter(
-            array_map('trim', explode('|', (string) ($linha['ementas'] ?? ''))),
-            'strlen'
-        );
-        foreach ($tokensementa as $token) {
-            $ementaid = 0;
-            if (
-                preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($porementaid[(int) $coincidencia[1]])
-            ) {
-                $ementaid = (int) $coincidencia[1];
-            } else if (isset($porementa[$token])) {
-                $ementaid = $porementa[$token];
-            }
-            if (!$ementaid) {
-                $erros[] = 'Ementa não encontrada nas unidades dos eventos: ' . $token;
-                continue;
-            }
-            $ementaids[] = $ementaid;
-        }
-        // Conteúdos curriculares: os das ementas escolhidas, por título (ou
-        // `Título#id`), separados por `|`. Sem ementa, nenhum conteúdo é aceito
-        // (a lista vazia de ementas não filtra e traria todos os das unidades).
-        $conteudoids = [];
-        $porcodigoconteudo = [];
-        $poridconteudo = [];
-        foreach ($ementaids ? diarios::conteudos($eventoids, 0, $ementaids) : [] as $conteudo) {
-            $porcodigoconteudo[(string) $conteudo['codigo']] = (int) $conteudo['id'];
-            $poridconteudo[(int) $conteudo['id']] = (int) $conteudo['id'];
-        }
-        $tokensconteudo = array_filter(
-            array_map('trim', explode('|', (string) ($linha['conteudos'] ?? ''))),
-            'strlen'
-        );
-        foreach ($tokensconteudo as $token) {
-            $conteudoid = 0;
-            if (
-                preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($poridconteudo[(int) $coincidencia[1]])
-            ) {
-                $conteudoid = (int) $coincidencia[1];
-            } else if (isset($porcodigoconteudo[$token])) {
-                $conteudoid = $porcodigoconteudo[$token];
-            }
-            if (!$conteudoid) {
-                $erros[] = 'Conteúdo curricular não encontrado nas unidades dos eventos: ' . $token;
-                continue;
-            }
-            $conteudoids[] = $conteudoid;
-        }
-
-        // Metodologias didáticas do diário, pelo título (ou `Título#id`).
-        $metodologiaids = [];
-        $pormetodologia = [];
-        $pormetodologiaid = [];
-        foreach (metodologias::listar() as $metodologia) {
-            $pormetodologia[(string) $metodologia['title']] = (int) $metodologia['id'];
-            $pormetodologiaid[(int) $metodologia['id']] = (int) $metodologia['id'];
-        }
-        $tokensmetodologia = array_filter(
-            array_map('trim', explode('|', (string) ($linha['metodologias'] ?? ''))),
-            'strlen'
-        );
-        foreach ($tokensmetodologia as $token) {
-            $metodologiaid = 0;
-            if (
-                preg_match('/#(\d+)$/', $token, $coincidencia)
-                    && isset($pormetodologiaid[(int) $coincidencia[1]])
-            ) {
-                $metodologiaid = (int) $coincidencia[1];
-            } else if (isset($pormetodologia[$token])) {
-                $metodologiaid = $pormetodologia[$token];
-            }
-            if (!$metodologiaid) {
-                $erros[] = 'Metodologia didática não encontrada: ' . $token;
-                continue;
-            }
-            $metodologiaids[] = $metodologiaid;
-        }
-
-        if ($erros) {
-            return ['dados' => [], 'erros' => $erros];
-        }
-        return ['dados' => [
-            // O código enviado é só referência: a gravação gera o próximo Diário_de_instrução_.
-            'title' => $linha['codigo'],
-            'tipoid' => $tipoid,
-            'legendaids' => $legendaids,
-            'cursoid' => $cursoid,
-            'eventos' => $eventoids,
-            'ementaids' => $ementaids,
-            'conteudoids' => $conteudoids,
-            'metodologiaids' => $metodologiaids,
-            'alunos' => $alunos,
-        ], 'erros' => []];
-    }
 
     /**
      * Diário de rotina: modalidade de fluxo, curso acadêmico e registros.
@@ -1639,6 +1442,90 @@ trait csv_preparadores {
     }
 
     /**
+     * Configuração cognitiva: Título (editável), sigla, descrição e as funções.
+     *
+     * A coluna `funcoes` traz `SIGLA:peso` separados por `|` (o peso vazio vale 1;
+     * vírgula decimal aceita). A função entra pela sigla, pelo Título ou por
+     * `Título#id`; quando a sigla se repete entre uma função ativa e uma arquivada,
+     * vale a ativa. O serviço revalida pesos, repetição e função arquivada.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_configuracao_cognitiva(array $linha): array {
+        $catalogo = self::catalogo_funcoes_configuracao();
+        $funcoes = [];
+        $erros = [];
+        foreach (array_filter(array_map('trim', explode('|', (string) ($linha['funcoes'] ?? ''))), 'strlen') as $token) {
+            $partes = explode(':', $token, 2);
+            $rotulo = trim($partes[0]);
+            $peso = trim($partes[1] ?? '');
+            $chave = \core_text::strtolower($rotulo);
+            if (preg_match('/#(\d+)$/', $rotulo, $m)) {
+                $chave = $m[1];
+            }
+            if (!isset($catalogo[$chave])) {
+                $erros[] = 'Função cognitiva não encontrada: ' . $rotulo;
+                continue;
+            }
+            if ($peso !== '' && !is_numeric(str_replace(',', '.', $peso))) {
+                $erros[] = 'Peso inválido para ' . $rotulo . ': ' . $peso;
+                continue;
+            }
+            $funcoes[] = ['funcaoid' => $catalogo[$chave], 'peso' => $peso];
+        }
+        if (!$erros && count($funcoes) < configuracoes_cognitivas::MIN_FUNCOES) {
+            $erros[] = 'Informe ao menos ' . configuracoes_cognitivas::MIN_FUNCOES . ' funções cognitivas.';
+        }
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
+        if (\core_text::strlen($sigla) > 8) {
+            $erros[] = 'A sigla tem no máximo 8 caracteres.';
+        }
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'sigla' => $sigla,
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'funcoes' => $funcoes,
+        ], 'erros' => $erros];
+    }
+
+    /**
+     * Funções cognitivas pelo rótulo minúsculo (sigla e Título) e pelo id, com as
+     * ativas primeiro: o rótulo repetido resolve para a função ativa.
+     *
+     * @return array<string, int>
+     */
+    private static function catalogo_funcoes_configuracao(): array {
+        $funcoes = classificador::funcoes();
+        usort($funcoes, static fn(array $a, array $b): int => (int) $a['arquivado'] <=> (int) $b['arquivado']);
+        $saida = [];
+        foreach ($funcoes as $funcao) {
+            foreach ([$funcao['sigla'], $funcao['title']] as $rotulo) {
+                $chave = \core_text::strtolower(trim((string) $rotulo));
+                if ($chave !== '') {
+                    $saida[$chave] ??= (int) $funcao['id'];
+                }
+            }
+            $saida[(string) $funcao['id']] ??= (int) $funcao['id'];
+        }
+        return $saida;
+    }
+
+    /**
+     * Célula `funcoes` de exemplo: duas funções ativas do cadastro, com peso.
+     *
+     * @return string
+     */
+    private static function exemplo_funcoes_configuracao(): string {
+        $ativas = array_values(array_filter(classificador::funcoes(), static fn(array $f): bool => !$f['arquivado']));
+        if (count($ativas) < 2) {
+            return 'RLOG:2|COMP:1';
+        }
+        $rotulo = static fn(array $f): string => $f['sigla'] !== '' ? $f['sigla'] : $f['title'];
+        return $rotulo($ativas[0]) . ':2|' . $rotulo($ativas[1]) . ':1';
+    }
+
+    /**
      * Modalidade de diário (rotina ou instrução): modalidade de fluxo e check-list pelo Título.
      *
      * A modalidade de fluxo precisa atender a modalidade do diário; a check-list é
@@ -1655,7 +1542,7 @@ trait csv_preparadores {
         if ($tipoid <= 0) {
             $erros[] = 'Modalidade de fluxo não encontrada: ' . ($tipocodigo !== '' ? $tipocodigo : '(vazio)');
         } else if (!enquetes::tipo_atende($tipoid, $modalidadefluxo)) {
-            $rotulos = [rotinas::MODALIDADE => 'o diário de rotina', diarios::MODALIDADE => 'o diário de instrução',
+            $rotulos = [rotinas::MODALIDADE => 'o diário de rotina',
                 listas_presenca::MODALIDADE => 'a lista de presença'];
             $erros[] = 'A modalidade de fluxo ' . $tipocodigo . ' não atende '
                 . ($rotulos[$modalidadefluxo] ?? $modalidadefluxo) . '.';
@@ -1791,60 +1678,6 @@ trait csv_preparadores {
             'discente' => trim((string) ($linha['discente'] ?? '')),
             'avaliacao' => trim((string) ($linha['avaliacao'] ?? '')),
             'nota' => (string) ($linha['nota'] ?? ''),
-        ], 'erros' => $erros];
-    }
-
-    /**
-     * Prepara a linha CSV de uma atividade especializada.
-     *
-     * @param array $linha linha do CSV, por coluna
-     * @return array dados normalizados e erros
-     */
-    private static function preparar_neuro_atividade(array $linha): array {
-        $erros = [];
-        $unidade = self::resolver_ids(
-            (string) ($linha['unidade'] ?? ''),
-            'local_gestaoacademica_unidade_curricular',
-            'title'
-        );
-        foreach ($unidade['nao_encontrados'] as $token) {
-            $erros[] = 'Unidade didática não encontrada: ' . $token;
-        }
-        $curso = self::resolver_ids((string) ($linha['curso'] ?? ''), 'course', 'fullname');
-        foreach ($curso['nao_encontrados'] as $token) {
-            $erros[] = 'Curso do Moodle não encontrado: ' . $token;
-        }
-        $unidadeid = (int) ($unidade['ids'][0] ?? 0);
-        $courseid = (int) ($curso['ids'][0] ?? 0);
-        if ($unidadeid <= 0 && !$erros) {
-            $erros[] = 'Informe a unidade didática.';
-        }
-        if ($courseid <= 0 && !$erros) {
-            $erros[] = 'Informe o curso do Moodle.';
-        }
-        // A área aceita a chave gravada ou o rótulo da tela; vazia cai na padrão.
-        $area = self::area_neuro_atividade((string) ($linha['area'] ?? ''));
-        if ($area === '') {
-            $erros[] = 'Área inválida: use neuroaprendizagem, psicopedagogia ou coordenação pedagógica.';
-        }
-        // Quizzes e lessons só valem dentro do curso escolhido, como no serviço.
-        $quizzes = self::resolver_atividades_neuro(
-            $courseid,
-            (string) ($linha['quizzes'] ?? ''),
-            $courseid > 0 ? neuro_atividades::quizzes($courseid) : []
-        );
-        $lessons = self::resolver_atividades_neuro(
-            $courseid,
-            (string) ($linha['lessons'] ?? ''),
-            $courseid > 0 ? neuro_atividades::lessons($courseid) : []
-        );
-        $erros = array_merge($erros, $quizzes['erros'], $lessons['erros']);
-        return ['dados' => [
-            'unidadecurricularid' => $unidadeid,
-            'courseid' => $courseid,
-            'area' => $area,
-            'quizids' => $quizzes['ids'],
-            'lessonids' => $lessons['ids'],
         ], 'erros' => $erros];
     }
 }

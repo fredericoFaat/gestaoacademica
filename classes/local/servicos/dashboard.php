@@ -366,7 +366,7 @@ class dashboard {
             informes::MODALIDADE => $informes,
             publicacoes::MODALIDADE => $publicacoes,
             listas_presenca::MODALIDADE => $listas,
-            diarios::MODALIDADE => $diarios,
+            // O Diário de plano de aprendizagem não tem fluxo: não há pendência.
             rotinas::MODALIDADE => $rotinas,
         ];
         foreach ($origens as $modalidade => $itens) {
@@ -467,8 +467,7 @@ class dashboard {
                     COUNT(DISTINCT di.id) AS diariosvinculados
                FROM {" . programacao::TABELA_EVENTO . "} ev
                JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
-          LEFT JOIN {" . diarios::TABELA_EVENTO . "} de ON de.eventoid = ev.id
-          LEFT JOIN {" . diarios::TABELA . "} di ON di.id = de.diarioid
+          LEFT JOIN {" . diarios::TABELA . "} di ON di.eventoid = ev.id
               WHERE 1 = 1" . $filtro,
             $params
         );
@@ -1040,7 +1039,7 @@ class dashboard {
         $situacao = null;
         if (autorizacoes::pode('rel_historico', $userid)) {
             $situacao = [];
-            foreach (['curso', 'unidade', 'ementa', 'conteudo'] as $tipo) {
+            foreach (['unidade', 'ementa', 'conteudo'] as $tipo) {
                 $situacao[$tipo] = ['concluido' => 0, 'em_andamento' => 0, 'nao_concluido' => 0];
             }
             $linhas = $DB->get_recordset_sql(
@@ -1142,6 +1141,11 @@ class dashboard {
                     self::contagem('perfis', 'Perfis por competências', competencias::TABELA_PERFIL),
                     self::contagem('funcoes', 'Funções cognitivas', competencias::TABELA_FUNCAO_COGNITIVA),
                     self::contagem(
+                        'configuracoescognitivas',
+                        'Configurações cognitivas',
+                        configuracoes_cognitivas::TABELA
+                    ),
+                    self::contagem(
                         'competenciamodalidades',
                         'Modalidades de competência',
                         competencia_modalidades::TABELA
@@ -1171,7 +1175,6 @@ class dashboard {
                     self::contagem('cursosvinculos', 'Vínculos de curso', cursos::TABELA_VINCULO),
                     self::contagem('livros', 'Livros digitais (gestão de conteúdo)', livro_digital::TABELA),
                     self::contagem('classificacoes', 'Relações item × função', classificador::TABELA),
-                    self::contagem('atividades', 'Atividades especializadas', neuro_atividades::TABELA),
                 ],
             ],
             [
@@ -1194,11 +1197,6 @@ class dashboard {
                         'listamodalidades',
                         'Modalidades de lista de presença',
                         lista_modalidades::TABELA_MODALIDADE
-                    ),
-                    self::contagem(
-                        'diariomodalidades',
-                        'Modalidades de diário de instrução',
-                        diario_modalidades::TABELA_MODALIDADE
                     ),
                     self::contagem(
                         'rotinamodalidades',

@@ -38,6 +38,10 @@
     import { renderizarTex } from '../lib/tex';
     import type { SerieLinha } from '../lib/graficos/types';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
+    import MapaFuncoesCognitivas from './MapaFuncoesCognitivas.svelte';
+    import CompatibilidadeConfiguracoes from './CompatibilidadeConfiguracoes.svelte';
+    import OrientacaoPedagogica from './OrientacaoPedagogica.svelte';
+    import type { Compatibilidade, MapaFuncoes, Orientacao } from './mapaFuncoes';
 
     let {
         config,
@@ -141,6 +145,8 @@
         nome: string;
         sigla: string;
         categoria: Categoria;
+        /** Função arquivada que ainda tem respostas (questões não reclassificadas). */
+        arquivado?: boolean;
         recuperacao: boolean;
         motivo: '' | 'sem-itens' | 'sem-calibracao' | 'amostra-curta' | 'ajuste-singular';
         respostas: number;
@@ -219,6 +225,12 @@
         };
         criterios: Criterios;
         funcoes: Funcao[];
+        /** Mapa das funções: a habilidade em cada função na régua da TRI. */
+        mapa: MapaFuncoes;
+        /** Compatibilidade com as configurações cognitivas (arquétipos), sobre o mapa. */
+        compatibilidade: Compatibilidade;
+        /** Orientação pedagógica: funções a priorizar e pontos de apoio. */
+        orientacao: Orientacao;
         ocasioes: Ocasiao[];
         pareceres: Parecer[];
     }
@@ -1202,7 +1214,7 @@
                     {relatorio.resumo.tentativas} tentativa(s) · {relatorio.resumo.respostascomb} de
                     {relatorio.resumo.respostas} resposta(s) com item calibrado ·
                     habilidade geral θ {numero(relatorio.resumo.theta, 2)} (±{numero(relatorio.resumo.thetaep, 2)}) ·
-                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de instrução ou de rotina
+                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de plano de aprendizagem ou de rotina
                     {#if relatorio.resumo.naoclassificadas > 0}
                         · {relatorio.resumo.naoclassificadas} questão(ões) sem função cognitiva (fora da leitura)
                     {/if}
@@ -1233,7 +1245,12 @@
                         <tbody>
                             {#each relatorio.funcoes as funcao (funcao.id)}
                                 <TableBodyRow class={funcaoAtual?.id === funcao.id ? 'gs-linha-ativa' : ''}>
-                                    <td><strong>{rotuloFuncao(funcao)}</strong></td>
+                                    <td>
+                                        <strong>{rotuloFuncao(funcao)}</strong>
+                                        {#if funcao.arquivado}
+                                            <Selo tom="neutro" tamanho="sm">arquivada</Selo>
+                                        {/if}
+                                    </td>
                                     <td>
                                         <Selo tom={TONS_CATEGORIA[funcao.categoria]}>{ROTULOS_CATEGORIA[funcao.categoria]}</Selo>
                                         {#if funcao.recuperacao}
@@ -1301,7 +1318,7 @@
                         </li>
                         <li>
                             <strong>Condições da aula:</strong> fatos observados e metodologias didáticas do diário de
-                            instrução e legendas dos registros do diário de rotina (os da turma ou das subturmas do
+                            plano de aprendizagem e legendas dos registros do diário de rotina (os da turma ou das subturmas do
                             discente) do dia mais próximo (o dia da tentativa ou até {relatorio.resumo.janela} dias antes),
                             comparando o estado com e sem cada marcador ({criterios.minocasioeslado}+ ocasiões de cada
                             lado, Bonferroni). Ocasião sem diário fica fora dos dois lados: ausência de registro não é
@@ -1320,6 +1337,15 @@
                     </p>
                 </details>
             </CartaoPainel>
+
+            <!-- Mapa das funções: medida de cada função na régua da TRI, faixa e evolução. -->
+            <MapaFuncoesCognitivas mapa={relatorio.mapa} />
+
+            <!-- Compatibilidade com as configurações cognitivas: pontuação, margem e predominante. -->
+            <CompatibilidadeConfiguracoes compatibilidade={relatorio.compatibilidade} />
+
+            <!-- Orientação pedagógica: funções a priorizar, metodologias e pontos de apoio. -->
+            <OrientacaoPedagogica orientacao={relatorio.orientacao} {podeGerir} />
 
             <!-- 2. Análise da função escolhida: veredito, critérios, série e condições. -->
             {#if funcaoAtual}
@@ -1459,7 +1485,7 @@
                             {#if condicoesAtual.length === 0}
                                 <p class="sys-vazio">
                                     {funcao.condicoesmotivo === 'poucas-ocasioes-com-diario'
-                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de instrução ou de rotina: sem como comparar condições.`
+                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de plano de aprendizagem ou de rotina: sem como comparar condições.`
                                         : 'Nenhum fato observado, metodologia ou registro de rotina aparece e falta em ocasiões suficientes para comparar.'}
                                 </p>
                             {:else}
@@ -1654,7 +1680,7 @@
                                                                 <summary>Ver</summary>
                                                                 {#each linha.diario as diario (`${diario.fonte ?? 'instrucao'}-${diario.id}`)}
                                                                     <p class="gs-neuro-diario-titulo">{diario.titulo
-                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Diário de instrução')}</p>
+                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Plano de aprendizagem')}</p>
                                                                     {#if diario.fatos.length > 0}<p>Fatos: {diario.fatos.join(', ')}</p>{/if}
                                                                     {#if diario.metodologias.length > 0}
                                                                         <p>Metodologias: {diario.metodologias.join(', ')}</p>
@@ -1788,7 +1814,8 @@
             <!-- 5. Parecer cognitivo: a leitura congelada + a interpretação do professor. -->
             <CartaoPainel titulo="Parecer cognitivo" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
-                    O sistema congela a leitura do perfil (categoria, traço, episódios e condições) no momento da
+                    O sistema congela a leitura do perfil (categoria, traço, episódios e condições), o mapa das
+                    funções, a compatibilidade com as configurações cognitivas e a orientação pedagógica no momento da
                     gravação; a interpretação e o encaminhamento são sempre do professor.
                 </p>
                 <label class="gs-campo">

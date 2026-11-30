@@ -1,7 +1,7 @@
 <script lang="ts">
     /**
      * Indicadores e gráficos do relatório de diários de rotina (§1), no desenho do
-     * relatório de diários de instrução (`KpisDiarios`): os cartões de KPI com os
+     * padrão dos relatórios de fluxo: os cartões de KPI com os
      * números do filtro, a **comparação de períodos** (`ComparativoPeriodo`) e os
      * gráficos — por tipo (modalidade de fluxo), por situação, volume mensal,
      * progresso médio do fluxo, registros por legenda e diários por curso

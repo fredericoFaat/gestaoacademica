@@ -63,15 +63,13 @@
         curso_vinculo: 'Vínculo do curso',
         lista_presenca: 'Lista de presença',
         legenda: 'Legenda',
-        diario: 'Diário de instrução',
         rotina: 'Diário de rotina',
         rotina_modalidade: 'Modalidade de diário de rotina',
-        diario_modalidade: 'Modalidade de diário de instrução',
         lista_modalidade: 'Modalidade de lista de presença',
         metodologia: 'Metodologia didática',
         competencia_modalidade: 'Modalidade de competência',
+        configuracao_cognitiva: 'Configuração cognitiva',
         docencia: 'Designação',
-        neuro_atividade: 'Atividade especializada',
         livro_notas: 'Livro de notas',
     };
 

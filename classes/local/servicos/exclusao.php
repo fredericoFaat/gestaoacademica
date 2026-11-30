@@ -43,17 +43,16 @@ class exclusao {
         'quadro', 'especialidade', 'certificacao',
         competencias::COMPETENCIA, competencias::PERFIL, competencias::FUNCAO_COGNITIVA,
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'informe',
-        'legenda', 'metodologia', 'competencia_modalidade', 'docencia',
+        'legenda', 'metodologia', 'competencia_modalidade', 'configuracao_cognitiva', 'docencia',
         'agenda', 'horario_modalidade', 'programacao',
         'publicacao_modalidade', 'publicacao',
-        'lista_presenca', 'diario', 'rotina', 'rotina_modalidade', 'diario_modalidade', 'lista_modalidade',
+        'lista_presenca', 'rotina', 'rotina_modalidade', 'lista_modalidade',
         unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO, unidades::TIPO,
         curriculos::MODULO, curriculos::PERIODO, curriculos::CURRICULO,
         curriculos::VINCULO, curriculos::AVALIACAO_TIPO, curriculos::AVALIACAO,
         cursos::TIPO, cursos::CURSO, cursos::VINCULO,
         projetos::PROJETO,
         'enquete', 'modalidade',
-        neuro_atividades::ENTIDADE,
     ];
 
     /**
@@ -132,9 +131,6 @@ class exclusao {
             case 'rotina_modalidade':
                 rotinas::excluir_modalidade($id);
                 return;
-            case 'diario_modalidade':
-                diario_modalidades::excluir_modalidade($id);
-                return;
             case 'lista_modalidade':
                 lista_modalidades::excluir_modalidade($id);
                 return;
@@ -146,6 +142,9 @@ class exclusao {
                 return;
             case 'competencia_modalidade':
                 competencia_modalidades::excluir($id, $userid);
+                return;
+            case 'configuracao_cognitiva':
+                configuracoes_cognitivas::excluir($id, $userid);
                 return;
             case 'docencia':
                 docencias::excluir($id);
@@ -167,9 +166,6 @@ class exclusao {
                 return;
             case 'lista_presenca':
                 listas_presenca::excluir_lista($id);
-                return;
-            case 'diario':
-                diarios::excluir($id);
                 return;
             case 'rotina':
                 rotinas::excluir($id);
@@ -201,9 +197,6 @@ class exclusao {
             case 'enquete':
             case 'modalidade':
                 enquetes::excluir($entidade, $id);
-                return;
-            case neuro_atividades::ENTIDADE:
-                neuro_atividades::excluir($id);
                 return;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
