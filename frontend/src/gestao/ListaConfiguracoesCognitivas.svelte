@@ -88,7 +88,7 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Configuração cognitiva excluída.');
+        aoSucesso('Perfil cognitivo excluído.');
     }
 </script>
 
@@ -97,11 +97,11 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if registros.length === 0}
-        <p class="sys-vazio">Nenhuma configuração cognitiva cadastrada.</p>
+        <p class="sys-vazio">Nenhum perfil cognitivo cadastrado.</p>
     {:else}
         <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Configuração cognitiva">
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Perfil cognitivo">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -155,14 +155,14 @@
                 </tbody>
             </Table>
         </div>
-        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="configurações cognitivas"
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="perfis cognitivos"
             aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir configuração cognitiva"
+    titulo="Excluir perfil cognitivo"
     mensagem={`Excluir "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

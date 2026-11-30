@@ -1838,7 +1838,7 @@
             <CartaoPainel titulo="Parecer cognitivo" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
                     O sistema congela a leitura do perfil (categoria, traço, episódios e condições), o mapa das
-                    funções, a compatibilidade com as configurações cognitivas e a orientação pedagógica no momento da
+                    funções, a compatibilidade com os perfis cognitivos e a orientação pedagógica no momento da
                     gravação; a interpretação e o encaminhamento são sempre do professor.
                 </p>
                 <label class="gs-campo">
@@ -1984,7 +1984,7 @@
                         <label class="gs-campo">
                             <span class="sys-label">Parecer</span>
                             <textarea class="sys-area-texto" rows="6" bind:value={textoParecer}
-                                placeholder="Descreva a leitura do perfil cognitivo."></textarea>
+                                placeholder="Descreva a leitura do perfil discente."></textarea>
                         </label>
                         <label class="gs-campo">
                             <span class="sys-label">Data do parecer</span>
@@ -2028,7 +2028,7 @@
 {#if naPagina}
     <!-- Seção do Relatório detalhado: o relatório abre no painel da página, sem
          drawer e sem camada (§1). Sem o card do título: o nome fica no `aria-label`. -->
-    <section class="gs-painel-relatorio" aria-label="Perfil cognitivo">
+    <section class="gs-painel-relatorio" aria-label="Perfil discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
         </div>
@@ -2038,7 +2038,7 @@
     <div class="sys-painel" role="dialog" aria-modal="true" aria-labelledby="gs-neuro-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-neuro-titulo">Perfil cognitivo</h2>
+                <h2 id="gs-neuro-titulo">Perfil discente</h2>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>

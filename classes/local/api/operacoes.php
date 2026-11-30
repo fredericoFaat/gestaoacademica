@@ -69,6 +69,9 @@ final class operacoes {
         'informe_modalidade_listar' => null,
         'informe_modalidade_salvar' => capabilities::MANAGE,
         'informe_modalidade_excluir' => capabilities::MANAGE,
+        // Turmas para escolher os avaliados do formulário do tipo Enquete: o serviço
+        // recorta pelo alcance (com view todas; sem ela, as turmas do usuário).
+        'informe_avaliados_turmas' => null,
         'informe_modalidade_texto_listar' => null,
         // O detalhe é do card de Cadastrados da gestão, como o da modalidade de
         // enquete e o da modalidade de aviso.

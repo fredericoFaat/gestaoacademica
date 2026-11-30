@@ -159,6 +159,8 @@
         <FIELD NAME="semfluxo" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem modalidade de fluxo (1): sem etapas, acompanhado por acompanhanteid"/>
         <FIELD NAME="acompanhanteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem fluxo: usuário que o acompanha e o recebe na caixa de saída"/>
         <FIELD NAME="alteradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Formulário: última alteração feita no modal Verificar (campos do acompanhante ou check-list); 0 = nenhuma"/>
+        <FIELD NAME="avaliadoturmaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Formulário do tipo Enquete: turma de onde saem os avaliados; 0 = sem avaliados (autoavaliação)"/>
+        <FIELD NAME="avaliadoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: usuários avaliados (snapshot); cada destinatário responde as perguntas sobre cada um, menos sobre si"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -426,6 +428,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="enqueteid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 quando a enquete é anônima"/>
+        <FIELD NAME="avaliadoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário sobre quem as respostas são (formulário com avaliados); 0 = sem avaliado"/>
         <FIELD NAME="respostas" TYPE="text" NOTNULL="true" SEQUENCE="false" COMMENT="JSON: respostas na ordem das perguntas"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
       </FIELDS>
@@ -434,6 +437,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="enquete" UNIQUE="false" FIELDS="enqueteid"/>
+        <INDEX NAME="avaliadoid" UNIQUE="false" FIELDS="avaliadoid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_auditoria" COMMENT="Trilha de auditoria HMAC encadeada com checkpoints externos">

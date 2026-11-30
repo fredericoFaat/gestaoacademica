@@ -323,7 +323,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (`tri_calibrar`, que também persiste a série `_tri_medida`) e o resumo do que
   foi gravado; ao final recarrega o relatório. A leitura `tri_*` segue a
   chave `rel_neuro` na matriz de autorizações.
-- **Perfil cognitivo** (seção da sidebar do **Relatório detalhado**,
+- **Nomes na tela (2026111781/2026111782)**: o relatório **Perfil cognitivo** aparece como **Perfil discente**, e o cadastro **Configuração cognitiva** (Gestão › Cadastros) aparece como **Perfil cognitivo**, com Título `Perfil_cognitivo_` + 4 números; código, tabelas, ações e chaves mantêm os nomes antigos. Abaixo, "Perfil cognitivo" é o relatório.
+- **Perfil cognitivo** — na tela, **Perfil discente** desde a `2026111781` (item da sidebar, título e rótulo da matriz de Autorizações; o código e este documento seguem com "perfil cognitivo") (seção da sidebar do **Relatório detalhado**,
   `relatorios/NeuroRelatorio.svelte`, serviço `servicos/perfil_cognitivo.php`):
   responde, por função cognitiva, se a dificuldade é **prolongada** (traço),
   **momentânea** (estado), **inconclusiva**, **sem dificuldade** ou se faltam
@@ -1697,6 +1698,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (sem "Quem acompanha o fluxo"); o modal "Nova enquete" traz a check-list herdada (quando há), as
   páginas e perguntas e os metadados (leitura), o **período de resposta** (obrigatório) e os
   **destinatários** (`DestinatariosEnquete`: subturmas, retirar e acrescentar). O envio é o próprio
+  **Avaliados (opcional, 2026111783)**: o modal "Nova enquete" tem o card **Avaliados** — a turma (`informe_avaliados_turmas`, null no mapa: com `view` todas as turmas não arquivadas, sem ela só as do usuário) e os usuários avaliados (`MultiSelect`). Com avaliados, as perguntas passam a ser **sobre eles**: cada destinatário responde o questionário uma vez **por avaliado, menos sobre si** (`informes::avaliados_para()`; com um avaliado só, ele sai dos destinatários). `informes::avaliados_do_envio()` valida a turma no alcance de quem encaminha e cada avaliado membro dela (`erro_avaliados_*`, no máximo `MAX_AVALIADOS` = 60); `_enquete.avaliadoturmaid`/`avaliadoids` guardam o snapshot. `caixa_obter` devolve `avaliados` e o modal de resposta da Caixa percorre avaliado × página ("Sobre Fulano"); `caixa_responder` recebe `avaliacoes` `[{avaliadoid, respostas}]` cobrindo **todos** os avaliados (`erro_avaliados_respostas`) e grava uma linha de `_resposta` por avaliado, com `avaliadoid` (0 = sem avaliado). As telas de leitura mostram "Respondente · sobre Avaliado" (`lib/respostas.ts`, `rotuloResposta()`) e os CSVs de respostas ganharam a coluna **Avaliado**; "N de M responderam" conta respondentes distintos. No **Perfil discente**, `avaliacoes_formulario::por_discente()` soma à autoavaliação as respostas **sobre** o discente (avaliação por pares), como instrumento separado (`origem` `auto`/`pares`). Privacidade: `avaliadoid` com metadado, exportação "Respostas sobre você" (sem o respondente) e exclusão das respostas sobre o usuário; `avaliadoids` em `CAMPOS_JSON_USUARIOS`.
   `informe_salvar` (não o lote): `informes::salvar()` grava `subturmaids`, `userids` (a lista final,
   sem quem encaminha) e `datainicio`/`datafim`, sem acompanhante (`semfluxo = 0`), e entrega como
   `enquetes::salvar_enquete()` — `caixas::entregar_aos_usuarios()`; o fluxo começa na primeira

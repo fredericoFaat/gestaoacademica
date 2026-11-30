@@ -33,8 +33,13 @@ namespace local_gestaoacademica\local\servicos;
  *   do instrumento** da modalidade (`_informe_modalidade_texto.pesoinstrumento`),
  *   com o erro-padrão combinado e o intervalo de 95%.
  *
- * Nesta versão o avaliado é **quem responde** (autoavaliação). Formulário anônimo
- * não guarda o respondente e fica de fora. Só leitura: nada é gravado.
+ * **Quem é avaliado**: no formulário sem avaliados, quem responde (autoavaliação);
+ * no formulário com avaliados (turma + usuários escolhidos no envio), o usuário
+ * sobre quem a resposta é (`_resposta.avaliadoid`), respondido pelos outros
+ * (avaliação por pares). As duas origens são **instrumentos separados** — a
+ * autoavaliação e a avaliação por pares da mesma modalidade não se misturam numa
+ * média só —, cada uma com o peso do instrumento. Formulário anônimo não guarda o
+ * respondente e fica de fora. Só leitura: nada é gravado.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -65,12 +70,17 @@ class avaliacoes_formulario {
         if ($userid <= 0) {
             return $saida;
         }
-        $sql = "SELECT r.id, r.respostas, r.timecreated, e.id AS enqueteid, e.title, e.campos,
+        // Autoavaliação (ele respondeu, sem avaliado) e avaliação por pares (outros
+        // responderam sobre ele).
+        $sql = "SELECT r.id, r.respostas, r.timecreated, r.avaliadoid, e.id AS enqueteid, e.title, e.campos,
                        e.informemodalidadetextoid
                   FROM {" . enquetes::TABELA_RESPOSTA . "} r
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = r.enqueteid
-                 WHERE r.userid = :userid AND e.modalidade = :modalidade AND e.informemodalidadetextoid > 0";
-        $respostas = $DB->get_records_sql($sql, ['userid' => $userid, 'modalidade' => informes::MODALIDADE]);
+                 WHERE e.modalidade = :modalidade AND e.informemodalidadetextoid > 0
+                       AND ((r.userid = :userid AND r.avaliadoid = 0)
+                            OR (r.avaliadoid = :avaliado AND r.userid <> :respondente))";
+        $respostas = $DB->get_records_sql($sql, ['userid' => $userid, 'avaliado' => $userid,
+            'respondente' => $userid, 'modalidade' => informes::MODALIDADE]);
         if (!$respostas) {
             return $saida;
         }
@@ -95,7 +105,9 @@ class avaliacoes_formulario {
                     continue;
                 }
                 $chave = $relacao['tipo'] . ':' . (int) $relacao['id'];
-                $notas[$chave][(int) $registro->informemodalidadetextoid][] = $nota;
+                // Instrumento = modalidade + origem (autoavaliação ou pares).
+                $origem = (int) ($registro->avaliadoid ?? 0) > 0 ? 'pares' : 'auto';
+                $notas[$chave][(int) $registro->informemodalidadetextoid . ':' . $origem][] = $nota;
                 $formularios[(int) $registro->enqueteid] = true;
             }
         }
@@ -114,14 +126,17 @@ class avaliacoes_formulario {
             $somapesos = 0.0;
             $media = 0.0;
             $lista = [];
-            foreach ($porinstrumento as $modalidadeid => $valores) {
+            foreach ($porinstrumento as $instrumento => $valores) {
+                [$modalidadeid, $origem] = explode(':', (string) $instrumento);
+                $modalidadeid = (int) $modalidadeid;
                 $peso = max(0.01, (float) ($instrumentos[$modalidadeid]->pesoinstrumento ?? 1));
                 $n = count($valores);
                 $m = array_sum($valores) / $n;
                 $dp = $n > 1
                     ? sqrt(array_sum(array_map(static fn(float $v): float => ($v - $m) ** 2, $valores)) / ($n - 1))
                     : 0.0;
-                $lista[] = ['id' => (int) $modalidadeid, 'title' => (string) ($instrumentos[$modalidadeid]->title ?? ''),
+                $lista[] = ['id' => $modalidadeid, 'title' => (string) ($instrumentos[$modalidadeid]->title ?? ''),
+                    'origem' => $origem,
                     'peso' => $peso, 'media' => $m, 'respostas' => $n, 'ep' => max($dp, self::DP_MINIMO) / sqrt($n)];
                 $somapesos += $peso;
             }
@@ -141,7 +156,7 @@ class avaliacoes_formulario {
                 'respostas' => $total,
                 'suficiente' => $total >= self::MIN_RESPOSTAS,
                 'instrumentos' => array_map(static fn(array $i): array => [
-                    'id' => $i['id'], 'title' => $i['title'], 'peso' => round($i['peso'], 2),
+                    'id' => $i['id'], 'title' => $i['title'], 'origem' => $i['origem'], 'peso' => round($i['peso'], 2),
                     'media' => round($i['media'], 1), 'respostas' => $i['respostas'],
                 ], $lista),
             ];

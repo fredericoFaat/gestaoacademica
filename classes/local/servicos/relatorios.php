@@ -243,7 +243,8 @@ class relatorios {
         if ($idsenquete) {
             [$in, $params] = $DB->get_in_or_equal($idsenquete, SQL_PARAMS_NAMED, 'fe');
             $respondidos = $DB->get_records_sql_menu(
-                "SELECT enqueteid, COUNT(1) FROM {" . enquetes::TABELA_RESPOSTA . "} WHERE enqueteid $in GROUP BY enqueteid",
+                // Respondentes distintos: com avaliados cada um grava uma linha por avaliado.
+                "SELECT enqueteid, COUNT(DISTINCT userid) FROM {" . enquetes::TABELA_RESPOSTA . "} WHERE enqueteid $in GROUP BY enqueteid",
                 $params
             );
         }

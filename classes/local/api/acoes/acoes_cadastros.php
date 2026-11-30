@@ -581,7 +581,7 @@ final class acoes_cadastros {
                     'configuracao_cognitiva_salvar',
                     'configuracao_cognitiva',
                     $idconfiguracao,
-                    'Configuração cognitiva salva: ' . (string) ($payload['title'] ?? ''),
+                    'Perfil cognitivo salvo: ' . (string) ($payload['title'] ?? ''),
                     $payload
                 );
                 resposta::enviar(['ok' => true, 'id' => $idconfiguracao]);
@@ -594,7 +594,7 @@ final class acoes_cadastros {
                     'configuracao_cognitiva_excluir',
                     'configuracao_cognitiva',
                     $idconfiguracaoexcluida,
-                    'Exclusão da configuração cognitiva #' . $idconfiguracaoexcluida . '.'
+                    'Exclusão do perfil cognitivo #' . $idconfiguracaoexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

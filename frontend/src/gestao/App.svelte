@@ -668,7 +668,7 @@ import DiarioForm from './DiarioForm.svelte';
     let rotuloEtapas = $derived(
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
             : fluxo === 'competencia_modalidade' ? 'Etapa da modalidade de competência'
-            : fluxo === 'configuracao_cognitiva' ? 'Etapa da configuração cognitiva'
+            : fluxo === 'configuracao_cognitiva' ? 'Etapa do perfil cognitivo'
             : fluxo === 'caracteristica_social' ? 'Etapa da característica social'
             : fluxo === 'perfil_social' ? 'Etapa do perfil social'
             : fluxo === 'rotina_modalidade' ? 'Etapa da modalidade de diário de rotina'
@@ -720,7 +720,7 @@ import DiarioForm from './DiarioForm.svelte';
             return 'Modalidades de competência cadastradas';
         }
         if (configuracaoCognitivaAberta) {
-            return 'Configurações cognitivas cadastradas';
+            return 'Perfis cognitivos cadastrados';
         }
         if (caracteristicaSocialAberta) {
             return 'Características sociais cadastradas';
@@ -884,7 +884,7 @@ import DiarioForm from './DiarioForm.svelte';
         }
         return competenciaModalidadeAberta ? 'Modalidade de competência'
             : configuracaoCognitivaAberta
-                ? (configuracaoCognitivaEditando ? 'Editar: Configuração cognitiva' : 'Configuração cognitiva')
+                ? (configuracaoCognitivaEditando ? 'Editar: Perfil cognitivo' : 'Perfil cognitivo')
             : caracteristicaSocialAberta
                 ? (caracteristicaSocialEditando ? 'Editar: Característica social' : 'Característica social')
             : perfilSocialAberto
@@ -2261,7 +2261,7 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if podeFluxo('configuracao_cognitiva')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Configuração cognitiva', aoAbrir: (elemento) => abrir(elemento, 'configuracao_cognitiva') }} aria-label="Configuração cognitiva">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil cognitivo', aoAbrir: (elemento) => abrir(elemento, 'configuracao_cognitiva') }} aria-label="Perfil cognitivo">
             <AtomOutline />
         </button>
         {/if}

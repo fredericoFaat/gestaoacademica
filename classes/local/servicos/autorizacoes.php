@@ -205,7 +205,7 @@ class autorizacoes {
             ['chave' => 'docencia', 'rotulo' => 'Designação', 'grupo' => 'Cadastros'],
             ['chave' => 'metodologia', 'rotulo' => 'Metodologia didática', 'grupo' => 'Cadastros'],
             ['chave' => 'competencia_modalidade', 'rotulo' => 'Modalidade de competência', 'grupo' => 'Cadastros'],
-            ['chave' => 'configuracao_cognitiva', 'rotulo' => 'Configuração cognitiva', 'grupo' => 'Cadastros'],
+            ['chave' => 'configuracao_cognitiva', 'rotulo' => 'Perfil cognitivo', 'grupo' => 'Cadastros'],
             ['chave' => 'caracteristica_social', 'rotulo' => 'Característica social', 'grupo' => 'Cadastros'],
             ['chave' => 'perfil_social', 'rotulo' => 'Perfil social', 'grupo' => 'Cadastros'],
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
@@ -241,7 +241,7 @@ class autorizacoes {
             ['chave' => 'rel_historico', 'rotulo' => 'Relatório discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Relatório docente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_neuro', 'rotulo' => 'Perfil cognitivo', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_neuro', 'rotulo' => 'Perfil discente', 'grupo' => 'Relatórios'],
 
             // Caixa: os botões da linha e o card Avisos.
             ['chave' => 'cx_responder', 'rotulo' => 'Responder', 'grupo' => 'Caixa'],

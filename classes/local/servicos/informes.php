@@ -122,6 +122,8 @@ class informes {
     public const MAX_COLUNAS = 20;
     /** Limite de informes criados de uma vez pelo envio por subturma. */
     public const MAX_LOTE = 200;
+    /** Avaliados no máximo por formulário: cada destinatário responde sobre cada um. */
+    public const MAX_AVALIADOS = 60;
     /** Limite de campos por coluna. */
     public const MAX_CAMPOS = 50;
     /** Área de arquivos do anexo. */
@@ -642,7 +644,11 @@ class informes {
         // Com `$userid`, só as respostas desse destinatário (ele lendo as próprias, §11).
         $filtro = ['enqueteid' => (int) $informe->id] + ($userid > 0 ? ['userid' => $userid] : []);
         $registros = $DB->get_records(enquetes::TABELA_RESPOSTA, $filtro, 'timecreated DESC, id DESC');
-        $nomes = usuarios::nomes_por_ids(array_map(static fn($r): int => (int) $r->userid, $registros));
+        // O avaliado (formulário com avaliados) é nomeado junto do respondente.
+        $nomes = usuarios::nomes_por_ids(array_merge(
+            array_map(static fn($r): int => (int) $r->userid, $registros),
+            array_map(static fn($r): int => (int) ($r->avaliadoid ?? 0), $registros)
+        ));
         $removido = get_string('usuario_removido', 'local_gestaoacademica');
         $saida = [];
         foreach ($registros as $registro) {
@@ -665,11 +671,112 @@ class informes {
                 'enquete' => ['id' => (int) $informe->id, 'name' => (string) $informe->title, 'title' => (string) $informe->title],
                 'anonima' => false,
                 'usuario' => $nomes[(int) $registro->userid] ?? $removido,
+                // Sobre quem é a resposta: 0/'' quando o formulário não tem avaliados.
+                'avaliadoid' => (int) ($registro->avaliadoid ?? 0),
+                'avaliado' => (int) ($registro->avaliadoid ?? 0) > 0
+                    ? ($nomes[(int) $registro->avaliadoid] ?? $removido) : '',
                 'timecreated' => (int) $registro->timecreated,
                 'itens' => $itens,
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Turmas que quem encaminha pode usar para escolher os **avaliados** de um
+     * formulário do tipo Enquete, com os membros nomeados (sem e-mail).
+     *
+     * Com a leitura do plugin (`view`), todas as turmas não arquivadas; sem ela,
+     * só as turmas de que o usuário participa — o id da turma sozinho não abre os
+     * membros de outra turma (GA-03).
+     *
+     * @param int $userid quem encaminha
+     * @return array<int, array{id: int, title: string, membros: array}>
+     */
+    public static function turmas_para_avaliacao(int $userid): array {
+        global $DB;
+        $turmas = capabilities::can_view()
+            ? $DB->get_records('local_gestaoacademica_turma', ['arquivado' => 0], 'title ASC, id ASC', 'id, title')
+            : ($DB->get_records_list('local_gestaoacademica_turma', 'id', gestor::turmas_do_usuario($userid) ?: [0],
+                'title ASC, id ASC', 'id, title, arquivado'));
+        $saida = [];
+        foreach ($turmas as $turma) {
+            if (!empty($turma->arquivado)) {
+                continue;
+            }
+            $membros = gestor::participantes_das_turmas([(int) $turma->id]);
+            $nomes = usuarios::nomes_por_ids($membros);
+            $lista = [];
+            foreach ($membros as $uid) {
+                if (isset($nomes[$uid])) {
+                    $lista[] = ['id' => $uid, 'nome' => $nomes[$uid]];
+                }
+            }
+            usort($lista, static fn(array $a, array $b): int => strcmp($a['nome'], $b['nome']));
+            $saida[] = ['id' => (int) $turma->id, 'title' => (string) $turma->title, 'membros' => $lista];
+        }
+        return $saida;
+    }
+
+    /**
+     * Valida os avaliados do envio: a turma precisa estar no alcance de quem
+     * encaminha e cada avaliado precisa ser membro dela. Sem turma, o formulário
+     * não tem avaliados (cada destinatário responde sobre si, autoavaliação).
+     *
+     * @param array $dados payload com `avaliadoturmaid` e `avaliadoids`
+     * @param int $userid quem encaminha
+     * @return array{0: int, 1: int[]} turma e avaliados
+     */
+    public static function avaliados_do_envio(array $dados, int $userid): array {
+        $turmaid = (int) ($dados['avaliadoturmaid'] ?? 0);
+        $avaliados = comum::ids_array($dados['avaliadoids'] ?? []);
+        if ($turmaid <= 0) {
+            if ($avaliados) {
+                throw new \moodle_exception('erro_avaliados_turma_obrigatoria', 'local_gestaoacademica');
+            }
+            return [0, []];
+        }
+        $permitidas = array_column(self::turmas_para_avaliacao($userid), null, 'id');
+        if (!isset($permitidas[$turmaid])) {
+            throw new \moodle_exception('erro_avaliados_turma_invalida', 'local_gestaoacademica');
+        }
+        if (!$avaliados) {
+            throw new \moodle_exception('erro_avaliados_obrigatorios', 'local_gestaoacademica');
+        }
+        if (count($avaliados) > self::MAX_AVALIADOS) {
+            throw new \moodle_exception('erro_avaliados_limite', 'local_gestaoacademica', '', self::MAX_AVALIADOS);
+        }
+        $membros = array_map(static fn(array $m): int => (int) $m['id'], $permitidas[$turmaid]['membros']);
+        foreach ($avaliados as $uid) {
+            if (!in_array($uid, $membros, true)) {
+                throw new \moodle_exception('erro_avaliados_fora_da_turma', 'local_gestaoacademica');
+            }
+        }
+        return [$turmaid, $avaliados];
+    }
+
+    /**
+     * Avaliados do formulário enviado (snapshot), na ordem gravada.
+     *
+     * @param \stdClass $informe registro da `_enquete`
+     * @return int[]
+     */
+    public static function avaliados_do_informe(\stdClass $informe): array {
+        return comum::ids_array($informe->avaliadoids ?? null);
+    }
+
+    /**
+     * Avaliados sobre quem um destinatário responde: todos, menos ele mesmo, nomeados.
+     *
+     * @param \stdClass $informe registro da `_enquete`
+     * @param int $userid o destinatário
+     * @return array<int, array{id: int, nome: string}>
+     */
+    public static function avaliados_para(\stdClass $informe, int $userid): array {
+        $ids = array_values(array_filter(self::avaliados_do_informe($informe), static fn(int $uid): bool => $uid !== $userid));
+        $nomes = usuarios::nomes_por_ids($ids);
+        $removido = get_string('usuario_removido', 'local_gestaoacademica');
+        return array_map(static fn(int $uid): array => ['id' => $uid, 'nome' => $nomes[$uid] ?? $removido], $ids);
     }
 
     /**
@@ -1786,6 +1893,8 @@ class informes {
             : tarefas::acompanhamento($tipoid, self::MODALIDADE, $dados, $userid, $aceitos);
         $destinatarios = [];
         $subturmasenquete = [];
+        $avaliadoturmaid = 0;
+        $avaliadoids = [];
         if ($ehenquete) {
             // Destinatários como na Nova enquete: subturmas, menos os retirados, mais
             // os acrescentados (usuários ativos); quem encaminha sai da lista.
@@ -1803,6 +1912,13 @@ class informes {
                 $destinatarios,
                 static fn(int $uid): bool => $uid !== $userid && in_array($uid, $existentes, true)
             ));
+            // Avaliados (opcional): cada destinatário responde as perguntas sobre cada
+            // um, menos sobre si. Com um avaliado só, ele não tem sobre quem responder
+            // e sai dos destinatários.
+            [$avaliadoturmaid, $avaliadoids] = self::avaliados_do_envio($dados, $userid);
+            if (count($avaliadoids) === 1) {
+                $destinatarios = array_values(array_diff($destinatarios, $avaliadoids));
+            }
             if (!$destinatarios) {
                 throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
             }
@@ -1868,6 +1984,9 @@ class informes {
             'subturmaids' => comum::ids_json($subturmasenquete),
             // Formulário do tipo Enquete: a lista final de quem responde.
             'userids' => json_encode($destinatarios),
+            // Avaliados (formulário do tipo Enquete): a turma e os usuários escolhidos.
+            'avaliadoturmaid' => $avaliadoturmaid,
+            'avaliadoids' => json_encode($avaliadoids),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'anonima' => 0,

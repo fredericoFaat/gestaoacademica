@@ -2345,7 +2345,16 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111780: Perfis sociais — cadastro dos arquétipos (características sociais com pesos) e a
 // sugestão dos perfis no Perfil cognitivo pelo mesmo motor de formato (`correspondencia_perfis`)
 // sobre as notas das avaliações por formulário.
-$plugin->version = 2026111780;
+// 2026111781: Relatório — o item "Perfil cognitivo" da sidebar (título, rótulo da matriz de
+// Autorizações e o placeholder do parecer) passa a se chamar "Perfil discente".
+// 2026111782: Gestão › Cadastros — "Configuração cognitiva" passa a se chamar "Perfil cognitivo" na tela
+// (atalho, formulário, lista, detalhe, matriz de Autorizações, mensagens e o card de compatibilidade do
+// Relatório); o Título novo nasce com o prefixo Perfil_cognitivo_. Tabela, ações e chaves não mudam.
+// 2026111783: Formulário do tipo Enquete com avaliados — o envio escolhe uma turma e os usuários
+// avaliados (_enquete.avaliadoturmaid/valiadoids); cada destinatário responde as perguntas sobre
+// cada avaliado, menos sobre si, e cada resposta guarda o valiadoid. O Perfil discente consolida a
+// avaliação por pares como instrumento separado da autoavaliação.
+$plugin->version = 2026111783;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

@@ -18,6 +18,7 @@
         InformeResumo, ModalidadeInforme, RegistroLegenda, SubturmaOpcao, TarefaEnquete, TipoCampoInforme, Usuario,
     } from '../lib/types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -119,6 +120,22 @@
     let dataInicio = $state('');
     let dataFim = $state('');
     let loteCarregado = $state(false);
+    // Avaliados (opcional, só na Enquete): a turma e os usuários sobre quem as
+    // perguntas são. Cada destinatário responde sobre cada avaliado, menos sobre si;
+    // sem avaliados cada um responde sobre si (autoavaliação).
+    type TurmaAvaliacao = { id: number; title: string; membros: { id: number; nome: string }[] };
+    let turmasAvaliacao = $state<TurmaAvaliacao[]>([]);
+    let avaliadoTurmaid = $state(0);
+    let avaliadoids = $state<number[]>([]);
+    let avaliacaoCarregada = $state(false);
+    let turmaAvaliacao = $derived(turmasAvaliacao.find((turma) => turma.id === avaliadoTurmaid) ?? null);
+    // Trocar a turma tira os avaliados que não são dela.
+    $effect(() => {
+        const membros = turmaAvaliacao?.membros.map((membro) => membro.id) ?? [];
+        if (avaliadoids.some((id) => !membros.includes(id))) {
+            avaliadoids = avaliadoids.filter((id) => membros.includes(id));
+        }
+    });
     // Usuários que recebem um informe: os das subturmas menos os retirados.
     let selecionadosLote = $derived.by(() => {
         const uniao: number[] = [];
@@ -204,6 +221,13 @@
 
     // As subturmas e os nomes só são lidos na primeira vez que o modo aparece.
     $effect(() => {
+        if (ehEnquete && !avaliacaoCarregada) {
+            avaliacaoCarregada = true;
+            void operationApi<{ turmas: TurmaAvaliacao[] }>(config.apiUrl, config.sesskey, 'informe_avaliados_turmas')
+                .then((r) => {
+                    if (r.ok) turmasAvaliacao = r.turmas;
+                });
+        }
         if ((emLote || ehEnquete) && !loteCarregado) {
             loteCarregado = true;
             void carregarLote();
@@ -436,6 +460,10 @@
                 erro = 'Informe a data de abertura e a de encerramento da enquete.';
                 return;
             }
+            if (avaliadoTurmaid > 0 && avaliadoids.length === 0) {
+                erro = 'Escolha ao menos um usuário avaliado da turma, ou deixe a turma dos avaliados em branco.';
+                return;
+            }
             if (dataFim < dataInicio) {
                 erro = 'A data de encerramento não pode ser anterior à de abertura.';
                 return;
@@ -512,6 +540,8 @@
                 adicionados: adicionadosLote,
                 datainicio: dataInicio,
                 datafim: dataFim,
+                avaliadoturmaid: avaliadoTurmaid,
+                avaliadoids: avaliadoTurmaid > 0 ? avaliadoids : [],
             } : {}),
         });
         salvando = false;
@@ -558,6 +588,8 @@
         adicionadosLote = [];
         dataInicio = '';
         dataFim = '';
+        avaliadoTurmaid = 0;
+        avaliadoids = [];
     }
 
     /** Deixa o formulário pronto para o próximo informe. */
@@ -987,6 +1019,36 @@
                 <p class="sys-muted">Quem encaminha é retirado automaticamente dos destinatários.</p>
             </div>
         </section>
+        <!-- Avaliados (opcional): as perguntas passam a ser sobre os usuários
+             escolhidos, e cada destinatário responde sobre cada um deles (menos sobre
+             si). Em branco, cada destinatário responde sobre si (autoavaliação). -->
+        <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-avaliados">
+            <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-avaliados">
+                <span class="gs-fm-coluna-icone" aria-hidden="true"><UsersOutline /></span>
+                Avaliados (opcional)
+            </h3>
+            <div class="gs-fm-coluna-corpo">
+                <label class="sys-label" for="gs-if-enq-turma-avaliados">Turma dos avaliados</label>
+                <select id="gs-if-enq-turma-avaliados" class="sys-selecao" bind:value={avaliadoTurmaid}>
+                    <option value={0}>Sem avaliados — cada destinatário responde sobre si</option>
+                    {#each turmasAvaliacao as turma (turma.id)}
+                        <option value={turma.id}>{turma.title} ({turma.membros.length})</option>
+                    {/each}
+                </select>
+                {#if turmaAvaliacao}
+                    <MultiSelect rotulo="Usuários avaliados" opcoes={turmaAvaliacao.membros}
+                        bind:selecionados={avaliadoids} textoVazio="A turma não tem membros." />
+                    <p class="sys-muted">
+                        {avaliadoids.length === 0
+                            ? 'Escolha sobre quem são as perguntas.'
+                            : `Cada destinatário responde as perguntas sobre ${avaliadoids.length} usuário(s), menos sobre si mesmo.`}
+                        {avaliadoids.length === 1 ? ' O avaliado, se for destinatário, não recebe o formulário.' : ''}
+                    </p>
+                {:else if turmasAvaliacao.length === 0}
+                    <p class="sys-muted">Nenhuma turma disponível para escolher avaliados.</p>
+                {/if}
+            </div>
+        </section>
     </fieldset>
 {/snippet}
 
@@ -996,7 +1058,7 @@
     mensagem={registro
         ? `Salvar as alterações do formulário "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
         : ehEnquete
-            ? `Encaminhar o formulário "${codigo.trim()}" a ${totalDestinatarios} destinatário(s) (quem encaminha é retirado da lista)? Cada um responde às perguntas com as próprias respostas, de ${dataInicio.split('-').reverse().join('/')} a ${dataFim.split('-').reverse().join('/')}; o fluxo começa depois da primeira resposta. A ação será registrada no histórico de auditoria.`
+            ? `Encaminhar o formulário "${codigo.trim()}" a ${totalDestinatarios} destinatário(s) (quem encaminha é retirado da lista)? Cada um responde às perguntas com as próprias respostas${avaliadoTurmaid > 0 ? ` sobre cada um dos ${avaliadoids.length} avaliado(s), menos sobre si` : ''}, de ${dataInicio.split('-').reverse().join('/')} a ${dataFim.split('-').reverse().join('/')}; o fluxo começa depois da primeira resposta. A ação será registrada no histórico de auditoria.`
         : emLote
             ? `Criar ${selecionadosLote.length} formulário(s) do tipo "${tipoSelecionado?.name ?? ''}", um para cada usuário da seleção (cada um como acompanhante do seu; quem encaminha é retirado da lista), e encaminhá-los à primeira análise? Cada formulário recebe o próprio Título (Formulário_ + 4 números) e uma linha no histórico de auditoria.`
             : `Registrar o formulário "${codigo.trim()}" do tipo "${tipoSelecionado?.name ?? ''}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}

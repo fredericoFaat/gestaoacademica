@@ -70,6 +70,8 @@ export interface ResumoInforme {
     respostas?: {
         id: number;
         usuario: string;
+        /** Formulário com avaliados: sobre quem é a resposta (vazio sem avaliados). */
+        avaliado?: string;
         timecreated: number;
         itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number }[];
     }[];

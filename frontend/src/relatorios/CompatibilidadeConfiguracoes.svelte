@@ -44,14 +44,14 @@
         semDado: string;
     };
     const TEXTOS_COGNITIVOS: TextosCompatibilidade = {
-        titulo: 'Compatibilidade com as configurações cognitivas',
+        titulo: 'Compatibilidade com os perfis cognitivos',
         id: 'gs-neuro-compatibilidade',
         apoio: 'Arquétipos cadastrados na Gestão',
-        vazio: 'Nenhuma configuração cognitiva ativa. Cadastre os arquétipos em Gestão › Cadastros › Configuração cognitiva.',
+        vazio: 'Nenhum perfil cognitivo ativo. Cadastre os arquétipos em Gestão › Cadastros › Perfil cognitivo.',
         itens: 'funções',
         item: 'função',
-        perfil: 'configuração',
-        Perfil: 'Configuração',
+        perfil: 'perfil',
+        Perfil: 'Perfil',
         origem: 'escala 0–100 da TRI',
         margem: 'com o erro de cada uma e a covariância das questões compartilhadas entre funções',
         semDado: 'sem questão classificada',
@@ -122,7 +122,7 @@
     {:else}
         {#if compatibilidade.predominante.tipo === 'unica' && predominantes[0]}
             <Alerta tom="info" papel="status">
-                {t.Perfil} predominante: <strong>{rotulo(predominantes[0])}</strong> — o formato supera o da
+                {t.Perfil} predominante: <strong>{rotulo(predominantes[0])}</strong> — o formato supera o do
                 seguinte em {Math.round((compatibilidade.predominante.probabilidade ?? 0) * 100)}% dos sorteios.
             </Alerta>
         {:else if compatibilidade.predominante.tipo === 'combinada'}

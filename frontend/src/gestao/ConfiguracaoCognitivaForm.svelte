@@ -194,7 +194,7 @@
             aoErro(r.error);
             return;
         }
-        aoSalvo('Configuração cognitiva salva.');
+        aoSalvo('Perfil cognitivo salvo.');
         if (registro) {
             return;
         }
@@ -219,8 +219,8 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <CadastroModerno idTitulo="gs-cc-titulo"
-            titulo={registro ? `Editar configuração cognitiva: ${codigo}` : 'Nova configuração cognitiva'}
-            raiz="Configuração cognitiva" {icone}
+            titulo={registro ? `Editar perfil cognitivo: ${codigo}` : 'Novo perfil cognitivo'}
+            raiz="Perfil cognitivo" {icone}
             selos={[
                 { texto: registro ? 'Em edição' : 'Novo cadastro', tom: registro ? 'aviso' : 'info' },
                 { texto: `${linhas.length} função(ões)`, tom: linhas.length >= MIN_FUNCOES ? 'sucesso' : 'aviso' },
@@ -236,7 +236,7 @@
             ]}
             {topo} {acoes} aoEnviar={pedirConfirmacao}>
             {#snippet dados()}
-                <CampoTitulo id="gs-cc-titulo-campo" bind:valor={codigo} prefixo="Configuração_cognitiva_" ajuda={false} />
+                <CampoTitulo id="gs-cc-titulo-campo" bind:valor={codigo} prefixo="Perfil_cognitivo_" ajuda={false} />
                 <label class="sys-label" for="gs-cc-sigla">Sigla</label>
                 <input id="gs-cc-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -257,7 +257,7 @@
     {#if linhas.length === 0}
         <p class="sys-vazio">Nenhuma função escolhida. Acrescente ao menos {MIN_FUNCOES}.</p>
     {:else}
-        <ul class="gs-cc-lista" aria-label="Funções cognitivas da configuração">
+        <ul class="gs-cc-lista" aria-label="Funções cognitivas do perfil">
             {#each linhas as linha (linha.funcaoid)}
                 {@const funcao = porId.get(linha.funcaoid)}
                 <li class="gs-cc-item">
@@ -322,8 +322,8 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar configuração cognitiva"
-    mensagem={`Salvar "${codigo.trim() || 'Configuração_cognitiva_ (próximo número)'}" com ${linhas.length} função(ões)? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar perfil cognitivo"
+    mensagem={`Salvar "${codigo.trim() || 'Perfil_cognitivo_ (próximo número)'}" com ${linhas.length} função(ões)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}

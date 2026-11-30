@@ -148,6 +148,12 @@ final class acoes_informes {
                 'registro' => informes::detalhar_modalidade_texto((int) ($payload['id'] ?? 0))]);
                 return true;
 
+            case 'informe_avaliados_turmas':
+                // Turmas e membros para escolher os avaliados do formulário do tipo
+                // Enquete: com `view` todas; sem ela, só as turmas do próprio usuário.
+                resposta::enviar(['ok' => true, 'turmas' => informes::turmas_para_avaliacao((int) $USER->id)]);
+                return true;
+
             case 'informe_modalidade_texto_listar':
                 // A escolha do informe (e do Acesso) manda `escolha`: a lista fica
                 // restrita aos perfis marcados na modalidade. Cadastrados, detalhe e

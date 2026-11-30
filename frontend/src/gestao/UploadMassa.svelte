@@ -68,7 +68,7 @@
         lista_modalidade: 'Modalidade de lista de presença',
         metodologia: 'Metodologia didática',
         competencia_modalidade: 'Modalidade de competência',
-        configuracao_cognitiva: 'Configuração cognitiva',
+        configuracao_cognitiva: 'Perfil cognitivo',
         caracteristica_social: 'Característica social',
         perfil_social: 'Perfil social',
         docencia: 'Designação',

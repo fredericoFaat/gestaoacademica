@@ -56,6 +56,7 @@
     import { ehNovo } from '../novidades';
     import { rotuloSituacao } from '../fluxo';
     import { SEM_DATA, dataHora } from '../datas';
+    import { rotuloResposta } from '../respostas';
 
     let {
         config, resultado, historico = null, sobrelinha, subtitulo = '', idTitulo,
@@ -326,7 +327,7 @@
                             {#each respostas as resposta (resposta.id)}
                                 <details class="gs-resposta">
                                     <summary>
-                                        <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                        <span class="gs-relatorio-meta">{rotuloResposta(resposta)} · {dataHora(resposta.timecreated)}</span>
                                     </summary>
                                     <dl class="gs-relatorio-respostas">
                                         {#each resposta.itens as item (item.ordem)}

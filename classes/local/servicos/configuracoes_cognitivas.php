@@ -46,7 +46,7 @@ class configuracoes_cognitivas {
     /** Tabela da configuração cognitiva. */
     public const TABELA = 'local_gestaoacademica_configuracao_cognitiva';
     /** Prefixo do código automático (Configuração_cognitiva_ + 4 números). */
-    public const PREFIXO = 'Configuração_cognitiva_';
+    public const PREFIXO = 'Perfil_cognitivo_';
     /** Funções mínimas de uma configuração: um arquétipo é um núcleo de funções. */
     public const MIN_FUNCOES = 2;
     /** Peso máximo de uma função na configuração. */

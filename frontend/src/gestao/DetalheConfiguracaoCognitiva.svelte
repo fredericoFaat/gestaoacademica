@@ -63,7 +63,7 @@
 <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-cc-detalhe-titulo" tabindex="-1" bind:this={painel}>
     <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
-            <h2 id="gs-cc-detalhe-titulo">{registro.title || 'Configuração cognitiva'}</h2>
+            <h2 id="gs-cc-detalhe-titulo">{registro.title || 'Perfil cognitivo'}</h2>
         </div>
         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
     </div>
@@ -91,10 +91,10 @@
             <hr class="gs-detalhe-divisor" />
             <h3 class="sys-cartao-titulo">Funções cognitivas ({detalhe.funcoes.length})</h3>
             {#if detalhe.funcoes.length === 0}
-                <p class="sys-vazio">Nenhuma função na configuração.</p>
+                <p class="sys-vazio">Nenhuma função no perfil.</p>
             {:else}
                 <div class="gs-lista-tabela">
-                    <Table striped={true} border={false} class="sys-tabela" aria-label="Funções da configuração">
+                    <Table striped={true} border={false} class="sys-tabela" aria-label="Funções do perfil">
                         <thead>
                             <tr>
                                 <th scope="col">Função cognitiva</th>

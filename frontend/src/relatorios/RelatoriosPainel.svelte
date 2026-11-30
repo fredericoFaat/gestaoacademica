@@ -326,6 +326,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         respostas?: {
             id: number;
             usuario: string;
+            /** Formulário com avaliados: sobre quem é a resposta. */
+            avaliado?: string;
             timecreated: number;
             itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number }[];
         }[];
@@ -341,13 +343,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return respostas.flatMap((resposta) => resposta.itens.map((item) => [
             formulario,
             resposta.usuario,
+            resposta.avaliado ?? '',
             data(resposta.timecreated),
             String(item.ordem),
             item.enunciado,
             item.tipo === 'likert5' && item.peso ? String(item.peso) : item.resposta,
         ]));
     }
-    const CABECALHO_RESPOSTAS_FORMULARIO = ['Formulário', 'Respondente', 'Respondido em', 'Pergunta', 'Enunciado', 'Resposta'];
+    const CABECALHO_RESPOSTAS_FORMULARIO = ['Formulário', 'Respondente', 'Avaliado', 'Respondido em', 'Pergunta', 'Enunciado', 'Resposta'];
 
     /** Evento de um dia da programação no detalhe (somente leitura). */
     interface EventoProgramacaoRelatorio {
@@ -780,7 +783,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { secao: 'historico', rotulo: 'Relatório discente', separador: true },
         { secao: 'docente', rotulo: 'Relatório docente' },
         { secao: 'explorador', rotulo: 'Explorador de formação', separador: true },
-        { secao: 'neuro', rotulo: 'Perfil cognitivo' },
+        { secao: 'neuro', rotulo: 'Perfil discente' },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as

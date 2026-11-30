@@ -413,7 +413,12 @@
     let confirmandoParecer = $state(false);
     let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
-    let respostas = $state<string[]>([]);
+    // Um conjunto de respostas por avaliado (formulário com avaliados); sem
+    // avaliados há um conjunto só. `alvo` é o avaliado da tela.
+    let conjuntos = $state<string[][]>([]);
+    let avaliados = $state<{ id: number; nome: string }[]>([]);
+    let alvo = $state(0);
+    const totalAlvos = $derived(Math.max(1, avaliados.length));
     let paginaResposta = $state(1);
     // A modalidade pode ter páginas: o modal responde uma por vez, com Voltar/Próximo.
     const paginasResposta = $derived(
@@ -421,7 +426,28 @@
     );
     // O rótulo é texto de apoio: não entra na numeração das perguntas do modal.
     const numerosPerguntas = $derived(numerosDasPerguntas(perguntas));
-    const ultimaPaginaResposta = $derived(paginaResposta >= paginasResposta);
+    // Fim do questionário: última página do último avaliado.
+    const ultimaPaginaResposta = $derived(paginaResposta >= paginasResposta && alvo >= totalAlvos - 1);
+
+    /** Avança uma página; depois da última, passa ao próximo avaliado. */
+    function proximoPasso(): void {
+        if (paginaResposta < paginasResposta) {
+            paginaResposta += 1;
+        } else if (alvo < totalAlvos - 1) {
+            alvo += 1;
+            paginaResposta = 1;
+        }
+    }
+
+    /** Volta uma página; antes da primeira, volta à última do avaliado anterior. */
+    function passoAnterior(): void {
+        if (paginaResposta > 1) {
+            paginaResposta -= 1;
+        } else if (alvo > 0) {
+            alvo -= 1;
+            paginaResposta = paginasResposta;
+        }
+    }
     let carregandoEnquete = $state(false);
     let enviando = $state(false);
     let erroEnquete = $state('');
@@ -756,12 +782,13 @@
                 disponivel: true,
             };
             perguntas = [];
-            respostas = [];
+            conjuntos = [];
+            avaliados = [];
             await tick();
             abrirDialogo();
             return;
         }
-        const r = await operationApi<{ enquete: Enquete; perguntas: Pergunta[] }>(
+        const r = await operationApi<{ enquete: Enquete; perguntas: Pergunta[]; avaliados?: { id: number; nome: string }[] }>(
             config.apiUrl, config.sesskey, 'caixa_obter', { enqueteid: item.enqueteid },
         );
         carregandoEnquete = false;
@@ -771,7 +798,9 @@
         }
         enquete = r.enquete;
         perguntas = r.perguntas;
-        respostas = perguntas.map(() => '');
+        avaliados = r.avaliados ?? [];
+        conjuntos = Array.from({ length: Math.max(1, avaliados.length) }, () => perguntas.map(() => ''));
+        alvo = 0;
         paginaResposta = 1;
         await tick();
         abrirDialogo();
@@ -794,7 +823,9 @@
         }
         enquete = null;
         perguntas = [];
-        respostas = [];
+        conjuntos = [];
+        avaliados = [];
+        alvo = 0;
         listaPresenca = null;
         parecerDocente = '';
         somenteAusentes = false;
@@ -836,8 +867,18 @@
         evento.preventDefault();
         if (!enquete || enviando) return;
         erroEnquete = '';
-        if (!listaPresenca && respostas.some((valor, i) => perguntas[i]?.tipo !== 'rotulo' && valor.trim() === '')) {
-            // Rótulo é texto de apoio: aparece na enquete e não pede resposta.
+        // Rótulo é texto de apoio: aparece na enquete e não pede resposta. Com
+        // avaliados, todos os conjuntos precisam estar completos.
+        const pendente = listaPresenca ? -1 : conjuntos.findIndex((conjunto) =>
+            conjunto.some((valor, i) => perguntas[i]?.tipo !== 'rotulo' && valor.trim() === ''));
+        if (pendente >= 0) {
+            if (avaliados.length > 0) {
+                // Leva ao avaliado que ainda tem pergunta em branco.
+                alvo = pendente;
+                paginaResposta = 1;
+                erroEnquete = `Responda todas as perguntas sobre ${avaliados[pendente].nome} antes de enviar.`;
+                return;
+            }
             erroEnquete = 'Responda todas as perguntas antes de enviar.';
             return;
         }
@@ -879,7 +920,10 @@
             })
             : await operationApi(config.apiUrl, config.sesskey, 'caixa_responder', {
                 enqueteid: enquete.id,
-                respostas,
+                // Com avaliados, um conjunto por avaliado; sem eles, um só.
+                ...(avaliados.length > 0
+                    ? { avaliacoes: avaliados.map((avaliado, k) => ({ avaliadoid: avaliado.id, respostas: conjuntos[k] })) }
+                    : { respostas: conjuntos[0] ?? [] }),
             });
         enviando = false;
         if (!r.ok) {
@@ -1787,6 +1831,12 @@
                             : 'Identificada'}</dd>
                         <dt>Perguntas</dt>
                         <dd>{contarPerguntas(perguntas)}{paginasResposta > 1 ? ` em ${paginasResposta} páginas` : ''}</dd>
+                        {#if avaliados.length > 0}
+                            <!-- Formulário com avaliados: as perguntas são sobre cada um deles. -->
+                            <dt>Avaliados</dt>
+                            <dd>{avaliados.map((avaliado) => avaliado.nome).join(', ')}
+                                — responda as perguntas sobre cada um</dd>
+                        {/if}
                     </dl>
                 </section>
 
@@ -1801,7 +1851,7 @@
                         <section class="gs-fm-secao" aria-labelledby="gs-resposta-pagina">
                             <h3 id="gs-resposta-pagina" class="gs-fm-secao-titulo">
                                 <span class="gs-fm-numero" aria-hidden="true">2</span>
-                                {paginasResposta > 1 ? `Perguntas — página ${paginaResposta} de ${paginasResposta}` : 'Perguntas'}
+                                {avaliados.length > 0 ? `Sobre ${avaliados[alvo]?.nome ?? ''} — ` : ''}{paginasResposta > 1 ? `Perguntas — página ${paginaResposta} de ${paginasResposta}` : 'Perguntas'}
                             </h3>
                             <div class="gs-resposta-perguntas">
                                 {#each perguntas as pergunta, i (i)}
@@ -1822,20 +1872,21 @@
                                             {#if pergunta.tipo === 'longa'}
                                                 <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
                                                 <textarea id={`gs-r-${i}`} class="sys-area-texto" rows="4" required
-                                                    value={respostas[i]}
-                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)}></textarea>
+                                                    value={conjuntos[alvo]?.[i] ?? ''}
+                                                    oninput={(e) => (conjuntos[alvo][i] = e.currentTarget.value)}></textarea>
                                             {:else if pergunta.tipo === 'numerica'}
                                                 <label class="sys-label" for={`gs-r-${i}`}>Número</label>
                                                 <input id={`gs-r-${i}`} class="sys-campo" type="number" step="any" required
-                                                    value={respostas[i]}
-                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
+                                                    value={conjuntos[alvo]?.[i] ?? ''}
+                                                    oninput={(e) => (conjuntos[alvo][i] = e.currentTarget.value)} />
                                             {:else if pergunta.alternativas.length > 0}
                                                 <div class="gs-alternativas">
                                                     {#each pergunta.alternativas as alternativa (alternativa)}
                                                         <label class="gs-alternativa">
-                                                            <input type="radio" name={`gs-r-${i}`} value={alternativa} required
-                                                                checked={respostas[i] === alternativa}
-                                                                onchange={() => (respostas[i] = alternativa)} />
+                                                            <!-- O nome leva o avaliado: cada um tem a sua marcação. -->
+                                                            <input type="radio" name={`gs-r-${alvo}-${i}`} value={alternativa} required
+                                                                checked={conjuntos[alvo]?.[i] === alternativa}
+                                                                onchange={() => (conjuntos[alvo][i] = alternativa)} />
                                                             {alternativa}
                                                         </label>
                                                     {/each}
@@ -1843,8 +1894,8 @@
                                             {:else}
                                                 <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>
                                                 <input id={`gs-r-${i}`} class="sys-campo" type="text" required
-                                                    value={respostas[i]}
-                                                    oninput={(e) => (respostas[i] = e.currentTarget.value)} />
+                                                    value={conjuntos[alvo]?.[i] ?? ''}
+                                                    oninput={(e) => (conjuntos[alvo][i] = e.currentTarget.value)} />
                                             {/if}
                                         </div>
                                     </fieldset>
@@ -1855,14 +1906,17 @@
                         </section>
 
                         <div class="sys-dialogo-rodape gs-fm-rodape">
-                            {#if paginasResposta > 1}
-                                <span class="sys-muted" role="status">Página {paginaResposta} de {paginasResposta}</span>
-                                <button type="button" class="sys-botao sys-botao-contorno" disabled={paginaResposta <= 1}
-                                    onclick={() => (paginaResposta = Math.max(1, paginaResposta - 1))}>Voltar</button>
+                            {#if paginasResposta > 1 || totalAlvos > 1}
+                                <span class="sys-muted" role="status">
+                                    {totalAlvos > 1 ? `Avaliado ${alvo + 1} de ${totalAlvos} · ` : ''}Página {paginaResposta} de {paginasResposta}
+                                </span>
+                                <button type="button" class="sys-botao sys-botao-contorno"
+                                    disabled={paginaResposta <= 1 && alvo === 0}
+                                    onclick={passoAnterior}>Voltar</button>
                             {/if}
                             {#if !ultimaPaginaResposta}
                                 <button type="button" class="sys-botao sys-botao-contorno"
-                                    onclick={() => (paginaResposta = Math.min(paginasResposta, paginaResposta + 1))}>Próximo</button>
+                                    onclick={proximoPasso}>Próximo</button>
                             {:else}
                                 <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
                                     Enviar resposta

@@ -8,7 +8,7 @@
     import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../types';
 
     type ItemResultado = { ordem: number; tipo: string; enunciado: string; resposta: string };
-    type RespostaResultado = { id: number; anonima: boolean; usuario: string; timecreated: number; itens: ItemResultado[] };
+    type RespostaResultado = { id: number; anonima: boolean; usuario: string; avaliado?: string; timecreated: number; itens: ItemResultado[] };
     type Parecer = { usuario: string; parecer: string; timemodified: number };
 
     /**
@@ -132,6 +132,7 @@
     import { rotuloSituacao } from '../fluxo';
     import { dataDoCalendario, SEM_DATA, dataCurta as data, dataHora } from '../datas';
     import { rotuloLegenda } from '../legendas';
+    import { rotuloResposta } from '../respostas';
 
     let { config, resultado, historico = null, aoErro, aoChecklist = null, informacoes, acoes, conclusao, somente = null }: {
         config: ConfigApp;
@@ -414,7 +415,7 @@
                         {#each resultado.respostas ?? [] as resposta (resposta.id)}
                             <details class="gs-resposta">
                                 <summary>
-                                    <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                    <span class="gs-relatorio-meta">{rotuloResposta(resposta)} · {dataHora(resposta.timecreated)}</span>
                                 </summary>
                                 <dl class="gs-relatorio-respostas">
                                     {#each resposta.itens as item (item.ordem)}
@@ -634,7 +635,7 @@
                         <details class="gs-resposta">
                             <summary>
                                 <span class="gs-relatorio-meta">
-                                    {resultado.anonima ? 'Respondente anônimo' : resposta.usuario}
+                                    {rotuloResposta(resposta, resultado.anonima)}
                                     · {dataHora(resposta.timecreated)}
                                 </span>
                             </summary>

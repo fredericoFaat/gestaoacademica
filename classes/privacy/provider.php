@@ -187,7 +187,8 @@ class provider implements
         'local_gestaoacademica_turma' => ['userids'],
         'local_gestaoacademica_subturma' => ['userids'],
         // Destinatários da enquete: a lista final montada a partir das subturmas.
-        'local_gestaoacademica_enquete' => ['userids'],
+        // Avaliados do formulário do tipo Enquete: os usuários escolhidos no envio.
+        'local_gestaoacademica_enquete' => ['userids', 'avaliadoids'],
         // Docentes designados vinculados ao evento da programação.
         'local_gestaoacademica_programacao_evento' => ['docenteids'],
     ];
@@ -842,6 +843,7 @@ class provider implements
             'local_gestaoacademica_resposta',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'avaliadoid' => 'privacy:metadata:local_gestaoacademica:avaliadoid',
                 'respostas' => 'privacy:metadata:local_gestaoacademica:respostas',
             ],
             'privacy:metadata:local_gestaoacademica_resposta'
@@ -1081,6 +1083,9 @@ class provider implements
         // Acompanhante do informe fora do fluxo (§11).
         $userlist->add_from_sql('acompanhanteid',
             'SELECT acompanhanteid FROM {local_gestaoacademica_enquete} WHERE acompanhanteid > 0', []);
+        // Avaliado das respostas de um formulário com avaliados.
+        $userlist->add_from_sql('avaliadoid',
+            'SELECT avaliadoid FROM {local_gestaoacademica_resposta} WHERE avaliadoid > 0', []);
 
         $ids = publicacoes::usuarios_citados();
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
@@ -1161,12 +1166,33 @@ class provider implements
                 $dados[] = (object) [
                     'enquete' => $enquete ? $enquete->title : '',
                     'codigo' => $enquete ? $enquete->title : '',
+                    'avaliado' => (int) ($resposta->avaliadoid ?? 0),
                     'respostas' => json_decode((string) $resposta->respostas, true) ?: [],
                     'criado_em' => transform::datetime($resposta->timecreated),
                 ];
             }
             $escritor->export_data(
                 [$plugin, get_string('privacy:export:respostas', 'local_gestaoacademica')],
+                (object) ['respostas' => $dados]
+            );
+        }
+
+        // Respostas de outros usuários sobre ele (formulário com avaliados), sem
+        // identificar quem respondeu.
+        $sobre = $DB->get_records('local_gestaoacademica_resposta', ['avaliadoid' => $userid], 'id');
+        if ($sobre) {
+            $enquetes = self::enquetes_por_ids(array_column($sobre, 'enqueteid'));
+            $dados = [];
+            foreach ($sobre as $resposta) {
+                $enquete = $enquetes[$resposta->enqueteid] ?? null;
+                $dados[] = (object) [
+                    'enquete' => $enquete ? $enquete->title : '',
+                    'respostas' => json_decode((string) $resposta->respostas, true) ?: [],
+                    'criado_em' => transform::datetime($resposta->timecreated),
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:respostas_sobre', 'local_gestaoacademica')],
                 (object) ['respostas' => $dados]
             );
         }
@@ -1720,6 +1746,7 @@ class provider implements
             $DB->set_field($tabela, 'usermodified', 0);
         }
         $DB->set_field('local_gestaoacademica_enquete', 'acompanhanteid', 0);
+        $DB->set_field('local_gestaoacademica_enquete', 'avaliadoturmaid', 0);
     }
 
     /**
@@ -1761,6 +1788,8 @@ class provider implements
         foreach (self::TABELAS_COM_USERID as $tabela) {
             $DB->delete_records($tabela, ['userid' => $userid]);
         }
+        // As respostas sobre ele (formulário com avaliados) são dado pessoal dele.
+        $DB->delete_records('local_gestaoacademica_resposta', ['avaliadoid' => $userid]);
 
         // Fluxo: a etapa ainda pendente do usuário sai, para a enquete não parar
         // na mão de quem não existe mais. As já concluídas e a fila do tipo ficam,
@@ -1898,6 +1927,9 @@ class provider implements
         }
 
         if ($DB->record_exists('local_gestaoacademica_enquete', ['acompanhanteid' => $userid])) {
+            return true;
+        }
+        if ($DB->record_exists('local_gestaoacademica_resposta', ['avaliadoid' => $userid])) {
             return true;
         }
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {

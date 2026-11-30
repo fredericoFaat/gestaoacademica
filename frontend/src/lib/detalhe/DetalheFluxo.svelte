@@ -26,6 +26,7 @@
     import RegistrosRotina from '../RegistrosRotina.svelte';
     import type { ConteudoRotina } from '../types';
     import { rotuloLegenda } from '../legendas';
+    import { rotuloResposta } from '../respostas';
 
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'rotina';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
@@ -44,6 +45,8 @@
         id: number;
         usuario: string;
         timecreated: number;
+        /** Formulário com avaliados: sobre quem é a resposta. */
+        avaliado?: string;
         itens: { ordem: number; tipo: string; enunciado: string; resposta: string }[];
     };
     /** O que as quatro telas devolvem (`analise_resultado`, `arquivo_resultado`, `caixa_historico` e `relatorio_detalhar`). */
@@ -627,7 +630,7 @@
                         <details class="gs-resposta">
                             <summary>
                                 <span class="gs-relatorio-meta">
-                                    {anonima ? 'Respondente anônimo' : resposta.usuario}
+                                    {rotuloResposta(resposta, anonima)}
                                     · {dataHora(resposta.timecreated)}
                                 </span>
                             </summary>

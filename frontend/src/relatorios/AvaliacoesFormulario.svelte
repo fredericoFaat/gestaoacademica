@@ -6,7 +6,9 @@
      * social, função cognitiva ou legenda viram a nota 0–100 do item; o servidor
      * (`avaliacoes_formulario::por_discente()`) consolida as médias de cada
      * instrumento (modalidade de formulário) pelo peso dele, com o intervalo de
-     * 95%. Nesta versão o avaliado é quem respondeu (autoavaliação).
+     * 95%. O avaliado é quem respondeu (autoavaliação) ou, no formulário com avaliados,
+     * o usuário sobre quem os outros responderam (avaliação por pares) — as duas origens
+     * são instrumentos separados.
      */
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
@@ -18,7 +20,7 @@
 
     const GRUPOS: { chave: 'caracteristicas' | 'funcoes' | 'legendas'; titulo: string }[] = [
         { chave: 'caracteristicas', titulo: 'Características sociais' },
-        { chave: 'funcoes', titulo: 'Funções cognitivas (autoavaliação)' },
+        { chave: 'funcoes', titulo: 'Funções cognitivas' },
         { chave: 'legendas', titulo: 'Legendas' },
     ];
 
@@ -47,7 +49,8 @@
             {avaliacoes.formularios} formulário(s) respondido(s). Cada resposta vira uma nota de 0 a 100 (Likert: discordo
             totalmente = 0, concordo totalmente = 100; escala de 1 a 10 proporcional). A nota é a média de cada
             instrumento (modalidade de formulário), ponderada pelo peso dele, com o intervalo de 95%. Avaliado: quem
-            respondeu (autoavaliação).
+            respondeu (autoavaliação) ou, nos formulários com avaliados, o discente sobre quem os colegas responderam
+            (pares); as duas origens entram como instrumentos separados.
         </p>
         {#each GRUPOS as grupo (grupo.chave)}
             {#if avaliacoes[grupo.chave].length}
@@ -89,7 +92,7 @@
                                     </td>
                                     <td class="gs-num">{item.respostas}</td>
                                     <td class="gs-avf-instrumentos">
-                                        {item.instrumentos.map((i) => `${i.title} (${numero(i.peso)} · ${numero(i.media)})`).join('; ')}
+                                        {item.instrumentos.map((i) => `${i.title}${i.origem === 'pares' ? ' — pares' : ' — autoavaliação'} (${numero(i.peso)} · ${numero(i.media)})`).join('; ')}
                                     </td>
                                 </TableBodyRow>
                             {/each}
@@ -99,8 +102,8 @@
             {/if}
         {/each}
         <p class="sys-muted gs-avf-nota">
-            Menos de {avaliacoes.minrespostas} respostas no item: a nota é preliminar. Autoavaliação mede a percepção do
-            próprio discente; não substitui a observação do professor.
+            Menos de {avaliacoes.minrespostas} respostas no item: a nota é preliminar. Autoavaliação e avaliação por pares medem percepções;
+            não substituem a observação do professor.
         </p>
     {/if}
 </CartaoPainel>

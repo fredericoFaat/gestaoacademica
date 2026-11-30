@@ -1144,7 +1144,7 @@ class dashboard {
                     self::contagem('perfissociais', 'Perfis sociais', perfis_sociais::TABELA),
                     self::contagem(
                         'configuracoescognitivas',
-                        'Configurações cognitivas',
+                        'Perfis cognitivos',
                         configuracoes_cognitivas::TABELA
                     ),
                     self::contagem(
