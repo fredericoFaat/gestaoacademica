@@ -41,7 +41,8 @@
     import MapaFuncoesCognitivas from './MapaFuncoesCognitivas.svelte';
     import CompatibilidadeConfiguracoes from './CompatibilidadeConfiguracoes.svelte';
     import OrientacaoPedagogica from './OrientacaoPedagogica.svelte';
-    import type { Compatibilidade, MapaFuncoes, Orientacao } from './mapaFuncoes';
+    import AvaliacoesFormularioCard from './AvaliacoesFormulario.svelte';
+    import type { AvaliacoesFormulario, Compatibilidade, MapaFuncoes, Orientacao } from './mapaFuncoes';
 
     let {
         config,
@@ -231,6 +232,10 @@
         compatibilidade: Compatibilidade;
         /** Orientação pedagógica: funções a priorizar e pontos de apoio. */
         orientacao: Orientacao;
+        /** Notas dos itens avaliados por formulários do tipo Enquete (autoavaliação). */
+        formularios: AvaliacoesFormulario;
+        /** Perfis sociais sugeridos (mesmo formato da compatibilidade cognitiva). */
+        perfissociais: Compatibilidade;
         ocasioes: Ocasiao[];
         pareceres: Parecer[];
     }
@@ -1346,6 +1351,24 @@
 
             <!-- Orientação pedagógica: funções a priorizar, metodologias e pontos de apoio. -->
             <OrientacaoPedagogica orientacao={relatorio.orientacao} {podeGerir} />
+
+            <!-- Avaliações por formulário: características sociais, funções e legendas. -->
+            <AvaliacoesFormularioCard avaliacoes={relatorio.formularios} />
+
+            <!-- Perfis sociais sugeridos: as notas das características no mesmo motor de formato. -->
+            <CompatibilidadeConfiguracoes compatibilidade={relatorio.perfissociais} textos={{
+                titulo: 'Perfis sociais sugeridos',
+                id: 'gs-neuro-perfis-sociais',
+                apoio: 'Pelas características sociais avaliadas por formulário',
+                vazio: 'Nenhum perfil social ativo. Cadastre os perfis em Gestão › Cadastros › Perfil social.',
+                itens: 'características',
+                item: 'característica',
+                perfil: 'perfil',
+                Perfil: 'Perfil',
+                origem: 'nota 0–100 das avaliações por formulário, autoavaliação',
+                margem: 'com o erro de cada nota (vêm de perguntas distintas, sem covariância entre características)',
+                semDado: 'sem resposta',
+            }} />
 
             <!-- 2. Análise da função escolhida: veredito, critérios, série e condições. -->
             {#if funcaoAtual}

@@ -26,6 +26,8 @@ use local_gestaoacademica\local\servicos\tentativas;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\competencia_modalidades;
 use local_gestaoacademica\local\servicos\configuracoes_cognitivas;
+use local_gestaoacademica\local\servicos\caracteristicas_sociais;
+use local_gestaoacademica\local\servicos\perfis_sociais;
 use local_gestaoacademica\local\servicos\csv;
 use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
@@ -485,6 +487,78 @@ final class acoes_cadastros {
                     'metodologia',
                     $idmetodologiaexcluida,
                     'Exclusão da metodologia didática #' . $idmetodologiaexcluida . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'perfil_social_listar':
+                resposta::enviar(['ok' => true, 'registros' => perfis_sociais::listar()]);
+                return true;
+
+            case 'perfil_social_detalhar':
+                resposta::enviar(['ok' => true, 'registro' => perfis_sociais::detalhar((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'perfil_social_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => perfis_sociais::proximo_codigo()]);
+                return true;
+
+            case 'perfil_social_salvar':
+                $idperfilsocial = perfis_sociais::salvar($payload, (int) $USER->id);
+                resposta::auditar(
+                    'perfil_social_salvar',
+                    'perfil_social',
+                    $idperfilsocial,
+                    'Perfil social salvo: ' . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idperfilsocial]);
+                return true;
+
+            case 'perfil_social_excluir':
+                $idperfilsocialexcluido = (int) ($payload['id'] ?? 0);
+                perfis_sociais::excluir($idperfilsocialexcluido, (int) $USER->id);
+                resposta::auditar(
+                    'perfil_social_excluir',
+                    'perfil_social',
+                    $idperfilsocialexcluido,
+                    'Exclusão do perfil social #' . $idperfilsocialexcluido . '.'
+                );
+                resposta::enviar(['ok' => true]);
+                return true;
+
+            case 'caracteristica_social_listar':
+                resposta::enviar(['ok' => true, 'registros' => caracteristicas_sociais::listar()]);
+                return true;
+
+            case 'caracteristica_social_detalhar':
+                resposta::enviar(['ok' => true, 'registro' => caracteristicas_sociais::detalhar((int) ($payload['id'] ?? 0))]);
+                return true;
+
+            case 'caracteristica_social_proximo_codigo':
+                resposta::enviar(['ok' => true, 'codigo' => caracteristicas_sociais::proximo_codigo()]);
+                return true;
+
+            case 'caracteristica_social_salvar':
+                $idcaracteristica = caracteristicas_sociais::salvar($payload, (int) $USER->id);
+                resposta::auditar(
+                    'caracteristica_social_salvar',
+                    'caracteristica_social',
+                    $idcaracteristica,
+                    'Característica social salva: ' . (string) ($payload['title'] ?? ''),
+                    $payload
+                );
+                resposta::enviar(['ok' => true, 'id' => $idcaracteristica]);
+                return true;
+
+            case 'caracteristica_social_excluir':
+                $idcaracteristicaexcluida = (int) ($payload['id'] ?? 0);
+                caracteristicas_sociais::excluir($idcaracteristicaexcluida, (int) $USER->id);
+                resposta::auditar(
+                    'caracteristica_social_excluir',
+                    'caracteristica_social',
+                    $idcaracteristicaexcluida,
+                    'Exclusão da característica social #' . $idcaracteristicaexcluida . '.'
                 );
                 resposta::enviar(['ok' => true]);
                 return true;

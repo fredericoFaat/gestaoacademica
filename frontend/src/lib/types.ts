@@ -35,6 +35,10 @@ export type EntidadeCsv =
     | 'competencia_modalidade'
     // Configuração cognitiva: arquétipo de perfil com as funções cognitivas e os pesos.
     | 'configuracao_cognitiva'
+    // Característica social: avaliada pelas perguntas de escala dos formulários do tipo Enquete.
+    | 'caracteristica_social'
+    // Perfil social: arquétipo com as características sociais e os pesos.
+    | 'perfil_social'
     // Designação: a designação do docente por unidade didática, com a vigência.
     | 'docencia'
     // Livro de notas: uma linha por nota, no contexto do vínculo do curso.
@@ -336,7 +340,16 @@ export interface ModalidadeInforme {
     ementas?: string[];
     conteudos?: string[];
     /** Perguntas da modalidade do tipo Enquete (vazia no Formulário). */
-    perguntas?: { pagina?: number; tipo: string; enunciado: string; alternativas?: string[] }[];
+    perguntas?: {
+        pagina?: number;
+        tipo: string;
+        enunciado: string;
+        alternativas?: string[];
+        /** O que a pergunta de escala avalia (opcional). */
+        relacao?: { tipo: TipoRelacaoPergunta; id: number } | null;
+    }[];
+    /** Peso da modalidade (tipo Enquete) como instrumento na consolidação das notas. */
+    pesoinstrumento?: number;
     /** Colunas da tela; vazia nas modalidades antigas (vale a lista `areas`). */
     colunas?: ColunaModalidadeInforme[];
     areas: AreaModalidadeInforme[];
@@ -1254,6 +1267,52 @@ export interface Metodologia {
     timecreated?: number;
     timemodified?: number;
 }
+
+/**
+ * Característica social (Característica_social_): avaliada pelas perguntas de escala
+ * (Likert 5 e 1 a 10) dos formulários do tipo Enquete.
+ */
+export interface CaracteristicaSocial {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
+    id: number;
+    name: string;
+    title: string;
+    sigla: string;
+    description: string;
+    /** Quantas perguntas de modalidades de formulário a avaliam. */
+    perguntas?: number;
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** Característica social de um perfil social, com o peso e a parte no total. */
+export interface CaracteristicaPerfilSocial {
+    caracteristicaid: number;
+    peso: number;
+    /** Parte do peso no total do perfil (%), calculada pelo servidor. */
+    percentual: number;
+    title: string;
+    sigla: string;
+    arquivado: boolean;
+}
+
+/** Perfil social (Perfil_social_): arquétipo formado por características sociais com pesos. */
+export interface PerfilSocial {
+    /** Registro arquivado (padrão: não); ler por `estaArquivado()`. */
+    arquivado?: boolean | string | number;
+    id: number;
+    name: string;
+    title: string;
+    sigla: string;
+    description: string;
+    caracteristicas: CaracteristicaPerfilSocial[];
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** O que uma pergunta de escala avalia: característica social, função cognitiva ou legenda. */
+export type TipoRelacaoPergunta = 'caracteristica' | 'funcao' | 'legenda';
 
 /** Função cognitiva de uma configuração cognitiva, com o peso e a parte no total. */
 export interface FuncaoConfiguracao {

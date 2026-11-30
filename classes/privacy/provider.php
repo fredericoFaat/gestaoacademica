@@ -71,6 +71,8 @@ class provider implements
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_competencia_modalidade',
         'local_gestaoacademica_configuracao_cognitiva',
+        'local_gestaoacademica_caracteristica_social',
+        'local_gestaoacademica_perfil_social',
         'local_gestaoacademica_docencia',
         'local_gestaoacademica_livro_digital',
         'local_gestaoacademica_livro_capitulo_conteudo',
@@ -355,6 +357,24 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_configuracao_cognitiva'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_caracteristica_social',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_caracteristica_social',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_caracteristica_social'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_perfil_social',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_perfil_social',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_perfil_social'
         );
 
         $collection->add_database_table(

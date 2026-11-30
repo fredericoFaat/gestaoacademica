@@ -1191,6 +1191,33 @@ trait csv_exportadores {
     }
 
     /**
+     * Linhas de exportação de perfil_social: as características em `SIGLA:peso`.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_perfil_social(string $entidade): array {
+        return array_map(static fn(array $p): array => [
+            $entidade, $p['id'], $p['title'], (string) ($p['sigla'] ?? ''), (string) ($p['description'] ?? ''),
+            implode('|', array_map(static fn(array $c): string
+                => ($c['sigla'] !== '' ? $c['sigla'] : $c['title'] . '#' . $c['caracteristicaid'])
+                . ':' . rtrim(rtrim(number_format((float) $c['peso'], 2, '.', ''), '0'), '.'), $p['caracteristicas'])),
+        ], perfis_sociais::listar());
+    }
+
+    /**
+     * Linhas de exportação de caracteristica_social.
+     *
+     * @param string $entidade
+     * @return array
+     */
+    private static function exportar_caracteristica_social(string $entidade): array {
+        return array_map(static fn(array $c): array => [
+            $entidade, $c['id'], $c['title'], (string) ($c['sigla'] ?? ''), (string) ($c['description'] ?? ''),
+        ], caracteristicas_sociais::listar());
+    }
+
+    /**
      * Linhas de exportação de configuracao_cognitiva: as funções em `SIGLA:peso`
      * separadas por `|`, o mesmo formato que a importação lê.
      *

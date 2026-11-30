@@ -74,6 +74,10 @@ class csv {
         'competencia_modalidade',
         // Configuração cognitiva: arquétipo de perfil com as funções cognitivas e os pesos.
         'configuracao_cognitiva',
+        // Característica social: avaliada pelas perguntas de escala dos formulários do tipo Enquete.
+        'caracteristica_social',
+        // Perfil social: arquétipo com as características sociais e os pesos.
+        'perfil_social',
         // Designação: a designação do docente por unidade didática, com a vigência.
         'docencia',
         // Livro de notas: uma linha por nota (contexto, discente, avaliação e nota),
@@ -201,6 +205,10 @@ class csv {
         // Configuração cognitiva: Título (editável), sigla, descrição e as funções
         // com o peso, `SIGLA:peso` separadas por `|` (peso vazio = 1).
         'configuracao_cognitiva' => ['tipo', 'id', 'codigo', 'sigla', 'descricao', 'funcoes'],
+        // Característica social: Título (editável), sigla e descrição.
+        'caracteristica_social' => ['tipo', 'id', 'codigo', 'sigla', 'descricao'],
+        // Perfil social: as características em `SIGLA:peso` separadas por `|` (peso vazio = 1).
+        'perfil_social' => ['tipo', 'id', 'codigo', 'sigla', 'descricao', 'caracteristicas'],
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'descricao', 'docente', 'unidades', 'unidadesemvigor',
@@ -233,6 +241,8 @@ class csv {
         'funcao_cognitiva' => 'local_gestaoacademica_funcao_cognitiva',
         'competencia_modalidade' => 'local_gestaoacademica_competencia_modalidade',
         'configuracao_cognitiva' => 'local_gestaoacademica_configuracao_cognitiva',
+        'caracteristica_social' => 'local_gestaoacademica_caracteristica_social',
+        'perfil_social' => 'local_gestaoacademica_perfil_social',
         'informe_modalidade' => 'local_gestaoacademica_informe_modalidade',
         'legenda' => 'local_gestaoacademica_legenda',
         'agenda' => 'local_gestaoacademica_agenda',
@@ -300,6 +310,8 @@ class csv {
         'metodologia' => 'Metodologia_',
         'competencia_modalidade' => competencia_modalidades::PREFIXO,
         'configuracao_cognitiva' => configuracoes_cognitivas::PREFIXO,
+        'caracteristica_social' => caracteristicas_sociais::PREFIXO,
+        'perfil_social' => perfis_sociais::PREFIXO,
         'docencia' => docencias::PREFIXO,
     ];
 
@@ -316,6 +328,7 @@ class csv {
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
         'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade', 'configuracao_cognitiva',
+        'caracteristica_social', 'perfil_social',
         'rotina_modalidade', 'lista_modalidade', 'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
@@ -345,6 +358,8 @@ class csv {
         'competencia' => 'exportar_competencia',
         'competencia_modalidade' => 'exportar_competencia_modalidade',
         'configuracao_cognitiva' => 'exportar_configuracao_cognitiva',
+        'caracteristica_social' => 'exportar_caracteristica_social',
+        'perfil_social' => 'exportar_perfil_social',
         'contexto' => 'exportar_contexto',
         'curriculo' => 'exportar_curriculo',
         'curriculo_avaliacao' => 'exportar_curriculo_avaliacao',
@@ -542,6 +557,8 @@ class csv {
                     'metodologia' => metodologias::salvar($linha, $userid),
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'configuracao_cognitiva' => configuracoes_cognitivas::salvar($linha, $userid),
+                    'caracteristica_social' => caracteristicas_sociais::salvar($linha, $userid),
+                    'perfil_social' => perfis_sociais::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
                     'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
                 };
@@ -1164,6 +1181,21 @@ class csv {
                 'MDC',
                 'Competência comportamental',
             ],
+            'caracteristica_social' => [
+                $entidade,
+                '0',
+                $codigo,
+                'LIDR',
+                'Capacidade de influenciar e coordenar pessoas',
+            ],
+            'perfil_social' => [
+                $entidade,
+                '0',
+                $codigo,
+                'LIDER',
+                'Predominância de liderança e iniciativa',
+                'LIDR:5|INIC:4|COMN:3',
+            ],
             'configuracao_cognitiva' => [
                 $entidade,
                 '0',
@@ -1542,6 +1574,8 @@ class csv {
             'metodologia' => self::preparar_metodologia($linha),
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'configuracao_cognitiva' => self::preparar_configuracao_cognitiva($linha),
+            'caracteristica_social' => self::preparar_caracteristica_social($linha),
+            'perfil_social' => self::preparar_perfil_social($linha),
             'docencia' => self::preparar_docencia($linha),
             'livro_notas' => self::preparar_livro_notas($linha),
             default => $entidade === 'programacao'

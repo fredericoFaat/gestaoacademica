@@ -69,6 +69,8 @@
         metodologia: 'Metodologia didática',
         competencia_modalidade: 'Modalidade de competência',
         configuracao_cognitiva: 'Configuração cognitiva',
+        caracteristica_social: 'Característica social',
+        perfil_social: 'Perfil social',
         docencia: 'Designação',
         livro_notas: 'Livro de notas',
     };

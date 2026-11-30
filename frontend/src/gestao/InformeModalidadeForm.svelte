@@ -87,6 +87,8 @@
     // e perguntas, como a Nova enquete, respondidas pelo usuário que acompanha o fluxo).
     let natureza = $state<NaturezaModalidadeInforme>('formulario');
     let perguntas = $state<PerguntaModalidadeForm[]>([]);
+    // Peso da modalidade (tipo Enquete) como instrumento na consolidação das notas.
+    let pesoInstrumento = $state('1');
     let totalPaginas = $state(0);
     let ehEnquete = $derived(natureza === 'enquete');
     // Metadados curriculares opcionais da Enquete (como na modalidade de enquete).
@@ -194,7 +196,10 @@
                 enunciado: p.enunciado,
                 alternativas: [...(p.alternativas ?? [])],
                 pagina: Math.max(1, Number(p.pagina ?? 1)),
+                // O que a pergunta de escala avalia (característica social, função ou legenda).
+                relacao: p.relacao ? { tipo: p.relacao.tipo, id: Number(p.relacao.id) } : null,
             }));
+            pesoInstrumento = String(registro.pesoinstrumento ?? 1);
             totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
             metaCursoIds = (registro.cursoids ?? []).map(Number);
             metaUnidadeIds = (registro.unidadeids ?? []).map(Number);
@@ -478,6 +483,7 @@
         colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
         perguntas = [];
+        pesoInstrumento = '1';
         totalPaginas = 0;
         limparMetadados();
         informemodalidadeid = 0;
@@ -507,6 +513,7 @@
             // A enquete grava as perguntas e o servidor deriva as colunas delas.
             ...(ehEnquete ? {
                 perguntas,
+                pesoinstrumento: pesoInstrumento.trim(),
                 cursoids: metaCursoIds,
                 unidadeids: metaUnidadeIds,
                 ementaids: metaEmentaIds,
@@ -540,6 +547,7 @@
         colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
         perfis = [];
         perguntas = [];
+        pesoInstrumento = '1';
         totalPaginas = 0;
         limparMetadados();
         arquivado = false;
@@ -819,7 +827,16 @@
 
 {#snippet perguntasDaEnquete()}
     <!-- Mesmo construtor da Nova enquete (modalidade de enquete). -->
-    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} />
+    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} {config} />
+    <!-- Peso desta modalidade como instrumento de avaliação: na consolidação das notas
+         (Perfil cognitivo), as médias de cada instrumento entram com este peso. -->
+    <label class="sys-label" for="gs-im-peso-instrumento">Peso do instrumento</label>
+    <input id="gs-im-peso-instrumento" class="sys-campo gs-im-peso" type="text" inputmode="decimal"
+        bind:value={pesoInstrumento} aria-describedby="gs-im-peso-ajuda" />
+    <p id="gs-im-peso-ajuda" class="sys-muted">
+        Quanto as respostas desta modalidade pesam contra as de outras ao consolidar a nota de cada característica
+        social, função cognitiva ou legenda relacionada às perguntas (ex.: autoavaliação 1, avaliação docente 2).
+    </p>
 {/snippet}
 {#snippet metadadosEnquete()}
     <!-- Opcionais: cursos, unidades didáticas, as ementas delas e os conteúdos das ementas. -->
@@ -870,6 +887,9 @@
 />
 
 <style>
+    .gs-im-peso {
+        max-width: 8rem;
+    }
     .gs-im-natureza {
         display: flex;
         flex-wrap: wrap;

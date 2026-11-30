@@ -1442,6 +1442,75 @@ trait csv_preparadores {
     }
 
     /**
+     * Perfil social: Título (editável), sigla, descrição e as características em
+     * `SIGLA:peso` (sigla, Título ou `Título#id`; a sigla repetida resolve para a
+     * característica ativa). O serviço revalida pesos, repetição e arquivada.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_perfil_social(array $linha): array {
+        global $DB;
+        $registros = array_values($DB->get_records(caracteristicas_sociais::TABELA, null, 'arquivado ASC, id ASC',
+            'id, title, sigla, arquivado'));
+        $catalogo = [];
+        foreach ($registros as $r) {
+            foreach ([(string) $r->sigla, (string) $r->title] as $rotulo) {
+                $chave = \core_text::strtolower(trim($rotulo));
+                if ($chave !== '') {
+                    $catalogo[$chave] ??= (int) $r->id;
+                }
+            }
+            $catalogo[(string) $r->id] ??= (int) $r->id;
+        }
+        $lista = [];
+        $erros = [];
+        foreach (array_filter(array_map('trim', explode('|', (string) ($linha['caracteristicas'] ?? ''))), 'strlen') as $token) {
+            $partes = explode(':', $token, 2);
+            $rotulo = trim($partes[0]);
+            $peso = trim($partes[1] ?? '');
+            $chave = preg_match('/#(\d+)$/', $rotulo, $m) ? $m[1] : \core_text::strtolower($rotulo);
+            if (!isset($catalogo[$chave])) {
+                $erros[] = 'Característica social não encontrada: ' . $rotulo;
+                continue;
+            }
+            if ($peso !== '' && !is_numeric(str_replace(',', '.', $peso))) {
+                $erros[] = 'Peso inválido para ' . $rotulo . ': ' . $peso;
+                continue;
+            }
+            $lista[] = ['caracteristicaid' => $catalogo[$chave], 'peso' => $peso];
+        }
+        if (!$erros && count($lista) < perfis_sociais::MIN_CARACTERISTICAS) {
+            $erros[] = 'Informe ao menos ' . perfis_sociais::MIN_CARACTERISTICAS . ' características sociais.';
+        }
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
+        if (\core_text::strlen($sigla) > 8) {
+            $erros[] = 'A sigla tem no máximo 8 caracteres.';
+        }
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'sigla' => $sigla,
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'caracteristicas' => $lista,
+        ], 'erros' => $erros];
+    }
+
+    /**
+     * Característica social: Título (editável), sigla e descrição.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_caracteristica_social(array $linha): array {
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'sigla' => $sigla,
+            'description' => (string) ($linha['descricao'] ?? ''),
+        ], 'erros' => \core_text::strlen($sigla) > 8 ? ['A sigla tem no máximo 8 caracteres.'] : []];
+    }
+
+    /**
      * Configuração cognitiva: Título (editável), sigla, descrição e as funções.
      *
      * A coluna `funcoes` traz `SIGLA:peso` separados por `|` (o peso vazio vale 1;

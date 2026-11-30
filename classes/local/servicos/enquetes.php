@@ -83,6 +83,19 @@ class enquetes {
 
     /** Alternativas fixas da escala de 1 a 10 e do Likert, conforme o pedido. */
     public const ESCALA_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+
+    /**
+     * Perguntas de escala que podem se relacionar com um item avaliado (a resposta
+     * vira nota 0–100 em `avaliacoes_formulario`).
+     */
+    public const TIPOS_COM_RELACAO = ['likert5', 'escala10'];
+
+    /** O que uma pergunta de escala pode avaliar: tipo da relação => tabela. */
+    public const RELACOES_PERGUNTA = [
+        'caracteristica' => 'local_gestaoacademica_caracteristica_social',
+        'funcao' => 'local_gestaoacademica_funcao_cognitiva',
+        'legenda' => 'local_gestaoacademica_legenda',
+    ];
     /**
      * Pesos do Likert de 5 pontos, na ordem da tela: concordo totalmente vale 5
      * e a escala desce até discordo totalmente, com 1 (§1). O discordo parcial
@@ -500,6 +513,12 @@ class enquetes {
                 'enunciado' => $enunciado,
                 'alternativas' => $alternativas,
             ];
+            // Relação opcional da pergunta de escala com o que ela avalia
+            // (característica social, função cognitiva ou legenda).
+            $relacao = self::relacao_da_pergunta($p, $tipo);
+            if ($relacao !== null) {
+                $saida[count($saida) - 1]['relacao'] = $relacao;
+            }
             // O peso viaja junto da modalidade, para o relatório exportar a nota de cada
             // rótulo mesmo se a escala fixa mudar depois.
             if ($tipo === 'likert5') {
@@ -507,6 +526,35 @@ class enquetes {
             }
         }
         return $saida;
+    }
+
+    /**
+     * Relação da pergunta com o item que ela avalia, validada.
+     *
+     * Só as perguntas de escala (`TIPOS_COM_RELACAO`) se relacionam: na pergunta de
+     * outro tipo a relação é descartada (a tela pode ter trocado o tipo depois de
+     * escolher). Tipo de relação desconhecido ou id inexistente é recusado.
+     *
+     * @param array $pergunta pergunta como veio do cliente
+     * @param string $tipo tipo da pergunta, já validado
+     * @return array|null ['tipo' => string, 'id' => int] ou null sem relação
+     */
+    public static function relacao_da_pergunta(array $pergunta, string $tipo): ?array {
+        global $DB;
+        $relacao = $pergunta['relacao'] ?? null;
+        if (!is_array($relacao) || !in_array($tipo, self::TIPOS_COM_RELACAO, true)) {
+            return null;
+        }
+        $tiporelacao = (string) ($relacao['tipo'] ?? '');
+        $id = (int) ($relacao['id'] ?? 0);
+        if ($tiporelacao === '' && $id === 0) {
+            return null;
+        }
+        if (!isset(self::RELACOES_PERGUNTA[$tiporelacao]) || $id <= 0
+                || !$DB->record_exists(self::RELACOES_PERGUNTA[$tiporelacao], ['id' => $id])) {
+            throw new \moodle_exception('erro_pergunta_relacao_invalida', 'local_gestaoacademica');
+        }
+        return ['tipo' => $tiporelacao, 'id' => $id];
     }
 
     /**

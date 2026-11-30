@@ -206,6 +206,8 @@ class autorizacoes {
             ['chave' => 'metodologia', 'rotulo' => 'Metodologia didática', 'grupo' => 'Cadastros'],
             ['chave' => 'competencia_modalidade', 'rotulo' => 'Modalidade de competência', 'grupo' => 'Cadastros'],
             ['chave' => 'configuracao_cognitiva', 'rotulo' => 'Configuração cognitiva', 'grupo' => 'Cadastros'],
+            ['chave' => 'caracteristica_social', 'rotulo' => 'Característica social', 'grupo' => 'Cadastros'],
+            ['chave' => 'perfil_social', 'rotulo' => 'Perfil social', 'grupo' => 'Cadastros'],
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
             ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de formulário', 'grupo' => 'Cadastros'],
             ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],

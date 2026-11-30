@@ -1140,6 +1140,8 @@ class dashboard {
                     self::contagem('competencias', 'Competências', competencias::TABELA_COMPETENCIA),
                     self::contagem('perfis', 'Perfis por competências', competencias::TABELA_PERFIL),
                     self::contagem('funcoes', 'Funções cognitivas', competencias::TABELA_FUNCAO_COGNITIVA),
+                    self::contagem('caracteristicassociais', 'Características sociais', caracteristicas_sociais::TABELA),
+                    self::contagem('perfissociais', 'Perfis sociais', perfis_sociais::TABELA),
                     self::contagem(
                         'configuracoescognitivas',
                         'Configurações cognitivas',

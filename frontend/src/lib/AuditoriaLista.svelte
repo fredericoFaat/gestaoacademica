@@ -42,6 +42,10 @@
         competencia_modalidade_excluir: 'Modalidade de competência excluída',
         configuracao_cognitiva_salvar: 'Configuração cognitiva salva',
         configuracao_cognitiva_excluir: 'Configuração cognitiva excluída',
+        caracteristica_social_salvar: 'Característica social salva',
+        caracteristica_social_excluir: 'Característica social excluída',
+        perfil_social_salvar: 'Perfil social salvo',
+        perfil_social_excluir: 'Perfil social excluído',
     };
 </script>
 

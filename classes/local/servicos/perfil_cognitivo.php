@@ -210,6 +210,7 @@ class perfil_cognitivo {
         });
 
         $mapa = self::mapa($mantidas, $base, $geral, $funcoes, $medidas);
+        $formularios = avaliacoes_formulario::por_discente($userid);
 
         $contagem = array_fill_keys(self::CATEGORIAS, 0);
         foreach ($funcoes as $funcao) {
@@ -249,8 +250,14 @@ class perfil_cognitivo {
             ],
             'funcoes' => $funcoes,
             'mapa' => $mapa,
-            'compatibilidade' => self::compatibilidade($geral, $medidas),
+            'compatibilidade' => self::compatibilidade($geral, $medidas, $userid),
             'orientacao' => self::orientacao($funcoes, $mapa),
+            // Avaliações por formulário do tipo Enquete: características sociais,
+            // funções cognitivas e legendas relacionadas às perguntas de escala.
+            'formularios' => $formularios,
+            // Perfis sociais sugeridos: as notas das características no mesmo motor
+            // de formato da compatibilidade cognitiva.
+            'perfissociais' => perfis_sociais::sugestao($userid, $formularios),
             'ocasioes' => $ocasioes,
             'pareceres' => neuro::pareceres($userid),
         ];
@@ -1031,18 +1038,25 @@ class perfil_cognitivo {
      * - **Em relação à habilidade geral**: P_k − medida geral. Um discente forte
      *   pontua alto em todas; a ordem entre as configurações não muda, mas a
      *   diferença diz se o arquétipo está acima ou abaixo do próprio discente.
-     * - **Predominante**: a primeira só é "predominante" quando se separa da
-     *   segunda além do erro (z ≥ `Z`, com a covariância entre as duas). Senão a
-     *   leitura é a **combinação** das que empatam com a primeira.
+     * - **Formato** (o critério principal, `correspondencia_perfis`): a correlação
+     *   entre as medidas do discente e os pesos de cada configuração. A pontuação
+     *   acima (o **nível**) é a média ponderada e não distingue perfis — um
+     *   discente forte em tudo pontua alto em todos —; o formato diz se ele é
+     *   relativamente mais forte onde a configuração pesa mais. Intervalo e
+     *   separação vêm de sorteios das medidas com a covariância delas.
+     * - **Predominante**: pelo formato — a primeira só predomina quando supera a
+     *   segunda em ao menos `correspondencia_perfis::CONFIANCA` dos sorteios; senão
+     *   a leitura é a **combinação** das que não se separam dela.
      *
      * Configuração arquivada não entra. Leitura para investigação: os arquétipos
      * são hipotéticos e o perfil não é atribuído ao discente.
      *
      * @param array $geral θ geral do discente (`estimar()`)
      * @param array $medidas medida de cada função (`medidas_funcoes()`)
+     * @param int $userid discente (semente do sorteio do formato: resultado reprodutível)
      * @return array
      */
-    private static function compatibilidade(array $geral, array $medidas): array {
+    private static function compatibilidade(array $geral, array $medidas, int $userid = 0): array {
         $escalageral = self::escala($geral);
         // Derivada da escala 0–100 e informação de cada função medida.
         $derivada = [];
@@ -1074,7 +1088,6 @@ class perfil_cognitivo {
         };
 
         $configuracoes = [];
-        $coeficientes = [];
         foreach (configuracoes_cognitivas::listar() as $configuracao) {
             if (!empty($configuracao['arquivado'])) {
                 continue;
@@ -1137,7 +1150,6 @@ class perfil_cognitivo {
                 }
             }
             $ep = sqrt(max(0.0, $variancia));
-            $coeficientes[$saida['id']] = $a;
             $saida['valida'] = true;
             $saida['medida'] = round($pontuacao, 1);
             $saida['ep'] = round($ep, 2);
@@ -1148,56 +1160,52 @@ class perfil_cognitivo {
             $configuracoes[] = $saida;
         }
 
-        $validas = array_values(array_filter($configuracoes, static fn(array $c): bool => $c['valida']));
-        usort($validas, static fn(array $x, array $y): int => $y['_pontuacao'] <=> $x['_pontuacao']);
-        $predominante = ['tipo' => 'nenhuma', 'ids' => [], 'z' => null,
-            'motivo' => count($validas) === 0 ? 'sem-configuracao-valida' : 'uma-configuracao'];
-        if (count($validas) >= 2) {
-            // Covariância entre as pontuações de duas configurações (funções em comum
-            // e respostas compartilhadas entre funções diferentes).
-            $covk = static function (array $a1, array $a2) use ($cov): float {
-                $soma = 0.0;
-                foreach ($a1 as $j => $x) {
-                    foreach ($a2 as $l => $y) {
-                        $soma += $x * $y * $cov($j, $l);
-                    }
-                }
-                return $soma;
-            };
-            $primeira = $validas[0];
-            $a1 = $coeficientes[$primeira['id']];
-            $grupo = [$primeira['id']];
-            $zsegunda = null;
-            foreach (array_slice($validas, 1) as $indice => $outra) {
-                $a2 = $coeficientes[$outra['id']];
-                $var = $covk($a1, $a1) + $covk($a2, $a2) - 2 * $covk($a1, $a2);
-                $z = $var > 0 ? ($primeira['_pontuacao'] - $outra['_pontuacao']) / sqrt($var) : INF;
-                if ($indice === 0) {
-                    $zsegunda = is_finite($z) ? round($z, 2) : null;
-                }
-                if ($z < self::Z) {
-                    $grupo[] = $outra['id'];
+        // Formato (o principal): a correlação entre as medidas do discente e os pesos
+        // de cada configuração, com a incerteza sorteada da covariância das medidas
+        // (`correspondencia_perfis`). Só as configurações com cobertura entram.
+        $valores = [];
+        $covariancia = [];
+        foreach (array_keys($derivada) as $j) {
+            $valores[$j] = 100 * tri::prob((float) $medidas[$j]['medida']['theta'], 0.0);
+            foreach (array_keys($derivada) as $l) {
+                $covariancia[$j][$l] = $derivada[$j] * $derivada[$l] * $cov($j, $l);
+            }
+        }
+        $perfis = [];
+        foreach ($configuracoes as $c) {
+            if ($c['valida']) {
+                $perfis[$c['id']] = [];
+                foreach ($c['funcoes'] as $f) {
+                    $perfis[$c['id']][(int) $f['funcaoid']] = (float) $f['peso'];
                 }
             }
-            $predominante = [
-                'tipo' => count($grupo) === 1 ? 'unica' : 'combinada',
-                'ids' => $grupo,
-                'z' => $zsegunda,
-                'motivo' => '',
-            ];
         }
-        $ordem = array_flip(array_column($validas, 'id'));
-        usort($configuracoes, static fn(array $x, array $y): int
-            => ($ordem[$x['id']] ?? PHP_INT_MAX) <=> ($ordem[$y['id']] ?? PHP_INT_MAX) ?: strcasecmp($x['title'], $y['title']));
+        $formato = correspondencia_perfis::formato($valores, $covariancia, $perfis, max(1, $userid));
+        $predominante = $formato['predominante'];
+        if (!$perfis) {
+            $predominante['motivo'] = 'sem-configuracao-valida';
+        }
+
         foreach ($configuracoes as $indice => $c) {
             unset($configuracoes[$indice]['_pontuacao']);
+            $configuracoes[$indice]['formato'] = $formato['perfis'][$c['id']]
+                ?? ['r' => null, 'inferior' => null, 'superior' => null, 'valido' => false, 'motivo' => $c['motivo']];
             $configuracoes[$indice]['predominante'] = in_array($c['id'], $predominante['ids'], true);
         }
+        // Ordem: formato válido primeiro (maior r), depois o nível, depois o Título.
+        usort($configuracoes, static function (array $x, array $y): int {
+            $rx = $x['formato']['valido'] ? $x['formato']['r'] : -INF;
+            $ry = $y['formato']['valido'] ? $y['formato']['r'] : -INF;
+            return ($ry <=> $rx) ?: (($y['medida'] ?? -1) <=> ($x['medida'] ?? -1)) ?: strcasecmp($x['title'], $y['title']);
+        });
         return [
             'geral' => $escalageral,
             'z' => self::Z,
             'coberturamin' => self::COBERTURA_MIN,
             'minrespostas' => self::MIN_RESPOSTAS,
+            'confianca' => correspondencia_perfis::CONFIANCA,
+            'sorteios' => correspondencia_perfis::SORTEIOS,
+            'caracteristicas' => $formato['caracteristicas'],
             'predominante' => $predominante,
             'configuracoes' => $configuracoes,
         ];
@@ -1320,7 +1328,7 @@ class perfil_cognitivo {
      * @param float $valor
      * @return string
      */
-    private static function faixa(float $valor): string {
+    public static function faixa(float $valor): string {
         $saida = array_key_first(self::FAIXAS);
         foreach (self::FAIXAS as $chave => $piso) {
             if ($valor >= $piso) {

@@ -5903,7 +5903,19 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   estreito demais. "Em relação ao geral" = P_k − medida geral (a ordem não muda). **Predominante**
   só quando a primeira se separa da segunda além de `Z` erros-padrão (com a covariância entre as
   duas); senão, **combinada** — as que empatam com a primeira. Nenhum perfil é atribuído ao
-  discente; a compatibilidade **não** entra no snapshot do Parecer cognitivo (fase 4).
+  discente.
+  **Formato (critério principal, versão `2026111778`)**: a média ponderada acima virou o **nível**
+  (secundário), porque não distingue perfis — um discente forte em tudo pontua alto em todos. O
+  perfil é decidido pelo **formato**: a correlação de Pearson entre as medidas 0–100 do discente nas
+  funções com medida e o vetor de pesos da configuração (peso 0 fora dela), só nas configurações com
+  cobertura. Intervalo de 95% e predominância vêm de `SORTEIOS` (2000) cenários das medidas pela
+  normal multivariada com a covariância das respostas compartilhadas (Cholesky, semente = userid,
+  reprodutível); **predominante** só quando a primeira supera a segunda em ≥ `CONFIANCA` (97,5%) dos
+  sorteios, senão **combinada**. O motor é `servicos/correspondencia_perfis.php`, puro e
+  **independente da fonte** (recebe característica → valor e covariância, perfil → pesos): serve a
+  características sociais medidas por outro instrumento — por exemplo um formulário do tipo Enquete
+  com perguntas Likert por característica — sem mudar o cálculo. Tela: coluna Formato com barra
+  divergente (−1 a +1) e o Nível ao lado; o snapshot do parecer leva o `formato` de cada configuração.
 - **Orientação pedagógica** (fase 4; card `relatorios/OrientacaoPedagogica.svelte` logo depois da
   compatibilidade; chave `orientacao` de `perfil_cognitivo::relatorio()`, calculada em
   `perfil_cognitivo::orientacao()`): **prioridade** é a função com medida suficiente e ao menos um
@@ -5920,6 +5932,44 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Snapshot do parecer (versão `perfil-cognitivo-3`)**: além da leitura estado × traço,
   `cognitivo_parecer::evidencias()` congela o **mapa** (funções com medida: medida, intervalo, faixa,
   posição relativa), a **compatibilidade** (predominante e cada configuração) e a **orientação**.
+- **Avaliação por formulário do tipo Enquete** (versão `2026111779`): o cadastro **Característica
+  social** (atalho no grupo Cadastros, `UserHeadsetOutline`, chave `caracteristica_social`; tabela
+  `local_gestaoacademica_caracteristica_social`: `title` único `Característica_social_` + 4 números,
+  sigla, descrição, arquivado; serviço `servicos/caracteristicas_sociais.php`, API
+  `caracteristica_social_*`, CSV `tipo;id;codigo;sigla;descricao` + `arquivado`, exclusão em lote;
+  excluir a característica que uma pergunta usa é recusado, `erro_caracteristica_social_em_uso`).
+  As perguntas de **escala** (Likert 5 e 1 a 10, `enquetes::TIPOS_COM_RELACAO`) da modalidade de
+  formulário do tipo Enquete ganham o **"Relacionar com"** (`PerguntasModalidade` com `config`):
+  característica social, função cognitiva ou legenda (`relacao: {tipo, id}` na pergunta,
+  `enquetes::RELACOES_PERGUNTA`, validada em `validar_perguntas()` — tipo/id inválido é
+  `erro_pergunta_relacao_invalida`; em pergunta de outro tipo é descartada). A relação viaja pelo
+  `informes::com_alternativas()` até o **snapshot** do formulário enviado (`perguntas_do_informe()`
+  a devolve), então editar a modalidade não muda o que já foi respondido. A modalidade tem o **peso
+  do instrumento** (`_informe_modalidade_texto.pesoinstrumento`, padrão 1, só na Enquete;
+  `erro_modalidade_peso_instrumento`). `servicos/avaliacoes_formulario.php::por_discente()`
+  consolida: resposta → nota 0–100 (Likert pelo peso, 1→0 e 5→100; escala (v−1)/9), média por
+  instrumento (EP com o desvio-padrão e piso `DP_MINIMO`), média ponderada pelos pesos dos
+  instrumentos com intervalo de 95%; preliminar abaixo de `MIN_RESPOSTAS`. **Avaliado = quem
+  respondeu** (autoavaliação). Card **Avaliações por formulário** no Perfil cognitivo
+  (`relatorios/AvaliacoesFormulario.svelte`, chave `formularios` do relatório), também no snapshot
+  do parecer. As notas das características ainda não entram na compatibilidade (próximo passo:
+  configurações com características sociais, pelo mesmo `correspondencia_perfis`).
+- **Perfis sociais** (versão `2026111780`): cadastro **Perfil social** (atalho no grupo Cadastros,
+  `UserCircleOutline`, chave `perfil_social`; tabela `local_gestaoacademica_perfil_social`: `title`
+  único `Perfil_social_` + 4 números, sigla, descrição, `caracteristicas` JSON
+  `[{caracteristicaid, peso}]`, arquivado; serviço `servicos/perfis_sociais.php`, API `perfil_social_*`,
+  CSV `tipo;id;codigo;sigla;descricao;caracteristicas` + `arquivado` com `SIGLA:peso` separados por `|`,
+  exclusão em lote; telas `PerfilSocialForm`/`ListaPerfisSociais`/`DetalhePerfilSocial`). Regras como a
+  configuração cognitiva: ≥ 2 características, peso > 0 e ≤ 100 com até duas casas, sem repetir,
+  arquivada só no perfil que já a tinha; excluir a característica a retira dos perfis
+  (`remover_caracteristica()`). **Só características sociais** — funções cognitivas não entram (escala e
+  fonte diferentes). A **sugestão** (`perfis_sociais::sugestao()`, chave `perfissociais` do relatório,
+  card "Perfis sociais sugeridos" = o mesmo `CompatibilidadeConfiguracoes` com `textos` próprios) usa as
+  notas **suficientes** das características (`avaliacoes_formulario`) no motor `correspondencia_perfis`:
+  formato (critério principal), nível (média ponderada), cobertura ≥ 50%, covariância diagonal (as
+  notas vêm de perguntas distintas), predominante só com separação, senão leitura combinada. Também no
+  snapshot do parecer. Com 5 características e 3 respostas cada a margem é larga: a leitura tende a
+  combinada até haver mais respostas (mais perguntas, mais instrumentos) ou mais características.
 - **Parecer cognitivo** (`cognitivo_parecer`, tabelas `_cognitivo_parecer` e
   `_cognitivo_parecer_rev`): o snapshot congela a leitura de
   `perfil_cognitivo::relatorio()` (versão `perfil-cognitivo-2`: categoria,

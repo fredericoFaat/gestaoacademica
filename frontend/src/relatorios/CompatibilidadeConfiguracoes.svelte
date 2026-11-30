@@ -1,19 +1,22 @@
 <script lang="ts">
     /**
-     * Compatibilidade com as configurações cognitivas (Perfil cognitivo, fase 3).
+     * Compatibilidade com arquétipos de perfil (Perfil cognitivo): as configurações
+     * cognitivas (funções medidas pela TRI) e, com `textos` próprios, os perfis
+     * sociais (características avaliadas por formulário) usam o mesmo card.
      *
-     * Para cada configuração (arquétipo de perfil cadastrado na Gestão), a média
-     * das medidas das funções dela no mapa, ponderada pelos pesos, com o intervalo
-     * de 95% — que já leva em conta as respostas compartilhadas entre funções. A
-     * configuração "predominante" só aparece quando a primeira se separa da segunda
-     * além do erro; senão a leitura é a combinação das que empatam. Todo o cálculo
-     * é do servidor (`perfil_cognitivo::compatibilidade()`): a tela só desenha.
+     * O critério principal é o **formato**: a correlação entre as medidas do
+     * discente nas funções (mapa) e os pesos de cada configuração — o discente é
+     * relativamente mais forte onde a configuração pesa mais? A média ponderada
+     * (o **nível**) fica ao lado, como informação secundária: ela não distingue
+     * perfis, porque um discente forte em tudo pontua alto em todos. Intervalo e
+     * predominância vêm de sorteios das medidas com a covariância delas; a
+     * configuração só predomina quando supera a segunda em quase todos. Todo o
+     * cálculo é do servidor (`perfil_cognitivo::compatibilidade()` sobre
+     * `correspondencia_perfis`): a tela só desenha.
      */
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import BarChart from '../lib/graficos/BarChart.svelte';
-    import type { Barra } from '../lib/graficos/types';
     import { SEM_DATA } from '../lib/datas';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
     import {
@@ -21,9 +24,45 @@
         type Compatibilidade, type ConfiguracaoCompatibilidade,
     } from './mapaFuncoes';
 
-    let { compatibilidade }: { compatibilidade: Compatibilidade } = $props();
+    /** Textos do card: o mesmo desenho serve às configurações cognitivas e aos perfis sociais. */
+    type TextosCompatibilidade = {
+        titulo: string;
+        id: string;
+        apoio: string;
+        vazio: string;
+        /** Itens medidos, no plural ("funções") e no singular ("função"). */
+        itens: string;
+        item: string;
+        /** O arquétipo: "configuração" / "Configuração" ou "perfil" / "Perfil". */
+        perfil: string;
+        Perfil: string;
+        /** De onde vem a medida dos itens (o item 1 do método). */
+        origem: string;
+        /** Como a margem de erro é composta (o item 2 do método). */
+        margem: string;
+        /** Item sem nenhuma resposta. */
+        semDado: string;
+    };
+    const TEXTOS_COGNITIVOS: TextosCompatibilidade = {
+        titulo: 'Compatibilidade com as configurações cognitivas',
+        id: 'gs-neuro-compatibilidade',
+        apoio: 'Arquétipos cadastrados na Gestão',
+        vazio: 'Nenhuma configuração cognitiva ativa. Cadastre os arquétipos em Gestão › Cadastros › Configuração cognitiva.',
+        itens: 'funções',
+        item: 'função',
+        perfil: 'configuração',
+        Perfil: 'Configuração',
+        origem: 'escala 0–100 da TRI',
+        margem: 'com o erro de cada uma e a covariância das questões compartilhadas entre funções',
+        semDado: 'sem questão classificada',
+    };
 
-    let validas = $derived(compatibilidade.configuracoes.filter((c) => c.valida));
+    let { compatibilidade, textos = TEXTOS_COGNITIVOS }: {
+        compatibilidade: Compatibilidade;
+        textos?: TextosCompatibilidade;
+    } = $props();
+    let t = $derived(textos);
+
     let predominantes = $derived(
         compatibilidade.predominante.ids
             .map((id) => compatibilidade.configuracoes.find((c) => c.id === id))
@@ -36,77 +75,87 @@
             : valor.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
     }
 
-    function sinal(valor: number | null): string {
-        return valor === null ? SEM_DATA : `${valor > 0 ? '+' : ''}${numero(valor)}`;
+    function sinal(valor: number | null, casas = 1): string {
+        return valor === null ? SEM_DATA : `${valor > 0 ? '+' : ''}${numero(valor, casas)}`;
     }
 
     function rotulo(c: { title: string; sigla: string }): string {
         return c.sigla ? `${c.sigla} — ${c.title}` : c.title;
     }
 
-    function motivo(c: ConfiguracaoCompatibilidade): string {
-        if (c.motivo === 'sem-medida') {
-            return 'nenhuma função com medida';
-        }
-        return `só ${Math.round(c.cobertura * 100)}% do peso tem medida (mínimo ${Math.round(compatibilidade.coberturamin * 100)}%)`;
+    /** Leitura em palavras da correlação de formato. */
+    function leitura(r: number | null): string {
+        if (r === null) return '';
+        if (r >= 0.5) return 'formato muito parecido';
+        if (r >= 0.2) return 'formato parecido';
+        if (r > -0.2) return 'sem relação de formato';
+        return 'formato oposto';
     }
 
-    let barras = $derived<Barra[]>(validas.map((c) => ({
-        id: c.id,
-        rotulo: c.sigla || c.title,
-        valor: c.medida ?? 0,
-        max: 100,
-        cor: c.predominante ? 'var(--sys-brand)' : 'var(--sys-acento)',
-        detalhe: { Intervalo: `${numero(c.inferior)} a ${numero(c.superior)}`, 'Em relação ao geral': sinal(c.relativa) },
-    })));
+    function motivo(c: ConfiguracaoCompatibilidade): string {
+        if (c.motivo === 'sem-medida') {
+            return `nenhuma ${t.item} com medida`;
+        }
+        if (c.motivo === 'cobertura') {
+            return `só ${Math.round(c.cobertura * 100)}% do peso tem medida (mínimo ${Math.round(compatibilidade.coberturamin * 100)}%)`;
+        }
+        if (c.formato.motivo === 'sem-contraste') {
+            return `todas as ${t.itens} medidas têm o mesmo peso: não há formato a comparar`;
+        }
+        if (c.formato.motivo === 'poucas-caracteristicas') {
+            return `menos de 3 ${t.itens} com medida no discente`;
+        }
+        return 'dados insuficientes';
+    }
+
+    /** Posição de −1..+1 em 0..100% da barra divergente. */
+    function pos(r: number): number {
+        return Math.max(0, Math.min(100, (r + 1) * 50));
+    }
 </script>
 
-<CartaoPainel titulo="Compatibilidade com as configurações cognitivas" id="gs-neuro-compatibilidade"
-    texto="Arquétipos cadastrados na Gestão">
+<CartaoPainel titulo={t.titulo} id={t.id} texto={t.apoio}>
     {#if compatibilidade.configuracoes.length === 0}
         <p class="sys-vazio">
-            Nenhuma configuração cognitiva ativa. Cadastre os arquétipos em Gestão › Cadastros › Configuração cognitiva.
+            {t.vazio}
         </p>
     {:else}
         {#if compatibilidade.predominante.tipo === 'unica' && predominantes[0]}
             <Alerta tom="info" papel="status">
-                Configuração predominante: <strong>{rotulo(predominantes[0])}</strong> — separa-se da seguinte além da
-                margem de erro (z = {numero(compatibilidade.predominante.z, 2)}).
+                {t.Perfil} predominante: <strong>{rotulo(predominantes[0])}</strong> — o formato supera o da
+                seguinte em {Math.round((compatibilidade.predominante.probabilidade ?? 0) * 100)}% dos sorteios.
             </Alerta>
         {:else if compatibilidade.predominante.tipo === 'combinada'}
             <Alerta tom="info" papel="status">
-                Configuração combinada: <strong>{predominantes.map((c) => c.sigla || c.title).join(' / ')}</strong> —
-                as pontuações empatam dentro da margem de erro; nenhuma predomina sozinha.
+                Leitura combinada: <strong>{predominantes.map((c) => c.sigla || c.title).join(' / ')}</strong> —
+                os formatos não se separam com a margem de erro atual
+                {#if compatibilidade.predominante.probabilidade !== null}
+                    (a primeira supera a segunda em {Math.round(compatibilidade.predominante.probabilidade * 100)}% dos
+                    sorteios; precisa de {Math.round(compatibilidade.confianca * 100)}%)
+                {/if}.
             </Alerta>
         {:else}
             <p class="sys-muted gs-compat-nota" role="status">
-                {compatibilidade.predominante.motivo === 'uma-configuracao'
-                    ? 'Só uma configuração tem pontuação: sem outra para comparar, não há predominante.'
-                    : 'Nenhuma configuração tem medida suficiente para a compatibilidade.'}
+                {compatibilidade.predominante.motivo === 'um-perfil'
+                    ? 'Só um arquétipo tem formato: sem outro para comparar, não há predominante.'
+                    : 'Nenhum arquétipo tem medida suficiente para a compatibilidade.'}
             </p>
         {/if}
 
         <p class="sys-muted gs-compat-nota">
-            A pontuação é a média das medidas das funções da configuração no mapa (0–100), ponderada pelos pesos.
-            {#if compatibilidade.geral}
-                Habilidade geral do discente: <strong>{numero(compatibilidade.geral.medida)}</strong> — um discente forte
-                pontua alto em todas; “em relação ao geral” mostra se o arquétipo fica acima ou abaixo dele.
-            {/if}
+            <strong>Formato</strong> (o critério principal): de −1 a +1, quanto o discente é relativamente mais forte
+            justamente nas {t.itens} que o arquétipo mais pesa — independente de ele ser forte ou fraco no geral.
+            <strong>Nível</strong>: a média ponderada das medidas (0–100); um discente forte em tudo tem nível alto
+            em todas, por isso ele não decide o perfil.
         </p>
 
-        {#if barras.length > 0}
-            <figure class="gs-compat-grafico">
-                <BarChart {barras} ariaLabel="Pontuação de compatibilidade de cada configuração cognitiva (0 a 100)" />
-            </figure>
-        {/if}
-
         <div class="gs-lista-tabela">
-            <Table striped={true} border={false} class="sys-tabela" aria-label="Compatibilidade por configuração cognitiva">
+            <Table striped={true} border={false} class="sys-tabela" aria-label={t.titulo}>
                 <thead>
                     <tr>
-                        <th scope="col">Configuração</th>
-                        <th scope="col" class="gs-num">Pontuação (95%)</th>
-                        <th scope="col" class="gs-num">Em relação ao geral</th>
+                        <th scope="col">{t.Perfil}</th>
+                        <th scope="col">Formato (95%)</th>
+                        <th scope="col" class="gs-num">Nível (95%)</th>
                         <th scope="col" class="gs-num">Cobertura</th>
                         <th scope="col">Funções</th>
                     </tr>
@@ -122,15 +171,34 @@
                                     </Selo>
                                 {/if}
                             </td>
-                            <td class="gs-num">
-                                {#if c.valida}
-                                    <strong>{numero(c.medida)}</strong>
-                                    <span class="sys-muted">({numero(c.inferior)} a {numero(c.superior)})</span>
+                            <td>
+                                {#if c.formato.valido && c.formato.r !== null}
+                                    <div class="gs-formato">
+                                        <span class="gs-formato-barra" aria-hidden="true">
+                                            <span class="gs-formato-intervalo"
+                                                style:left={`${pos(c.formato.inferior ?? c.formato.r)}%`}
+                                                style:width={`${pos(c.formato.superior ?? c.formato.r) - pos(c.formato.inferior ?? c.formato.r)}%`}></span>
+                                            <span class="gs-formato-ponto" style:left={`${pos(c.formato.r)}%`}></span>
+                                        </span>
+                                        <span>
+                                            <strong>{sinal(c.formato.r, 2)}</strong>
+                                            <span class="sys-muted">
+                                                ({sinal(c.formato.inferior, 2)} a {sinal(c.formato.superior, 2)}) · {leitura(c.formato.r)}
+                                            </span>
+                                        </span>
+                                    </div>
                                 {:else}
                                     <span class="sys-muted">dados insuficientes</span>
                                 {/if}
                             </td>
-                            <td class="gs-num">{c.valida ? sinal(c.relativa) : SEM_DATA}</td>
+                            <td class="gs-num">
+                                {#if c.valida}
+                                    {numero(c.medida)}
+                                    <span class="sys-muted">({numero(c.inferior)} a {numero(c.superior)})</span>
+                                {:else}
+                                    {SEM_DATA}
+                                {/if}
+                            </td>
                             <td class="gs-num">{Math.round(c.cobertura * 100)}%</td>
                             <td>
                                 <details class="gs-compat-funcoes">
@@ -138,22 +206,24 @@
                                         {c.funcoesmedidas} de {c.funcoes.length} com medida
                                         <span class="sr-only"> em {c.title}</span>
                                     </summary>
-                                    {#if !c.valida}
-                                        <p class="sys-muted">Sem pontuação: {motivo(c)}.</p>
+                                    {#if !c.formato.valido}
+                                        <p class="sys-muted">Sem formato: {motivo(c)}.</p>
                                     {/if}
                                     <ul>
                                         {#each c.funcoes as f (f.funcaoid)}
                                             <li>
                                                 <span>{f.sigla || f.title}</span>
                                                 <span class="sys-muted">parte {numero(f.parte)}%</span>
-                                                {#if f.medida !== null && f.faixa}
+                                                {#if f.medida !== null}
                                                     <strong>{numero(f.medida)}</strong>
-                                                    <Selo tom={TONS_FAIXA[f.faixa]} tamanho="sm">{ROTULOS_FAIXA[f.faixa]}</Selo>
+                                                    {#if f.faixa}
+                                                        <Selo tom={TONS_FAIXA[f.faixa]} tamanho="sm">{ROTULOS_FAIXA[f.faixa]}</Selo>
+                                                    {/if}
                                                 {:else}
                                                     <span class="sys-muted">
                                                         {f.respostas > 0
                                                             ? `poucas respostas (${f.respostas} de ${compatibilidade.minrespostas})`
-                                                            : 'sem questão classificada'}
+                                                            : t.semDado}
                                                     </span>
                                                 {/if}
                                             </li>
@@ -172,22 +242,26 @@
         <summary>Como a compatibilidade é calculada</summary>
         <ol>
             <li>
-                <strong>Pontuação:</strong> a média das medidas das funções da configuração no mapa (escala 0–100 da
-                TRI), ponderada pelos pesos. Só entram as funções com ao menos {compatibilidade.minrespostas} respostas.
+                <strong>Formato:</strong> a correlação de Pearson entre as medidas do discente nas
+                {compatibilidade.caracteristicas} {t.itens} com medida ({t.origem}) e os pesos do arquétipo
+                nessas {t.itens} (peso 0 nas que ele não usa). Positiva: o discente é relativamente mais forte onde o
+                arquétipo pesa mais; negativa: o contrário.
             </li>
             <li>
-                <strong>Cobertura:</strong> a parte do peso da configuração que tem medida. Abaixo de
-                {Math.round(compatibilidade.coberturamin * 100)}%, ou com menos de duas funções medidas, não há
-                pontuação.
+                <strong>Margem de erro:</strong> {compatibilidade.sorteios} sorteios das medidas, {t.margem}; o
+                intervalo de 95% são os percentis 2,5 e 97,5.
+                O sorteio tem semente fixa: o mesmo discente recebe sempre o mesmo resultado.
             </li>
             <li>
-                <strong>Margem de erro:</strong> um item classificado em várias funções conta em todas, então as medidas
-                não são independentes. O intervalo de 95% usa a covariância entre elas pelas respostas em comum.
+                <strong>Predominante:</strong> a de maior formato só predomina quando supera a segunda em ao menos
+                {Math.round(compatibilidade.confianca * 100)}% dos sorteios. Senão, a leitura é a combinação das que
+                não se separam dela.
             </li>
             <li>
-                <strong>Predominante:</strong> a primeira só predomina quando a diferença para a segunda passa de
-                {numero(compatibilidade.z, 2)} erros-padrão. Senão, a leitura é a combinação das configurações que
-                empatam com a primeira.
+                <strong>Nível e cobertura:</strong> o nível é a média das medidas ponderada pelos pesos, com só as
+                {t.itens} com ao menos {compatibilidade.minrespostas} respostas. Abaixo de
+                {Math.round(compatibilidade.coberturamin * 100)}% do peso com medida (ou com menos de duas {t.itens}),
+                o arquétipo não tem nível nem formato.
             </li>
         </ol>
         <p class="sys-muted">
@@ -202,12 +276,46 @@
         margin: 0.5rem 0 0.75rem;
         font-size: 0.85rem;
     }
-    .gs-compat-grafico {
-        margin: 0 0 1rem;
-    }
     .gs-num {
         text-align: right;
         white-space: nowrap;
+    }
+    .gs-formato {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 12rem;
+    }
+    .gs-formato-barra {
+        position: relative;
+        display: block;
+        height: 0.6rem;
+        background: var(--sys-fundo-subtil);
+        border: 1px solid var(--color-base-300);
+    }
+    /* Linha do zero, no meio da barra (−1 à esquerda, +1 à direita). */
+    .gs-formato-barra::after {
+        content: '';
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        left: 50%;
+        width: 1px;
+        background: var(--sys-muted);
+    }
+    .gs-formato-intervalo {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: var(--sys-acento);
+        opacity: 0.55;
+    }
+    .gs-formato-ponto {
+        position: absolute;
+        top: -3px;
+        width: 4px;
+        height: calc(100% + 6px);
+        margin-left: -2px;
+        background: var(--sys-brand);
     }
     .gs-compat-funcoes summary {
         cursor: pointer;

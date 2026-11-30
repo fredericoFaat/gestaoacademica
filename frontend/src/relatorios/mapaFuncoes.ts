@@ -112,6 +112,17 @@ export interface ConfiguracaoCompatibilidade {
     ep: number | null;
     /** Pontuação − habilidade geral, em pontos da escala. */
     relativa: number | null;
+    /**
+     * Formato (critério principal): correlação entre as medidas do discente e os
+     * pesos da configuração, com o intervalo de 95% dos sorteios.
+     */
+    formato: {
+        r: number | null;
+        inferior: number | null;
+        superior: number | null;
+        valido: boolean;
+        motivo: string;
+    };
     predominante: boolean;
     funcoes: FuncaoCompatibilidade[];
 }
@@ -121,11 +132,17 @@ export interface Compatibilidade {
     z: number;
     coberturamin: number;
     minrespostas: number;
+    /** Proporção de sorteios em que o primeiro precisa superar o segundo. */
+    confianca: number;
+    sorteios: number;
+    /** Funções com medida usadas no formato. */
+    caracteristicas: number;
     predominante: {
         tipo: 'unica' | 'combinada' | 'nenhuma';
         ids: number[];
-        z: number | null;
-        motivo: '' | 'sem-configuracao-valida' | 'uma-configuracao';
+        /** Proporção dos sorteios em que o primeiro supera o segundo. */
+        probabilidade: number | null;
+        motivo: '' | 'sem-configuracao-valida' | 'um-perfil' | 'sem-formato';
     };
     configuracoes: ConfiguracaoCompatibilidade[];
 }
@@ -168,3 +185,29 @@ export const ROTULOS_MOTIVO: Record<MotivoOrientacao, string> = {
     'acima-do-discente': 'acima da habilidade do próprio discente',
     'faixa-alta': 'consolidada ou avançada (o intervalo inteiro)',
 };
+
+/** Nota consolidada de um item avaliado por formulários do tipo Enquete. */
+export interface ItemAvaliadoFormulario {
+    id: number;
+    title: string;
+    sigla: string;
+    arquivado: boolean;
+    /** Nota 0–100 (média ponderada dos instrumentos). */
+    valor: number;
+    inferior: number;
+    superior: number;
+    ep: number;
+    respostas: number;
+    suficiente: boolean;
+    instrumentos: { id: number; title: string; peso: number; media: number; respostas: number }[];
+}
+
+/** Avaliações por formulário do discente (autoavaliação), por tipo de item. */
+export interface AvaliacoesFormulario {
+    caracteristicas: ItemAvaliadoFormulario[];
+    funcoes: ItemAvaliadoFormulario[];
+    legendas: ItemAvaliadoFormulario[];
+    /** Formulários respondidos com ao menos uma pergunta relacionada. */
+    formularios: number;
+    minrespostas: number;
+}

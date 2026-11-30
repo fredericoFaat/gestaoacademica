@@ -1,8 +1,24 @@
 <script lang="ts" module>
     /** Tipos de pergunta do questionário (os mesmos de `enquetes::TIPOS_PERGUNTA`). */
     export type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5' | 'rotulo';
+    /** O que uma pergunta de escala avalia (característica social, função cognitiva ou legenda). */
+    export type RelacaoPerguntaForm = { tipo: 'caracteristica' | 'funcao' | 'legenda'; id: number };
     /** Pergunta em edição: a página é a posição dela no questionário. */
-    export type PerguntaModalidadeForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
+    export type PerguntaModalidadeForm = {
+        tipo: TipoPergunta;
+        enunciado: string;
+        alternativas: string[];
+        pagina: number;
+        /** Só nas perguntas de escala (Likert 5 e 1 a 10); null = sem relação. */
+        relacao?: RelacaoPerguntaForm | null;
+    };
+    /** Tipos de pergunta que podem se relacionar com um item avaliado. */
+    export const TIPOS_COM_RELACAO: TipoPergunta[] = ['likert5', 'escala10'];
+    export const ROTULOS_RELACAO: Record<RelacaoPerguntaForm['tipo'], string> = {
+        caracteristica: 'Característica social',
+        funcao: 'Função cognitiva',
+        legenda: 'Legenda',
+    };
     export const ROTULOS_PERGUNTA: Record<TipoPergunta, string> = {
         curta: 'Resposta curta',
         longa: 'Resposta longa',
@@ -31,6 +47,9 @@
         if (perguntas.some((p) => p.tipo === 'alternativas5' && p.alternativas.some((a) => !a.trim()))) {
             return 'Preencha as 5 alternativas de cada pergunta de 5 alternativas.';
         }
+        if (perguntas.some((p) => TIPOS_COM_RELACAO.includes(p.tipo) && p.relacao && !p.relacao.id)) {
+            return 'Escolha o item de cada pergunta relacionada (ou volte para "Sem relação").';
+        }
         return '';
     }
 </script>
@@ -43,15 +62,20 @@
      * as páginas). É o construtor da **modalidade de enquete** e da **modalidade de
      * formulário do tipo Enquete** — as duas gravam o mesmo JSON de perguntas.
      */
+    import { onMount } from 'svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { contarPerguntas, ehRotulo } from '../lib/enquetes';
+    import { operationApi } from '../lib/api';
+    import { estaArquivado } from '../lib/arquivado';
+    import type { ConfigApp } from '../lib/mount';
 
     let {
         perguntas = $bindable([]),
         totalPaginas = $bindable(0),
         idBase = 'enq',
         erro = '',
+        config = null,
     }: {
         perguntas?: PerguntaModalidadeForm[];
         totalPaginas?: number;
@@ -59,7 +83,54 @@
         idBase?: string;
         /** Erro do formulário dono, repetido no modal (o formulário fica atrás dele). */
         erro?: string;
+        /**
+         * Com a configuração, as perguntas de escala ganham o "Relacionar com"
+         * (característica social, função cognitiva ou legenda): a resposta vira a
+         * nota do item no Perfil cognitivo. Sem ela, o construtor não relaciona.
+         */
+        config?: ConfigApp | null;
     } = $props();
+
+    /** Itens que uma pergunta pode avaliar, por tipo de relação. */
+    type ItemRelacao = { id: number; rotulo: string; arquivado: boolean };
+    let catalogo = $state<Record<RelacaoPerguntaForm['tipo'], ItemRelacao[]>>({ caracteristica: [], funcao: [], legenda: [] });
+
+    onMount(async () => {
+        if (!config) return;
+        const rotulo = (r: { title: string; sigla?: string }) => (r.sigla ? `${r.sigla} — ${r.title}` : r.title);
+        const item = (r: { id: number; title: string; sigla?: string; arquivado?: unknown }): ItemRelacao =>
+            ({ id: Number(r.id), rotulo: rotulo(r), arquivado: estaArquivado(r.arquivado) });
+        type Registro = { id: number; title: string; sigla?: string; arquivado?: unknown };
+        const [caracteristicas, competencias, legendas] = await Promise.all([
+            operationApi<{ registros: Registro[] }>(config.apiUrl, config.sesskey, 'caracteristica_social_listar'),
+            operationApi<{ funcoescognitivas: Registro[] }>(config.apiUrl, config.sesskey, 'competencia_listar'),
+            operationApi<{ registros: Registro[] }>(config.apiUrl, config.sesskey, 'legenda_listar'),
+        ]);
+        catalogo = {
+            caracteristica: caracteristicas.ok ? caracteristicas.registros.map(item) : [],
+            funcao: competencias.ok ? (competencias.funcoescognitivas ?? []).map(item) : [],
+            legenda: legendas.ok ? legendas.registros.map(item) : [],
+        };
+    });
+
+    /** Itens oferecidos: os ativos e o já escolhido na pergunta (mesmo arquivado). */
+    function opcoesRelacao(p: PerguntaModalidadeForm): ItemRelacao[] {
+        if (!p.relacao) return [];
+        const escolhido = p.relacao.id;
+        return catalogo[p.relacao.tipo].filter((i) => !i.arquivado || i.id === escolhido);
+    }
+
+    function trocarTipoRelacao(p: PerguntaModalidadeForm, valor: string): void {
+        p.relacao = valor === '' ? null : { tipo: valor as RelacaoPerguntaForm['tipo'], id: 0 };
+        perguntas = [...perguntas];
+    }
+
+    function trocarItemRelacao(p: PerguntaModalidadeForm, valor: string): void {
+        if (p.relacao) {
+            p.relacao = { tipo: p.relacao.tipo, id: Number(valor) };
+            perguntas = [...perguntas];
+        }
+    }
 
     /** Página aberta no modal; 0 quando ainda não há página. */
     let paginaAtual = $state(0);
@@ -239,6 +310,37 @@
                                 Discordo parcialmente (peso 2) · Discordo totalmente (peso 1).
                             </p>
                         {/if}
+                        {#if config && TIPOS_COM_RELACAO.includes(p.tipo)}
+                            <!-- O que a pergunta avalia: a resposta vira a nota do item (0–100)
+                                 no Perfil cognitivo do respondente. -->
+                            <div class="gs-pergunta-relacao">
+                                <label class="sys-label" for={`${idBase}-p-${paginaAtual}-${i}-rel`}>Relacionar com</label>
+                                <select id={`${idBase}-p-${paginaAtual}-${i}-rel`} class="sys-selecao"
+                                    value={p.relacao?.tipo ?? ''}
+                                    onchange={(e) => trocarTipoRelacao(p, (e.currentTarget as HTMLSelectElement).value)}>
+                                    <option value="">Sem relação</option>
+                                    {#each Object.entries(ROTULOS_RELACAO) as [valor, rotulo] (valor)}
+                                        <option value={valor}>{rotulo}</option>
+                                    {/each}
+                                </select>
+                                {#if p.relacao}
+                                    <label class="sys-label" for={`${idBase}-p-${paginaAtual}-${i}-item`}>
+                                        {ROTULOS_RELACAO[p.relacao.tipo]}
+                                    </label>
+                                    <select id={`${idBase}-p-${paginaAtual}-${i}-item`} class="sys-selecao" required
+                                        value={p.relacao.id || ''}
+                                        onchange={(e) => trocarItemRelacao(p, (e.currentTarget as HTMLSelectElement).value)}>
+                                        <option value="" disabled>Escolha…</option>
+                                        {#each opcoesRelacao(p) as item (item.id)}
+                                            <option value={item.id}>{item.rotulo}{item.arquivado ? ' (arquivada)' : ''}</option>
+                                        {/each}
+                                    </select>
+                                    {#if opcoesRelacao(p).length === 0}
+                                        <p class="sys-muted">Nenhum item cadastrado deste tipo.</p>
+                                    {/if}
+                                {/if}
+                            </div>
+                        {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                             onclick={() => removerPergunta(p)}>Remover pergunta</button>
                     </fieldset>
@@ -290,6 +392,13 @@
     .gs-perguntas {
         display: grid;
         gap: 0.6rem;
+    }
+    .gs-pergunta-relacao {
+        display: grid;
+        gap: 0.35rem;
+        padding: 0.5rem 0.6rem;
+        border-left: 3px solid var(--sys-acento);
+        background: var(--sys-fundo-subtil);
     }
     .gs-pergunta {
         border: 1px solid var(--color-base-300);

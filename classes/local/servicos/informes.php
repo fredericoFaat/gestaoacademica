@@ -368,6 +368,8 @@ class informes {
             'perguntas' => self::natureza($modalidade->natureza ?? '') === 'enquete'
                 ? (json_decode((string) ($modalidade->perguntas ?? ''), true) ?: [])
                 : [],
+            // Peso da modalidade como instrumento de avaliação (consolidação das notas).
+            'pesoinstrumento' => (float) ($modalidade->pesoinstrumento ?? 1),
             'colunas' => self::decodificar_colunas($modalidade->colunas ?? ''),
             'areas' => self::decodificar_areas($modalidade->areas ?? ''),
             'tipoid' => (int) ($modalidade->tipoid ?? 0),
@@ -450,6 +452,17 @@ class informes {
             : ($id > 0 ? (string) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'natureza', ['id' => $id]) : 'formulario');
         if (!in_array($natureza, self::NATUREZAS, true)) {
             $natureza = 'formulario';
+        }
+        // Peso da modalidade como instrumento de avaliação (só a Enquete): pesa as
+        // notas dela contra as de outras modalidades na consolidação. Sem a chave a
+        // edição preserva e o cadastro novo nasce 1.
+        $pesoinstrumento = null;
+        if (array_key_exists('pesoinstrumento', $dados)) {
+            $texto = str_replace(',', '.', trim((string) $dados['pesoinstrumento']));
+            $pesoinstrumento = $texto === '' ? 1.0 : (is_numeric($texto) ? (float) $texto : -1.0);
+            if ($pesoinstrumento <= 0 || $pesoinstrumento > 100 || abs(round($pesoinstrumento, 2) - $pesoinstrumento) > 1e-9) {
+                throw new \moodle_exception('erro_modalidade_peso_instrumento', 'local_gestaoacademica');
+            }
         }
         $perguntas = [];
         if ($natureza === 'enquete') {
@@ -534,6 +547,9 @@ class informes {
             if ($comchecklist) {
                 $registro->informemodalidadeid = $checklistid;
             }
+            if ($pesoinstrumento !== null) {
+                $registro->pesoinstrumento = $pesoinstrumento;
+            }
             foreach ($metadados as $coluna => $json) {
                 $registro->{$coluna} = $json;
             }
@@ -562,6 +578,7 @@ class informes {
             'perguntas' => $perguntas ? json_encode($perguntas, JSON_UNESCAPED_UNICODE) : null,
             'tipoid' => $tipoid,
             'informemodalidadeid' => $checklistid,
+            'pesoinstrumento' => $pesoinstrumento ?? 1.0,
             'perfis' => json_encode(self::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
             'timemodified' => $agora,
@@ -602,6 +619,9 @@ class informes {
             ];
             if ($tipo === 'likert5') {
                 $pergunta['pesos'] = enquetes::PESOS_LIKERT;
+            }
+            if (is_array($campo['relacao'] ?? null)) {
+                $pergunta['relacao'] = $campo['relacao'];
             }
             $perguntas[] = $pergunta;
         }
@@ -1062,7 +1082,7 @@ class informes {
      * @return array{alternativas?: string[]}
      */
     private static function com_alternativas(string $tipo, array $campo): array {
-        return match ($tipo) {
+        $saida = match ($tipo) {
             'escala10' => ['alternativas' => enquetes::ESCALA_10],
             'likert5' => ['alternativas' => enquetes::LIKERT_5],
             'alternativas5' => ['alternativas' => array_values(array_map(
@@ -1071,6 +1091,16 @@ class informes {
             ))],
             default => [],
         };
+        // A relação da pergunta de escala com o item avaliado (característica social,
+        // função cognitiva ou legenda) viaja pelo mesmo caminho das alternativas:
+        // perguntas → colunas → áreas → snapshot do formulário enviado. Editar a
+        // modalidade depois não muda o que um formulário já respondido avaliou.
+        $relacao = $campo['relacao'] ?? null;
+        if (in_array($tipo, enquetes::TIPOS_COM_RELACAO, true) && is_array($relacao)
+                && isset(enquetes::RELACOES_PERGUNTA[(string) ($relacao['tipo'] ?? '')]) && (int) ($relacao['id'] ?? 0) > 0) {
+            $saida['relacao'] = ['tipo' => (string) $relacao['tipo'], 'id' => (int) $relacao['id']];
+        }
+        return $saida;
     }
 
     /**

@@ -2334,7 +2334,18 @@ $plugin->component = 'local_gestaoacademica';
 // metodologias didáticas indicadas (`metodologiaids`, também no CSV); o Perfil mostra as funções a
 // priorizar e os pontos de apoio, e o snapshot do Parecer cognitivo (versão 3) congela o mapa, a
 // compatibilidade e a orientação.
-$plugin->version = 2026111777;
+// 2026111778: Perfil cognitivo — compatibilidade pelo **formato** do perfil (correlação entre as
+// medidas do discente e os pesos da configuração, com intervalo por sorteios da covariância das
+// medidas e predominância por separação nos sorteios), motor `correspondencia_perfis`
+// independente da fonte; a média ponderada fica como nível. Sem schema.
+// 2026111779: Avaliação por formulário do tipo Enquete — cadastro de características sociais;
+// as perguntas de escala (Likert 5 e 1 a 10) se relacionam com característica social, função
+// cognitiva ou legenda (no snapshot do formulário); a modalidade tem o peso do instrumento; o
+// Perfil cognitivo consolida as notas do discente (autoavaliação).
+// 2026111780: Perfis sociais — cadastro dos arquétipos (características sociais com pesos) e a
+// sugestão dos perfis no Perfil cognitivo pelo mesmo motor de formato (`correspondencia_perfis`)
+// sobre as notas das avaliações por formulário.
+$plugin->version = 2026111780;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

@@ -43,6 +43,8 @@
         UserAddOutline,
         UserGraduateOutline,
         UsersGroupOutline,
+        UserHeadsetOutline,
+        UserCircleOutline,
         UsersOutline,
     } from 'flowbite-svelte-icons';
     import { tick } from 'svelte';
@@ -64,9 +66,17 @@
     import ConfiguracaoCognitivaForm from './ConfiguracaoCognitivaForm.svelte';
     import ListaConfiguracoesCognitivas from './ListaConfiguracoesCognitivas.svelte';
     import DetalheConfiguracaoCognitiva from './DetalheConfiguracaoCognitiva.svelte';
+    // Característica social: avaliada pelas perguntas de escala dos formulários do tipo Enquete.
+    import CaracteristicaSocialForm from './CaracteristicaSocialForm.svelte';
+    import ListaCaracteristicasSociais from './ListaCaracteristicasSociais.svelte';
+    import DetalheCaracteristicaSocial from './DetalheCaracteristicaSocial.svelte';
+    // Perfil social: arquétipo com características sociais e pesos (sugerido no Perfil cognitivo).
+    import PerfilSocialForm from './PerfilSocialForm.svelte';
+    import ListaPerfisSociais from './ListaPerfisSociais.svelte';
+    import DetalhePerfilSocial from './DetalhePerfilSocial.svelte';
     import ModalidadeDiarioForm from './ModalidadeDiarioForm.svelte';
     import ListaModalidadesDiario from './ListaModalidadesDiario.svelte';
-    import type { CompetenciaModalidade, ConfiguracaoCognitiva, ModalidadeDiario, ModalidadeRotina } from '../lib/types';
+    import type { CaracteristicaSocial, PerfilSocial, CompetenciaModalidade, ConfiguracaoCognitiva, ModalidadeDiario, ModalidadeRotina } from '../lib/types';
     import { AtomOutline, ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
     // Designação: usuário docente, unidades didáticas e período de vigência.
     import DocenciaForm from './DocenciaForm.svelte';
@@ -156,7 +166,7 @@ import DiarioForm from './DiarioForm.svelte';
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
         | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'configuracao_cognitiva'
-        | 'rotina_modalidade'
+        | 'caracteristica_social' | 'perfil_social' | 'rotina_modalidade'
         | 'diario_modalidade' | 'lista_modalidade' | 'docencia' | 'rotina';
     /**
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
@@ -173,6 +183,8 @@ import DiarioForm from './DiarioForm.svelte';
         | 'classificador'
         | 'competencia_modalidade'
         | 'configuracao_cognitiva'
+        | 'caracteristica_social'
+        | 'perfil_social'
         | 'rotina_modalidade'
         | 'lista_modalidade'
         | 'docencia'
@@ -210,7 +222,7 @@ import DiarioForm from './DiarioForm.svelte';
         'setor', 'ocupacao', 'contexto',
         'quadro', 'especialidade', 'certificacao',
         'competencia', 'perfil', 'funcao_cognitiva', 'competencia_modalidade', 'configuracao_cognitiva',
-        'rotina_modalidade',
+        'caracteristica_social', 'perfil_social', 'rotina_modalidade',
         'lista_modalidade',
         'tipo', 'checklist', 'legenda', 'legenda_categoria',
         'metodologia', 'docencia', 'autorizacoes', 'plano',
@@ -419,6 +431,14 @@ import DiarioForm from './DiarioForm.svelte';
     let configuracaoCognitivaAberta = $state(false);
     let configuracaoCognitivaEditando = $state<ConfiguracaoCognitiva | null>(null);
     let detalheConfiguracaoCognitiva = $state<{ registro: ConfiguracaoCognitiva; gatilho: HTMLElement | null } | null>(null);
+    // Característica social: avaliada pelos formulários do tipo Enquete.
+    let caracteristicaSocialAberta = $state(false);
+    let caracteristicaSocialEditando = $state<CaracteristicaSocial | null>(null);
+    let detalheCaracteristicaSocial = $state<{ registro: CaracteristicaSocial; gatilho: HTMLElement | null } | null>(null);
+    // Perfil social: arquétipo com características sociais e pesos.
+    let perfilSocialAberto = $state(false);
+    let perfilSocialEditando = $state<PerfilSocial | null>(null);
+    let detalhePerfilSocial = $state<{ registro: PerfilSocial; gatilho: HTMLElement | null } | null>(null);
     let detalheCompetenciaModalidade = $state<{ registro: CompetenciaModalidade; gatilho: HTMLElement | null } | null>(null);
     // Itens avaliativos: o classificador de questões e o upload em massa das
     // relações, num drawer só, sem etapas (§12).
@@ -570,6 +590,8 @@ import DiarioForm from './DiarioForm.svelte';
             docenciaAberta ? 'docencia'
                 : competenciaModalidadeAberta ? 'competencia_modalidade'
                 : configuracaoCognitivaAberta ? 'configuracao_cognitiva'
+                : caracteristicaSocialAberta ? 'caracteristica_social'
+                : perfilSocialAberto ? 'perfil_social'
                 : rotinaModalidadeAberta ? 'rotina_modalidade'
                 : listaModalidadeAberta ? 'lista_modalidade'
                 : livroAberto ? 'livro'
@@ -626,6 +648,8 @@ import DiarioForm from './DiarioForm.svelte';
             : fluxo === 'metodologia' ? 'metodologia'
             : fluxo === 'competencia_modalidade' ? 'competencia_modalidade'
             : fluxo === 'configuracao_cognitiva' ? 'configuracao_cognitiva'
+            : fluxo === 'caracteristica_social' ? 'caracteristica_social'
+            : fluxo === 'perfil_social' ? 'perfil_social'
             : fluxo === 'rotina_modalidade' ? 'rotina_modalidade'
             : fluxo === 'lista_modalidade' ? 'lista_modalidade'
             : fluxo === 'diario' ? 'diario'
@@ -645,6 +669,8 @@ import DiarioForm from './DiarioForm.svelte';
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
             : fluxo === 'competencia_modalidade' ? 'Etapa da modalidade de competência'
             : fluxo === 'configuracao_cognitiva' ? 'Etapa da configuração cognitiva'
+            : fluxo === 'caracteristica_social' ? 'Etapa da característica social'
+            : fluxo === 'perfil_social' ? 'Etapa do perfil social'
             : fluxo === 'rotina_modalidade' ? 'Etapa da modalidade de diário de rotina'
             : fluxo === 'lista_modalidade' ? 'Etapa da modalidade de lista de presença'
             : fluxo === 'diario' ? 'Diário de plano de aprendizagem'
@@ -681,7 +707,7 @@ import DiarioForm from './DiarioForm.svelte';
         if (!podeVer || gestaoRestrita) {
             return false;
         }
-        return competenciaModalidadeAberta || configuracaoCognitivaAberta || rotinaModalidadeAberta || listaModalidadeAberta || docenciaAberta || metodologiaAberta
+        return competenciaModalidadeAberta || configuracaoCognitivaAberta || caracteristicaSocialAberta || perfilSocialAberto || rotinaModalidadeAberta || listaModalidadeAberta || docenciaAberta || metodologiaAberta
             || programacaoAberta || diarioAberto || listaPresencaAberta
             || (informeAberto && etapaInforme === 'modalidade') || publicacaoAberta
             || fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
@@ -695,6 +721,12 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (configuracaoCognitivaAberta) {
             return 'Configurações cognitivas cadastradas';
+        }
+        if (caracteristicaSocialAberta) {
+            return 'Características sociais cadastradas';
+        }
+        if (perfilSocialAberto) {
+            return 'Perfis sociais cadastrados';
         }
         if (rotinaModalidadeAberta) {
             return 'Modalidades de diário de rotina cadastradas';
@@ -853,6 +885,10 @@ import DiarioForm from './DiarioForm.svelte';
         return competenciaModalidadeAberta ? 'Modalidade de competência'
             : configuracaoCognitivaAberta
                 ? (configuracaoCognitivaEditando ? 'Editar: Configuração cognitiva' : 'Configuração cognitiva')
+            : caracteristicaSocialAberta
+                ? (caracteristicaSocialEditando ? 'Editar: Característica social' : 'Característica social')
+            : perfilSocialAberto
+                ? (perfilSocialEditando ? 'Editar: Perfil social' : 'Perfil social')
             : rotinaModalidadeAberta
                 ? (rotinaModalidadeEditando ? 'Editar: Modalidade de diário de rotina' : 'Modalidade de diário de rotina')
             : listaModalidadeAberta
@@ -991,6 +1027,8 @@ import DiarioForm from './DiarioForm.svelte';
         // Modalidade de competência: cadastro de apoio das competências.
         competenciaModalidadeAberta = modo === 'competencia_modalidade';
         configuracaoCognitivaAberta = modo === 'configuracao_cognitiva';
+        caracteristicaSocialAberta = modo === 'caracteristica_social';
+        perfilSocialAberto = modo === 'perfil_social';
         rotinaModalidadeAberta = modo === 'rotina_modalidade';
         listaModalidadeAberta = modo === 'lista_modalidade';
         // Designação: usuário docente, unidades didáticas e período de vigência.
@@ -1071,6 +1109,8 @@ import DiarioForm from './DiarioForm.svelte';
         livroAberto = false;
         competenciaModalidadeAberta = false;
         configuracaoCognitivaAberta = false;
+        caracteristicaSocialAberta = false;
+        perfilSocialAberto = false;
         rotinaModalidadeAberta = false;
         listaModalidadeAberta = false;
         docenciaAberta = false;
@@ -1114,6 +1154,8 @@ import DiarioForm from './DiarioForm.svelte';
         metodologiaEditando = null;
         competenciaModalidadeEditando = null;
         configuracaoCognitivaEditando = null;
+        caracteristicaSocialEditando = null;
+        perfilSocialEditando = null;
         rotinaModalidadeEditando = null;
         listaModalidadeEditando = null;
         docenciaEditando = null;
@@ -1210,6 +1252,40 @@ import DiarioForm from './DiarioForm.svelte';
         }
     }
 
+    /** Abre o detalhe somente leitura do perfil social, guardando o gatilho. */
+    function abrirDetalhePerfilSocial(registro: PerfilSocial, gatilhoDetalhe: HTMLElement): void {
+        detalhePerfilSocial = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe do perfil social e devolve o foco ao gatilho. */
+    async function fecharDetalhePerfilSocial(): Promise<void> {
+        const alvo = detalhePerfilSocial?.gatilho ?? null;
+        detalhePerfilSocial = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
+    /** Abre o detalhe somente leitura da característica social, guardando o gatilho. */
+    function abrirDetalheCaracteristicaSocial(registro: CaracteristicaSocial, gatilhoDetalhe: HTMLElement): void {
+        detalheCaracteristicaSocial = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe da característica social e devolve o foco ao gatilho. */
+    async function fecharDetalheCaracteristicaSocial(): Promise<void> {
+        const alvo = detalheCaracteristicaSocial?.gatilho ?? null;
+        detalheCaracteristicaSocial = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
     /** Abre o detalhe somente leitura da configuração cognitiva, guardando o gatilho. */
     function abrirDetalheConfiguracaoCognitiva(registro: ConfiguracaoCognitiva, gatilhoDetalhe: HTMLElement): void {
         detalheConfiguracaoCognitiva = { registro, gatilho: gatilhoDetalhe };
@@ -1280,6 +1356,14 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (detalheConfiguracaoCognitiva !== null) {
             void fecharDetalheConfiguracaoCognitiva();
+            return;
+        }
+        if (detalheCaracteristicaSocial !== null) {
+            void fecharDetalheCaracteristicaSocial();
+            return;
+        }
+        if (detalhePerfilSocial !== null) {
+            void fecharDetalhePerfilSocial();
             return;
         }
         if (detalheMetodologia !== null) {
@@ -1407,6 +1491,18 @@ import DiarioForm from './DiarioForm.svelte';
 
     function cancelarEdicaoCompetenciaModalidade(): void {
         competenciaModalidadeEditando = null;
+    }
+
+    /** Abre o perfil social escolhido na lista, já preenchido para edição. */
+    function editarPerfilSocial(registro: PerfilSocial): void {
+        perfilSocialEditando = registro;
+        secaoAtiva = 'novo';
+    }
+
+    /** Abre a característica social escolhida na lista, já preenchida para edição. */
+    function editarCaracteristicaSocial(registro: CaracteristicaSocial): void {
+        caracteristicaSocialEditando = registro;
+        secaoAtiva = 'novo';
     }
 
     /** Abre a configuração cognitiva escolhida na lista, já preenchida para edição. */
@@ -1623,6 +1719,7 @@ import DiarioForm from './DiarioForm.svelte';
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
         if (fluxo === 'metodologia' || fluxo === 'competencia_modalidade' || fluxo === 'configuracao_cognitiva'
+            || fluxo === 'caracteristica_social' || fluxo === 'perfil_social'
             || fluxo === 'rotina_modalidade'
             || fluxo === 'lista_modalidade') {
             // Os cadastros de etapa única não trocam de etapa: clicar nela não faz nada.
@@ -1730,6 +1827,20 @@ import DiarioForm from './DiarioForm.svelte';
     /** Salvar a modalidade de lista de presença: o toast avisa e a lista recarrega. */
     function salvoListaModalidade(mensagem: string): void {
         listaModalidadeEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
+    /** Salvar o perfil social: o toast avisa e a lista de Cadastrados recarrega. */
+    function salvoPerfilSocial(mensagem: string): void {
+        perfilSocialEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
+    /** Salvar a característica social: o toast avisa e a lista de Cadastrados recarrega. */
+    function salvoCaracteristicaSocial(mensagem: string): void {
+        caracteristicaSocialEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -2137,6 +2248,16 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('funcao_cognitiva')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Função cognitiva', aoAbrir: (elemento) => abrir(elemento, 'funcao_cognitiva') }} aria-label="Função cognitiva">
             <BrainOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('caracteristica_social')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Característica social', aoAbrir: (elemento) => abrir(elemento, 'caracteristica_social') }} aria-label="Característica social">
+            <UserHeadsetOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('perfil_social')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil social', aoAbrir: (elemento) => abrir(elemento, 'perfil_social') }} aria-label="Perfil social">
+            <UserCircleOutline />
         </button>
         {/if}
         {#if podeFluxo('configuracao_cognitiva')}
@@ -2598,6 +2719,18 @@ import DiarioForm from './DiarioForm.svelte';
                             aoErro={erro} registro={listaModalidadeEditando}
                             aoCancelar={() => (listaModalidadeEditando = null)} />
                     {/key}
+                {:else if perfilSocialAberto && secaoAtiva === 'novo'}
+                    {#key perfilSocialEditando?.id ?? 0}
+                        <PerfilSocialForm {config} aoSalvo={salvoPerfilSocial}
+                            aoErro={erro} registro={perfilSocialEditando}
+                            aoCancelar={() => (perfilSocialEditando = null)} />
+                    {/key}
+                {:else if caracteristicaSocialAberta && secaoAtiva === 'novo'}
+                    {#key caracteristicaSocialEditando?.id ?? 0}
+                        <CaracteristicaSocialForm {config} aoSalvo={salvoCaracteristicaSocial}
+                            aoErro={erro} registro={caracteristicaSocialEditando}
+                            aoCancelar={() => (caracteristicaSocialEditando = null)} />
+                    {/key}
                 {:else if configuracaoCognitivaAberta && secaoAtiva === 'novo'}
                     {#key configuracaoCognitivaEditando?.id ?? 0}
                         <ConfiguracaoCognitivaForm {config} aoSalvo={salvoConfiguracaoCognitiva}
@@ -2787,6 +2920,18 @@ import DiarioForm from './DiarioForm.svelte';
                             <ListaModalidadesDiario {config} diario="lista" versao={versaoCadastros}
                                 aoEditar={(registro) => { listaModalidadeEditando = registro; secaoAtiva = 'novo'; }}
                                 aoErro={erro} aoSucesso={salvoListaModalidade} />
+                        {:else if perfilSocialAberto}
+                            <BotaoExportar {config} entidade="perfil_social" aoErro={erro} />
+                            <ListaPerfisSociais {config} versao={versaoCadastros}
+                                aoDetalhar={abrirDetalhePerfilSocial}
+                                aoEditar={editarPerfilSocial}
+                                aoErro={erro} aoSucesso={salvoPerfilSocial} />
+                        {:else if caracteristicaSocialAberta}
+                            <BotaoExportar {config} entidade="caracteristica_social" aoErro={erro} />
+                            <ListaCaracteristicasSociais {config} versao={versaoCadastros}
+                                aoDetalhar={abrirDetalheCaracteristicaSocial}
+                                aoEditar={editarCaracteristicaSocial}
+                                aoErro={erro} aoSucesso={salvoCaracteristicaSocial} />
                         {:else if configuracaoCognitivaAberta}
                             <BotaoExportar {config} entidade="configuracao_cognitiva" aoErro={erro} />
                             <ListaConfiguracoesCognitivas {config} versao={versaoCadastros}
@@ -2881,6 +3026,18 @@ import DiarioForm from './DiarioForm.svelte';
 {#if detalheMetodologia && !diarioModalAberto}
     <DetalheMetodologia {config} registro={detalheMetodologia.registro}
         aoFechar={fecharDetalheMetodologia} />
+{/if}
+
+<!-- Detalhe somente leitura do perfil social: características, pesos e auditoria. -->
+{#if detalhePerfilSocial}
+    <DetalhePerfilSocial {config} registro={detalhePerfilSocial.registro}
+        aoFechar={fecharDetalhePerfilSocial} />
+{/if}
+
+<!-- Detalhe somente leitura da característica social: uso nos formulários e auditoria. -->
+{#if detalheCaracteristicaSocial}
+    <DetalheCaracteristicaSocial {config} registro={detalheCaracteristicaSocial.registro}
+        aoFechar={fecharDetalheCaracteristicaSocial} />
 {/if}
 
 <!-- Detalhe somente leitura da configuração cognitiva: funções, pesos e auditoria. -->

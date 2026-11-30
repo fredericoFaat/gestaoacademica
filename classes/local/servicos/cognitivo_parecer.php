@@ -99,9 +99,24 @@ class cognitivo_parecer {
                     'superior' => $c['superior'],
                     'relativa' => $c['relativa'],
                     'cobertura' => $c['cobertura'],
+                    'formato' => $c['formato'],
                 ], $perfil['compatibilidade']['configuracoes']),
             ],
             'orientacao' => $perfil['orientacao'],
+            // Notas das características sociais, funções e legendas avaliadas por
+            // formulários do tipo Enquete (autoavaliação), sem os instrumentos.
+            'formularios' => array_map(static fn($grupo) => is_array($grupo) ? array_map(static fn(array $i): array => [
+                'id' => $i['id'], 'title' => $i['title'], 'sigla' => $i['sigla'], 'valor' => $i['valor'],
+                'inferior' => $i['inferior'], 'superior' => $i['superior'], 'respostas' => $i['respostas'],
+            ], $grupo) : $grupo, $perfil['formularios']),
+            // Perfis sociais sugeridos (formato e nível de cada perfil).
+            'perfissociais' => [
+                'predominante' => $perfil['perfissociais']['predominante'],
+                'perfis' => array_map(static fn(array $c): array => [
+                    'id' => $c['id'], 'title' => $c['title'], 'sigla' => $c['sigla'], 'valida' => $c['valida'],
+                    'medida' => $c['medida'], 'cobertura' => $c['cobertura'], 'formato' => $c['formato'],
+                ], $perfil['perfissociais']['configuracoes']),
+            ],
         ];
 
         if ($funcaoid <= 0) {
