@@ -11,7 +11,6 @@
     import ModalEvento from './programacao/ModalEvento.svelte';
     import CartaoMatriz from './programacao/CartaoMatriz.svelte';
     import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
-    import MatrizAgendaEvento from './programacao/MatrizAgendaEvento.svelte';
     import MatrizSemana from './programacao/MatrizSemana.svelte';
     import {
         diasDaAgenda,
@@ -21,7 +20,7 @@
         salvarProgramacao,
         subturmasNaAgenda,
     } from './programacao/gravacao';
-    import { resumoDaLinha, resumoDosDias, textoResumo } from './programacao/matriz';
+    import { resumoDaLinha, resumoDosDias, textoResumo, type ResumoEventos } from './programacao/matriz';
     import type {
         DiaRascunho,
         EventoMatriz,
@@ -30,11 +29,13 @@
         MatrizProgramacao,
         SobreposicaoEvento,
     } from './programacao/tipos';
-    import MultiSelect from '../lib/MultiSelect.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
-    import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
+    import { CalendarWeekOutline, ChevronDownOutline, PlusOutline } from 'flowbite-svelte-icons';
+    import BarraProgramacao from './programacao/BarraProgramacao.svelte';
+    import CampoFiltro from './programacao/CampoFiltro.svelte';
+    import FaixaMatriz from './programacao/FaixaMatriz.svelte';
     import type {
         Agenda,
         DetalheProgramacao,
@@ -327,6 +328,9 @@
     // Dias marcados na semana da matriz para replicar a modalidade (`aaaa-mm-dd`);
     // sem marcação, vale o dia escolhido no campo Dia.
     let diasMarcados = $state<string[]>([]);
+    // Filtro de texto da matriz da semana e os totais dela (indicadores do topo).
+    let filtroProgramacao = $state('');
+    let resumoSemana = $state<ResumoEventos>({ eventos: 0, avulsos: 0, unidades: 0 });
     /** Rascunho anterior à replicação da matriz: o Cancelar devolve este estado. */
     let replicacaoPendente: DiaRascunho[] | null = $state(null);
     // Evento aberto pelo card da matriz esperando a confirmação de exclusão.
@@ -1105,6 +1109,22 @@
      * selecionada, a primeira da tabela, e a agenda dela passa a ser a
      * selecionada, como no **Novo evento** da matriz).
      */
+    /**
+     * Detalhes de um dia da semana: escolhe o dia, espera a leitura da matriz
+     * dele (o efeito do dia relê) e abre o mesmo modal do dia.
+     */
+    async function detalhesDoDia(data: string): Promise<void> {
+        if (matrizData !== data) {
+            matrizData = data;
+            await tick();
+            const limite = Date.now() + 15000;
+            while ((carregandoMatriz || !matriz) && !erroMatriz && Date.now() < limite) {
+                await new Promise((resolver) => setTimeout(resolver, 60));
+            }
+        }
+        await abrirDetalheDoDiaDaMatriz();
+    }
+
     async function abrirDetalheDoDiaDaMatriz(): Promise<void> {
         erro = '';
         erroMatriz = '';
@@ -1693,90 +1713,74 @@
             </p>
         {/if}
 
-        <form class="gs-acesso-form" aria-labelledby="gs-prog-cal-titulo"
+        <form class="gs-acesso-form gs-prog-form" aria-labelledby="gs-prog-cal-titulo"
             onsubmit={(evento) => evento.preventDefault()}>
-            <fieldset class="gs-acesso-bloco">
-                <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Agendas
-                </legend>
-            <label class="sys-label" for="gs-programacao-curso">Curso</label>
-            <select id="gs-programacao-curso" class="sys-campo" value={cursoFiltro}
-                onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
-                <option value={0}>Selecione o curso…</option>
-                <option value={-1}>Sem curso</option>
-                {#each cursosFiltro as curso (curso.id)}
-                    <option value={curso.id}>{curso.nome}</option>
-                {/each}
-            </select>
-            {#if cursoFiltro !== 0}
-                <MultiSelect rotulo="Agendas" opcoes={opcoesAgendas}
-                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este filtro." />
+            <!-- Barra do painel (desenho do `Painel de Programação.png`), a mesma da
+                 lista de presença e do diário: curso, agendas, indicadores e o Novo evento. -->
+            <BarraProgramacao id="gs-programacao" {cursoFiltro} cursos={cursosFiltro} aoCurso={filtrarAgendas}
+                {opcoesAgendas} bind:agendaids resumo={resumoSemana}>
+                {#snippet acao()}
+                    <button type="button" class="sys-botao sys-botao-primario gs-prog-novo"
+                        title={`Novo evento em ${dataCurta(chaveDoDia(matrizData))}`}
+                        disabled={carregandoMatriz || !matriz || modalidadeid <= 0}
+                        onclick={() => void criarEventoDaMatriz()}>
+                        <PlusOutline /> Novo evento
+                    </button>
+                {/snippet}
+            </BarraProgramacao>
+
+            {#if cursoFiltro !== 0 && agendaids.length > 0}
+                <FaixaMatriz modalidades={modalidadeEscolhido ? [modalidadeEscolhido.title] : []} dia={matrizData}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                        disabled={carregandoMatriz || salvando || !matriz || !modalidadeEscolhido
+                            || modalidadeEscolhido.eventos.length === 0}
+                        onclick={() => void replicarModalidadeNaMatriz()}>
+                        {diasMarcados.length > 0
+                            ? `Replicar modalidade em ${diasMarcados.length} dia(s) marcado(s)`
+                            : 'Replicar modalidade no dia escolhido'}
+                    </button>
+                </FaixaMatriz>
             {/if}
-            </fieldset>
+            {#if erroMatriz}
+                <Alerta tom="erro" papel="alert">{erroMatriz}</Alerta>
+            {/if}
 
             {#if cursoFiltro === 0 || agendaids.length === 0}
                 <!-- Sem curso ou sem agenda escolhida não há matriz nem aviso. -->
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
-            <!-- Matriz agenda × evento (componente compartilhado com a lista de
-                 presença e o diário): aqui com as ações de Detalhes, Novo evento e
-                 Replicar e o card que abre o evento para edição/exclusão. -->
-            <MatrizAgendaEvento id="gs-matriz" numero={2} bind:dia={matrizData} rotuloDia={rotuloDiaMatriz}
-                aoAbrirDia={matriz ? () => void abrirDetalheDoDiaDaMatriz() : undefined}
-                modalidades={modalidadeEscolhido ? [modalidadeEscolhido.title] : []}
-                slots={matriz?.slots ?? []} linhas={linhasMatriz}
-                carregando={carregandoMatriz} erro={erroMatriz}
-                aviso={matriz && matriz.slots.length === 0 ? 'A modalidade escolhida não tem tempos cadastrados.' : ''}
-                vazio="Nenhuma agenda selecionada tem eventos nesta modalidade no dia.">
-                {#snippet conteudo()}
-                    <!-- A semana do dia escolhido (segunda a domingo), um dia embaixo do
-                         outro: o nome do dia escolhe o dia das ações acima e o card de
-                         qualquer dia abre o evento naquele dia. -->
-                    <MatrizSemana {config} {modalidadeid} {agendaids} bind:dia={matrizData}
-                        bind:marcados={diasMarcados} versao={versaoSemana} card={cardDaSemana} />
-                {/snippet}
-                {#snippet acoes()}
-                    <button type="button" class="sys-botao sys-botao-contorno"
-                        disabled={!matriz || carregandoMatriz}
-                        onclick={() => void abrirDetalheDoDiaDaMatriz()}>
-                        Detalhes
-                    </button>
-                    <button type="button" class="sys-botao sys-botao-primario"
-                        disabled={carregandoMatriz || !matriz || modalidadeid <= 0}
-                        onclick={() => void criarEventoDaMatriz()}>
-                        Novo evento
-                    </button>
-                    <button type="button" class="sys-botao sys-botao-contorno"
-                        disabled={carregandoMatriz || salvando || !matriz || !modalidadeEscolhido
-                            || modalidadeEscolhido.eventos.length === 0}
-                        onclick={() => void replicarModalidadeNaMatriz()}>
-                        {diasMarcados.length > 0
-                            ? `Replicar modalidade em ${diasMarcados.length} dia(s) marcado(s)`
-                            : 'Replicar modalidade no dia'}
-                    </button>
-                {/snippet}
-                {#snippet card(linha: LinhaMatriz, evento: EventoMatriz)}
-                    <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
-                        aoAbrir={() => void abrirEventoDaMatriz(linha, evento)} />
-                    <!-- Unidade do evento ainda sem plano de aprendizagem: o aviso
-                         fica fora do card (ele é um botão) e o atalho abre o plano. -->
-                    {#if evento.planomotivo === 'unidade'}
-                        <AvisoSemPlano unidadeid={evento.unidadesinfo[0]?.id ?? 0} />
-                    {/if}
-                {/snippet}
-            </MatrizAgendaEvento>
+                <!-- A semana do dia escolhido (segunda a domingo), um dia embaixo do
+                     outro: abrir o dia o escolhe para as ações e o card de qualquer
+                     dia abre o evento naquele dia. -->
+                <MatrizSemana {config} {modalidadeid} {agendaids} bind:dia={matrizData}
+                    bind:marcados={diasMarcados} versao={versaoSemana} card={cardDaSemana}
+                    filtro={filtroProgramacao} bind:resumo={resumoSemana}
+                    ferramentas={campoFiltro} acoesDia={acoesDoDia} />
+            {/if}
+
+            {#snippet campoFiltro()}
+                <CampoFiltro bind:valor={filtroProgramacao} />
+            {/snippet}
+
+            {#snippet acoesDoDia(data: string)}
+                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
+                    disabled={carregandoMatriz}
+                    onclick={() => void detalhesDoDia(data)}>
+                    Detalhes
+                </button>
+            {/snippet}
 
             <!-- Card do evento na semana: abre a edição no dia do próprio card. -->
             {#snippet cardDaSemana(linha: LinhaMatriz, evento: EventoMatriz, data: string)}
-                <CartaoMatriz {evento} titulo={`Abrir o evento ${evento.name} para edição`}
-                    aoAbrir={() => void abrirEventoDaMatriz(linha, evento, data)} />
-                {#if evento.planomotivo === 'unidade'}
-                    <AvisoSemPlano unidadeid={evento.unidadesinfo[0]?.id ?? 0} />
-                {/if}
+                <div class="gs-prog-evento">
+                    <CartaoMatriz {evento} compacto titulo={`Abrir o evento ${evento.name} para edição`}
+                        aoAbrir={() => void abrirEventoDaMatriz(linha, evento, data)} />
+                    {#if evento.planomotivo === 'unidade'}
+                        <AvisoSemPlano compacto unidadeid={evento.unidadesinfo[0]?.id ?? 0} eventoids={[evento.id]} />
+                    {/if}
+                </div>
             {/snippet}
-
-            {/if}
         </form>
     {/if}
     </PainelServico>
@@ -1855,6 +1859,25 @@
 </DialogoConfirmacao>
 
 <style>
+    .gs-prog-novo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        min-height: 2.75rem;
+    }
+    .gs-prog-novo :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+    /* Evento na célula: o card compacto e o "Montar plano" na mesma moldura. */
+    .gs-prog-evento {
+        display: grid;
+        gap: 0.3rem;
+        padding: 0.3rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+    }
     /* Resumo do que o Salvar grava, dentro da confirmação (§8). */
     .gs-resumo-gravacao {
         display: flex;

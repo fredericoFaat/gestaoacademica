@@ -2381,7 +2381,21 @@ $plugin->component = 'local_gestaoacademica';
 // social, função cognitiva, legenda, usuários, curso, unidade didática, ementa, conteúdo curricular ou
 // competência (`competenciaids`, enquetes::METADADOS_PERGUNTA). `informe_salvar` aceita `relacionamentos`
 // e informes::aplicar_relacionamentos() grava no snapshot do envio. Sem schema.
-$plugin->version = 2026111790;
+// 2026111791: Plano de aprendizagem sem os textos de apoio (progresso sem discente, divergências sem
+// discente, avaliações sem data, ajudas dos tópicos e da marcação de eventos). Só tela.
+// 2026111792: O "Montar plano" da Programação leva os eventos (`eventoids`): a Edição do plano abre no
+// dia deles, com os eventos já marcados. Sem schema.
+// 2026111793: Programação no desenho do Painel de Programação.png: barra com curso, agendas, indicadores
+// da semana e Novo evento; filtro e período da semana; dias recolhíveis com contagens; coluna Intervalo
+// entre tempos; subturmas na coluna da agenda; card compacto com Montar plano. Agenda no Tempos de
+// instruções do plano. Sem schema.
+// 2026111794: Lista de presença e diário de aprendizagem no mesmo desenho da Programação (barra com
+// curso, agendas e indicadores, faixa da modalidade, filtro, semana recolhível e card compacto);
+// MatrizAgendaEvento removido. Sem schema.
+// 2026111795: Diário de aprendizagem com a opção "Sem designação vigente": quem tem papel de docente no
+// curso do Moodle da unidade seleciona eventos sem designação; a linha grava `semdesignacao` e o
+// `docentenome` (passo 2026111795) e a auditoria registra a opção e o docente.
+$plugin->version = 2026111795;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

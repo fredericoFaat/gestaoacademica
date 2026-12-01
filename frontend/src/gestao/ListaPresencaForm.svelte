@@ -43,7 +43,8 @@ export interface ListaPresencaEdicao {
     import FluxoTipo from './FluxoTipo.svelte';
     import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
-    import MultiSelect from '../lib/MultiSelect.svelte';
+    import BarraProgramacao from './programacao/BarraProgramacao.svelte';
+    import type { ResumoEventos } from './programacao/matriz';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
@@ -125,6 +126,8 @@ export interface ListaPresencaEdicao {
     // escolha), -1 = agendas sem curso. O filtro só recorta a lista; a agenda
     // continua cadastrada e volta quando o curso é escolhido de novo.
     let cursoFiltro = $state(0);
+    // Totais da semana da matriz: os indicadores da barra (desenho da Programação).
+    let resumoSemana = $state<ResumoEventos>({ eventos: 0, avulsos: 0, unidades: 0 });
     let cursosDasAgendas = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const agenda of agendas) {
@@ -795,8 +798,28 @@ export interface ListaPresencaEdicao {
             erro = 'O evento escolhido não foi encontrado na programação da agenda.';
             return;
         }
+        // Sem modalidade ainda nenhum evento pode ser selecionado: o evento pedido
+        // (ex.: o card clicado no Plano de aprendizagem) espera a escolha dela.
+        if (!tipoSelecionado) {
+            eventoPendente = evento;
+            return;
+        }
         await alternarEvento(evento);
     }
+
+    // Evento do link direto à espera da modalidade da lista.
+    let eventoPendente = $state<ListaPresencaEventoMoodle | null>(null);
+
+    $effect(() => {
+        // Escolhida a modalidade, o evento pedido entra na seleção (mesmas regras do
+        // clique no card) — salvo se a agenda dele já saiu do filtro.
+        const evento = eventoPendente;
+        if (!evento || !tipoSelecionado) return;
+        untrack(() => {
+            eventoPendente = null;
+            if (agendaids.includes(evento.agendaid)) void alternarEvento(evento);
+        });
+    });
 
     $effect(() => {
         // Reprogramação marcada: as unidades vêm do currículo do projeto herdado
@@ -855,7 +878,7 @@ export interface ListaPresencaEdicao {
             lista: é dela que a lista herda a modalidade de fluxo e a check-list.
         </p>
     {:else}
-        <form id="gs-lp-form" class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
+        <form id="gs-lp-form" class="gs-acesso-form gs-prog-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
                 <label class="sys-label" for="gs-lp-modalidade">Modalidade de lista de presença</label>
@@ -880,21 +903,9 @@ export interface ListaPresencaEdicao {
             {/snippet}
 
             {#snippet blocoEventos()}
-                <label class="sys-label" for="gs-lp-curso">Curso</label>
-                <select id="gs-lp-curso" class="sys-selecao" value={cursoFiltro}
-                    onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
-                    <option value={0}>Selecione o curso…</option>
-                    <option value={-1}>Sem curso</option>
-                    {#each cursosDasAgendas as curso (curso.id)}
-                        <option value={curso.id}>{curso.nome}</option>
-                    {/each}
-                </select>
-
-                {#if cursoFiltro !== 0}
-                    <MultiSelect rotulo="Agendas"
-                        opcoes={opcoesAgendas}
-                        bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
-                {/if}
+                <!-- A mesma barra da Programação: curso, agendas e os indicadores da semana. -->
+                <BarraProgramacao id="gs-lp" {cursoFiltro} cursos={cursosDasAgendas} aoCurso={filtrarAgendas}
+                    {opcoesAgendas} bind:agendaids resumo={resumoSemana} />
             {/snippet}
 
             {#snippet blocoEstudantes()}
@@ -1042,7 +1053,6 @@ export interface ListaPresencaEdicao {
                             <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
                         </legend>
                         {@render blocoEventos()}
-                    </fieldset>
 
                     <!-- Matriz agenda × evento (componente compartilhado com a Programação):
                          aqui só seleciona os eventos já criados para a nova lista. -->
@@ -1052,6 +1062,7 @@ export interface ListaPresencaEdicao {
                     <MatrizSelecaoEventos {config} id="gs-lp-matriz" {agendaids} {agendas} {modalidades}
                         bind:dia={diaMatriz}
                         mostrarSelecionados={false} versao={versaoEventos} {selecionados} {podeSelecionar} aoAlternar={alternarEvento}
+                        bind:resumo={resumoSemana}
                         aoErro={(mensagem) => (erro = mensagem)}>
                         {#snippet selos(evento, marcado)}
                             <!-- Quantas listas de presença já registram este evento. -->
@@ -1138,6 +1149,7 @@ export interface ListaPresencaEdicao {
 
                     </MatrizSelecaoEventos>
                     {/if}
+                    </fieldset>
                 {/if}
 
             {#snippet listaEventosSelecionados()}

@@ -1091,6 +1091,8 @@ export interface ListaPresencaEventoMoodle {
     unidadeids: number[];
     /** Diário: unidades com designação em vigor e papel de docente (habilita a seleção). */
     unidadesdocente: number[];
+    /** Diário: unidades com papel de docente no curso do Moodle, com ou sem designação (opção "Sem designação vigente"). */
+    unidadespapel?: number[];
     /** Diário: motivo do bloqueio — sem designação vigente ou sem papel de docente ('' quando selecionável). */
     bloqueiodocencia?: '' | 'designacao' | 'papel';
     /** Lista de presença: o usuário é discente da subturma do evento (habilita a seleção). */

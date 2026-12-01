@@ -45,12 +45,14 @@
         type CursoPlano, type Plano, type UnidadePlano,
     } from './plano/tipos';
 
-    let { config, aoErro, aoSucesso, unidadeinicial = 0 }: {
+    let { config, aoErro, aoSucesso, unidadeinicial = 0, eventosiniciais = [] }: {
         config: ConfigApp;
         aoErro: (mensagem: string) => void;
         aoSucesso?: (mensagem: string) => void;
         /** Unidade didática do link direto do diário (`?abrir=plano&unidadeid=N`). */
         unidadeinicial?: number;
+        /** Eventos do atalho "Montar plano" da Programação: a Edição abre no dia deles, marcados. */
+        eventosiniciais?: number[];
     } = $props();
 
     type Modo = 'edicao' | 'visualizacao';
@@ -75,12 +77,14 @@
     // do evento na Visualização), abertos no modal `plano/ServicoDoEvento.svelte`. Só
     // para quem tem o serviço liberado nas Autorizações (sem a lista na configuração,
     // tudo liberado — o mesmo padrão do App); as regras do evento ficam no formulário.
-    let servicoDoEvento = $state<{ fluxo: 'listapresenca' | 'diario'; eventoid: number } | null>(null);
+    let servicoDoEvento = $state<{ fluxo: 'listapresenca' | 'diario' | 'rotina'; eventoid: number } | null>(null);
     function podeServico(chave: string): boolean {
         const liberados = (config as unknown as { autorizacoes?: { chaves?: string[] } }).autorizacoes?.chaves;
         return !Array.isArray(liberados) || liberados.map(String).includes(chave);
     }
-    const servicos = { listapresenca: podeServico('listapresenca'), diario: podeServico('diario') };
+    const servicos = {
+        listapresenca: podeServico('listapresenca'), diario: podeServico('diario'), rotina: podeServico('rotina'),
+    };
 
     let cursoAtual = $derived(cursos.find((c) => c.id === cursoid) ?? null);
     let unidadeAtual = $derived(unidades.find((u) => u.id === unidadeid) ?? null);
@@ -382,6 +386,7 @@
                             <p class="sys-vazio">A unidade didática não está vinculada a um curso do Moodle no currículo.</p>
                         {:else}
                             <EditorPlano {config} {cursoid} {unidadeid} {plano} {versao}
+                                eventosiniciais={unidadeid === unidadeinicial ? eventosiniciais : []}
                                 aoSalvo={aposSalvar} {aoErro} />
                         {/if}
                     </section>

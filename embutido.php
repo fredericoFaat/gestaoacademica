@@ -27,6 +27,9 @@
  *   aprendizagem" (discente) da página do curso (`embutido.php?fluxo=plano&unidadeid=N`):
  *   o Plano de aprendizagem já na unidade didática do curso, no modo Edição (sem edição
  *   na unidade, vale a Visualização; o discente sempre vê o próprio plano);
+ * - no botão "Novo diário de rotina" do dia de instruções do Plano de aprendizagem
+ *   (`embutido.php?fluxo=rotina&eventoid=N`): o diário de rotina já no curso
+ *   acadêmico da agenda do evento e com o dia marcado na matriz;
  * - no botão "Perfil discente" da página do curso (`embutido.php?fluxo=perfil&courseid=N`):
  *   só a Visão geral do Perfil discente (bundle de relatórios), somente leitura — quem
  *   lê esse relatório escolhe entre os discentes matriculados no curso; o discente vê o
@@ -47,7 +50,7 @@ use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\shell;
 
 $fluxo = required_param('fluxo', PARAM_ALPHA);
-if (!in_array($fluxo, ['diario', 'listapresenca', 'plano', 'perfil'], true)) {
+if (!in_array($fluxo, ['diario', 'listapresenca', 'plano', 'perfil', 'rotina'], true)) {
     throw new \moodle_exception('invalidparameter', 'debug');
 }
 $eventoid = optional_param('eventoid', 0, PARAM_INT);

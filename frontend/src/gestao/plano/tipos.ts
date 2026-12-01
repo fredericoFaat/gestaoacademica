@@ -110,6 +110,8 @@ export interface Competencia {
 
 export interface ConteudoPlano {
     id: number;
+    /** Nível de complexidade: a posição do conteúdo na ementa, conforme o currículo (1 = primeiro). */
+    nivel: number;
     titulo: string;
     descricao: string;
     teoria: boolean;
@@ -129,6 +131,8 @@ export interface ConteudoPlano {
 
 export interface EmentaPlano {
     id: number;
+    /** Nível de complexidade: a posição da ementa na unidade, conforme o currículo (1 = primeira). */
+    nivel: number;
     titulo: string;
     descricao: string;
     situacao: Situacao;

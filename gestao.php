@@ -67,10 +67,14 @@ if (in_array($abrirfluxo, ['diario', 'listapresenca'], true) && $abrireventoid >
     }
 }
 // Atalho do diário de aprendizagem para o serviço que monta o plano
-// (`?abrir=plano&unidadeid=N`): abre o Plano de aprendizagem já na unidade.
+// (`?abrir=plano&unidadeid=N`): abre o Plano de aprendizagem já na unidade. Com
+// `eventoids=1,2` (atalho da Programação), a Edição abre no dia desses eventos,
+// já marcados.
 $abrirunidade = optional_param('unidadeid', 0, PARAM_INT);
 if ($abrirfluxo === 'plano' && $abrirunidade > 0) {
-    $abrir = ['fluxo' => 'plano', 'unidadeid' => $abrirunidade];
+    $abrireventos = array_values(array_filter(array_map('intval',
+        explode(',', optional_param('eventoids', '', PARAM_SEQUENCE)))));
+    $abrir = ['fluxo' => 'plano', 'unidadeid' => $abrirunidade, 'eventoids' => $abrireventos];
 }
 
 $config = [

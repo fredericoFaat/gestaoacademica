@@ -837,17 +837,21 @@ class planos_aprendizagem {
         // conteúdo na Visualização não diverge do anel da unidade.
         $progresso = $discenteid > 0 ? situacoes_academicas::progresso_conteudos($discenteid, $unidadeid) : [];
 
+        // Nível de complexidade = posição no currículo (§16): as ementas e os conteúdos
+        // de cada ementa já chegam na ordem do vínculo (`ordemementas`), então o nível é
+        // a posição na lista, contada dentro da unidade (ementas) e da ementa (conteúdos).
         $ementas = [];
-        foreach ($unidade['ementas'] as $ementa) {
+        foreach (array_values($unidade['ementas']) as $posicaoementa => $ementa) {
             $ementas[] = [
                 'id' => (int) $ementa['id'],
+                'nivel' => $posicaoementa + 1,
                 'titulo' => (string) $ementa['nome'],
                 'descricao' => (string) $ementa['descricao'],
                 'situacao' => (string) $ementa['situacao'],
                 'noplano' => isset($ementasnoplano[(int) $ementa['id']]),
                 'eventos' => count($ementasnoplano[(int) $ementa['id']] ?? []),
-                'conteudos' => array_map(static function (array $conteudo) use ($competenciasdoconteudo, $competencias,
-                        $conteudosnoplano, $progresso, $discenteid): array {
+                'conteudos' => array_map(static function (array $conteudo, int $posicao) use ($competenciasdoconteudo,
+                        $competencias, $conteudosnoplano, $progresso, $discenteid): array {
                     $itens = [];
                     foreach ($competenciasdoconteudo[(int) $conteudo['id']] ?? [] as $id) {
                         if (isset($competencias[$id]) && (int) $competencias[$id]->arquivado === 0) {
@@ -857,6 +861,7 @@ class planos_aprendizagem {
                     }
                     return [
                         'id' => (int) $conteudo['id'],
+                        'nivel' => $posicao + 1,
                         'titulo' => (string) $conteudo['nome'],
                         'descricao' => (string) $conteudo['descricao'],
                         'teoria' => (bool) $conteudo['teoria'],
@@ -869,7 +874,7 @@ class planos_aprendizagem {
                             ? ($progresso[(int) $conteudo['id']] ?? ['feitos' => 0, 'total' => 0]) : null,
                         'competencias' => $itens,
                     ];
-                }, $ementa['conteudos']),
+                }, array_values($ementa['conteudos']), array_keys(array_values($ementa['conteudos']))),
             ];
         }
 

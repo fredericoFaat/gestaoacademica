@@ -89,6 +89,19 @@
     border-top: 1px solid var(--color-base-300);
 }
 
+/* Telas com a matriz da semana (Programação, lista de presença e diário): o
+   `.gs-acesso-form` é uma grade de coluna `auto` e o fieldset tem `min-width:
+   min-content` — sem a coluna em `minmax(0, 1fr)` e o `min-width: 0` dos filhos,
+   o conteúdo largo (selo de agenda, botões da semana) passava da borda do card. */
+.gs-prog-form,
+.gs-prog-form .gs-acesso-bloco {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+.gs-prog-form > *,
+.gs-prog-form .gs-acesso-bloco > * {
+    min-width: 0;
+}
 .gs-acesso-bloco {
     display: grid;
     gap: 1rem;

@@ -390,6 +390,8 @@ import DiarioForm from './DiarioForm.svelte';
     // Link direto `gestao.php?abrir=plano&unidadeid=N` (atalho do diário de
     // aprendizagem): o Plano de aprendizagem abre na unidade didática pedida.
     let planoUnidadeInicial = $state(0);
+    // Eventos do atalho "Montar plano" da Programação: a Edição abre marcando-os.
+    let planoEventosIniciais = $state<number[]>([]);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     // Diário de rotina: a mesma forma do diário de instrução (Novo com a lista
     // embutida, edição pela lista e detalhe elevado ao App).
@@ -1115,6 +1117,7 @@ import DiarioForm from './DiarioForm.svelte';
         // O link direto do diário vale só na abertura em que chegou; reabrir o
         // fluxo pelo atalho volta ao primeiro curso da lista.
         planoUnidadeInicial = 0;
+        planoEventosIniciais = [];
         unidadeSomente = false;
         ementaSomente = false;
         conteudoSomente = false;
@@ -1846,7 +1849,7 @@ import DiarioForm from './DiarioForm.svelte';
         if (abrirConsumido) return;
         abrirConsumido = true;
         const pedido = (config as unknown as {
-            abrir?: (Partial<EventoInicialDiario> & { fluxo: string; unidadeid?: number }) | null;
+            abrir?: (Partial<EventoInicialDiario> & { fluxo: string; unidadeid?: number; eventoids?: number[] }) | null;
         }).abrir;
         if (!pedido) return;
         // Atalho do diário de aprendizagem: abre o Plano de aprendizagem
@@ -1855,12 +1858,14 @@ import DiarioForm from './DiarioForm.svelte';
             const url = new URL(window.location.href);
             url.searchParams.delete('abrir');
             url.searchParams.delete('unidadeid');
+            url.searchParams.delete('eventoids');
             window.history.replaceState(window.history.state, '', url);
             if (!permiteAcesso('plano')) {
                 void tick().then(() => erro('Seu perfil não tem acesso ao Plano de aprendizagem.'));
                 return;
             }
             planoUnidadeInicial = Number(pedido.unidadeid ?? 0);
+            planoEventosIniciais = (pedido.eventoids ?? []).map(Number).filter((id) => id > 0);
             void tick().then(() => {
                 const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Plano de aprendizagem"]')
                     ?? document.body;
@@ -2652,6 +2657,7 @@ import DiarioForm from './DiarioForm.svelte';
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
                 {:else if planoAberto && secaoAtiva === 'novo'}
                     <PlanoAprendizagem {config} unidadeinicial={planoUnidadeInicial}
+                        eventosiniciais={planoEventosIniciais}
                         aoErro={erro} aoSucesso={(mensagem) => toasts?.mostrar('success', mensagem)} />
                 {:else if metodologiaAberta && secaoAtiva === 'novo'}
                     {#key metodologiaEditando?.id ?? 0}

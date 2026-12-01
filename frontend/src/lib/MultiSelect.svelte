@@ -157,9 +157,26 @@
 </div>
 
 <style>
+    /* Coluna em `minmax(0, 1fr)`: opção ou selo longo quebra linha em vez de
+       alargar o seletor para fora do card. */
     .gs-multi {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.35rem;
+        min-width: 0;
+    }
+    .gs-multi > :global(*) {
+        min-width: 0;
+    }
+    .gs-multi-lista label {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.4rem;
+        overflow-wrap: anywhere;
+    }
+    .gs-multi-lista input[type='checkbox'] {
+        flex-shrink: 0;
+        margin-top: 0.2rem;
     }
     .gs-multi-lista {
         max-height: 14rem;
@@ -178,6 +195,20 @@
         list-style: none;
         padding: 0;
         margin: 0;
+    }
+    .gs-tags li {
+        min-width: 0;
+        max-width: 100%;
+    }
+    /* O selo do kit não quebra (`nowrap`, `flex-shrink: 0`): aqui ele quebra,
+       senão o nome longo da agenda passa da borda. `:global` porque é o Selo. */
+    .gs-tags :global(.sys-etiqueta) {
+        flex-shrink: 1;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: left;
+        border-radius: var(--sys-raio);
     }
     .gs-tag-remover {
         margin-left: 0.25rem;

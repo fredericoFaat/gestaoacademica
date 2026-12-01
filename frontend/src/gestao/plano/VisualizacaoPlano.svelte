@@ -26,7 +26,7 @@
      */
     import type { Snippet } from 'svelte';
     import {
-        BookOutline, CalendarMonthOutline, CheckCircleOutline, ChevronLeftOutline, ChevronRightOutline,
+        BookOutline, CalendarEditOutline, CalendarMonthOutline, CheckCircleOutline, ChevronDownOutline, ChevronLeftOutline, ChevronRightOutline,
         ClipboardCheckOutline, ClipboardListOutline, ClockOutline, EditOutline, ExclamationCircleOutline, FileLinesOutline, FilterOutline,
         FlaskOutline, LayersOutline, PenOutline, UsersGroupOutline,
     } from 'flowbite-svelte-icons';
@@ -40,7 +40,7 @@
 
     let {
         plano, curso, podeEditar, seletorDiscente, formObservacao, edicaoEventoid = 0, aoEditarObservacao,
-        servicos = { listapresenca: false, diario: false }, aoNovoServico,
+        servicos = { listapresenca: false, diario: false, rotina: false }, aoNovoServico,
     }: {
         plano: Plano;
         curso: CursoPlano | null;
@@ -53,9 +53,12 @@
         edicaoEventoid?: number;
         aoEditarObservacao?: (eventoid: number, atual: EventoTopico['discente']) => void;
         /** Serviços que o usuário pode abrir num evento (Autorizações). */
-        servicos?: { listapresenca: boolean; diario: boolean };
-        /** Abre a nova lista de presença ou o novo diário de aprendizagem do evento. */
-        aoNovoServico?: (fluxo: 'listapresenca' | 'diario', eventoid: number) => void;
+        servicos?: { listapresenca: boolean; diario: boolean; rotina?: boolean };
+        /**
+         * Abre a nova lista de presença ou o novo diário de aprendizagem do evento, ou o
+         * novo diário de rotina do dia (o evento dá o curso da agenda e o dia).
+         */
+        aoNovoServico?: (fluxo: 'listapresenca' | 'diario' | 'rotina', eventoid: number) => void;
     } = $props();
 
     const hoje = isoNoFusoSite(Math.floor(Date.now() / 1000));
@@ -290,8 +293,10 @@
     }
 
     let doDia = $derived(visivel(diaEscolhido));
+    // Instrução do dia ainda na programação: dá ao "Novo diário de rotina" a agenda
+    // (o curso acadêmico) e o dia (0 = nenhuma; o botão não aparece).
+    let eventoDoDia = $derived(doDia.eventos.find((item) => item.evento)?.eventoid ?? 0);
     let avaliacoesDoMes = $derived(avaliacoes.filter((a) => a.iso.startsWith(mes)).sort((a, b) => a.iso.localeCompare(b.iso)));
-    let avaliacoesSemData = $derived(avaliacoes.filter((a) => !a.iso));
     // ---- Divergência do discente com o plano da turma. ----
 
     /*
@@ -348,6 +353,33 @@
      * diário —, para a barra não divergir do anel. Sem discente, pelos eventos do
      * plano que já aconteceram.
      */
+    /**
+     * Árvore de conteúdos da ementa (desenho `Árvore de Conteúdos.png`): o conteúdo de
+     * nível 1 no topo e os seguintes, na ordem do currículo, em linhas de dois.
+     */
+    function linhasArvore<T>(itens: T[]): T[][] {
+        if (itens.length === 0) return [];
+        const linhas: T[][] = [[itens[0]]];
+        for (let i = 1; i < itens.length; i += 2) linhas.push(itens.slice(i, i + 2));
+        return linhas;
+    }
+
+    /**
+     * Conector entre duas linhas da árvore, no viewBox 0–100 × 0–20: cada nó de cima
+     * desce até o meio, uma barra liga todos e cada nó de baixo recebe a sua descida.
+     * Os centros são os das colunas iguais da linha ((2i + 1) / 2n).
+     */
+    function conector(acima: number, abaixo: number): string {
+        const centros = (n: number) => Array.from({ length: n }, (_, i) => ((2 * i + 1) * 100) / (2 * n));
+        const a = centros(acima);
+        const b = centros(abaixo);
+        const todos = [...a, ...b];
+        const partes = a.map((x) => `M${x} 0V10`);
+        if (Math.min(...todos) !== Math.max(...todos)) partes.push(`M${Math.min(...todos)} 10H${Math.max(...todos)}`);
+        partes.push(...b.map((x) => `M${x} 10V20`));
+        return partes.join('');
+    }
+
     function progresso(conteudoid: number): { feitos: number; total: number; pct: number } {
         let total = 0;
         let feitos = 0;
@@ -425,9 +457,9 @@
                     <li><span class="gs-cal-prazo"><ExclamationCircleOutline /></span> Pendentes <strong>{resumo.pendentes}</strong></li>
                 </ul>
             </div>
-            <p class="sys-muted gs-cal-nota">
-                {comDiscente ? 'Conteúdos curriculares pela situação do discente.' : 'Conteúdos curriculares pelas instruções já realizadas.'}
-            </p>
+            {#if comDiscente}
+                <p class="sys-muted gs-cal-nota">Conteúdos curriculares pela situação do discente.</p>
+            {/if}
         </section>
 
         <!-- Filtros do calendário. -->
@@ -528,10 +560,23 @@
 </div>
 
 <div class="gs-cal-baixo">
-    <!-- Eventos do dia escolhido. -->
-    <section class="gs-cal-cartao" aria-labelledby="gs-cal-dia-titulo">
-        <h5 id="gs-cal-dia-titulo" class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-            <CalendarMonthOutline /> Instruções de {dataIso(diaEscolhido)}</h5>
+    <!-- Eventos do dia escolhido, num accordion (fechado por padrão). O botão do diário
+         de rotina fica no corpo: botão dentro do <summary> seria controle aninhado. -->
+    <details class="gs-cal-cartao gs-cal-acordeao">
+        <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <CalendarMonthOutline /> <span id="gs-cal-dia-titulo">Instruções de {dataIso(diaEscolhido)}</span>
+            <span class="gs-cal-acordeao-total sys-muted">{doDia.eventos.length} instrução(ões)</span>
+            <ChevronDownOutline class="gs-cal-acordeao-seta" />
+        </summary>
+        <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-dia-titulo">
+        {#if servicos.rotina && aoNovoServico && eventoDoDia}
+            <!-- Diário de rotina do dia: abre com o curso da agenda e o dia marcados. -->
+            <div class="gs-cal-dia-cabecalho">
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
+                    onclick={() => aoNovoServico('rotina', eventoDoDia)}>
+                    <CalendarEditOutline /> Novo diário de rotina</button>
+            </div>
+        {/if}
         {#if doDia.eventos.length === 0}
             <p class="sys-vazio">Nenhuma instrução neste dia com os filtros escolhidos.</p>
         {:else}
@@ -627,15 +672,18 @@
                 {/each}
             </ol>
         {/if}
-    </section>
+        </div>
+    </details>
 
     <div class="gs-cal-coluna">
-        <!-- Avaliações no mês. -->
-        <section class="gs-cal-cartao" aria-labelledby="gs-cal-av-titulo">
-            <h5 id="gs-cal-av-titulo" class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-                <span class="gs-cal-av"><FlaskOutline /></span> Avaliações no mês
+        <!-- Avaliações no mês, num accordion (fechado por padrão). -->
+        <details class="gs-cal-cartao gs-cal-acordeao">
+            <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+                <span class="gs-cal-av"><FlaskOutline /></span> <span id="gs-cal-av-titulo">Avaliações no mês</span>
                 <span class="gs-cal-contador gs-cal-contador-av">{avaliacoesDoMes.length}</span>
-            </h5>
+                <ChevronDownOutline class="gs-cal-acordeao-seta gs-cal-acordeao-fim" />
+            </summary>
+            <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-av-titulo">
             <ul class="gs-cal-itens">
                 {#each avaliacoesDoMes as a (a.id)}
                     <li>
@@ -652,20 +700,20 @@
                     <li class="sys-muted">Nenhuma avaliação com data neste mês.</li>
                 {/each}
             </ul>
-            {#if avaliacoesSemData.length}
-                <p class="sys-muted gs-cal-nota">Sem data no questionário: {avaliacoesSemData.map((a) => a.titulo).join(', ')}.</p>
-            {/if}
-        </section>
+            </div>
+        </details>
 
-        <!-- Divergências do diário do discente com o plano da turma. -->
-        <section class="gs-cal-cartao" aria-labelledby="gs-cal-div-titulo">
-            <h5 id="gs-cal-div-titulo" class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-                <span class="gs-cal-div"><ExclamationCircleOutline /></span> Divergências do plano da turma
+        <!-- Divergências do diário do discente com o plano da turma, num accordion
+             (fechado por padrão). -->
+        <details class="gs-cal-cartao gs-cal-acordeao">
+            <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+                <span class="gs-cal-div"><ExclamationCircleOutline /></span> <span id="gs-cal-div-titulo">Divergências do plano da turma</span>
                 {#if comDiscente}<span class="gs-cal-contador gs-cal-contador-div">{eventosDivergentes.length}</span>{/if}
-            </h5>
+                <ChevronDownOutline class="gs-cal-acordeao-seta gs-cal-acordeao-fim" />
+            </summary>
+            <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-div-titulo">
             {#if !comDiscente}
-                <p class="sys-muted">Escolha um discente para ver o que o diário de aprendizagem registrou
-                    para ele fora do plano da turma.</p>
+                <p class="sys-muted">Escolha um discente para comparar o diário de aprendizagem com o plano da turma.</p>
             {:else if eventosDivergentes.length === 0}
                 <p class="sys-muted">O diário de aprendizagem do discente segue o plano da turma em todas as instruções.</p>
             {:else}
@@ -686,7 +734,8 @@
                     {/each}
                 </ul>
             {/if}
-        </section>
+            </div>
+        </details>
     </div>
 </div>
 
@@ -724,44 +773,85 @@
     <span class="gs-cal-ok"><CheckCircleOutline /> <span>Concluído</span></span>
 </section>
 
-<!-- Conteúdos da unidade com o progresso. -->
-<section class="gs-cal-cartao" aria-labelledby="gs-cal-conteudos">
-    <h5 id="gs-cal-conteudos" class="gs-cal-cartao-titulo gs-cal-titulo-grande"><LayersOutline /> Conteúdos da unidade</h5>
-    <p class="sys-muted gs-cal-nota">
-        {comDiscente
-            ? 'Progresso: instruções do conteúdo com o diário do discente registrado.'
-            : 'Progresso: instruções do conteúdo que já aconteceram.'}
-    </p>
+<!-- Conteúdos da unidade com o progresso, num accordion (fechado por padrão). -->
+<details class="gs-cal-cartao gs-cal-acordeao">
+    <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+        <LayersOutline /> <span id="gs-cal-conteudos">Conteúdos da unidade</span>
+        <span class="gs-cal-acordeao-total sys-muted">
+            {plano.ementas.length} ementa(s) · {plano.ementas.reduce((total, ementa) => total + ementa.conteudos.length, 0)} conteúdo(s)
+        </span>
+        <ChevronDownOutline class="gs-cal-acordeao-seta" />
+    </summary>
+    <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-conteudos">
+    {#if comDiscente}
+        <p class="sys-muted gs-cal-nota">Progresso: instruções do conteúdo com o diário do discente registrado.</p>
+    {/if}
     {#if plano.ementas.length === 0}
         <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
     {/if}
-    <ul class="gs-cal-conteudos">
+    <div class="gs-arv-ementas">
         {#each plano.ementas as ementa (ementa.id)}
-            <li class="gs-cal-ementa">
-                <FileLinesOutline />
-                <span class="gs-cal-item-texto">{ementa.titulo}</span>
-                {#if comDiscente}
-                    <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">{rotuloSituacao(ementa.situacao)}</Selo>
+            {@const linhas = linhasArvore(ementa.conteudos)}
+            <section class="gs-arv-ementa" aria-labelledby={`gs-arv-ementa-${ementa.id}`}>
+                <header class="gs-arv-ementa-cabecalho">
+                    <FileLinesOutline />
+                    <h6 id={`gs-arv-ementa-${ementa.id}`}>{ementa.titulo}</h6>
+                    <span class="gs-arv-nivel" title="Nível de complexidade: posição da ementa na unidade didática, conforme o currículo">
+                        Nível {ementa.nivel}</span>
+                    {#if comDiscente}
+                        <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">{rotuloSituacao(ementa.situacao)}</Selo>
+                    {:else}
+                        <span class="sys-muted gs-arv-instrucoes">{ementa.eventos} instrução(ões)</span>
+                    {/if}
+                </header>
+                {#if linhas.length === 0}
+                    <p class="sys-vazio gs-arv-vazio">A ementa não tem conteúdos curriculares.</p>
                 {:else}
-                    <span class="sys-muted">{ementa.eventos} instrução(ões)</span>
+                    <!-- A ordem da lista (e a leitura em voz) segue o nível; o desenho
+                         da árvore é só visual. -->
+                    <ol class="gs-arv" aria-label={`Conteúdos de ${ementa.titulo}, por nível de complexidade`}>
+                        {#each linhas as linha, l (l)}
+                            {#if l > 0}
+                                <li class="gs-arv-conector" aria-hidden="true">
+                                    <svg viewBox="0 0 100 20" preserveAspectRatio="none">
+                                        <path d={conector(linhas[l - 1].length, linha.length)} />
+                                    </svg>
+                                </li>
+                            {/if}
+                            <li class="gs-arv-linha" style:--gs-arv-colunas={linha.length}>
+                                <ol class="gs-arv-linha-itens">
+                                    {#each linha as conteudo (conteudo.id)}
+                                        {@const p = progresso(conteudo.id)}
+                                        <li class="gs-arv-no" class:gs-arv-no-pai={l > 0}
+                                            class:gs-arv-no-filho={l < linhas.length - 1}>
+                                            <FileLinesOutline />
+                                            <span class="gs-arv-no-corpo">
+                                                <span class="gs-arv-nivel"
+                                                    title="Nível de complexidade: posição do conteúdo na ementa, conforme o currículo">
+                                                    Nível {conteudo.nivel}</span>
+                                                <span class="gs-arv-no-titulo">{conteudo.titulo}</span>
+                                                <span class="gs-arv-no-progresso">
+                                                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0"
+                                                        aria-valuemax="100" aria-valuenow={p.pct}
+                                                        aria-label={`Progresso de ${conteudo.titulo}`}
+                                                        title={`${p.feitos} de ${p.total} instrução(ões)`}>
+                                                        <span style:width={`${p.pct}%`}></span>
+                                                    </span>
+                                                    <span class="gs-cal-pct">{p.pct}%</span>
+                                                </span>
+                                            </span>
+                                        </li>
+                                    {/each}
+                                </ol>
+                            </li>
+                        {/each}
+                    </ol>
                 {/if}
-            </li>
-            {#each ementa.conteudos as conteudo (conteudo.id)}
-                {@const p = progresso(conteudo.id)}
-                <li class="gs-cal-conteudo">
-                    <BookOutline />
-                    <span class="gs-cal-item-texto">{conteudo.titulo}</span>
-                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                        aria-valuenow={p.pct} aria-label={`Progresso de ${conteudo.titulo}`}
-                        title={`${p.feitos} de ${p.total} instrução(ões)`}>
-                        <span style:width={`${p.pct}%`}></span>
-                    </span>
-                    <span class="gs-cal-pct">{p.pct}%</span>
-                </li>
-            {/each}
+            </section>
         {/each}
-    </ul>
-</section>
+    </div>
+    </div>
+</details>
 
 <style>
     /* Cores do calendário, só pelos tokens do tema. */
@@ -847,6 +937,13 @@
         margin-left: 1rem;
         margin-right: 1rem;
     }
+    .gs-cal-dia-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
     .gs-cal-cartao-titulo {
         display: flex;
         align-items: center;
@@ -867,6 +964,50 @@
     }
     .gs-cal-titulo-grande {
         font-size: 1.15rem;
+    }
+    /* Accordion dos conteúdos da unidade: o título é o resumo clicável. */
+    .gs-cal-acordeao:not([open]) {
+        padding-bottom: 0;
+    }
+    .gs-cal-acordeao > summary {
+        cursor: pointer;
+        list-style: none;
+    }
+    .gs-cal-acordeao > summary::-webkit-details-marker {
+        display: none;
+    }
+    .gs-cal-acordeao:not([open]) > summary {
+        margin-bottom: 0;
+        border-bottom: 0;
+    }
+    .gs-cal-acordeao > summary:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: -2px;
+    }
+    /* Seta no fim do resumo quando não há total à direita para empurrá-la. */
+    .gs-cal-acordeao > summary :global(.gs-cal-acordeao-fim) {
+        margin-left: auto;
+    }
+    .gs-cal-acordeao-corpo {
+        display: grid;
+        gap: 0.6rem;
+        min-width: 0;
+    }
+    .gs-cal-acordeao-total {
+        margin-left: auto;
+        font-size: 0.82rem;
+        font-weight: 500;
+    }
+    .gs-cal-acordeao > summary :global(.gs-cal-acordeao-seta) {
+        transition: transform 0.18s;
+    }
+    .gs-cal-acordeao[open] > summary :global(.gs-cal-acordeao-seta) {
+        transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .gs-cal-acordeao > summary :global(.gs-cal-acordeao-seta) {
+            transition: none;
+        }
     }
     .gs-cal-nota {
         margin-top: 0.5rem;
@@ -1117,8 +1258,7 @@
 
     /* Vista Lista. */
     .gs-cal-lista,
-    .gs-cal-itens,
-    .gs-cal-conteudos {
+    .gs-cal-itens {
         list-style: none;
         margin-top: 0;
         margin-bottom: 0;
@@ -1391,10 +1531,6 @@
     .gs-cal-item > :global(svg:last-child) {
         margin-left: auto;
     }
-    .gs-cal-item-texto {
-        flex: 1;
-        min-width: 0;
-    }
     .gs-cal-item-nota {
         margin: 0.15rem 0 0 0.8rem;
         font-size: 0.8rem;
@@ -1422,25 +1558,136 @@
         height: 1.2rem;
     }
 
-    /* Conteúdos da unidade. */
-    .gs-cal-conteudos li {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        padding: 0.5rem 0.2rem;
-        border-top: 1px solid var(--color-base-300);
+    /* Conteúdos da unidade: uma árvore por ementa (`Árvore de Conteúdos.png`). */
+    .gs-arv-ementas {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+        gap: 1rem;
+        min-width: 0;
     }
-    .gs-cal-conteudos li :global(svg) {
-        width: 1.15rem;
-        height: 1.15rem;
+    .gs-arv-ementa {
+        min-width: 0;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+        overflow: hidden;
+    }
+    .gs-arv-ementa-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 0.6rem;
+        padding: 0.65rem 0.9rem;
+        background: var(--sys-fundo-subtil);
+        border-bottom: 1px solid var(--color-base-300);
+    }
+    .gs-arv-ementa-cabecalho h6 {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+    .gs-arv-ementa-cabecalho :global(svg),
+    .gs-arv-no > :global(svg) {
+        width: 1.35rem;
+        height: 1.35rem;
         color: var(--sys-brand);
         flex: none;
     }
-    .gs-cal-ementa {
-        font-weight: 600;
+    .gs-arv-nivel {
+        font-size: 0.72rem;
+        font-weight: 650;
+        color: var(--sys-muted);
+        white-space: nowrap;
     }
-    .gs-cal-conteudo {
-        padding-left: 1.2rem !important;
+    .gs-arv-instrucoes {
+        font-size: 0.82rem;
+    }
+    .gs-arv-vazio {
+        margin: 0.9rem;
+    }
+    .gs-arv,
+    .gs-arv-linha-itens {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .gs-arv {
+        padding: 1.1rem 0.9rem;
+    }
+    .gs-arv-linha-itens {
+        display: grid;
+        grid-template-columns: repeat(var(--gs-arv-colunas), minmax(0, 1fr));
+        gap: 1rem;
+    }
+    .gs-arv-conector svg {
+        display: block;
+        width: 100%;
+        height: 2.2rem;
+        overflow: visible;
+    }
+    .gs-arv-conector path {
+        fill: none;
+        stroke: var(--sys-muted);
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+    }
+    .gs-arv-no {
+        position: relative;
+        justify-self: center;
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        width: 100%;
+        max-width: 17rem;
+        min-width: 0;
+        padding: 0.65rem 0.8rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+        box-shadow: var(--sys-sombra-card);
+    }
+    /* Pontos de ligação no meio da borda (entrada em cima, saída embaixo). */
+    .gs-arv-no-pai::before,
+    .gs-arv-no-filho::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: var(--sys-muted);
+        transform: translateX(-50%);
+    }
+    .gs-arv-no-pai::before {
+        top: -0.25rem;
+    }
+    .gs-arv-no-filho::after {
+        bottom: -0.25rem;
+    }
+    .gs-arv-no-corpo {
+        display: grid;
+        gap: 0.2rem;
+        flex: 1;
+        min-width: 0;
+    }
+    .gs-arv-no-titulo {
+        font-size: 0.92rem;
+        line-height: 1.3;
+        color: var(--sys-texto);
+        overflow-wrap: anywhere;
+    }
+    .gs-arv-no-progresso {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .gs-arv-no-progresso .gs-cal-medidor {
+        flex: 1;
+        width: auto;
+        min-width: 0;
     }
     .gs-cal-medidor {
         width: 8rem;

@@ -16,8 +16,12 @@
      * docente. Os eventos escolhidos ficam em “Eventos selecionados”, mesmo os de
      * outro dia.
      *
-     * O desenho é o da matriz da Programação — a semana do dia, um dia embaixo do
-     * outro (`GradeSemana`) —, com o card de seleção no lugar do card de edição.
+     * O desenho é o da Programação (`Painel de Programação.png`): a faixa com a
+     * modalidade herdada e o dia escolhido (`FaixaMatriz`), o filtro "Filtrar na
+     * programação…" e a semana do dia, um dia embaixo do outro e recolhível
+     * (`GradeSemana`), com o card compacto de seleção no lugar do card de edição.
+     * Os totais da semana sobem por `resumo` para os indicadores da barra
+     * (`BarraProgramacao`), que fica no formulário.
      */
     import type { Snippet } from 'svelte';
     import { untrack } from 'svelte';
@@ -26,15 +30,16 @@
     import { dataCurta, hojeInputData } from '../../lib/datas';
     import type { ConfigApp } from '../../lib/mount';
     import type { Agenda, HorarioModalidade, ListaPresencaEventoMoodle } from '../../lib/types';
+    import CampoFiltro from './CampoFiltro.svelte';
     import CartaoMatriz from './CartaoMatriz.svelte';
+    import FaixaMatriz from './FaixaMatriz.svelte';
     import GradeSemana from './GradeSemana.svelte';
-    import MatrizAgendaEvento from './MatrizAgendaEvento.svelte';
+    import { filtrarLinhas, resumoDasLinhas, type ResumoEventos } from './matriz';
     import type { DiaGrade, EventoMatriz, LinhaMatriz, MatrizProgramacao, SlotMatriz } from './tipos';
 
     let {
         config,
         id,
-        numero,
         agendaids,
         agendas,
         modalidades,
@@ -54,10 +59,10 @@
         mostrarSelecionados = true,
         selecaoDias = false,
         diasMarcados = $bindable([]),
+        resumo = $bindable({ eventos: 0, avulsos: 0, unidades: 0 }),
     }: {
         config: ConfigApp;
         id: string;
-        numero?: number;
         /** Agendas escolhidas no formulário: as linhas da matriz. */
         agendaids: number[];
         agendas: Agenda[];
@@ -76,8 +81,8 @@
         /** Selos do card (quantas listas, sem designação...). */
         selos?: Snippet<[ListaPresencaEventoMoodle, boolean]>;
         /**
-         * Aviso abaixo do card no modo `selecaoDias` (o card não tem caixa nem
-         * selos): o diário de rotina avisa que a unidade do evento não tem plano.
+         * Aviso abaixo do card (fora dele, que é interativo): o diário de rotina e o
+         * diário de aprendizagem mostram o botão "Montar plano" da Programação.
          */
         avisoEvento?: Snippet<[ListaPresencaEventoMoodle]>;
         /** Conteúdo ao fim do bloco da matriz (opções do formulário). */
@@ -101,7 +106,12 @@
         selecaoDias?: boolean;
         /** Dias marcados (`aaaa-mm-dd`) no modo `selecaoDias`. */
         diasMarcados?: string[];
+        /** Totais da semana (já com o filtro), para os indicadores da barra. */
+        resumo?: ResumoEventos;
     } = $props();
+
+    // Texto do filtro "Filtrar na programação…": recorta os eventos de cada dia.
+    let filtro = $state('');
 
     // Eventos da **semana** do dia (segunda a domingo): uma leitura só dá a
     // contagem de cada dia no seletor e a matriz do dia escolhido.
@@ -118,7 +128,6 @@
         }
         return mapa;
     });
-    let eventos = $derived(eventosPorDia.get(dia) ?? []);
     let carregando = $state(false);
     let erro = $state('');
     let requisicao = 0;
@@ -150,10 +159,6 @@
             modalidadeids: modalidadesDe((eventosPorDia.get(data) ?? []).map((evento) => evento.agendaid)),
         }))
         .filter((pedido) => pedido.modalidadeids.length > 0));
-
-    // Colunas: os tempos das modalidades das agendas, sem repetir o mesmo
-    // horário; o id da coluna é a posição.
-    let slots = $derived(slotsDe(eventos));
 
     /** Tempos das modalidades das agendas escolhidas (e das que só aparecem nos eventos). */
     function slotsDe(doDia: ListaPresencaEventoMoodle[]): SlotMatriz[] {
@@ -197,8 +202,6 @@
     // Uma linha por agenda escolhida — inclusive no dia sem evento, para a
     // matriz manter as agendas à vista; cada evento cai na coluna do seu
     // horário numa consulta só, e o que não casa vai para “Fora da modalidade”.
-    let linhas = $derived(linhasDe(eventos, slots));
-
     /** Linhas de um dia: uma por agenda escolhida, cada evento na coluna do seu horário. */
     function linhasDe(doDiaTodo: ListaPresencaEventoMoodle[], slots: SlotMatriz[]): LinhaMatriz[] {
         const porAgenda = new Map<number, ListaPresencaEventoMoodle[]>(
@@ -235,8 +238,12 @@
     let diasDaSemana = $derived<DiaGrade[]>(semana.map((data) => {
         const doDia = eventosPorDia.get(data) ?? [];
         const slotsDoDia = slotsDe(doDia);
-        return { data, slots: slotsDoDia, linhas: linhasDe(doDia, slotsDoDia) };
+        return { data, slots: slotsDoDia, linhas: filtrarLinhas(linhasDe(doDia, slotsDoDia), filtro) };
     }));
+
+    $effect(() => {
+        resumo = resumoDasLinhas(diasDaSemana.flatMap((item) => item.linhas));
+    });
 
     /** Data de calendário do evento (o dia da programação, não o instante). */
     function diaDoEvento(evento: ListaPresencaEventoMoodle): number {
@@ -334,15 +341,22 @@
     }
 </script>
 
-<!-- O mesmo desenho da matriz da Programação (a semana do dia), com o card de
-     seleção da lista de presença e do diário. -->
-<MatrizAgendaEvento {id} {numero} bind:dia modalidades={nomesModalidades} {descricao}
-    {slots} {linhas} {carregando} {erro}
-    vazio="Selecione ao menos uma agenda para ver a matriz."
-    conteudo={conteudoSemana}>
-    {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
-        {@render cartaoSelecao(eventoMatriz)}
-    {/snippet}
+<!-- O mesmo desenho da Programação: faixa da modalidade, filtro e a semana. -->
+<div class="gs-matriz-selecao" {id}>
+    {#if descricao}
+        <p class="sys-muted gs-matriz-selecao-descricao">{descricao}</p>
+    {/if}
+    <FaixaMatriz modalidades={nomesModalidades} {dia} />
+    <GradeSemana bind:dia dias={diasDaSemana} {carregando} {erro}
+        aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
+        marcavel={selecaoDias} recolhidos bind:marcados={diasMarcados} motivoMarca="no diário">
+        {#snippet ferramentas()}
+            <CampoFiltro bind:valor={filtro} />
+        {/snippet}
+        {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
+            {@render cartaoSelecao(eventoMatriz)}
+        {/snippet}
+    </GradeSemana>
 
     {#if mostrarSelecionados && !selecaoAbaixo && selecionados.length > 0}
         <fieldset class="gs-selecionados">
@@ -351,7 +365,7 @@
         </fieldset>
     {/if}
     {@render children?.()}
-</MatrizAgendaEvento>
+</div>
 
 {#if mostrarSelecionados && selecaoAbaixo && selecionados.length > 0}
     <fieldset class="gs-selecionados gs-acesso-bloco gs-selecao-unificada">
@@ -385,32 +399,23 @@
     {@render selos?.(evento, marcado)}
 {/snippet}
 
-<!-- A semana do dia (segunda a domingo), um dia embaixo do outro, como na
-     Programação: o nome do dia escolhe o dia da matriz e o card de qualquer dia
-     seleciona o evento. -->
-{#snippet conteudoSemana()}
-    <GradeSemana bind:dia dias={diasDaSemana} {carregando}
-        aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
-        tituloDia="Escolher este dia na matriz"
-        marcavel={selecaoDias} bind:marcados={diasMarcados} motivoMarca="no diário">
-        {#snippet card(_linha: LinhaMatriz, eventoMatriz: EventoMatriz)}
-            {@render cartaoSelecao(eventoMatriz)}
-        {/snippet}
-    </GradeSemana>
-{/snippet}
-
 <!-- Card da lista de presença/diário: só marca ou desmarca o evento já criado. -->
 {#snippet cartaoSelecao(eventoMatriz: EventoMatriz)}
     {@const evento = eventoPorId.get(eventoMatriz.id)}
     {#if evento && selecaoDias}
         <!-- Seleção por dia: o card só mostra o evento (sem caixa) e o aviso do
              formulário fica abaixo dele (o card é um botão, sem conteúdo interativo). -->
-        <CartaoMatriz evento={eventoMatriz}
-            titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`} />
-        {@render avisoEvento?.(evento)}
+        <div class="gs-matriz-selecao-evento">
+            <CartaoMatriz evento={eventoMatriz} compacto
+                titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`} />
+            {@render avisoEvento?.(evento)}
+        </div>
     {:else if evento}
         {@const marcado = idsSelecionados.has(evento.id)}
-        <CartaoMatriz evento={eventoMatriz}
+        <!-- O aviso do formulário (ex.: o botão "Montar plano" do diário) fica abaixo do
+             card, como na Programação: o card tem a caixa de marcação. -->
+        <div class="gs-matriz-selecao-pilha">
+        <CartaoMatriz evento={eventoMatriz} compacto
             titulo={`${evento.name} · ${evento.starttime}–${evento.endtime}`}
             selecao={{
                 marcado,
@@ -422,5 +427,37 @@
                 {@render selosDoEvento(evento, marcado)}
             {/snippet}
         </CartaoMatriz>
+        {@render avisoEvento?.(evento)}
+        </div>
     {/if}
 {/snippet}
+
+<style>
+    .gs-matriz-selecao {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+        min-width: 0;
+    }
+    .gs-matriz-selecao > :global(*) {
+        min-width: 0;
+    }
+    .gs-matriz-selecao-descricao {
+        margin: 0;
+    }
+    /* Seleção por dia (diário de rotina): card e aviso na mesma moldura. */
+    /* Card de seleção com o aviso abaixo, sem moldura própria. */
+    .gs-matriz-selecao-pilha {
+        display: grid;
+        gap: 0.3rem;
+        min-width: 0;
+    }
+    .gs-matriz-selecao-evento {
+        display: grid;
+        gap: 0.3rem;
+        padding: 0.3rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+    }
+</style>

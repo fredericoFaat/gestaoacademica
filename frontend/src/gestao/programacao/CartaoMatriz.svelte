@@ -8,7 +8,7 @@
      * não cria, edita nem exclui eventos. A cor vem da unidade didática (§6).
      */
     import type { Snippet } from 'svelte';
-    import { CheckOutline } from 'flowbite-svelte-icons';
+    import { CheckOutline, UsersGroupOutline } from 'flowbite-svelte-icons';
     import ReprogramacaoEvento from '../../lib/ReprogramacaoEvento.svelte';
     import { estiloCor } from './cores';
     import type { EventoMatriz } from './tipos';
@@ -27,6 +27,7 @@
         titulo = '',
         selecao,
         selos,
+        compacto = false,
     }: {
         evento: EventoMatriz;
         aoAbrir?: () => void;
@@ -34,6 +35,12 @@
         selecao?: Selecao;
         /** Selos extras (listas já registradas, designação...) no rodapé do card. */
         selos?: Snippet;
+        /**
+         * Desenho compacto do `Painel de Programação.png` (Programação): fundo
+         * claro com a faixa da cor da unidade à esquerda, a unidade, as subturmas
+         * e a posição do encontro em selo; os docentes vão para a dica do card.
+         */
+        compacto?: boolean;
     } = $props();
 
     let unica = $derived(evento.unidadesinfo.length === 1 ? evento.unidadesinfo[0] : null);
@@ -72,8 +79,40 @@
     {/if}
 {/snippet}
 
-{#if selecao}
-    <label class="gs-matriz-card gs-matriz-card-selecao" class:gs-matriz-card-cor={colorido}
+{#snippet conteudoCompacto()}
+    <strong class="gs-matriz-compacto-nome">
+        {unica ? (unica.nome || evento.name)
+            : evento.unidadesinfo.length > 1
+                ? evento.unidadesinfo.map((unidade) => unidade.nome || `#${unidade.id}`).join(' / ')
+                : evento.name}
+    </strong>
+    {#if evento.subturmas.length > 0}
+        <span class="gs-matriz-compacto-subturmas">
+            <UsersGroupOutline /> {evento.subturmas.join(', ')}
+        </span>
+    {/if}
+    {#if evento.ordem > 0}
+        <span class="gs-matriz-compacto-ordem" title="Instrução {evento.ordem} de {evento.total} da unidade na agenda">
+            {evento.ordem}/{evento.total}
+        </span>
+    {/if}
+    <ReprogramacaoEvento reprogramacoes={evento.reprogramacoes} bloco />
+    {#if selos}
+        <span class="gs-matriz-selos">{@render selos()}</span>
+    {/if}
+{/snippet}
+
+{#if compacto && !selecao}
+    <button type="button" class="gs-matriz-compacto" class:gs-matriz-compacto-cor={unica !== null && unica.cor !== ''}
+        style={estilo}
+        title={[titulo, evento.docentes.length ? `Docentes: ${evento.docentes.join(', ')}` : ''].filter(Boolean).join(' — ') || undefined}
+        onclick={() => aoAbrir?.()}>
+        {@render conteudoCompacto()}
+    </button>
+{:else if selecao}
+    <label class="gs-matriz-card gs-matriz-card-selecao" class:gs-matriz-card-cor={colorido && !compacto}
+        class:gs-matriz-card-compacto={compacto}
+        class:gs-matriz-compacto-cor={compacto && colorido}
         class:gs-matriz-card-marcado={selecao.marcado}
         class:gs-matriz-card-bloqueado={selecao.bloqueado}
         style={estilo} title={titulo || undefined}>
@@ -89,7 +128,11 @@
                 <CheckOutline />
             {/if}
         </span>
-        {@render conteudo()}
+        {#if compacto}
+            {@render conteudoCompacto()}
+        {:else}
+            {@render conteudo()}
+        {/if}
     </label>
 {:else}
     <button type="button" class="gs-matriz-card" class:gs-matriz-card-cor={colorido}
@@ -99,6 +142,71 @@
 {/if}
 
 <style>
+    /* Card compacto da Programação: fundo claro, faixa da unidade à esquerda. */
+    .gs-matriz-compacto {
+        display: grid;
+        justify-items: start;
+        gap: 0.2rem;
+        width: 100%;
+        padding: 0.3rem 0.35rem 0.3rem 0.55rem;
+        border: 0;
+        border-left: 4px solid var(--color-base-300);
+        border-radius: calc(var(--sys-raio) / 2);
+        background: none;
+        color: var(--sys-texto);
+        font: inherit;
+        font-size: 0.78rem;
+        line-height: 1.25;
+        text-align: left;
+        cursor: pointer;
+    }
+    .gs-matriz-compacto-cor {
+        border-left-color: var(--gs-cor-unidade);
+    }
+    /* Seleção (lista de presença e diário) no desenho compacto: a moldura do
+       card com a faixa da unidade à esquerda e a caixa de marcação no canto. */
+    .gs-matriz-card.gs-matriz-compacto-cor {
+        border-left-color: var(--gs-cor-unidade);
+    }
+    .gs-matriz-card.gs-matriz-card-compacto {
+        justify-items: start;
+        gap: 0.2rem;
+        padding: 0.35rem 2.1rem 0.35rem 0.55rem;
+        border-left-width: 4px;
+        font-size: 0.78rem;
+        line-height: 1.25;
+    }
+    .gs-matriz-compacto:hover,
+    .gs-matriz-compacto:focus-visible {
+        background: var(--sys-fundo-subtil);
+        outline: none;
+    }
+    .gs-matriz-compacto:focus-visible {
+        box-shadow: 0 0 0 2px var(--sys-acento);
+    }
+    .gs-matriz-compacto-nome {
+        font-weight: 650;
+    }
+    .gs-matriz-compacto-subturmas {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: var(--sys-muted);
+    }
+    .gs-matriz-compacto-subturmas :global(svg) {
+        width: 0.85rem;
+        height: 0.85rem;
+        flex-shrink: 0;
+    }
+    /* Posição do encontro (N/M) em selo verde, como no modelo. */
+    .gs-matriz-compacto-ordem {
+        padding: 0.05rem 0.5rem;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--color-success) 22%, var(--sys-superficie));
+        color: var(--sys-texto);
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
     /* Card do evento: a cor da unidade vem do cadastro como chave da paleta — a
        tela só aplica a variável do tema (§6). */
     .gs-matriz-card {

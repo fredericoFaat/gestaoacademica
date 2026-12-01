@@ -922,6 +922,19 @@ class listas_presenca {
         // resolve as duas relações em lote, não uma consulta por evento.
         $permitidasporevento = [];
         $docenciaporevento = [];
+        // Diário "Sem designação vigente": unidades do evento em que o usuário tem o
+        // papel de docente no curso do Moodle, com ou sem designação (lote único).
+        $papelporevento = [];
+        $unidadescompapel = [];
+        if ($exigepapeldocente && $unidadesdoseventos) {
+            $todasdiario = $unidadesdoseventos;
+            foreach ($reprogramacoesporevento as $reprogramacoes) {
+                foreach (comum::ids_array(array_column($reprogramacoes, 'unidadeid')) as $unidadeid) {
+                    $todasdiario[$unidadeid] = $unidadeid;
+                }
+            }
+            $unidadescompapel = self::unidades_com_papel_docente(array_values($todasdiario), $userid);
+        }
         $bloqueioporevento = [];
         $estudanteporevento = [];
         $unidadespermitidas = [];
@@ -944,8 +957,12 @@ class listas_presenca {
             // Lista: qualquer usuário com acesso ao serviço pode chegar ao evento
             // (fora da subturma, com "Presença de turma"), então as unidades do
             // evento definem curso e projeto. Diário: só a unidade da designação.
-            $permitidas = $exigepapeldocente ? $docencia : $unidadesdoevento;
+            $papel = $exigepapeldocente ? array_values(array_intersect($unidadesdoevento, $unidadescompapel)) : [];
+            // Sem designação, o curso e o projeto saem das unidades com papel de docente
+            // (o diário "Sem designação vigente" usa essas unidades).
+            $permitidas = $exigepapeldocente ? ($docencia ?: $papel) : $unidadesdoevento;
             $docenciaporevento[(int) $evento->id] = $docencia;
+            $papelporevento[(int) $evento->id] = $papel;
             // Diário sem unidade habilitada: 'designacao' quando nenhuma unidade do
             // evento tem designação vigente do usuário; 'papel' quando tem, mas sem o
             // papel de docente no curso do Moodle vinculado a ela.
@@ -991,6 +1008,9 @@ class listas_presenca {
                 'tempolimite' => self::tempo_limite_da_agenda($evento->tempolimite ?? 0),
                 'unidadeids' => $unidades,
                 'unidadesdocente' => $docenciaporevento[(int) $evento->id],
+                // Diário: unidades com papel de docente no curso do Moodle, sem exigir
+                // a designação (opção "Sem designação vigente").
+                'unidadespapel' => $papelporevento[(int) $evento->id] ?? [],
                 // Diário: por que o evento não é selecionável ('' quando é).
                 'bloqueiodocencia' => $bloqueioporevento[(int) $evento->id],
                 // Discente da subturma do evento: é quem monta a lista (§11).

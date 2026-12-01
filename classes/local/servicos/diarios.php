@@ -114,6 +114,32 @@ class diarios {
     }
 
     /**
+     * O usuário é docente: tem o papel de docente (arquétipo `teacher` ou
+     * `editingteacher`) em algum curso do Moodle. Só o docente vê a opção
+     * "Sem designação vigente" do diário; a gravação confere o papel no curso da
+     * unidade de cada evento ({@see validar_eventos()}).
+     *
+     * @param int $userid
+     * @return bool
+     */
+    public static function e_docente(int $userid): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        return $DB->record_exists_sql(
+            "SELECT 1
+               FROM {role_assignments} ra
+               JOIN {role} r ON r.id = ra.roleid
+               JOIN {context} ctx ON ctx.id = ra.contextid
+              WHERE ra.userid = :userid
+                AND ctx.contextlevel = :nivel
+                AND r.archetype IN ('teacher', 'editingteacher')",
+            ['userid' => $userid, 'nivel' => CONTEXT_COURSE]
+        );
+    }
+
+    /**
      * Estudantes do curso do Moodle (os mesmos da lista de presença).
      *
      * @param int $cursoid
@@ -203,10 +229,13 @@ class diarios {
      *
      * @param int[] $eventoids eventos da programação escolhidos
      * @param int $userid 0 = sem filtro de designação
+     * @param array $ementaids
+     * @param bool $semdesignacao filtra pelo papel de docente no curso do Moodle, não pela designação
      * @return array [{id, nome, codigo, unidadeid, unidadenome}]
      */
-    public static function conteudos(array $eventoids, int $userid = 0, array $ementaids = []): array {
-        $unidadeids = self::unidades_dos_eventos($eventoids, $userid);
+    public static function conteudos(array $eventoids, int $userid = 0, array $ementaids = [],
+            bool $semdesignacao = false): array {
+        $unidadeids = self::unidades_dos_eventos($eventoids, $userid, $semdesignacao);
         if (!$unidadeids) {
             return [];
         }
@@ -221,12 +250,13 @@ class diarios {
      *
      * @param int[] $eventoids eventos da programação escolhidos
      * @param int $userid 0 = sem filtro de designação
+     * @param bool $semdesignacao filtra pelo papel de docente no curso do Moodle, não pela designação
      * @return array [{id, nome, codigo}]
      */
-    public static function ementas(array $eventoids, int $userid = 0): array {
+    public static function ementas(array $eventoids, int $userid = 0, bool $semdesignacao = false): array {
         global $DB;
 
-        $unidadeids = self::unidades_dos_eventos($eventoids, $userid);
+        $unidadeids = self::unidades_dos_eventos($eventoids, $userid, $semdesignacao);
         if (!$unidadeids) {
             return [];
         }
@@ -257,9 +287,10 @@ class diarios {
      *
      * @param int[] $eventoids
      * @param int $userid 0 = sem filtro de designação
+     * @param bool $semdesignacao "Sem designação vigente": filtra pelo papel de docente
      * @return array<int, int> id => id
      */
-    private static function unidades_dos_eventos(array $eventoids, int $userid = 0): array {
+    private static function unidades_dos_eventos(array $eventoids, int $userid = 0, bool $semdesignacao = false): array {
         global $DB;
 
         $ids = comum::ids_array($eventoids);
@@ -279,7 +310,9 @@ class diarios {
             }
         }
         if ($userid > 0) {
-            $docencia = array_flip(docencias::unidades_em_vigor($userid));
+            $docencia = array_flip($semdesignacao
+                ? listas_presenca::unidades_com_papel_docente(array_values($unidadeids), $userid)
+                : docencias::unidades_em_vigor($userid));
             $unidadeids = array_intersect_key($unidadeids, $docencia);
         }
         return $unidadeids;
@@ -430,12 +463,18 @@ class diarios {
      * Moodle, formam um encontro (mesmo dia, início e término e unidade em comum) e
      * o usuário tem designação em vigor **e** papel de docente na unidade de cada um.
      *
+     * Com `$semdesignacao` (opção "Sem designação vigente" do diário), a designação
+     * não é exigida: basta o papel de docente no curso do Moodle da unidade — a
+     * opção só existe para quem é docente.
+     *
      * @param int[] $eventoids
      * @param int $cursoid curso do Moodle
      * @param int $userid
+     * @param bool $semdesignacao dispensa a designação vigente (exige o papel de docente)
      * @return array eventos (com `unidadesdesignadas`)
      */
-    public static function validar_eventos(array $eventoids, int $cursoid, int $userid): array {
+    public static function validar_eventos(array $eventoids, int $cursoid, int $userid,
+            bool $semdesignacao = false): array {
         global $DB;
         if ($cursoid <= 0 || !$DB->record_exists('course', ['id' => $cursoid])) {
             throw new \moodle_exception('erro_diario_curso_invalido', 'local_gestaoacademica');
@@ -456,6 +495,16 @@ class diarios {
                 throw new \moodle_exception('erro_diario_eventos_incompativeis', 'local_gestaoacademica');
             }
             $encontro = $chave;
+        }
+        if ($semdesignacao) {
+            foreach ($eventos as $indice => $evento) {
+                $compapel = listas_presenca::unidades_com_papel_docente($evento['unidadeids'], $userid);
+                if (!$compapel) {
+                    throw new \moodle_exception('erro_diario_sem_papel_docente', 'local_gestaoacademica');
+                }
+                $eventos[$indice]['unidadesdesignadas'] = array_values($compapel);
+            }
+            return $eventos;
         }
         $unidadesdocente = docencias::unidades_em_vigor($userid);
         foreach ($eventos as $indice => $evento) {
@@ -478,11 +527,12 @@ class diarios {
      * @param int $cursoid curso do Moodle
      * @param int[] $eventoids
      * @param int $userid
+     * @param bool $semdesignacao opção "Sem designação vigente"
      * @return array{estudantes: array[], registros: array, comlista: bool, ausentes: int}
      */
-    public static function dados(int $cursoid, array $eventoids, int $userid): array {
+    public static function dados(int $cursoid, array $eventoids, int $userid, bool $semdesignacao = false): array {
         global $DB;
-        $eventos = self::validar_eventos($eventoids, $cursoid, $userid);
+        $eventos = self::validar_eventos($eventoids, $cursoid, $userid, $semdesignacao);
         $presentes = self::estudantes_do_diario($cursoid, array_column($eventos, 'id'));
         $registros = [];
         if ($presentes['estudantes']) {
@@ -506,14 +556,20 @@ class diarios {
      * escolhida para ele); o mesmo vale para todos os eventos do encontro. Linha
      * existente (evento × discente) é atualizada.
      *
-     * @param array $dados cursoid, eventos, alunos [{userid, observacao, fatolegendaids, metodologiaids, ementaids, conteudoids}]
+     * Com `semdesignacao` (opção "Sem designação vigente"), a linha grava a opção e o
+     * nome do docente que registrou (`docentenome`).
+     *
+     * @param array $dados cursoid, eventos, semdesignacao, alunos [{userid, observacao, fatolegendaids, metodologiaids, ementaids, conteudoids}]
      * @param int $userid
      * @return int discentes gravados
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
         $cursoid = (int) ($dados['cursoid'] ?? 0);
-        $eventos = self::validar_eventos(comum::ids_array($dados['eventos'] ?? []), $cursoid, $userid);
+        $semdesignacao = !empty($dados['semdesignacao']);
+        $eventos = self::validar_eventos(comum::ids_array($dados['eventos'] ?? []), $cursoid, $userid, $semdesignacao);
+        // Nome do docente gravado na linha (fica mesmo se o usuário mudar de nome).
+        $docentenome = $semdesignacao ? (string) (usuarios::nomes_por_ids([$userid])[$userid] ?? '') : '';
         $eventoids = array_column($eventos, 'id');
         $presentes = self::estudantes_do_diario($cursoid, $eventoids);
         if (!$presentes['comlista']) {
@@ -530,11 +586,11 @@ class diarios {
 
         $fatosvalidos = array_flip(array_map('intval', array_column(legendas::listar(legendas::SERVICO_DIARIO), 'id')));
         $ementaspermitidas = [];
-        foreach (self::ementas($eventoids, $userid) as $ementa) {
+        foreach (self::ementas($eventoids, $userid, $semdesignacao) as $ementa) {
             $ementaspermitidas[(int) $ementa['id']] = true;
         }
         $conteudoementas = [];
-        foreach (self::conteudos($eventoids, $userid) as $conteudo) {
+        foreach (self::conteudos($eventoids, $userid, [], $semdesignacao) as $conteudo) {
             $conteudoementas[(int) $conteudo['id']] = $conteudo['ementaids'] ?? [];
         }
         $metodologias = array_flip(array_map('intval', $DB->get_fieldset_select(metodologias::TABELA, 'id', '1 = 1')));
@@ -600,6 +656,8 @@ class diarios {
                     'starttime' => (string) $evento['starttime'],
                     'endtime' => (string) $evento['endtime'],
                     'unidadeids' => json_encode($evento['unidadesdesignadas']),
+                    'semdesignacao' => $semdesignacao ? 1 : 0,
+                    'docentenome' => $docentenome,
                     'timemodified' => $agora,
                     'usermodified' => $userid,
                 ]);
@@ -642,6 +700,9 @@ class diarios {
             'conteudoids' => comum::ids_array(json_decode((string) $linha->conteudoids, true)),
             'usermodified' => (int) $linha->usermodified,
             'timemodified' => (int) $linha->timemodified,
+            // Registrado pela opção "Sem designação vigente", com o nome do docente.
+            'semdesignacao' => (int) ($linha->semdesignacao ?? 0) === 1,
+            'docentenome' => (string) ($linha->docentenome ?? ''),
         ];
     }
 
@@ -791,7 +852,12 @@ class diarios {
                 $g['unidades'][$unidade['id']] = $unidade;
             }
             if ($linha['registradopor'] !== '') {
-                $g['registradopor'][$linha['registradopor']] = $linha['registradopor'];
+                // Registro pela opção "Sem designação vigente": o nome do docente gravado e a opção.
+                $quem = $linha['semdesignacao']
+                    ? ($linha['docentenome'] !== '' ? $linha['docentenome'] : $linha['registradopor'])
+                        . ' (sem designação vigente)'
+                    : $linha['registradopor'];
+                $g['registradopor'][$quem] = $quem;
             }
             $g['timemodified'] = max($g['timemodified'], (int) $linha['timemodified']);
             $g['discentes'][] = [

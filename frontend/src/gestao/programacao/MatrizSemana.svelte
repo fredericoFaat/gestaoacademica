@@ -15,6 +15,7 @@
     import { semanaDoDia } from '../../lib/calendario';
     import type { ConfigApp } from '../../lib/mount';
     import GradeSemana from './GradeSemana.svelte';
+    import { filtrarLinhas, resumoDasLinhas, type ResumoEventos } from './matriz';
     import type { DiaGrade, EventoMatriz, LinhaMatriz, MatrizProgramacao } from './tipos';
 
     let {
@@ -25,6 +26,10 @@
         versao = 0,
         card,
         marcados = $bindable([]),
+        filtro = '',
+        resumo = $bindable({ eventos: 0, avulsos: 0, unidades: 0 }),
+        ferramentas,
+        acoesDia,
     }: {
         config: ConfigApp;
         /** Modalidade de horário herdada pelas agendas (as colunas). */
@@ -42,6 +47,14 @@
          * multiseleção vale entre semanas (o dia de outra semana continua marcado).
          */
         marcados?: string[];
+        /** Texto do filtro da programação: recorta os eventos de cada dia. */
+        filtro?: string;
+        /** Totais da semana (já com o filtro), para os indicadores do painel. */
+        resumo?: ResumoEventos;
+        /** Controles à esquerda do período (o campo do filtro). */
+        ferramentas?: Snippet;
+        /** Ações no cabeçalho de cada dia (`aaaa-mm-dd`). */
+        acoesDia?: Snippet<[string]>;
     } = $props();
 
     let semana = $derived(semanaDoDia(dia));
@@ -59,9 +72,13 @@
         return matriz ? [{
             data,
             slots: matriz.slots,
-            linhas: (matriz.linhas ?? []).filter((linha) => agendaids.includes(linha.agendaid)),
+            linhas: filtrarLinhas((matriz.linhas ?? []).filter((linha) => agendaids.includes(linha.agendaid)), filtro),
         }] : [];
     }));
+
+    $effect(() => {
+        resumo = resumoDasLinhas(dias.flatMap((item) => item.linhas));
+    });
 
     async function carregar(datas: string[], modalidade: number, ids: number[]): Promise<void> {
         const pedido = ++requisicao;
@@ -96,5 +113,5 @@
     });
 </script>
 
-<GradeSemana bind:dia bind:marcados marcavel {dias} {carregando} {erro} {card}
+<GradeSemana bind:dia bind:marcados marcavel recolhidos {dias} {carregando} {erro} {card} {ferramentas} {acoesDia}
     aviso={modalidadeid <= 0 ? 'Defina a modalidade de horário das agendas para ver as matrizes da semana.' : ''} />

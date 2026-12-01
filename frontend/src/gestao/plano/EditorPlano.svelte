@@ -46,7 +46,7 @@
     }
 
     let {
-        config, cursoid, unidadeid, plano, versao, aoSalvo, aoErro,
+        config, cursoid, unidadeid, plano, versao, aoSalvo, aoErro, eventosiniciais = [],
     }: {
         config: ConfigApp;
         cursoid: number;
@@ -56,7 +56,15 @@
         versao: number;
         aoSalvo: (mensagem: string) => void | Promise<void>;
         aoErro: (mensagem: string) => void;
+        /**
+         * Eventos do atalho "Montar plano" da Programação: na primeira carga o
+         * calendário abre no dia do primeiro deles e todos entram marcados.
+         */
+        eventosiniciais?: number[];
     } = $props();
+
+    // Os eventos do atalho valem só na primeira carga.
+    let eventosIniciaisAplicados = false;
 
     // Dia do calendário (o mesmo das agendas filtradas).
     let dia = $state(0);
@@ -196,6 +204,17 @@
         if (versao >= 0) {
             untrack(() => {
                 carregarRascunho();
+                if (!eventosIniciaisAplicados) {
+                    eventosIniciaisAplicados = true;
+                    const pedidos = new Set(eventosiniciais.map(Number));
+                    const iniciais = eventosEditaveis.filter((e) => pedidos.has(Number(e.id)));
+                    if (iniciais.length) {
+                        dia = diaDoEvento(iniciais[0]);
+                        mes = inicioDoMes(new Date(dia * 1000));
+                        agendas = [];
+                        eventosAlvo = iniciais.map((e) => e.id);
+                    }
+                }
                 if (dia === 0) {
                     const primeiro = eventosEditaveis[0];
                     if (primeiro) {
@@ -335,6 +354,16 @@
             && (agendas.length === 0 || agendas.includes(e.agenda))).length;
     }
 
+    /**
+     * Eventos do dia que já têm registro no plano (em algum tópico do rascunho:
+     * o gravado e o aplicado ainda não salvo), com o mesmo filtro de agendas.
+     */
+    function noPlanoDoDia(ts: number): number {
+        return eventosEditaveis.filter((e) => diaDoEvento(e) === ts
+            && (agendas.length === 0 || agendas.includes(e.agenda))
+            && topicosPorEvento.has(e.id)).length;
+    }
+
     function rotuloDoEvento(eventoid: number): string {
         const evento = eventoPorId.get(eventoid);
         if (!evento) return `Instrução #${eventoid} (fora da programação)`;
@@ -396,9 +425,6 @@
         <!-- Passo 1a: os tópicos que recebem as escolhas -->
         <aside class="gs-pl-ed-coluna gs-pl-ed-topicos" aria-label="Tópicos do curso">
             <h5 class="gs-pl-ed-titulo">1. Tópicos</h5>
-            <p class="gs-pl-ed-ajuda">
-                Marque um ou mais tópicos: as escolhas e as instruções valem para cada um deles.
-            </p>
             <div class="gs-pl-ed-chips">
                 <button type="button" class="gs-pl-ed-chip"
                     onclick={() => (topicosAlvo = plano.topicos.map((topico) => topico.sectionid))}>Todos</button>
@@ -429,10 +455,14 @@
             <CalendarioMes titulo="Calendário da unidade" rotulo={mesAno(mes)} {celulas}
                 aoAnterior={() => (mes = mesAnterior(mes))} aoSeguinte={() => (mes = mesSeguinte(mes))}
                 aoDia={(novo) => (dia = novo)} rotuloDia={(celula) => dataCurta(celula.data)}
-                selecionado={(ts) => ts === dia} contagem={contagemDoDia} />
+                selecionado={(ts) => ts === dia} contagem={contagemDoDia} destaque={noPlanoDoDia} />
             <p class="gs-pl-ed-legenda">
                 <span class="gs-pl-ed-legenda-marca" aria-hidden="true"></span>
                 Dia com instruções da unidade didática
+            </p>
+            <p class="gs-pl-ed-legenda">
+                <span class="gs-pl-ed-legenda-marca gs-pl-ed-legenda-plano" aria-hidden="true"></span>
+                ✓ Instruções já registradas no plano
             </p>
 
             <h5 class="gs-pl-ed-titulo">2. Metodologias, ementas e conteúdos</h5>
@@ -469,10 +499,6 @@
         <!-- Passo 2: os eventos do dia que recebem as escolhas -->
         <div class="gs-pl-ed-coluna gs-pl-ed-dia">
             <h5 class="gs-pl-ed-dia-titulo" aria-live="polite">{dia ? dataPorExtenso(dia) : 'Escolha um dia no calendário'}</h5>
-            <p class="gs-pl-ed-ajuda">
-                Marque as instruções deste dia e troque de dia para marcar outras: o Aplicar leva as escolhas a
-                todas as marcadas de uma vez.
-            </p>
             {#if !dia}
                 <p class="sys-muted">Escolha um dia no calendário para ver e marcar as instruções.</p>
             {:else if eventosDoDia.length === 0}
@@ -489,7 +515,8 @@
                 {#each eventosDoDia as evento (evento.id)}
                     {@const marcado = eventosAlvo.includes(evento.id)}
                     {@const nosTopicos = topicosPorEvento.get(evento.id) ?? []}
-                    <article class="gs-pl-ed-evento" class:gs-pl-ed-evento-marcado={marcado}>
+                    <article class="gs-pl-ed-evento" class:gs-pl-ed-evento-marcado={marcado}
+                        class:gs-pl-ed-evento-noplano={nosTopicos.length > 0}>
                         <label class="gs-pl-ed-evento-cabecalho">
                             <input type="checkbox" checked={marcado} onchange={() => alternarEvento(evento.id)} />
                             <span class="gs-pl-ed-evento-hora">{evento.starttime}–{evento.endtime}</span>
@@ -505,7 +532,8 @@
                         </label>
                         {#if nosTopicos.length > 0}
                             <p class="gs-pl-ed-evento-plano">
-                                No plano: {nosTopicos.map((topico) => `${topico.numero}. ${topico.nome}`).join(' · ')}
+                                <Selo tom="sucesso" tamanho="sm">✓ No plano</Selo>
+                                {nosTopicos.map((topico) => `${topico.numero}. ${topico.nome}`).join(' · ')}
                             </p>
                         {/if}
                     </article>
@@ -553,7 +581,7 @@
 
     <!-- O plano do rascunho, tópico a tópico (o que o Salvar grava) -->
     <section class="gs-pl-ed-plano" aria-labelledby="gs-pl-ed-plano-titulo">
-        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Instruções no plano ({totalNoPlano})</h5>
+        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Tempos de instruções no plano ({totalNoPlano})</h5>
         {#if totalNoPlano === 0}
             <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas e conteúdos e depois as instruções.</p>
         {:else}
@@ -569,6 +597,9 @@
                                 <li class="gs-pl-ed-mini">
                                     <div class="gs-pl-ed-mini-texto">
                                         <strong>{rotuloDoEvento(eventoid)}</strong>
+                                        {#if eventoPorId.get(eventoid)?.agenda}
+                                            <span>Agenda: {eventoPorId.get(eventoid)?.agenda}</span>
+                                        {/if}
                                         {#if escolha.metodologiaids.length > 0}
                                             <span class="gs-pl-ed-mini-metodos">Metodologias: {nomesMetodologias(escolha.metodologiaids)}</span>
                                         {/if}
@@ -700,11 +731,6 @@
         text-transform: uppercase;
         color: var(--sys-muted);
     }
-    .gs-pl-ed-ajuda {
-        margin: 0;
-        font-size: 0.78rem;
-        color: var(--sys-muted);
-    }
     .gs-pl-ed-curso {
         margin: 0.25rem 0 0;
         font-size: 0.78rem;
@@ -764,6 +790,9 @@
         display: inline-block;
         width: 0.7rem;
         height: 0.7rem;
+        background: var(--sys-dark);
+    }
+    .gs-pl-ed-legenda-plano {
         background: var(--color-success);
     }
     .gs-pl-ed-escolhas {
@@ -881,6 +910,10 @@
         gap: 0.45rem;
         border: 1px solid var(--color-base-300);
         background: var(--sys-superficie);
+    }
+    /* Evento já registrado no plano: faixa verde (a marcação, azul, prevalece). */
+    .gs-pl-ed-evento-noplano {
+        border-inline-start: 3px solid var(--color-success);
     }
     .gs-pl-ed-evento-marcado {
         border-inline-start: 3px solid var(--color-primary-700);

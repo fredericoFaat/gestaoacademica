@@ -4890,6 +4890,26 @@ vazia = ausente sem motivo, como no formulário).
     (`estudantes_das_subturmas()`) filtradas pelos inscritos no curso do Moodle da
     unidade; evento sem subturma cai na turma do projeto.
 
+    **Desenho da matriz (versão `2026111794`, `Painel de Programação.png`)**: a
+    Programação, a lista de presença e o diário de aprendizagem (e o diário de
+    rotina, pela mesma `MatrizSelecaoEventos`) usam a **mesma UI**: a barra
+    `programacao/BarraProgramacao.svelte` (Curso com ícone, Agendas em
+    `MultiSelect`, os indicadores da semana — agendas, eventos e unidades — e a
+    ação da tela, o Novo evento da Programação), a faixa `FaixaMatriz.svelte`
+    (modalidade herdada e dia escolhido, com o Replicar da Programação), o campo
+    `CampoFiltro.svelte` ("Filtrar na programação…", `filtrarLinhas()` de
+    `matriz.ts`) e a `GradeSemana` (período com setas e seletor de data,
+    Semana anterior/Próxima semana, dias recolhíveis com as contagens; o dia com
+    evento abre aberto e abrir o dia o escolhe), com o card compacto do
+    `CartaoMatriz` (`compacto`: faixa da cor da unidade, subturmas, N/M em selo
+    verde; na seleção, a caixa de marcação no canto e os selos). A tabela traz as
+    subturmas em selo na coluna da agenda; a coluna Intervalo do modelo saiu. O
+    antigo `MatrizAgendaEvento.svelte` (legenda, campo Dia) foi removido; o texto
+    abaixo sobre ele é histórico. Os totais da semana sobem por `bind:resumo`
+    (`MatrizSemana`/`MatrizSelecaoEventos`). O formulário usa `.gs-prog-form`
+    (`gestao/app.css`), que dá `minmax(0, 1fr)` e `min-width: 0` ao formulário e
+    aos fieldsets, para nada passar da borda do card.
+
     **Matriz agenda × evento (componente compartilhado)**: Programação, lista de
     presença e diário de instrução usam o mesmo bloco,
     `gestao/programacao/MatrizAgendaEvento.svelte` — título com o dia e o resumo,

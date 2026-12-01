@@ -194,7 +194,8 @@
                                         {#if motivoPlano(evento) === 'unidade'}
                                             <span class="gs-evento-unidades">
                                                 <AvisoSemPlano unidadeid={evento.unidadeids[0] ?? 0}
-                                                    motivo="unidade" />
+                                                    motivo="unidade"
+                                                    eventoids={evento.ids ?? (evento.id ? [evento.id] : [])} />
                                             </span>
                                         {/if}
                                         {#if (evento.agendas ?? []).length > 1}

@@ -23,6 +23,7 @@
         selecionado = undefined,
         ferramentas = undefined,
         contagem = undefined,
+        destaque = undefined,
     }: {
         titulo: string;
         rotulo: string;
@@ -37,6 +38,11 @@
         ferramentas?: Snippet;
         /** Quantidade de eventos do dia: o calendário desenha o badge do daisyUI. */
         contagem?: (data: number) => number;
+        /**
+         * Quantos eventos do dia já estão registrados (o plano de aprendizagem):
+         * com valor &gt; 0 o dia ganha o anel verde e o selo "✓N".
+         */
+        destaque?: (data: number) => number;
     } = $props();
 
     // Hoje é marcado na grade (contorno amarelo) e no nome acessível do dia: sem
@@ -73,12 +79,14 @@
                     <td>
                         {#if celula}
                             {@const marcado = selecionado ? selecionado(celula.data) : false}
+                            {@const registrados = destaque ? destaque(celula.data) : 0}
                             <button type="button" class="gs-dia"
                                 class:gs-dia-selecionado={marcado}
+                                class:gs-dia-destaque={registrados > 0}
                                 class:gs-dia-hoje={celula.data === hoje}
                                 aria-pressed={selecionado ? marcado : undefined}
                                 aria-current={celula.data === hoje ? 'date' : undefined}
-                                aria-label={`${rotuloDia(celula)}${celula.data === hoje ? ', hoje' : ''}`}
+                                aria-label={`${rotuloDia(celula)}${celula.data === hoje ? ', hoje' : ''}${registrados > 0 ? `, ${registrados} no plano` : ''}`}
                                 onclick={() => aoDia(celula.data)}>
                                 {celula.dia}
                                 {#if celula.data === hoje}
@@ -89,6 +97,9 @@
                                     {#if total > 0}
                                         <Selo tom="neutro" tamanho="sm" classe="gs-dia-badge" oculto>{total}</Selo>
                                     {/if}
+                                {/if}
+                                {#if registrados > 0}
+                                    <Selo tom="sucesso" tamanho="sm" classe="gs-dia-badge-destaque" oculto>✓{registrados}</Selo>
                                 {/if}
                             </button>
                         {/if}
@@ -176,6 +187,19 @@
         background: var(--color-primary-content);
         border-color: var(--color-primary-content);
         color: var(--color-primary);
+    }
+    /* Dia com eventos já registrados (plano de aprendizagem): anel verde e o
+       selo "✓N" ao lado da contagem. */
+    .gs-dia-destaque {
+        border-color: var(--color-success);
+        box-shadow: inset 0 0 0 2px var(--color-success);
+    }
+    .gs-dia :global(.gs-dia-badge-destaque) {
+        min-height: 1.05rem;
+        padding: 0 0.25rem;
+        background: var(--color-success);
+        border-color: var(--color-success);
+        color: var(--color-primary-content);
     }
     /* Dia atual: anel e fundo do acento, mais o rótulo “hoje” abaixo do número.
        O anel continua visível quando o dia está marcado, para o usuário não

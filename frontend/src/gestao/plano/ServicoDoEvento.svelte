@@ -15,7 +15,7 @@
      */
     import { onMount } from 'svelte';
 
-    type FluxoDoEvento = 'diario' | 'listapresenca';
+    type FluxoDoEvento = 'diario' | 'listapresenca' | 'rotina';
 
     let { apiUrl, fluxo, eventoid, aoFechar }: {
         /** `config.apiUrl` (…/local/gestaoacademica/ajax/api.php): base do `embutido.php`. */
@@ -28,6 +28,7 @@
     const TITULOS: Record<FluxoDoEvento, string> = {
         listapresenca: 'Nova lista de presença',
         diario: 'Novo diário de aprendizagem',
+        rotina: 'Novo diário de rotina',
     };
 
     let dialogo: HTMLDialogElement | undefined = $state();
@@ -35,6 +36,8 @@
         const u = new URL('../embutido.php', new URL(apiUrl, window.location.href));
         u.searchParams.set('fluxo', fluxo);
         u.searchParams.set('eventoid', String(eventoid));
+        // O <dialog> já traz o título: a página embutida esconde o cabeçalho do card.
+        u.searchParams.set('origem', 'plano');
         return u.toString();
     });
 

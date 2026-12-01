@@ -31,6 +31,8 @@
     import AvisoSemPlano from './programacao/AvisoSemPlano.svelte';
     import MatrizSelecaoEventos from './programacao/MatrizSelecaoEventos.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import BarraProgramacao from './programacao/BarraProgramacao.svelte';
+    import type { ResumoEventos } from './programacao/matriz';
     import PlanoEventosDiario, { type LinhaPlano } from './PlanoEventosDiario.svelte';
     import PlanoDiscenteDiario, { type SituacaoDiscentePlano } from './PlanoDiscenteDiario.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -95,13 +97,34 @@
     // servidor): a gestão recebe todos; os demais, só os que têm unidade didática
     // com designação vigente. null = a leitura falhou (a lista fica sem filtro).
     let cursosPermitidos = $state<number[] | null>(null);
+    // Opção "Sem designação vigente": só para quem é docente (papel de docente em
+    // algum curso do Moodle). Marcada, o evento é liberado pelo papel de docente no
+    // curso da unidade, sem a designação; o registro grava a opção e o docente.
+    let ehDocente = $state(false);
+    let nomeDocente = $state('');
+    let semDesignacao = $state(false);
+
+    /** Trocar a opção muda a regra da seleção: os eventos escolhidos saem. */
+    function alternarSemDesignacao(marcado: boolean): void {
+        semDesignacao = marcado;
+        erro = '';
+        diarioAberto = false;
+        selecionados = [];
+    }
+
+    /** Unidades que liberam o evento na regra atual (designação ou só o papel de docente). */
+    function unidadesLiberadas(evento: ListaPresencaEventoMoodle): number[] {
+        return semDesignacao ? (evento.unidadespapel ?? []) : evento.unidadesdocente;
+    }
     // Filtro das agendas pelo curso acadêmico da agenda: 0 = nenhum, -1 = sem curso.
     let cursoFiltro = $state(0);
+    // Totais da semana da matriz: os indicadores da barra (desenho da Programação).
+    let resumoSemana = $state<ResumoEventos>({ eventos: 0, avulsos: 0, unidades: 0 });
     let cursosDasAgendas = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const agenda of agendas) {
             const id = Number(agenda.cursoid ?? 0);
-            const permitido = cursosPermitidos === null || cursosPermitidos.includes(id);
+            const permitido = semDesignacao || cursosPermitidos === null || cursosPermitidos.includes(id);
             if (id > 0 && permitido && !mapa.has(id)) mapa.set(id, agenda.cursonome || `#${id}`);
         }
         return [...mapa].map(([id, nome]) => ({ id, nome }));
@@ -178,7 +201,7 @@
     let inicializadoDaChave = '';
 
     function podeSelecionarEvento(evento: ListaPresencaEventoMoodle): boolean {
-        return evento.unidadesdocente.length > 0 && (evento.listas ?? 0) > 0
+        return unidadesLiberadas(evento).length > 0 && (evento.listas ?? 0) > 0
             && evento.planejado === true && mesmoEncontro(evento);
     }
 
@@ -202,7 +225,7 @@
      * que o formulário oferece); sem designada, a primeira unidade do evento.
      */
     function unidadeDoPlano(evento: ListaPresencaEventoMoodle): number {
-        return evento.unidadesdocente[0] ?? evento.unidadeids[0] ?? 0;
+        return unidadesLiberadas(evento)[0] ?? evento.unidadeids[0] ?? 0;
     }
 
     function alternarEvento(evento: ListaPresencaEventoMoodle): void {
@@ -211,9 +234,15 @@
             selecionados = selecionados.filter((item) => item.id !== evento.id);
             return;
         }
-        if (evento.unidadesdocente.length === 0) {
+        if (semDesignacao && unidadesLiberadas(evento).length === 0) {
+            erro = 'Você não tem o papel de docente no curso do Moodle de nenhuma unidade didática deste evento.';
+            return;
+        }
+        if (!semDesignacao && evento.unidadesdocente.length === 0) {
             erro = evento.bloqueiodocencia === 'designacao'
-                ? 'Você não tem designação vigente em nenhuma unidade didática deste evento.'
+                ? (ehDocente
+                    ? 'Você não tem designação vigente em nenhuma unidade didática deste evento: marque “Sem designação vigente” para selecioná-lo.'
+                    : 'Você não tem designação vigente em nenhuma unidade didática deste evento.')
                 : 'Este evento não tem unidade didática com designação sua em vigor e papel de docente no curso do Moodle.';
             return;
         }
@@ -265,7 +294,7 @@
         const r = await operationApi<{
             estudantes: Estudante[]; registros: Record<number, RegistroPlano>; comlista: boolean; ausentes: number;
             presentes?: number;
-        }>(config.apiUrl, config.sesskey, 'diario_dados', { cursoid, eventos });
+        }>(config.apiUrl, config.sesskey, 'diario_dados', { cursoid, eventos, semdesignacao: semDesignacao });
         if (minha !== geracaoDados) return;
         carregandoDados = false;
         if (!r.ok) {
@@ -307,7 +336,8 @@
             todosConteudos = [];
             return;
         }
-        const r = await operationApi<{ ementas: Opcao[] }>(config.apiUrl, config.sesskey, 'diario_ementas', { eventos });
+        const r = await operationApi<{ ementas: Opcao[] }>(config.apiUrl, config.sesskey, 'diario_ementas',
+            { eventos, semdesignacao: semDesignacao });
         if (minha !== geracaoCatalogo) return;
         ementasDisponiveis = r.ok ? r.ementas : [];
         const ids = ementasDisponiveis.map((ementa) => ementa.id);
@@ -316,7 +346,7 @@
             return;
         }
         const c = await operationApi<{ conteudos: (Opcao & { ementaids?: number[] })[] }>(
-            config.apiUrl, config.sesskey, 'diario_conteudos', { eventos, ementaids: ids });
+            config.apiUrl, config.sesskey, 'diario_conteudos', { eventos, ementaids: ids, semdesignacao: semDesignacao });
         if (minha !== geracaoCatalogo) return;
         todosConteudos = c.ok ? c.conteudos : [];
     }
@@ -482,6 +512,8 @@
         const r = await operationApi<{ total: number }>(config.apiUrl, config.sesskey, 'diario_salvar', {
             cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
+            // Opção "Sem designação vigente": o servidor grava a opção e o nome do docente.
+            semdesignacao: semDesignacao,
             alunos: discentes.map((discente) => ({
                 userid: discente.id,
                 observacao: (observacoes[discente.id] ?? '').trim(),
@@ -545,10 +577,15 @@
             operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
                 config.apiUrl, config.sesskey, 'programacao_listar'),
             operationApi<{ metodologias: Opcao[] }>(config.apiUrl, config.sesskey, 'diario_metodologias'),
-            operationApi<{ cursos: { id: number }[] }>(config.apiUrl, config.sesskey, 'diario_cursos'),
+            operationApi<{ cursos: { id: number }[]; docente?: boolean; docentenome?: string }>(
+                config.apiUrl, config.sesskey, 'diario_cursos'),
         ]);
         carregando = false;
-        if (cursosR.ok) cursosPermitidos = cursosR.cursos.map((curso) => Number(curso.id));
+        if (cursosR.ok) {
+            cursosPermitidos = cursosR.cursos.map((curso) => Number(curso.id));
+            ehDocente = cursosR.docente === true;
+            nomeDocente = cursosR.docentenome ?? '';
+        }
         if (legendasR.ok) {
             legendas = legendasR.registros;
             categorias = legendasR.categorias ?? [];
@@ -615,41 +652,48 @@
                 sem opções até ela ser cadastrada em <strong>Modalidade de legenda</strong>.
             </Alerta>
         {/if}
-        <form class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form gs-prog-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Eventos da programação
                 </legend>
-                <label class="sys-label" for="gs-di-curso">Curso</label>
-                <select id="gs-di-curso" class="sys-selecao" value={cursoFiltro}
-                    onchange={(evento) => filtrarAgendas(Number(evento.currentTarget.value))}>
-                    <option value={0}>Selecione o curso…</option>
-                    <option value={-1}>Sem curso</option>
-                    {#each cursosDasAgendas as curso (curso.id)}
-                        <option value={curso.id}>{curso.nome}</option>
-                    {/each}
-                </select>
-                {#if cursosDasAgendas.length === 0 && cursosPermitidos !== null}
-                    <p class="sys-vazio">
-                        {#if config.podeGerir === true}
-                            Nenhum curso acadêmico cadastrado tem agenda na programação.
-                        {:else}
-                            Nenhum curso acadêmico tem designação vigente sua em alguma unidade didática: o
-                            diário de aprendizagem só lista esses cursos.
-                        {/if}
-                    </p>
+                <!-- A mesma barra da Programação: curso, agendas e os indicadores da semana. -->
+                <BarraProgramacao id="gs-di" {cursoFiltro} cursos={cursosDasAgendas} aoCurso={filtrarAgendas}
+                    {opcoesAgendas} bind:agendaids rotuloAgendas="Agendas da programação" resumo={resumoSemana}>
+                    {#if cursosDasAgendas.length === 0 && cursosPermitidos !== null}
+                        <p class="sys-vazio">
+                            {#if config.podeGerir === true}
+                                Nenhum curso acadêmico cadastrado tem agenda na programação.
+                            {:else}
+                                Nenhum curso acadêmico tem designação vigente sua em alguma unidade didática: o
+                                diário de aprendizagem só lista esses cursos.
+                            {/if}
+                        </p>
+                    {/if}
+                </BarraProgramacao>
+
+                {#if ehDocente}
+                    <!-- Só para quem é docente: libera os eventos pelo papel de docente no
+                         curso do Moodle da unidade, sem a designação vigente. -->
+                    <label class="gs-di-semdesignacao">
+                        <input type="checkbox" checked={semDesignacao}
+                            onchange={(e) => alternarSemDesignacao(e.currentTarget.checked)} />
+                        <span>
+                            <strong>Sem designação vigente</strong>
+                            <span class="sys-muted">
+                                Selecionar eventos das unidades didáticas em que você é docente no curso do Moodle,
+                                sem designação em vigor. O diário registra a opção e o seu nome{nomeDocente ? ` (${nomeDocente})` : ''}.
+                            </span>
+                        </span>
+                    </label>
                 {/if}
-                {#if cursoFiltro !== 0}
-                    <MultiSelect rotulo="Agendas da programação" opcoes={opcoesAgendas}
-                        bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
-                {/if}
-            </fieldset>
 
             {#if cursoFiltro !== 0 && agendaids.length > 0}
                 <!-- Matriz agenda × evento (a mesma da Programação e da lista de presença):
                      só seleciona eventos com lista de presença e designação em vigor. -->
                 <MatrizSelecaoEventos {config} id="gs-di-matriz" {agendaids} {agendas} {modalidades}
                     diario mostrarSelecionados={false} bind:dia={diaMatriz} {selecionados} versao={versaoMatriz}
+                    bind:resumo={resumoSemana}
                     podeSelecionar={podeSelecionarEvento}
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>
                     {#snippet selos(evento, marcado)}
@@ -658,27 +702,58 @@
                                 {evento.diarios} no plano
                             </Selo>
                         {/if}
-                        {#if !marcado && evento.unidadesdocente.length === 0 && evento.bloqueiodocencia === 'designacao'}
+                        {#if !marcado && semDesignacao && unidadesLiberadas(evento).length === 0}
+                            <Selo tom="aviso" tamanho="sm"
+                                titulo="Sem papel de docente no curso do Moodle da unidade didática do evento">
+                                Sem papel de docente
+                            </Selo>
+                        {:else if !marcado && semDesignacao && evento.unidadesdocente.length === 0}
+                            <Selo tom="info" tamanho="sm"
+                                titulo="Selecionável pela opção Sem designação vigente (papel de docente no curso do Moodle)">
+                                Sem designação vigente
+                            </Selo>
+                        {:else if !marcado && !semDesignacao && evento.unidadesdocente.length === 0 && evento.bloqueiodocencia === 'designacao'}
                             <Selo tom="aviso" tamanho="sm" titulo="Sem designação vigente na unidade didática do evento">
                                 Sem designação vigente
                             </Selo>
-                        {:else if !marcado && evento.unidadesdocente.length === 0}
+                        {:else if !marcado && !semDesignacao && evento.unidadesdocente.length === 0}
                             <Selo tom="aviso" tamanho="sm"
                                 titulo="Com designação vigente, mas sem papel de docente no curso do Moodle da unidade didática do evento">
                                 Sem papel de docente
                             </Selo>
-                        {:else if !marcado && (evento.listas ?? 0) === 0}
+                        {/if}
+                        <!-- Lista e plano são exigências independentes da designação:
+                             aparecem sempre que faltam, junto do selo da designação, para
+                             quem não pode selecionar ver tudo o que falta de uma vez. -->
+                        {#if !marcado && (evento.listas ?? 0) === 0}
                             <Selo tom="aviso" tamanho="sm" titulo="O evento ainda não tem lista de presença">
                                 Sem lista de presença
                             </Selo>
-                        {:else if !marcado && !evento.planejado}
-                            <!-- Mesmo aviso e atalho da lista e da Programação (componente
-                                 único), com o motivo detalhado no selo. -->
-                            <AvisoSemPlano unidadeid={unidadeDoPlano(evento)} motivo={evento.planomotivo} />
-                        {:else if !marcado && !mesmoEncontro(evento)}
+                        {/if}
+                        {#if !marcado && !evento.planejado}
+                            <!-- O selo explica o motivo; o botão "Montar plano" fica abaixo
+                                 do card (snippet avisoEvento), como na Programação. -->
+                            <Selo tom="aviso" tamanho="sm" titulo={evento.planomotivo === 'evento'
+                                ? 'A unidade didática do evento tem plano de aprendizagem, mas nenhum tópico do plano trabalha este evento'
+                                : 'A unidade didática do evento ainda não tem plano de aprendizagem montado'}>
+                                {evento.planomotivo === 'evento' ? 'Evento fora do plano' : 'Sem plano de aprendizagem'}
+                            </Selo>
+                        {/if}
+                        <!-- Não forma o mesmo encontro dos já escolhidos (dia, horário
+                             ou unidade didática diferente): sempre visível, como na lista
+                             de presença, junto dos demais motivos. -->
+                        {#if !marcado && !mesmoEncontro(evento)}
                             <Selo tom="aviso" tamanho="sm" titulo="Outro dia, horário ou unidade didática dos eventos já escolhidos">
                                 Outro encontro
                             </Selo>
+                        {/if}
+                    {/snippet}
+                    {#snippet avisoEvento(evento)}
+                        {#if !evento.planejado && !selecionados.some((item) => item.id === evento.id)}
+                            <!-- O botão compacto da Programação: abre o Plano de aprendizagem na
+                                 unidade do evento, com o evento já marcado na Edição. -->
+                            <AvisoSemPlano compacto unidadeid={unidadeDoPlano(evento)}
+                                motivo={evento.planomotivo} eventoids={[evento.id]} />
                         {/if}
                     {/snippet}
 
@@ -696,6 +771,7 @@
                     </div>
                 </MatrizSelecaoEventos>
             {/if}
+            </fieldset>
 
             <dialog bind:this={dialogoDiario} class="sys-caixa-dialogo gs-modal-diario"
                 aria-labelledby="gs-di-dialogo-titulo"
@@ -709,6 +785,12 @@
                 <div class="sys-cartao-corpo sys-dialogo-corpo">
                     {#if erro}
                         <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                    {/if}
+                    {#if semDesignacao}
+                        <Alerta tom="aviso" papel="status">
+                            Diário pela opção <strong>Sem designação vigente</strong>: o registro grava a opção e o
+                            docente {nomeDocente || 'que salvar'}.
+                        </Alerta>
                     {/if}
                     <fieldset class="gs-selecionados gs-acesso-bloco">
                         <legend>Eventos selecionados</legend>
@@ -839,7 +921,7 @@
 
 <DialogoConfirmacao aberto={confirmar}
     titulo="Salvar plano de aprendizagem"
-    mensagem={`Gravar o plano de aprendizagem de ${discentes.length} discente(s) — ${presentesLista} presente(s) e ${ausentesLista} ausente(s) — em ${selecionados.length} evento(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Gravar o plano de aprendizagem de ${discentes.length} discente(s) — ${presentesLista} presente(s) e ${ausentesLista} ausente(s) — em ${selecionados.length} evento(s)${semDesignacao ? ` pela opção "Sem designação vigente" (docente: ${nomeDocente})` : ''}? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)} />
 
@@ -849,6 +931,21 @@
     .gs-discente-ausente {
         border-left: 3px solid var(--color-error);
         background: color-mix(in srgb, var(--color-error) 5%, transparent);
+    }
+    .gs-di-semdesignacao {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin: 0.5rem 0;
+        font-size: 0.88rem;
+        cursor: pointer;
+    }
+    .gs-di-semdesignacao > span {
+        display: grid;
+        gap: 0.1rem;
+    }
+    .gs-di-semdesignacao input {
+        margin-top: 0.2rem;
     }
     .gs-di-abrir {
         display: flex;

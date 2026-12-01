@@ -1763,6 +1763,8 @@
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem registrou"/>
+        <FIELD NAME="semdesignacao" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = registrado pela opção Sem designação vigente (papel de docente no curso do Moodle, sem designação)"/>
+        <FIELD NAME="docentenome" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Nome do docente que registrou pela opção Sem designação vigente (snapshot)"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

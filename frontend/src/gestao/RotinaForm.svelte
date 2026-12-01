@@ -58,6 +58,7 @@
         aoErro,
         registro = null,
         aoCancelar,
+        diaInicial = null,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -65,6 +66,11 @@
         /** Diário carregado pela lista: o formulário abre em edição. */
         registro?: DetalheRotina | null;
         aoCancelar?: () => void;
+        /**
+         * Dia de instruções do Plano de aprendizagem ("Novo diário de rotina"): o
+         * curso acadêmico da agenda do evento e o dia já marcado na matriz.
+         */
+        diaInicial?: { agendaid: number; data: string } | null;
     } = $props();
 
     let carregando = $state(true);
@@ -183,8 +189,26 @@
         } else {
             if (c?.ok) codigo = c.codigo;
             registros = [novoRegistro()];
+            if (diaInicial) aplicarDiaInicial(diaInicial);
         }
     });
+
+    /**
+     * Dia pedido pelo Plano de aprendizagem: escolhe o curso acadêmico da agenda do
+     * evento (se o perfil o alcança) e marca o dia na matriz. A modalidade continua
+     * sendo escolhida pelo usuário; a matriz aparece já no curso e no dia.
+     */
+    function aplicarDiaInicial(pedido: { agendaid: number; data: string }): void {
+        const agenda = agendas.find((item) => Number(item.id) === Number(pedido.agendaid));
+        const curso = Number(agenda?.cursoid ?? 0);
+        if (!curso || !cursos.some((item) => item.id === curso)) {
+            erro = 'O curso acadêmico da instrução não está disponível para o seu perfil no diário de rotina.';
+            return;
+        }
+        cursoid = curso;
+        dia = pedido.data;
+        diasMarcados = [pedido.data];
+    }
 
     // O <dialog> nativo é a camada modal: showModal/close seguem o estado.
     $effect(() => {
@@ -456,7 +480,9 @@
                                  o aviso e o atalho abrem o serviço já na unidade. -->
                             {#snippet avisoEvento(evento)}
                                 {#if evento.planomotivo === 'unidade'}
-                                    <AvisoSemPlano unidadeid={evento.unidadeids[0] ?? 0} />
+                                    <!-- O botão compacto da Programação: o card já é a moldura do evento. -->
+                                    <AvisoSemPlano compacto unidadeid={evento.unidadeids[0] ?? 0}
+                                        eventoids={[evento.id]} />
                                 {/if}
                             {/snippet}
                         </MatrizSelecaoEventos>

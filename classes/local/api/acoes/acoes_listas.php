@@ -280,7 +280,10 @@ final class acoes_listas {
                 // acadêmicos; os demais, só os que têm unidade didática com designação
                 // vigente (sem modalidade nem fluxo — o serviço edita o plano dos
                 // presentes).
-                resposta::enviar(['ok' => true, 'cursos' => diarios::cursos((int) $USER->id)]);
+                // `docente`: só quem tem papel de docente vê a opção "Sem designação
+                // vigente"; `docentenome` é o nome que a opção registra.
+                resposta::enviar(['ok' => true, 'cursos' => diarios::cursos((int) $USER->id),
+                    'docente' => diarios::e_docente((int) $USER->id), 'docentenome' => fullname($USER)]);
                 return true;
 
             case 'diario_estudantes':
@@ -304,7 +307,8 @@ final class acoes_listas {
                 // escolha do diário, antes dos conteúdos curriculares.
                 resposta::enviar(['ok' => true, 'ementas' => diarios::ementas(
                     is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
-                    (int) $USER->id
+                    (int) $USER->id,
+                    !empty($payload['semdesignacao'])
                 )]);
                 return true;
 
@@ -359,7 +363,8 @@ final class acoes_listas {
                 resposta::enviar(['ok' => true, 'conteudos' => diarios::conteudos(
                     is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
                     (int) $USER->id,
-                    is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : []
+                    is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : [],
+                    !empty($payload['semdesignacao'])
                 )]);
                 return true;
 
@@ -372,7 +377,8 @@ final class acoes_listas {
                 resposta::enviar(['ok' => true] + diarios::dados(
                     (int) ($payload['cursoid'] ?? 0),
                     is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
-                    (int) $USER->id
+                    (int) $USER->id,
+                    !empty($payload['semdesignacao'])
                 ));
                 return true;
 
@@ -381,15 +387,21 @@ final class acoes_listas {
                 // serviço: designação e papel de docente nos eventos, lista de presença).
                 $totaldiario = diarios::salvar($payload, (int) $USER->id);
                 $eventosdiario = is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [];
+                // Opção "Sem designação vigente": a trilha registra a opção e o docente.
+                $semdesignacaodiario = !empty($payload['semdesignacao']);
+                $docentediario = $semdesignacaodiario ? fullname($USER) : '';
                 // A trilha guarda só o resumo (sem observações nem fatos de cada discente).
                 resposta::auditar(
                     'diario_salvar',
                     'plano_discente_evento',
                     (int) ($eventosdiario[0] ?? 0),
                     'Diário de aprendizagem: plano de ' . $totaldiario . ' discente(s) em '
-                        . count($eventosdiario) . ' evento(s).',
+                        . count($eventosdiario) . ' evento(s)'
+                        . ($semdesignacaodiario ? ' pela opção "Sem designação vigente" (docente: '
+                            . $docentediario . ').' : '.'),
                     ['cursoid' => (int) ($payload['cursoid'] ?? 0),
-                        'eventos' => array_map('intval', $eventosdiario), 'alunos' => $totaldiario]
+                        'eventos' => array_map('intval', $eventosdiario), 'alunos' => $totaldiario,
+                        'semdesignacao' => $semdesignacaodiario, 'docente' => $docentediario]
                 );
                 resposta::enviar(['ok' => true, 'total' => $totaldiario]);
                 return true;

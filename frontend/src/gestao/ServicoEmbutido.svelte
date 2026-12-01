@@ -8,6 +8,7 @@
     import DiarioForm from './DiarioForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     import PlanoAprendizagem from './PlanoAprendizagem.svelte';
+    import RotinaForm from './RotinaForm.svelte';
 
     // Diário de aprendizagem / nova lista de presença embutidos
     // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
@@ -18,13 +19,16 @@
     // discente, "Plano de aprendizagem" do formato).
     let { config }: { config: ConfigApp } = $props();
 
-    type Fluxo = 'diario' | 'listapresenca' | 'plano';
+    // `rotina`: novo diário de rotina do dia de instruções do Plano de aprendizagem
+    // (`embutido.php?fluxo=rotina&eventoid=N`: o curso da agenda e o dia do evento).
+    type Fluxo = 'diario' | 'listapresenca' | 'plano' | 'rotina';
     type EventoInicial = { eventoid: number; agendaid: number; data: string };
     let fluxo = $derived(config.embutido as Fluxo);
     let permitido = $derived(Boolean(config.permitido));
     let podeVer = $derived(config.podeVer !== false);
     let rotulo = $derived(fluxo === 'diario' ? 'diário de aprendizagem'
-        : fluxo === 'plano' ? 'plano de aprendizagem' : 'lista de presença');
+        : fluxo === 'plano' ? 'plano de aprendizagem'
+            : fluxo === 'rotina' ? 'diário de rotina' : 'lista de presença');
     // Unidade didática pedida pelo formato: o plano abre nela, no modo Edição.
     const unidadeInicial = untrack(() => Number((config.abrir as { unidadeid?: number } | null | undefined)?.unidadeid ?? 0));
     // Consumido uma vez pelo formulário (aoEventoInicial).
@@ -34,6 +38,10 @@
             ? { eventoid: Number(pedido.eventoid), agendaid: Number(pedido.agendaid), data: String(pedido.data) }
             : null;
     }));
+
+    // Nova lista de presença / novo diário abertos pelo modal do Plano de aprendizagem
+    // (`plano/ServicoDoEvento.svelte`, `&origem=plano`): o modal já tem o título.
+    const doPlano = new URLSearchParams(window.location.search).get('origem') === 'plano';
 
     let toasts: ReturnType<typeof ToastStack> | undefined = $state();
     // Versão das listas do formulário: salvar as recarrega.
@@ -80,12 +88,15 @@
 
 <svelte:window onkeydown={teclado} />
 
-<div class="gs-app gs-embutido" class:gs-embutido-plano={fluxo === 'plano'}>
+<div class="gs-app gs-embutido" class:gs-embutido-plano={fluxo === 'plano' || doPlano}>
     {#if !permitido}
         <Alerta tom="erro" papel="alert">Seu perfil não tem acesso a {rotulo}.</Alerta>
     {:else if fluxo === 'plano'}
         <PlanoAprendizagem {config} unidadeinicial={unidadeInicial} aoErro={erro}
             aoSucesso={(mensagem) => { toasts?.mostrar('success', mensagem); avisarPai('salvo', mensagem); }} />
+    {:else if fluxo === 'rotina'}
+        <RotinaForm {config} aoSalvo={salvo} aoErro={erro}
+            diaInicial={eventoInicial ? { agendaid: eventoInicial.agendaid, data: eventoInicial.data } : null} />
     {:else if fluxo === 'diario'}
         <DiarioForm {config} aoSalvo={salvo} {eventoInicial}
             aoEventoInicial={() => (eventoInicial = null)}

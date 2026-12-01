@@ -6,7 +6,7 @@
  * matriz, no modal do dia e na confirmação de gravação.
  */
 
-import type { EventoRascunho, LinhaMatriz } from './tipos';
+import type { EventoMatriz, EventoRascunho, LinhaMatriz } from './tipos';
 
 export interface ResumoEventos {
     eventos: number;
@@ -98,3 +98,53 @@ export function resumoDosDias(dias: DiaResumivel[], tempos: Tempo[]): ResumoEven
     return { eventos, avulsos, unidades: unidades.size };
 }
 
+
+/** Subturmas citadas pelos eventos da linha (sem repetir, em ordem alfabética). */
+export function subturmasDaLinha(linha: LinhaMatriz): string[] {
+    const nomes = new Set<string>();
+    for (const evento of eventosDaLinha(linha)) {
+        for (const nome of evento.subturmas) {
+            if (nome) nomes.add(nome);
+        }
+    }
+    return [...nomes].sort((a, b) => a.localeCompare(b));
+}
+
+function semAcento(texto: string): string {
+    return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/**
+ * Recorta as linhas pelo texto do filtro: ficam os eventos cujo nome, unidade,
+ * docente, subturma ou projeto contém o texto (ou a agenda inteira, quando o
+ * texto casa com o nome dela). Sem texto, as linhas voltam como estão.
+ */
+export function filtrarLinhas(linhas: LinhaMatriz[], texto: string): LinhaMatriz[] {
+    const termo = semAcento(texto.trim());
+    if (termo === '') return linhas;
+    const casa = (evento: EventoMatriz) => semAcento([
+        evento.name, evento.projetonome, ...evento.unidades, ...evento.docentes, ...evento.subturmas,
+        ...evento.unidadesinfo.map((unidade) => unidade.nome),
+    ].join(' ')).includes(termo);
+    return linhas.map((linha) => {
+        if (semAcento(`${linha.agendanome} ${linha.cursonome}`).includes(termo)) return linha;
+        return {
+            ...linha,
+            avulsos: linha.avulsos.filter(casa),
+            celulas: linha.celulas.map((celula) => ({ ...celula, eventos: celula.eventos.filter(casa) })),
+        };
+    });
+}
+
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** Período da semana no cabeçalho da matriz: "23 – 29 nov 2026" (ou "30 nov – 6 dez 2026"). */
+export function rotuloPeriodo(semana: string[]): string {
+    if (semana.length === 0) return '';
+    const [a1, m1, d1] = semana[0].split('-').map(Number);
+    const [a2, m2, d2] = semana[semana.length - 1].split('-').map(Number);
+    const fim = `${d2} ${MESES_CURTOS[m2 - 1]} ${a2}`;
+    if (a1 !== a2) return `${d1} ${MESES_CURTOS[m1 - 1]} ${a1} – ${fim}`;
+    if (m1 !== m2) return `${d1} ${MESES_CURTOS[m1 - 1]} – ${fim}`;
+    return `${d1} – ${fim}`;
+}
