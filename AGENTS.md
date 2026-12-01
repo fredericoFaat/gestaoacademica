@@ -6319,6 +6319,17 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   em dois tópicos conta uma vez; `eventos` de cada ementa e de cada conteúdo em
   `plano()`; a ementa conta pelos `ementaids` da linha do plano). Para o discente, a contagem
   segue o recorte da subturma dele. O rascunho não salvo da Edição não entra.
+- **Competências do perfil do curso** (versão `2026111796`): a Visualização tem o card
+  **Competências do perfil do curso** (accordion aberto, entre a legenda e os Conteúdos da
+  unidade) com as competências ativas do(s) perfil(is) por competências dos vínculos do curso
+  (`_curso_vinculo.perfilid`) e a **% de conclusão** de cada uma, de
+  `planos_aprendizagem::competencias_do_perfil()` (chave `perfis` de `plano()`): conteúdos
+  curriculares **distintos do currículo do curso** que a desenvolvem (`_elemento.competenciaids`)
+  já concluídos pela situação automática (`_historico_status`). Com discente, os dele; sem
+  discente, a **média da turma** (pares discente × conteúdo concluídos ÷ conteúdos × discentes,
+  numa consulta agrupada). Cada competência traz também o recorte **desta unidade** (`unidade`).
+  Sem conteúdo com a competência o percentual é `null` (a tela mostra `SEM_DATA`), não 0%.
+  Só leitura.
 - **Avaliações compartilhadas**: as avaliações do plano são as **mesmas** do vínculo da
   unidade no currículo (aba Avaliações do formulário do currículo e modal do formato
   Moderno). `plano/AvaliacoesPlano.svelte` lista, acrescenta (modalidade obrigatória,

@@ -26,7 +26,7 @@
      */
     import type { Snippet } from 'svelte';
     import {
-        BookOutline, CalendarEditOutline, CalendarMonthOutline, CheckCircleOutline, ChevronDownOutline, ChevronLeftOutline, ChevronRightOutline,
+        BadgeCheckOutline, BookOutline, CalendarEditOutline, CalendarMonthOutline, CheckCircleOutline, ChevronDownOutline, ChevronLeftOutline, ChevronRightOutline,
         ClipboardCheckOutline, ClipboardListOutline, ClockOutline, EditOutline, ExclamationCircleOutline, FileLinesOutline, FilterOutline,
         FlaskOutline, LayersOutline, PenOutline, UsersGroupOutline,
     } from 'flowbite-svelte-icons';
@@ -63,6 +63,8 @@
 
     const hoje = isoNoFusoSite(Math.floor(Date.now() / 1000));
     let comDiscente = $derived(plano.discenteid > 0);
+    /** Perfis por competências do curso, com a conclusão de cada competência. */
+    let perfis = $derived(plano.perfis ?? []);
     let eventoPorId = $derived(new Map(plano.eventos.map((e) => [e.id, e])));
     let metodologiaPorId = $derived(new Map(plano.metodologias.map((m) => [m.id, m])));
     let conteudoPorId = $derived(new Map(plano.ementas.flatMap((e) => e.conteudos.map((c) => [c.id, c]))));
@@ -772,6 +774,66 @@
     <span class="gs-cal-av"><FlaskOutline /> <span>Avaliação</span></span>
     <span class="gs-cal-ok"><CheckCircleOutline /> <span>Concluído</span></span>
 </section>
+
+<!-- Competências do perfil por competências do curso, com a conclusão de cada uma
+     (conteúdos curriculares do currículo do curso que a desenvolvem, concluídos). -->
+<details class="gs-cal-cartao gs-cal-acordeao" open>
+    <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+        <BadgeCheckOutline /> <span id="gs-cal-competencias">Competências do perfil do curso</span>
+        <span class="gs-cal-acordeao-total sys-muted">
+            {perfis.reduce((total, perfil) => total + perfil.competencias.length, 0)} competência(s)
+        </span>
+        <ChevronDownOutline class="gs-cal-acordeao-seta" />
+    </summary>
+    <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-competencias">
+        <p class="sys-muted gs-cal-nota">
+            {comDiscente
+                ? 'Conclusão: conteúdos curriculares do currículo do curso que desenvolvem a competência já concluídos pelo discente.'
+                : 'Conclusão média da turma: conteúdos curriculares que desenvolvem a competência concluídos pelos discentes. Escolha um discente para ver a conclusão dele.'}
+        </p>
+        {#if perfis.length === 0}
+            <p class="sys-vazio">O vínculo do curso não tem perfil por competências.</p>
+        {/if}
+        {#each perfis as perfil (perfil.id)}
+            <section class="gs-comp-perfil" aria-labelledby={`gs-comp-perfil-${perfil.id}`}>
+                <h6 id={`gs-comp-perfil-${perfil.id}`}>{comSigla(perfil.titulo, perfil.sigla)}</h6>
+                {#if perfil.descricao}<p class="sys-muted gs-comp-descricao">{perfil.descricao}</p>{/if}
+                {#if perfil.competencias.length === 0}
+                    <p class="sys-vazio">O perfil não tem competências ativas.</p>
+                {:else}
+                    <ul class="gs-comp-lista">
+                        {#each perfil.competencias as c (c.id)}
+                            {@const pct = c.curso.percentual}
+                            <li class="gs-comp-item">
+                                <span class="gs-comp-titulo" title={c.descricao || undefined}>{comSigla(c.titulo, c.sigla)}</span>
+                                <span class="gs-arv-no-progresso">
+                                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                        aria-valuenow={pct ?? 0} aria-label={`Conclusão de ${c.titulo}`}>
+                                        <span style:width={`${pct ?? 0}%`}></span>
+                                    </span>
+                                    <span class="gs-cal-pct">{pct === null ? SEM_DATA : `${pct}%`}</span>
+                                </span>
+                                <span class="sys-muted gs-comp-detalhe">
+                                    {#if c.curso.conteudos === 0}
+                                        Nenhum conteúdo curricular do curso desenvolve a competência.
+                                    {:else if c.curso.concluidos !== null}
+                                        {c.curso.concluidos} de {c.curso.conteudos} conteúdo(s) no curso
+                                    {:else}
+                                        {c.curso.conteudos} conteúdo(s) no curso
+                                    {/if}
+                                    {#if c.unidade.conteudos > 0}
+                                        · nesta unidade: {c.unidade.percentual ?? 0}%
+                                        ({c.unidade.concluidos !== null ? `${c.unidade.concluidos} de ` : ''}{c.unidade.conteudos})
+                                    {/if}
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+        {/each}
+    </div>
+</details>
 
 <!-- Conteúdos da unidade com o progresso, num accordion (fechado por padrão). -->
 <details class="gs-cal-cartao gs-cal-acordeao">
@@ -1556,6 +1618,51 @@
     .gs-cal-legenda :global(svg) {
         width: 1.2rem;
         height: 1.2rem;
+    }
+
+    /* Competências do perfil do curso, com a conclusão. */
+    .gs-comp-perfil {
+        display: grid;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    .gs-comp-perfil + .gs-comp-perfil {
+        margin-top: 1rem;
+    }
+    .gs-comp-perfil h6 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+    .gs-comp-descricao {
+        margin: 0;
+    }
+    .gs-comp-lista {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+        gap: 0.6rem;
+    }
+    .gs-comp-item {
+        display: grid;
+        gap: 0.3rem;
+        min-width: 0;
+        padding: 0.6rem 0.8rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+    }
+    .gs-comp-titulo {
+        font-size: 0.92rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+        overflow-wrap: anywhere;
+    }
+    .gs-comp-detalhe {
+        font-size: 0.8rem;
     }
 
     /* Conteúdos da unidade: uma árvore por ementa (`Árvore de Conteúdos.png`). */

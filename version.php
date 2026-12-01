@@ -2395,7 +2395,10 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111795: Diário de aprendizagem com a opção "Sem designação vigente": quem tem papel de docente no
 // curso do Moodle da unidade seleciona eventos sem designação; a linha grava `semdesignacao` e o
 // `docentenome` (passo 2026111795) e a auditoria registra a opção e o docente.
-$plugin->version = 2026111795;
+// 2026111796: Plano de aprendizagem mostra as competências do perfil por competências do curso com a
+// porcentagem de conclusão (conteúdos do currículo que a desenvolvem concluídos; média da turma sem
+// discente) e o recorte da unidade. Sem schema.
+$plugin->version = 2026111796;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

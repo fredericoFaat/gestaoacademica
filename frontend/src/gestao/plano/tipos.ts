@@ -164,8 +164,38 @@ export interface VinculoAvaliacoes {
     avaliacoes: Avaliacao[];
 }
 
+/** Conclusão de uma competência num escopo (curso inteiro ou esta unidade). */
+export interface ConclusaoCompetencia {
+    /** Conteúdos curriculares (distintos) que desenvolvem a competência. */
+    conteudos: number;
+    /** Concluídos pelo discente escolhido (null na média da turma). */
+    concluidos: number | null;
+    /** Percentual concluído (null sem conteúdo com a competência). */
+    percentual: number | null;
+}
+
+export interface CompetenciaPerfil {
+    id: number;
+    titulo: string;
+    sigla: string;
+    descricao: string;
+    curso: ConclusaoCompetencia;
+    unidade: ConclusaoCompetencia;
+}
+
+/** Perfil por competências do curso acadêmico (vínculo do curso). */
+export interface PerfilCompetencias {
+    id: number;
+    titulo: string;
+    sigla: string;
+    descricao: string;
+    competencias: CompetenciaPerfil[];
+}
+
 export interface Plano {
     curso: { id: number; editor: boolean; discente: boolean };
+    /** Perfis por competências do curso, com a conclusão de cada competência. */
+    perfis?: PerfilCompetencias[];
     unidade: {
         id: number;
         titulo: string;

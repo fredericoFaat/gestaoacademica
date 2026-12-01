@@ -661,11 +661,14 @@ class planos_aprendizagem {
         // discente: a montagem única do Relatório discente.
         $situacoes = $discenteid > 0 ? historico_discente::situacoes_do_usuario($discenteid) : [];
         $unidade = null;
+        $unidadesdocurso = [];
         foreach (historico_discente::cursos_das_turmas($discenteid, $vinculoscurso['turmas'], $situacoes) as $c) {
             if ((int) $c['id'] !== $cursoid) {
                 continue;
             }
             foreach ($c['unidades'] as $u) {
+                // Todas as unidades do curso: a conclusão das competências do perfil.
+                $unidadesdocurso[] = $u;
                 if ((int) $u['id'] === $unidadeid) {
                     $unidade = $u;
                 }
@@ -926,6 +929,8 @@ class planos_aprendizagem {
             'avaliacoes' => $avaliacoes,
             'quizdatas' => (object) $quizdatas,
             'podeeditar' => $podeeditar,
+            // Competências do perfil por competências do curso, com a conclusão.
+            'perfis' => self::competencias_do_perfil($cursoid, $unidadesdocurso, $unidadeid, $discenteid, $discentes),
             // Catálogo dos fatos observados, só para quem edita as observações.
             'fatos' => $podeeditar ? array_values(array_map(static fn($legenda): array => [
                 'id' => (int) ((array) $legenda)['id'],
@@ -933,6 +938,148 @@ class planos_aprendizagem {
                 'sigla' => (string) (((array) $legenda)['sigla'] ?? ''),
             ], legendas::listar(legendas::SERVICO_DIARIO))) : [],
         ];
+    }
+
+    /**
+     * Competências do(s) perfil(is) por competências do curso acadêmico, com a
+     * porcentagem de conclusão de cada uma.
+     *
+     * O perfil é o do vínculo do curso (herdado do projeto pedagógico). A conclusão de
+     * uma competência é a parte dos conteúdos curriculares do currículo do curso que a
+     * desenvolvem (`_elemento.competenciaids`) já concluídos — a situação acadêmica
+     * automática (`_historico_status`), a mesma do Relatório discente. O mesmo
+     * conteúdo em duas ementas ou unidades conta uma vez.
+     *
+     * - Com discente: conteúdos concluídos por ele ÷ conteúdos da competência.
+     * - Sem discente (quem edita): a média da turma — pares discente × conteúdo
+     *   concluídos ÷ (conteúdos × discentes).
+     *
+     * Devolve também o recorte desta unidade didática (`unidade`). Sem conteúdo com a
+     * competência o percentual é nulo: nada a concluir não é o mesmo que 0%.
+     *
+     * @param int $cursoid
+     * @param array $unidades unidades do curso de {@see historico_discente::cursos_das_turmas()}
+     * @param int $unidadeid unidade do plano aberto
+     * @param int $discenteid discente escolhido (0 = turma)
+     * @param int[] $discentes discentes da turma do curso
+     * @return array[] perfis: id, titulo, sigla, descricao, competencias[]
+     */
+    private static function competencias_do_perfil(int $cursoid, array $unidades, int $unidadeid,
+            int $discenteid, array $discentes): array {
+        global $DB;
+
+        $perfilids = [];
+        foreach ($DB->get_records('local_gestaoacademica_curso_vinculo', ['cursoid' => $cursoid], 'id',
+                'id, perfilid') as $vinculo) {
+            if ((int) $vinculo->perfilid > 0) {
+                $perfilids[(int) $vinculo->perfilid] = (int) $vinculo->perfilid;
+            }
+        }
+        if (!$perfilids) {
+            return [];
+        }
+        $perfis = $DB->get_records_list(competencias::TABELA_PERFIL, 'id', array_values($perfilids), 'title ASC',
+            'id, title, sigla, description, competenciaids');
+        $competenciaids = [];
+        foreach ($perfis as $perfil) {
+            foreach (comum::ids_array($perfil->competenciaids) as $id) {
+                $competenciaids[$id] = $id;
+            }
+        }
+        $competencias = $competenciaids
+            ? $DB->get_records_list(competencias::TABELA_COMPETENCIA, 'id', array_values($competenciaids), '',
+                'id, title, sigla, description, arquivado')
+            : [];
+
+        // Conteúdos do currículo do curso (distintos), com a situação, e os desta unidade.
+        $conteudos = [];
+        $daunidade = [];
+        foreach ($unidades as $u) {
+            foreach ($u['ementas'] as $ementa) {
+                foreach ($ementa['conteudos'] as $conteudo) {
+                    $id = (int) $conteudo['id'];
+                    $conteudos[$id] = (string) $conteudo['situacao'];
+                    if ((int) $u['id'] === $unidadeid) {
+                        $daunidade[$id] = true;
+                    }
+                }
+            }
+        }
+        $competenciasdoconteudo = [];
+        if ($conteudos) {
+            foreach ($DB->get_records_list('local_gestaoacademica_unidade_curricular_elemento', 'id',
+                    array_keys($conteudos), '', 'id, competenciaids') as $elemento) {
+                $competenciasdoconteudo[(int) $elemento->id] = comum::ids_array($elemento->competenciaids);
+            }
+        }
+
+        // Concluídos por conteúdo: 0/1 com discente; nº de discentes da turma sem ele.
+        $base = $discenteid > 0 ? 1 : count($discentes);
+        $concluidospor = [];
+        if ($discenteid > 0) {
+            foreach ($conteudos as $id => $situacao) {
+                $concluidospor[$id] = $situacao === historico_discente::STATUS_CONCLUIDO ? 1 : 0;
+            }
+        } else if ($conteudos && $discentes) {
+            [$inconteudo, $p1] = $DB->get_in_or_equal(array_keys($conteudos), SQL_PARAMS_NAMED, 'pc');
+            [$inusuario, $p2] = $DB->get_in_or_equal(array_values($discentes), SQL_PARAMS_NAMED, 'pu');
+            $sql = "SELECT refid, COUNT(1) AS total
+                      FROM {" . historico_discente::TABELA . "}
+                     WHERE tiporef = :tiporef AND status = :status AND refid $inconteudo AND userid $inusuario
+                  GROUP BY refid";
+            foreach ($DB->get_records_sql($sql, ['tiporef' => historico_discente::TIPO_CONTEUDO,
+                    'status' => historico_discente::STATUS_CONCLUIDO] + $p1 + $p2) as $linha) {
+                $concluidospor[(int) $linha->refid] = (int) $linha->total;
+            }
+        }
+
+        $soma = [];
+        foreach ($competenciasdoconteudo as $conteudoid => $ids) {
+            $feitos = (int) ($concluidospor[$conteudoid] ?? 0);
+            $escopos = isset($daunidade[$conteudoid]) ? ['curso', 'unidade'] : ['curso'];
+            foreach ($ids as $id) {
+                foreach ($escopos as $escopo) {
+                    $soma[$id][$escopo]['conteudos'] = ($soma[$id][$escopo]['conteudos'] ?? 0) + 1;
+                    $soma[$id][$escopo]['feitos'] = ($soma[$id][$escopo]['feitos'] ?? 0) + $feitos;
+                }
+            }
+        }
+        $medida = static function (array $s) use ($base, $discenteid): array {
+            $total = (int) ($s['conteudos'] ?? 0);
+            $feitos = (int) ($s['feitos'] ?? 0);
+            return [
+                'conteudos' => $total,
+                // Com discente, conteúdos concluídos; sem ele, só o percentual da turma.
+                'concluidos' => $discenteid > 0 ? $feitos : null,
+                'percentual' => ($total > 0 && $base > 0) ? (int) round($feitos * 100 / ($total * $base)) : null,
+            ];
+        };
+
+        $saida = [];
+        foreach ($perfis as $perfil) {
+            $itens = [];
+            foreach (comum::ids_array($perfil->competenciaids) as $id) {
+                if (!isset($competencias[$id]) || (int) $competencias[$id]->arquivado !== 0) {
+                    continue;
+                }
+                $itens[] = [
+                    'id' => (int) $id,
+                    'titulo' => (string) $competencias[$id]->title,
+                    'sigla' => (string) ($competencias[$id]->sigla ?? ''),
+                    'descricao' => (string) ($competencias[$id]->description ?? ''),
+                    'curso' => $medida($soma[$id]['curso'] ?? []),
+                    'unidade' => $medida($soma[$id]['unidade'] ?? []),
+                ];
+            }
+            $saida[] = [
+                'id' => (int) $perfil->id,
+                'titulo' => (string) $perfil->title,
+                'sigla' => (string) ($perfil->sigla ?? ''),
+                'descricao' => (string) ($perfil->description ?? ''),
+                'competencias' => $itens,
+            ];
+        }
+        return $saida;
     }
 
     /**
