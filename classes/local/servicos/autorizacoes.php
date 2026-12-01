@@ -181,7 +181,7 @@ class autorizacoes {
             ['chave' => 'publicacao', 'rotulo' => 'Aviso', 'grupo' => 'Serviços'],
             ['chave' => 'programacao', 'rotulo' => 'Programação', 'grupo' => 'Serviços'],
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
-            ['chave' => 'diario', 'rotulo' => 'Diário de plano de aprendizagem', 'grupo' => 'Serviços'],
+            ['chave' => 'diario', 'rotulo' => 'Diário de aprendizagem', 'grupo' => 'Serviços'],
             ['chave' => 'rotina', 'rotulo' => 'Diário de rotina', 'grupo' => 'Serviços'],
             ['chave' => 'plano', 'rotulo' => 'Plano de aprendizagem', 'grupo' => 'Serviços'],
 

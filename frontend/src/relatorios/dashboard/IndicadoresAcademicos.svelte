@@ -14,7 +14,7 @@
 
     let { academico }: { academico: Academico } = $props();
 
-    // A situação é automática (Diário de plano de aprendizagem) e o curso acadêmico não tem situação.
+    // A situação é automática (Diário de aprendizagem) e o curso acadêmico não tem situação.
     const SITUACOES: { chave: 'unidade' | 'ementa' | 'conteudo'; rotulo: string }[] = [
         { chave: 'unidade', rotulo: 'Unidades didáticas' },
         { chave: 'ementa', rotulo: 'Ementas' },

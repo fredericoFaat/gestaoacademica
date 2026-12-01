@@ -322,7 +322,7 @@ class diagnostico {
             $detalhes[$eventoid]['snapshot'] ??= self::snapshot($registro);
         }
 
-        // Plano de aprendizagem do discente em cada evento (Diário de plano de
+        // Plano de aprendizagem do discente em cada evento (Diário de
         // aprendizagem): a observação, os fatos e as metodologias da aula.
         $sql = "SELECT p.id AS diarioid, p.eventoid, p.data, COALESCE(pe.name, '') AS name, p.starttime, p.endtime,
                        p.unidadeids, p.metodologiaids, p.observacao, p.fatolegendaids,

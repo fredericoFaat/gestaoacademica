@@ -268,7 +268,7 @@
                     <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
                     <Kpi rotulo="Formulários">{relatorio.informes.itens.length}</Kpi>
                     <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.itens.length}</Kpi>
-                    <Kpi rotulo="Diários de plano de aprendizagem">{relatorio.diarios.itens.length}</Kpi>
+                    <Kpi rotulo="Diários de aprendizagem">{relatorio.diarios.itens.length}</Kpi>
                     <Kpi rotulo="Avisos em que é citado">{relatorio.publicacoes.total}</Kpi>
                 </div>
             </CartaoPainel>
@@ -436,7 +436,7 @@
             {#each [
                 { chave: 'informes', titulo: 'Formulários com participação', grupo: relatorio.informes },
                 { chave: 'listas', titulo: 'Listas de presença com participação', grupo: relatorio.listas_presenca },
-                { chave: 'diarios', titulo: 'Diários de plano de aprendizagem registrados', grupo: relatorio.diarios },
+                { chave: 'diarios', titulo: 'Diários de aprendizagem registrados', grupo: relatorio.diarios },
             ] as fluxo (fluxo.chave)}
                 <CartaoPainel titulo={fluxo.titulo} id={`gs-docente-${fluxo.chave}`}>
                         <div class="gs-kpis gs-historico-kpis">

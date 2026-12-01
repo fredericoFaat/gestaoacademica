@@ -25,11 +25,9 @@
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAcompanhante from './SeletorAcompanhante.svelte';
     import SeletorCurricular, { valorCurricular } from '../lib/SeletorCurricular.svelte';
-    import { SEM_DATA } from '../lib/datas';
-    import { ehRotulo, numerosDasPerguntas } from '../lib/enquetes';
-    import { ROTULOS_PERGUNTA, type TipoPergunta } from './PerguntasModalidade.svelte';
+    import type { TipoPergunta } from './PerguntasModalidade.svelte';
+    import RelacionarPerguntas, { payloadRelacionamentos, type PerguntaRelacionavel } from './RelacionarPerguntas.svelte';
     import {
-        BookOpenOutline,
         CalendarWeekOutline,
         ChevronDownOutline,
         ClipboardCheckOutline,
@@ -139,21 +137,28 @@
      * Cada destinatário recebe um formulário e o responde como acompanhante.
      */
     let ehEnquete = $derived(!registro && modalidadeSelecionado?.natureza === 'enquete');
-    /** Páginas da enquete com o número de cada pergunta (o rótulo não conta). */
-    let paginasEnquete = $derived.by(() => {
-        const lista = (modalidadeSelecionado?.perguntas ?? []).map((p) => ({
-            tipo: p.tipo, enunciado: p.enunciado, alternativas: p.alternativas ?? [], pagina: Math.max(1, Number(p.pagina ?? 1)),
-            // Sobre quem a pergunta é (metadado da pergunta na modalidade).
-            avaliados: p.avaliados ?? [],
-        }));
-        const numeros = numerosDasPerguntas(lista);
-        const paginas = new Map<number, { pergunta: (typeof lista)[number]; numero: number }[]>();
-        lista.forEach((pergunta, indice) => {
-            const itens = paginas.get(pergunta.pagina) ?? [];
-            itens.push({ pergunta, numero: numeros[indice] });
-            paginas.set(pergunta.pagina, itens);
-        });
-        return [...paginas.entries()].sort(([a], [b]) => a - b).map(([pagina, itens]) => ({ pagina, itens }));
+    /**
+     * Perguntas da enquete com os relacionamentos do envio ("Relacionar com", §11).
+     * A ordem é a do snapshot do formulário (páginas em ordem, a ordem da modalidade
+     * dentro de cada página), que é a `ordem` do campo no servidor. Os
+     * relacionamentos que a modalidade já guardava chegam pré-aplicados.
+     */
+    let perguntasEnvio = $state<PerguntaRelacionavel[]>([]);
+    $effect(() => {
+        const lista = ehEnquete ? (modalidadeSelecionado?.perguntas ?? []) : [];
+        perguntasEnvio = lista
+            .map((p, indice) => ({ p, indice, pagina: Math.max(1, Number(p.pagina ?? 1)) }))
+            .sort((a, b) => a.pagina - b.pagina || a.indice - b.indice)
+            .map(({ p, pagina }, posicao) => ({
+                ordem: posicao + 1,
+                pagina,
+                tipo: p.tipo as TipoPergunta,
+                enunciado: p.enunciado,
+                alternativas: p.alternativas ?? [],
+                relacao: p.relacao ? { ...p.relacao } : null,
+                avaliadoids: [...(p.avaliadoids ?? [])],
+                curriculares: { ...(p.curriculares ?? {}) },
+            }));
     });
     /** Total de destinatários da enquete: os das subturmas mantidos e os acrescentados. */
     let totalDestinatarios = $derived(new Set([...selecionadosLote, ...adicionadosLote]).size);
@@ -514,6 +519,8 @@
                 adicionados: adicionadosLote,
                 datainicio: dataInicio,
                 datafim: dataFim,
+                // "Relacionar com" de cada pergunta, escolhido neste modal.
+                relacionamentos: payloadRelacionamentos(perguntasEnvio),
             } : {}),
         });
         salvando = false;
@@ -897,71 +904,28 @@
     <fieldset class="gs-acesso-bloco gs-if-bloco">
         <legend class="gs-acesso-legenda gs-if-legenda">
             <span class="gs-acesso-numero" aria-hidden="true">2</span>
-            <span>Páginas e perguntas</span>
+            <span>Páginas, perguntas e relacionamentos</span>
         </legend>
         <p class="sys-muted">Cada destinatário responde com as próprias respostas.</p>
-        {#if paginasEnquete.length === 0}
+        {#if perguntasEnvio.length === 0}
             <p class="sys-muted">A modalidade não tem perguntas cadastradas.</p>
         {:else}
-            <div class="gs-fm-colunas">
-                {#each paginasEnquete as pagina (pagina.pagina)}
-                    <section class="gs-fm-coluna" aria-labelledby={`gs-if-enq-pagina-${pagina.pagina}`}>
-                        <h3 class="gs-fm-coluna-cabecalho" id={`gs-if-enq-pagina-${pagina.pagina}`}>
-                            <span class="gs-fm-coluna-icone" aria-hidden="true"><FileLinesOutline /></span>
-                            Página {pagina.pagina}
-                        </h3>
-                        <ol class="gs-fm-coluna-corpo gs-if-perguntas">
-                            {#each pagina.itens as { pergunta, numero }, indice (indice)}
-                                <li>
-                                    {#if ehRotulo(pergunta)}
-                                        <p class="sys-muted">{pergunta.enunciado}</p>
-                                    {:else}
-                                        <p><strong>{numero}.</strong> {pergunta.enunciado}
-                                            <span class="sys-muted">· {ROTULOS_PERGUNTA[pergunta.tipo as TipoPergunta] ?? pergunta.tipo}</span></p>
-                                        {#if pergunta.avaliados.length > 0}
-                                            <p class="sys-muted">Sobre: {pergunta.avaliados.map((avaliado) => avaliado.nome).join(', ')}</p>
-                                        {/if}
-                                        {#if pergunta.tipo === 'alternativas5' && pergunta.alternativas.length > 0}
-                                            <ul class="gs-if-alternativas">
-                                                {#each pergunta.alternativas as alternativa, j (j)}
-                                                    <li>{alternativa}</li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ol>
-                    </section>
-                {/each}
-            </div>
+            <!-- Cada pergunta com a caixa de seleção; o "Relacionar com" aplica às
+                 marcadas (característica social, função cognitiva, legenda, usuários,
+                 curso, unidade didática, ementa, conteúdo curricular e competência). -->
+            <!-- Os metadados curriculares (curso, unidade, ementa e conteúdo) não têm
+                 mais campo próprio no modal: são relacionados a cada pergunta aqui, com
+                 as opções do cadastro inteiro. -->
+            <RelacionarPerguntas {config} bind:perguntas={perguntasEnvio} idBase="gs-if-enq-rel" />
         {/if}
     </fieldset>
 
     <fieldset class="gs-acesso-bloco gs-if-bloco">
         <legend class="gs-acesso-legenda gs-if-legenda">
             <span class="gs-acesso-numero" aria-hidden="true">3</span>
-            <span>Metadados, destinatários e período</span>
+            <span>Período de resposta e destinatários</span>
         </legend>
         <div class="gs-fm-colunas">
-            <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-metadados">
-                <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-metadados">
-                    <span class="gs-fm-coluna-icone" aria-hidden="true"><BookOpenOutline /></span>
-                    Metadados curriculares
-                </h3>
-                <!-- Herdados da modalidade de formulário, somente leitura. -->
-                <dl class="gs-fm-coluna-corpo">
-                    {#each [
-                        ['Cursos', modalidadeSelecionado?.cursos ?? []],
-                        ['Unidades didáticas', modalidadeSelecionado?.unidades ?? []],
-                        ['Ementas', modalidadeSelecionado?.ementas ?? []],
-                        ['Conteúdos curriculares', modalidadeSelecionado?.conteudos ?? []],
-                    ] as [rotulo, lista] (rotulo)}
-                        <dt class="sys-label">{rotulo}</dt>
-                        <dd>{(lista as string[]).join(', ') || SEM_DATA}</dd>
-                    {/each}
-                </dl>
-            </section>
             <section class="gs-fm-coluna" aria-labelledby="gs-if-enq-periodo">
                 <h3 class="gs-fm-coluna-cabecalho" id="gs-if-enq-periodo">
                     <span class="gs-fm-coluna-icone" aria-hidden="true"><CalendarWeekOutline /></span>
@@ -1017,19 +981,3 @@
         {/if}
     {/snippet}
 </DialogoConfirmacao>
-
-<style>
-    .gs-if-perguntas {
-        list-style: none;
-        margin: 0;
-        display: grid;
-        gap: 0.4rem;
-    }
-    .gs-if-perguntas p {
-        margin: 0;
-    }
-    .gs-if-alternativas {
-        margin: 0.2rem 0 0 1.25rem;
-        padding: 0;
-    }
-</style>

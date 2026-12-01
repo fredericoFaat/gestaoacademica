@@ -833,9 +833,9 @@
 {/snippet}
 
 {#snippet perguntasDaEnquete()}
-    <!-- Mesmo construtor da Nova enquete (modalidade de enquete). -->
-    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} {config}
-        metadados={{ cursoids: metaCursoIds, unidadeids: metaUnidadeIds, ementaids: metaEmentaIds, conteudoids: metaConteudoIds }} />
+    <!-- Construtor das páginas e perguntas. O "Relacionar com" das perguntas saiu
+         daqui: é escolhido no envio, no modal "Nova enquete" (RelacionarPerguntas). -->
+    <PerguntasModalidade bind:perguntas bind:totalPaginas idBase="gs-im-enq" {erro} />
     <!-- Peso desta modalidade como instrumento de avaliação: na consolidação das notas
          (Perfil cognitivo), as médias de cada instrumento entram com este peso. -->
     <label class="sys-label" for="gs-im-peso-instrumento">Peso do instrumento</label>

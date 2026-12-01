@@ -9,12 +9,13 @@
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     import PlanoAprendizagem from './PlanoAprendizagem.svelte';
 
-    // Diário de plano de aprendizagem / nova lista de presença embutidos
+    // Diário de aprendizagem / nova lista de presença embutidos
     // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
     // Moderno abre esta página em um iframe, no modal sobre a programação. Só o
     // card do serviço, com o evento já escolhido; o resto da Gestão fica de fora.
     // `embutido.php?fluxo=plano&unidadeid=N`: o Plano de aprendizagem na unidade
-    // didática do curso do Moodle (botão "Editar plano de aprendizagem" do formato).
+    // didática do curso do Moodle (botões "Editar plano de aprendizagem" e, para o
+    // discente, "Plano de aprendizagem" do formato).
     let { config }: { config: ConfigApp } = $props();
 
     type Fluxo = 'diario' | 'listapresenca' | 'plano';
@@ -22,7 +23,7 @@
     let fluxo = $derived(config.embutido as Fluxo);
     let permitido = $derived(Boolean(config.permitido));
     let podeVer = $derived(config.podeVer !== false);
-    let rotulo = $derived(fluxo === 'diario' ? 'diário de plano de aprendizagem'
+    let rotulo = $derived(fluxo === 'diario' ? 'diário de aprendizagem'
         : fluxo === 'plano' ? 'plano de aprendizagem' : 'lista de presença');
     // Unidade didática pedida pelo formato: o plano abre nela, no modo Edição.
     const unidadeInicial = untrack(() => Number((config.abrir as { unidadeid?: number } | null | undefined)?.unidadeid ?? 0));
@@ -79,7 +80,7 @@
 
 <svelte:window onkeydown={teclado} />
 
-<div class="gs-app gs-embutido">
+<div class="gs-app gs-embutido" class:gs-embutido-plano={fluxo === 'plano'}>
     {#if !permitido}
         <Alerta tom="erro" papel="alert">Seu perfil não tem acesso a {rotulo}.</Alerta>
     {:else if fluxo === 'plano'}
@@ -112,5 +113,10 @@
 <style>
     .gs-embutido {
         padding: 1rem;
+    }
+    /* Plano de aprendizagem no modal da página do curso: o modal já traz o título,
+       então o cabeçalho do painel do serviço sai (o h3 continua nomeando a seção). */
+    .gs-embutido-plano :global(.gs-md-cabecalho) {
+        display: none;
     }
 </style>

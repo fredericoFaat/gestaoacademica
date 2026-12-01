@@ -382,7 +382,7 @@ class historico_docente {
             'eventos' => self::eventos($unidadeids),
             'informes' => $fluxos[informes::MODALIDADE] ?? null,
             'listas_presenca' => $fluxos[listas_presenca::MODALIDADE] ?? null,
-            // Diário de plano de aprendizagem: os eventos em que o docente registrou o
+            // Diário de aprendizagem: os eventos em que o docente registrou o
             // plano dos discentes (sem fluxo: "encaminhado" = registrou).
             'diarios' => self::diarios_registrados($userid),
             'publicacoes' => self::citacoes($userid),

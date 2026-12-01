@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * O Diário de instrução vira **Diário de plano de aprendizagem**: deixa de ser um
+ * O Diário de instrução vira **Diário de aprendizagem**: deixa de ser um
  * registro com fluxo e passa a editar o plano de aprendizagem de cada discente
  * presente nos eventos (`local_gestaoacademica_plano_discente_evento`: observação,
  * fatos observados, metodologias, ementas e conteúdos por discente e evento).
@@ -85,7 +85,7 @@ if ($oldversion < 2026111740) {
         if ($dbman->table_exists(new xmldb_table($nome))) {
             $arquivos[] = ['passo' => '2026111740', 'tabela' => $nome,
                 'registros' => array_values($DB->get_records($nome, null, 'id ASC')),
-                'meta' => ['motivo' => 'Diário de instrução substituído pelo Diário de plano de aprendizagem']];
+                'meta' => ['motivo' => 'Diário de instrução substituído pelo Diário de aprendizagem']];
         }
     }
     \local_gestaoacademica\local\arquivo_migracao::arquivar_antes_de_descartar(

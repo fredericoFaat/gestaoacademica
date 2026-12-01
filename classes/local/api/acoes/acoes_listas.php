@@ -276,7 +276,7 @@ final class acoes_listas {
                 return true;
 
             case 'diario_cursos':
-                // Diário de plano de aprendizagem: a gestão vê todos os cursos
+                // Diário de aprendizagem: a gestão vê todos os cursos
                 // acadêmicos; os demais, só os que têm unidade didática com designação
                 // vigente (sem modalidade nem fluxo — o serviço edita o plano dos
                 // presentes).
@@ -386,7 +386,7 @@ final class acoes_listas {
                     'diario_salvar',
                     'plano_discente_evento',
                     (int) ($eventosdiario[0] ?? 0),
-                    'Diário de plano de aprendizagem: plano de ' . $totaldiario . ' discente(s) em '
+                    'Diário de aprendizagem: plano de ' . $totaldiario . ' discente(s) em '
                         . count($eventosdiario) . ' evento(s).',
                     ['cursoid' => (int) ($payload['cursoid'] ?? 0),
                         'eventos' => array_map('intval', $eventosdiario), 'alunos' => $totaldiario]
@@ -395,7 +395,7 @@ final class acoes_listas {
                 return true;
 
             case 'diario_listar':
-                // Diários de plano de aprendizagem cadastrados, um por evento (gestão).
+                // Diários de aprendizagem cadastrados, um por evento (gestão).
                 resposta::enviar(['ok' => true, 'diarios' => diarios::listar_diarios()]);
                 return true;
 
@@ -408,7 +408,7 @@ final class acoes_listas {
                     'diario_excluir',
                     'plano_discente_evento',
                     (int) ($eventosexcluidos[0] ?? 0),
-                    'Exclusão do diário de plano de aprendizagem de ' . count($eventosexcluidos)
+                    'Exclusão do diário de aprendizagem de ' . count($eventosexcluidos)
                         . ' evento(s) (' . $totalexcluido . ' registro(s) de discente).',
                     ['eventos' => $eventosexcluidos, 'registros' => $totalexcluido]
                 );

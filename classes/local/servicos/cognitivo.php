@@ -639,7 +639,7 @@ class cognitivo {
      * Aqui só se achata o resultado para dia → fatos observados e metodologias.
      *
      * O que conta como contexto é o **plano de aprendizagem** do discente no evento
-     * do dia (Diário de plano de aprendizagem) — é nele que ficam os fatos
+     * do dia (Diário de aprendizagem) — é nele que ficam os fatos
      * observados e a metodologia — e o **diário de rotina** que
      * alcança o estudante no dia (as legendas dos registros, `rotinas_por_dia()`). Uma lista de presença sem
      * diário não diz nada sobre sono, então não transforma "sem registro" em
@@ -687,7 +687,7 @@ class cognitivo {
      */
     public static function diarios_por_dia(int $userid): array {
         $saida = [];
-        // Diário de plano de aprendizagem: o plano do discente em cada evento
+        // Diário de aprendizagem: o plano do discente em cada evento
         // (observação, fatos observados e metodologias), lido direto do plano.
         foreach (diarios::registros(['userid' => $userid]) as $registro) {
             $dia = (int) strtotime(date('Y-m-d', (int) $registro['data']));

@@ -49,7 +49,7 @@ class relatorios {
             'listas' => [],
             // Cursos acadêmicos e unidades das listas (card "Relatório em PDF").
             'listascursos' => [],
-            // Relatório do plano por evento (Diário de plano de aprendizagem).
+            // Relatório do plano por evento (Diário de aprendizagem).
             'diarios' => [],
             // Diários de rotina (modalidade `rotina`).
             'rotinas' => [],
@@ -525,7 +525,7 @@ class relatorios {
     }
 
     /**
-     * Relatório do plano por evento (Diário de plano de aprendizagem): um item por
+     * Relatório do plano por evento (Diário de aprendizagem): um item por
      * evento da programação com plano gravado, com os discentes e o que foi
      * registrado para cada um (observação, fatos observados, metodologias, ementas
      * e conteúdos curriculares).
@@ -953,7 +953,7 @@ class relatorios {
      * Indicadores agregados do vínculo entre eventos programados e diários.
      *
      * O evento é considerado vinculado quando tem plano de aprendizagem gravado
-     * (Diário de plano de aprendizagem); `diariosvinculados` conta os discentes.
+     * (Diário de aprendizagem); `diariosvinculados` conta os discentes.
      *
      * @param int[] $programacaoids
      * @return array<int, array{eventostotais:int,eventosvinculados:int,eventossemvinculo:int,diariosvinculados:int,percentualvinculado:float}>

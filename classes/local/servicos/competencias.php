@@ -340,6 +340,8 @@ class competencias {
             // ocupacional também guardam competências em JSON.
             unidades::remover_competencia($id, $userid);
             estrutura::remover_competencia($id, $userid);
+            // E das perguntas das modalidades de formulário que a relacionam.
+            enquetes::remover_metadado('competenciaids', $id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();
         } catch (\Throwable $e) {

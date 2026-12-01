@@ -62,6 +62,9 @@
         aoFechar = () => {},
         alvoEvidencia = null,
         aoConsumirAlvo = () => {},
+        somenteVisaoGeral = false,
+        courseid = 0,
+        proprio = 0,
     }: {
         config: ConfigApp;
         podeGerir: boolean;
@@ -75,6 +78,12 @@
         alvoEvidencia?: { userid: number; funcaoid: number } | null;
         /** Consome o alvo, para reabrir a seção não repetir o drill-down. */
         aoConsumirAlvo?: () => void;
+        /** Só a aba Visão geral, sem as outras abas nem os links para elas (`PerfilEmbutido`). */
+        somenteVisaoGeral?: boolean;
+        /** Curso do Moodle: o seletor lista só os discentes matriculados nele. */
+        courseid?: number;
+        /** Perfil do próprio usuário (discente): sem seletor, abre direto nele. */
+        proprio?: number;
     } = $props();
 
     // ---------------------------------------------------------------- tipos
@@ -740,6 +749,10 @@
             tipo: compatibilidade.predominante.tipo,
             rotulo: perfis.map((perfil) => perfil.sigla || perfil.title).join(' / '),
             formato: perfis[0].formato.r,
+            // Descrição de cada perfil sugerido (a combinada traz uma por perfil).
+            descricoes: perfis
+                .filter((perfil) => perfil.description)
+                .map((perfil) => ({ id: perfil.id, rotulo: perfil.sigla || perfil.title, texto: perfil.description })),
         };
     });
 
@@ -887,7 +900,8 @@
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
-        const resposta = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'neuro_usuarios');
+        const resposta = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'neuro_usuarios',
+            courseid > 0 ? { courseid } : {});
         carregandoUsuarios = false;
         if (!resposta.ok) {
             erro = resposta.error;
@@ -1327,6 +1341,12 @@
     }
 
     onMount(() => {
+        // O próprio perfil (discente): sem lista de discentes, abre direto nele.
+        if (proprio > 0) {
+            usuarioId = proprio;
+            void carregar();
+            return;
+        }
         void carregarUsuarios();
         if (podeGerir) {
             void carregarQuestionariosTri();
@@ -1351,6 +1371,7 @@
 <svelte:window onkeydown={aoTeclar} />
 
 {#snippet corpo()}
+        {#if !proprio}
         <label class="gs-filtro gs-pd-sem-impressao">
             <span>Discente</span>
             <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
@@ -1366,6 +1387,7 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
         {:else if usuarios.length === 0}
             <p class="sys-vazio">Nenhum discente com tentativa finalizada de questionário.</p>
+        {/if}
         {/if}
 
         {#if erro}
@@ -1424,6 +1446,7 @@
                 </header>
 
                 <!-- Abas: a Visão geral resume; as outras trazem cada leitura completa. -->
+                {#if !somenteVisaoGeral}
                 <div class="sys-cartao gs-pd-abas gs-pd-sem-impressao" role="tablist" aria-label="Seções do perfil discente">
                     {#each ABAS as item, indice (item.chave)}
                         <button type="button" role="tab" id={`gs-pd-aba-${item.chave}`}
@@ -1441,6 +1464,7 @@
                         </button>
                     {/each}
                 </div>
+                {/if}
 
                 <div id="gs-pd-painel" class="gs-pd-painel" role="tabpanel" aria-labelledby={`gs-pd-aba-${aba}`}>
                     {#if aba === 'geral'}
@@ -1465,7 +1489,7 @@
                     {relatorio.resumo.tentativas} tentativa(s) · {relatorio.resumo.respostascomb} de
                     {relatorio.resumo.respostas} resposta(s) com item calibrado ·
                     habilidade geral θ {numero(relatorio.resumo.theta, 2)} (±{numero(relatorio.resumo.thetaep, 2)}) ·
-                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de plano de aprendizagem ou de rotina
+                    {relatorio.resumo.ocasioescomregistro} ocasião(ões) com diário de aprendizagem ou de rotina
                     {#if relatorio.resumo.naoclassificadas > 0}
                         · {relatorio.resumo.naoclassificadas} questão(ões) sem função cognitiva (fora da leitura)
                     {/if}
@@ -1569,7 +1593,7 @@
                         </li>
                         <li>
                             <strong>Condições da aula:</strong> fatos observados e metodologias didáticas do diário de
-                            plano de aprendizagem e legendas dos registros do diário de rotina (os da turma ou das subturmas do
+                            aprendizagem e legendas dos registros do diário de rotina (os da turma ou das subturmas do
                             discente) do dia mais próximo (o dia da tentativa ou até {relatorio.resumo.janela} dias antes),
                             comparando o estado com e sem cada marcador ({criterios.minocasioeslado}+ ocasiões de cada
                             lado, Bonferroni). Ocasião sem diário fica fora dos dois lados: ausência de registro não é
@@ -1604,7 +1628,7 @@
             <AvaliacoesFormularioCard avaliacoes={relatorio.formularios} />
 
             <!-- Perfis sociais sugeridos: as notas das características no mesmo motor de formato. -->
-            <CompatibilidadeConfiguracoes compatibilidade={relatorio.perfissociais} textos={{
+            <CompatibilidadeConfiguracoes compatibilidade={relatorio.perfissociais} mostrarDescricao textos={{
                 titulo: 'Perfis sociais sugeridos',
                 id: 'gs-neuro-perfis-sociais',
                 apoio: 'Pelas características sociais avaliadas por formulário',
@@ -1757,7 +1781,7 @@
                             {#if condicoesAtual.length === 0}
                                 <p class="sys-vazio">
                                     {funcao.condicoesmotivo === 'poucas-ocasioes-com-diario'
-                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de plano de aprendizagem ou de rotina: sem como comparar condições.`
+                                        ? `Menos de ${criterios.minocasioeslado * 2} ocasiões com diário de aprendizagem ou de rotina: sem como comparar condições.`
                                         : 'Nenhum fato observado, metodologia ou registro de rotina aparece e falta em ocasiões suficientes para comparar.'}
                                 </p>
                             {:else}
@@ -2345,9 +2369,11 @@
             <section class="sys-cartao gs-pd-bloco gs-pd-area-funcoes" aria-labelledby="gs-pd-funcoes-titulo">
                 <div class="gs-pd-titulo-linha">
                     <h3 class="gs-pd-titulo" id="gs-pd-funcoes-titulo">Funções cognitivas ({relatorio.funcoes.length})</h3>
+                    {#if !somenteVisaoGeral}
                     <button type="button" class="gs-pd-link" onclick={() => (aba = 'funcoes')}>
                         Ver todas <ChevronRightOutline />
                     </button>
+                    {/if}
                 </div>
                 {#if funcoesResumo.length === 0}
                     <p class="sys-vazio">Nenhuma função cognitiva nas respostas do recorte.</p>
@@ -2366,10 +2392,14 @@
                                 {#each funcoesResumo.slice(0, 5) as { funcao, mapa } (funcao.id)}
                                     <TableBodyRow>
                                         <td>
+                                            {#if somenteVisaoGeral}
+                                                {#if funcao.sigla}<strong>{funcao.sigla}</strong> · {/if}{funcao.nome}
+                                            {:else}
                                             <button type="button" class="gs-pd-funcao" onclick={() => void analisar(funcao.id)}>
                                                 {#if funcao.sigla}<strong>{funcao.sigla}</strong> · {/if}{funcao.nome}
                                                 <span class="gs-oculto"> — abrir a análise</span>
                                             </button>
+                                            {/if}
                                         </td>
                                         <td><Selo tom={TONS_CATEGORIA[funcao.categoria]} tamanho="sm">{ROTULOS_CATEGORIA[funcao.categoria]}</Selo></td>
                                         <td class="gs-numero">
@@ -2427,9 +2457,11 @@
                             {/each}
                         </ul>
                     {/if}
+                    {#if !somenteVisaoGeral}
                     <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'perfis')}>
                         Ver todos os perfis <ChevronRightOutline />
                     </button>
+                    {/if}
                 </section>
 
                 <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-carac-titulo">
@@ -2452,9 +2484,11 @@
                             {/each}
                         </ul>
                     {/if}
+                    {#if !somenteVisaoGeral}
                     <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'sociais')}>
                         Ver as avaliações <ChevronRightOutline />
                     </button>
+                    {/if}
                 </section>
 
                 <section class="sys-cartao gs-pd-bloco" aria-labelledby="gs-pd-psoc-titulo">
@@ -2473,6 +2507,16 @@
                                 </span>
                             {/if}
                         </div>
+                        {#if perfisSociaisResumo.descricoes.length > 0}
+                            <ul class="gs-pd-psoc-descricoes">
+                                {#each perfisSociaisResumo.descricoes as descricao (descricao.id)}
+                                    <li>
+                                        {#if perfisSociaisResumo.descricoes.length > 1}<strong>{descricao.rotulo}:</strong>{/if}
+                                        {descricao.texto}
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
                     {:else}
                         <p class="sys-vazio">Sem perfil social sugerido: faltam perfis ativos ou notas suficientes.</p>
                     {/if}
@@ -2540,9 +2584,11 @@
                         {/if}
                     </div>
                 </div>
+                {#if !somenteVisaoGeral}
                 <button type="button" class="gs-pd-link gs-pd-link-fim" onclick={() => (aba = 'perfis')}>
                     Ver a orientação completa <ChevronRightOutline />
                 </button>
+                {/if}
             </section>
 
             <!-- Parecer cognitivo: o rápido da visão geral (a interpretação é do professor). -->
@@ -3387,6 +3433,18 @@
         min-width: 0;
         overflow-wrap: anywhere;
         font-size: 0.9rem;
+    }
+
+    /* Descrição do(s) perfil(is) social(is) sugerido(s), abaixo do nome. */
+    .gs-pd-psoc-descricoes {
+        display: grid;
+        gap: 0.3rem;
+        margin: 0.5rem 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.82rem;
+        line-height: 1.4;
+        color: var(--sys-muted);
     }
 
     .gs-pd-psoc-valor {

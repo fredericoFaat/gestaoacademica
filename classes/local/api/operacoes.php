@@ -262,7 +262,7 @@ final class operacoes {
         // Lista de presença na Caixa: a autorização é a linha da caixa/primeira etapa.
         'lista_presenca_obter' => null,
         'lista_presenca_motivos_salvar' => null,
-        // Diário de plano de aprendizagem: o formulário consulta cursos, eventos,
+        // Diário de aprendizagem: o formulário consulta cursos, eventos,
         // discentes presentes e o plano; não há registro próprio nem fluxo.
         'diario_cursos' => null,
         'diario_estudantes' => null,
@@ -274,7 +274,7 @@ final class operacoes {
         'diario_plano' => null,
         // Situação de cada discente do curso no plano: guarda dos inscritos (GA-03).
         'diario_plano_situacoes' => null,
-        // Diário de plano de aprendizagem: dados (presentes + plano) e gravação; a
+        // Diário de aprendizagem: dados (presentes + plano) e gravação; a
         // guarda é o serviço (designação, papel de docente e lista de presença).
         'diario_dados' => null,
         'diario_salvar' => null,

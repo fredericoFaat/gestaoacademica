@@ -6,7 +6,7 @@
      * projeto pedagógico dele. O plano é do curso × unidade (o mesmo para todos os
      * discentes da turma); cada discente recebe o seu pela situação de cada
      * unidade, ementa e conteúdo (`_historico_status`), que é **automática**:
-     * recalculada pelo Diário de plano de aprendizagem sobre os eventos do plano
+     * recalculada pelo Diário de aprendizagem sobre os eventos do plano
      * (`situacoes_academicas`). Não há edição manual da situação.
      *
      * Dois modos, nos botões do topo:
@@ -28,6 +28,7 @@
     import EditorPlano from './plano/EditorPlano.svelte';
     import AvaliacoesPlano from './plano/AvaliacoesPlano.svelte';
     import VisualizacaoPlano from './plano/VisualizacaoPlano.svelte';
+    import ServicoDoEvento from './plano/ServicoDoEvento.svelte';
     import {
         BookOpenReaderOutline, CheckCircleOutline, EditOutline, ExclamationCircleOutline, EyeOutline,
     } from 'flowbite-svelte-icons';
@@ -70,6 +71,17 @@
     // A cada gravação o plano é relido; a versão remonta os editores dos tópicos.
     let versao = $state(0);
 
+    // Nova lista de presença / novo diário de aprendizagem de um evento (botões do card
+    // do evento na Visualização), abertos no modal `plano/ServicoDoEvento.svelte`. Só
+    // para quem tem o serviço liberado nas Autorizações (sem a lista na configuração,
+    // tudo liberado — o mesmo padrão do App); as regras do evento ficam no formulário.
+    let servicoDoEvento = $state<{ fluxo: 'listapresenca' | 'diario'; eventoid: number } | null>(null);
+    function podeServico(chave: string): boolean {
+        const liberados = (config as unknown as { autorizacoes?: { chaves?: string[] } }).autorizacoes?.chaves;
+        return !Array.isArray(liberados) || liberados.map(String).includes(chave);
+    }
+    const servicos = { listapresenca: podeServico('listapresenca'), diario: podeServico('diario') };
+
     let cursoAtual = $derived(cursos.find((c) => c.id === cursoid) ?? null);
     let unidadeAtual = $derived(unidades.find((u) => u.id === unidadeid) ?? null);
     let podeEditar = $derived(unidadeAtual?.podeeditar === true);
@@ -105,7 +117,7 @@
     }
 
     /**
-     * Atalho do diário de plano de aprendizagem: escolhe o curso cujo currículo tem
+     * Atalho do diário de aprendizagem: escolhe o curso cujo currículo tem
      * a unidade didática pedida. As unidades do curso são lidas pelo `$effect` do
      * curso escolhido, que já entra na unidade pendente.
      */
@@ -164,8 +176,8 @@
         versao++;
     }
 
-    // Reatividade: a tela relê o plano quando a versão dele muda (um diário de plano
-    // de aprendizagem gravado ou alterado — que também recalcula a situação — ou o
+    // Reatividade: a tela relê o plano quando a versão dele muda (um diário de
+    // aprendizagem gravado ou alterado — que também recalcula a situação — ou o
     // plano da turma), seja
     // pela consulta a cada 30s com a aba visível, ao voltar para a aba, ou na hora
     // pelo aviso de outra aba deste navegador (`lib/planoAlterado.ts`).
@@ -341,11 +353,12 @@
                 <p class="sys-muted" role="status" aria-busy="true">Carregando o plano…</p>
             {:else if plano && modo === 'visualizacao'}
                 <!-- Calendário de aprendizagem (PainelPlano.png): progresso, filtros,
-                     calendário, eventos do dia, avaliações, prazos e conteúdos. -->
+                     calendário, instruções do dia, avaliações, prazos e conteúdos. -->
                 <VisualizacaoPlano {plano} curso={cursoAtual} {podeEditar}
                     seletorDiscente={podeEditar ? seletorDiscente : undefined}
                     {formObservacao} edicaoEventoid={edicaoObs?.eventoid ?? 0}
-                    aoEditarObservacao={editarObservacao} />
+                    aoEditarObservacao={editarObservacao}
+                    {servicos} aoNovoServico={(fluxo, eventoid) => (servicoDoEvento = { fluxo, eventoid })} />
                 {#if !podeEditar}
                     <p class="sys-muted">Este é o seu plano de aprendizagem nesta unidade didática.</p>
                 {/if}
@@ -396,7 +409,7 @@
                                 <span class="gs-plano-ementa-titulo">{ementa.titulo}</span>
                                 <!-- Relacionamentos da ementa com eventos no plano gravado. -->
                                 <Selo tom={ementa.eventos > 0 ? 'info' : 'neutro'} tamanho="sm">
-                                    {ementa.eventos} {ementa.eventos === 1 ? 'evento' : 'eventos'}
+                                    {ementa.eventos} {ementa.eventos === 1 ? 'instrução' : 'instruções'}
                                 </Selo>
                                 {#if modo === 'edicao'}
                                     {#if ementa.noplano}
@@ -417,7 +430,7 @@
                                             {#if conteudo.pratica}<Selo tamanho="sm">Pr</Selo>{/if}
                                             <!-- Relacionamentos do conteúdo com eventos no plano gravado. -->
                                             <Selo tom={conteudo.eventos > 0 ? 'info' : 'neutro'} tamanho="sm">
-                                                {conteudo.eventos} {conteudo.eventos === 1 ? 'evento' : 'eventos'}
+                                                {conteudo.eventos} {conteudo.eventos === 1 ? 'instrução' : 'instruções'}
                                             </Selo>
                                             {#if modo === 'edicao'}
                                                 {#if conteudo.noplano}
@@ -464,7 +477,7 @@
 </PainelServico>
 
 <DialogoConfirmacao aberto={confirmandoObs} titulo="Salvar observações e fatos observados"
-    mensagem={`Gravar as observações e os ${edicaoObs?.fatos.length ?? 0} fato(s) observado(s) de ${nomeDiscente || 'o discente'} neste evento? As metodologias, ementas e conteúdos do plano do discente não mudam, e a ação será registrada no histórico de auditoria.`}
+    mensagem={`Gravar as observações e os ${edicaoObs?.fatos.length ?? 0} fato(s) observado(s) de ${nomeDiscente || 'o discente'} nesta instrução? As metodologias, ementas e conteúdos do plano do discente não mudam, e a ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvarObservacao} aoCancelar={() => (confirmandoObs = false)} />
 
 <style>
@@ -563,3 +576,8 @@
         color: #fff;
     }
 </style>
+
+{#if servicoDoEvento}
+    <ServicoDoEvento apiUrl={config.apiUrl} fluxo={servicoDoEvento.fluxo} eventoid={servicoDoEvento.eventoid}
+        aoFechar={() => (servicoDoEvento = null)} />
+{/if}

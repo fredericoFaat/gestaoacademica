@@ -892,12 +892,12 @@ class listas_presenca {
         // lista e evento em TABELA_EVENTO).
         $idsdoseventos = array_map(static fn(\stdClass $evento): int => (int) $evento->id, $registros);
         $listasporevento = self::listas_por_evento($idsdoseventos);
-        // Diário de plano de aprendizagem: quantos discentes já têm o plano gravado
+        // Diário de aprendizagem: quantos discentes já têm o plano gravado
         // em cada evento (a matriz do diário mostra a contagem no card).
         $diariosporevento = $exigepapeldocente && $idsdoseventos
             ? diarios::contagem_por_eventos(array_values($idsdoseventos))
             : [];
-        // Diário de plano de aprendizagem: quais eventos têm plano montado no serviço
+        // Diário de aprendizagem: quais eventos têm plano montado no serviço
         // Plano de aprendizagem (ao menos um tópico cita o evento). A matriz mostra o
         // selo e a tela só habilita o Abrir diário com todos os eventos planejados.
         // Na lista de presença o plano não é exigido, mas a mesma leitura alimenta o

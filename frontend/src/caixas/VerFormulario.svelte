@@ -447,7 +447,7 @@
 {/snippet}
 
 {#snippet gradeColunas()}
-    <div class="gs-fm-colunas">
+    <div class="gs-fm-colunas gs-vf-colunas">
         {#each gradeCampos as grupo, indice (grupo.coluna)}
             <section class="gs-fm-coluna" aria-labelledby={`gs-vf-coluna-${indice}`}>
                 <h4 class="gs-fm-coluna-cabecalho" id={`gs-vf-coluna-${indice}`}>
@@ -737,6 +737,15 @@
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
+    }
+    /* Campos do formulário: colunas da modalidade empilhadas, rolando na vertical
+       (o corpo do modal rola), sem a rolagem horizontal da grade compartilhada. */
+    .gs-vf-colunas {
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+        grid-template-columns: minmax(0, 1fr);
+        overflow-x: visible;
+        padding-bottom: 0;
     }
     .gs-vf-titulo {
         margin: 0.15rem 0 0;

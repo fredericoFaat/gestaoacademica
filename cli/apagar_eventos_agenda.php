@@ -130,7 +130,7 @@ if (!$eventos) {
     exit(0);
 }
 
-// Eventos citados por listas de presença (snapshot) e pelo Diário de plano de
+// Eventos citados por listas de presença (snapshot) e pelo Diário de
 // aprendizagem (plano de cada discente no evento): apagar o evento não apaga a
 // lista, mas é bom saber antes de mexer. O antigo diário de instrução
 // (`_diario_evento`) saiu do plugin (2026111740).
@@ -139,7 +139,7 @@ $referencias = [];
 foreach (
     [
     'listas de presença' => 'local_gestaoacademica_lista_presenca_evento',
-    'diários de plano de aprendizagem' => 'local_gestaoacademica_plano_discente_evento',
+    'diários de aprendizagem' => 'local_gestaoacademica_plano_discente_evento',
     ] as $rotulo => $tabela
 ) {
     try {

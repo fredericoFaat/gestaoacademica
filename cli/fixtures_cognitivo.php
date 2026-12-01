@@ -206,7 +206,7 @@ function gfc_limpar(): array {
             );
             if ($dias) {
                 [$dinsql, $dparams] = $DB->get_in_or_equal(array_keys($dias), SQL_PARAMS_NAMED, 'pdia');
-                // O plano dos discentes nos eventos (Diário de plano de aprendizagem).
+                // O plano dos discentes nos eventos (Diário de aprendizagem).
                 $eventosfixture = $DB->get_fieldset_select('local_gestaoacademica_programacao_evento', 'id',
                     "diaid $dinsql", $dparams);
                 $removidos['diarios'] = count($eventosfixture);
@@ -762,7 +762,7 @@ function gfc_criar(int $alunos, int $aulas): array {
             $aulascomsono[] = $a;
         }
     }
-    // Plano de aprendizagem de cada estudante na aula (Diário de plano de
+    // Plano de aprendizagem de cada estudante na aula (Diário de
     // aprendizagem): a metodologia alternada e o fato `Sono` nos blocos acima.
     foreach ($eventos as $a => $evento) {
         $comsono = in_array($a, $aulascomsono, true);

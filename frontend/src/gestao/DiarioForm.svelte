@@ -4,7 +4,7 @@
     import { BookOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Diário de plano de aprendizagem (§11): edita o plano de aprendizagem dos
+     * Diário de aprendizagem (§11): edita o plano de aprendizagem dos
      * discentes da lista de presença dos eventos escolhidos — presentes e ausentes —,
      * informando a presença de cada um.
      *
@@ -218,7 +218,7 @@
             return;
         }
         if ((evento.listas ?? 0) === 0) {
-            erro = 'Este evento ainda não tem lista de presença: o diário de plano de aprendizagem só abre com a lista.';
+            erro = 'Este evento ainda não tem lista de presença: o diário de aprendizagem só abre com a lista.';
             return;
         }
         if (!evento.planejado) {
@@ -600,7 +600,7 @@
 <div class="gs-acesso">
     <PainelServico idTitulo="gs-acesso-titulo">
     {#snippet icone()}<BookOutline />{/snippet}
-    {#snippet titulo()}Diário de plano de aprendizagem{/snippet}
+    {#snippet titulo()}Diário de aprendizagem{/snippet}
 
     {#if erro && !diarioAberto}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -635,7 +635,7 @@
                             Nenhum curso acadêmico cadastrado tem agenda na programação.
                         {:else}
                             Nenhum curso acadêmico tem designação vigente sua em alguma unidade didática: o
-                            diário de plano de aprendizagem só lista esses cursos.
+                            diário de aprendizagem só lista esses cursos.
                         {/if}
                     </p>
                 {/if}
@@ -685,7 +685,7 @@
                     <div class="gs-di-abrir">
                         <button type="button" class="sys-botao sys-botao-primario"
                             onclick={abrirDiario} disabled={!podeAbrirDiario}>
-                            Abrir diário de plano de aprendizagem
+                            Abrir diário de aprendizagem
                         </button>
                         {#if selecionados.length > 0 && !podeAbrirDiario}
                             <p class="sys-muted" role="status">
@@ -702,7 +702,7 @@
                 oncancel={(evento) => { evento.preventDefault(); fecharDiario(); }}>
                 <div class="sys-painel-cabecalho">
                     <div class="sys-faixa-escura">
-                        <h2 id="gs-di-dialogo-titulo">Diário de plano de aprendizagem</h2>
+                        <h2 id="gs-di-dialogo-titulo">Diário de aprendizagem</h2>
                     </div>
                     <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDiario}>Fechar</button>
                 </div>

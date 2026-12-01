@@ -21,7 +21,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * A situação do discente na unidade didática, nas ementas e nos conteúdos
  * curriculares **não é escolhida à mão**: ela é recalculada a partir do Diário
- * de plano de aprendizagem, sobre os eventos do plano da turma.
+ * de aprendizagem, sobre os eventos do plano da turma.
  *
  * - **Conteúdo**: os eventos do plano (`_plano_evento`, nos cursos acadêmicos em
  *   cuja turma o discente está e visíveis à subturma dele) que trabalham o

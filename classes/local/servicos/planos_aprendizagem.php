@@ -69,8 +69,8 @@ class planos_aprendizagem {
     /**
      * Versão do plano de uma unidade no curso: a consulta leve que deixa a tela reativa.
      *
-     * Muda quando o plano da turma (`_plano_evento`), os registros do Diário de plano
-     * de aprendizagem nos eventos do plano (`_plano_discente_evento`) ou as situações
+     * Muda quando o plano da turma (`_plano_evento`), os registros do Diário de
+     * aprendizagem nos eventos do plano (`_plano_discente_evento`) ou as situações
      * dos discentes (`_historico_status`, gravadas também pelo diário) mudam: entram a
      * contagem, o maior `timemodified` e o maior id de cada tabela, então criar,
      * alterar e apagar mudam o valor. O discente (quem não edita a unidade) só pesa os
@@ -749,7 +749,7 @@ class planos_aprendizagem {
                 $conteudosnoplano[$id][(int) $linha->eventoid] = true;
             }
         }
-        // Plano do discente em cada evento (Diário de plano de aprendizagem):
+        // Plano do discente em cada evento (Diário de aprendizagem):
         // observações, fatos observados, metodologias, ementas e conteúdos.
         $dodiscente = [];
         if ($discenteid > 0 && $eventosvalidos) {
@@ -964,7 +964,7 @@ class planos_aprendizagem {
      * Grava as observações e os fatos observados de um discente num evento do plano.
      *
      * É a edição pela tela do Plano de aprendizagem: muda **só** esses dois campos
-     * do registro do Diário de plano de aprendizagem (`_plano_discente_evento`),
+     * do registro do Diário de aprendizagem (`_plano_discente_evento`),
      * sem tocar nas metodologias, ementas e conteúdos do discente. Sem registro, ele
      * nasce aqui para o discente que a lista de presença do evento marca, presente ou
      * ausente (a mesma regra do diário). Quem grava é a gestão ou
@@ -1165,7 +1165,7 @@ class planos_aprendizagem {
 
     /**
      * Quais eventos têm plano de aprendizagem montado (ao menos um tópico do plano
-     * cita o evento em `TABELA_EVENTO`). É a checagem do diário de plano de
+     * cita o evento em `TABELA_EVENTO`). É a checagem do diário de
      * aprendizagem: o diário só abre para eventos planejados. Lido em lote — uma
      * consulta por lista de eventos, não uma por evento.
      *

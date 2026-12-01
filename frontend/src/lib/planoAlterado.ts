@@ -1,7 +1,7 @@
 /**
  * Aviso de "plano de aprendizagem alterado" entre as abas do mesmo navegador.
  *
- * Quem grava o Diário de plano de aprendizagem (ou as situações do plano) avisa, e a
+ * Quem grava o Diário de aprendizagem (ou as situações do plano) avisa, e a
  * tela do Plano de aprendizagem aberta em outra aba relê o plano na hora, sem esperar
  * a consulta periódica da versão (`plano_aprendizagem_versao`), que cobre as gravações
  * feitas por outras pessoas. Sem `BroadcastChannel` (navegador antigo), fica só a consulta.

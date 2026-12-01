@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Relatório do plano por evento (AGENTS.md §1): o que o Diário de plano de
+     * Relatório do plano por evento (AGENTS.md §1): o que o Diário de
      * aprendizagem gravou em cada evento da programação — os discentes presentes e,
      * para cada um, observações, fatos observados, metodologias, ementas e conteúdos.
      *
@@ -189,7 +189,7 @@
         </div>
         {#if filtrados.length === 0}
             <p class="sys-vazio">{eventos.length === 0
-                ? 'Nenhum plano de aprendizagem gravado pelo Diário de plano de aprendizagem.'
+                ? 'Nenhum plano de aprendizagem gravado pelo Diário de aprendizagem.'
                 : 'Nenhum evento com plano para os filtros escolhidos.'}</p>
         {:else}
             <div class="gs-lista-tabela">

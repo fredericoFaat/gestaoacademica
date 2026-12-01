@@ -366,7 +366,7 @@ class dashboard {
             informes::MODALIDADE => $informes,
             publicacoes::MODALIDADE => $publicacoes,
             listas_presenca::MODALIDADE => $listas,
-            // O Diário de plano de aprendizagem não tem fluxo: não há pendência.
+            // O Diário de aprendizagem não tem fluxo: não há pendência.
             rotinas::MODALIDADE => $rotinas,
         ];
         foreach ($origens as $modalidade => $itens) {

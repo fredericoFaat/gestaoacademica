@@ -16,7 +16,7 @@
 
 /**
  * A situação acadêmica deixa de ser controlada à mão: passa a ser recalculada
- * pelo Diário de plano de aprendizagem sobre os eventos do plano da turma
+ * pelo Diário de aprendizagem sobre os eventos do plano da turma
  * (`situacoes_academicas`). As situações gravadas à mão (inclusive as do curso
  * acadêmico, que saiu) são arquivadas em moodledata/migracao (GA-07),
  * descartadas e substituídas pelo recálculo. A trilha de auditoria não é tocada.

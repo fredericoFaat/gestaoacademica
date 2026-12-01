@@ -1745,7 +1745,7 @@
         <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_plano_discente_evento" COMMENT="Plano de aprendizagem do discente em cada evento da programação: observação, fatos observados, metodologias, ementas e conteúdos (Diário de plano de aprendizagem)">
+    <TABLE NAME="local_gestaoacademica_plano_discente_evento" COMMENT="Plano de aprendizagem do discente em cada evento da programação: observação, fatos observados, metodologias, ementas e conteúdos (Diário de aprendizagem)">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="eventoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Evento da programação (local_gestaoacademica_programacao_evento)"/>

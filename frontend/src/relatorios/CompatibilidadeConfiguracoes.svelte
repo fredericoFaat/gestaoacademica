@@ -57,9 +57,11 @@
         semDado: 'sem questão classificada',
     };
 
-    let { compatibilidade, textos = TEXTOS_COGNITIVOS }: {
+    let { compatibilidade, textos = TEXTOS_COGNITIVOS, mostrarDescricao = false }: {
         compatibilidade: Compatibilidade;
         textos?: TextosCompatibilidade;
+        /** Mostra a descrição do arquétipo abaixo do nome (os perfis sociais). */
+        mostrarDescricao?: boolean;
     } = $props();
     let t = $derived(textos);
 
@@ -170,6 +172,9 @@
                                         {compatibilidade.predominante.tipo === 'unica' ? 'predominante' : 'combinada'}
                                     </Selo>
                                 {/if}
+                                {#if mostrarDescricao && c.description}
+                                    <p class="sys-muted gs-compat-descricao">{c.description}</p>
+                                {/if}
                             </td>
                             <td>
                                 {#if c.formato.valido && c.formato.r !== null}
@@ -275,6 +280,12 @@
     .gs-compat-nota {
         margin: 0.5rem 0 0.75rem;
         font-size: 0.85rem;
+    }
+    .gs-compat-descricao {
+        margin: 0.25rem 0 0;
+        max-width: 32rem;
+        font-size: 0.8rem;
+        line-height: 1.35;
     }
     .gs-num {
         text-align: right;

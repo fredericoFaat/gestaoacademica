@@ -4,8 +4,8 @@
      * Cadastrados da Configuração cognitiva (fase 2 do modelo de perfis).
      *
      * Mesmo desenho das demais listas (§6/§16): seleção em lote, filtros por
-     * coluna, 5 por página, Detalhes (somente leitura), Editar e Excluir com
-     * confirmação. A coluna Funções mostra a sigla e a parte de cada peso.
+     * coluna, 5 por página, Editar e Excluir com confirmação (sem Detalhes: a
+     * lista já mostra as funções e os pesos). A coluna Funções mostra a sigla e a parte de cada peso.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -24,14 +24,12 @@
     let {
         config,
         versao = 0,
-        aoDetalhar,
         aoEditar,
         aoErro,
         aoSucesso,
     }: {
         config: ConfigApp;
         versao?: number;
-        aoDetalhar: (registro: ConfiguracaoCognitiva, gatilho: HTMLElement) => void;
         aoEditar: (registro: ConfiguracaoCognitiva) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
@@ -137,10 +135,6 @@
                             <td>{registro.funcoes.length ? textoFuncoes(registro.funcoes) : SEM_DATA}</td>
                             <td>{textoArquivado(registro.arquivado)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
-                                    Detalhes<span class="sr-only"> {registro.title}</span>
-                                </button>
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.title}</span>

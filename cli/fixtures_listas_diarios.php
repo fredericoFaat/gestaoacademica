@@ -529,7 +529,7 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     ], $autor);
 }
 
-cli_writeln('Gravando o plano de aprendizagem dos presentes (Diário de plano de aprendizagem)...');
+cli_writeln('Gravando o plano de aprendizagem dos presentes (Diário de aprendizagem)...');
 for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     $unidadedoencontro = (($i - 1) % 2) + 1;
     // Só os presentes na lista de presença do evento recebem o plano.

@@ -10,7 +10,7 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoje:
 
 > **O Diário de instrução e a Modalidade de diário de instrução saíram do plugin**
-> (versão `2026111740`): o serviço virou o **Diário de plano de aprendizagem**, sem
+> (versão `2026111740`): o serviço virou o **Diário de aprendizagem**, sem
 > fluxo, que edita o plano de cada discente presente nos eventos (§11). O que este
 > documento ainda diz sobre o diário de instrução como registro com fluxo (Caixa,
 > Análise, Arquivo, CSV, modalidade, ficha `diarioInstrucaoPDF`) é histórico.
@@ -1698,6 +1698,22 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (sem "Quem acompanha o fluxo"); o modal "Nova enquete" traz a check-list herdada (quando há), as
   páginas e perguntas e os metadados (leitura), o **período de resposta** (obrigatório) e os
   **destinatários** (`DestinatariosEnquete`: subturmas, retirar e acrescentar). O envio é o próprio
+  **"Relacionar com" no envio (2026111790)**: o painel saiu do construtor da modalidade (`PerguntasModalidade` não
+  relaciona mais, nem tem caixas de seleção) e foi para o bloco 2 do modal **"Nova enquete"** do `InformeForm`
+  (`gestao/RelacionarPerguntas.svelte`): as perguntas por página, cada uma com caixa de seleção (Selecionar todas, por
+  página e Limpar), e o painel aplica às marcadas, um relacionamento por vez — característica social, função
+  cognitiva, legenda, Usuários, curso acadêmico, unidade didática, ementa, conteúdo curricular e **competência**
+  (`competenciaids` em `curriculares`, `enquetes::METADADOS_PERGUNTA` = metadados da modalidade + competências; a
+  exclusão da competência a tira das perguntas das modalidades por `enquetes::remover_metadado('competenciaids')`) —,
+  acrescentando ou substituindo as listas, e "Retirar …". Os relacionamentos que a modalidade já guardava chegam
+  pré-aplicados. O componente tem duas colunas: o painel **Relacionar com** à esquerda (fixo ao rolar) e as páginas
+  com as perguntas à direita (empilhadas até 760px). O modal **não** mostra mais o card **Metadados curriculares** da
+  modalidade (o bloco 3 é "Período de resposta e destinatários"): curso, unidade, ementa e conteúdo são relacionados
+  pergunta a pergunta, com as opções do cadastro inteiro. `informe_salvar` recebe `relacionamentos` `[{ordem, relacao, avaliadoids, curriculares}]` (a `ordem`
+  do campo no snapshot: páginas em ordem e a ordem da modalidade em cada página) e
+  `informes::aplicar_relacionamentos()` valida pelas mesmas regras e grava no **snapshot do envio**, substituindo os
+  da modalidade (pergunta ausente fica sem relacionamento). O texto abaixo sobre o painel no modal de perguntas é
+  histórico.
   **"Relacionar com" único (2026111789)**: no painel "Aplicar às selecionadas" o campo é um só, **Relacionar com**, com os
   tipos característica social, função cognitiva, legenda, **Usuários** (os antigos "Avaliados", `avaliadoids`) e os
   **metadados curriculares** — curso acadêmico, unidade didática, ementa e conteúdo curricular (`curriculares`
@@ -2242,7 +2258,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `userid` = o docente designado) e em `TABELAS_COM_USERID`, com metadados e
   exportação próprios (`privacy:metadata:local_gestaoacademica_docencia`).
 
-### Diário de plano de aprendizagem
+### Diário de aprendizagem
 
 > O antigo **Diário de instrução** (registro com modalidade, fluxo, Caixa, Análise,
 > Arquivo, CSV e lista de cadastrados) e a **Modalidade de diário de instrução**
@@ -2256,7 +2272,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
 > chave `diariomodalidade` saiu da matriz. **Não recriar.** As chaves `diario`
 > (atalho, Autorizações, `abrir=diario`) e `rel_diario` continuam, com o texto novo.
 
-- **O que é**: o serviço **Diário de plano de aprendizagem** (atalho do grupo
+- **O que é**: o serviço **Diário de aprendizagem** (atalho do grupo
   **Serviços**, `BookOutline`) **edita o plano de aprendizagem de cada discente
   presente** nos eventos escolhidos. Não tem modalidade, fluxo, Título, check-list
   nem Upload em massa (`secaoVisivel` só devolve o Novo); a lista de cadastrados é a do
@@ -2291,7 +2307,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   em texto e o atalho **Montar plano**, que abre o serviço
   `gestao.php?abrir=plano&unidadeid=N` já na unidade do evento (`App` passa
   `unidadeinicial` ao `PlanoAprendizagem`, que escolhe o curso da unidade). O
-  **Abrir diário de plano de aprendizagem** só habilita com **lista de presença e
+  **Abrir diário de aprendizagem** só habilita com **lista de presença e
   plano em todos os eventos selecionados** (a tela avisa qual dos dois falta), e
   `abrirDiario()` recusa a abertura fora dessa regra. O card mostra
   “N no plano” (discentes com plano gravado, `diarios::contagem_por_eventos()` em
@@ -2300,7 +2316,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   agendas = releitura silenciosa no `MatrizSelecaoEventos`) depois de gravar o diário, ao aviso
   `ouvirPlanoAlterado` (outra aba e a exclusão na lista de cadastrados, que chama
   `avisarPlanoAlterado`) e a cada 30s com a aba visível (e ao voltar à aba).
-- **Modal** (“Abrir diário de plano de aprendizagem”): eventos selecionados, o plano
+- **Modal** (“Abrir diário de aprendizagem”): eventos selecionados, o plano
   da turma nos eventos (`PlanoEventosDiario`, leitura) e **todos os discentes da lista
   de presença** dos eventos, **presentes e ausentes** (`diarios::estudantes_do_diario()`
   devolve cada um com `presenca` — `P` presente em ao menos uma lista, `A` só ausente —
@@ -2351,7 +2367,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `diario_plano_situacoes` depois de gravar. A antiga edição (`diario_situacoes_salvar`,
   `diarios::salvar_situacoes()`) saiu: não recriar.
 - **Cadastrados** (versão `2026111760`, só a gestão — `config.podeGerir`): no fim do
-  formulário, o card **Diários de plano de aprendizagem cadastrados**
+  formulário, o card **Diários de aprendizagem cadastrados**
   (`gestao/ListaDiariosPlano.svelte`) lista **um diário por evento** (data e horário,
   evento e agenda, unidades didáticas, nº de discentes, registrado por), paginado de 5
   em 5, com filtros por coluna, **Detalhes** na própria linha (tabela dos discentes:
@@ -2365,7 +2381,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
 - **Quem lê o plano**: Perfil cognitivo (`cognitivo::diarios_por_dia()`: fatos e
   metodologias do dia como condições da aula), Diagnóstico discente (metodologias e
   fatos por unidade, o plano do evento no detalhe), Relatório discente (card “Diário
-  de plano de aprendizagem”), Relatório docente (eventos em que registrou),
+  de aprendizagem”), Relatório docente (eventos em que registrou),
   Dashboard (volume e cruzamento Programação × Plano) e o **Relatório do plano por
   evento** (sidebar do Relatório detalhado, chave `rel_diario`,
   `relatorios/paineis/PainelPlanoEventos.svelte` sobre `relatorios::resumo_diarios()`:
@@ -2375,7 +2391,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   tópico, o plano do discente escolhido (observações, fatos, metodologias, ementas e
   conteúdos; `planos_aprendizagem::plano()` devolve `discente` por evento).
 - **Formato Moderno**: o botão do evento (`abrir=diario&eventoid=N`) abre o diário de
-  plano de aprendizagem com o evento escolhido (strings `ui_programacao_novodiario*`).
+  aprendizagem com o evento escolhido (strings `ui_programacao_novodiario*`).
 
 ### Relatórios de fluxo — padrão único (enquetes, formulários, avisos, listas de presença, diários de instrução e de rotina)
 
@@ -5834,7 +5850,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   rotina”) do dia **mais próximo** dentro da janela
   (`cognitivo::JANELA_DIAS`, o dia da tentativa ou até 10 dias antes — juntar
   todos os diários da janela daria todos os marcadores a quase toda ocasião).
-  O dia mais próximo é escolhido **por fonte** (`instrucao` = Diário de plano de
+  O dia mais próximo é escolhido **por fonte** (`instrucao` = Diário de
   aprendizagem, `rotina` = diário de rotina, `perfil_cognitivo::contexto()`): a
   rotina, registrada quase todo dia, não esconde o plano da aula de dias antes.
   Efeito = estado médio com o marcador − sem ele (pesos 1/EP²), com
@@ -6055,7 +6071,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   consulta por `unidadecurricularid` no elemento não existe no schema.
 - **Situação acadêmica** (só leitura): a da unidade didática, das ementas e dos
   conteúdos curriculares (`concluido`, `nao_concluido`, `em_andamento`), **automática**
-  pelo Diário de plano de aprendizagem (ver **Situação acadêmica automática** no Plano de
+  pelo Diário de aprendizagem (ver **Situação acadêmica automática** no Plano de
   aprendizagem). O curso acadêmico **não tem situação** (saiu em `2026111766`). O antigo card **Situação Moodle** saiu da tela: o
   serviço ainda devolve `moodle` para leitura, mas o prontuário não mostra mais
   a conclusão do curso do Moodle.
@@ -6221,7 +6237,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Reativo ao diário**: a tela relê o plano quando a **versão** dele muda —
   `plano_aprendizagem_versao` (`null` no mapa) → `planos_aprendizagem::versao()`,
   assinatura de contagem + maior `timemodified` + maior id do plano da turma
-  (`_plano_evento`), dos registros do Diário de plano de aprendizagem nos eventos do
+  (`_plano_evento`), dos registros do Diário de aprendizagem nos eventos do
   plano (`_plano_discente_evento`; o discente pesa só os dele) e das situações
   (`_historico_status` da turma, ou só do discente). A tela consulta a cada **30s** com a
   aba visível e ao voltar à aba; o `DiarioForm`, o `PlanoDiscenteDiario` e as gravações
@@ -6268,7 +6284,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   tópicos da unidade — ele aparece só em `reprogramados`.
   `salvar_observacao()` aceita os eventos reprogramados para a unidade.
 - **Divergência do diário com o plano da turma** (Visualização, versão `2026111764`): com um
-  discente escolhido (ou o próprio discente), cada evento compara o que o **Diário de plano de
+  discente escolhido (ou o próprio discente), cada evento compara o que o **Diário de
   aprendizagem** registrou para ele (`discente.metodologias/ementas/conteudos` de `plano()`) com
   o plano da turma no evento (a união dos tópicos): o card do evento ganha o selo **Diverge do
   plano da turma (N)** e o "Plano do discente no evento" o quadro "Diferenças em relação ao plano

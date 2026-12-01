@@ -14,7 +14,9 @@
      *   evento (ponto azul), avaliação (frasco) e dia concluído (todos os diários do
      *   dia registrados). Os prazos do diário saíram da visualização.
      * - **Eventos do dia** escolhido em linha do tempo: horário, tópico, metodologias
-     *   e conteúdos; o card abre o status do diário, o Registrar diário e o plano do
+     *   e conteúdos; o card abre o status do diário, os botões **Nova lista de
+     *   presença** e **Novo diário de aprendizagem** (quem tem o serviço nas
+     *   Autorizações; o pai abre o formulário com o evento já escolhido) e o plano do
      *   discente no evento (com a edição das observações e fatos, snippet do pai).
      * - **Avaliações no mês** ao lado, a
      *   legenda no rodapé e, abaixo, os **conteúdos da unidade** com o progresso.
@@ -25,7 +27,7 @@
     import type { Snippet } from 'svelte';
     import {
         BookOutline, CalendarMonthOutline, CheckCircleOutline, ChevronLeftOutline, ChevronRightOutline,
-        ClipboardCheckOutline, ClockOutline, EditOutline, ExclamationCircleOutline, FileLinesOutline, FilterOutline,
+        ClipboardCheckOutline, ClipboardListOutline, ClockOutline, EditOutline, ExclamationCircleOutline, FileLinesOutline, FilterOutline,
         FlaskOutline, LayersOutline, PenOutline, UsersGroupOutline,
     } from 'flowbite-svelte-icons';
     import Selo from '../../lib/ui/Selo.svelte';
@@ -36,7 +38,10 @@
         type CursoPlano, type EventoProgramacao, type EventoTopico, type Plano,
     } from './tipos';
 
-    let { plano, curso, podeEditar, seletorDiscente, formObservacao, edicaoEventoid = 0, aoEditarObservacao }: {
+    let {
+        plano, curso, podeEditar, seletorDiscente, formObservacao, edicaoEventoid = 0, aoEditarObservacao,
+        servicos = { listapresenca: false, diario: false }, aoNovoServico,
+    }: {
         plano: Plano;
         curso: CursoPlano | null;
         podeEditar: boolean;
@@ -47,6 +52,10 @@
         /** Evento com o formulário aberto (0 = nenhum). */
         edicaoEventoid?: number;
         aoEditarObservacao?: (eventoid: number, atual: EventoTopico['discente']) => void;
+        /** Serviços que o usuário pode abrir num evento (Autorizações). */
+        servicos?: { listapresenca: boolean; diario: boolean };
+        /** Abre a nova lista de presença ou o novo diário de aprendizagem do evento. */
+        aoNovoServico?: (fluxo: 'listapresenca' | 'diario', eventoid: number) => void;
     } = $props();
 
     const hoje = isoNoFusoSite(Math.floor(Date.now() / 1000));
@@ -273,7 +282,7 @@
     function rotuloDia(iso: string): string {
         const v = visivel(iso);
         const partes = [dataIso(iso)];
-        if (v.eventos.length) partes.push(`${v.eventos.length} evento(s)`);
+        if (v.eventos.length) partes.push(`${v.eventos.length} instrução(ões)`);
         if (v.avaliacoes.length) partes.push(`${v.avaliacoes.length} avaliação(ões)`);
         if (v.concluido) partes.push('concluído');
         if (iso === hoje) partes.push('hoje');
@@ -286,7 +295,7 @@
     // ---- Divergência do discente com o plano da turma. ----
 
     /*
-     * O diário de plano de aprendizagem grava, por discente e evento, as
+     * O diário de aprendizagem grava, por discente e evento, as
      * metodologias, ementas e conteúdos dele; o plano da turma é o do evento nos
      * tópicos (a união de `item.ev`). O que o discente tem a mais está **fora do
      * plano da turma**; o que a turma prevê e ele não tem foi **retirado**. Só
@@ -417,14 +426,14 @@
                 </ul>
             </div>
             <p class="sys-muted gs-cal-nota">
-                {comDiscente ? 'Conteúdos curriculares pela situação do discente.' : 'Conteúdos curriculares pelos eventos já realizados.'}
+                {comDiscente ? 'Conteúdos curriculares pela situação do discente.' : 'Conteúdos curriculares pelas instruções já realizadas.'}
             </p>
         </section>
 
         <!-- Filtros do calendário. -->
         <fieldset class="gs-cal-cartao gs-cal-filtros">
             <legend class="gs-cal-cartao-titulo"><FilterOutline /> Filtros</legend>
-            <label><input type="checkbox" bind:checked={filtros.eventos} /> Eventos da unidade</label>
+            <label><input type="checkbox" bind:checked={filtros.eventos} /> Instruções da unidade</label>
             <label><input type="checkbox" bind:checked={filtros.avaliacoes} /> Avaliações</label>
             <label><input type="checkbox" bind:checked={filtros.outros} /> Outras atividades</label>
         </fieldset>
@@ -522,9 +531,9 @@
     <!-- Eventos do dia escolhido. -->
     <section class="gs-cal-cartao" aria-labelledby="gs-cal-dia-titulo">
         <h5 id="gs-cal-dia-titulo" class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-            <CalendarMonthOutline /> Eventos de {dataIso(diaEscolhido)}</h5>
+            <CalendarMonthOutline /> Instruções de {dataIso(diaEscolhido)}</h5>
         {#if doDia.eventos.length === 0}
-            <p class="sys-vazio">Nenhum evento neste dia com os filtros escolhidos.</p>
+            <p class="sys-vazio">Nenhuma instrução neste dia com os filtros escolhidos.</p>
         {:else}
             <ol class="gs-cal-linha-tempo">
                 {#each doDia.eventos as item (item.eventoid)}
@@ -545,7 +554,7 @@
                                     {#if totalDivergencias(item) > 0}
                                         <span><Selo tom="aviso" tamanho="sm">Diverge do plano da turma ({totalDivergencias(item)})</Selo></span>
                                     {/if}
-                                    <span class="sys-muted">{item.evento?.nome ?? 'Evento que saiu da programação'}{item.evento?.agenda ? ` (${item.evento.agenda})` : ''}</span>
+                                    <span class="sys-muted">{item.evento?.nome ?? 'Instrução que saiu da programação'}{item.evento?.agenda ? ` (${item.evento.agenda})` : ''}</span>
                                     {#each item.ev.metodologiaids as id (id)}
                                         {@const m = metodologiaPorId.get(id)}
                                         {#if m}<span class="gs-cal-linha-info"><UsersGroupOutline /> {comSigla(m.titulo, m.sigla)}</span>{/if}
@@ -566,13 +575,23 @@
                                         {/if}
                                     </p>
                                 {/if}
-                                {#if podeEditar && item.noPlano}
-                                    <a class="sys-botao sys-botao-primario sys-botao-sm" href={`?abrir=diario&eventoid=${item.eventoid}`}>
-                                        <PenOutline /> Registrar diário</a>
+                                {#if item.evento && aoNovoServico && (servicos.listapresenca || (servicos.diario && item.noPlano))}
+                                    <div class="gs-cal-evento-acoes">
+                                        {#if servicos.listapresenca}
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
+                                                onclick={() => aoNovoServico('listapresenca', item.eventoid)}>
+                                                <ClipboardListOutline /> Nova lista de presença</button>
+                                        {/if}
+                                        {#if servicos.diario && item.noPlano}
+                                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" aria-haspopup="dialog"
+                                                onclick={() => aoNovoServico('diario', item.eventoid)}>
+                                                <PenOutline /> Novo diário de aprendizagem</button>
+                                        {/if}
+                                    </div>
                                 {/if}
                                 {#if comDiscente && item.noPlano && (item.ev.discente || (podeEditar && item.ev.presenca))}
                                     <div class="gs-cal-evento-discente">
-                                        <p class="sys-cartao-titulo">Plano do discente no evento{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
+                                        <p class="sys-cartao-titulo">Plano do discente na instrução{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
                                         {#if item.ev.discente}
                                             <dl>
                                                 <dt>Observações</dt>
@@ -589,7 +608,7 @@
                                             {@render quadroDivergencias(divergencias(item))}
                                             <p class="sys-muted">Registrado por {item.ev.discente.registradopor || SEM_DATA} em {dataCurta(item.ev.discente.timemodified)}.</p>
                                         {:else}
-                                            <p class="sys-muted">O diário de plano de aprendizagem ainda não foi registrado para este discente neste evento.</p>
+                                            <p class="sys-muted">O diário de aprendizagem ainda não foi registrado para este discente nesta instrução.</p>
                                         {/if}
                                         {#if podeEditar && edicaoEventoid !== item.eventoid}
                                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -600,7 +619,7 @@
                                     </div>
                                 {/if}
                                 {#if !item.noPlano}
-                                    <p class="sys-muted">Evento da unidade didática que nenhum tópico do plano trabalha.</p>
+                                    <p class="sys-muted">Instrução da unidade didática que nenhum tópico do plano trabalha.</p>
                                 {/if}
                             </div>
                         </details>
@@ -645,10 +664,10 @@
                 {#if comDiscente}<span class="gs-cal-contador gs-cal-contador-div">{eventosDivergentes.length}</span>{/if}
             </h5>
             {#if !comDiscente}
-                <p class="sys-muted">Escolha um discente para ver o que o diário de plano de aprendizagem registrou
+                <p class="sys-muted">Escolha um discente para ver o que o diário de aprendizagem registrou
                     para ele fora do plano da turma.</p>
             {:else if eventosDivergentes.length === 0}
-                <p class="sys-muted">O diário de plano de aprendizagem do discente segue o plano da turma em todos os eventos.</p>
+                <p class="sys-muted">O diário de aprendizagem do discente segue o plano da turma em todas as instruções.</p>
             {:else}
                 <ul class="gs-cal-itens">
                     {#each eventosDivergentes as item (item.eventoid)}
@@ -699,7 +718,7 @@
 <!-- Legenda. -->
 <section class="gs-cal-cartao gs-cal-legenda" aria-label="Legenda do calendário">
     <strong>Legenda:</strong>
-    <span><span class="gs-cal-ponto"></span> Evento (aula/atividade)</span>
+    <span><span class="gs-cal-ponto"></span> Instrução (aula/atividade)</span>
     <span><span class="gs-cal-ponto gs-cal-ponto-fora"></span> Outra atividade</span>
     <span class="gs-cal-av"><FlaskOutline /> <span>Avaliação</span></span>
     <span class="gs-cal-ok"><CheckCircleOutline /> <span>Concluído</span></span>
@@ -710,8 +729,8 @@
     <h5 id="gs-cal-conteudos" class="gs-cal-cartao-titulo gs-cal-titulo-grande"><LayersOutline /> Conteúdos da unidade</h5>
     <p class="sys-muted gs-cal-nota">
         {comDiscente
-            ? 'Progresso: eventos do conteúdo com o diário do discente registrado.'
-            : 'Progresso: eventos do conteúdo que já aconteceram.'}
+            ? 'Progresso: instruções do conteúdo com o diário do discente registrado.'
+            : 'Progresso: instruções do conteúdo que já aconteceram.'}
     </p>
     {#if plano.ementas.length === 0}
         <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
@@ -724,7 +743,7 @@
                 {#if comDiscente}
                     <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">{rotuloSituacao(ementa.situacao)}</Selo>
                 {:else}
-                    <span class="sys-muted">{ementa.eventos} evento(s)</span>
+                    <span class="sys-muted">{ementa.eventos} instrução(ões)</span>
                 {/if}
             </li>
             {#each ementa.conteudos as conteudo (conteudo.id)}
@@ -732,9 +751,9 @@
                 <li class="gs-cal-conteudo">
                     <BookOutline />
                     <span class="gs-cal-item-texto">{conteudo.titulo}</span>
-                    <span class="gs-cal-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0" aria-valuemax="100"
                         aria-valuenow={p.pct} aria-label={`Progresso de ${conteudo.titulo}`}
-                        title={`${p.feitos} de ${p.total} evento(s)`}>
+                        title={`${p.feitos} de ${p.total} instrução(ões)`}>
                         <span style:width={`${p.pct}%`}></span>
                     </span>
                     <span class="gs-cal-pct">{p.pct}%</span>
@@ -1234,6 +1253,11 @@
         padding: 0.6rem 0.9rem 0.8rem;
         border-top: 1px solid var(--color-base-300);
     }
+    .gs-cal-evento-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
     .gs-cal-evento-status {
         display: flex;
         flex-wrap: wrap;
@@ -1418,7 +1442,7 @@
     .gs-cal-conteudo {
         padding-left: 1.2rem !important;
     }
-    .gs-cal-barra {
+    .gs-cal-medidor {
         width: 8rem;
         height: 0.5rem;
         border-radius: 999px;
@@ -1426,7 +1450,7 @@
         overflow: hidden;
         flex: none;
     }
-    .gs-cal-barra span {
+    .gs-cal-medidor span {
         display: block;
         height: 100%;
         border-radius: 999px;

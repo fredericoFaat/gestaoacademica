@@ -4643,7 +4643,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <!-- Detalhes da lista: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'diario'}
-                        <!-- Relatório do plano por evento (Diário de plano de aprendizagem):
+                        <!-- Relatório do plano por evento (Diário de aprendizagem):
                              filtros, indicadores, eventos com o plano de cada discente, CSV e
                              PDF num componente próprio — não é registro com fluxo. -->
                         <PainelPlanoEventos eventos={diarios} />

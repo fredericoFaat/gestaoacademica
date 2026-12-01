@@ -595,7 +595,7 @@ class historico_discente {
     }
 
     /**
-     * Plano de aprendizagem do estudante em cada evento (Diário de plano de
+     * Plano de aprendizagem do estudante em cada evento (Diário de
      * aprendizagem): a observação, os fatos observados, o evento, as ementas, os
      * conteúdos e as metodologias, no formato que o Relatório discente já desenha
      * (uma entrada por evento).

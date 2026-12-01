@@ -186,7 +186,7 @@ export interface ItemPlanoEvento {
 }
 
 /**
- * Linha do Relatório do plano por evento (Diário de plano de aprendizagem,
+ * Linha do Relatório do plano por evento (Diário de aprendizagem,
  * `relatorios::resumo_diarios()`): um evento da programação com o plano gravado de
  * cada discente presente.
  */

@@ -314,7 +314,7 @@
         draft = novo;
         // A aplicação grava por cima: um editor aberto ficaria com valores velhos.
         fecharEdicao();
-        aplicado = `Escolhas aplicadas a ${eventosAlvo.length} evento(s) em ${marcadosPorDia.length} dia(s), `
+        aplicado = `Escolhas aplicadas a ${eventosAlvo.length} instrução(ões) em ${marcadosPorDia.length} dia(s), `
             + `em ${topicosAlvo.length} tópico(s).`;
         eventosAlvo = [];
     }
@@ -337,7 +337,7 @@
 
     function rotuloDoEvento(eventoid: number): string {
         const evento = eventoPorId.get(eventoid);
-        if (!evento) return `Evento #${eventoid} (fora da programação)`;
+        if (!evento) return `Instrução #${eventoid} (fora da programação)`;
         return `${dataDoCalendario(evento.datacalendario, evento.data)} · ${evento.starttime}–${evento.endtime} · ${evento.nome}`;
     }
 
@@ -373,7 +373,7 @@
             gravados += r.eventos;
         }
         salvando = false;
-        await aoSalvo(`Plano de aprendizagem salvo: ${gravados} evento(s) em ${sections.length} tópico(s).`);
+        await aoSalvo(`Plano de aprendizagem salvo: ${gravados} instrução(ões) em ${sections.length} tópico(s).`);
     }
 </script>
 
@@ -397,7 +397,7 @@
         <aside class="gs-pl-ed-coluna gs-pl-ed-topicos" aria-label="Tópicos do curso">
             <h5 class="gs-pl-ed-titulo">1. Tópicos</h5>
             <p class="gs-pl-ed-ajuda">
-                Marque um ou mais tópicos: as escolhas e os eventos valem para cada um deles.
+                Marque um ou mais tópicos: as escolhas e as instruções valem para cada um deles.
             </p>
             <div class="gs-pl-ed-chips">
                 <button type="button" class="gs-pl-ed-chip"
@@ -432,7 +432,7 @@
                 selecionado={(ts) => ts === dia} contagem={contagemDoDia} />
             <p class="gs-pl-ed-legenda">
                 <span class="gs-pl-ed-legenda-marca" aria-hidden="true"></span>
-                Dia com eventos da unidade didática
+                Dia com instruções da unidade didática
             </p>
 
             <h5 class="gs-pl-ed-titulo">2. Metodologias, ementas e conteúdos</h5>
@@ -470,14 +470,14 @@
         <div class="gs-pl-ed-coluna gs-pl-ed-dia">
             <h5 class="gs-pl-ed-dia-titulo" aria-live="polite">{dia ? dataPorExtenso(dia) : 'Escolha um dia no calendário'}</h5>
             <p class="gs-pl-ed-ajuda">
-                Marque os eventos deste dia e troque de dia para marcar outros: o Aplicar leva as escolhas a
-                todos os marcados de uma vez.
+                Marque as instruções deste dia e troque de dia para marcar outras: o Aplicar leva as escolhas a
+                todas as marcadas de uma vez.
             </p>
             {#if !dia}
-                <p class="sys-muted">Escolha um dia no calendário para ver e marcar os eventos.</p>
+                <p class="sys-muted">Escolha um dia no calendário para ver e marcar as instruções.</p>
             {:else if eventosDoDia.length === 0}
                 <p class="sys-vazio">
-                    Nenhum evento da unidade didática neste dia{agendas.length ? ' nas agendas escolhidas' : ''}.
+                    Nenhuma instrução da unidade didática neste dia{agendas.length ? ' nas agendas escolhidas' : ''}.
                 </p>
             {:else}
                 <div class="gs-pl-ed-chips">
@@ -515,7 +515,7 @@
             <!-- A marcação atravessa os dias: os eventos de todos eles recebem as escolhas de uma vez. -->
             <div class="gs-pl-ed-marcados">
                 <p class="gs-pl-ed-marcados-resumo" role="status">
-                    {eventosAlvo.length} evento(s) marcado(s) em {marcadosPorDia.length} dia(s)
+                    {eventosAlvo.length} instrução(ões) marcada(s) em {marcadosPorDia.length} dia(s)
                 </p>
                 {#if marcadosPorDia.length > 0}
                     <ul class="gs-pl-ed-marcados-lista">
@@ -539,8 +539,8 @@
                 <button type="button" class="sys-botao sys-botao-primario sys-botao-sm gs-pl-ed-aplicar"
                     disabled={!podeAplicar || salvando} onclick={aplicar}>
                     {eventosAlvo.length === 0
-                        ? 'Aplicar aos eventos marcados'
-                        : `Aplicar aos ${eventosAlvo.length} evento(s) marcado(s)`}
+                        ? 'Aplicar às instruções marcadas'
+                        : `Aplicar às ${eventosAlvo.length} instrução(ões) marcada(s)`}
                 </button>
                 {#if eventosAlvo.length > 0 && topicosAlvo.length === 0}
                     <p class="sys-muted">Marque ao menos um tópico no passo 1.</p>
@@ -553,9 +553,9 @@
 
     <!-- O plano do rascunho, tópico a tópico (o que o Salvar grava) -->
     <section class="gs-pl-ed-plano" aria-labelledby="gs-pl-ed-plano-titulo">
-        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Eventos no plano ({totalNoPlano})</h5>
+        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Instruções no plano ({totalNoPlano})</h5>
         {#if totalNoPlano === 0}
-            <p class="sys-muted">Nenhum evento no plano: escolha tópicos, metodologias, ementas e conteúdos e depois os eventos.</p>
+            <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas e conteúdos e depois as instruções.</p>
         {:else}
             {#each plano.topicos as topico (topico.sectionid)}
                 {@const entradas = Object.entries(draft[topico.sectionid] ?? {})}
@@ -616,7 +616,7 @@
                                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                                     onclick={fecharEdicao}>Cancelar</button>
                                                 <button type="submit" class="sys-botao sys-botao-primario sys-botao-xs">
-                                                    Salvar escolha do evento
+                                                    Salvar escolha da instrução
                                                 </button>
                                             </div>
                                         </form>
@@ -632,7 +632,7 @@
 
     <div class="gs-pl-ed-acoes">
         <p class="sys-muted">
-            {totalNoPlano} evento(s) no plano · {topicosAlterados.length} tópico(s) com
+            {totalNoPlano} instrução(ões) no plano · {topicosAlterados.length} tópico(s) com
             {alterado ? 'alterações não salvas' : 'sem alterações'}
         </p>
         <div class="gs-pl-ed-botoes">
@@ -646,7 +646,7 @@
 {/if}
 
 <DialogoConfirmacao aberto={confirmando} titulo="Salvar o plano de aprendizagem"
-    mensagem={`Gravar ${totalNoPlano} evento(s) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas e conteúdos do plano? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Gravar ${totalNoPlano} instrução(ões) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas e conteúdos do plano? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmando = false)} />
 
 <style>

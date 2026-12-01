@@ -23,9 +23,14 @@
  *   mostra só o card do serviço do bundle da Gestão, com o evento já escolhido na
  *   matriz, sem o menu de seções. As regras do evento (designação, subturma, prazo)
  *   continuam no próprio formulário;
- * - no botão "Editar plano de aprendizagem" da página do curso
- *   (`embutido.php?fluxo=plano&unidadeid=N`): o Plano de aprendizagem já na unidade
- *   didática do curso, no modo Edição (sem edição na unidade, vale a Visualização).
+ * - nos botões "Editar plano de aprendizagem" (quem edita o curso) e "Plano de
+ *   aprendizagem" (discente) da página do curso (`embutido.php?fluxo=plano&unidadeid=N`):
+ *   o Plano de aprendizagem já na unidade didática do curso, no modo Edição (sem edição
+ *   na unidade, vale a Visualização; o discente sempre vê o próprio plano);
+ * - no botão "Perfil discente" da página do curso (`embutido.php?fluxo=perfil&courseid=N`):
+ *   só a Visão geral do Perfil discente (bundle de relatórios), somente leitura — quem
+ *   lê esse relatório escolhe entre os discentes matriculados no curso; o discente vê o
+ *   próprio perfil.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -42,17 +47,43 @@ use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\shell;
 
 $fluxo = required_param('fluxo', PARAM_ALPHA);
-if (!in_array($fluxo, ['diario', 'listapresenca', 'plano'], true)) {
+if (!in_array($fluxo, ['diario', 'listapresenca', 'plano', 'perfil'], true)) {
     throw new \moodle_exception('invalidparameter', 'debug');
 }
 $eventoid = optional_param('eventoid', 0, PARAM_INT);
 $unidadeid = optional_param('unidadeid', 0, PARAM_INT);
+$courseid = optional_param('courseid', 0, PARAM_INT);
 
 $section = menu::SECTION_GESTAO;
 page::set_up($section);
 $PAGE->set_url(new \moodle_url('/local/gestaoacademica/embutido.php', ['fluxo' => $fluxo, 'eventoid' => $eventoid,
-    'unidadeid' => $unidadeid]));
+    'unidadeid' => $unidadeid, 'courseid' => $courseid]));
 $PAGE->set_pagelayout('embedded');
+
+// Visão geral do perfil discente: bundle de relatórios, só a aba Visão geral.
+if ($fluxo === 'perfil') {
+    $lerelatorio = \local_gestaoacademica\local\api\roteador::le_perfil_discente();
+    $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
+    $config = [
+        'section' => $section,
+        'embutido' => 'perfil',
+        'permitido' => $lerelatorio || $discente,
+        // Quem lê o relatório escolhe entre os matriculados no curso; o discente
+        // vê o próprio perfil (sem seletor).
+        'courseid' => $lerelatorio ? $courseid : 0,
+        'proprio' => $lerelatorio ? 0 : (int) $USER->id,
+        'sesskey' => sesskey(),
+        'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
+    ];
+    if (shell::is_built('relatorios')) {
+        shell::require_css('relatorios');
+        shell::mount('relatorios', $config);
+    }
+    echo $OUTPUT->header();
+    echo shell::open_panel('svelte-app', ['data-section' => $section, 'data-embutido' => $fluxo]);
+    echo $OUTPUT->footer();
+    exit;
+}
 
 // O mesmo corte do atalho da Gestão: perfil no plugin e o botão liberado na
 // matriz de Autorizações (§15).

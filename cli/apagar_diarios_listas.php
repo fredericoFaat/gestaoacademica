@@ -16,7 +16,7 @@
 
 /**
  * Apaga todas as listas de presença do site e/ou o plano dos discentes nos
- * eventos (Diário de plano de aprendizagem).
+ * eventos (Diário de aprendizagem).
  *
  * A exclusão das listas passa pelo serviço (`listas_presenca::excluir_lista()`), que apaga as tabelas da modalidade, a linha da
  * `_enquete` e o rastro do fluxo (etapas, caixas, pareceres, movimentos,
@@ -74,7 +74,7 @@ if ($tipo === 'todos' || $tipo === 'listas') {
     $modalidades[listas_presenca::MODALIDADE] = 'Lista de presença';
 }
 // Os diários de instrução saíram do plugin (passo 2026111740): `--tipo=diarios`
-// apaga o plano dos discentes nos eventos (Diário de plano de aprendizagem).
+// apaga o plano dos discentes nos eventos (Diário de aprendizagem).
 
 /**
  * Ids das enquetes de uma modalidade.

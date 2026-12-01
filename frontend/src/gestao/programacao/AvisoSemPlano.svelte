@@ -3,7 +3,7 @@
      * Aviso do evento cuja unidade didática ainda não tem plano de aprendizagem,
      * com o atalho para o serviço **Plano de aprendizagem** já aberto na unidade.
      *
-     * Componente único do aviso: a lista de presença, o diário de plano de
+     * Componente único do aviso: a lista de presença, o diário de
      * aprendizagem (onde o evento sem plano bloqueia a seleção), o diário de rotina
      * e a Programação (card da matriz e detalhe do dia) usam este mesmo bloco.
      *

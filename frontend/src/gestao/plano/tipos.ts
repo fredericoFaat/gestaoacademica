@@ -50,7 +50,7 @@ export interface ItemPlanoDiscente {
     sigla?: string;
 }
 
-/** Plano do discente no evento, gravado pelo Diário de plano de aprendizagem. */
+/** Plano do discente no evento, gravado pelo Diário de aprendizagem. */
 export interface PlanoDiscenteEvento {
     observacao: string;
     /** Ids das legendas de fatos observados (a edição pelo Plano). */
@@ -204,7 +204,7 @@ export function diaDoEvento(evento: { data: number; datacalendario?: string }): 
 /** Rótulo do evento: data, horário, nome e agenda. */
 export function rotuloEvento(evento: EventoProgramacao | undefined): string {
     if (!evento) {
-        return 'Evento que saiu da programação';
+        return 'Instrução que saiu da programação';
     }
     const data = evento.data ? dataDoCalendario(evento.datacalendario, evento.data) : SEM_DATA;
     return `${data} · ${evento.starttime}–${evento.endtime} · ${evento.nome}${evento.agenda ? ` (${evento.agenda})` : ''}`;

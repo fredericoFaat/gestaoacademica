@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
-    // Diários de plano de aprendizagem cadastrados: a lista embutida no fim do
+    // Diários de aprendizagem cadastrados: a lista embutida no fim do
     // formulário do serviço (§13), um diário por evento com os discentes
     // registrados nele. Detalhes abrem na própria linha; Exportar CSV (uma linha
     // por discente), exclusão em lote e Excluir confirmado (§8). Só a gestão.
@@ -131,8 +131,8 @@
         selecionados = selecionados.filter((id) => !alvo.includes(id));
         // O selo "N no plano" da matriz e o Plano de aprendizagem relêem.
         avisarPlanoAlterado();
-        aoSucesso(alvo.length === 1 ? 'Diário de plano de aprendizagem excluído.'
-            : `${alvo.length} diários de plano de aprendizagem excluídos.`);
+        aoSucesso(alvo.length === 1 ? 'Diário de aprendizagem excluído.'
+            : `${alvo.length} diários de aprendizagem excluídos.`);
         await carregar();
     }
 
@@ -158,9 +158,9 @@
     let textoExclusao = $derived.by(() => {
         if (paraExcluir.length === 1) {
             const d = diarios.find((x) => x.eventoid === paraExcluir[0]);
-            return `Excluir o diário de plano de aprendizagem do evento "${d ? rotulo(d) : ''}"? O plano de ${d?.discentes.length ?? 0} discente(s) neste evento será apagado.`;
+            return `Excluir o diário de aprendizagem do evento "${d ? rotulo(d) : ''}"? O plano de ${d?.discentes.length ?? 0} discente(s) neste evento será apagado.`;
         }
-        return `Excluir ${paraExcluir.length} diários de plano de aprendizagem? O plano dos discentes nesses eventos será apagado.`;
+        return `Excluir ${paraExcluir.length} diários de aprendizagem? O plano dos discentes nesses eventos será apagado.`;
     });
 </script>
 
@@ -176,11 +176,11 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if diarios.length === 0}
-        <p class="sys-vazio">Nenhum diário de plano de aprendizagem cadastrado.</p>
+        <p class="sys-vazio">Nenhum diário de aprendizagem cadastrado.</p>
     {:else}
         <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
-                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Diário de plano de aprendizagem">
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Diário de aprendizagem">
                 <thead>
                     <tr>
                         <th scope="col">
@@ -208,7 +208,7 @@
                     {#if visiveis.length === 0}
                         <tr>
                             <td colspan="7" class="sys-muted gs-filtro-vazio">
-                                Nenhum diário de plano de aprendizagem encontrado com os filtros.
+                                Nenhum diário de aprendizagem encontrado com os filtros.
                             </td>
                         </tr>
                     {/if}
@@ -274,14 +274,14 @@
                 </tbody>
             </Table>
         </div>
-        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="diários de plano de aprendizagem"
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="diários de aprendizagem"
             aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={paraExcluir.length > 0}
-    titulo="Excluir diário de plano de aprendizagem"
+    titulo="Excluir diário de aprendizagem"
     mensagem={`${textoExclusao} A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

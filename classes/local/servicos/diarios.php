@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Diário de plano de aprendizagem (AGENTS.md §11): edita o plano de aprendizagem de
+ * Diário de aprendizagem (AGENTS.md §11): edita o plano de aprendizagem de
  * cada discente presente nos eventos escolhidos da programação.
  *
  * Não é registro com fluxo (sem modalidade, Caixa, Análise ou Arquivo): grava, por
@@ -362,7 +362,7 @@ class diarios {
      * Unidade reprogramada de cada evento, pela lista de presença que registrou a
      * reprogramação (`listas_presenca::reprogramacoes_por_eventos()`, fonte única).
      *
-     * Com reprogramação, o diário de plano de aprendizagem do evento é da unidade
+     * Com reprogramação, o diário de aprendizagem do evento é da unidade
      * reprogramada (ementas, conteúdos, designação e snapshot) e a situação
      * acadêmica conta o evento nela, não na unidade original.
      *
@@ -761,7 +761,7 @@ class diarios {
     /**
      * Diários cadastrados: um por evento, com os discentes registrados nele.
      *
-     * É a lista "Diários de plano de aprendizagem cadastrados" do fim do
+     * É a lista "Diários de aprendizagem cadastrados" do fim do
      * formulário (só a gestão). Lê pela {@see registros()} e agrupa por evento.
      *
      * @return array[] eventoid, data, datacalendario, starttime, endtime, evento, agenda,

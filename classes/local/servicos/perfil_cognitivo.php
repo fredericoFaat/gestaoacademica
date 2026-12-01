@@ -819,7 +819,7 @@ class perfil_cognitivo {
     }
 
     /**
-     * Contexto da ocasião: para **cada fonte** (Diário de plano de aprendizagem,
+     * Contexto da ocasião: para **cada fonte** (Diário de aprendizagem,
      * `instrucao`, e diário de rotina, `rotina`), os registros do dia **mais
      * próximo** com registro daquela fonte, do dia da tentativa até
      * `cognitivo::JANELA_DIAS` dias antes.

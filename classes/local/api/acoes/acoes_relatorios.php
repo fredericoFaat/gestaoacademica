@@ -247,10 +247,19 @@ final class acoes_relatorios {
             case 'neuro_usuarios':
                 // Seletor do perfil cognitivo: somente leitura, no escopo de quem
                 // consulta (GA-05).
-                resposta::enviar(['ok' => true, 'usuarios' => neuro::usuarios(
-                    tentativas::LIMITE_USUARIOS,
-                    (int) $USER->id
-                )]);
+                $usuariosneuro = neuro::usuarios(tentativas::LIMITE_USUARIOS, (int) $USER->id);
+                // Visão geral do perfil discente na página do curso (formato
+                // Moderno): o seletor fica só com os matriculados no curso.
+                $courseidneuro = (int) ($payload['courseid'] ?? 0);
+                if ($courseidneuro > 0) {
+                    $contextoneuro = \context_course::instance($courseidneuro, IGNORE_MISSING);
+                    $matriculados = $contextoneuro
+                        ? array_map('intval', array_keys(get_enrolled_users($contextoneuro, '', 0, 'u.id')))
+                        : [];
+                    $usuariosneuro = array_values(array_filter($usuariosneuro, static fn($usuario): bool =>
+                        in_array((int) (is_array($usuario) ? $usuario['id'] : $usuario->id), $matriculados, true)));
+                }
+                resposta::enviar(['ok' => true, 'usuarios' => $usuariosneuro]);
                 return true;
 
             case 'neuro_relatorio':
@@ -322,11 +331,19 @@ final class acoes_relatorios {
                 return true;
 
             case 'cognitivo_parecer_listar':
-                resposta::enviar(['ok' => true, 'pareceres' =>
-                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar(
-                    (int) ($payload['userid'] ?? 0),
-                    !empty($payload['incluirarquivados'])
-                )]);
+                // Leitura do próprio perfil pelo discente (`roteador::leitura_propria`):
+                // só os pareceres publicados, sem rascunhos nem arquivados.
+                $alvoparecer = (int) ($payload['userid'] ?? 0);
+                $soproprio = $alvoparecer === (int) $USER->id && !\local_gestaoacademica\local\api\roteador::le_perfil_discente();
+                $pareceres = \local_gestaoacademica\local\servicos\cognitivo_parecer::listar(
+                    $alvoparecer,
+                    !$soproprio && !empty($payload['incluirarquivados'])
+                );
+                if ($soproprio) {
+                    $pareceres = array_values(array_filter($pareceres, static fn(array $parecer): bool =>
+                        ($parecer['status'] ?? '') === 'publicado'));
+                }
+                resposta::enviar(['ok' => true, 'pareceres' => $pareceres]);
                 return true;
 
             case 'cognitivo_parecer_salvar':
@@ -600,7 +617,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'plano_aprendizagem_versao':
-                // Consulta leve da tela do plano: muda quando o diário de plano de
+                // Consulta leve da tela do plano: muda quando o diário de
                 // aprendizagem, o plano da turma ou uma situação muda.
                 resposta::enviar(['ok' => true,
                     'versao' => \local_gestaoacademica\local\servicos\planos_aprendizagem::versao(
@@ -627,7 +644,7 @@ final class acoes_relatorios {
 
             case 'plano_aprendizagem_observacao_salvar':
                 // Observações e fatos do discente no evento (o registro do Diário de
-                // plano de aprendizagem); a trilha leva só ids e contagem, não o texto.
+                // aprendizagem); a trilha leva só ids e contagem, não o texto.
                 $discenteobs = (int) ($payload['discenteid'] ?? 0);
                 $eventoobs = (int) ($payload['eventoid'] ?? 0);
                 $fatosobs = (array) ($payload['fatolegendaids'] ?? []);

@@ -26,9 +26,9 @@ export const MODALIDADES: ModalidadeFluxo[] = [
  * desconhecido volta como veio, para não inventar nome de modalidade.
  */
 export function rotuloModalidade(valor: string): string {
-    // O Diário de plano de aprendizagem não é modalidade de fluxo, mas aparece nos
+    // O Diário de aprendizagem não é modalidade de fluxo, mas aparece nos
     // volumes do Dashboard com a chave `diario`.
-    if (valor === 'diario') return 'Diário de plano de aprendizagem';
+    if (valor === 'diario') return 'Diário de aprendizagem';
     return MODALIDADES.find((modalidade) => modalidade.valor === valor)?.rotulo ?? valor;
 }
 

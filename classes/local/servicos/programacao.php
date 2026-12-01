@@ -1074,7 +1074,7 @@ class programacao {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
-            // O plano dos discentes no evento (Diário de plano de aprendizagem) sai junto.
+            // O plano dos discentes no evento (Diário de aprendizagem) sai junto.
             diarios::remover_eventos([(int) $eventoid]);
             $DB->delete_records(self::TABELA_EVENTO, ['id' => $eventoid]);
             if ($auditar !== null) {

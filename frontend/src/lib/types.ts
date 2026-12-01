@@ -354,7 +354,7 @@ export interface ModalidadeInforme {
         avaliadoids?: number[];
         avaliados?: { id: number; nome: string }[];
         /** Metadados curriculares relacionados à pergunta (cursoids, unidadeids, ementaids, conteudoids). */
-        curriculares?: Partial<Record<'cursoids' | 'unidadeids' | 'ementaids' | 'conteudoids', number[]>>;
+        curriculares?: Partial<Record<'cursoids' | 'unidadeids' | 'ementaids' | 'conteudoids' | 'competenciaids', number[]>>;
     }[];
     /** Peso da modalidade (tipo Enquete) como instrumento na consolidação das notas. */
     pesoinstrumento?: number;
@@ -1097,7 +1097,7 @@ export interface ListaPresencaEventoMoodle {
     souestudante?: boolean;
     /** Quantidade de listas de presença que já registram o evento. */
     listas?: number;
-    /** Diário de plano de aprendizagem: discentes com plano gravado no evento. */
+    /** Diário de aprendizagem: discentes com plano gravado no evento. */
     diarios?: number;
     /** Diário: o evento tem plano de aprendizagem montado (algum tópico do plano cita o evento). */
     planejado?: boolean;
@@ -1367,10 +1367,10 @@ export interface CompetenciaModalidade {
     timemodified?: number;
 }
 
-/** O Diário de plano de aprendizagem tem uma etapa só. */
+/** O Diário de aprendizagem tem uma etapa só. */
 export type EntidadeDiario = 'diario';
 
-/** Metodologias, ementas e conteúdos de um discente no evento (Diário de plano de aprendizagem). */
+/** Metodologias, ementas e conteúdos de um discente no evento (Diário de aprendizagem). */
 export interface SelecaoDiscenteDiario {
     metodologiaids: number[];
     ementaids: number[];

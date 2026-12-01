@@ -825,7 +825,7 @@ class informes {
      */
     public static function remover_curricular(string $coluna, int $id): void {
         global $DB;
-        if (!isset(enquetes::METADADOS_MODALIDADE[$coluna]) || $id <= 0) {
+        if (!isset(enquetes::METADADOS_PERGUNTA[$coluna]) || $id <= 0) {
             return;
         }
         $limpar = static function (array $lista) use ($coluna, $id): array {
@@ -1412,7 +1412,7 @@ class informes {
             return [];
         }
         $saida = [];
-        foreach (array_keys(enquetes::METADADOS_MODALIDADE) as $coluna) {
+        foreach (array_keys(enquetes::METADADOS_PERGUNTA) as $coluna) {
             $ids = comum::ids_array($dados[$coluna] ?? []);
             if ($ids) {
                 $saida[$coluna] = $ids;
@@ -2141,8 +2141,14 @@ class informes {
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         // A descrição deixou de ser obrigatória: o conteúdo do informe são as
         // áreas de texto da modalidade. Sem descrição o registro é identificado pelo código.
-                $areas = $informemodalidadetextoid > 0 ? self::areas_da_modalidade_texto($informemodalidadetextoid) : [];
+        $areas = $informemodalidadetextoid > 0 ? self::areas_da_modalidade_texto($informemodalidadetextoid) : [];
         $campos = self::normalizar_campos($dados['campos'] ?? [], $areas);
+        if ($ehenquete && array_key_exists('relacionamentos', $dados)) {
+            // "Relacionar com" do envio (§11): as relações de cada pergunta são
+            // escolhidas no modal "Nova enquete" e substituem as da modalidade no
+            // snapshot deste formulário.
+            $campos = self::aplicar_relacionamentos($campos, $dados['relacionamentos'], $userid);
+        }
         $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         // O anexo é opcional: só valida quando um rascunho foi enviado.
         if ($draftitemid > 0) {
@@ -2244,6 +2250,53 @@ class informes {
             $transacao->rollback($e);
         }
         return $informeid;
+    }
+
+    /**
+     * Relacionamentos das perguntas escolhidos no envio do formulário do tipo
+     * Enquete: característica social, função cognitiva ou legenda (`relacao`),
+     * usuários (`avaliadoids`) e as listas de `enquetes::METADADOS_PERGUNTA` (cursos,
+     * unidades didáticas, ementas, conteúdos curriculares e competências).
+     *
+     * O payload é a lista completa `[{ordem, relacao, avaliadoids, curriculares}]`,
+     * pela `ordem` do campo no snapshot: a pergunta que não vem fica sem
+     * relacionamento. Os ids passam pelas mesmas validações da modalidade.
+     *
+     * @param array $campos snapshot já normalizado
+     * @param mixed $relacionamentos payload do cliente
+     * @param int $userid quem encaminha (não pode ser relacionado como usuário)
+     * @return array snapshot com os relacionamentos
+     */
+    private static function aplicar_relacionamentos(array $campos, $relacionamentos, int $userid): array {
+        $porordem = [];
+        foreach (is_array($relacionamentos) ? $relacionamentos : [] as $item) {
+            if (is_array($item) && (int) ($item['ordem'] ?? 0) > 0) {
+                $porordem[(int) $item['ordem']] = $item;
+            }
+        }
+        $tipos = array_flip(self::CAMPO_DA_PERGUNTA);
+        foreach ($campos as &$campo) {
+            unset($campo['relacao'], $campo['avaliadoids'], $campo['curriculares']);
+            $tipo = (string) ($tipos[(string) $campo['tipo']] ?? $campo['tipo']);
+            $item = $porordem[(int) $campo['ordem']] ?? null;
+            if ($item === null || in_array($tipo, enquetes::TIPOS_SEM_RELACAO, true)) {
+                continue;
+            }
+            $relacao = enquetes::relacao_da_pergunta($item, $tipo);
+            if ($relacao !== null) {
+                $campo['relacao'] = $relacao;
+            }
+            $avaliadoids = enquetes::avaliados_da_pergunta($item, $tipo, $userid);
+            if ($avaliadoids) {
+                $campo['avaliadoids'] = $avaliadoids;
+            }
+            $curriculares = enquetes::curriculares_da_pergunta($item, $tipo);
+            if ($curriculares) {
+                $campo['curriculares'] = $curriculares;
+            }
+        }
+        unset($campo);
+        return $campos;
     }
 
     /**

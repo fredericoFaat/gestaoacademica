@@ -624,7 +624,7 @@
             <CartaoPainel titulo="Situação acadêmica" id="gs-historico-academica">
                 <p class="sys-muted gs-historico-nota">
                     Unidade didática, ementa e conteúdo curricular. Somente leitura: a situação é atualizada
-                    automaticamente pelo Diário de plano de aprendizagem, sobre os eventos do plano de aprendizagem.
+                    automaticamente pelo Diário de aprendizagem, sobre os eventos do plano de aprendizagem.
                 </p>
 
                 {#if cursosVisiveis.length === 0}
@@ -860,7 +860,7 @@
                 {/if}
             </CartaoPainel>
 
-            <CartaoPainel titulo="Diário de plano de aprendizagem" id="gs-historico-diarios">
+            <CartaoPainel titulo="Diário de aprendizagem" id="gs-historico-diarios">
                 <p class="sys-muted gs-historico-nota">
                     Plano de aprendizagem do discente em cada evento: observações, fatos observados, ementas, conteúdos e metodologias.
                 </p>
