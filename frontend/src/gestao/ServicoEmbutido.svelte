@@ -130,4 +130,12 @@
     .gs-embutido-plano :global(.gs-md-cabecalho) {
         display: none;
     }
+    /* Aberto pelo modal do Plano de aprendizagem: o novo diário de aprendizagem e o
+       novo diário de rotina têm o mesmo tamanho do modal da nova lista de presença
+       (.gs-modal-lista + .sys-caixa-dialogo). */
+    .gs-embutido-plano :global(.sys-caixa-dialogo.gs-modal-diario),
+    .gs-embutido-plano :global(.sys-caixa-dialogo.gs-modal-rotina) {
+        width: min(1120px, calc(100vw - 2rem));
+        max-height: calc(100vh - 2rem);
+    }
 </style>

@@ -75,7 +75,10 @@
     .gs-servico-evento {
         display: flex;
         flex-direction: column;
-        height: calc(100vh - 2rem);
+        width: calc((100vw - 1rem) * 0.98);
+        max-width: none;
+        height: calc((100dvh - 1rem) * 0.98);
+        max-height: none;
     }
     .gs-servico-evento iframe {
         flex: 1;

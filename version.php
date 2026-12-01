@@ -2398,7 +2398,12 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111796: Plano de aprendizagem mostra as competências do perfil por competências do curso com a
 // porcentagem de conclusão (conteúdos do currículo que a desenvolvem concluídos; média da turma sem
 // discente) e o recorte da unidade. Sem schema.
-$plugin->version = 2026111796;
+// 2026111797: Modal de nova lista de presença / novo diário do Plano de aprendizagem ocupa quase toda
+// a tela (largura e altura). Sem schema.
+// 2026111798: o mesmo modal 2% menor (largura e altura). Sem schema.
+// 2026111799: Novo diário de aprendizagem e novo diário de rotina abertos pelo Plano de aprendizagem
+// com o tamanho do modal da nova lista de presença. Sem schema.
+$plugin->version = 2026111799;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
