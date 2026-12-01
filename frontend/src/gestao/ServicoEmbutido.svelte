@@ -7,23 +7,29 @@
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import DiarioForm from './DiarioForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
+    import PlanoAprendizagem from './PlanoAprendizagem.svelte';
 
     // Diário de plano de aprendizagem / nova lista de presença embutidos
     // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
     // Moderno abre esta página em um iframe, no modal sobre a programação. Só o
     // card do serviço, com o evento já escolhido; o resto da Gestão fica de fora.
+    // `embutido.php?fluxo=plano&unidadeid=N`: o Plano de aprendizagem na unidade
+    // didática do curso do Moodle (botão "Editar plano de aprendizagem" do formato).
     let { config }: { config: ConfigApp } = $props();
 
-    type Fluxo = 'diario' | 'listapresenca';
+    type Fluxo = 'diario' | 'listapresenca' | 'plano';
     type EventoInicial = { eventoid: number; agendaid: number; data: string };
     let fluxo = $derived(config.embutido as Fluxo);
     let permitido = $derived(Boolean(config.permitido));
     let podeVer = $derived(config.podeVer !== false);
-    let rotulo = $derived(fluxo === 'diario' ? 'diário de plano de aprendizagem' : 'lista de presença');
+    let rotulo = $derived(fluxo === 'diario' ? 'diário de plano de aprendizagem'
+        : fluxo === 'plano' ? 'plano de aprendizagem' : 'lista de presença');
+    // Unidade didática pedida pelo formato: o plano abre nela, no modo Edição.
+    const unidadeInicial = untrack(() => Number((config.abrir as { unidadeid?: number } | null | undefined)?.unidadeid ?? 0));
     // Consumido uma vez pelo formulário (aoEventoInicial).
     let eventoInicial = $state<EventoInicial | null>(untrack(() => {
         const pedido = config.abrir as EventoInicial | null | undefined;
-        return pedido
+        return pedido && fluxo !== 'plano'
             ? { eventoid: Number(pedido.eventoid), agendaid: Number(pedido.agendaid), data: String(pedido.data) }
             : null;
     }));
@@ -76,6 +82,9 @@
 <div class="gs-app gs-embutido">
     {#if !permitido}
         <Alerta tom="erro" papel="alert">Seu perfil não tem acesso a {rotulo}.</Alerta>
+    {:else if fluxo === 'plano'}
+        <PlanoAprendizagem {config} unidadeinicial={unidadeInicial} aoErro={erro}
+            aoSucesso={(mensagem) => { toasts?.mostrar('success', mensagem); avisarPai('salvo', mensagem); }} />
     {:else if fluxo === 'diario'}
         <DiarioForm {config} aoSalvo={salvo} {eventoInicial}
             aoEventoInicial={() => (eventoInicial = null)}

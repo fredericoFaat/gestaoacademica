@@ -15,13 +15,17 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Novo diário de instrução / nova lista de presença embutidos (layout `embedded`).
+ * Novo diário de instrução / nova lista de presença / plano de aprendizagem
+ * embutidos (layout `embedded`).
  *
- * Aberta em um iframe pelo formato de curso Moderno, no modal sobre a
- * programação (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): mostra só
- * o card do serviço do bundle da Gestão, com o evento já escolhido na matriz,
- * sem o menu de seções. As regras do evento (designação, subturma, prazo)
- * continuam no próprio formulário.
+ * Aberta em um iframe pelo formato de curso Moderno:
+ * - no modal sobre a programação (`embutido.php?fluxo=diario|listapresenca&eventoid=N`):
+ *   mostra só o card do serviço do bundle da Gestão, com o evento já escolhido na
+ *   matriz, sem o menu de seções. As regras do evento (designação, subturma, prazo)
+ *   continuam no próprio formulário;
+ * - no botão "Editar plano de aprendizagem" da página do curso
+ *   (`embutido.php?fluxo=plano&unidadeid=N`): o Plano de aprendizagem já na unidade
+ *   didática do curso, no modo Edição (sem edição na unidade, vale a Visualização).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -38,14 +42,16 @@ use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\shell;
 
 $fluxo = required_param('fluxo', PARAM_ALPHA);
-if (!in_array($fluxo, ['diario', 'listapresenca'], true)) {
+if (!in_array($fluxo, ['diario', 'listapresenca', 'plano'], true)) {
     throw new \moodle_exception('invalidparameter', 'debug');
 }
 $eventoid = optional_param('eventoid', 0, PARAM_INT);
+$unidadeid = optional_param('unidadeid', 0, PARAM_INT);
 
 $section = menu::SECTION_GESTAO;
 page::set_up($section);
-$PAGE->set_url(new \moodle_url('/local/gestaoacademica/embutido.php', ['fluxo' => $fluxo, 'eventoid' => $eventoid]));
+$PAGE->set_url(new \moodle_url('/local/gestaoacademica/embutido.php', ['fluxo' => $fluxo, 'eventoid' => $eventoid,
+    'unidadeid' => $unidadeid]));
 $PAGE->set_pagelayout('embedded');
 
 // O mesmo corte do atalho da Gestão: perfil no plugin e o botão liberado na
@@ -62,7 +68,9 @@ $config = [
     'section' => $section,
     'embutido' => $fluxo,
     'permitido' => $permitido,
-    'abrir' => $permitido ? programacao::evento_da_programacao($eventoid) : null,
+    'abrir' => !$permitido ? null : ($fluxo === 'plano'
+        ? ['fluxo' => 'plano', 'unidadeid' => $unidadeid]
+        : programacao::evento_da_programacao($eventoid)),
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     'podeVer' => capabilities::can_view() || !$somenteacesso,
