@@ -69,7 +69,7 @@ class planos_aprendizagem {
     /**
      * Versão do plano de uma unidade no curso: a consulta leve que deixa a tela reativa.
      *
-     * Muda quando o plano da turma (`_plano_evento`), os registros do Diário de
+     * Muda quando o cronograma de aprendizagem da turma (`_plano_evento`), os registros do Diário de
      * aprendizagem nos eventos do plano (`_plano_discente_evento`) ou as situações
      * dos discentes (`_historico_status`, gravadas também pelo diário) mudam: entram a
      * contagem, o maior `timemodified` e o maior id de cada tabela, então criar,
@@ -645,7 +645,7 @@ class planos_aprendizagem {
         $curso = self::acesso_ao_curso($cursoid, $userid);
         $podeeditar = self::pode_editar_unidade($unidadeid, $userid);
         if (!$podeeditar) {
-            // Sem edição, só o próprio plano do discente do curso.
+            // Sem edição, só o próprio cronograma de aprendizagem do discente do curso.
             if (!$curso['discente']) {
                 throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
             }
@@ -703,7 +703,20 @@ class planos_aprendizagem {
         }
         $nomes = static fn(array $ids): array => array_values(array_filter(array_map(
             static fn(int $id): string => $nomesunidade[$id] ?? '', $ids)));
+        // Listas de presença de cada evento (Instruções do dia): os diários de
+        // instrução também são listas, mas sem eventos, então não entram na conta.
+        $listasporevento = [];
+        if ($eventos) {
+            [$insql, $inparams] = $DB->get_in_or_equal(array_column($eventos, 'id'), SQL_PARAMS_NAMED);
+            $listasporevento = $DB->get_records_sql_menu(
+                "SELECT le.eventoid, COUNT(DISTINCT le.listaid)
+                   FROM {" . listas_presenca::TABELA_EVENTO . "} le
+                   JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = le.listaid
+                  WHERE le.eventoid $insql AND l.diario = 0
+               GROUP BY le.eventoid", $inparams);
+        }
         foreach ($eventos as $i => $evento) {
+            $eventos[$i]['listaspresenca'] = (int) ($listasporevento[$evento['id']] ?? 0);
             $para = $destinos[$evento['id']] ?? [];
             $eventos[$i]['reprogramadopara'] = ($para && !in_array($unidadeid, $para, true)) ? $nomes($para) : [];
             $eventos[$i]['reprogramadode'] = (in_array($evento['id'], $reprogramadosaqui, true)
@@ -714,7 +727,7 @@ class planos_aprendizagem {
             // subturmas incluem uma das dele. O evento sem subturma é da turma
             // inteira do curso (a mesma regra dos discentes da lista de presença)
             // e continua visível. O recorte é aqui, no servidor: os tópicos, o
-            // plano do discente e as marcas "no plano" saem dos eventos filtrados.
+            // cronograma de aprendizagem do discente e as marcas "no plano" saem dos eventos filtrados.
             $minhas = listas_presenca::subturmas_do_usuario($userid);
             $eventos = array_values(array_filter($eventos, static fn(array $evento): bool =>
                 !$evento['subturmaids'] || array_intersect($evento['subturmaids'], $minhas)));
@@ -752,7 +765,7 @@ class planos_aprendizagem {
                 $conteudosnoplano[$id][(int) $linha->eventoid] = true;
             }
         }
-        // Plano do discente em cada evento (Diário de aprendizagem):
+        // Cronograma de aprendizagem do discente em cada evento (Diário de aprendizagem):
         // observações, fatos observados, metodologias, ementas e conteúdos.
         $dodiscente = [];
         if ($discenteid > 0 && $eventosvalidos) {
@@ -787,7 +800,7 @@ class planos_aprendizagem {
             ], $porsecao[$topico['sectionid']] ?? []);
         }
         // Eventos reprogramados para esta unidade que nenhum tópico dela trabalha: a
-        // Visualização os mostra à parte (o plano da turma deles é o da unidade original;
+        // Visualização os mostra à parte (o cronograma de aprendizagem da turma deles é o da unidade original;
         // o que vale para o discente é o diário dele).
         $notopico = [];
         foreach ($porsecao as $linhas) {
@@ -1225,7 +1238,7 @@ class planos_aprendizagem {
         if ($topico === null) {
             throw new \moodle_exception('erro_plano_topico_invalido', 'local_gestaoacademica');
         }
-        // O evento reprogramado para a unidade (lista de presença) não entra no plano da
+        // O evento reprogramado para a unidade (lista de presença) não entra no cronograma de aprendizagem da
         // turma dela: fica de fora da Edição (o plano dele é o da unidade original).
         $eventosvalidos = array_flip(array_column(array_filter($plano['eventos'],
             static fn(array $e): bool => empty($e['reprogramadode'])), 'id'));
@@ -1283,7 +1296,7 @@ class planos_aprendizagem {
                 'usermodified' => $userid,
             ]);
         }
-        // O plano da turma mudou: a situação automática dos discentes na unidade também.
+        // O cronograma de aprendizagem da turma mudou: a situação automática dos discentes na unidade também.
         situacoes_academicas::recalcular_curso($cursoid, $unidadeid, $userid);
         $transacao->allow_commit();
         return count($linhas);

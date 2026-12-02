@@ -16,8 +16,8 @@
      * - **Eventos do dia** escolhido em linha do tempo: horário, tópico, metodologias
      *   e conteúdos; o card abre o status do diário, os botões **Nova lista de
      *   presença** e **Novo diário de aprendizagem** (quem tem o serviço nas
-     *   Autorizações; o pai abre o formulário com o evento já escolhido) e o plano do
-     *   discente no evento (com a edição das observações e fatos, snippet do pai).
+     *   Autorizações; o pai abre o formulário com o evento já escolhido) e o cronograma de
+     *   aprendizagem do discente no evento (com a edição das observações e fatos, snippet do pai).
      * - **Avaliações no mês** ao lado, a
      *   legenda no rodapé e, abaixo, os **conteúdos da unidade** com o progresso.
      *
@@ -115,7 +115,7 @@
             }
         });
         // Eventos reprogramados para esta unidade (lista de presença): entram no plano
-        // dela, com o diário do discente; o plano da turma deles é o da unidade original.
+        // dela, com o diário do discente; o cronograma de aprendizagem da turma deles é o da unidade original.
         for (const ev of plano.reprogramados ?? []) {
             if (mapa.has(ev.eventoid)) continue;
             const evento = eventoPorId.get(ev.eventoid);
@@ -299,13 +299,13 @@
     // (o curso acadêmico) e o dia (0 = nenhuma; o botão não aparece).
     let eventoDoDia = $derived(doDia.eventos.find((item) => item.evento)?.eventoid ?? 0);
     let avaliacoesDoMes = $derived(avaliacoes.filter((a) => a.iso.startsWith(mes)).sort((a, b) => a.iso.localeCompare(b.iso)));
-    // ---- Divergência do discente com o plano da turma. ----
+    // ---- Divergência do discente com o cronograma de aprendizagem da turma. ----
 
     /*
      * O diário de aprendizagem grava, por discente e evento, as
-     * metodologias, ementas e conteúdos dele; o plano da turma é o do evento nos
+     * metodologias, ementas e conteúdos dele; o cronograma de aprendizagem da turma é o do evento nos
      * tópicos (a união de `item.ev`). O que o discente tem a mais está **fora do
-     * plano da turma**; o que a turma prevê e ele não tem foi **retirado**. Só
+     * cronograma de aprendizagem da turma**; o que a turma prevê e ele não tem foi **retirado**. Só
      * leitura: a divergência é permitida e é sinalizada como no diário.
      */
     type Divergencia = { rotulo: string; fora: string[]; retirados: string[] };
@@ -313,7 +313,7 @@
 
     function divergencias(item: ItemEvento): Divergencia[] {
         const discente = item.ev.discente;
-        // O evento reprogramado não tem plano da turma nesta unidade: não há com o que comparar.
+        // O evento reprogramado não tem cronograma de aprendizagem da turma nesta unidade: não há com o que comparar.
         if (!item.noPlano || item.reprogramado || !discente) return [];
         const comparar = (rotulo: string, daTurma: number[], doDiscente: { id: number; title: string; sigla?: string }[],
             nome: (id: number) => string): Divergencia => {
@@ -341,7 +341,7 @@
         return divergencias(item).reduce((n, d) => n + d.fora.length + d.retirados.length, 0);
     }
 
-    /** Eventos do plano em que o diário do discente diverge do plano da turma (todos os meses). */
+    /** Eventos do plano em que o diário do discente diverge do cronograma de aprendizagem da turma (todos os meses). */
     let eventosDivergentes = $derived(comDiscente
         ? [...eventosDoPlano.values()].filter((e) => totalDivergencias(e) > 0)
             .sort((a, b) => `${a.iso} ${a.evento?.starttime ?? ''}`.localeCompare(`${b.iso} ${b.evento?.starttime ?? ''}`))
@@ -599,9 +599,13 @@
                                         <span><Selo tom="aviso" tamanho="sm">Reprogramado para {item.evento.reprogramadopara.join(', ')}</Selo></span>
                                     {/if}
                                     {#if totalDivergencias(item) > 0}
-                                        <span><Selo tom="aviso" tamanho="sm">Diverge do plano da turma ({totalDivergencias(item)})</Selo></span>
+                                        <span><Selo tom="aviso" tamanho="sm">Diverge do cronograma de aprendizagem da turma ({totalDivergencias(item)})</Selo></span>
                                     {/if}
                                     <span class="sys-muted">{item.evento?.nome ?? 'Instrução que saiu da programação'}{item.evento?.agenda ? ` (${item.evento.agenda})` : ''}</span>
+                                    {#if item.evento}
+                                        {@const listas = item.evento.listaspresenca ?? 0}
+                                        <span class="gs-cal-linha-info"><ClipboardListOutline /> {listas === 1 ? '1 lista de presença' : `${listas} listas de presença`}</span>
+                                    {/if}
                                     {#each item.ev.metodologiaids as id (id)}
                                         {@const m = metodologiaPorId.get(id)}
                                         {#if m}<span class="gs-cal-linha-info"><UsersGroupOutline /> {comSigla(m.titulo, m.sigla)}</span>{/if}
@@ -638,7 +642,7 @@
                                 {/if}
                                 {#if comDiscente && item.noPlano && (item.ev.discente || (podeEditar && item.ev.presenca))}
                                     <div class="gs-cal-evento-discente">
-                                        <p class="sys-cartao-titulo">Plano do discente na instrução{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
+                                        <p class="sys-cartao-titulo">Cronograma de aprendizagem do discente na instrução{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
                                         {#if item.ev.discente}
                                             <dl>
                                                 <dt>Observações</dt>
@@ -705,19 +709,19 @@
             </div>
         </details>
 
-        <!-- Divergências do diário do discente com o plano da turma, num accordion
+        <!-- Divergências do diário do discente com o cronograma de aprendizagem da turma, num accordion
              (fechado por padrão). -->
         <details class="gs-cal-cartao gs-cal-acordeao">
             <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-                <span class="gs-cal-div"><ExclamationCircleOutline /></span> <span id="gs-cal-div-titulo">Divergências do plano da turma</span>
+                <span class="gs-cal-div"><ExclamationCircleOutline /></span> <span id="gs-cal-div-titulo">Customização do cronograma de aprendizagem</span>
                 {#if comDiscente}<span class="gs-cal-contador gs-cal-contador-div">{eventosDivergentes.length}</span>{/if}
                 <ChevronDownOutline class="gs-cal-acordeao-seta gs-cal-acordeao-fim" />
             </summary>
             <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-div-titulo">
             {#if !comDiscente}
-                <p class="sys-muted">Escolha um discente para comparar o diário de aprendizagem com o plano da turma.</p>
+                <p class="sys-muted">Escolha um discente para comparar o diário de aprendizagem com o cronograma de aprendizagem da turma.</p>
             {:else if eventosDivergentes.length === 0}
-                <p class="sys-muted">O diário de aprendizagem do discente segue o plano da turma em todas as instruções.</p>
+                <p class="sys-muted">O diário de aprendizagem do discente segue o cronograma de aprendizagem da turma em todas as instruções.</p>
             {:else}
                 <ul class="gs-cal-itens">
                     {#each eventosDivergentes as item (item.eventoid)}
@@ -750,16 +754,16 @@
                     <span class="gs-cal-div-rotulo">{d.rotulo}</span>
                     <span class="gs-cal-div-itens">
                         {#each d.fora as nome (nome)}
-                            <span class="gs-cal-div-item gs-cal-div-fora" title="Registrado para o discente, fora do plano da turma">+ {nome}</span>
+                            <span class="gs-cal-div-item gs-cal-div-fora" title="Registrado para o discente, fora do cronograma de aprendizagem da turma">+ {nome}</span>
                         {/each}
                         {#each d.retirados as nome (nome)}
-                            <span class="gs-cal-div-item gs-cal-div-retirado" title="Previsto no plano da turma e não registrado para o discente">− {nome}</span>
+                            <span class="gs-cal-div-item gs-cal-div-retirado" title="Previsto no cronograma de aprendizagem da turma e não registrado para o discente">− {nome}</span>
                         {/each}
                     </span>
                 </div>
             {/each}
             <p class="sys-muted gs-cal-div-legenda">
-                <span class="gs-cal-div-item gs-cal-div-fora">+</span> fora do plano da turma ·
+                <span class="gs-cal-div-item gs-cal-div-fora">+</span> fora do cronograma de aprendizagem da turma ·
                 <span class="gs-cal-div-item gs-cal-div-retirado">−</span> previsto na turma e não registrado para o discente
             </p>
         </div>
@@ -1487,7 +1491,7 @@
         margin: 0;
     }
 
-    /* Divergências com o plano da turma (cores só pelos tokens do tema). */
+    /* Divergências com o cronograma de aprendizagem da turma (cores só pelos tokens do tema). */
     .gs-cal-div :global(svg) {
         color: var(--color-warning);
     }

@@ -21,7 +21,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * A situação do discente na unidade didática, nas ementas e nos conteúdos
  * curriculares **não é escolhida à mão**: ela é recalculada a partir do Diário
- * de aprendizagem, sobre os eventos do plano da turma.
+ * de aprendizagem, sobre os eventos do cronograma de aprendizagem da turma.
  *
  * - **Conteúdo**: os eventos do plano (`_plano_evento`, nos cursos acadêmicos em
  *   cuja turma o discente está e visíveis à subturma dele) que trabalham o
@@ -37,8 +37,8 @@ namespace local_gestaoacademica\local\servicos;
  *   reprogramada**, não na original ({@see diarios::reprogramadas()}).
  * - **Divergência**: quando o diário do discente no evento registra ementas ou
  *   conteúdos próprios, o evento conta para **o que foi registrado para ele**,
- *   não para o previsto no plano da turma; registro sem ementa nem conteúdo usa o
- *   plano da turma.
+ *   não para o previsto no cronograma de aprendizagem da turma; registro sem ementa nem conteúdo usa o
+ *   cronograma de aprendizagem da turma.
  *
  * "Não concluído" é o padrão: não fica linha gravada em `_historico_status`. A
  * gravação é derivada — quem grava o diário ou o plano chama {@see recalcular()};
@@ -100,7 +100,7 @@ class situacoes_academicas {
 
     /**
      * Recalcula a situação de todos os discentes das turmas de um curso acadêmico
-     * numa unidade (o plano da turma mudou).
+     * numa unidade (o cronograma de aprendizagem da turma mudou).
      *
      * @param int $cursoid curso acadêmico
      * @param int $unidadeid
@@ -223,7 +223,7 @@ class situacoes_academicas {
     }
 
     /**
-     * Dados lidos uma vez para o cálculo: plano da turma das unidades, participantes
+     * Dados lidos uma vez para o cálculo: cronograma de aprendizagem da turma das unidades, participantes
      * das turmas, subturmas dos eventos e dos discentes, diários e reprogramações.
      *
      * @param int[] $usuarios
@@ -247,7 +247,7 @@ class situacoes_academicas {
         }
         [$inu, $pu] = $DB->get_in_or_equal($usuarios, SQL_PARAMS_NAMED, 'sau');
         // Diário de cada discente por evento: a unidade do registro e as ementas e os
-        // conteúdos registrados para ele (a divergência com o plano da turma conta).
+        // conteúdos registrados para ele (a divergência com o cronograma de aprendizagem da turma conta).
         $registros = [];
         $rs = $DB->get_recordset_select(diarios::TABELA, "userid $inu", $pu, '',
             'id, userid, eventoid, unidadeids, ementaids, conteudoids');
@@ -267,7 +267,7 @@ class situacoes_academicas {
     }
 
     /**
-     * Eventos que valem para o discente na unidade: os do plano da turma (sem os
+     * Eventos que valem para o discente na unidade: os do cronograma de aprendizagem da turma (sem os
      * reprogramados para outra unidade e só os da subturma dele) e os do diário dele
      * cuja unidade registrada é esta (o evento reprogramado para ela).
      *
@@ -426,7 +426,7 @@ class situacoes_academicas {
     }
 
     /**
-     * Linhas do plano da turma (evento × tópico) das unidades.
+     * Linhas do cronograma de aprendizagem da turma (evento × tópico) das unidades.
      *
      * @param int[] $unidades
      * @return array[] cursoid, unidadeid, eventoid, ementaids, conteudoids

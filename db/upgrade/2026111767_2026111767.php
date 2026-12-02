@@ -17,7 +17,7 @@
 /**
  * Situação acadêmica automática: o evento reprogramado pela lista de presença conta
  * na unidade reprogramada e a ementa/conteúdo divergente do diário do discente conta
- * no lugar do plano da turma. Recalcula todas as situações com a regra nova (a tabela
+ * no lugar do cronograma de aprendizagem da turma. Recalcula todas as situações com a regra nova (a tabela
  * é derivada do diário; nada manual é perdido).
  *
  * @package    local_gestaoacademica

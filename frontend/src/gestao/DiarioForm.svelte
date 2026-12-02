@@ -16,7 +16,7 @@
      *   (com o selo Presente/Ausente e o motivo
      *   da ausência) e, em cada um, o plano de
      *   aprendizagem do evento: observações, fatos observados, metodologias, ementas
-     *   e conteúdos (iniciados com o plano da turma) e a situação na unidade, nas
+     *   e conteúdos (iniciados com o cronograma de aprendizagem da turma) e a situação na unidade, nas
      *   ementas e nos conteúdos;
      * - **Salvar cronograma de aprendizagem** grava todos (`diario_salvar`); reabrir os
      *   mesmos eventos mostra o que foi gravado.
@@ -183,7 +183,7 @@
     let fatosPorEstudante = $state<Record<number, number[]>>({});
     let selecaoPorEstudante = $state<Record<number, SelecaoDiscenteDiario>>({});
 
-    // Plano da turma nos eventos e a situação de cada discente.
+    // Cronograma de aprendizagem da turma nos eventos e a situação de cada discente.
     let linhasPlano = $state<LinhaPlano[]>([]);
     let situacoesPlano = $state<Record<number, SituacaoDiscentePlano>>({});
     let carregandoSituacoes = $state(false);
@@ -311,7 +311,7 @@
         ausentesLista = Number(r.ausentes ?? 0);
         presentesLista = Number(r.presentes ?? 0);
         // Os campos de cada discente são ligados pelas props (`bind`) assim que a
-        // lista aparece, mas `inicializarCampos()` só roda depois que o plano da
+        // lista aparece, mas `inicializarCampos()` só roda depois que o cronograma de aprendizagem da
         // turma chega (`diario_plano`, disparado pelo `PlanoEventosDiario`). Até lá a
         // chave não existe e o `$bindable([])` do `MultiSelect` devolve o default
         // ao pai — uma escrita no `$state` deste componente durante a renderização
@@ -380,14 +380,14 @@
         situacoesPlano = r.ok ? r.situacoes : {};
     }
 
-    /** O plano da turma nos eventos chegou (`PlanoEventosDiario`). */
+    /** O cronograma de aprendizagem da turma nos eventos chegou (`PlanoEventosDiario`). */
     function aoPlano(linhas: LinhaPlano[]): void {
         linhasPlano = linhas;
         planoDaChave = untrack(() => chaveSelecao);
     }
 
     /**
-     * Campos de cada discente: o plano gravado no evento ou, sem ele, o plano da
+     * Campos de cada discente: o plano gravado no evento ou, sem ele, o cronograma de aprendizagem da
      * turma (a união das linhas do plano dos eventos). Uma vez por seleção, para
      * não desfazer o que o usuário já editou.
      */
@@ -814,7 +814,7 @@
                     </fieldset>
 
                     {#if selecionados.length > 0}
-                        <!-- O plano da turma nos eventos: referência e padrão de quem ainda
+                        <!-- O cronograma de aprendizagem da turma nos eventos: referência e padrão de quem ainda
                              não tem plano gravado. -->
                         <PlanoEventosDiario {config} eventos={selecionados} aoCarregar={aoPlano} />
                     {/if}

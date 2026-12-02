@@ -74,9 +74,9 @@
     });
 
     /*
-     * Divergência com o plano da turma: o plano da turma nos eventos é a união das
+     * Divergência com o cronograma de aprendizagem da turma: o cronograma de aprendizagem da turma nos eventos é a união das
      * linhas (`linhas`, as de `diario_plano`). O que o discente tem a mais está
-     * **fora do plano da turma**; o que a turma prevê e ele não tem foi **retirado**.
+     * **fora do cronograma de aprendizagem da turma**; o que a turma prevê e ele não tem foi **retirado**.
      * A comparação é só da tela: a gravação não muda.
      */
     type Diferenca = { id: number; nome: string };
@@ -102,7 +102,7 @@
         };
     }
 
-    /** Itens distintos do plano da turma nas linhas (a mesma metodologia em dois tópicos conta uma vez). */
+    /** Itens distintos do cronograma de aprendizagem da turma nas linhas (a mesma metodologia em dois tópicos conta uma vez). */
     function daTurma(campo: 'metodologias' | 'ementas' | 'conteudos'): ItemPlano[] {
         const mapa = new Map<number, ItemPlano>();
         for (const linha of linhas) for (const item of linha[campo]) mapa.set(item.id, item);
@@ -157,9 +157,9 @@
             {/if}
         </span>
         {#if totalDivergencias > 0}
-            <Selo tom="aviso" tamanho="sm">Diverge do plano da turma ({totalDivergencias})</Selo>
+            <Selo tom="aviso" tamanho="sm">Diverge do cronograma de aprendizagem da turma ({totalDivergencias})</Selo>
         {:else if selecao && linhas.length > 0}
-            <Selo tom="sucesso" tamanho="sm">Igual ao plano da turma</Selo>
+            <Selo tom="sucesso" tamanho="sm">Igual ao cronograma de aprendizagem da turma</Selo>
         {/if}
     </summary>
     {#if selecao}
@@ -184,7 +184,7 @@
                     : 'Nenhum conteúdo curricular nas ementas selecionadas.'} />
         </fieldset>
         {#if divergencias.length > 0}
-            <!-- O que diverge do plano da turma nos eventos escolhidos. -->
+            <!-- O que diverge do cronograma de aprendizagem da turma nos eventos escolhidos. -->
             <div class="gs-plano-discente-divergencias" role="status">
                 <p class="sys-label">Diferenças em relação ao cronograma de aprendizagem da turma</p>
                 {#each divergencias as d (d.rotulo)}
@@ -192,16 +192,16 @@
                         <span class="gs-plano-discente-div-rotulo">{d.rotulo}</span>
                         <span class="gs-plano-discente-div-itens">
                             {#each d.fora as item (item.id)}
-                                <span class="gs-div-item gs-div-fora" title="Marcado para o discente, mas fora do plano da turma">+ {item.nome}</span>
+                                <span class="gs-div-item gs-div-fora" title="Marcado para o discente, mas fora do cronograma de aprendizagem da turma">+ {item.nome}</span>
                             {/each}
                             {#each d.retirados as item (item.id)}
-                                <span class="gs-div-item gs-div-retirado" title="Previsto no plano da turma, mas não marcado para o discente">− {item.nome}</span>
+                                <span class="gs-div-item gs-div-retirado" title="Previsto no cronograma de aprendizagem da turma, mas não marcado para o discente">− {item.nome}</span>
                             {/each}
                         </span>
                     </div>
                 {/each}
                 <p class="sys-muted gs-plano-discente-div-legenda">
-                    <span class="gs-div-item gs-div-fora">+</span> fora do plano da turma ·
+                    <span class="gs-div-item gs-div-fora">+</span> fora do cronograma de aprendizagem da turma ·
                     <span class="gs-div-item gs-div-retirado">−</span> previsto na turma e não marcado para o discente
                 </p>
             </div>
@@ -337,7 +337,7 @@
         gap: 0.3rem 0.8rem;
         margin: 0;
     }
-    /* Divergência com o plano da turma (cores só pelos tokens do tema). */
+    /* Divergência com o cronograma de aprendizagem da turma (cores só pelos tokens do tema). */
     .gs-plano-discente-divergencias {
         display: grid;
         gap: 0.3rem;
@@ -385,7 +385,7 @@
     .gs-plano-discente-div-legenda {
         font-size: 0.78rem;
     }
-    /* No plano da turma: o item previsto que o discente não tem. */
+    /* No cronograma de aprendizagem da turma: o item previsto que o discente não tem. */
     .gs-div-retirado-texto {
         text-decoration: line-through;
         text-decoration-color: var(--color-error);

@@ -2210,7 +2210,7 @@ $plugin->component = 'local_gestaoacademica';
 // por discente e evento). Os diários de instrução (dados de teste), as tabelas `_diario*` e a
 // modalidade de diário de instrução são arquivados em moodledata/migracao e descartados.
 // 2026111741: diário de aprendizagem — `diario_dados` deixa a chave vazia de
-// cada discente antes do plano da turma (os campos são ligados por `bind`). E o
+// cada discente antes do cronograma de aprendizagem da turma (os campos são ligados por `bind`). E o
 // registro do título no cabeçalho do fluxo (`cabecalhoFluxo.ts`) passa a rodar em
 // `untrack`: o `registrar` do App lia e gravava `titulosFormulario`, e o efeito do
 // formulário se reexecutava para sempre (`effect_update_depth_exceeded` ao abrir o
@@ -2263,7 +2263,7 @@ $plugin->component = 'local_gestaoacademica';
 // plano continua na Edição), e `shell::require_css()` põe a data do CSS na URL (`?v=`):
 // sem ela o navegador reaproveitava o CSS antigo depois de um rebuild. Sem schema.
 // 2026111756: Cronograma de aprendizagem reativo — `plano_aprendizagem_versao`
-// (`planos_aprendizagem::versao()`: plano da turma, diários dos eventos do plano e
+// (`planos_aprendizagem::versao()`: cronograma de aprendizagem da turma, diários dos eventos do plano e
 // situações) consultada a cada 30s com a aba visível e ao voltar à aba, mais o aviso
 // imediato entre abas (`lib/planoAlterado.ts`) quando o diário é gravado. Sem schema.
 // 2026111757: Diário de aprendizagem — grava o plano de todos os discentes da
@@ -2271,8 +2271,8 @@ $plugin->component = 'local_gestaoacademica';
 // devolve `presenca` P/A e o `motivo`), com o ausente destacado; o Plano mostra
 // "Ausente" no evento e registra observações de ausentes. Sem schema.
 // 2026111758: Diário de aprendizagem — o plano de cada discente sinaliza as
-// metodologias, ementas e conteúdos que divergem do plano da turma nos eventos (a mais:
-// fora do plano da turma; a menos: previstos e não marcados). Só frontend; sem schema.
+// metodologias, ementas e conteúdos que divergem do cronograma de aprendizagem da turma nos eventos (a mais:
+// fora do cronograma de aprendizagem da turma; a menos: previstos e não marcados). Só frontend; sem schema.
 // 2026111759: Cronograma de aprendizagem — a Visualização vira o Calendário de aprendizagem
 // (`PainelPlano.png`): progresso da unidade, filtros, calendário Mês/Semana/Lista, eventos
 // do dia, avaliações no mês, prazos do diário e legenda. Só frontend; sem schema.
@@ -2290,8 +2290,8 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111763: Cronograma de aprendizagem — o cabeçalho da Visualização perde o ícone e o título
 // passa a ser "curso acadêmico | unidade didática". Só frontend; sem schema.
 // 2026111764: Cronograma de aprendizagem — a Visualização mostra o que o Diário de
-// aprendizagem registrou para o discente fora do plano da turma (selo no evento, quadro de
-// diferenças e o card Divergências do plano da turma). Só frontend; sem schema.
+// aprendizagem registrou para o discente fora do cronograma de aprendizagem da turma (selo no evento, quadro de
+// diferenças e o card Customização do cronograma de aprendizagem). Só frontend; sem schema.
 // 2026111765: Diário de aprendizagem — o selo "N no plano" da matriz fica reativo
 // (relê ao gravar, ao excluir, ao aviso entre abas e a cada 30s, sem piscar). Só frontend.
 // 2026111766: Situação acadêmica automática — sai todo controle manual (Relatório

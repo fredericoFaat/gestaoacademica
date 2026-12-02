@@ -15,8 +15,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Diário de aprendizagem pela opção "Sem designação vigente": o plano do
- * discente no evento grava a opção (`semdesignacao`) e o nome do docente que
+ * Diário de aprendizagem pela opção "Sem designação vigente": o cronograma de
+ * aprendizagem do discente no evento grava a opção (`semdesignacao`) e o nome do docente que
  * registrou (`docentenome`).
  *
  * @package    local_gestaoacademica

@@ -92,7 +92,7 @@
 
     const eventoPorId = $derived(new Map(plano.eventos.map((e) => [e.id, e])));
     // O evento reprogramado para esta unidade pela lista de presença fica fora da
-    // Edição: o plano da turma dele é o da unidade original (a Visualização o mostra).
+    // Edição: o cronograma de aprendizagem da turma dele é o da unidade original (a Visualização o mostra).
     const eventosEditaveis = $derived(plano.eventos.filter((e) => !(e.reprogramadode?.length)));
     const metodologiaPorId = $derived(new Map(plano.metodologias.map((m) => [m.id, m.sigla || m.titulo])));
     const ementaPorId = $derived(new Map(plano.ementas.map((e) => [e.id, e.titulo])));

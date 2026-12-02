@@ -687,7 +687,7 @@ class cognitivo {
      */
     public static function diarios_por_dia(int $userid): array {
         $saida = [];
-        // Diário de aprendizagem: o plano do discente em cada evento
+        // Diário de aprendizagem: o cronograma de aprendizagem do discente em cada evento
         // (observação, fatos observados e metodologias), lido direto do plano.
         foreach (diarios::registros(['userid' => $userid]) as $registro) {
             $dia = (int) strtotime(date('Y-m-d', (int) $registro['data']));

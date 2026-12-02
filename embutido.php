@@ -91,7 +91,9 @@ if ($fluxo === 'perfil') {
 if ($fluxo === 'curriculo') {
     $contexto = $courseid > 0 ? \context_course::instance($courseid, IGNORE_MISSING) : null;
     $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
-    $lecurso = $contexto && has_capability('moodle/course:view', $contexto);
+    // Matrícula ativa ou moodle/course:view (gerentes): moodle/course:view sozinho
+    // barraria os discentes, que não têm essa capacidade.
+    $lecurso = $contexto && can_access_course(get_course($courseid), null, '', true);
     $permitidocurriculo = $lecurso && ($discente
         ? is_enrolled($contexto, $USER, '', true)
         : (autorizacoes::pode('rel_curso') || capabilities::can_manage()));

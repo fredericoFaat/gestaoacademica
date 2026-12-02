@@ -224,7 +224,9 @@ final class acoes_relatorios {
                 $contexto = \context_course::instance($moodlecourseid, IGNORE_MISSING);
                 $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
                 $temrelatoriocurso = autorizacoes::pode('rel_curso', (int) $USER->id) || capabilities::can_manage();
-                if (!$contexto || !has_capability('moodle/course:view', $contexto)
+                // can_access_course: matrícula ativa ou moodle/course:view (os discentes
+                // não têm moodle/course:view).
+                if (!$contexto || !can_access_course(get_course($moodlecourseid), null, '', true)
                     || ($discente ? !is_enrolled($contexto, $USER, '', true) : !$temrelatoriocurso)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
@@ -630,7 +632,7 @@ final class acoes_relatorios {
 
             case 'plano_aprendizagem_versao':
                 // Consulta leve da tela do plano: muda quando o diário de
-                // aprendizagem, o plano da turma ou uma situação muda.
+                // aprendizagem, o cronograma de aprendizagem da turma ou uma situação muda.
                 resposta::enviar(['ok' => true,
                     'versao' => \local_gestaoacademica\local\servicos\planos_aprendizagem::versao(
                         (int) ($payload['cursoid'] ?? 0), (int) ($payload['unidadeid'] ?? 0), (int) $USER->id)]);

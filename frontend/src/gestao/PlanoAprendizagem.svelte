@@ -182,7 +182,7 @@
 
     // Reatividade: a tela relê o plano quando a versão dele muda (um diário de
     // aprendizagem gravado ou alterado — que também recalcula a situação — ou o
-    // plano da turma), seja
+    // cronograma de aprendizagem da turma), seja
     // pela consulta a cada 30s com a aba visível, ao voltar para a aba, ou na hora
     // pelo aviso de outra aba deste navegador (`lib/planoAlterado.ts`).
     const INTERVALO_VERSAO_MS = 30000;
@@ -482,7 +482,7 @@
 </PainelServico>
 
 <DialogoConfirmacao aberto={confirmandoObs} titulo="Salvar observações e fatos observados"
-    mensagem={`Gravar as observações e os ${edicaoObs?.fatos.length ?? 0} fato(s) observado(s) de ${nomeDiscente || 'o discente'} nesta instrução? As metodologias, ementas e conteúdos do plano do discente não mudam, e a ação será registrada no histórico de auditoria.`}
+    mensagem={`Gravar as observações e os ${edicaoObs?.fatos.length ?? 0} fato(s) observado(s) de ${nomeDiscente || 'o discente'} nesta instrução? As metodologias, ementas e conteúdos do cronograma de aprendizagem do discente não mudam, e a ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvarObservacao} aoCancelar={() => (confirmandoObs = false)} />
 
 <style>

@@ -43,14 +43,14 @@ export interface UnidadePlano {
 }
 
 /** Um evento do tópico com o que o plano escolheu para ele. */
-/** Item com Título (e sigla) do plano do discente no evento. */
+/** Item com Título (e sigla) do cronograma de aprendizagem do discente no evento. */
 export interface ItemPlanoDiscente {
     id: number;
     title: string;
     sigla?: string;
 }
 
-/** Plano do discente no evento, gravado pelo Diário de aprendizagem. */
+/** Cronograma de aprendizagem do discente no evento, gravado pelo Diário de aprendizagem. */
 export interface PlanoDiscenteEvento {
     observacao: string;
     /** Ids das legendas de fatos observados (a edição pelo Plano). */
@@ -68,7 +68,7 @@ export interface EventoTopico {
     metodologiaids: number[];
     ementaids: number[];
     conteudoids: number[];
-    /** Plano do discente escolhido no evento (null sem registro ou sem discente). */
+    /** Cronograma de aprendizagem do discente escolhido no evento (null sem registro ou sem discente). */
     discente?: PlanoDiscenteEvento | null;
     /** O discente escolhido está presente numa lista do evento (o registro pode nascer pelo plano). */
     presente?: boolean;
@@ -100,6 +100,8 @@ export interface EventoProgramacao {
     reprogramadopara?: string[];
     /** Unidades originais do evento reprogramado para esta unidade. */
     reprogramadode?: string[];
+    /** Quantidade de listas de presença vinculadas ao evento. */
+    listaspresenca?: number;
 }
 
 export interface Competencia {

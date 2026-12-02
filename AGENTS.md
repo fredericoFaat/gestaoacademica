@@ -2343,20 +2343,20 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   subturma, fica de fora). O ausente aparece destacado (borda vermelha e selo
   **Ausente · motivo**), o presente com o selo **Presente**, e o plano é gravado para
   todos; a ausência não é gravada no plano, vem da lista.
-- **Divergência com o plano da turma** (`PlanoDiscenteDiario.svelte`): o bloco do plano
+- **Divergência com o cronograma de aprendizagem da turma** (`PlanoDiscenteDiario.svelte`): o bloco do plano
   de cada discente compara as metodologias, ementas e conteúdos marcados para ele com o
-  plano da turma nos eventos (a união das linhas de `diario_plano`). O resumo mostra
-  **Diverge do plano da turma (N)** ou **Igual ao plano da turma**; o quadro
+  cronograma de aprendizagem da turma nos eventos (a união das linhas de `diario_plano`). O resumo mostra
+  **Diverge do cronograma de aprendizagem da turma (N)** ou **Igual ao cronograma de aprendizagem da turma**; o quadro
   "Diferenças em relação ao cronograma de aprendizagem da turma" lista, por categoria, o que
-  está **fora do plano da turma** (`+`, azul) e o que a turma prevê e não foi marcado
-  para ele (`−`, riscado em vermelho, também riscado nas linhas do plano da turma). É só
+  está **fora do cronograma de aprendizagem da turma** (`+`, azul) e o que a turma prevê e não foi marcado
+  para ele (`−`, riscado em vermelho, também riscado nas linhas do cronograma de aprendizagem da turma). É só
   sinalização da tela: a gravação não muda e a divergência é permitida. Em cada
   discente: **Observações** e **Fatos observados** (legendas da modalidade “Fatos
   observados”) e o recolhível **Cronograma de aprendizagem** (`PlanoDiscenteDiario`) com
   as **metodologias**, **ementas** e **conteúdos** dele no evento e a **situação** na
   unidade, nas ementas e nos conteúdos (só leitura: é automática, ver **Situação
   acadêmica automática** no Cronograma de aprendizagem). Os campos de quem já tem plano gravado vêm do
-  gravado; os demais, do plano da turma (a união das linhas). **Salvar plano de
+  gravado; os demais, do cronograma de aprendizagem da turma (a união das linhas). **Salvar plano de
   aprendizagem** (confirmação do §9) grava todos.
 - **Tabela** `local_gestaoacademica_plano_discente_evento` (passo `2026111740`): uma
   linha por **evento × discente** (índice único `eventoid, userid`) com `courseid`,
@@ -2407,7 +2407,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   filtros, indicadores, eventos com os discentes, **Exportar CSV** — uma linha por
   discente — e **Relatório em PDF** — uma ficha por evento, impressa sozinha por
   `use:portal`). O **Cronograma de aprendizagem** (Visualização) mostra, em cada evento do
-  tópico, o plano do discente escolhido (observações, fatos, metodologias, ementas e
+  tópico, o cronograma de aprendizagem do discente escolhido (observações, fatos, metodologias, ementas e
   conteúdos; `planos_aprendizagem::plano()` devolve `discente` por evento).
 - **Formato Moderno**: o botão do evento (`abrir=diario&eventoid=N`) abre o diário de
   aprendizagem com o evento escolhido (strings `ui_programacao_novodiario*`).
@@ -6185,7 +6185,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   tela nem API — a Execução do plano, a edição no diário e no Relatório discente e a situação
   do curso acadêmico saíram (as linhas manuais foram arquivadas em moodledata/migracao,
   GA-07, e recalculadas no upgrade). A regra, por discente e unidade, sobre os eventos do
-  plano da turma (`_plano_evento`, nos cursos acadêmicos em cuja turma o discente está e
+  cronograma de aprendizagem da turma (`_plano_evento`, nos cursos acadêmicos em cuja turma o discente está e
   visíveis à subturma dele — evento sem subturma vale para a turma):
   - **conteúdo**: diário do discente (`_plano_discente_evento`) em **todos** os eventos do
     plano que trabalham o conteúdo = **concluído**; em alguns = **em andamento**; em nenhum
@@ -6199,11 +6199,11 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   (sai da original; o diário dele, com `unidadeids` da reprogramada, entra nela mesmo sem
   linha do plano); **divergência** — quando o diário do discente no evento registra
   ementas ou conteúdos, o evento conta para **o que foi registrado para ele** (o previsto
-  no plano da turma e retirado dele deixa de pesar; o acrescentado passa a pesar);
-  registro sem ementa nem conteúdo (o criado pelas observações) usa o plano da turma.
+  no cronograma de aprendizagem da turma e retirado dele deixa de pesar; o acrescentado passa a pesar);
+  registro sem ementa nem conteúdo (o criado pelas observações) usa o cronograma de aprendizagem da turma.
   "Não concluído" é o padrão e não deixa linha. Recalculam: `diarios::salvar()`
   (`recalcular_eventos()`), `diarios::excluir_diarios()` e `remover_eventos()` (programação),
-  `planos_aprendizagem::salvar_observacao()` (registro novo) e `salvar_topico()` (o plano da
+  `planos_aprendizagem::salvar_observacao()` (registro novo) e `salvar_topico()` (o cronograma de aprendizagem da
   turma mudou: `recalcular_curso()`, todos os discentes da turma na unidade);
   `recalcular_tudo()` é do upgrade. Não recriar edição manual nem a situação do curso.
 - **Leitura** (`plano_aprendizagem_plano` → `planos_aprendizagem::plano()`): a unidade
@@ -6271,12 +6271,12 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   discente** — o evento cujo `_programacao_evento.subturmaids` tem uma subturma dele
   (`listas_presenca::subturmas_do_usuario()`); o evento **sem subturma** é da turma
   inteira e continua visível. O recorte é no servidor, antes de montar os tópicos, o
-  plano do discente nos eventos e as marcas "no plano" das ementas e conteúdos — a
+  cronograma de aprendizagem do discente nos eventos e as marcas "no plano" das ementas e conteúdos — a
   tela não recebe os eventos das outras subturmas. Quem edita (gestão e docente
   designado) segue vendo todos.
 - **Reativo ao diário**: a tela relê o plano quando a **versão** dele muda —
   `plano_aprendizagem_versao` (`null` no mapa) → `planos_aprendizagem::versao()`,
-  assinatura de contagem + maior `timemodified` + maior id do plano da turma
+  assinatura de contagem + maior `timemodified` + maior id do cronograma de aprendizagem da turma
   (`_plano_evento`), dos registros do Diário de aprendizagem nos eventos do
   plano (`_plano_discente_evento`; o discente pesa só os dele) e das situações
   (`_historico_status` da turma, ou só do discente). A tela consulta a cada **30s** com a
@@ -6301,7 +6301,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   `quizdatas`) ou concluído (todos os diários do dia registrados, verde). Abaixo, **Eventos de dd/mm/aaaa**
   em linha do tempo (horário, "Tópico NN • <curso do Moodle>", metodologias e conteúdos; o
   card abre o status do **Diário de aprendizagem**, o **Registrar diário**
-  `?abrir=diario&eventoid=N` e o "Plano do discente no evento" com a edição das observações
+  `?abrir=diario&eventoid=N` e o "Cronograma de aprendizagem do discente no evento" com a edição das observações
   e fatos — o snippet do pai), ao lado **Avaliações no mês** (clicar leva ao dia), a
   **legenda** e, por fim, os **Conteúdos da unidade** com a barra de progresso. A barra de cada conteúdo, **com discente**, vem do servidor (`progresso` `{feitos, total}` do conteúdo em `plano()`, por `situacoes_academicas::progresso_conteudos()`) e usa a **mesma** regra da situação gravada — subturma, reprogramação e divergência do diário (`eventos_que_valem()`, compartilhado com `recalcular()`) —, para não divergir do anel; sem discente, conta os eventos do plano que já aconteceram. Não recalcular o progresso do discente na tela. O
   calendário trabalha com a data de calendário (`aaaa-mm-dd`, fuso do site), nunca com o
@@ -6315,7 +6315,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   e `unidadereprogramadaid` = a unidade) em `eventos` (com `reprogramadode`, as unidades
   originais) e devolve em `reprogramados` os que nenhum tópico da unidade trabalha, com o
   diário e a presença do discente; a Visualização os põe no calendário e na linha do tempo
-  como "Reprogramado de <unidade>" (sem comparação de divergência: o plano da turma deles é
+  como "Reprogramado de <unidade>" (sem comparação de divergência: o cronograma de aprendizagem da turma deles é
   o da unidade original). Na unidade original o evento continua nos tópicos (a Edição não
   perde a linha do plano) com o selo **Reprogramado para <unidade>** (`reprogramadopara`).
   O evento reprogramado **para** a unidade fica **fora da Edição** dela (versão
@@ -6323,14 +6323,14 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   `salvar_topico()` recusa o evento (`erro_plano_evento_invalido`) e `plano()` não o põe nos
   tópicos da unidade — ele aparece só em `reprogramados`.
   `salvar_observacao()` aceita os eventos reprogramados para a unidade.
-- **Divergência do diário com o plano da turma** (Visualização, versão `2026111764`): com um
+- **Divergência do diário com o cronograma de aprendizagem da turma** (Visualização, versão `2026111764`): com um
   discente escolhido (ou o próprio discente), cada evento compara o que o **Diário de
   aprendizagem** registrou para ele (`discente.metodologias/ementas/conteudos` de `plano()`) com
-  o plano da turma no evento (a união dos tópicos): o card do evento ganha o selo **Diverge do
-  plano da turma (N)** e o "Plano do discente no evento" o quadro "Diferenças em relação ao plano
-  de aprendizagem da turma" (`+` fora do plano da turma, azul; `−` previsto e não registrado,
+  o cronograma de aprendizagem da turma no evento (a união dos tópicos): o card do evento ganha o selo **Diverge do
+  cronograma de aprendizagem da turma (N)** e o "Cronograma de aprendizagem do discente no evento" o quadro "Diferenças em relação ao plano
+  de aprendizagem da turma" (`+` fora do cronograma de aprendizagem da turma, azul; `−` previsto e não registrado,
   riscado em vermelho — o mesmo desenho do diário), e a coluna da direita tem o card
-  **Divergências do plano da turma** com todos os eventos divergentes (de todos os meses, cada um
+  **Customização do cronograma de aprendizagem** com todos os eventos divergentes (de todos os meses, cada um
   com o quadro e o **Mostrar no calendário**). Sem discente o card pede a escolha. Só leitura,
   calculado na tela; a divergência é permitida.
 - **Relacionamentos do conteúdo com eventos**: em "Ementas e conteúdos curriculares da
@@ -6359,8 +6359,8 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   confirmação — e audita `curriculo_avaliacoes_salvar` com a origem "pelo Plano de
   aprendizagem"). `curriculos::avaliacoes_dos_vinculos()` e `avaliacoes_do_curso_moodle()`
   usam a mesma montagem (`montar_avaliacoes()`).
-- **Compatibilidade**: `planos_aprendizagem::planos()` e `assinatura()` (o plano do
-  discente por curso) continuam, porque o formato de curso Moderno os lê
+- **Compatibilidade**: `planos_aprendizagem::planos()` e `assinatura()` (o cronograma de
+  aprendizagem do discente por curso) continuam, porque o formato de curso Moderno os lê
   (`format_modern\external\get_plano_aprendizagem`); as ações
   `plano_aprendizagem_listar`/`_assinatura` seguem no mapa. A tela antiga (mestre-detalhe
   reativo do discente, referência `PlanodeAprendizagem.png`) saiu, substituída pelos três
