@@ -89,8 +89,40 @@
     let cursoAtual = $derived(cursos.find((c) => c.id === cursoid) ?? null);
     let unidadeAtual = $derived(unidades.find((u) => u.id === unidadeid) ?? null);
     let podeEditar = $derived(unidadeAtual?.podeeditar === true);
-    // Quem não edita a unidade só visualiza (o discente, o próprio plano).
-    let modo = $derived<Modo>(podeEditar ? modoEscolhido : 'visualizacao');
+    // Edição do cronograma: quem edita a unidade e, com o bloqueio ligado pela gestão,
+    // só a gestão — o docente fica só com a Visualização (o servidor reforça).
+    let podeEditarCronograma = $derived(podeEditar && (plano ? plano.podeeditarcronograma !== false : true));
+    // Quem não edita o cronograma só visualiza (o discente, o próprio plano).
+    let modo = $derived<Modo>(podeEditarCronograma ? modoEscolhido : 'visualizacao');
+    // Bloqueio da Edição pelo docente (opção da gestão, por curso × unidade).
+    let podeGerir = $derived(config.podeGerir === true);
+    let confirmandoBloqueio = $state(false);
+    let bloqueioPedido = $state(false);
+    let gravandoBloqueio = $state(false);
+
+    function pedirBloqueio(evento: Event): void {
+        const caixa = evento.currentTarget as HTMLInputElement;
+        bloqueioPedido = caixa.checked;
+        // A caixa só muda depois da confirmação (§9).
+        caixa.checked = plano?.edicaobloqueada === true;
+        confirmandoBloqueio = true;
+    }
+
+    async function confirmarBloqueio(): Promise<void> {
+        confirmandoBloqueio = false;
+        gravandoBloqueio = true;
+        const r = await operationApi<{ bloqueado: boolean }>(config.apiUrl, config.sesskey,
+            'plano_aprendizagem_bloqueio_salvar', { cursoid, unidadeid, bloquear: bloqueioPedido });
+        gravandoBloqueio = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        if (plano) plano = { ...plano, edicaobloqueada: r.bloqueado };
+        aoSucesso?.(r.bloqueado
+            ? 'Edição do cronograma bloqueada para o docente nesta unidade didática.'
+            : 'Edição do cronograma liberada para o docente nesta unidade didática.');
+    }
     let metodologiaPorId = $derived(new Map((plano?.metodologias ?? []).map((m) => [m.id, comSigla(m.titulo, m.sigla)])));
     let eventoPorId = $derived(new Map((plano?.eventos ?? []).map((e) => [e.id, e])));
     let ementaPorId = $derived(new Map((plano?.ementas ?? []).map((e) => [e.id, e.titulo])));
@@ -344,13 +376,22 @@
                     textoVazio={cursoid > 0 ? 'O currículo do curso não tem unidade didática para o seu perfil.' : 'Escolha o curso.'} />
             </section>
 
-            {#if podeEditar}
+            {#if podeEditarCronograma}
                 <div class="gs-md-abas gs-plano-modos" role="group" aria-label="Modo do plano">
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'visualizacao'}
                         onclick={() => (modoEscolhido = 'visualizacao')}><EyeOutline /> Visualização do cronograma de aprendizagem</button>
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'edicao'}
                         onclick={() => (modoEscolhido = 'edicao')}><EditOutline /> Edição do cronograma</button>
                 </div>
+            {/if}
+            {#if podeGerir && plano && unidadeid > 0}
+                <!-- Opção da gestão: marcada, o docente deixa de ver a Edição do cronograma
+                     desta unidade (fica com a Visualização). -->
+                <label class="gs-plano-bloqueio">
+                    <input type="checkbox" checked={plano.edicaobloqueada === true} disabled={gravandoBloqueio}
+                        onchange={pedirBloqueio} />
+                    Bloquear a Edição do cronograma para o docente nesta unidade didática
+                </label>
             {/if}
 
             {#if carregandoPlano && !plano}
@@ -483,11 +524,28 @@
     </div>
 </PainelServico>
 
+<DialogoConfirmacao aberto={confirmandoBloqueio}
+    titulo={bloqueioPedido ? 'Bloquear a Edição do cronograma' : 'Liberar a Edição do cronograma'}
+    mensagem={bloqueioPedido
+        ? 'O docente designado deixa de ver a Edição do cronograma desta unidade didática neste curso (continua com a Visualização). A gestão continua editando.'
+        : 'O docente designado volta a ver e usar a Edição do cronograma desta unidade didática neste curso.'}
+    textoConfirmar={bloqueioPedido ? 'Bloquear' : 'Liberar'}
+    aoConfirmar={() => void confirmarBloqueio()} aoCancelar={() => (confirmandoBloqueio = false)} />
+
 <DialogoConfirmacao aberto={confirmandoObs} titulo="Salvar observações e fatos observados"
     mensagem={`Gravar as observações e os ${edicaoObs?.fatos.length ?? 0} fato(s) observado(s) de ${nomeDiscente || 'o discente'} nesta instrução? As metodologias, ementas e conteúdos do cronograma de aprendizagem do discente não mudam, e a ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvarObservacao} aoCancelar={() => (confirmandoObs = false)} />
 
 <style>
+    /* Opção da gestão: bloquear a Edição do cronograma para o docente. */
+    .gs-plano-bloqueio {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0.5rem 0;
+        font-size: 0.9rem;
+        color: var(--sys-texto);
+    }
     .gs-plano-obs-form {
         display: grid;
         gap: 0.5rem;

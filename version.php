@@ -2478,7 +2478,11 @@ $plugin->component = 'local_gestaoacademica';
 // modal embutido (`<dialog>` com o `ExploradorFormacao` já filtrado), sem sair da página. Só tela.
 // 2026111827: no Cronograma de aprendizagem a seção "Avaliações da unidade didática" vira "Avaliações da/do
 // <modalidade da unidade didática>"; a regra do artigo passa a ser `daModalidade()` de `plano/tipos.ts`. Só tela.
-$plugin->version = 2026111827;
+// 2026111828: Cronograma de aprendizagem — opção da gestão "Bloquear a Edição do cronograma para o docente nesta
+// unidade didática" (tabela `_plano_bloqueio`, curso × unidade). Bloqueado, o docente não vê o modo Edição
+// (`plano.podeeditarcronograma`) e `salvar_topico()`/`salvar_avaliacoes()` recusam (`erro_plano_edicao_bloqueada`);
+// observações e fatos (Visualização) continuam. Ação `plano_aprendizagem_bloqueio_salvar` (manage, auditada).
+$plugin->version = 2026111828;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

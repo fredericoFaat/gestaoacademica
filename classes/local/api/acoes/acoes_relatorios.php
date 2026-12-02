@@ -651,6 +651,23 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'eventos' => $totalplano]);
                 return true;
 
+            case 'plano_aprendizagem_bloqueio_salvar':
+                // Liga ou desliga a Edição do cronograma para o docente (só a gestão).
+                $cursobloqueio = (int) ($payload['cursoid'] ?? 0);
+                $unidadebloqueio = (int) ($payload['unidadeid'] ?? 0);
+                $bloqueado = \local_gestaoacademica\local\servicos\planos_aprendizagem::bloquear_edicao(
+                    $cursobloqueio, $unidadebloqueio, !empty($payload['bloquear']), (int) $USER->id);
+                resposta::auditar(
+                    'plano_aprendizagem_bloqueio_salvar',
+                    \local_gestaoacademica\local\servicos\planos_aprendizagem::ENTIDADE,
+                    $unidadebloqueio,
+                    'Cronograma de aprendizagem: Edição ' . ($bloqueado ? 'bloqueada' : 'liberada')
+                        . ' para o docente na unidade #' . $unidadebloqueio . ' do curso #' . $cursobloqueio . '.',
+                    ['cursoid' => $cursobloqueio, 'unidadeid' => $unidadebloqueio, 'bloqueado' => $bloqueado]
+                );
+                resposta::enviar(['ok' => true, 'bloqueado' => $bloqueado]);
+                return true;
+
             case 'plano_aprendizagem_observacao_salvar':
                 // Observações e fatos do discente no evento (o registro do Diário de
                 // aprendizagem); a trilha leva só ids e contagem, não o texto.

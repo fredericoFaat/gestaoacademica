@@ -395,6 +395,8 @@ final class operacoes {
         // Versão do plano (consulta leve da tela reativa; a guarda é do serviço).
         'plano_aprendizagem_versao' => null,
         'plano_aprendizagem_topico_salvar' => null,
+        // Bloqueio da Edição do cronograma pelo docente (curso × unidade): só a gestão.
+        'plano_aprendizagem_bloqueio_salvar' => capabilities::MANAGE,
         // Observações e fatos observados do discente num evento, editados pelo Plano
         // (gestão e docente designado; a guarda é do serviço).
         'plano_aprendizagem_observacao_salvar' => null,

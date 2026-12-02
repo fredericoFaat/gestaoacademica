@@ -1740,6 +1740,21 @@
         <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
       </INDEXES>
     </TABLE>
+    <TABLE NAME="local_gestaoacademica_plano_bloqueio" COMMENT="Cronograma de aprendizagem: curso acadêmico e unidade didática em que o docente não vê a Edição do cronograma (a linha existir = bloqueado)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso)"/>
+        <FIELD NAME="unidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unidade didática (local_gestaoacademica_unidade_curricular)"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem bloqueou"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="curso_unidade" UNIQUE="true" FIELDS="cursoid, unidadeid"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="local_gestaoacademica_plano_discente_evento" COMMENT="Cronograma de aprendizagem do discente em cada evento da programação: observação, fatos observados, metodologias, ementas e conteúdos (Diário de aprendizagem)">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>

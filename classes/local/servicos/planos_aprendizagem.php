@@ -358,6 +358,66 @@ class planos_aprendizagem {
      * @param int $userid
      * @return bool
      */
+    /** Tabela do bloqueio da Edição do cronograma pelo docente (curso × unidade). */
+    public const TABELA_BLOQUEIO = 'local_gestaoacademica_plano_bloqueio';
+
+    /**
+     * A Edição do cronograma do curso × unidade está bloqueada para o docente.
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @return bool
+     */
+    public static function edicao_bloqueada(int $cursoid, int $unidadeid): bool {
+        global $DB;
+        return $DB->record_exists(self::TABELA_BLOQUEIO, ['cursoid' => $cursoid, 'unidadeid' => $unidadeid]);
+    }
+
+    /**
+     * Quem edita o **cronograma** (tópicos e avaliações da Edição): quem edita a unidade e,
+     * com o bloqueio ligado, só a gestão. As observações e fatos do discente (na
+     * Visualização) continuam com {@see pode_editar_unidade()}.
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_editar_cronograma(int $cursoid, int $unidadeid, int $userid): bool {
+        if (!self::pode_editar_unidade($unidadeid, $userid)) {
+            return false;
+        }
+        return \local_gestaoacademica\local\capabilities::can_manage() || !self::edicao_bloqueada($cursoid, $unidadeid);
+    }
+
+    /**
+     * Liga ou desliga o bloqueio da Edição pelo docente (só a gestão; conferido na API).
+     *
+     * @param int $cursoid
+     * @param int $unidadeid
+     * @param bool $bloquear
+     * @param int $userid
+     * @return bool o estado gravado
+     */
+    public static function bloquear_edicao(int $cursoid, int $unidadeid, bool $bloquear, int $userid): bool {
+        global $DB;
+        self::acesso_ao_curso($cursoid, $userid);
+        if ($cursoid <= 0 || $unidadeid <= 0
+                || !$DB->record_exists('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $chave = ['cursoid' => $cursoid, 'unidadeid' => $unidadeid];
+        if (!$bloquear) {
+            $DB->delete_records(self::TABELA_BLOQUEIO, $chave);
+            return false;
+        }
+        if (!$DB->record_exists(self::TABELA_BLOQUEIO, $chave)) {
+            $DB->insert_record(self::TABELA_BLOQUEIO, (object) ($chave + ['timecreated' => time(),
+                'usermodified' => $userid]));
+        }
+        return true;
+    }
+
     public static function pode_editar_unidade(int $unidadeid, int $userid): bool {
         if ($unidadeid <= 0 || $userid <= 0) {
             return false;
@@ -946,6 +1006,10 @@ class planos_aprendizagem {
             'avaliacoes' => $avaliacoes,
             'quizdatas' => (object) $quizdatas,
             'podeeditar' => $podeeditar,
+            // Edição do cronograma (tópicos e avaliações): com o bloqueio, só a gestão.
+            'podeeditarcronograma' => $podeeditar
+                && (\local_gestaoacademica\local\capabilities::can_manage() || !self::edicao_bloqueada($cursoid, $unidadeid)),
+            'edicaobloqueada' => self::edicao_bloqueada($cursoid, $unidadeid),
             // Competências do perfil por competências do curso, com a conclusão.
             'perfis' => self::competencias_do_perfil($cursoid, $unidadesdocurso, $unidadeid, $discenteid, $discentes),
             // Catálogo dos fatos observados, só para quem edita as observações.
@@ -1229,8 +1293,8 @@ class planos_aprendizagem {
     public static function salvar_topico(int $cursoid, int $unidadeid, int $sectionid, array $eventos, int $userid): int {
         global $DB;
         self::acesso_ao_curso($cursoid, $userid);
-        if (!self::pode_editar_unidade($unidadeid, $userid)) {
-            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        if (!self::pode_editar_cronograma($cursoid, $unidadeid, $userid)) {
+            throw new \moodle_exception('erro_plano_edicao_bloqueada', 'local_gestaoacademica');
         }
         $plano = self::plano($cursoid, $unidadeid, 0, $userid);
         $topico = null;
@@ -1321,8 +1385,8 @@ class planos_aprendizagem {
     public static function salvar_avaliacoes(int $cursoid, int $unidadeid, int $vinculoid, array $avaliacoes,
             int $userid): int {
         self::acesso_ao_curso($cursoid, $userid);
-        if (!self::pode_editar_unidade($unidadeid, $userid)) {
-            throw new \moodle_exception('erro_plano_sem_acesso', 'local_gestaoacademica');
+        if (!self::pode_editar_cronograma($cursoid, $unidadeid, $userid)) {
+            throw new \moodle_exception('erro_plano_edicao_bloqueada', 'local_gestaoacademica');
         }
         $vinculos = array_map(static fn(\stdClass $v): int => (int) $v->id,
             array_values(self::vinculos_da_unidade($cursoid, $unidadeid)));

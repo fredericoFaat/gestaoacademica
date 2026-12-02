@@ -222,6 +222,10 @@ export interface Plano {
     ementas: EmentaPlano[];
     avaliacoes: { vinculos: VinculoAvaliacoes[]; tipos: { id: number; title: string }[] };
     podeeditar: boolean;
+    /** Edição do cronograma (tópicos e avaliações): com o bloqueio ligado, só a gestão. */
+    podeeditarcronograma?: boolean;
+    /** A Edição do cronograma está bloqueada para o docente neste curso × unidade. */
+    edicaobloqueada?: boolean;
     /** Legendas da modalidade Fatos observados (só para quem edita a unidade). */
     fatos?: { id: number; titulo: string; sigla: string }[];
     /** Abertura e fechamento dos questionários das avaliações (0 = sem data). */

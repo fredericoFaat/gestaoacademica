@@ -62,6 +62,7 @@ class provider implements
         'local_gestaoacademica_fluxo_tipo',
         'local_gestaoacademica_publicacao_modalidade',
         'local_gestaoacademica_plano_evento',
+        'local_gestaoacademica_plano_bloqueio',
         'local_gestaoacademica_rotina_modalidade',
         'local_gestaoacademica_lista_modalidade',
         'local_gestaoacademica_informe_modalidade',
@@ -279,6 +280,14 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_plano_evento'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_plano_bloqueio',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_plano_bloqueio'
         );
 
         $collection->add_database_table(
