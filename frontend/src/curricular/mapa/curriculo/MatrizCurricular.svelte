@@ -564,8 +564,19 @@
         border-bottom: 2px solid var(--color-base-300);
         white-space: nowrap;
     }
+    /* Primeira coluna (Campo curricular) com a mesma largura fixa da matriz do
+       Relatório de curso (8rem). Com `table-layout: fixed` a largura vem da
+       primeira linha, então vale para o cabeçalho, o corpo e o rodapé; o nome
+       longo quebra dentro da coluna (o cabeçalho tem `nowrap`). */
+    :global(.gs-matriz-tabela) tr > :first-child {
+        width: 8rem;
+        min-width: 8rem;
+        max-width: 8rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        hyphens: auto;
+    }
     :global(.gs-matriz-tabela) tbody th {
-        width: 9rem;
         font-size: 0.78rem;
         border-right: 1px solid var(--color-base-300);
         background: var(--sys-fundo-subtil);

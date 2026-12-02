@@ -177,6 +177,7 @@ final class acoes_informes {
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
                     'perfis' => count(is_array($payload['perfis'] ?? null) ? $payload['perfis'] : []),
                     'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
+                    'pessoal' => !empty($payload['pessoal']),
                     ]
                 );
                 resposta::enviar(['ok' => true, 'id' => $idmodalidadetexto]);
@@ -343,6 +344,10 @@ final class acoes_informes {
 
             case 'informe_campos_acompanhante_salvar':
                 $idcampossalvos = (int) ($payload['id'] ?? 0);
+                if (!informes::pode_ver_conteudo_id($idcampossalvos, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false,
+                        'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
                 $resumocampos = informes::salvar_campos_acompanhante($idcampossalvos, $payload, (int) $USER->id);
                 // A trilha guarda a contagem, nunca o conteúdo preenchido.
                 resposta::auditar(
@@ -390,6 +395,11 @@ final class acoes_informes {
                 // A entidade da trilha é a tabela lógica do registro (§10): a mesma
                 // ação serve ao informe e ao aviso.
                 $entidadechecklist = tarefas::modalidade($idchecklist);
+                // Formulário pessoal: a check-list é conteúdo e só quem o lê a marca (§11).
+                if (!informes::pode_ver_conteudo_id($idchecklist, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false,
+                        'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
                 $checklistatualizada = tarefas::checklist_atualizar(
                     $idchecklist,
                     is_array($payload['itens'] ?? null) ? $payload['itens'] : [],

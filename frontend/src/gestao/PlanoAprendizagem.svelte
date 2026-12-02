@@ -452,7 +452,7 @@
                         <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
                     {/if}
                     {#each plano.ementas as ementa (ementa.id)}
-                        <details class="gs-plano-ementa" open>
+                        <details class="gs-plano-ementa">
                             <summary>
                                 <span class="gs-plano-ementa-titulo">{ementa.titulo}</span>
                                 <!-- Relacionamentos da ementa com eventos no plano gravado. -->

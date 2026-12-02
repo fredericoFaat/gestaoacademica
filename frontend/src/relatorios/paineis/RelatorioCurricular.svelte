@@ -853,8 +853,18 @@
         table-layout: fixed;
         min-width: 40rem;
     }
+    /* Primeira coluna (Campo curricular) com largura fixa mínima. Com
+       `table-layout: fixed` a largura vem da primeira linha (o cabeçalho): ela
+       precisa estar no `th` do thead também, senão a coluna divide o espaço com
+       os períodos. O nome longo quebra dentro da coluna. */
+    .gs-rc-matriz :global(tr > :first-child) {
+        width: 8rem;
+        min-width: 8rem;
+        max-width: 8rem;
+        overflow-wrap: anywhere;
+        hyphens: auto;
+    }
     .gs-rc-matriz :global(tbody th) {
-        width: 11rem;
         background: var(--sys-fundo-subtil);
         border-right: 1px solid var(--color-base-300);
     }

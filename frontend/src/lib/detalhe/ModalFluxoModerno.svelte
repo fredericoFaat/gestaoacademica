@@ -57,6 +57,7 @@
     import { rotuloSituacao } from '../fluxo';
     import { SEM_DATA, dataHora } from '../datas';
     import { enunciadoComAvaliados, rotuloResposta } from '../respostas';
+    import AvisoConteudoRestrito from '../AvisoConteudoRestrito.svelte';
 
     let {
         config, resultado, historico = null, sobrelinha, subtitulo = '', idTitulo,
@@ -280,6 +281,9 @@
 
         <section class="gs-md-conteudo" aria-labelledby="gs-analise-md-conteudo">
             <h3 class="gs-md-secao" id="gs-analise-md-conteudo">{tituloConteudo}</h3>
+            {#if resultado.conteudorestrito}
+                <AvisoConteudoRestrito />
+            {/if}
             <div class="gs-md-abas" role="tablist" aria-labelledby="gs-analise-md-conteudo">
                 {#each abas as item, indice (item.valor)}
                     <button type="button" role="tab" id={`gs-analise-md-aba-${item.valor}`}

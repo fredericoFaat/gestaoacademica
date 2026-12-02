@@ -235,7 +235,7 @@ export interface CategoriaLegenda {
     sigla: string;
     /** Categoria fixa: motivoausencia, fatoobservado, acpessoais, acprofissionais ou vazio. */
     tipo: string;
-    /** Categoria restrita (acontecimentos pessoais/profissionais): só perfis e fluxo restritos. */
+    /** Acontecimentos pessoais/profissionais: só em modalidade de formulário com informações pessoais. */
     restrita?: boolean;
     timecreated?: number;
     timemodified?: number;
@@ -289,6 +289,8 @@ export interface CampoModalidadeInforme {
     responsavel?: 'encaminhador' | 'acompanhante';
     /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
     categoriaid?: number;
+    /** Campo de legenda: permite escolher várias legendas no Novo formulário. */
+    multipla?: boolean;
     /** Alternativas do campo de escolha (perguntas da modalidade Enquete). */
     alternativas?: string[];
     /** Avaliados opcionais da pergunta (ids e nomes resolvidos). */
@@ -319,6 +321,8 @@ export interface AreaModalidadeInforme {
     responsavel?: 'encaminhador' | 'acompanhante';
     /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
     categoriaid?: number;
+    /** Campo de legenda: permite escolher várias legendas no Novo formulário. */
+    multipla?: boolean;
 }
 
 /**
@@ -357,6 +361,11 @@ export interface ModalidadeInforme {
     tiponome?: string;
     /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
     perfis?: string[];
+    /**
+     * Informações pessoais (só "Fora do fluxo" e tipo Formulário): o conteúdo dos
+     * formulários fica só com o acompanhante e os perfis da modalidade (§11).
+     */
+    pessoal?: boolean;
     /** Fila herdada da modalidade de fluxo, com o responsável de cada tarefa. */
     tarefas?: TarefaEnquete[];
     /** Modalidade de check-list herdada pelo formulário (0 = sem check-list). */
@@ -389,6 +398,11 @@ export interface CampoInforme {
     responsavel?: 'encaminhador' | 'acompanhante';
     /** Categoria herdada pelo campo de legenda (0 = todas as categorias de informe). */
     categoriaid?: number;
+    /** Campo de legenda: permite escolher várias legendas no Novo formulário. */
+    multipla?: boolean;
+    /** Legenda de seleção múltipla: os títulos e as siglas escolhidos. */
+    valores?: string[];
+    siglas?: string[];
     /** Nome de quem preencheu o campo (quem encaminhou ou o acompanhante). */
     preenchidopor?: string;
     valor: string;

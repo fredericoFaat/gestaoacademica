@@ -204,7 +204,7 @@ class relatorios {
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        e.informemodalidadetextoid, e.informemodalidadeid, e.campos,
-                       e.userids, e.datainicio, e.datafim,
+                       e.userids, e.datainicio, e.datafim, e.modalidade, e.pessoal, e.pessoalperfis, e.acompanhanteid,
                        t.title AS tiponame, mt.perfis AS modalidadeperfis, mt.natureza
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
@@ -261,7 +261,9 @@ class relatorios {
                 static fn(int $tempo): bool => $tempo > 0
             ));
             $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
-            $saida[] = [
+            // Formulário pessoal: a linha conta nos indicadores, mas o conteúdo
+            // (campos, respostas, check-list, pareceres, anexo) só vai a quem o lê (§11).
+            $saida[] = informes::restringir_resultado([
                 'id' => $id,
                 'name' => (string) $informe->title,
                 'title' => (string) $informe->title,
@@ -304,7 +306,7 @@ class relatorios {
                 'informacoes' => (int) ($informacoes[$id] ?? 0),
                 'pareceres' => $pareceres[$id] ?? [],
                 'arquivo' => informes::arquivo_info($id),
-            ];
+            ], $informe);
         }
 
         return $saida;

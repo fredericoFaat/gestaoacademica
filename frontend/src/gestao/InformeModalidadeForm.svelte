@@ -50,6 +50,8 @@
         responsavel: ResponsavelCampo;
         /** Categoria que o campo de legenda herda (0 = todas as categorias de informe). */
         categoriaid: number;
+        /** Campo de legenda: várias legendas escolhidas no Novo formulário. */
+        multipla: boolean;
     };
     // `linha`: em que linha da grade a coluna fica (linha → colunas → campos).
     type ColunaNova = { titulo: string; linha: number; campos: CampoNovo[] };
@@ -98,10 +100,13 @@
     let tipos = $state<TipoInforme[]>([]);
     // Perfis que veem a modalidade na escolha do informe (vazio = todos).
     let perfis = $state<string[]>([]);
+    // Informações pessoais (§11): só com "Fora do fluxo" e tipo Formulário. O
+    // conteúdo dos formulários fica com o acompanhante e os perfis marcados.
+    let pessoal = $state(false);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
     // Uma coluna nasce com um campo: coluna vazia não passa na validação.
-    let colunas = $state<ColunaNova[]>([{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }]);
+    let colunas = $state<ColunaNova[]>([{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }] }]);
     // Linhas da grade, na ordem: cada uma reúne as colunas dela (lado a lado).
     let linhas = $derived([...new Set(colunas.map((coluna) => coluna.linha))].sort((a, b) => a - b));
     let carregando = $state(true);
@@ -113,8 +118,8 @@
     // ser herdadas por um campo do tipo legenda.
     let categorias = $state<CategoriaLegenda[]>([]);
     let categoriasInforme = $derived(categorias.filter((categoria) => !categoria.tipo || categoria.restrita));
-    // Campo de legenda com modalidade restrita: a modalidade de formulário precisa de
-    // perfis e fluxo restritos (Pedagogo, Psicopedagogo e Gestor acadêmico).
+    // Campo de legenda de Acontecimentos pessoais ou profissionais: a modalidade de
+    // formulário precisa ter as informações pessoais marcadas (§11).
     let temCampoRestrito = $derived(colunas.some((coluna) => coluna.campos.some((campo) => campo.tipo === 'legenda'
         && categorias.some((categoria) => categoria.restrita && categoria.id === Number(campo.categoriaid)))));
     let erro = $state('');
@@ -146,6 +151,10 @@
     // "Fora do fluxo" é da modalidade de fluxo: só com ela o campo pode ser de
     // responsabilidade do acompanhante (§11). O `forafluxo` chega como 0/1.
     let foraDoFluxo = $derived(!!tipoSelecionado && Number(tipoSelecionado.forafluxo ?? 0) === 1);
+    // A opção só existe no formulário fora do fluxo; fora disso ela não é gravada.
+    let podePessoal = $derived(foraDoFluxo && !ehEnquete);
+    // Perfis que leem o conteúdo: os marcados, sem o Gestor (ele só vê que existe).
+    let perfisProfissionais = $derived(perfis.filter((perfil) => perfil !== 'gestor'));
 
     /** Traduz o tipo gravado para o seletor; valor desconhecido cai em texto. */
     function tipoDoCampo(tipo: string | undefined): TipoCampoInforme {
@@ -178,6 +187,7 @@
             tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
             informemodalidadeid = Number(registro.informemodalidadeid ?? 0);
             perfis = [...(registro.perfis ?? [])];
+            pessoal = !!registro.pessoal;
             natureza = registro.natureza === 'enquete' ? 'enquete' : 'formulario';
             perguntas = (registro.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
@@ -206,6 +216,7 @@
                         tipo: tipoDoCampo(campo.tipo),
                         responsavel: campo.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                         categoriaid: Number(campo.categoriaid ?? 0),
+                        multipla: !!campo.multipla,
                     })),
                 }))
                 : [{
@@ -213,12 +224,13 @@
                     linha: 1,
                     campos: (registro.areas.length
                             ? registro.areas
-                            : [{ nome: '', tipo: 'texto' as TipoCampoInforme, responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }])
+                            : [{ nome: '', tipo: 'texto' as TipoCampoInforme, responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }])
                         .map((area) => ({
                             rotulo: area.nome,
                             tipo: tipoDoCampo(area.tipo),
                             responsavel: area.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                             categoriaid: Number(area.categoriaid ?? 0),
+                            multipla: !!area.multipla,
                         })),
                 }];
             carregando = false;
@@ -240,7 +252,7 @@
      * grade; a coluna nova entra na vista e o foco vai para o título.
      */
     async function adicionarColuna(linha: number): Promise<void> {
-        const nova: ColunaNova = { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] };
+        const nova: ColunaNova = { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }] };
         let fim = -1;
         colunas.forEach((coluna, indice) => { if (coluna.linha === linha) fim = indice; });
         const posicao = fim === -1 ? colunas.length : fim + 1;
@@ -252,7 +264,7 @@
     /** Acrescenta uma linha nova, embaixo das outras, já com uma coluna e um campo. */
     async function adicionarLinha(): Promise<void> {
         const linha = (linhas.at(-1) ?? 0) + 1;
-        colunas = [...colunas, { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        colunas = [...colunas, { titulo: '', linha, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }] }];
         anuncio = `Linha ${linhas.length} acrescentada.`;
         await focarTituloColuna(colunas.length - 1);
     }
@@ -290,7 +302,7 @@
 
     /** Acrescenta um campo na coluna. */
     function adicionarCampo(indice: number): void {
-        colunas[indice].campos = [...colunas[indice].campos, { rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }];
+        colunas[indice].campos = [...colunas[indice].campos, { rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }];
     }
 
     /** Remove o campo; a coluna precisa guardar ao menos um. */
@@ -469,8 +481,9 @@
 
     /** Limpa os campos, mantendo a modalidade de fluxo escolhida. */
     async function limpar(): Promise<void> {
-        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }] }];
         perfis = [];
+        pessoal = false;
         perguntas = [];
         pesoInstrumento = '1';
         totalPaginas = 0;
@@ -497,6 +510,7 @@
             informemodalidadeid,
             arquivado,
             perfis,
+            pessoal: podePessoal && pessoal,
             natureza,
             // A enquete grava as perguntas e o servidor deriva as colunas delas.
             ...(ehEnquete ? {
@@ -515,6 +529,7 @@
                     responsavel: foraDoFluxo ? campo.responsavel : 'encaminhador',
                     // Categoria herdada pelo campo de legenda (0 = todas).
                     categoriaid: campo.tipo === 'legenda' ? campo.categoriaid : 0,
+                    multipla: campo.tipo === 'legenda' && campo.multipla,
                 })),
             })),
         });
@@ -530,8 +545,9 @@
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo MINF para não tentar gravar o mesmo código de novo. A modalidade de fluxo
         // fica escolhida, porque é comum cadastrar várias modalidades para o mesmo fluxo.
-        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0 }] }];
+        colunas = [{ titulo: '', linha: 1, campos: [{ rotulo: '', tipo: 'texto', responsavel: 'encaminhador' as ResponsavelCampo, categoriaid: 0, multipla: false }] }];
         perfis = [];
+        pessoal = false;
         perguntas = [];
         pesoInstrumento = '1';
         totalPaginas = 0;
@@ -557,6 +573,7 @@
                 { texto: ehEnquete ? 'Enquete' : 'Formulário', tom: 'info' },
                 tipoSelecionado ? { texto: tipoSelecionado.title, tom: 'info' } : { texto: 'Sem modalidade de fluxo', tom: 'aviso' },
                 ...(foraDoFluxo ? [{ texto: 'Fora do fluxo', tom: 'aviso' as const }] : []),
+                ...(podePessoal && pessoal ? [{ texto: 'Informações pessoais', tom: 'erro' as const }] : []),
                 { texto: Number(informemodalidadeid) > 0 ? 'Com check-list' : 'Sem check-list', tom: 'neutro' },
                 { texto: arquivado ? 'Arquivado' : 'Ativo', tom: arquivado ? 'neutro' : 'sucesso' },
             ]}
@@ -731,9 +748,13 @@
                                     class="sys-selecao" bind:value={campo.categoriaid}>
                                     <option value={0}>Todas as modalidades de legenda do formulário</option>
                                     {#each categoriasInforme as categoria (categoria.id)}
-                                        <option value={categoria.id}>{categoria.title}{categoria.restrita ? ' (restrita)' : ''}</option>
+                                        <option value={categoria.id}>{categoria.title}{categoria.restrita ? ' (informações pessoais)' : ''}</option>
                                     {/each}
                                 </select>
+                                <label class="gs-im-multipla">
+                                    <input type="checkbox" bind:checked={campo.multipla} />
+                                    <span>Permitir selecionar várias legendas</span>
+                                </label>
                             </div>
                         {/if}
                         {#if foraDoFluxo}
@@ -833,12 +854,32 @@
     <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="im" ajuda={false}
         aoErro={(mensagem) => (erro = mensagem)} />
     <PerfisModalidade idBase="gs-im-perfil" bind:perfis />
-    {#if temCampoRestrito}
+    {#if podePessoal}
+        <div class="gs-im-pessoal">
+            <label class="gs-im-pessoal-opcao">
+                <input type="checkbox" bind:checked={pessoal} aria-describedby="gs-im-pessoal-ajuda" />
+                <span>Informações pessoais</span>
+            </label>
+            <p id="gs-im-pessoal-ajuda" class="sys-muted">
+                Os formulários desta modalidade e as informações deles (campos, anexos, check-list, informações
+                acrescentadas e pareceres) ficam disponíveis <strong>somente</strong> para a pessoa que acompanha
+                o fluxo e para os profissionais dos perfis marcados acima. Os demais — inclusive o Gestor — veem
+                apenas que o formulário existe e em que etapa está.
+            </p>
+            {#if pessoal && perfisProfissionais.length === 0}
+                <Alerta tom="aviso" papel="status">
+                    Marque em “Perfis que veem a modalidade” os perfis dos profissionais que leem o formulário
+                    (o Gestor não conta). Os responsáveis da modalidade de fluxo precisam ter um deles.
+                </Alerta>
+            {/if}
+        </div>
+    {/if}
+    {#if temCampoRestrito && !(podePessoal && pessoal)}
         <Alerta tom="aviso" papel="status">
-            Um campo usa uma modalidade de legenda restrita (Acontecimentos pessoais ou profissionais):
-            marque só os perfis <strong>Pedagogo</strong>, <strong>Psicopedagogo</strong> e/ou
-            <strong>Gestor acadêmico</strong>, e use uma modalidade de fluxo cujos responsáveis tenham um
-            desses perfis. A gravação recusa o que não seguir a regra.
+            Um campo usa a modalidade de legenda <strong>Acontecimentos pessoais</strong> ou
+            <strong>Acontecimentos profissionais</strong>: marque <strong>Informações pessoais</strong>
+            {#if !podePessoal}(a opção exige uma modalidade de fluxo “Fora do fluxo” e o tipo Formulário){/if}.
+            A gravação recusa a modalidade sem essa opção.
         </Alerta>
     {/if}
 {/snippet}
@@ -870,6 +911,32 @@
     .gs-im-peso {
         max-width: 8rem;
     }
+    .gs-im-multipla {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+    }
+    .gs-im-pessoal {
+        display: grid;
+        gap: 0.35rem;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--color-base-300);
+        border-left: 3px solid var(--color-error);
+        background: var(--sys-superficie);
+    }
+    .gs-im-pessoal-opcao {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .gs-im-pessoal p {
+        margin: 0;
+        font-size: 0.85rem;
+    }
     .gs-im-natureza {
         display: flex;
         flex-wrap: wrap;
@@ -890,6 +957,9 @@
     /* As linhas de campo usam o desenho compartilhado `.gs-ordenavel-*`
        (gestao/app.css); aqui fica só a grade de linhas e colunas. */
     .gs-im-coluna {
+        /* O <fieldset> tem `min-inline-size: min-content` do navegador: sem zerar,
+           a coluna alarga além do card dela e invade a coluna vizinha. */
+        min-width: 0;
         display: grid;
         gap: 0.5rem;
         border: 1px solid var(--color-base-200);

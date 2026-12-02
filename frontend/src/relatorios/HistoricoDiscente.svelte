@@ -939,7 +939,7 @@
             {/key}
         {/if}
         {:else}
-            <AcompanhamentoInformes {config} userid={usuarioId} nomeUsuario={nomeUsuario} />
+            <AcompanhamentoInformes {config} userid={usuarioId} nomeUsuario={nomeUsuario} mostrarNota={false} />
         {/if}
 
         {#if naPagina}

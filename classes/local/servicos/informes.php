@@ -396,6 +396,9 @@ class informes {
             'tiponome' => (string) ($tipos[(int) ($modalidade->tipoid ?? 0)]['nome'] ?? ''),
             // Perfis que veem a modalidade na escolha (vazio = todos).
             'perfis' => self::perfis_da_modalidade($modalidade->perfis ?? ''),
+            // Informações pessoais: o conteúdo dos formulários fica só com o
+            // acompanhante e os perfis da modalidade (§11).
+            'pessoal' => !empty($modalidade->pessoal),
             // Fila herdada, com o nome do responsável de cada tarefa.
             'tarefas' => $tipos[(int) ($modalidade->tipoid ?? 0)]['tarefas'] ?? [],
             'timecreated' => (int) $modalidade->timecreated,
@@ -514,15 +517,24 @@ class informes {
         if (self::tem_campo_legenda($areas) && !legendas::listar(legendas::SERVICO_INFORME)) {
             throw new \moodle_exception('erro_modalidade_informe_sem_legendas', 'local_gestaoacademica');
         }
-        // Campo de legenda de categoria restrita (acontecimentos pessoais e
-        // profissionais): a modalidade só pode ser de perfis e de fluxo restritos.
-        if (self::tem_campo_restrito($areas)) {
+        // Informações pessoais (só "Fora do fluxo" e tipo Formulário): sem a chave
+        // (CSV) a edição preserva a marcação gravada e o cadastro novo nasce sem ela.
+        $pessoal = array_key_exists('pessoal', $dados)
+            ? !empty($dados['pessoal'])
+            : ($id > 0 && !empty($DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'pessoal', ['id' => $id])));
+        if ($pessoal) {
             $perfisfinais = array_key_exists('perfis', $dados)
                 ? self::normalizar_perfis($dados['perfis'])
                 : ($id > 0 ? comum::perfis_gravados(
                     $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'perfis', ['id' => $id])
                 ) : []);
-            legendas::validar_uso_restrito($perfisfinais, $tipoid);
+            self::validar_pessoal($perfisfinais, $tipoid, $natureza);
+        }
+        // Campo de legenda das categorias Acontecimentos pessoais ou profissionais:
+        // a modalidade precisa ter as **informações pessoais** marcadas — é ela que
+        // guarda esses dados com o acompanhante e os perfis da modalidade (§11).
+        if (self::tem_campo_restrito($areas) && !$pessoal) {
+            throw new \moodle_exception('erro_legenda_restrita_pessoal', 'local_gestaoacademica');
         }
         // Modalidade de check-list herdada pelo formulário: opcional (0 = sem
         // check-list). Sem a chave no payload (CSV, que não tem a coluna) a edição
@@ -550,6 +562,7 @@ class informes {
                 'natureza' => $natureza,
                 'perguntas' => $perguntas ? json_encode($perguntas, JSON_UNESCAPED_UNICODE) : null,
                 'tipoid' => $tipoid,
+                'pessoal' => $pessoal ? 1 : 0,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ], $dados);
@@ -586,6 +599,7 @@ class informes {
             'informemodalidadeid' => $checklistid,
             'pesoinstrumento' => $pesoinstrumento ?? 1.0,
             'perfis' => json_encode(self::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE),
+            'pessoal' => $pessoal ? 1 : 0,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
@@ -1148,6 +1162,8 @@ class informes {
                     'tipo' => $tipo,
                     'responsavel' => $responsavel,
                     'categoriaid' => $categoriaid,
+                    // Campo de legenda com seleção múltipla no Novo formulário.
+                    'multipla' => $tipo === 'legenda' && !empty($campo['multipla']),
                 ];
             }
             if (!$campos) {
@@ -1193,6 +1209,183 @@ class informes {
     }
 
     /**
+     * Regra das **informações pessoais** da modalidade de formulário (§11).
+     *
+     * Só a modalidade de fluxo "Fora do fluxo" e o tipo Formulário (a Enquete não
+     * tem acompanhante); os **perfis que veem a modalidade** são os profissionais que
+     * leem o conteúdo, então precisam estar marcados (o Gestor do Moodle não conta)
+     * e cada responsável das tarefas do fluxo precisa ter um deles — senão a
+     * análise ficaria sem acesso ao que analisa.
+     *
+     * @param string[] $perfis perfis gravados na modalidade
+     * @param int $tipoid modalidade de fluxo
+     * @param string $natureza formulario|enquete
+     */
+    public static function validar_pessoal(array $perfis, int $tipoid, string $natureza): void {
+        if (!tarefas::fora_do_fluxo($tipoid)) {
+            throw new \moodle_exception('erro_modalidade_pessoal_fora_do_fluxo', 'local_gestaoacademica');
+        }
+        if ($natureza !== 'formulario') {
+            throw new \moodle_exception('erro_modalidade_pessoal_natureza', 'local_gestaoacademica');
+        }
+        $profissionais = self::perfis_profissionais($perfis);
+        if (!$profissionais) {
+            throw new \moodle_exception('erro_modalidade_pessoal_perfis', 'local_gestaoacademica');
+        }
+        foreach (tarefas::listar_tarefas($tipoid) as $tarefa) {
+            if (!array_intersect(autorizacoes::perfis_do_usuario((int) $tarefa['userid']), $profissionais)) {
+                throw new \moodle_exception('erro_modalidade_pessoal_fluxo', 'local_gestaoacademica', '',
+                    (string) ($tarefa['usuario'] ?: '#' . $tarefa['userid']));
+            }
+        }
+    }
+
+    /**
+     * Perfis que leem o conteúdo do formulário pessoal: os da modalidade, sem o
+     * Gestor do Moodle (ele só vê que o registro existe).
+     *
+     * @param string[] $perfis
+     * @return string[]
+     */
+    private static function perfis_profissionais(array $perfis): array {
+        return array_values(array_diff($perfis, [autorizacoes::PERFIL_GESTOR]));
+    }
+
+    /**
+     * Snapshot das informações pessoais para o formulário enviado: a marcação e os
+     * perfis da modalidade no momento do envio (editar a modalidade depois não
+     * muda quem lê os formulários já enviados).
+     *
+     * @param int $modalidadetextoid
+     * @return array{pessoal: int, pessoalperfis: string|null}
+     */
+    public static function snapshot_pessoal(int $modalidadetextoid): array {
+        global $DB;
+        $modalidade = $modalidadetextoid > 0
+            ? $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid], 'id, pessoal, perfis')
+            : null;
+        if (!$modalidade || empty($modalidade->pessoal)) {
+            return ['pessoal' => 0, 'pessoalperfis' => null];
+        }
+        return [
+            'pessoal' => 1,
+            'pessoalperfis' => json_encode(
+                self::perfis_profissionais(comum::perfis_gravados($modalidade->perfis ?? '')),
+                JSON_UNESCAPED_UNICODE
+            ),
+        ];
+    }
+
+    /**
+     * O usuário lê o **conteúdo** do formulário? Fora das informações pessoais,
+     * sim (vale a autorização de sempre do registro). No formulário pessoal, só o
+     * acompanhante (a pessoa fora do fluxo) e quem tem um dos perfis gravados no
+     * envio (`pessoalperfis`); o Gestor do Moodle vê que o registro existe, sem o
+     * conteúdo (§11).
+     *
+     * @param \stdClass $informe linha de `_enquete` (com `pessoal`, `pessoalperfis` e `acompanhanteid`)
+     * @param int $userid 0 = usuário da sessão
+     * @return bool
+     */
+    public static function pode_ver_conteudo(\stdClass $informe, int $userid = 0): bool {
+        global $USER;
+        if (empty($informe->pessoal)) {
+            return true;
+        }
+        $userid = $userid ?: (int) ($USER->id ?? 0);
+        if ($userid <= 0) {
+            return false;
+        }
+        if ((int) ($informe->acompanhanteid ?? 0) === $userid) {
+            return true;
+        }
+        static $cache = [];
+        if (!isset($cache[$userid])) {
+            $cache[$userid] = self::perfis_profissionais(autorizacoes::perfis_do_usuario($userid));
+        }
+        return (bool) array_intersect(comum::perfis_gravados($informe->pessoalperfis ?? ''), $cache[$userid]);
+    }
+
+    /**
+     * `pode_ver_conteudo()` pelo id (anexos, check-list, reenvios).
+     *
+     * @param int $informeid
+     * @param int $userid 0 = usuário da sessão
+     * @return bool
+     */
+    public static function pode_ver_conteudo_id(int $informeid, int $userid = 0): bool {
+        global $DB;
+        $informe = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $informeid],
+            'id, modalidade, pessoal, pessoalperfis, acompanhanteid');
+        return !$informe || self::pode_ver_conteudo($informe, $userid);
+    }
+
+    /**
+     * Formulários pessoais, entre os ids, cujo conteúdo o usuário **não** lê — em
+     * uma consulta para a lista inteira (Caixa).
+     *
+     * @param int[] $ids
+     * @param int $userid
+     * @return array<int, true>
+     */
+    public static function restritos(array $ids, int $userid): array {
+        global $DB;
+        $ids = comum::ids_array($ids);
+        if (!$ids) {
+            return [];
+        }
+        [$in, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pes');
+        $saida = [];
+        foreach ($DB->get_records_select(enquetes::TABELA_ENQUETE, "id $in AND pessoal = 1", $params, '',
+                'id, modalidade, pessoal, pessoalperfis, acompanhanteid') as $registro) {
+            if (!self::pode_ver_conteudo($registro, $userid)) {
+                $saida[(int) $registro->id] = true;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Tira o conteúdo do formulário pessoal da resposta de quem não o lê.
+     *
+     * Ficam a identificação e o fluxo (título, situação, etapas); saem campos,
+     * anexo, check-list, respostas, informações acrescentadas e pareceres, e a
+     * resposta ganha `conteudorestrito = true` para a tela explicar (§11).
+     *
+     * @param array $resultado
+     * @param \stdClass $informe
+     * @param int $userid 0 = usuário da sessão
+     * @return array
+     */
+    public static function restringir_resultado(array $resultado, \stdClass $informe, int $userid = 0): array {
+        $restrito = !self::pode_ver_conteudo($informe, $userid);
+        $resultado['pessoal'] = !empty($informe->pessoal);
+        $resultado['conteudorestrito'] = $restrito;
+        if (!$restrito) {
+            return $resultado;
+        }
+        foreach (['campos', 'informecampos', 'checklist', 'respostas', 'reenvios', 'pareceres', 'legendasiglas'] as $chave) {
+            if (array_key_exists($chave, $resultado)) {
+                $resultado[$chave] = [];
+            }
+        }
+        foreach (['informacoes', 'informacoesnovas', 'recebidas', 'recebidasnovas'] as $chave) {
+            if (array_key_exists($chave, $resultado)) {
+                $resultado[$chave] = 0;
+            }
+        }
+        foreach (['podereenviar', 'podechecklist', 'podePreencherCampos'] as $chave) {
+            if (array_key_exists($chave, $resultado)) {
+                $resultado[$chave] = false;
+            }
+        }
+        if (array_key_exists('arquivo', $resultado)) {
+            $resultado['arquivo'] = null;
+        }
+        return $resultado;
+    }
+
+    /**
      * A modalidade tem campo de legenda de categoria restrita?
      *
      * @param array $areas campos da modalidade (lista plana)
@@ -1209,21 +1402,22 @@ class informes {
     }
 
     /**
-     * Regra das categorias restritas no envio do formulário: a modalidade de fluxo
-     * pode ter mudado depois da modalidade de formulário, então a fila é
-     * conferida de novo.
+     * Regra das categorias Acontecimentos pessoais/profissionais no envio do
+     * formulário: a modalidade que as usa precisa ter as informações pessoais
+     * marcadas (a gravada antes da regra é recusada até ser corrigida). Perfis e
+     * fila do fluxo são conferidos pela regra das informações pessoais.
      *
      * @param int $modalidadetextoid
      */
     public static function validar_modalidade_restrita(int $modalidadetextoid): void {
         global $DB;
-        $modalidade = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid], 'id, areas, perfis, tipoid');
+        $modalidade = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadetextoid], 'id, areas, pessoal');
         if (!$modalidade) {
             return;
         }
         $areas = json_decode((string) $modalidade->areas, true);
-        if (is_array($areas) && self::tem_campo_restrito($areas)) {
-            legendas::validar_uso_restrito(comum::perfis_gravados($modalidade->perfis), (int) $modalidade->tipoid);
+        if (is_array($areas) && self::tem_campo_restrito($areas) && empty($modalidade->pessoal)) {
+            throw new \moodle_exception('erro_legenda_restrita_pessoal', 'local_gestaoacademica');
         }
     }
 
@@ -1257,6 +1451,14 @@ class informes {
         $siglas = [];
         foreach ($lista as $campo) {
             if (($campo['tipo'] ?? '') !== 'legenda' || (string) ($campo['valor'] ?? '') === '') {
+                continue;
+            }
+            // Seleção múltipla: uma sigla (ou o título, sem sigla) por legenda escolhida.
+            if (!empty($campo['valores']) && is_array($campo['valores'])) {
+                foreach (array_values($campo['valores']) as $i => $titulo) {
+                    $sigla = (string) (($campo['siglas'] ?? [])[$i] ?? '');
+                    $siglas[] = $sigla !== '' ? $sigla : (string) $titulo;
+                }
                 continue;
             }
             $siglas[] = (string) ($campo['sigla'] ?? '') !== ''
@@ -1303,6 +1505,7 @@ class informes {
                 'tipo' => $tipo,
                 'responsavel' => $responsavel,
                 'categoriaid' => $categoriaid,
+                'multipla' => $tipo === 'legenda' && is_array($area) && !empty($area['multipla']),
             ];
         }
         return array_values($grupos);
@@ -1327,6 +1530,7 @@ class informes {
                     'linha' => max(1, (int) ($coluna['linha'] ?? 1)),
                     'responsavel' => (string) ($campo['responsavel'] ?? 'encaminhador'),
                     'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                    'multipla' => $tipo === 'legenda' && !empty($campo['multipla']),
                 ] + self::com_alternativas($tipo, $campo);
             }
         }
@@ -1471,6 +1675,7 @@ class informes {
                         ? $responsavel
                         : 'encaminhador',
                     'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                    'multipla' => $tipo === 'legenda' && !empty($campo['multipla']),
                 ] + self::com_alternativas($tipo, $campo);
             }
             if (!$campos) {
@@ -1517,8 +1722,10 @@ class informes {
             return [];
         }
         $anterioresporordem = [];
+        $anteriorescompletos = [];
         foreach ($anteriores as $antigo) {
             $anterioresporordem[(int) ($antigo['ordem'] ?? 0)] = (string) ($antigo['valor'] ?? '');
+            $anteriorescompletos[(int) ($antigo['ordem'] ?? 0)] = $antigo;
         }
         $lista = is_array($campos) ? array_values($campos) : [];
         $porordem = [];
@@ -1548,11 +1755,22 @@ class informes {
             $tipo = $area['tipo'] ?? 'texto';
             $responsavel = (string) ($area['responsavel'] ?? 'encaminhador');
             $categoriaid = $tipo === 'legenda' ? (int) ($area['categoriaid'] ?? 0) : 0;
+            $multipla = $tipo === 'legenda' && !empty($area['multipla']);
+            $legenda = null;
             if ($responsavel === 'acompanhante') {
                 // Quem encaminha não preenche o campo do acompanhante: o valor já
                 // gravado é preservado (edição) e o acompanhante grava o dele por
                 // `salvar_campos_acompanhante()`. Na criação o campo nasce vazio.
                 $valor = $anterioresporordem[$ordem] ?? '';
+                if ($multipla) {
+                    $legenda = self::legendas_do_valor($anteriorescompletos[$ordem]['valores'] ?? [],
+                        (string) $area['nome'], $categoriaid);
+                }
+            } else if ($multipla) {
+                // Seleção múltipla: a lista de títulos (JSON) vira `valores`/`siglas`.
+                $legenda = self::legendas_do_valor($porordem[$ordem] ?? $pornome[$area['nome']] ?? '',
+                    (string) $area['nome'], $categoriaid);
+                $valor = $legenda['valor'];
             } else {
                 $valor = $porordem[$ordem] ?? $pornome[$area['nome']] ?? '';
                 $valor = self::validar_valor_campo($tipo, $valor, (string) $area['nome'], $categoriaid,
@@ -1579,8 +1797,14 @@ class informes {
                 'valor' => $valor,
                 // A sigla da legenda acompanha o snapshot: as telas de leitura
                 // mostram "título — sigla" sem consultar a legenda de novo.
-                'sigla' => $tipo === 'legenda' ? legendas::sigla_do_titulo($valor) : '',
-            ] + self::com_alternativas($tipo, $area) + ($curricular !== null ? ['curricular' => $curricular] : []);
+                'sigla' => $legenda !== null ? $legenda['sigla']
+                    : ($tipo === 'legenda' ? legendas::sigla_do_titulo($valor) : ''),
+            ] + self::com_alternativas($tipo, $area) + ($curricular !== null ? ['curricular' => $curricular] : [])
+                + ($multipla ? [
+                    'multipla' => true,
+                    'valores' => $legenda['valores'] ?? [],
+                    'siglas' => $legenda['siglas'] ?? [],
+                ] : []);
         }
         return $saida;
     }
@@ -1654,6 +1878,48 @@ class informes {
                 'ementaids' => array_map('intval', array_keys($ementas)),
                 'conteudoids' => array_map('intval', array_keys($conteudos)),
             ],
+        ];
+    }
+
+    /**
+     * Campo de legenda com **seleção múltipla**: valida cada título escolhido na
+     * categoria herdada pelo campo e monta o snapshot — `valores` (títulos, na
+     * ordem, sem repetir) e `siglas` (alinhadas) — mais `valor`/`sigla` em texto
+     * ("A, B"), que as telas de leitura já mostram sem mudança.
+     *
+     * Aceita a lista (array), o JSON da lista (o que o formulário envia) ou um
+     * título solto (snapshot de campo que era de escolha única).
+     *
+     * @param mixed $valor
+     * @param string $nome rótulo do campo, usado na mensagem de erro
+     * @param int $categoriaid categoria herdada (0 = todas as de formulário)
+     * @return array{valor: string, sigla: string, valores: string[], siglas: string[]}
+     */
+    private static function legendas_do_valor($valor, string $nome, int $categoriaid): array {
+        if (is_array($valor)) {
+            $lista = $valor;
+        } else {
+            $texto = trim((string) $valor);
+            $decodificado = $texto !== '' && $texto[0] === '[' ? json_decode($texto, true) : null;
+            $lista = is_array($decodificado) ? $decodificado : ($texto === '' ? [] : [$texto]);
+        }
+        $valores = [];
+        foreach ($lista as $titulo) {
+            $titulo = trim((string) (is_scalar($titulo) ? $titulo : ''));
+            if ($titulo === '' || in_array($titulo, $valores, true)) {
+                continue;
+            }
+            if (!legendas::titulo_na_categoria($titulo, $categoriaid)) {
+                throw new \moodle_exception('erro_modalidade_informe_legenda', 'local_gestaoacademica', '', $nome);
+            }
+            $valores[] = $titulo;
+        }
+        $siglas = array_map(static fn(string $titulo): string => legendas::sigla_do_titulo($titulo), $valores);
+        return [
+            'valor' => implode(', ', $valores),
+            'sigla' => implode(', ', array_filter($siglas, static fn(string $sigla): bool => $sigla !== '')),
+            'valores' => $valores,
+            'siglas' => $siglas,
         ];
     }
 
@@ -1739,6 +2005,12 @@ class informes {
                 'valor' => $valor,
                 'sigla' => $sigla,
                 'categoriaid' => $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0,
+                // Legenda de seleção múltipla: os títulos e as siglas escolhidos.
+                'multipla' => $tipo === 'legenda' && !empty($campo['multipla']),
+                'valores' => $tipo === 'legenda' && is_array($campo['valores'] ?? null)
+                    ? array_values(array_map('strval', $campo['valores'])) : [],
+                'siglas' => $tipo === 'legenda' && is_array($campo['siglas'] ?? null)
+                    ? array_values(array_map('strval', $campo['siglas'])) : [],
                 // Quando o acompanhante mudou o campo pelo Verificar (0 = nunca): o
                 // modal sinaliza o que mudou desde a última leitura de cada um (§11).
                 'alteradoem' => (int) ($campo['alteradoem'] ?? 0),
@@ -1882,7 +2154,9 @@ class informes {
         foreach ($informes as $informe) {
             $id = (int) $informe->id;
             $etapa = $fluxos[$id]['atual'] ?? null;
-            $saida[] = [
+            // Formulário pessoal: quem não é acompanhante nem dos perfis da
+            // modalidade vê a linha sem o conteúdo (§11).
+            $saida[] = self::restringir_resultado([
                 'id' => $id,
                 'title' => (string) $informe->title,
                 'name' => (string) $informe->title,
@@ -1905,7 +2179,7 @@ class informes {
                 'timecreated' => (int) $informe->timecreated,
                 'etapaatual' => $etapa,
                 'arquivo' => self::arquivo_info($id),
-            ] + self::dados_sem_fluxo($informe);
+            ] + self::dados_sem_fluxo($informe), $informe);
         }
         return $saida;
     }
@@ -1930,7 +2204,10 @@ class informes {
             $nomesarquivadores = usuarios::nomes_por_ids([(int) $informe->arquivadapor]);
             $nomearquivador = $nomesarquivadores[(int) $informe->arquivadapor] ?? '';
         }
-        return [
+        // O detalhe também alimenta o Acompanhamento dos relatórios discente e
+        // docente, em que `$userid` é a pessoa do relatório: a restrição do
+        // formulário pessoal é sempre de quem está lendo (a sessão) (§11).
+        return self::restringir_resultado([
             'id' => (int) $informe->id,
             'title' => (string) $informe->title,
             'name' => (string) $informe->title,
@@ -1969,7 +2246,7 @@ class informes {
             'etapaatual' => tarefas::etapa_atual_detalhada($id),
             'pareceres' => relatorios::pareceres_da_enquete($id),
             'arquivo' => self::arquivo_info($id),
-        ] + self::dados_sem_fluxo($informe);
+        ] + self::dados_sem_fluxo($informe), $informe);
     }
 
     /**
@@ -2060,7 +2337,7 @@ class informes {
             if (!comum::perfil_alcanca($perfismodalidade, $userid)) {
                 throw new \moodle_exception('erro_modalidade_informe_fora_do_perfil', 'local_gestaoacademica');
             }
-            // Legendas restritas: perfis e fila do fluxo conferidos no envio.
+            // Acontecimentos pessoais/profissionais: só com informações pessoais.
             self::validar_modalidade_restrita($informemodalidadetextoid);
         } else {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
@@ -2178,6 +2455,21 @@ class informes {
             'timemodified' => time(),
             'usermodified' => $userid,
         ];
+        // Informações pessoais (§11): a marcação e os perfis da modalidade vão no
+        // snapshot do envio, e a regra é conferida de novo — a fila da modalidade de
+        // fluxo pode ter mudado depois do cadastro da modalidade.
+        if (!$ehenquete && !empty($acompanhamento['semfluxo'])) {
+            $snapshot = self::snapshot_pessoal($informemodalidadetextoid);
+            if ($snapshot['pessoal']) {
+                self::validar_pessoal(
+                    json_decode((string) $snapshot['pessoalperfis'], true) ?: [],
+                    $tipoid,
+                    'formulario'
+                );
+            }
+            $registro->pessoal = $snapshot['pessoal'];
+            $registro->pessoalperfis = $snapshot['pessoalperfis'];
+        }
 
         $context = \context_system::instance();
         $transacao = $DB->start_delegated_transaction();
@@ -2378,6 +2670,11 @@ class informes {
         if (!$DB->record_exists(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
+        // Formulário pessoal: quem não lê o conteúdo recebeu os campos vazios e,
+        // editando, apagaria o que foi preenchido — a edição é recusada (§11).
+        if (!self::pode_ver_conteudo_id($id, $userid)) {
+            throw new \moodle_exception('erro_informe_nao_disponivel', 'local_gestaoacademica');
+        }
         $atual = $DB->get_record(
             enquetes::TABELA_ENQUETE,
             ['id' => $id],
@@ -2539,6 +2836,12 @@ class informes {
      */
     public static function pode_ver(int $informeid, int $userid): bool {
         global $DB;
+        // Formulário pessoal: anexo, uploads, check-list e reenvios são conteúdo, e
+        // ficam só com o acompanhante e os perfis da modalidade — nem a gestão
+        // nem o criador sem o perfil os leem (§11).
+        if (!self::pode_ver_conteudo_id($informeid, $userid)) {
+            return false;
+        }
         // O técnico acadêmico com o Informe liberado na matriz vê os cadastrados
         // (e o anexo de cada um), como a gestão (§15).
         if (capabilities::can_view() || autorizacoes::gere_servico('informe', $userid)) {
@@ -2992,22 +3295,28 @@ class informes {
             $valor = $porordem[(int) $campo['ordem']] ?? $pornome[$campo['nome']] ?? '';
             $tipo = (string) $campo['tipo'];
             $categoriaid = $tipo === 'legenda' ? (int) ($campo['categoriaid'] ?? 0) : 0;
-            $campos[$indice]['valor'] = self::validar_valor_campo(
+            $multipla = $tipo === 'legenda' && !empty($campo['multipla']);
+            $legenda = $multipla ? self::legendas_do_valor($valor, (string) $campo['nome'], $categoriaid) : null;
+            $campos[$indice]['valor'] = $legenda !== null ? $legenda['valor'] : self::validar_valor_campo(
                 $tipo,
                 $valor,
                 (string) $campo['nome'],
                 $categoriaid,
                 $campo['alternativas'] ?? []
             );
+            if ($legenda !== null) {
+                $campos[$indice]['valores'] = $legenda['valores'];
+                $campos[$indice]['siglas'] = $legenda['siglas'];
+            }
             if ($tipo === 'curricular') {
                 $resolvido = self::curricular_do_valor($valor, (string) $campo['nome']);
                 $campos[$indice]['valor'] = $resolvido['texto'];
                 $campos[$indice]['curricular'] = $resolvido['ids'];
             }
             // A sigla é do snapshot: regravada junto com o valor escolhido.
-            $campos[$indice]['sigla'] = $tipo === 'legenda'
+            $campos[$indice]['sigla'] = $legenda !== null ? $legenda['sigla'] : ($tipo === 'legenda'
                 ? legendas::sigla_do_titulo((string) $campos[$indice]['valor'])
-                : '';
+                : '');
             // Valor diferente do gravado: o campo é "novo" para os demais (§11).
             if ((string) $campos[$indice]['valor'] !== $valoranterior) {
                 $campos[$indice]['alteradoem'] = time();
@@ -3086,7 +3395,9 @@ class informes {
         $informe = self::registro_reenvio($informeid);
         // Sem análise pendente o informe já está analisado: a troca de informações
         // termina aí, antes do arquivamento.
-        if (!$informe || (int) $informe->arquivadaem > 0 || self::analise_concluida($informeid)) {
+        if (!$informe || (int) $informe->arquivadaem > 0 || self::analise_concluida($informeid)
+                // Formulário pessoal: só quem lê o conteúdo troca informações (§11).
+                || !self::pode_ver_conteudo_id($informeid, $userid)) {
             return false;
         }
         // Quem acompanha (o criador ou, sem fluxo, o acompanhante) e o analista atual.

@@ -39,6 +39,7 @@
     import IconeInforme from '../lib/IconeInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[]; forafluxo?: number | string | boolean };
 
@@ -80,6 +81,11 @@
         responsavel: 'encaminhador' | 'acompanhante';
         /** Categoria herdada pelo campo de legenda (0 = todas as categorias de informe). */
         categoriaid: number;
+        /**
+         * Campo de legenda com seleção múltipla: o `valor` guarda o JSON da lista de
+         * títulos (Legenda_) escolhidos, que o servidor valida um a um.
+         */
+        multipla: boolean;
         valor: string;
     };
     // Um campo por linha da modalidade (com a coluna e o tipo), com o valor digitado.
@@ -292,9 +298,12 @@
                 tipo: campo.tipo ?? 'texto',
                 responsavel: campo.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                 categoriaid: Number(campo.categoriaid ?? 0),
+                multipla: campo.tipo === 'legenda' && !!campo.multipla,
                 // O campo curricular volta à edição pelos ids do snapshot (o `valor`
-                // gravado é o texto legível).
-                valor: campo.tipo === 'curricular' && campo.responsavel !== 'acompanhante' && campo.curricular
+                // gravado é o texto legível); a legenda múltipla, pelos títulos.
+                valor: campo.tipo === 'legenda' && campo.multipla
+                    ? JSON.stringify(campo.valores ?? [])
+                    : campo.tipo === 'curricular' && campo.responsavel !== 'acompanhante' && campo.curricular
                     ? valorCurricular(campo.curricular.unidadeids, campo.curricular.ementaids, campo.curricular.conteudoids)
                     : campo.valor,
             })));
@@ -329,6 +338,7 @@
                         tipo: campo.tipo ?? 'texto',
                         responsavel: campo.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                         categoriaid: Number(campo.categoriaid ?? 0),
+                        multipla: campo.tipo === 'legenda' && !!campo.multipla,
                         valor: anteriores.get(campo.rotulo) ?? '',
                     });
                 }
@@ -343,6 +353,7 @@
                     tipo: area.tipo ?? 'texto',
                     responsavel: area.responsavel === 'acompanhante' ? 'acompanhante' : 'encaminhador',
                     categoriaid: Number(area.categoriaid ?? 0),
+                    multipla: area.tipo === 'legenda' && !!area.multipla,
                     valor: anteriores.get(area.nome) ?? '',
                 });
             }
@@ -367,6 +378,30 @@
         }
         drafts = mapa;
         remover = [];
+    }
+
+    /** Títulos escolhidos no campo de legenda múltipla (o `valor` é o JSON da lista). */
+    function titulosDoCampo(campo: CampoFormulario): string[] {
+        try {
+            const lista = JSON.parse(campo.valor || '[]');
+            return Array.isArray(lista) ? lista.map(String) : [];
+        } catch {
+            // Valor de quando o campo era de escolha única: um título solto.
+            return campo.valor ? [campo.valor] : [];
+        }
+    }
+
+    /** Ids das legendas escolhidas, para o MultiSelect (que trabalha com ids). */
+    function idsLegendas(campo: CampoFormulario): number[] {
+        const titulos = titulosDoCampo(campo);
+        return legendasDoCampo(campo).filter((legenda) => titulos.includes(legenda.title)).map((legenda) => Number(legenda.id));
+    }
+
+    /** Grava os títulos das legendas marcadas, na ordem da lista. */
+    function definirLegendas(campo: CampoFormulario, ids: number[]): void {
+        campo.valor = JSON.stringify(legendasDoCampo(campo)
+            .filter((legenda) => ids.some((id) => Number(id) === Number(legenda.id)))
+            .map((legenda) => legenda.title));
     }
 
     /** Legendas que o campo de legenda herda da categoria escolhida na modalidade. */
@@ -459,6 +494,13 @@
             }
         } else if (!registro && foraDoFluxo && !ehEnquete && !acompanhanteid) {
             erro = 'Selecione o usuário que acompanhará o fluxo.';
+            return;
+        }
+        const legendaVazia = campos.find((campo) => campo.tipo === 'legenda' && campo.multipla
+            && campo.responsavel !== 'acompanhante' && legendasDoCampo(campo).length > 0
+            && titulosDoCampo(campo).length === 0);
+        if (legendaVazia) {
+            erro = `Escolha ao menos uma legenda em “${legendaVazia.nome}”.`;
             return;
         }
         if (!tipoid) {
@@ -809,6 +851,15 @@
                                             Nenhuma legenda nesta modalidade de legenda. Cadastre a legenda em
                                             <strong>Modalidade de fluxo, check-list e legenda</strong>.
                                         </p>
+                                    {:else if campo.multipla}
+                                        <!-- Seleção múltipla (marcada na modalidade): uma ou mais legendas. -->
+                                        <MultiSelect rotulo={`${campo.nome} — legendas escolhidas (${titulosDoCampo(campo).length})`}
+                                            opcoes={legendasDoCampo(campo).map((legenda) => ({
+                                                id: Number(legenda.id),
+                                                nome: `${legenda.title}${legenda.sigla ? ` — ${legenda.sigla}` : ''}`,
+                                            }))}
+                                            bind:selecionados={() => idsLegendas(campo), (ids) => definirLegendas(campo, ids)}
+                                            textoVazio="Nenhuma legenda nesta modalidade de legenda." />
                                     {:else}
                                         <select id={`gs-if-area-${campo.chave}`} class="sys-selecao"
                                             required bind:value={campo.valor}>

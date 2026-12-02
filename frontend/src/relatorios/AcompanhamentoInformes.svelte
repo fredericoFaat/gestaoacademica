@@ -12,13 +12,21 @@
     import { dataHora, SEM_DATA } from '../lib/datas';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
+    import AvisoConteudoRestrito from '../lib/AvisoConteudoRestrito.svelte';
     import CartaoPainel from './dashboard/CartaoPainel.svelte';
 
     let {
         config,
         userid = 0,
         nomeUsuario = '',
-    }: { config: ConfigApp; userid?: number; nomeUsuario?: string } = $props();
+        mostrarNota = true,
+    }: {
+        config: ConfigApp;
+        userid?: number;
+        nomeUsuario?: string;
+        /** Texto de apoio "Formulários em que … aparece como …" (o Relatório discente o oculta). */
+        mostrarNota?: boolean;
+    } = $props();
 
     /** Campo do informe como o detalhe devolve (snapshot da modalidade + preenchimento). */
     interface CampoInforme {
@@ -48,6 +56,8 @@
 
     interface InformeAcompanhamento {
         id: number;
+        /** Formulário com informações pessoais que quem lê o relatório não vê (§11). */
+        conteudorestrito?: boolean;
         title: string;
         tipo: string;
         modalidadetextonome: string;
@@ -66,10 +76,28 @@
         relacoes: string[];
     }
 
+    const SEM_MODALIDADE = '__sem__';
+
     let informes = $state<InformeAcompanhamento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
     let alvoCarregado = $state(0);
+    let modalidadeFiltro = $state('');
+
+    let modalidadesDisponiveis = $derived(
+        [...new Set(informes.map((item) => item.modalidadetextonome?.trim() ?? '').filter(Boolean))]
+            .sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    );
+    let temSemModalidade = $derived(
+        informes.some((item) => !(item.modalidadetextonome?.trim() ?? '')),
+    );
+    let informesFiltrados = $derived(
+        modalidadeFiltro === ''
+            ? informes
+            : modalidadeFiltro === SEM_MODALIDADE
+                ? informes.filter((item) => !(item.modalidadetextonome?.trim() ?? ''))
+                : informes.filter((item) => (item.modalidadetextonome?.trim() ?? '') === modalidadeFiltro),
+    );
 
     // A carga acompanha a pessoa escolhida no seletor da seção.
     $effect(() => {
@@ -77,12 +105,14 @@
             informes = [];
             erro = '';
             alvoCarregado = 0;
+            modalidadeFiltro = '';
             return;
         }
         if (alvoCarregado === userid) {
             return;
         }
         alvoCarregado = userid;
+        modalidadeFiltro = '';
         void carregar(userid);
     });
 
@@ -119,10 +149,12 @@
     {#if !userid}
         <p class="sys-vazio">Selecione uma pessoa para ver os formulários a que ela se relaciona.</p>
     {:else}
-        <p class="sys-muted gs-historico-nota">
-            Formulários em que {nomeUsuario || 'a pessoa escolhida'} aparece como criador, acompanhante do
-            fluxo, responsável por uma etapa ou participante da troca de informações.
-        </p>
+        {#if mostrarNota}
+            <p class="sys-muted gs-historico-nota">
+                Formulários em que {nomeUsuario || 'a pessoa escolhida'} aparece como criador, acompanhante do
+                fluxo, responsável por uma etapa ou participante da troca de informações.
+            </p>
+        {/if}
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -131,8 +163,30 @@
         {:else if informes.length === 0}
             <p class="sys-vazio">Nenhum formulário relacionado a esta pessoa.</p>
         {:else}
-            <p class="sys-muted gs-historico-nota">{informes.length} formulário(s) relacionado(s).</p>
-            {#each informes as informe (informe.id)}
+            <div class="gs-acompanhamento-filtros">
+                <label class="gs-filtro">
+                    <span>Modalidade de formulário</span>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={modalidadeFiltro}
+                        aria-label="Filtrar por modalidade de formulário">
+                        <option value="">Todas as modalidades</option>
+                        {#each modalidadesDisponiveis as modalidade (modalidade)}
+                            <option value={modalidade}>{modalidade}</option>
+                        {/each}
+                        {#if temSemModalidade}
+                            <option value={SEM_MODALIDADE}>Sem modalidade</option>
+                        {/if}
+                    </select>
+                </label>
+            </div>
+            {#if informesFiltrados.length === 0}
+                <p class="sys-vazio">Nenhum formulário desta modalidade relacionado a esta pessoa.</p>
+            {:else}
+                <p class="sys-muted gs-historico-nota">
+                    {modalidadeFiltro
+                        ? `${informesFiltrados.length} de ${informes.length}`
+                        : informes.length} formulário(s) relacionado(s).
+                </p>
+                {#each informesFiltrados as informe (informe.id)}
                 {@const pendente = etapaAtual(informe)}
                 <details class="gs-historico-informe">
                     <summary>
@@ -152,6 +206,9 @@
                         </span>
                     </summary>
 
+                    {#if informe.conteudorestrito}
+                        <AvisoConteudoRestrito />
+                    {/if}
                     <dl class="gs-historico-informe-campos">
                         <dt>Modalidade de fluxo</dt>
                         <dd>{informe.tipo || SEM_DATA}</dd>
@@ -264,10 +321,18 @@
                 </details>
             {/each}
         {/if}
+        {/if}
     {/if}
 </CartaoPainel>
 
 <style>
+    .gs-acompanhamento-filtros {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+
     /* Um informe por accordion, como os cursos e diários do histórico. */
     .gs-historico-informe {
         border-top: 1px solid var(--color-base-300);

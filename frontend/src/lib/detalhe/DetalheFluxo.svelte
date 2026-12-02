@@ -24,6 +24,7 @@
     import DetalheCards from './DetalheCards.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
     import RegistrosRotina from '../RegistrosRotina.svelte';
+    import AvisoConteudoRestrito from '../AvisoConteudoRestrito.svelte';
     import type { ConteudoRotina } from '../types';
     import { rotuloLegenda } from '../legendas';
     import { enunciadoComAvaliados, rotuloResposta } from '../respostas';
@@ -49,6 +50,8 @@
     };
     /** O que as quatro telas devolvem (`analise_resultado`, `arquivo_resultado`, `caixa_historico` e `relatorio_detalhar`). */
     type Resultado = {
+        /** Formulário com informações pessoais que o usuário não lê (§11): veio sem o conteúdo. */
+        conteudorestrito?: boolean;
         /** Formulário do tipo Enquete: as respostas de cada destinatário. */
         natureza?: string;
         /** Destinatários do formulário do tipo Enquete. */
@@ -298,6 +301,9 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if resultado}
         {@render topo?.()}
+        {#if resultado.conteudorestrito}
+            <AvisoConteudoRestrito />
+        {/if}
         <!-- Identificação no padrão único de todos os detalhes (§12). O criador, a
              data de envio, a etapa atual e os participantes ficam só no mapa do
              fluxo logo abaixo: a lista de usuários e a de participantes repetiam

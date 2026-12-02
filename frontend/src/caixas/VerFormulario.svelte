@@ -35,6 +35,7 @@
     import SeloNovo from '../lib/SeloNovo.svelte';
     import { ehNovo, type VistoAnterior } from '../lib/novidades';
     import IconeInforme from '../lib/IconeInforme.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import {
         ChartPieOutline, ClipboardCheckOutline, ClockOutline, CloseOutline, FileLinesOutline,
         MessagesOutline, PaperClipOutline, RefreshOutline, UserOutline, UsersOutline,
@@ -68,6 +69,9 @@
         tipo: TipoCampoInforme;
         /** Categoria herdada pelo campo de legenda (0 = todas as categorias de formulário). */
         categoriaid?: number;
+        /** Legenda de seleção múltipla: o `valor` vira o JSON dos títulos na edição. */
+        multipla?: boolean;
+        valores?: string[];
         valor: string;
         /** Alternativas da pergunta de escolha (modalidade do tipo Enquete). */
         alternativas?: string[];
@@ -239,6 +243,27 @@
     }
 
     /** Legendas da categoria herdada pelo campo (0 = todas as de formulário). */
+    /** Títulos escolhidos no campo de legenda múltipla (o `valor` é o JSON da lista). */
+    function titulosDoCampo(campo: Campo): string[] {
+        try {
+            const lista = JSON.parse(campo.valor || '[]');
+            return Array.isArray(lista) ? lista.map(String) : [];
+        } catch {
+            return campo.valor ? [campo.valor] : [];
+        }
+    }
+
+    function idsLegendas(campo: Campo): number[] {
+        const titulos = titulosDoCampo(campo);
+        return legendasDoCampo(campo).filter((legenda) => titulos.includes(legenda.title)).map((legenda) => Number(legenda.id));
+    }
+
+    function definirLegendas(campo: Campo, ids: number[]): void {
+        campo.valor = JSON.stringify(legendasDoCampo(campo)
+            .filter((legenda) => ids.some((id) => Number(id) === Number(legenda.id)))
+            .map((legenda) => legenda.title));
+    }
+
     function legendasDoCampo(campo: Campo): RegistroLegenda[] {
         const categoriaid = Number(campo.categoriaid ?? 0);
         return categoriaid > 0
@@ -263,9 +288,12 @@
             return;
         }
         // O campo curricular abre pelos ids do snapshot (o `valor` gravado é o texto legível).
+        // A legenda múltipla abre pelos títulos do snapshot (o `valor` gravado é "A, B").
         campos = r.campos.map((campo) => (campo.tipo === 'curricular' && campo.curricular
             ? { ...campo, valor: valorCurricular(campo.curricular.unidadeids, campo.curricular.ementaids, campo.curricular.conteudoids) }
-            : campo));
+            : campo.tipo === 'legenda' && campo.multipla
+                ? { ...campo, valor: JSON.stringify(campo.valores ?? []) }
+                : campo));
         // `bind:draftitemid` não aceita `undefined` em prop com valor padrão.
         const mapa: Record<string, number> = {};
         for (const campo of campos) {
@@ -427,6 +455,14 @@
         {:else if campo.tipo === 'legenda'}
             {#if legendasDoCampo(campo).length === 0}
                 <p class="sys-muted">Nenhuma legenda nesta modalidade de legenda.</p>
+            {:else if campo.multipla}
+                <MultiSelect rotulo={`${campo.nome} — legendas escolhidas (${titulosDoCampo(campo).length})`}
+                    opcoes={legendasDoCampo(campo).map((legenda) => ({
+                        id: Number(legenda.id),
+                        nome: `${legenda.title}${legenda.sigla ? ` — ${legenda.sigla}` : ''}`,
+                    }))}
+                    bind:selecionados={() => idsLegendas(campo), (ids) => definirLegendas(campo, ids)}
+                    textoVazio="Nenhuma legenda nesta modalidade de legenda." />
             {:else}
                 <select id={`gs-vf-campo-${campo.ordem}`} class="sys-selecao" bind:value={campo.valor}>
                     <option value="" disabled>Selecione a legenda…</option>

@@ -232,6 +232,8 @@ trait csv_exportadores {
                     'linha' => (int) ($area['linha'] ?? 1),
                     'responsavel' => (string) ($area['responsavel'] ?? 'encaminhador'),
                     'categoriaid' => (int) ($area['categoriaid'] ?? 0),
+                    // Campo de legenda com seleção múltipla no Novo formulário.
+                    'multipla' => !empty($area['multipla']),
                 ], $modalidade['areas']), JSON_UNESCAPED_UNICODE),
                 // Perfis que veem a modalidade na escolha (vazio = todos).
                 implode('|', $modalidade['perfis'] ?? []),
@@ -274,11 +276,8 @@ trait csv_exportadores {
                 // Siglas das legendas escolhidas nos campos: a importação não lê a
                 // coluna (o informe importado entra sem campos), ela é a referência
                 // da legenda para quem consulta o arquivo (§16).
-                implode('|', informes::siglas_legendas((string) ($DB->get_field(
-                    enquetes::TABELA_ENQUETE,
-                    'campos',
-                    ['id' => (int) $informe['id']]
-                ) ?: ''))),
+                // `listar()` já tira as siglas do formulário pessoal de quem não o lê (§11).
+                implode('|', $informe['legendasiglas'] ?? []),
             ];
         }
         return $linhas;

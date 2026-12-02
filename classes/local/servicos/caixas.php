@@ -425,7 +425,9 @@ class caixas {
         // escolheu (a coluna e a modalidade de check-list são as mesmas).
         $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE
             || self::enquete_com_checklist($enquete);
-        return [
+        // Formulário pessoal: sem o conteúdo para quem não é o acompanhante nem dos
+        // perfis da modalidade (§11).
+        return informes::restringir_resultado([
             'enquete' => [
                 'id' => (int) $enquete->id,
                 'name' => (string) $enquete->title,
@@ -482,7 +484,7 @@ class caixas {
             'etapaatual' => $etapaatual,
             'nomesvisiveis' => $participa,
             'movimentos' => $movimentos,
-        ];
+        ], $enquete, $userid);
     }
 
     /**
@@ -720,7 +722,9 @@ class caixas {
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
         $nomesarquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
         $arquivadapor = $nomesarquivadores[(int) $enquete->arquivadapor] ?? '';
-        return [
+        // Formulário pessoal: o arquivista sem o perfil da modalidade arquiva sem
+        // ver o conteúdo (§11).
+        return informes::restringir_resultado([
             'enquete' => [
                 'id' => (int) $enquete->id,
                 'name' => (string) $enquete->title,
@@ -771,7 +775,7 @@ class caixas {
             'respostas' => $informe && informes::natureza_do_informe($enquete) === 'enquete'
                 ? informes::respostas_do_informe($enquete) : [],
             'natureza' => $informe ? informes::natureza_do_informe($enquete) : '',
-        ];
+        ], $enquete, $userid);
     }
 
     /**
@@ -934,6 +938,12 @@ class caixas {
         $resumosreenvio = informes::resumo_reenvios($enqueteids, $userid);
         // Formulários alterados no Verificar depois da última leitura do usuário.
         $alteracoesnovas = informes::alteracoes_novas($enqueteids, $userid);
+        // Formulários pessoais cujo conteúdo o usuário não lê (§11): a linha fica,
+        // sem Verificar nem troca de informações.
+        $restritos = informes::restritos(array_merge(
+            $enqueteids,
+            array_map(static fn($registro): int => (int) $registro->id, $acompanhamentos)
+        ), $userid);
 
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
         $grupos = [];
@@ -1057,7 +1067,7 @@ class caixas {
                 // Selo "Nova informação": alteração no Verificar ainda não vista (§11).
                 'novainformacao' => isset($alteracoesnovas[$enqueteid]),
             ];
-            $saida[] = $item;
+            $saida[] = self::linha_restrita($item, isset($restritos[$enqueteid]));
             $vistos[$enqueteid] = true;
         }
 
@@ -1074,7 +1084,7 @@ class caixas {
             $progressoenquete = $progresso[$enqueteid] ?? ['analises' => 0, 'concluidas' => 0];
             $analisada = $progressoenquete['analises'] > 0
                 && $progressoenquete['concluidas'] >= $progressoenquete['analises'];
-            $saida[] = [
+            $saida[] = self::linha_restrita([
                 'id' => 0,
                 'enqueteid' => $enqueteid,
                 'caixa' => $caixa,
@@ -1126,7 +1136,7 @@ class caixas {
                 'informacaodata' => (int) ($resumosreenvio[$enqueteid]['timecreated'] ?? 0),
                 // Selo "Nova informação": alteração no Verificar ainda não vista (§11).
                 'novainformacao' => isset($alteracoesnovas[$enqueteid]),
-            ];
+            ], isset($restritos[$enqueteid]));
             $vistos[$enqueteid] = true;
         }
 
@@ -1589,7 +1599,9 @@ class caixas {
             $nomesarquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
             $nomearquivador = $nomesarquivadores[(int) $enquete->arquivadapor] ?? '';
         }
-        return [
+        // Formulário pessoal: sem o conteúdo para quem não é o acompanhante nem dos
+        // perfis da modalidade (§11).
+        return informes::restringir_resultado([
             'enquete' => [
                 'id' => (int) $enquete->id,
                 'name' => (string) $enquete->title,
@@ -1652,7 +1664,31 @@ class caixas {
             'perguntas' => [],
             'etapaatual' => $somenterespostas ? null : $atualdetalhada,
             'etapas' => $somenterespostas ? [] : $etapas,
-        ];
+        ], $enquete, $userid);
+    }
+
+    /**
+     * Linha da Caixa de um formulário pessoal cujo conteúdo o usuário não lê
+     * (§11): a linha e o fluxo ficam, sem os botões que abrem o conteúdo
+     * (Verificar, troca de informações, check-list) e com a marca para a tela.
+     *
+     * @param array $item
+     * @param bool $restrito
+     * @return array
+     */
+    private static function linha_restrita(array $item, bool $restrito): array {
+        $item['conteudorestrito'] = $restrito;
+        if ($restrito) {
+            $item['podeReenviarInforme'] = false;
+            $item['podeAtualizarChecklist'] = false;
+            $item['podePreencherCampos'] = false;
+            $item['informacoes'] = 0;
+            $item['informacoesnovas'] = 0;
+            $item['informacaoautor'] = '';
+            $item['informacaotitulo'] = '';
+            $item['novainformacao'] = false;
+        }
+        return $item;
     }
 
     /**

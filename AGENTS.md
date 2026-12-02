@@ -1844,6 +1844,32 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `semfluxo = 1`: na entrada até o arquivamento, depois na saída) e abre o
   Detalhes (`caixa_historico`). Os campos e a check-list do acompanhante
   continuam só dele.
+  **Legenda com seleção múltipla** (versão `2026111835`): o campo do tipo `legenda` da modalidade de
+  formulário tem a caixa **Permitir selecionar várias legendas** (`multipla` no campo das colunas/áreas e no
+  CSV da modalidade). No Novo formulário (`InformeForm`) e no Verificar do acompanhante (`VerFormulario`) o
+  campo vira `MultiSelect` das legendas da categoria herdada; a tela envia o JSON dos títulos e
+  `informes::legendas_do_valor()` valida cada um (`erro_modalidade_informe_legenda`). O snapshot grava
+  `valores`/`siglas` (alinhados) e `valor`/`sigla` em texto ("A, B"), que as telas de leitura mostram sem
+  mudança; `siglas_legendas()` leva uma sigla por legenda escolhida.
+  **Informações pessoais** (versão `2026111830`): a modalidade de formulário com modalidade de
+  fluxo "Fora do fluxo" e tipo Formulário tem a opção **Informações pessoais**
+  (`_informe_modalidade_texto.pessoal`, caixa no quadro "Fluxo herdado, check-list e perfis" do
+  `InformeModalidadeForm`). Marcada, exige perfis em "Perfis que veem a modalidade" (sem contar o
+  Gestor) e que cada responsável da fila tenha um deles (`informes::validar_pessoal()`,
+  `erro_modalidade_pessoal_*`, conferido de novo no envio). O envio grava o snapshot
+  `_enquete.pessoal`/`pessoalperfis`, e o **conteúdo** do formulário — campos, anexo e uploads,
+  check-list, informações acrescentadas, respostas e pareceres — fica só com o **acompanhante** e
+  com quem tem um dos perfis gravados (`informes::pode_ver_conteudo()`). Os demais, **inclusive o
+  Gestor do Moodle**, veem o registro, a situação e o fluxo: `informes::restringir_resultado()`
+  esvazia o conteúdo e marca `conteudorestrito` em `caixa_historico`, `analise_resultado`,
+  `arquivo_resultado`, `informe_listar`/`_detalhar` (e o Acompanhamento dos relatórios
+  discente/docente), `resumo_informes` e no CSV; `informes::pode_ver()` (anexos, check-list,
+  reenvios) e `pode_reenviar()` já recusam, `checklist_atualizar` e o salvar dos campos do
+  acompanhante respondem 403, a linha da Caixa perde Verificar e troca de informações
+  (`caixas::linha_restrita()`) e a edição pela gestão é recusada (`erro_informe_nao_disponivel`).
+  A tela explica o vazio com `lib/AvisoConteudoRestrito.svelte` (`ModalFluxoModerno`,
+  `DetalheFluxo`, `AcompanhamentoInformes`). O CSV da modalidade não tem a coluna: a importação
+  preserva a marcação gravada.
   **Informe por subturma**: no informe novo com modalidade de fluxo "Fora do
   fluxo", o bloco 1 do `InformeForm` oferece **Quem acompanha o fluxo** — **Um
   usuário** (o `SeletorAcompanhante`) ou **Usuários de uma subturma**: as
@@ -2095,11 +2121,13 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `2026111618`); não são excluídas e o tipo não muda. As legendas delas servem ao
   formulário, mas **não** entram no "todas as modalidades" do campo de legenda
   (`titulo_na_categoria(…, 0)` e a tela filtram `categoriarestrita`): o campo precisa
-  escolher a categoria, e a modalidade de formulário só grava com **perfis** só de
-  `PERFIS_RESTRITOS` (Pedagogo, Psicopedagogo e Gestor acadêmico, ao menos um) e com
-  uma **modalidade de fluxo** cujos responsáveis tenham um desses perfis
-  (`legendas::validar_uso_restrito()`, `erro_legenda_restrita_perfis`/`_fluxo`),
-  revalidado no envio de cada formulário novo (`informes::validar_modalidade_restrita()`).
+  escolher a categoria. Desde a versão `2026111833` **não há restrição própria de perfil
+  nem de fluxo** (saíram `PERFIS_RESTRITOS`, `legendas::validar_uso_restrito()` e
+  `erro_legenda_restrita_perfis`/`_fluxo`): a modalidade de formulário com campo dessas
+  categorias só grava com a opção **Informações pessoais** marcada
+  (`erro_legenda_restrita_pessoal`), revalidado no envio de cada formulário novo
+  (`informes::validar_modalidade_restrita()`); quem lê o conteúdo é a regra das
+  informações pessoais (acompanhante + perfis da modalidade, §11 Informes).
   Categoria em uso por legenda não pode ser excluída
   (`erro_categoria_legenda_em_uso`). A lista de presença e o diário avisam no
   formulário quando a categoria do seu serviço não existe. A categoria não tem
@@ -6249,7 +6277,10 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
     (tópico → evento → escolhas), aparece em **Eventos no plano** (um accordion por
     tópico, com as escolhas de cada evento, o **Editar** — troca as metodologias,
     ementas e conteúdos **daquele evento naquele tópico**, sem reaplicar os demais —
-    e o Remover) e vai ao servidor por
+    e o Remover; a lista, "Tempos de instruções no cronograma", tem **Organizar por**
+    Tópicos (padrão), Data, Ementas, Conteúdos ou Metodologias — só agrupamento da tela,
+    a instrução com várias escolhas entra em cada grupo e a sem nenhuma em "Sem …", e a
+    escolha fica no `localStorage`) e vai ao servidor por
     `plano_aprendizagem_topico_salvar` — **uma chamada por tópico alterado, com a
     lista completa do tópico**, porque o serviço substitui a lista dele
     (confirmação do §9, auditoria na entidade `plano_evento`), com **Desfazer**; as

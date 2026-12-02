@@ -159,6 +159,8 @@
         <FIELD NAME="semfluxo" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem modalidade de fluxo (1): sem etapas, acompanhado por acompanhanteid"/>
         <FIELD NAME="acompanhanteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informe sem fluxo: usuário que o acompanha e o recebe na caixa de saída"/>
         <FIELD NAME="alteradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Formulário: última alteração feita no modal Verificar (campos do acompanhante ou check-list); 0 = nenhuma"/>
+        <FIELD NAME="pessoal" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Formulário fora do fluxo com informações pessoais (snapshot da modalidade): conteúdo só para o acompanhante e os perfis de pessoalperfis"/>
+        <FIELD NAME="pessoalperfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis da modalidade que leem o conteúdo do formulário pessoal (snapshot do envio)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -201,6 +203,7 @@
         <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pelo formulário (0 = sem check-list)"/>
         <FIELD NAME="pesoinstrumento" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Peso da modalidade (tipo Enquete) como instrumento de avaliação na consolidação das notas"/>
         <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem a modalidade para escolher (vazio = todos)"/>
+        <FIELD NAME="pessoal" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Informações pessoais (1): só com modalidade de fluxo Fora do fluxo; o conteúdo dos formulários fica com o acompanhante e os perfis da modalidade"/>
         <FIELD NAME="arquivado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Registro arquivado (1) ou ativo (0, padrão)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

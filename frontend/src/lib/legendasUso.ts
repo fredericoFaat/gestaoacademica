@@ -16,5 +16,5 @@ export function usoDaCategoria(categoria: Pick<CategoriaLegenda, 'tipo' | 'restr
     if (categoria.tipo === 'fatoobservado') {
         return 'Diário de aprendizagem (fato observado)';
     }
-    return categoria.restrita ? 'Formulário (categoria restrita)' : 'Formulário';
+    return categoria.restrita ? 'Formulário (com informações pessoais)' : 'Formulário';
 }

@@ -16,7 +16,11 @@
      *    marcação é limpa e o ciclo recomeça — as escolhas podem ser trocadas e
      *    repassadas a outros eventos.
      *
-     * A lista **Eventos no plano** mostra o rascunho por tópico e cada evento pode
+     * A lista **Tempos de instruções no cronograma** mostra o rascunho organizado
+     * por **tópico** (padrão), **data**, **ementa**, **conteúdo** ou **metodologia**
+     * — só a apresentação muda; a instrução com várias ementas, conteúdos ou
+     * metodologias aparece em cada grupo, e a sem nenhum fica em "Sem …". Cada
+     * instrução pode
      * ser **editado no lugar** (Editar → metodologias, ementas e conteúdos → Salvar
      * escolha do evento): a troca vale só para aquele evento naquele tópico, sem
      * reaplicar as escolhas aos demais.
@@ -81,6 +85,20 @@
     // Edição das escolhas de um evento já aplicado, no próprio lugar do plano.
     let edicaoTopico = $state<number | null>(null);
     let edicaoEvento = $state<number | null>(null);
+    // Grupo da lista em que a edição foi aberta: a mesma instrução pode aparecer
+    // em vários grupos (ementas, conteúdos, metodologias) e só um abre o formulário.
+    let edicaoGrupo = $state<string | null>(null);
+    // Como a lista "Tempos de instruções no cronograma" é organizada.
+    type Organizacao = 'topico' | 'data' | 'ementa' | 'conteudo' | 'metodologia';
+    const ORGANIZACOES: { valor: Organizacao; rotulo: string }[] = [
+        { valor: 'topico', rotulo: 'Tópicos' },
+        { valor: 'data', rotulo: 'Data' },
+        { valor: 'ementa', rotulo: 'Ementas' },
+        { valor: 'conteudo', rotulo: 'Conteúdos' },
+        { valor: 'metodologia', rotulo: 'Metodologias' },
+    ];
+    const CHAVE_ORGANIZACAO = 'local_gestaoacademica_plano_organizacao';
+    let organizacao = $state<Organizacao>(lerOrganizacao());
     let edicaoMetodologiaids = $state<number[]>([]);
     let edicaoEmentaids = $state<number[]>([]);
     let edicaoConteudoids = $state<number[]>([]);
@@ -168,6 +186,113 @@
     });
     const alterado = $derived(topicosAlterados.length > 0);
 
+    /** Uma instrução do rascunho num tópico (a unidade da lista do cronograma). */
+    interface ItemPlano {
+        sectionid: number;
+        eventoid: number;
+        escolha: Escolha;
+    }
+
+    /** Ordem cronológica das instruções (dia, início, nome). */
+    function compararItens(a: ItemPlano, b: ItemPlano): number {
+        const ea = eventoPorId.get(a.eventoid);
+        const eb = eventoPorId.get(b.eventoid);
+        if (!ea || !eb) return (ea ? -1 : eb ? 1 : 0) || a.eventoid - b.eventoid;
+        return diaDoEvento(ea) - diaDoEvento(eb)
+            || ea.starttime.localeCompare(eb.starttime)
+            || ea.nome.localeCompare(eb.nome)
+            || a.sectionid - b.sectionid;
+    }
+
+    /**
+     * Grupos da lista conforme a organização escolhida. Por ementa, conteúdo ou
+     * metodologia a instrução entra em cada grupo das suas escolhas; sem nenhuma,
+     * no grupo "Sem …" (no fim). Os grupos seguem a ordem do plano (tópicos,
+     * ementas e conteúdos do currículo, catálogo de metodologias); por data, a
+     * ordem cronológica. Dentro do grupo, as instruções vêm em ordem cronológica.
+     */
+    const gruposPlano = $derived.by(() => {
+        const itens: ItemPlano[] = [];
+        for (const topico of plano.topicos) {
+            for (const [id, escolha] of Object.entries(draft[topico.sectionid] ?? {})) {
+                itens.push({ sectionid: topico.sectionid, eventoid: Number(id), escolha });
+            }
+        }
+        itens.sort(compararItens);
+        const grupos: { chave: string; titulo: string; itens: ItemPlano[] }[] = [];
+        const porIds = (prefixo: string, catalogo: { id: number; titulo: string }[],
+            ids: (item: ItemPlano) => number[], semTitulo: string): void => {
+            for (const entrada of catalogo) {
+                const doGrupo = itens.filter((item) => ids(item).includes(entrada.id));
+                if (doGrupo.length > 0) {
+                    grupos.push({ chave: `${prefixo}:${entrada.id}`, titulo: entrada.titulo, itens: doGrupo });
+                }
+            }
+            const conhecidos = new Set(catalogo.map((entrada) => entrada.id));
+            const sem = itens.filter((item) => !ids(item).some((id) => conhecidos.has(id)));
+            if (sem.length > 0) grupos.push({ chave: `${prefixo}:0`, titulo: semTitulo, itens: sem });
+        };
+        if (organizacao === 'topico') {
+            for (const topico of plano.topicos) {
+                const doGrupo = itens.filter((item) => item.sectionid === topico.sectionid);
+                if (doGrupo.length > 0) {
+                    grupos.push({ chave: `topico:${topico.sectionid}`,
+                        titulo: `${topico.numero}. ${topico.nome} · ${topico.curso}`, itens: doGrupo });
+                }
+            }
+        } else if (organizacao === 'data') {
+            const porDia = new Map<number, ItemPlano[]>();
+            for (const item of itens) {
+                const evento = eventoPorId.get(item.eventoid);
+                const chave = evento ? diaDoEvento(evento) : 0;
+                porDia.set(chave, [...(porDia.get(chave) ?? []), item]);
+            }
+            for (const [chave, doGrupo] of porDia) {
+                grupos.push({ chave: `data:${chave}`,
+                    titulo: chave ? dataPorExtenso(chave) : 'Fora da programação', itens: doGrupo });
+            }
+        } else if (organizacao === 'ementa') {
+            porIds('ementa', plano.ementas.map((e) => ({ id: e.id, titulo: e.titulo })),
+                (item) => item.escolha.ementaids, 'Sem ementa');
+        } else if (organizacao === 'conteudo') {
+            const vistos = new Set<number>();
+            const conteudos = plano.ementas.flatMap((e) => e.conteudos)
+                .filter((c) => !vistos.has(c.id) && vistos.add(c.id))
+                .map((c) => ({ id: c.id, titulo: c.titulo }));
+            porIds('conteudo', conteudos, (item) => item.escolha.conteudoids, 'Sem conteúdo curricular');
+        } else {
+            porIds('metodologia', plano.metodologias.map((m) => ({ id: m.id, titulo: comSigla(m.titulo, m.sigla) })),
+                (item) => item.escolha.metodologiaids, 'Sem metodologia');
+        }
+        return grupos;
+    });
+
+    /** Organização guardada no navegador (conveniência da tela; padrão: tópicos). */
+    function lerOrganizacao(): Organizacao {
+        try {
+            const valor = localStorage.getItem(CHAVE_ORGANIZACAO);
+            if (valor && ORGANIZACOES.some((o) => o.valor === valor)) return valor as Organizacao;
+        } catch {
+            // Sem armazenamento (janela privada, bloqueio): fica o padrão.
+        }
+        return 'topico';
+    }
+
+    function organizarPor(valor: Organizacao): void {
+        organizacao = valor;
+        fecharEdicao();
+        try {
+            localStorage.setItem(CHAVE_ORGANIZACAO, valor);
+        } catch {
+            // Sem armazenamento: vale até recarregar a página.
+        }
+    }
+
+    function tituloDoTopico(sectionid: number): string {
+        const topico = plano.topicos.find((t) => t.sectionid === sectionid);
+        return topico ? `${topico.numero}. ${topico.nome}` : '';
+    }
+
     function mesmoConjunto(a: number[], b: number[]): boolean {
         if (a.length !== b.length) return false;
         const conjunto = new Set(b.map(Number));
@@ -249,9 +374,10 @@
     }
 
     /** Abre a edição das escolhas de um evento aplicado, sem mexer nos outros. */
-    function editar(sectionid: number, eventoid: number): void {
+    function editar(sectionid: number, eventoid: number, grupo: string | null = null): void {
         const escolha = draft[sectionid]?.[eventoid];
         if (!escolha) return;
+        edicaoGrupo = grupo;
         edicaoTopico = sectionid;
         edicaoEvento = eventoid;
         edicaoMetodologiaids = [...escolha.metodologiaids];
@@ -259,13 +385,14 @@
         edicaoConteudoids = [...escolha.conteudoids];
     }
 
-    function editandoEvento(sectionid: number, eventoid: number): boolean {
-        return edicaoTopico === sectionid && edicaoEvento === eventoid;
+    function editandoEvento(sectionid: number, eventoid: number, grupo: string | null = null): boolean {
+        return edicaoTopico === sectionid && edicaoEvento === eventoid && edicaoGrupo === grupo;
     }
 
     function fecharEdicao(): void {
         edicaoTopico = null;
         edicaoEvento = null;
+        edicaoGrupo = null;
         edicaoMetodologiaids = [];
         edicaoEmentaids = [];
         edicaoConteudoids = [];
@@ -585,18 +712,30 @@
         {#if totalNoPlano === 0}
             <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas e conteúdos e depois as instruções.</p>
         {:else}
-            {#each plano.topicos as topico (topico.sectionid)}
-                {@const entradas = Object.entries(draft[topico.sectionid] ?? {})}
-                {#if entradas.length > 0}
-                    <details class="gs-pl-ed-detalhe" open>
-                        <summary>{topico.numero}. {topico.nome} · {topico.curso} ({entradas.length})</summary>
-                        <ul class="gs-pl-ed-lista-eventos">
-                            {#each entradas as [id, escolha] (id)}
-                                {@const eventoid = Number(id)}
-                                {@const aberto = editandoEvento(topico.sectionid, eventoid)}
+            <div class="gs-pl-ed-filtros">
+                <span class="sys-label" id="gs-pl-ed-organizar">Organizar por</span>
+                <div class="gs-pl-ed-chips" role="group" aria-labelledby="gs-pl-ed-organizar">
+                    {#each ORGANIZACOES as opcao (opcao.valor)}
+                        <button type="button" class="gs-pl-ed-chip" aria-pressed={organizacao === opcao.valor}
+                            onclick={() => organizarPor(opcao.valor)}>{opcao.rotulo}</button>
+                    {/each}
+                </div>
+            </div>
+            {#each gruposPlano as grupo (grupo.chave)}
+                <details class="gs-pl-ed-detalhe">
+                    <summary>{grupo.titulo} ({grupo.itens.length})</summary>
+                    <ul class="gs-pl-ed-lista-eventos">
+                        {#each grupo.itens as item (`${item.sectionid}:${item.eventoid}`)}
+                            {@const eventoid = item.eventoid}
+                            {@const escolha = item.escolha}
+                            {@const topico = { sectionid: item.sectionid, nome: tituloDoTopico(item.sectionid) }}
+                            {@const aberto = editandoEvento(topico.sectionid, eventoid, grupo.chave)}
                                 <li class="gs-pl-ed-mini">
                                     <div class="gs-pl-ed-mini-texto">
                                         <strong>{rotuloDoEvento(eventoid)}</strong>
+                                        {#if organizacao !== 'topico' && topico.nome}
+                                            <span>Tópico: {topico.nome}</span>
+                                        {/if}
                                         {#if eventoPorId.get(eventoid)?.agenda}
                                             <span>Agenda: {eventoPorId.get(eventoid)?.agenda}</span>
                                         {/if}
@@ -613,7 +752,7 @@
                                     <div class="gs-pl-ed-mini-acoes">
                                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                             aria-expanded={aberto}
-                                            onclick={() => (aberto ? fecharEdicao() : editar(topico.sectionid, eventoid))}>
+                                            onclick={() => (aberto ? fecharEdicao() : editar(topico.sectionid, eventoid, grupo.chave))}>
                                             {aberto ? 'Fechar' : 'Editar'}
                                         </button>
                                         <button type="button" class="gs-pl-ed-remover"
@@ -653,10 +792,9 @@
                                         </form>
                                     {/if}
                                 </li>
-                            {/each}
-                        </ul>
-                    </details>
-                {/if}
+                        {/each}
+                    </ul>
+                </details>
             {/each}
         {/if}
     </section>

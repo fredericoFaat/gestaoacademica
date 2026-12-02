@@ -58,6 +58,8 @@
         }[];
         /** Formulário: o que o usuário já tinha visto antes de abrir (selo "Nova", §11). */
         vistoanterior?: VistoAnterior;
+        /** Formulário com informações pessoais que o usuário não lê (§11): veio sem o conteúdo. */
+        conteudorestrito?: boolean;
         /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];

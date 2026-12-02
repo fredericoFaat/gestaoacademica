@@ -15,6 +15,7 @@
     import type { ConfigApp } from '../lib/mount';
     import Paginacao from '../lib/Paginacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import Selo from '../lib/ui/Selo.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
@@ -62,6 +63,11 @@
         return modalidade.natureza === 'enquete' ? 'Enquete' : 'Formulário';
     }
     let filtroPerfis = $state('');
+    let filtroPessoal = $state('');
+    /** Informações pessoais (§11): o conteúdo fica com o acompanhante e os perfis. */
+    function textoPessoal(modalidade: ModalidadeInforme): string {
+        return modalidade.pessoal ? 'Sim' : 'Não';
+    }
     let filtrados = $derived(modalidades.filter((modalidade) => casaFiltro(String(modalidade.id), filtroId)
         && casaFiltro(textoArquivado(modalidade.arquivado), filtroArquivado)
         && casaFiltro(modalidade.title, filtroTitulo)
@@ -69,7 +75,8 @@
         && casaFiltro(modalidade.checklistnome ?? '', filtroChecklist)
         && casaFiltro(textoCampos(modalidade), filtroCampos)
         && casaFiltro(textoNatureza(modalidade), filtroNatureza)
-        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)));
+        && casaFiltro(rotulosPerfis(modalidade.perfis), filtroPerfis)
+        && casaFiltro(textoPessoal(modalidade), filtroPessoal)));
     let totalPaginas = $derived(Math.max(1, Math.ceil(filtrados.length / POR_PAGINA)));
     // A página guardada pode passar do total depois de excluir uma modalidade.
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
@@ -154,6 +161,7 @@
                         <th scope="col">Check-list</th>
                         <th scope="col">Campos do formulário</th>
                         <th scope="col">Perfis</th>
+                        <th scope="col">Informações pessoais</th>
                         <th scope="col">Arquivado</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -166,6 +174,7 @@
                         <FiltroColuna rotulo="Check-list" bind:valor={filtroChecklist} />
                         <FiltroColuna rotulo="Campos do formulário" bind:valor={filtroCampos} />
                         <FiltroColuna rotulo="Perfis" bind:valor={filtroPerfis} />
+                        <FiltroColuna rotulo="Informações pessoais" bind:valor={filtroPessoal} />
                         <FiltroColuna rotulo="Arquivado" bind:valor={filtroArquivado} />
                         <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
                     </tr>
@@ -173,7 +182,7 @@
                 <tbody>
                     {#if visiveis.length === 0}
                         <tr>
-                            <td colspan="10" class="sys-muted gs-filtro-vazio">
+                            <td colspan="11" class="sys-muted gs-filtro-vazio">
                                 Nenhum registro encontrado com os filtros.
                             </td>
                         </tr>
@@ -194,6 +203,13 @@
                                 {/if}
                             </td>
                             <td>{rotulosPerfis(modalidade.perfis)}</td>
+                            <td>
+                                {#if modalidade.pessoal}
+                                    <Selo tom="erro" tamanho="sm">Sim</Selo>
+                                {:else}
+                                    Não
+                                {/if}
+                            </td>
                             <td>{textoArquivado(modalidade.arquivado)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

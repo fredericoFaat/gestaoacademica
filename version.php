@@ -2482,7 +2482,29 @@ $plugin->component = 'local_gestaoacademica';
 // unidade didática" (tabela `_plano_bloqueio`, curso × unidade). Bloqueado, o docente não vê o modo Edição
 // (`plano.podeeditarcronograma`) e `salvar_topico()`/`salvar_avaliacoes()` recusam (`erro_plano_edicao_bloqueada`);
 // observações e fatos (Visualização) continuam. Ação `plano_aprendizagem_bloqueio_salvar` (manage, auditada).
-$plugin->version = 2026111828;
+// 2026111829: Cronograma de aprendizagem (Edição) — a lista "Tempos de instruções no cronograma" ganha "Organizar
+// por" Tópicos, Data, Ementas, Conteúdos ou Metodologias (agrupamento só da tela; a escolha fica no localStorage).
+// 2026111830: modalidade de formulário com "Informações pessoais" (só com modalidade de fluxo Fora do fluxo e tipo
+// Formulário). O envio grava o snapshot (`_enquete.pessoal`/`pessoalperfis`) e o conteúdo (campos, anexos, check-list,
+// reenvios, respostas e pareceres) fica só com o acompanhante e os perfis da modalidade (`informes::pode_ver_conteudo`);
+// os demais, inclusive o Gestor do Moodle, veem o registro e o fluxo, com `conteudorestrito`. Schema novo.
+// 2026111831: Relatório discente › Acompanhamento sem o texto "Formulários em que … aparece como …"
+// (`AcompanhamentoInformes` com `mostrarNota={false}`; o Relatório docente mantém). Só tela.
+// 2026111832: lista "Modalidades de formulário cadastradas" com a coluna "Informações pessoais" (Sim/Não, com filtro). Só tela.
+// 2026111833: legendas Acontecimentos pessoais/profissionais sem a restrição de perfis (Pedagogo, Psicopedagogo,
+// Gestor acadêmico) e de fluxo: a modalidade de formulário que as usa exige a opção Informações pessoais
+// (erro_legenda_restrita_pessoal, também no envio). Sem schema.
+// 2026111834: Nova modalidade de formulário — campos e Subir/Descer não se sobrepõem: a grade de
+// .gs-ordenavel-campo* ganha coluna minmax(0, 1fr) (o select longo prendia a coluna na largura natural)
+// e o fieldset da coluna min-width: 0. Só tela.
+// 2026111835: campo de legenda da modalidade de formulário com "Permitir selecionar várias legendas" (multipla);
+// no Novo formulário e no Verificar do acompanhante vira MultiSelect, e o snapshot guarda valores/siglas (valor e sigla
+// em texto "A, B"), validados um a um (informes::legendas_do_valor). Sem schema.
+// 2026111836: Relatório de curso › Organização da matriz curricular — primeira coluna (Campo curricular) com largura
+// fixa de 8rem em todas as linhas (com table-layout: fixed a largura vinha só do cabeçalho, que não a tinha). Só tela.
+// 2026111837: Design de currículo › Matriz — primeira coluna (Campo curricular) com a largura fixa de 8rem da matriz do
+// Relatório de curso, em todas as linhas. Só tela.
+$plugin->version = 2026111837;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

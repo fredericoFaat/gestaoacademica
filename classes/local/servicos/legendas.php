@@ -71,21 +71,14 @@ class legendas {
     public const TIPO_ACONTECIMENTOS_PROFISSIONAIS = 'acprofissionais';
 
     /**
-     * Categorias **restritas**: fixas no código (não são excluídas e o tipo não
-     * muda), usadas pelo formulário, mas só num campo de legenda que as escolha
-     * explicitamente (o "todas as categorias" não as inclui) e numa modalidade de
-     * formulário cujos **perfis** e cuja **modalidade de fluxo** (todos os
-     * responsáveis das tarefas) são só de `PERFIS_RESTRITOS` — são dados
-     * sensíveis da vida do discente.
+     * Categorias **fixas** dos acontecimentos pessoais e profissionais: no código
+     * (não são excluídas e o tipo não muda), usadas pelo formulário só num campo de
+     * legenda que as escolha explicitamente (o "todas as categorias" não as
+     * inclui). São dados da vida do discente: a modalidade de formulário que as usa
+     * precisa ter as **informações pessoais** marcadas (§11) — não há mais
+     * restrição de perfil nem de fluxo própria destas categorias.
      */
     public const TIPOS_RESTRITOS = [self::TIPO_ACONTECIMENTOS_PESSOAIS, self::TIPO_ACONTECIMENTOS_PROFISSIONAIS];
-
-    /** Perfis que podem ver e tratar as categorias restritas. */
-    public const PERFIS_RESTRITOS = [
-        autorizacoes::PERFIL_PEDAGOGO,
-        autorizacoes::PERFIL_PSICOPEDAGOGO,
-        autorizacoes::PERFIL_GESTOR_ACADEMICO,
-    ];
 
     /**
      * A categoria é restrita?
@@ -96,29 +89,6 @@ class legendas {
     public static function categoria_restrita(int $categoriaid): bool {
         $categoria = self::categoria_por_id($categoriaid);
         return $categoria !== null && in_array((string) $categoria['tipo'], self::TIPOS_RESTRITOS, true);
-    }
-
-    /**
-     * Confere a regra das categorias restritas numa modalidade de formulário.
-     *
-     * Perfis vazios (= todos) ou com perfil fora de `PERFIS_RESTRITOS` são
-     * recusados, e cada responsável das tarefas da modalidade de fluxo precisa ter
-     * ao menos um desses perfis.
-     *
-     * @param string[] $perfis perfis gravados na modalidade de formulário
-     * @param int $tipoid modalidade de fluxo
-     */
-    public static function validar_uso_restrito(array $perfis, int $tipoid): void {
-        if (!$perfis || array_diff($perfis, self::PERFIS_RESTRITOS)) {
-            throw new \moodle_exception('erro_legenda_restrita_perfis', 'local_gestaoacademica');
-        }
-        foreach (tarefas::listar_tarefas($tipoid) as $tarefa) {
-            $perfisdele = autorizacoes::perfis_do_usuario((int) $tarefa['userid']);
-            if (!array_intersect($perfisdele, self::PERFIS_RESTRITOS)) {
-                throw new \moodle_exception('erro_legenda_restrita_fluxo', 'local_gestaoacademica', '',
-                    (string) ($tarefa['usuario'] ?: '#' . $tarefa['userid']));
-            }
-        }
     }
 
     /** Serviço que usa a legenda: lista de presença (motivo da ausência). */
