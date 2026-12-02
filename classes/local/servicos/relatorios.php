@@ -1363,8 +1363,9 @@ class relatorios {
     }
 
     /**
-     * Cursos acadêmicos vinculados ao curso Moodle atual, com unidades e avaliações
-     * recortadas para esse vínculo. Nunca retorna cursos não relacionados.
+     * Cursos acadêmicos vinculados ao curso Moodle atual, com todas as unidades didáticas
+     * do currículo e as avaliações recortadas para esse curso Moodle. Nunca retorna cursos
+     * não relacionados.
      *
      * @param int $moodlecourseid curso Moodle da página/modal
      * @return array
@@ -1389,20 +1390,18 @@ class relatorios {
                 continue;
             }
             $curso = self::detalhar_curso((int) $cursoid);
-            $unidades = array_values(array_filter($curso['vinculosuc'], static fn(array $unidade): bool =>
-                in_array($moodlecourseid, $unidade['courseids'] ?? [], true)));
-            if (!$unidades) {
+            // O curso acadêmico só entra se alguma unidade dele vincula este curso Moodle...
+            $relacionado = (bool) array_filter($curso['vinculosuc'], static fn(array $unidade): bool =>
+                in_array($moodlecourseid, $unidade['courseids'] ?? [], true));
+            if (!$relacionado) {
                 continue;
             }
-            $unidadeids = array_column($unidades, 'unidadecurricularid');
-            $curso['vinculosuc'] = $unidades;
+            // ...mas as informações do curso mostram todas as unidades didáticas do currículo
+            // (totais, carga horária e percentuais do currículo inteiro, como em detalhar_curso);
+            // as avaliações seguem recortadas para este curso Moodle.
             $curso['avaliacoes'] = array_values(array_filter($curso['avaliacoes'], static fn(array $avaliacao): bool =>
-                in_array($moodlecourseid, $avaliacao['courseids'] ?? [], true)
-                && (bool) array_intersect($unidadeids, $avaliacao['unidadeids'] ?? [])));
-            $curso['totalunidades'] = count($unidades);
-            $curso['cargahorariatotal'] = array_sum(array_column($unidades, 'cargahoraria'));
+                in_array($moodlecourseid, $avaliacao['courseids'] ?? [], true)));
             $curso['totalavaliacoes'] = count($curso['avaliacoes']);
-            $curso['percentuais'] = self::percentuais_conteudos($unidades);
             $saida[] = $curso;
         }
         return $saida;
