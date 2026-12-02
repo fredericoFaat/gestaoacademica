@@ -150,9 +150,11 @@ final class operacoes {
         'relatorio_programacao' => capabilities::VIEW,
         // Curso acadêmico: vínculo, PPC, currículo, unidades, avaliações e perfil.
         'relatorio_curso' => capabilities::VIEW,
+        // Lista de cursos do Relatório de curso (atalho da Gestão curricular), sem o resto do relatório.
+        'relatorio_cursos' => capabilities::VIEW,
         // Currículo embutido na página do curso: o serviço valida matrícula e escopo Moodle.
         'relatorio_curriculo_embutido' => null,
-        // Explorador de formação: só leitura do grafo curricular (§1).
+        // Explorador de competências: só leitura do grafo curricular (§1).
         'explorador_iniciar' => capabilities::RELATORIOS_COMUM,
         'explorador_expandir' => capabilities::RELATORIOS_COMUM,
         'explorador_buscar' => capabilities::RELATORIOS_COMUM,

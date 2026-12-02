@@ -64,7 +64,6 @@
         aoConsumirAlvo = () => {},
         somenteVisaoGeral = false,
         courseid = 0,
-        proprio = 0,
     }: {
         config: ConfigApp;
         podeGerir: boolean;
@@ -82,8 +81,6 @@
         somenteVisaoGeral?: boolean;
         /** Curso do Moodle: o seletor lista só os discentes matriculados nele. */
         courseid?: number;
-        /** Perfil do próprio usuário (discente): sem seletor, abre direto nele. */
-        proprio?: number;
     } = $props();
 
     // ---------------------------------------------------------------- tipos
@@ -1341,12 +1338,6 @@
     }
 
     onMount(() => {
-        // O próprio perfil (discente): sem lista de discentes, abre direto nele.
-        if (proprio > 0) {
-            usuarioId = proprio;
-            void carregar();
-            return;
-        }
         void carregarUsuarios();
         if (podeGerir) {
             void carregarQuestionariosTri();
@@ -1371,7 +1362,6 @@
 <svelte:window onkeydown={aoTeclar} />
 
 {#snippet corpo()}
-        {#if !proprio}
         <label class="gs-filtro gs-pd-sem-impressao">
             <span>Discente</span>
             <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
@@ -1387,7 +1377,6 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
         {:else if usuarios.length === 0}
             <p class="sys-vazio">Nenhum discente com tentativa finalizada de questionário.</p>
-        {/if}
         {/if}
 
         {#if erro}

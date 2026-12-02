@@ -1,6 +1,6 @@
 <script lang="ts">
     import Selo from '../../lib/ui/Selo.svelte';
-    // Card de um nó do Explorador de formação (Svelte Flow). Somente leitura:
+    // Card de um nó do Explorador de competências (Svelte Flow). Somente leitura:
     // o clique seleciona o nó no painel e o botão Expandir pede os vizinhos ao
     // backend. O card segue o desenho dos nós do Design de unidade didática
     // (borda lateral pela cor do tipo), com o selo Te/Pr e o código.

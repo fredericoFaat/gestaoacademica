@@ -85,7 +85,7 @@ class autorizacoes {
      *
      * O padrão reproduz o que o plugin mostrava antes da matriz: o docente com
      * designação em vigor vê os envios do Acesso e os relatórios por estudante, o
-     * usuário comum vê o Relatório discente e o Explorador de formação,
+     * usuário comum vê o Relatório discente e o Explorador de competências,
      * e quem tem a leitura do plugin (técnico acadêmico) vê tudo — junto do
      * gestor, que nunca entra na matriz. O pedagogo também não tem entrada aqui:
      * sem linha gravada ele vê **todos** os botões (tudo marcado por padrão).
@@ -240,7 +240,7 @@ class autorizacoes {
             ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_historico', 'rotulo' => 'Relatório discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Relatório docente', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de competências', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Perfil discente', 'grupo' => 'Relatórios'],
 
             // Caixa: os botões da linha e o card Avisos.
@@ -499,6 +499,7 @@ class autorizacoes {
         'relatorio_lista_docente' => ['rel_lista_presenca'],
         'relatorio_programacao' => ['rel_programacao'],
         'relatorio_curso' => ['rel_curso'],
+        'relatorio_cursos' => ['rel_curso'],
         'neuro_usuarios' => ['rel_neuro'],
         'neuro_relatorio' => ['rel_neuro'],
         // O Relatório de questionários virou o bloco Questionários do Diagnóstico

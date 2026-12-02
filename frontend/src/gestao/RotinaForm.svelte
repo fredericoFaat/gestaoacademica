@@ -97,6 +97,13 @@
     // Dia da matriz (a semana mostrada) e os dias marcados para o diário.
     let dia = $state(hojeInputData());
     let diasMarcados = $state<string[]>([]);
+    // Um diário de rotina por dia no curso acadêmico: os dias já com diário (fora o
+    // próprio, na edição) não podem ser marcados. O servidor reforça.
+    let diasOcupados = $state<Record<string, string[]>>({});
+    let diasBloqueados = $derived.by(() => {
+        const proprios = new Set(registro?.dias ?? []);
+        return (diasOcupados[String(cursoid)] ?? []).filter((d) => !proprios.has(d));
+    });
     let proximaChave = 1;
     let registros = $state<RegistroForm[]>([]);
     // Subturmas e unidades por turma, lidas sob demanda (chave `curso|turma`).
@@ -142,6 +149,7 @@
             operationApi<{
                 cursos: CursoRotina[]; tipos: TipoFluxo[]; legendas: LegendaRotina[];
                 modalidades?: ModalidadeRotina[]; categoria: string; restrito: boolean;
+                diasocupados?: Record<string, string[]>;
             }>(config.apiUrl, config.sesskey, 'rotina_dados'),
             registro
                 ? Promise.resolve(null)
@@ -164,6 +172,7 @@
         legendas = d.legendas.map((legenda) => ({ ...legenda, id: Number(legenda.id) }));
         categoria = d.categoria;
         restrito = d.restrito;
+        diasOcupados = d.diasocupados ?? {};
         if (p.ok) {
             agendas = p.agendas.map((agenda) => ({ ...agenda, id: Number(agenda.id) }));
             modalidades = p.modalidades ?? [];
@@ -460,7 +469,8 @@
                         </Alerta>
                     {:else}
                         <MatrizSelecaoEventos {config} id="gs-rt-matriz" {agendaids} {agendas} {modalidades}
-                            bind:dia selecaoDias bind:diasMarcados
+                            bind:dia selecaoDias bind:diasMarcados {diasBloqueados}
+                            motivoDiaBloqueado="já tem diário de rotina neste curso"
                             selecionados={[]} podeSelecionar={() => false} aoAlternar={() => {}}
                             mostrarSelecionados={false} aoErro={(mensagem) => (erro = mensagem)}
                             descricao="Marque os dias do diário na caixa de cada dia; os eventos são só referência.">

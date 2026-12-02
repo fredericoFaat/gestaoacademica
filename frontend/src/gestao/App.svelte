@@ -6,7 +6,7 @@
         AwardOutline,
         BadgeCheckOutline,
         BookOpenOutline,
-        BookmarkOutline,
+        BookmarkOutline, FileChartBarOutline, ShareNodesOutline,
         BookOutline,
         CalendarEditOutline,
         BookOpenReaderOutline,
@@ -104,6 +104,12 @@
     // Diário de instrução: a lista de presença com fatos observados por discente.
     import Autorizacoes from './Autorizacoes.svelte';
     import PlanoAprendizagem from './PlanoAprendizagem.svelte';
+    // Explorador de competências: grafo curricular da Gestão curricular (saiu do Relatório).
+    import ExploradorFormacao from '../relatorios/ExploradorFormacao.svelte';
+    // Relatório de curso: o relatório curricular visual (saiu do relatório de cursos).
+    import RelatorioCursoGestao from '../curricular/RelatorioCursoGestao.svelte';
+    // Perfil discente: leitura estado × traço por função cognitiva (saiu do Relatório).
+    import PerfilDiscenteGestao from '../curricular/PerfilDiscenteGestao.svelte';
 import DiarioForm from './DiarioForm.svelte';
     import RotinaForm from './RotinaForm.svelte';
     import ListaRotinas from './ListaRotinas.svelte';
@@ -189,7 +195,7 @@ import DiarioForm from './DiarioForm.svelte';
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
     // no tipo escolhido, com uma etapa só (a de cadastro).
-    type Modo = Fluxo | 'autorizacoes' | 'plano' | 'grupo' | 'turma' | 'subturma'
+    type Modo = Fluxo | 'autorizacoes' | 'plano' | 'explorador' | 'relatorio_curso' | 'perfil_discente' | 'grupo' | 'turma' | 'subturma'
         | 'setor' | 'ocupacao' | 'contexto' | 'quadro' | 'certificacao'
         | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'categoria' | 'legenda' | 'acao'
         | 'legenda_categoria'
@@ -223,7 +229,7 @@ import DiarioForm from './DiarioForm.svelte';
         'caracteristica_social', 'perfil_social', 'rotina_modalidade',
         'lista_modalidade',
         'tipo', 'checklist', 'legenda', 'legenda_categoria',
-        'metodologia', 'docencia', 'autorizacoes', 'plano',
+        'metodologia', 'docencia', 'autorizacoes', 'plano', 'explorador', 'relatorio_curso', 'perfil_discente',
         'informemodalidade', 'publicacaomodalidade',
         'agenda', 'horariomodalidade',
         'programacao', 'listapresenca', 'diario', 'rotina',
@@ -390,6 +396,20 @@ import DiarioForm from './DiarioForm.svelte';
     // Link direto `gestao.php?abrir=plano&unidadeid=N` (atalho do diário de
     // aprendizagem): o Cronograma de aprendizagem abre na unidade didática pedida.
     let planoUnidadeInicial = $state(0);
+    // Explorador de competências: aberto pelo atalho da Gestão curricular ou pelo botão
+    // do Cronograma (`?abrir=explorador`, com os filtros já marcados; consumidos uma vez).
+    let exploradorAberto = $state(false);
+    let exploradorFiltros = $state<Record<string, number[]> | null>(null);
+    /** O usuário lê o Explorador: a página manda a URL só nesse caso. */
+    let podeExplorador = $derived(Boolean((config as unknown as { exploradorUrl?: string }).exploradorUrl));
+    // Relatório de curso (Gestão curricular, abaixo de Curso): só para quem lê o
+    // relatório de curso (gestão ou `rel_curso`; a página decide em `podeRelatorioCurso`).
+    let relatorioCursoAberto = $state(false);
+    // Perfil discente (Gestão curricular, abaixo do Explorador): só para quem lê o
+    // relatório Perfil discente (a página decide em `podePerfilDiscente`).
+    let perfilDiscenteAberto = $state(false);
+    let podePerfilDiscente = $derived((config as unknown as { podePerfilDiscente?: boolean }).podePerfilDiscente === true);
+    let podeRelatorioCurso = $derived((config as unknown as { podeRelatorioCurso?: boolean }).podeRelatorioCurso === true);
     // Eventos do atalho "Montar plano" da Programação: a Edição abre marcando-os.
     let planoEventosIniciais = $state<number[]>([]);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
@@ -837,6 +857,15 @@ import DiarioForm from './DiarioForm.svelte';
         if (planoAberto) {
             return 'Cronograma de aprendizagem';
         }
+        if (exploradorAberto) {
+            return 'Explorador de competências';
+        }
+        if (relatorioCursoAberto) {
+            return 'Relatório de curso';
+        }
+        if (perfilDiscenteAberto) {
+            return 'Perfil discente';
+        }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
                 // O fluxo tem Novo livro de notas e Upload em massa na sidebar.
@@ -1033,6 +1062,9 @@ import DiarioForm from './DiarioForm.svelte';
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
         planoAberto = modo === 'plano';
+        exploradorAberto = modo === 'explorador';
+        relatorioCursoAberto = modo === 'relatorio_curso';
+        perfilDiscenteAberto = modo === 'perfil_discente';
         // Unidade didática, Ementa e Conteúdo curricular abrem o fluxo de unidades
         // na etapa única do seu cadastro (o seletor de etapas mostra só ela).
         unidadeSomente = modo === 'unidades';
@@ -1114,6 +1146,10 @@ import DiarioForm from './DiarioForm.svelte';
         docenciaAberta = false;
         autorizacoesAberta = false;
         planoAberto = false;
+        exploradorAberto = false;
+        relatorioCursoAberto = false;
+        perfilDiscenteAberto = false;
+        exploradorFiltros = null;
         // O link direto do diário vale só na abertura em que chegou; reabrir o
         // fluxo pelo atalho volta ao primeiro curso da lista.
         planoUnidadeInicial = 0;
@@ -1873,6 +1909,25 @@ import DiarioForm from './DiarioForm.svelte';
             });
             return;
         }
+        // Botão do Cronograma de aprendizagem: o Explorador já no curso, currículo,
+        // unidade e competências da unidade.
+        if (pedido.fluxo === 'explorador') {
+            const url = new URL(window.location.href);
+            for (const nome of ['abrir', 'curso', 'curriculos', 'unidadeid', 'competencias']) url.searchParams.delete(nome);
+            window.history.replaceState(window.history.state, '', url);
+            if (!podeExplorador) {
+                void tick().then(() => erro('Seu perfil não tem acesso ao Explorador de competências.'));
+                return;
+            }
+            const filtros = (pedido as unknown as { filtros?: Record<string, number[]> }).filtros ?? null;
+            void tick().then(async () => {
+                const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Explorador de competências"]')
+                    ?? document.body;
+                await abrir(atalho, 'explorador');
+                exploradorFiltros = filtros;
+            });
+            return;
+        }
         if (pedido.fluxo !== 'diario' && pedido.fluxo !== 'listapresenca') return;
         const fluxo = pedido.fluxo;
         const rotulo = fluxo === 'diario' ? 'Diário de aprendizagem' : 'Lista de presença';
@@ -1947,7 +2002,7 @@ import DiarioForm from './DiarioForm.svelte';
             return valor === 'novo' || (valor === 'upload' && config.podeGerirPublicacao === true);
         }
         // Cronograma de aprendizagem: uma leitura só, sem upload nem lista.
-        if (planoAberto) {
+        if (planoAberto || exploradorAberto || relatorioCursoAberto || perfilDiscenteAberto) {
             return valor === 'novo';
         }
         // Sem view (ou na gestão restrita) só os serviços de envio abrem, e todos
@@ -2354,6 +2409,18 @@ import DiarioForm from './DiarioForm.svelte';
             <BookmarkOutline />
         </button>
         {/if}
+        {#if podeExplorador}
+        <!-- Explorador de competências: logo abaixo do Currículo (saiu do Relatório). -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Explorador de competências', aoAbrir: (elemento) => abrir(elemento, 'explorador') }} aria-label="Explorador de competências">
+            <ShareNodesOutline />
+        </button>
+        {/if}
+        {#if podePerfilDiscente}
+        <!-- Perfil discente: logo abaixo do Explorador de competências (saiu do Relatório). -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil discente', aoAbrir: (elemento) => abrir(elemento, 'perfil_discente') }} aria-label="Perfil discente">
+            <BrainOutline />
+        </button>
+        {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
         <!-- 5. Projeto pedagógico de curso, modalidade de curso e curso
@@ -2372,6 +2439,12 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('curso')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Curso', aoAbrir: (elemento) => abrir(elemento, 'curso') }} aria-label="Curso">
             <GraduationCapOutline />
+        </button>
+        {/if}
+        {#if podeRelatorioCurso}
+        <!-- Relatório de curso: logo abaixo de Curso (saiu do relatório de cursos). -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Relatório de curso', aoAbrir: (elemento) => abrir(elemento, 'relatorio_curso') }} aria-label="Relatório de curso">
+            <FileChartBarOutline />
         </button>
         {/if}
         </div>
@@ -2655,6 +2728,15 @@ import DiarioForm from './DiarioForm.svelte';
                     {/if}
                 {:else if autorizacoesAberta && secaoAtiva === 'novo'}
                     <Autorizacoes {config} aoSalvo={sucesso} aoErro={erro} />
+                {:else if perfilDiscenteAberto && secaoAtiva === 'novo'}
+                    <PerfilDiscenteGestao {config} podeGerir={config.podeGerir === true} />
+                {:else if relatorioCursoAberto && secaoAtiva === 'novo'}
+                    <RelatorioCursoGestao {config} />
+                {:else if exploradorAberto && secaoAtiva === 'novo'}
+                    {#key exploradorFiltros}
+                        <ExploradorFormacao config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                            filtrosIniciais={exploradorFiltros} naPagina />
+                    {/key}
                 {:else if planoAberto && secaoAtiva === 'novo'}
                     <PlanoAprendizagem {config} unidadeinicial={planoUnidadeInicial}
                         eventosiniciais={planoEventosIniciais}

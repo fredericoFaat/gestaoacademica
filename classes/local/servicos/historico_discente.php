@@ -955,6 +955,7 @@ class historico_discente {
                     'cargahoraria' => (float) $unidade['cargahoraria'],
                     'descricao' => (string) ($unidade['descricao'] ?? ''),
                     'tipo' => (string) ($unidade['tipo'] ?? ''),
+                    'tiponome' => (string) ($unidade['tiponome'] ?? ''),
                     'modulo' => (string) ($unidade['modulo'] ?? ''),
                     'periodo' => (string) ($unidade['periodo'] ?? ''),
                     'campo' => (string) ($unidade['campo'] ?? ''),
@@ -1087,7 +1088,7 @@ class historico_discente {
             return [];
         }
 
-        $sql = "SELECT u.id, u.title, u.sigla, u.description, t.title AS tipo,
+        $sql = "SELECT u.id, u.title, u.sigla, u.description, t.title AS tipo, t.name AS tiponome,
                        v.cargahoraria, mt.title AS modulo, pt.title AS periodo,
                        v.campo, v.prerequisitoids, v.sortorder, v.ordemementas
                   FROM {local_gestaoacademica_curriculo_vinculo} v
@@ -1105,6 +1106,8 @@ class historico_discente {
                 'codigo' => (string) ($registro->sigla ?? $registro->title),
                 'descricao' => (string) ($registro->description ?? ''),
                 'tipo' => (string) ($registro->tipo ?? ''),
+                // Nome da modalidade da unidade (Disciplina, Projeto didático...).
+                'tiponome' => (string) ($registro->tiponome ?? ''),
                 'modulo' => (string) ($registro->modulo ?? ''),
                 'periodo' => (string) ($registro->periodo ?? ''),
                 'campo' => (string) ($registro->campo ?? ''),

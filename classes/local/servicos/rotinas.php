@@ -619,6 +619,22 @@ class rotinas {
         if (!$dias) {
             throw new \moodle_exception('erro_rotina_sem_dias', 'local_gestaoacademica');
         }
+        // **Um diário de rotina por dia** no curso acadêmico: o dia já usado por outro
+        // diário do curso recusa a gravação (na edição, o próprio não conta). A trava
+        // por curso fica até o fim da requisição (o commit vem depois).
+        $trava = \core\lock\lock_config::get_lock_factory('local_gestaoacademica')
+            ->get_lock('rotina_curso_' . $cursoid, 10);
+        if (!$trava) {
+            throw new \moodle_exception('erro_rotina_dia_ocupado', 'local_gestaoacademica');
+        }
+        \core_shutdown_manager::register_function(static function () use ($trava): void {
+            $trava->release();
+        });
+        $repetidos = array_values(array_intersect($dias, self::dias_ocupados($cursoid, $editando ? $enqueteid : 0)));
+        if ($repetidos) {
+            throw new \moodle_exception('erro_rotina_dia_com_diario', 'local_gestaoacademica', '',
+                implode(', ', array_map(static fn(string $dia): string => date('d/m/Y', strtotime($dia)), $repetidos)));
+        }
 
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
@@ -904,6 +920,30 @@ class rotinas {
      * @param mixed $lista
      * @return string[]
      */
+    /**
+     * Dias já usados por outro diário de rotina do mesmo curso acadêmico (um diário
+     * de rotina por dia, em cada curso).
+     *
+     * @param int $cursoid
+     * @param int $exceto enquete do diário em edição (0 = nenhum)
+     * @return string[] dias aaaa-mm-dd, em ordem
+     */
+    public static function dias_ocupados(int $cursoid, int $exceto = 0): array {
+        global $DB;
+        $dias = [];
+        foreach ($DB->get_records(self::TABELA, ['cursoid' => $cursoid], '', 'id, enqueteid, dias') as $rotina) {
+            if ((int) $rotina->enqueteid === $exceto) {
+                continue;
+            }
+            foreach (self::dias_gravados($rotina->dias ?? '') as $dia) {
+                $dias[$dia] = true;
+            }
+        }
+        $dias = array_keys($dias);
+        sort($dias);
+        return $dias;
+    }
+
     private static function normalizar_dias($lista): array {
         $saida = [];
         foreach (is_array($lista) ? $lista : [] as $texto) {

@@ -97,7 +97,7 @@ final class roteador {
             resposta::enviar(['ok' => false, 'error' => get_string('api_erro_operacao_desconhecida', 'local_gestaoacademica')], 400);
         }
 
-        if (!self::liberada_ao_tecnico($action, $payload) && !self::leitura_propria($action, $payload)) {
+        if (!self::liberada_ao_tecnico($action, $payload)) {
             self::autorizar($action, $operacoes[$action]);
         }
 
@@ -178,31 +178,9 @@ final class roteador {
         return false;
     }
 
-    /** Operações que o discente pode chamar sobre o próprio perfil (`userid` dele). */
-    private const LEITURA_PROPRIA = ['neuro_relatorio', 'cognitivo_parecer_listar'];
-
-    /**
-     * Leitura do próprio perfil discente pelo discente (Visão geral do perfil
-     * discente na página do curso do formato Moderno): o discente não lê
-     * relatórios (§15), mas lê o **próprio** perfil cognitivo e os pareceres
-     * **publicados** sobre ele. Vale só para o `userid` da sessão.
-     *
-     * @param string $action
-     * @param array $payload
-     * @return bool
-     */
-    public static function leitura_propria(string $action, array $payload): bool {
-        global $USER;
-        $userid = (int) $USER->id;
-        return in_array($action, self::LEITURA_PROPRIA, true)
-            && $userid > 0
-            && (int) ($payload['userid'] ?? 0) === $userid
-            && in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario($userid), true);
-    }
-
     /**
      * O usuário da sessão lê o relatório Perfil discente pelas regras normais
-     * (sem a exceção da leitura do próprio perfil).
+     * (o discente só com esse perfil nunca lê; nem o próprio perfil).
      *
      * @return bool
      */
@@ -211,6 +189,21 @@ final class roteador {
         return !autorizacoes::somente_discente((int) $USER->id)
             && (capabilities::can_view_relatorios_discente()
                 || autorizacoes::permite_operacao('neuro_relatorio', (int) $USER->id));
+    }
+
+    /**
+     * O usuário da sessão lê o relatório de curso (informações do curso no
+     * currículo embutido da página do curso): a gestão ou quem tem a chave
+     * `rel_curso` na matriz. O discente só com esse perfil nunca lê.
+     *
+     * @return bool
+     */
+    public static function le_relatorio_curso(): bool {
+        global $USER;
+        $userid = (int) $USER->id;
+        return capabilities::tem_perfil($userid)
+            && !autorizacoes::somente_discente($userid)
+            && (capabilities::can_manage() || autorizacoes::pode('rel_curso', $userid));
     }
 
     /**

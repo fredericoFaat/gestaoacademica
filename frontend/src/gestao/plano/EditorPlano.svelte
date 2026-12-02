@@ -22,7 +22,7 @@
      * reaplicar as escolhas aos demais.
      *
      * O rascunho é da unidade (tópico → evento → escolhas) e só vai ao servidor no
-     * **Salvar plano** (`plano_aprendizagem_topico_salvar`, uma chamada por tópico
+     * **Salvar cronograma** (`plano_aprendizagem_topico_salvar`, uma chamada por tópico
      * alterado, com a confirmação do §9): o serviço substitui a lista do tópico,
      * então a gravação manda a lista **completa** de cada tópico alterado — os
      * eventos que não mudaram continuam no plano.
@@ -532,7 +532,7 @@
                         </label>
                         {#if nosTopicos.length > 0}
                             <p class="gs-pl-ed-evento-plano">
-                                <Selo tom="sucesso" tamanho="sm">✓ No plano</Selo>
+                                <Selo tom="sucesso" tamanho="sm">✓ No cronograma</Selo>
                                 {nosTopicos.map((topico) => `${topico.numero}. ${topico.nome}`).join(' · ')}
                             </p>
                         {/if}
@@ -581,7 +581,7 @@
 
     <!-- O plano do rascunho, tópico a tópico (o que o Salvar grava) -->
     <section class="gs-pl-ed-plano" aria-labelledby="gs-pl-ed-plano-titulo">
-        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Tempos de instruções no plano ({totalNoPlano})</h5>
+        <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Tempos de instruções no cronograma ({totalNoPlano})</h5>
         {#if totalNoPlano === 0}
             <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas e conteúdos e depois as instruções.</p>
         {:else}
@@ -671,7 +671,7 @@
                 onclick={carregarRascunho}>Desfazer</button>
             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                 disabled={!alterado || salvando} aria-busy={salvando}
-                onclick={() => (confirmando = true)}>Salvar plano</button>
+                onclick={() => (confirmando = true)}>Salvar cronograma</button>
         </div>
     </div>
 {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
     import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Explorador de formação (atalho do cartão de Relatório), no drawer do
+     * Explorador de competências (atalho do cartão de Relatório), no drawer do
      * assistente, aberto pelo canto esquerdo (§12).
      *
      * O grafo é expansível: começa nos cursos acadêmicos e cada nó busca os
@@ -21,8 +21,14 @@
     import { TelaCheia } from './explorador/telaCheia.svelte';
     import { CompressOutline, ExpandOutline } from 'flowbite-svelte-icons';
 
-    let { config, naPagina = false, aoFechar = () => {} }: {
+    let { config, naPagina = false, aoFechar = () => {}, filtrosIniciais = null }: {
         config: ConfigApp;
+        /**
+         * Filtros pré-marcados na primeira carga (o Cronograma de aprendizagem abre o
+         * Explorador já no curso, currículo, unidade e competências da unidade). Só os
+         * ids que existem no grafo entram.
+         */
+        filtrosIniciais?: Partial<Record<string, number[]>> | null;
         /**
          * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
          * preso — a navegação da página continua disponível.
@@ -330,7 +336,13 @@
     const tela = new TelaCheia(() => void tick().then(() => canvas?.ajustar()));
 
     onMount(() => {
-        void iniciar();
+        void iniciar().then(() => {
+            if (!filtrosIniciais) return;
+            for (const { tipo } of FILTROS) {
+                const existentes = new Set(nos.filter((no) => no.tipo === tipo).map((no) => no.id));
+                filtros[tipo] = (filtrosIniciais[tipo] ?? []).map(Number).filter((id) => existentes.has(id));
+            }
+        });
         if (!naPagina) {
             void tick().then(() => painel?.focus());
         }
@@ -522,7 +534,7 @@
     <div class="gs-explorador-area" class:gs-explorador-tela-cheia={tela.ativa}
         class:gs-explorador-tela-cheia-reserva={tela.ativa && !tela.nativa} bind:this={areaTela}>
         {#if tela.ativa}
-            <p class="gs-explorador-tela-cheia-titulo">Explorador de formação</p>
+            <p class="gs-explorador-tela-cheia-titulo">Explorador de competências</p>
         {/if}
         <div class="gs-explorador-barra">
             <div class="gs-explorador-acoes">
@@ -568,7 +580,7 @@
                     {#if modo === 'mapa'}
                         <CanvasExplorador bind:this={canvas} nos={nosVisiveis} arestas={arestasVisiveis}
                             {selecionado} {destacados}
-                            {expandindo} arrastavel aoMover={mover} rotulo="Explorador de formação"
+                            {expandindo} arrastavel aoMover={mover} rotulo="Explorador de competências"
                             vazio="Nenhum cadastro com os filtros escolhidos."
                             aoSelecionar={selecionar} aoExpandir={(no) => void expandir(no)} />
                     {:else}
@@ -671,7 +683,7 @@
     <!-- Seção do Relatório detalhado: o explorador abre no painel da página,
          sem drawer e sem camada (§1). -->
     <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
-    <section class="gs-painel-relatorio" aria-label="Explorador de formação">
+    <section class="gs-painel-relatorio" aria-label="Explorador de competências">
         <div class="gs-explorador-corpo">
             {@render corpo()}
         </div>
@@ -682,7 +694,7 @@
         aria-labelledby="gs-explorador-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-explorador-titulo">Explorador de formação</h2>
+                <h2 id="gs-explorador-titulo">Explorador de competências</h2>
                 <p class="sys-muted">
                     Do curso ao conteúdo curricular e às competências — expanda os nós
                     para percorrer currículo, ementas, conteúdos, perfis e contextos.

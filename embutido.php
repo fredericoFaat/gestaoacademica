@@ -31,9 +31,9 @@
  *   (`embutido.php?fluxo=rotina&eventoid=N`): o diário de rotina já no curso
  *   acadêmico da agenda do evento e com o dia marcado na matriz;
  * - no botão "Perfil discente" da página do curso (`embutido.php?fluxo=perfil&courseid=N`):
- *   só a Visão geral do Perfil discente (bundle de relatórios), somente leitura — quem
- *   lê esse relatório escolhe entre os discentes matriculados no curso; o discente vê o
- *   próprio perfil.
+ *   só a Visão geral do Perfil discente (bundle de relatórios), somente leitura — só
+ *   para quem lê esse relatório, que escolhe entre os discentes matriculados no curso; o
+ *   discente não vê o perfil discente (nem o próprio).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -65,16 +65,14 @@ $PAGE->set_pagelayout('embedded');
 
 // Visão geral do perfil discente: bundle de relatórios, só a aba Visão geral.
 if ($fluxo === 'perfil') {
+    // Só quem lê o relatório Perfil discente; o discente não vê o perfil (nem o próprio).
     $lerelatorio = \local_gestaoacademica\local\api\roteador::le_perfil_discente();
-    $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
     $config = [
         'section' => $section,
         'embutido' => 'perfil',
-        'permitido' => $lerelatorio || $discente,
-        // Quem lê o relatório escolhe entre os matriculados no curso; o discente
-        // vê o próprio perfil (sem seletor).
+        'permitido' => $lerelatorio,
+        // Quem lê o relatório escolhe entre os matriculados no curso.
         'courseid' => $lerelatorio ? $courseid : 0,
-        'proprio' => $lerelatorio ? 0 : (int) $USER->id,
         'sesskey' => sesskey(),
         'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     ];
@@ -90,13 +88,10 @@ if ($fluxo === 'perfil') {
 
 if ($fluxo === 'curriculo') {
     $contexto = $courseid > 0 ? \context_course::instance($courseid, IGNORE_MISSING) : null;
-    $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
-    // Matrícula ativa ou moodle/course:view (gerentes): moodle/course:view sozinho
-    // barraria os discentes, que não têm essa capacidade.
-    $lecurso = $contexto && can_access_course(get_course($courseid), null, '', true);
-    $permitidocurriculo = $lecurso && ($discente
-        ? is_enrolled($contexto, $USER, '', true)
-        : (autorizacoes::pode('rel_curso') || capabilities::can_manage()));
+    // Só quem lê o relatório de curso (gestão ou `rel_curso`); o discente não vê as
+    // informações do curso. Acesso ao curso: matrícula ativa ou moodle/course:view.
+    $permitidocurriculo = $contexto && \local_gestaoacademica\local\api\roteador::le_relatorio_curso()
+        && can_access_course(get_course($courseid), null, '', true);
     $config = [
         'section' => $section,
         'embutido' => 'curriculo',
@@ -137,6 +132,11 @@ $config = [
     'podeVer' => capabilities::can_view() || !$somenteacesso,
     'perfilAcesso' => autorizacoes::perfil_do_usuario(),
     'perfisAcesso' => autorizacoes::perfis_do_usuario(),
+    // Explorador de competências (Gestão curricular): o atalho e o botão "Abrir no
+    // Explorador de competências" do Cronograma só para quem lê o Explorador (perfil que
+    // não seja só discente + chave `rel_explorador`); vazio esconde os dois.
+    'exploradorUrl' => capabilities::pode_relatorios() && autorizacoes::pode('rel_explorador')
+        ? menu::url(menu::SECTION_GESTAO)->out(false) : '',
     'autorizacoes' => [
         'perfil' => autorizacoes::perfil_do_usuario(),
         'perfis' => autorizacoes::perfis_do_usuario(),

@@ -1,5 +1,5 @@
 /**
- * Tela cheia do canvas do Explorador de formação.
+ * Tela cheia do canvas do Explorador de competências.
  *
  * Usa a Fullscreen API quando o navegador permite; sem ela (iOS, iframe sem
  * permissão) a tela marca `ativa` sem `nativa` e o componente cobre a página

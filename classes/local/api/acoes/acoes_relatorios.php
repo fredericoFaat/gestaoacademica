@@ -209,6 +209,11 @@ final class acoes_relatorios {
                 )]);
                 return true;
 
+            case 'relatorio_cursos':
+                // Só a lista dos cursos do Relatório de curso (atalho da Gestão curricular).
+                resposta::enviar(['ok' => true, 'cursos' => relatorios::resumo_cursos()]);
+                return true;
+
             case 'relatorio_curso':
                 // Curso acadêmico: a chave é a do relatório de cursos (GA-06).
                 if (!autorizacoes::pode('rel_curso', (int) $USER->id) && !capabilities::can_manage()) {
@@ -222,19 +227,17 @@ final class acoes_relatorios {
             case 'relatorio_curriculo_embutido':
                 $moodlecourseid = (int) ($payload['courseid'] ?? 0);
                 $contexto = \context_course::instance($moodlecourseid, IGNORE_MISSING);
-                $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
-                $temrelatoriocurso = autorizacoes::pode('rel_curso', (int) $USER->id) || capabilities::can_manage();
-                // can_access_course: matrícula ativa ou moodle/course:view (os discentes
-                // não têm moodle/course:view).
-                if (!$contexto || !can_access_course(get_course($moodlecourseid), null, '', true)
-                    || ($discente ? !is_enrolled($contexto, $USER, '', true) : !$temrelatoriocurso)) {
+                // Só quem lê o relatório de curso (gestão ou `rel_curso`): o discente não vê as
+                // informações do curso. can_access_course: matrícula ativa ou moodle/course:view.
+                if (!$contexto || !\local_gestaoacademica\local\api\roteador::le_relatorio_curso()
+                    || !can_access_course(get_course($moodlecourseid), null, '', true)) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
                 resposta::enviar(['ok' => true, 'cursos' => relatorios::curriculo_do_curso_moodle($moodlecourseid)]);
                 return true;
 
             case 'explorador_iniciar':
-                // Explorador de formação: os pontos de partida do grafo.
+                // Explorador de competências: os pontos de partida do grafo.
                 resposta::enviar(['ok' => true] + explorador::iniciar());
                 return true;
 
@@ -254,7 +257,7 @@ final class acoes_relatorios {
                 return true;
 
             case 'explorador_tudo':
-                // Explorador de formação: o grafo inteiro já expandido.
+                // Explorador de competências: o grafo inteiro já expandido.
                 resposta::enviar(['ok' => true] + explorador::expandir_tudo());
                 return true;
 
@@ -345,18 +348,10 @@ final class acoes_relatorios {
                 return true;
 
             case 'cognitivo_parecer_listar':
-                // Leitura do próprio perfil pelo discente (`roteador::leitura_propria`):
-                // só os pareceres publicados, sem rascunhos nem arquivados.
-                $alvoparecer = (int) ($payload['userid'] ?? 0);
-                $soproprio = $alvoparecer === (int) $USER->id && !\local_gestaoacademica\local\api\roteador::le_perfil_discente();
                 $pareceres = \local_gestaoacademica\local\servicos\cognitivo_parecer::listar(
-                    $alvoparecer,
-                    !$soproprio && !empty($payload['incluirarquivados'])
+                    (int) ($payload['userid'] ?? 0),
+                    !empty($payload['incluirarquivados'])
                 );
-                if ($soproprio) {
-                    $pareceres = array_values(array_filter($pareceres, static fn(array $parecer): bool =>
-                        ($parecer['status'] ?? '') === 'publicado'));
-                }
                 resposta::enviar(['ok' => true, 'pareceres' => $pareceres]);
                 return true;
 

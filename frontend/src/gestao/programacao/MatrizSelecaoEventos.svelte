@@ -59,6 +59,8 @@
         mostrarSelecionados = true,
         selecaoDias = false,
         diasMarcados = $bindable([]),
+        diasBloqueados = [],
+        motivoDiaBloqueado = '',
         resumo = $bindable({ eventos: 0, avulsos: 0, unidades: 0 }),
     }: {
         config: ConfigApp;
@@ -106,6 +108,9 @@
         selecaoDias?: boolean;
         /** Dias marcados (`aaaa-mm-dd`) no modo `selecaoDias`. */
         diasMarcados?: string[];
+        /** Dias que não podem ser marcados no modo `selecaoDias`, com o motivo. */
+        diasBloqueados?: string[];
+        motivoDiaBloqueado?: string;
         /** Totais da semana (já com o filtro), para os indicadores da barra. */
         resumo?: ResumoEventos;
     } = $props();
@@ -349,7 +354,8 @@
     <FaixaMatriz modalidades={nomesModalidades} {dia} />
     <GradeSemana bind:dia dias={diasDaSemana} {carregando} {erro}
         aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
-        marcavel={selecaoDias} recolhidos bind:marcados={diasMarcados} motivoMarca="no diário">
+        marcavel={selecaoDias} recolhidos bind:marcados={diasMarcados} motivoMarca="no diário"
+        bloqueados={diasBloqueados} motivoBloqueio={motivoDiaBloqueado}>
         {#snippet ferramentas()}
             <CampoFiltro bind:valor={filtro} />
         {/snippet}

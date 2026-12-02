@@ -223,6 +223,8 @@ export interface ListaPresencaEdicao {
     // A modalidade de fluxo é a da modalidade escolhida: o servidor também a deriva e
     // ignora o `tipoid` do cliente.
     let editando = $derived((registro?.enqueteid ?? 0) > 0);
+    /** Eventos da lista em edição: a própria lista não conta na regra de uma lista por evento. */
+    let eventosDoRegistro = $derived(new Set((registro?.eventos ?? []).map((e) => Number(e.eventoid))));
     $effect(() => {
         // Na edição o fluxo já foi copiado: vale o tipo gravado na lista.
         tipoid = editando ? Number(registro?.tipoid ?? 0) : Number(modalidadeSelecionada?.tipoid ?? 0);
@@ -417,8 +419,17 @@ export interface ListaPresencaEdicao {
      * eventos precisam estar no mesmo curso do Moodle. A designação de docente
      * não libera a seleção — o docente designado é quem recebe a lista.
      */
+    /**
+     * Uma lista de presença por evento: o evento que já tem lista não entra (na edição,
+     * os eventos da própria lista continuam livres). O servidor reforça.
+     */
+    function jaTemLista(evento: ListaPresencaEventoMoodle): boolean {
+        return Number(evento.listas ?? 0) > 0 && !eventosDoRegistro.has(evento.id);
+    }
+
     function podeSelecionar(evento: ListaPresencaEventoMoodle): boolean {
         if (idsSelecionados.has(evento.id)) return true;
+        if (jaTemLista(evento)) return false;
         if (!pertenceAoEvento(evento) || !noPrazo(evento) || !tipoSelecionado) return false;
         return mesmoEncontro(evento) && cursosEmComum([...selecionados, evento]).length > 0;
     }
@@ -1051,7 +1062,12 @@ export interface ListaPresencaEdicao {
                         aoErro={(mensagem) => (erro = mensagem)}>
                         {#snippet selos(evento, marcado)}
                             <!-- Quantas listas de presença já registram este evento. -->
-                            <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
+                            {#if !marcado && jaTemLista(evento)}
+                                <!-- Uma lista de presença por evento. -->
+                                <Selo tom="aviso" tamanho="sm">Já tem lista de presença</Selo>
+                            {:else}
+                                <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
+                            {/if}
                             <!-- Fora da subturma do evento: só com "Presença de turma". -->
                             {#if !marcado && !evento.souestudante}
                                 <Selo tom="aviso" tamanho="sm">Sem subturma</Selo>

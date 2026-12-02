@@ -170,7 +170,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
   **seções próprias** (**Perfil cognitivo**, com seletor de
   estudante, a leitura estado × traço por função e parecer com `manage` —,
-  **Explorador de formação** e **Relatório discente**, que traz no fim
+  **Explorador de competências** e **Relatório discente**, que traz no fim
   o **Diagnóstico discente** (presença, metodologias, avaliações e o bloco
   **Questionários**)) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
@@ -180,7 +180,7 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   ordem: **Dashboard** — divisor — **Formulários**, **Avisos**, **Enquetes**,
   **Programação**, **Listas de presença**, **Diários de instrução**, **Diários de
   rotina**, **Cursos** — divisor — **Relatório discente**, **Relatório docente** —
-  divisor — **Explorador de formação** e **Perfil cognitivo** (leitura estado ×
+  divisor — **Explorador de competências** e **Perfil cognitivo** (leitura estado ×
   traço por função, §16). A fonte é `SIDEBAR_RELATORIO` no `RelatoriosPainel`
   (`separador` = divisor antes do item); quando o perfil não vê o item que abre um
   bloco, o divisor passa para o próximo item visível. O **Diagnóstico discente** mora no fim do **Histórico acadêmico
@@ -472,7 +472,7 @@ gestaoacademica/
 │   │                           # historico_discente.php (relatório discente),
 │   │                           # classificador.php (itens avaliativos),
 │   │                           # metodologias.php (metodologia didática Metodologia_)
-│   │                           # e explorador.php (grafo do Explorador de formação),
+│   │                           # e explorador.php (grafo do Explorador de competências),
 │   │                           # tri.php (TRI: matriz, calibração Rasch, θ e parâmetros),
 │   │                           # autorizacoes.php (matriz de botões por perfil),
 │   │                           # docencias.php (designação do docente e vigência),
@@ -512,7 +512,7 @@ gestaoacademica/
 │       │   │                   # DetalheListaPresenca, DetalheCursoAcademico, DetalheProgramacao e
 │       │   │                   # MetricasFluxo (bloco "Métricas do fluxo" do informe e do registro)
 │       │   ├── dashboard/      # card do Dashboard: KPIs, gráficos, atalhos, pendentes e alertas
-│       │   └── explorador/     # Explorador de formação: canvas Svelte Flow e card do nó
+│       │   └── explorador/     # Explorador de competências: canvas Svelte Flow e card do nó
 │       ├── analises/           # AnalisesEnquete + DialogoParecer (montado pelo Relatório e pela Caixa)
 │       └── arquivo/            # ArquivoEnquete.svelte (montado pelo Relatório e pela Caixa)
 └── amd/build/                  # BUNDLES COMPILADOS (versionados)
@@ -5016,6 +5016,10 @@ vazia = ausente sem motivo, como no formulário).
     O texto vem de `lib/ReprogramacaoEvento.svelte` + `lib/reprogramacao.ts`; a
     gravação da programação não envia o campo.
 
+    **Um diário de aprendizagem por evento e um diário de rotina por dia** (versão `2026111825`): `diarios::salvar()` recusa evento cujo diário foi registrado por outra pessoa (`erro_diario_evento_com_diario`; quem registrou regrava o seu e a gestão regrava qualquer um), e `rotinas::salvar()` recusa dia que já está em outro diário de rotina do **mesmo curso acadêmico** (`erro_rotina_dia_com_diario`, com as datas; na edição o próprio não conta). As duas gravações têm trava `lock_config` (por evento / por curso) até o fim da requisição. Na tela, `eventos_do_mes()` devolve `diarioautores` e o `DiarioForm` bloqueia o evento com o selo **Já tem diário de aprendizagem**; `rotina_dados` devolve `diasocupados` por curso e o `RotinaForm` passa `diasBloqueados` à matriz (`GradeSemana` com `bloqueados`: a caixa do dia fica desabilitada e o "Marcar a semana" pula esses dias).
+
+    **Uma lista de presença por evento** (versão `2026111824`): `salvar_lista()` recusa evento que já esteja em outra lista (`erro_lista_presenca_evento_com_lista`; na edição a própria lista não conta), com trava `lock_config` por evento mantida até o fim da requisição (`erro_lista_presenca_evento_ocupado`) para duas gravações simultâneas não passarem juntas. Vale para o formulário e para a importação CSV. Na matriz do `ListaPresencaForm` o evento com lista não é selecionável e mostra o selo **Já tem lista de presença** (`jaTemLista()`).
+
     **Vários eventos, um encontro**: a lista aceita eventos de **agendas
     diferentes** desde que sejam do **mesmo dia**, com o **mesmo início e
     término** e ao menos uma **unidade didática em comum**. A tela bloqueia o
@@ -6227,7 +6231,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
 - **Telas** (`gestao/PlanoAprendizagem.svelte` + `gestao/plano/`): dois botões de modo
   (Visualização e Edição; a **Execução** saiu em `2026111766`)
   — só para quem edita a unidade; quem não edita cai direto na Visualização:
-  - **Edição do plano** (`plano/EditorPlano.svelte`, na disposição da referência
+  - **Edição do cronograma** (`plano/EditorPlano.svelte`, na disposição da referência
     `planoAprendizagem.png`), em **dois passos e em ciclos**: primeiro as
     **escolhas** — um ou mais **tópicos** do curso do Moodle (caixas de seleção à
     esquerda, agrupados pelo curso, com Todos/Nenhum e a contagem do plano), as
@@ -6287,6 +6291,12 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   edição ou confirmação aberta): a mudança entra na consulta seguinte.
 - **Modo inicial**: o Plano abre na **Visualização** para todos (é o primeiro botão de
   modo); o atalho **Montar plano** (`?abrir=plano&unidadeid=N`) abre na **Edição**.
+- **Explorador no Cronograma em modal** (versão `2026111826`): o botão "Abrir no Explorador de competências" da aba Competências do perfil abre o `ExploradorFormacao` num `<dialog>` (`.sys-caixa-dialogo.gs-modal-explorador`, quase a tela toda) dentro do próprio `VisualizacaoPlano`, com `filtrosIniciais` (curso, currículos da unidade, unidade e competências dos conteúdos dela); Esc/Fechar desmontam e devolvem o foco ao botão. O botão segue condicionado a `exploradorUrl` (permissão) e recebe a configuração da API por `configApi`. O link `gestao.php?abrir=explorador` continua aceito, sem uso no Cronograma.
+- **Perfil discente na Gestão curricular** (versão `2026111823`): o item **Perfil discente** saiu da sidebar do Relatório detalhado e virou o atalho do grupo **Gestão curricular** logo abaixo do **Explorador de competências** (modo `perfil_discente`, `curricular/PerfilDiscenteGestao.svelte`, que monta o mesmo `NeuroRelatorio` na página e define `gs-num`/`gs-numero`/`gs-oculto`, utilitários do CSS do Relatório que a Gestão não carrega). Aparece com `podePerfilDiscente` (gestao.php, `roteador::le_perfil_discente()`); parecer e calibração com `podeGerir`. As leituras (`neuro_*`, `tri_*`, `cognitivo_*`) e a chave `rel_neuro` não mudaram; o Perfil discente embutido na página do curso (`PerfilEmbutido`) continua. O texto sobre o Perfil discente na sidebar do Relatório é histórico.
+- **Relatório de curso na Gestão curricular** (versão `2026111822`): o item **Relatórios** da bottom navigation do relatório de cursos (card `#gs-curso-relatorios`, curso acadêmico → `RelatorioCurricular` com Imprimir/PDF) saiu do Relatório; o relatório de cursos ficou só com **Indicadores**. Ele virou o atalho **Relatório de curso** do grupo **Gestão curricular**, logo abaixo de **Curso** (modo `relatorio_curso`, `curricular/RelatorioCursoGestao.svelte`, na página), com a lista pela leitura `relatorio_cursos` (`relatorios::resumo_cursos()`) e o detalhe por `relatorio_curso`, as duas com a chave `rel_curso`; a impressão leva só o relatório (`body.gs-imprimindo-curso`). O atalho aparece com `podeRelatorioCurso` (gestao.php, `roteador::le_relatorio_curso()`). O texto sobre o card Relatórios do relatório de cursos mais abaixo é histórico.
+- **Explorador de competências na Gestão curricular** (versão `2026111821`): o Explorador saiu do Relatório (item da sidebar, seção e `relatorio.php?secao=explorador`) e é um atalho do grupo **Gestão curricular** logo abaixo do **Currículo** (modo `explorador` do App da Gestão, aberto na página, `ExploradorFormacao` com `naPagina`). O atalho e o botão do Cronograma aparecem só com `exploradorUrl` (gestao.php/embutido.php: `pode_relatorios()` e a chave `rel_explorador`, que continua na matriz com o mesmo nome e as mesmas regras); o botão abre `gestao.php?abrir=explorador&curso=&curriculos=&unidadeid=&competencias=`. O que vem abaixo sobre o Explorador no Relatório é histórico.
+- **Abrir no Explorador de competências** (versão `2026111820`): a aba Competências do perfil tem o botão que abre `relatorio.php?secao=explorador&curso=&curriculos=&unidade=&competencias=` numa nova aba, com o Explorador já filtrado no curso acadêmico, nos currículos do curso que trazem a unidade (`unidade.curriculoids` do plano), na unidade e nas competências ligadas a algum conteúdo curricular da unidade. `relatorio.php` repassa `secaoInicial`/`exploradorFiltros`, o `RelatoriosPainel` abre a seção (se `rel_explorador` estiver liberada) e o `ExploradorFormacao` aplica `filtrosIniciais` depois da carga (só ids presentes no grafo). O botão só aparece com `exploradorUrl` (gestao.php/embutido.php: `pode_relatorios()` e `rel_explorador`).
+- **Abas da Visualização** (versão `2026111806`): abaixo do cabeçalho, cinco abas (`role="tablist"`, setas/Home/End, `gs-md-aba`): **Calendário** (progresso da unidade, filtros, calendário, **Tempos de instrução de <dia>** — cartão aberto, sem accordion — e a legenda; as instruções do dia ficam em **colunas, uma por agenda**, cada uma com a sua linha do tempo — versão `2026111810`), **Avaliações no mês**, **Customização** (divergências do diário do discente com o cronograma da turma), **Conteúdos da <modalidade da unidade didática>** e **Competências do perfil**. Os accordions desses blocos saíram: cada um é um cartão na sua aba, e o **Mostrar no calendário** das abas 2 e 3 volta à aba Calendário já no dia. O texto abaixo sobre posição dos cards (ao lado, abaixo, accordion) é histórico.
 - **Desenho da Visualização — Calendário de aprendizagem** (`gestao/plano/VisualizacaoPlano.svelte`,
   referência `PainelPlano.png`, versão `2026111759`): cabeçalho **sem ícone** cujo título é
   "<curso acadêmico> | <unidade didática>" (com a sigla; o texto "Calendário de aprendizagem"
@@ -6482,7 +6492,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   presença, as metodologias, os fatos observados, as avaliações/quizzes e a
   tabela de funções cognitivas, mais o acerto geral.
 
-### Explorador de formação
+### Explorador de competências
 
 - **Atalho do cartão do Relatório** (com `view`) e **seção própria da página do
   Relatório detalhado** (`frontend/src/relatorios/ExploradorFormacao.svelte` com

@@ -571,6 +571,17 @@ class diarios {
         // Nome do docente gravado na linha (fica mesmo se o usuário mudar de nome).
         $docentenome = $semdesignacao ? (string) (usuarios::nomes_por_ids([$userid])[$userid] ?? '') : '';
         $eventoids = array_column($eventos, 'id');
+        // **Um diário de aprendizagem por evento**: o evento que já tem diário de outra
+        // pessoa recusa a gravação; quem registrou pode regravar o seu (e a gestão,
+        // qualquer um). A trava por evento fica até o fim da requisição.
+        $ordenados = array_map('intval', $eventoids);
+        sort($ordenados);
+        foreach ($ordenados as $id) {
+            self::travar('diario_evento_' . $id, 'erro_diario_evento_ocupado');
+        }
+        if (!\local_gestaoacademica\local\capabilities::can_manage() && self::autores_de_outros($ordenados, $userid)) {
+            throw new \moodle_exception('erro_diario_evento_com_diario', 'local_gestaoacademica');
+        }
         $presentes = self::estudantes_do_diario($cursoid, $eventoids);
         if (!$presentes['comlista']) {
             throw new \moodle_exception('erro_diario_sem_lista', 'local_gestaoacademica');
@@ -704,6 +715,61 @@ class diarios {
             'semdesignacao' => (int) ($linha->semdesignacao ?? 0) === 1,
             'docentenome' => (string) ($linha->docentenome ?? ''),
         ];
+    }
+
+    /**
+     * Trava um recurso do plugin até o fim da requisição (o commit vem depois).
+     *
+     * @param string $recurso
+     * @param string $erro string de erro quando a trava não vem em 10s
+     */
+    private static function travar(string $recurso, string $erro): void {
+        $trava = \core\lock\lock_config::get_lock_factory('local_gestaoacademica')->get_lock($recurso, 10);
+        if (!$trava) {
+            throw new \moodle_exception($erro, 'local_gestaoacademica');
+        }
+        \core_shutdown_manager::register_function(static function () use ($trava): void {
+            $trava->release();
+        });
+    }
+
+    /**
+     * Algum dos eventos já tem diário registrado por outra pessoa (uma lista por evento).
+     *
+     * @param int[] $eventoids
+     * @param int $userid
+     * @return bool
+     */
+    private static function autores_de_outros(array $eventoids, int $userid): bool {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return false;
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pao');
+        $params['eu'] = $userid;
+        return $DB->record_exists_select(self::TABELA, "eventoid $insql AND usermodified <> :eu", $params);
+    }
+
+    /**
+     * Quem registrou o diário de cada evento (para a matriz bloquear o evento de outro autor).
+     *
+     * @param int[] $eventoids
+     * @return array<int, int[]> eventoid => userids
+     */
+    public static function autores_por_eventos(array $eventoids): array {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pap');
+        $saida = [];
+        foreach ($DB->get_recordset_sql("SELECT DISTINCT eventoid, usermodified FROM {" . self::TABELA . "}
+                                          WHERE eventoid $insql", $params) as $linha) {
+            $saida[(int) $linha->eventoid][] = (int) $linha->usermodified;
+        }
+        return $saida;
     }
 
     /**

@@ -10,7 +10,7 @@
      * (`situacoes_academicas`). Não há edição manual da situação.
      *
      * Dois modos, nos botões do topo:
-     * - **Edição do plano** (gestão e docente designado na unidade): escolhe primeiro
+     * - **Edição do cronograma** (gestão e docente designado na unidade): escolhe primeiro
      *   os **tópicos** dos cursos do Moodle vinculados à unidade com as
      *   **metodologias, ementas e conteúdos** e depois os **eventos** que recebem
      *   essas escolhas, em ciclos (`plano/EditorPlano.svelte`); e as **avaliações**
@@ -41,7 +41,7 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import { SEM_DATA, dataHora } from '../lib/datas';
     import {
-        comSigla, rotuloEvento, rotuloSituacao, tomSituacao,
+        comSigla, daModalidade, rotuloEvento, rotuloSituacao, tomSituacao,
         type CursoPlano, type Plano, type UnidadePlano,
     } from './plano/tipos';
 
@@ -338,7 +338,7 @@
             <section class="gs-plano-escolha" aria-label="Curso e unidade didática">
                 <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos.map((c) => ({ id: c.id, nome: comSigla(c.titulo, c.sigla) }))}
                     bind:selecionado={cursoid} />
-                <SeletorUnico rotulo="Unidade didática (currículo do projeto pedagógico)"
+                <SeletorUnico rotulo="Unidade didática"
                     opcoes={unidades.map((u) => ({ id: u.id, nome: comSigla(u.titulo, u.sigla) }))}
                     bind:selecionado={unidadeid} desabilitado={cursoid <= 0}
                     textoVazio={cursoid > 0 ? 'O currículo do curso não tem unidade didática para o seu perfil.' : 'Escolha o curso.'} />
@@ -349,12 +349,12 @@
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'visualizacao'}
                         onclick={() => (modoEscolhido = 'visualizacao')}><EyeOutline /> Visualização do cronograma de aprendizagem</button>
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'edicao'}
-                        onclick={() => (modoEscolhido = 'edicao')}><EditOutline /> Edição do plano</button>
+                        onclick={() => (modoEscolhido = 'edicao')}><EditOutline /> Edição do cronograma</button>
                 </div>
             {/if}
 
             {#if carregandoPlano && !plano}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando o plano…</p>
+                <p class="sys-muted" role="status" aria-busy="true">Carregando o cronograma…</p>
             {:else if plano && modo === 'visualizacao'}
                 <!-- Calendário de aprendizagem (PainelPlano.png): progresso, filtros,
                      calendário, instruções do dia, avaliações, prazos e conteúdos. -->
@@ -362,7 +362,9 @@
                     seletorDiscente={podeEditar ? seletorDiscente : undefined}
                     {formObservacao} edicaoEventoid={edicaoObs?.eventoid ?? 0}
                     aoEditarObservacao={editarObservacao}
-                    {servicos} aoNovoServico={(fluxo, eventoid) => (servicoDoEvento = { fluxo, eventoid })} />
+                    {servicos} aoNovoServico={(fluxo, eventoid) => (servicoDoEvento = { fluxo, eventoid })}
+                    exploradorUrl={String((config as unknown as { exploradorUrl?: string }).exploradorUrl ?? '')}
+                    configApi={config} />
                 {#if !podeEditar}
                     <p class="sys-muted">Este é o seu cronograma de aprendizagem nesta unidade didática.</p>
                 {/if}
@@ -418,7 +420,7 @@
                                 </Selo>
                                 {#if modo === 'edicao'}
                                     {#if ementa.noplano}
-                                        <Selo tom="sucesso" tamanho="sm"><CheckCircleOutline /> No plano</Selo>
+                                        <Selo tom="sucesso" tamanho="sm"><CheckCircleOutline /> No cronograma</Selo>
                                     {:else}
                                         <Selo tom="aviso" tamanho="sm"><ExclamationCircleOutline /> Falta vincular</Selo>
                                     {/if}
@@ -439,7 +441,7 @@
                                             </Selo>
                                             {#if modo === 'edicao'}
                                                 {#if conteudo.noplano}
-                                                    <Selo tom="sucesso" tamanho="sm">No plano</Selo>
+                                                    <Selo tom="sucesso" tamanho="sm">No cronograma</Selo>
                                                 {:else}
                                                     <Selo tom="aviso" tamanho="sm">Falta vincular</Selo>
                                                 {/if}
@@ -465,7 +467,7 @@
                 </section>
 
                 <section class="gs-plano-bloco" aria-labelledby="gs-plano-avaliacoes">
-                        <h4 class="gs-md-secao" id="gs-plano-avaliacoes">Avaliações da unidade didática</h4>
+                        <h4 class="gs-md-secao" id="gs-plano-avaliacoes">Avaliações {daModalidade(plano.unidade.modalidade)}</h4>
                         {#if plano.avaliacoes.vinculos.length === 0}
                             <p class="sys-vazio">A unidade didática não está vinculada ao currículo do curso.</p>
                         {/if}

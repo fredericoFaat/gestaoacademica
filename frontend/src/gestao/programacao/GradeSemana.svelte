@@ -37,6 +37,8 @@
         marcavel = false,
         recolhidos = false,
         marcados = $bindable([]),
+        bloqueados = [],
+        motivoBloqueio = '',
         tituloDia = 'Abrir ou recolher o dia (escolhe o dia das ações da matriz)',
         motivoMarca = 'para replicar a modalidade',
         ferramentas,
@@ -56,6 +58,9 @@
         /** Todos os dias começam recolhidos, mesmo com evento (Programação, lista de presença e diários). */
         recolhidos?: boolean;
         marcados?: string[];
+        /** Dias que não podem ser marcados (ex.: já com diário de rotina), com o motivo. */
+        bloqueados?: string[];
+        motivoBloqueio?: string;
         /** Dica do botão com o nome do dia. */
         tituloDia?: string;
         /** Fim do nome acessível da caixa do dia ("Marcar segunda, 01/03 …"). */
@@ -126,7 +131,7 @@
         <div class="gs-matriz-semana-botoes">
             {#if marcavel}
                 <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" disabled={carregando}
-                    onclick={() => (marcados = [...new Set([...marcados, ...semana])].sort())}>
+                    onclick={() => (marcados = [...new Set([...marcados, ...semana.filter((d) => !bloqueados.includes(d))])].sort())}>
                     Marcar a semana
                 </button>
                 {#if marcados.length > 0}
@@ -172,7 +177,9 @@
                         {#if marcavel}
                             <!-- Marca o dia para "Replicar modalidade" (vários dias de uma vez). -->
                             <input type="checkbox" class="gs-matriz-semana-marca" checked={marcados.includes(data)}
-                                aria-label={`Marcar ${nomeDia} ${motivoMarca}`}
+                                disabled={bloqueados.includes(data) && !marcados.includes(data)}
+                                title={bloqueados.includes(data) ? motivoBloqueio : undefined}
+                                aria-label={`Marcar ${nomeDia} ${motivoMarca}${bloqueados.includes(data) && motivoBloqueio ? ` (${motivoBloqueio})` : ''}`}
                                 onchange={(e) => (marcados = e.currentTarget.checked
                                     ? [...marcados, data].sort()
                                     : marcados.filter((item) => item !== data))} />

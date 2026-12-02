@@ -1092,6 +1092,8 @@ export interface ListaPresencaEventoMoodle {
     listas?: number;
     /** Diário de aprendizagem: discentes com plano gravado no evento. */
     diarios?: number;
+    /** Quem registrou o diário de aprendizagem do evento (um diário por evento). */
+    diarioautores?: number[];
     /** Diário: o evento tem cronograma de aprendizagem montado (algum tópico do plano cita o evento). */
     planejado?: boolean;
     /** Por que o evento não está no plano: 'unidade' (a unidade não tem plano) ou

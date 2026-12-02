@@ -77,6 +77,20 @@ if ($abrirfluxo === 'plano' && $abrirunidade > 0) {
     $abrir = ['fluxo' => 'plano', 'unidadeid' => $abrirunidade, 'eventoids' => $abrireventos];
 }
 
+// Explorador de competências já filtrado (`?abrir=explorador&curso=N&curriculos=..&unidade=N
+// &competencias=..`, botão do Cronograma de aprendizagem): os ids só pré-marcam os filtros
+// da tela; a leitura do grafo continua com a guarda do Explorador (`rel_explorador`).
+if ($abrirfluxo === 'explorador') {
+    $ids = static fn(string $nome): array => array_values(array_filter(array_map('intval',
+        explode(',', optional_param($nome, '', PARAM_SEQUENCE))), static fn(int $id): bool => $id > 0));
+    $abrir = ['fluxo' => 'explorador', 'filtros' => [
+        'curso' => $ids('curso'),
+        'curriculo' => $ids('curriculos'),
+        'unidade' => [$abrirunidade > 0 ? $abrirunidade : 0],
+        'competencia' => $ids('competencias'),
+    ]];
+}
+
 $config = [
     'section' => $section,
     'userid' => (int) $USER->id,
@@ -118,6 +132,15 @@ $config = [
     'perfisAcesso' => autorizacoes::perfis_do_usuario(),
     // Autorizações: matriz de visibilidade dos botões por perfil. A home esconde o
     // atalho que o perfil do usuário não tem liberado (o App lê `chaves`).
+    // Explorador de competências (Gestão curricular): o atalho e o botão "Abrir no
+    // Explorador de competências" do Cronograma só para quem lê o Explorador (perfil que
+    // não seja só discente + chave `rel_explorador`); vazio esconde os dois.
+    // Relatório de curso (Gestão curricular, abaixo de Curso): gestão ou `rel_curso`.
+    'podeRelatorioCurso' => \local_gestaoacademica\local\api\roteador::le_relatorio_curso(),
+    // Perfil discente (Gestão curricular, abaixo do Explorador): quem lê o relatório (`rel_neuro`).
+    'podePerfilDiscente' => \local_gestaoacademica\local\api\roteador::le_perfil_discente(),
+    'exploradorUrl' => capabilities::pode_relatorios() && autorizacoes::pode('rel_explorador')
+        ? menu::url(menu::SECTION_GESTAO)->out(false) : '',
     'autorizacoes' => [
         'perfil' => autorizacoes::perfil_do_usuario(),
         'perfis' => autorizacoes::perfis_do_usuario(),

@@ -2420,7 +2420,65 @@ $plugin->component = 'local_gestaoacademica';
 // `cursoids`/`unidadeids`/`ementaids`/`conteudoids` de `_informe_modalidade_texto` são arquivadas
 // em moodledata/migracao e descartadas (GA-07), `enquetes::METADADOS_MODALIDADE`, a leitura de
 // títulos e a cascata da modalidade saem; as listas das perguntas (`curriculares`) continuam.
-$plugin->version = 2026111803;
+// 2026111804: o Cronograma de aprendizagem deixava de carregar ("erro interno") nas unidades com
+// eventos: a contagem de listas de presença por evento filtrava `_lista_presenca.diario`, coluna
+// descartada com o diário de instrução. O filtro sai e o campo sai também do install.xml. Sem schema.
+// 2026111805: o discente não vê mais o Perfil discente, nem o próprio: saem a exceção
+// `roteador::leitura_propria` (neuro_relatorio/cognitivo_parecer_listar com o próprio userid), o
+// `proprio` do `embutido.php?fluxo=perfil` e do `NeuroRelatorio`. Sem schema.
+// 2026111806: Visualização do Cronograma de aprendizagem em cinco abas (Calendário, Avaliações no mês,
+// Customização, Conteúdos da unidade e Competências do perfil), sem os accordions. Só tela; sem schema.
+// 2026111807: o discente não vê mais as informações do curso (relatório de curso embutido na página do
+// curso): `embutido.php?fluxo=curriculo` e `relatorio_curriculo_embutido` exigem `roteador::le_relatorio_curso()`
+// (gestão ou `rel_curso`, nunca só discente), também usado pelo formato Moderno para esconder o botão.
+// 2026111808: no Cronograma de aprendizagem o cartão "Progresso da unidade" vira "Progresso da <modalidade
+// da unidade didática>" (Disciplina, Projeto didático...): o plano devolve `unidade.modalidade` (nome do tipo). Sem schema.
+// 2026111809: botão de modo "Edição do plano" do Cronograma de aprendizagem vira "Edição do cronograma". Só tela.
+// 2026111810: Cronograma de aprendizagem — "Instruções de <dia>" em colunas, uma por agenda (cada coluna
+// com a linha do tempo das suas instruções; a agenda sai do texto do card). Só tela.
+// 2026111811: Cronograma de aprendizagem — o cartão "Instruções de <dia>" vira "Tempos de instrução de <dia>". Só tela.
+// 2026111812: Cronograma de aprendizagem — a aba e o cartão "Conteúdos da unidade" viram "Conteúdos da
+// <modalidade da unidade didática>" (do Estágio supervisionado, do Projeto didático). Só tela.
+// 2026111813: Cronograma de aprendizagem — seletor "Unidade didática" (sem "(currículo do projeto pedagógico)") e a
+// árvore de conteúdos com o nível 1 embaixo (os menores níveis embaixo). Só tela.
+// 2026111814: Cronograma de aprendizagem — a aba Competências do perfil não mostra mais a nota da conclusão
+// (turma/discente) nem a descrição do perfil por competências. Só tela.
+// 2026111815: "Carregando o plano…" vira "Carregando o cronograma…" no Cronograma de aprendizagem. Só tela.
+// 2026111816: "Tempos de instruções no plano" vira "Tempos de instruções no cronograma". Só tela.
+// 2026111817: botão "Salvar plano" da Edição do cronograma vira "Salvar cronograma". Só tela.
+// 2026111818: selo "No plano" do Cronograma de aprendizagem vira "No cronograma". Só tela.
+// 2026111819: "Explorador de formação" passa a se chamar "Explorador de competências" (sidebar do
+// Relatório, título, matriz de Autorizações). Código e chave `rel_explorador` mantêm o nome. Só texto.
+// 2026111820: Cronograma de aprendizagem — botão "Abrir no Explorador de competências" na aba Competências do
+// perfil: relatorio.php?secao=explorador&curso=&curriculos=&unidade=&competencias= abre o Explorador já filtrado
+// (curso, currículos da unidade, unidade e competências dos conteúdos dela). O plano devolve
+// `unidade.curriculoids`; o botão só aparece para quem lê o Explorador (`exploradorUrl`). Sem schema.
+// 2026111821: o Explorador de competências sai do Relatório (sidebar, seção e ?secao=explorador) e vai para a
+// Gestão curricular, com atalho logo abaixo do Currículo (modo `explorador` do App da Gestão). O botão do
+// Cronograma abre gestao.php?abrir=explorador&curso=&curriculos=&unidadeid=&competencias=. A chave da
+// matriz continua `rel_explorador` (mesmas permissões). Sem schema.
+// 2026111822: o card "Relatórios" do relatório de cursos (curso acadêmico + relatório curricular visual e
+// Imprimir/PDF) sai do Relatório e vira o atalho "Relatório de curso" da Gestão curricular, logo abaixo de
+// Curso (`curricular/RelatorioCursoGestao.svelte`, modo `relatorio_curso`). Nova leitura `relatorio_cursos`
+// (lista dos cursos, chave `rel_curso`); o atalho aparece com `podeRelatorioCurso` (`le_relatorio_curso()`). Sem schema.
+// 2026111823: o Perfil discente sai da sidebar do Relatório e vira o atalho "Perfil discente" da Gestão
+// curricular, logo abaixo do Explorador de competências (`curricular/PerfilDiscenteGestao.svelte` sobre o
+// `NeuroRelatorio`, modo `perfil_discente`); aparece com `podePerfilDiscente` (`le_perfil_discente()`). Leituras e
+// chave `rel_neuro` sem mudança. Sem schema.
+// 2026111824: uma lista de presença por evento: `listas_presenca::salvar_lista()` recusa evento que já está em
+// outra lista (`erro_lista_presenca_evento_com_lista`; na edição a própria lista não conta), com trava por evento
+// até o fim da requisição (`erro_lista_presenca_evento_ocupado`). Vale para o formulário e para o CSV. A matriz
+// do formulário bloqueia o evento e mostra o selo "Já tem lista de presença". Sem schema.
+// 2026111825: um diário de aprendizagem por evento (`diarios::salvar()` recusa evento com diário de outra pessoa,
+// `erro_diario_evento_com_diario`; o autor regrava o seu e a gestão qualquer um) e um diário de rotina por dia em
+// cada curso acadêmico (`rotinas::salvar()`, `erro_rotina_dia_com_diario`; a edição não conta o próprio), com
+// trava até o fim da requisição. As matrizes bloqueiam o evento/dia (`diarioautores` em eventos_do_mes,
+// `diasocupados` em rotina_dados, `bloqueados` no GradeSemana). Sem schema.
+// 2026111826: o botão "Abrir no Explorador de competências" do Cronograma de aprendizagem abre o Explorador num
+// modal embutido (`<dialog>` com o `ExploradorFormacao` já filtrado), sem sair da página. Só tela.
+// 2026111827: no Cronograma de aprendizagem a seção "Avaliações da unidade didática" vira "Avaliações da/do
+// <modalidade da unidade didática>"; a regra do artigo passa a ser `daModalidade()` de `plano/tipos.ts`. Só tela.
+$plugin->version = 2026111827;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

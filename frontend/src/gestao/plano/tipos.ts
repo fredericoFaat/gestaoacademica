@@ -203,6 +203,10 @@ export interface Plano {
         titulo: string;
         sigla: string;
         tipo: string;
+        /** Nome da modalidade da unidade didática (Disciplina, Projeto didático...). */
+        modalidade?: string;
+        /** Currículos do curso que trazem a unidade. */
+        curriculoids?: number[];
         modulo: string;
         periodo: string;
         cargahoraria: number;
@@ -249,4 +253,15 @@ export function rotuloEvento(evento: EventoProgramacao | undefined): string {
 /** Nome com a sigla entre parênteses, quando houver. */
 export function comSigla(titulo: string, sigla: string): string {
     return sigla ? `${titulo} (${sigla})` : titulo;
+}
+
+/**
+ * "da <modalidade da unidade didática>" (Disciplina, Atividade complementar...), com
+ * "do" nas modalidades masculinas (Estágio supervisionado, Projeto didático). Sem
+ * modalidade: "da unidade didática". Usado nos títulos do Cronograma de aprendizagem.
+ */
+export function daModalidade(modalidade: string | undefined): string {
+    const nome = (modalidade ?? '').trim();
+    if (!nome) return 'da unidade didática';
+    return `${/^(estágio|projeto)/i.test(nome) ? 'do' : 'da'} ${nome}`;
 }

@@ -44,7 +44,7 @@ class page {
         // A Gestão abre para qualquer usuário logado (sem view, só a seção
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
         // designação, a página mostra só o Relatório discente e o
-        // Explorador de formação (§15). As demais seções exigem view.
+        // Explorador de competências (§15). As demais seções exigem view.
         if (
             $section !== menu::SECTION_CAIXAS
                 && $section !== menu::SECTION_GESTAO

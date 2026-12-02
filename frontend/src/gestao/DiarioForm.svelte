@@ -200,7 +200,18 @@
     let planoDaChave = $state('');
     let inicializadoDaChave = '';
 
+    /**
+     * Um diário de aprendizagem por evento: o evento com diário de outra pessoa não
+     * entra (quem registrou pode regravar o seu; a gestão, qualquer um). O servidor reforça.
+     */
+    function diarioDeOutro(evento: ListaPresencaEventoMoodle): boolean {
+        if (config.podeGerir === true) return false;
+        const eu = Number((config as unknown as { userid?: number }).userid ?? 0);
+        return (evento.diarioautores ?? []).some((autor) => Number(autor) !== eu);
+    }
+
     function podeSelecionarEvento(evento: ListaPresencaEventoMoodle): boolean {
+        if (diarioDeOutro(evento)) return false;
         return unidadesLiberadas(evento).length > 0 && (evento.listas ?? 0) > 0
             && evento.planejado === true && mesmoEncontro(evento);
     }
@@ -697,6 +708,11 @@
                     podeSelecionar={podeSelecionarEvento}
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>
                     {#snippet selos(evento, marcado)}
+                        {#if !marcado && diarioDeOutro(evento)}
+                            <Selo tom="aviso" tamanho="sm" titulo="Só é permitido um diário de aprendizagem por evento">
+                                Já tem diário de aprendizagem
+                            </Selo>
+                        {/if}
                         {#if (evento.diarios ?? 0) > 0}
                             <Selo tom="neutro" tamanho="sm" titulo="Discentes com cronograma de aprendizagem gravado neste evento">
                                 {evento.diarios} no plano

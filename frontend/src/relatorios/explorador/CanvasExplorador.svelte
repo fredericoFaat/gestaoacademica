@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Canvas do Explorador de formação: o Svelte Flow desenha um grafo somente
+    // Canvas do Explorador de competências: o Svelte Flow desenha um grafo somente
     // leitura; pan/zoom, controles e mini-mapa são da biblioteca (§12). O app é
     // dono dos nós, das arestas e das posições — aqui só traduzimos a modalidade.
     import {

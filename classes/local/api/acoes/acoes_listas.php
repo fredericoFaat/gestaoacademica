@@ -439,6 +439,9 @@ final class acoes_listas {
                 // uma e herda dela a modalidade de fluxo e a check-list.
                 'modalidades' => rotinas::listar_modalidades(true, (int) $USER->id),
                 'legendas' => rotinas::legendas(),
+                // Dias já com diário de rotina, por curso acadêmico (um diário por dia).
+                'diasocupados' => (object) array_map(static fn(array $curso): array =>
+                    rotinas::dias_ocupados((int) $curso['id']), array_column(rotinas::cursos((int) $USER->id), null, 'id')),
                 'categoria' => $categoriarotina ? (string) $categoriarotina['title'] : '',
                 'restrito' => rotinas::restrito_as_proprias_turmas((int) $USER->id)]);
                 return true;

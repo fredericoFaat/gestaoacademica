@@ -1,5 +1,5 @@
 <script lang="ts">
-    /** Relatório curricular restrito ao curso Moodle que abriu o modal. */
+    /** Relatório curricular restrito ao curso Moodle que abriu o modal (só quem lê o relatório de curso; o discente não). */
     import { onMount } from 'svelte';
     import type { ConfigApp } from '../lib/mount';
     import { operationApi } from '../lib/api';
@@ -35,7 +35,7 @@
 
 <div class="gs-app gs-curriculo-embutido">
     {#if !permitido}
-        <Alerta tom="erro" papel="alert">Você precisa estar matriculado neste curso para consultar o currículo.</Alerta>
+        <Alerta tom="erro" papel="alert">Seu perfil não tem acesso às informações do curso.</Alerta>
     {:else if carregando}
         <p role="status">Carregando currículo…</p>
     {:else if erro}

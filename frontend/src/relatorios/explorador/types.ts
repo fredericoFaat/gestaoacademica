@@ -1,5 +1,5 @@
 /**
- * Tipos do Explorador de formação (atalho do cartão de Relatório).
+ * Tipos do Explorador de competências (atalho do cartão de Relatório).
  *
  * O backend devolve o nó e as arestas do grafo; a posição de cada nó é do
  * frontend, como no Design de unidade didática (§12). Nada aqui é gravado: o

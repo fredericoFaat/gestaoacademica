@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Explorador de formação: leitura do grafo curricular do plugin (AGENTS.md §1).
+ * Explorador de competências: leitura do grafo curricular do plugin (AGENTS.md §1).
  *
  * O grafo é montado sob demanda, nó a nó. O backend devolve **vizinhos** de um
  * nó já existente (`expandir`) ou os pontos de partida (`iniciar`) e o resultado

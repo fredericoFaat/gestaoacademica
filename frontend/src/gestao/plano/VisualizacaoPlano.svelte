@@ -5,7 +5,7 @@
      *
      * - **Cabeçalho**: "curso acadêmico | unidade didática" como título (sem ícone), com o seletor do discente
      *   (quem edita) à direita.
-     * - **Progresso da unidade**: anel com os conteúdos concluídos, em andamento e
+     * - **Progresso da <modalidade da unidade didática>** (ex.: Progresso da Disciplina): anel com os conteúdos concluídos, em andamento e
      *   pendentes — com discente, pela situação dele; sem discente, pelos eventos do
      *   conteúdo que já aconteceram (todos = concluído, alguns = em andamento).
      * - **Filtros** do calendário: eventos da unidade (os do plano), avaliações,
@@ -18,29 +18,33 @@
      *   presença** e **Novo diário de aprendizagem** (quem tem o serviço nas
      *   Autorizações; o pai abre o formulário com o evento já escolhido) e o cronograma de
      *   aprendizagem do discente no evento (com a edição das observações e fatos, snippet do pai).
-     * - **Avaliações no mês** ao lado, a
-     *   legenda no rodapé e, abaixo, os **conteúdos da unidade** com o progresso.
+     * - **Abas**: 1) Calendário (progresso, filtros, calendário, instruções do dia e
+     *   legenda), 2) Avaliações no mês, 3) Customização do cronograma (divergências do
+     *   diário do discente), 4) Conteúdos da <modalidade da unidade> e 5) Competências do perfil do curso.
+     *   "Mostrar no calendário" nas abas 2 e 3 volta à aba 1 já no dia.
      *
      * As datas da programação são do fuso do site: o calendário trabalha com a data
      * de calendário (`aaaa-mm-dd`), nunca com o timestamp no fuso do navegador.
      */
-    import type { Snippet } from 'svelte';
+    import { tick, type Snippet } from 'svelte';
     import {
-        BadgeCheckOutline, BookOutline, CalendarEditOutline, CalendarMonthOutline, CheckCircleOutline, ChevronDownOutline, ChevronLeftOutline, ChevronRightOutline,
+        BadgeCheckOutline, BookOutline, CalendarEditOutline, CalendarMonthOutline, CheckCircleOutline, ChevronLeftOutline, ChevronRightOutline,
         ClipboardCheckOutline, ClipboardListOutline, ClockOutline, EditOutline, ExclamationCircleOutline, FileLinesOutline, FilterOutline,
-        FlaskOutline, LayersOutline, PenOutline, UsersGroupOutline,
+        FlaskOutline, LayersOutline, PenOutline, ShareNodesOutline, UsersGroupOutline,
     } from 'flowbite-svelte-icons';
     import Selo from '../../lib/ui/Selo.svelte';
+    import type { ConfigApp } from '../../lib/mount';
+    import ExploradorFormacao from '../../relatorios/ExploradorFormacao.svelte';
     import { DIAS_SEMANA, isoDoDia, semanaDoDia, somarDias } from '../../lib/calendario';
     import { SEM_DATA, dataCurta, dataDoCalendario, horaCurta, isoNoFusoSite, mesAno } from '../../lib/datas';
     import {
-        comSigla, rotuloSituacao,
+        comSigla, daModalidade, rotuloSituacao,
         type CursoPlano, type EventoProgramacao, type EventoTopico, type Plano,
     } from './tipos';
 
     let {
         plano, curso, podeEditar, seletorDiscente, formObservacao, edicaoEventoid = 0, aoEditarObservacao,
-        servicos = { listapresenca: false, diario: false, rotina: false }, aoNovoServico,
+        servicos = { listapresenca: false, diario: false, rotina: false }, aoNovoServico, exploradorUrl = '', configApi = null,
     }: {
         plano: Plano;
         curso: CursoPlano | null;
@@ -59,9 +63,42 @@
          * novo diário de rotina do dia (o evento dá o curso da agenda e o dia).
          */
         aoNovoServico?: (fluxo: 'listapresenca' | 'diario' | 'rotina', eventoid: number) => void;
+        /**
+         * Página da Gestão (`gestao.php`) para abrir o Explorador de competências;
+         * vazia quando o usuário não lê o Explorador (o botão some).
+         */
+        exploradorUrl?: string;
+        /** Configuração da API para o Explorador embutido no modal. */
+        configApi?: ConfigApp | null;
     } = $props();
 
     const hoje = isoNoFusoSite(Math.floor(Date.now() / 1000));
+
+    /** Abas da visualização (tablist com setas, Home e End, §17). */
+    type AbaPlano = 'calendario' | 'avaliacoes' | 'customizacao' | 'conteudos' | 'competencias';
+    const ABAS: { valor: AbaPlano; rotulo: string }[] = [
+        { valor: 'calendario', rotulo: 'Calendário' },
+        { valor: 'avaliacoes', rotulo: 'Avaliações no mês' },
+        { valor: 'customizacao', rotulo: 'Customização' },
+        { valor: 'conteudos', rotulo: 'Conteúdos da unidade' },
+        { valor: 'competencias', rotulo: 'Competências do perfil' },
+    ];
+    let aba = $state<AbaPlano>('calendario');
+    let botoesAba: HTMLButtonElement[] = $state([]);
+
+    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
+        const total = ABAS.length;
+        let proximo = -1;
+        if (evento.key === 'ArrowRight') proximo = (indice + 1) % total;
+        else if (evento.key === 'ArrowLeft') proximo = (indice - 1 + total) % total;
+        else if (evento.key === 'Home') proximo = 0;
+        else if (evento.key === 'End') proximo = total - 1;
+        if (proximo < 0) return;
+        evento.preventDefault();
+        aba = ABAS[proximo].valor;
+        await tick();
+        botoesAba[proximo]?.focus();
+    }
     let comDiscente = $derived(plano.discenteid > 0);
     /** Perfis por competências do curso, com a conclusão de cada competência. */
     let perfis = $derived(plano.perfis ?? []);
@@ -284,6 +321,12 @@
         if (!iso.startsWith(mes)) mes = iso.slice(0, 7);
     }
 
+    /** Das abas Avaliações e Customização: volta ao calendário já no dia. */
+    function mostrarNoCalendario(iso: string): void {
+        escolher(iso);
+        aba = 'calendario';
+    }
+
     function rotuloDia(iso: string): string {
         const v = visivel(iso);
         const partes = [dataIso(iso)];
@@ -297,6 +340,20 @@
     let doDia = $derived(visivel(diaEscolhido));
     // Instrução do dia ainda na programação: dá ao "Novo diário de rotina" a agenda
     // (o curso acadêmico) e o dia (0 = nenhuma; o botão não aparece).
+    /** Instruções do dia agrupadas por agenda (na ordem em que aparecem), uma coluna por agenda. */
+    let agendasDoDia = $derived.by(() => {
+        const grupos = new Map<string, { id: string; agenda: string; itens: typeof doDia.eventos }>();
+        for (const item of doDia.eventos) {
+            const agenda = item.evento?.agenda || 'Sem agenda';
+            let grupo = grupos.get(agenda);
+            if (!grupo) {
+                grupo = { id: `gs-cal-agenda-${grupos.size}`, agenda, itens: [] };
+                grupos.set(agenda, grupo);
+            }
+            grupo.itens.push(item);
+        }
+        return [...grupos.values()];
+    });
     let eventoDoDia = $derived(doDia.eventos.find((item) => item.evento)?.eventoid ?? 0);
     let avaliacoesDoMes = $derived(avaliacoes.filter((a) => a.iso.startsWith(mes)).sort((a, b) => a.iso.localeCompare(b.iso)));
     // ---- Divergência do discente com o cronograma de aprendizagem da turma. ----
@@ -350,6 +407,47 @@
     // ---- Progresso da unidade. ----
 
     /**
+     * "da <modalidade da unidade didática>" (Disciplina, Atividade complementar...), com
+     * "do" nas modalidades masculinas (Estágio supervisionado, Projeto didático). Sem
+     * modalidade: "da unidade didática". Usado nos títulos "Progresso …" e "Conteúdos …".
+     */
+    let tituloProgresso = $derived(`Progresso ${daModalidade(plano.unidade.modalidade)}`);
+    let tituloConteudos = $derived(`Conteúdos ${daModalidade(plano.unidade.modalidade)}`);
+
+    /**
+     * Explorador de competências já filtrado: o curso acadêmico, os currículos do curso
+     * que trazem a unidade, a unidade e as competências ligadas a algum conteúdo
+     * curricular da unidade (de qualquer ementa dela).
+     */
+    let filtrosExplorador = $derived({
+        curso: [plano.curso.id],
+        curriculo: plano.unidade.curriculoids ?? [],
+        unidade: [plano.unidade.id],
+        competencia: [...new Set(plano.ementas.flatMap((e) => e.conteudos.flatMap((c) => c.competencias.map((k) => k.id))))],
+    });
+
+    // Explorador de competências num modal (embutido), sem sair do Cronograma.
+    let dialogoExplorador = $state<HTMLDialogElement>();
+    let exploradorAberto = $state(false);
+    let gatilhoExplorador: HTMLElement | null = null;
+
+    function abrirExplorador(evento: MouseEvent): void {
+        gatilhoExplorador = evento.currentTarget as HTMLElement;
+        exploradorAberto = true;
+        void tick().then(() => dialogoExplorador?.showModal());
+    }
+
+    function fecharExplorador(): void {
+        dialogoExplorador?.close();
+    }
+
+    /** Esc ou Fechar: desmonta o explorador e devolve o foco ao botão (§17). */
+    function aoFecharExplorador(): void {
+        exploradorAberto = false;
+        gatilhoExplorador?.focus();
+    }
+
+    /**
      * Progresso do conteúdo. Com discente vem do servidor (`progresso` do conteúdo),
      * pela mesma regra da situação gravada — subturma, reprogramação e divergência do
      * diário —, para a barra não divergir do anel. Sem discente, pelos eventos do
@@ -357,7 +455,7 @@
      */
     /**
      * Árvore de conteúdos da ementa (desenho `Árvore de Conteúdos.png`): o conteúdo de
-     * nível 1 no topo e os seguintes, na ordem do currículo, em linhas de dois.
+     * nível 1 na primeira linha e os seguintes, na ordem do currículo, em linhas de dois (o CSS desenha o nível 1 embaixo).
      */
     function linhasArvore<T>(itens: T[]): T[][] {
         if (itens.length === 0) return [];
@@ -442,135 +540,152 @@
     {/if}
 </header>
 
-<div class="gs-cal-topo">
-    <div class="gs-cal-coluna">
-        <!-- Progresso da unidade. -->
-        <section class="gs-cal-cartao" aria-labelledby="gs-cal-progresso">
-            <h5 id="gs-cal-progresso" class="gs-cal-cartao-titulo">Progresso da unidade</h5>
-            <div class="gs-cal-progresso">
-                <div class="gs-cal-anel" style:--pct={`${resumo.pct}%`} role="progressbar"
-                    aria-valuemin="0" aria-valuemax="100" aria-valuenow={resumo.pct}
-                    aria-label="Conteúdos curriculares concluídos">
-                    <span>{resumo.pct}%</span>
-                </div>
-                <ul class="gs-cal-resumo">
-                    <li><span class="gs-cal-ok"><CheckCircleOutline /></span> Concluídos <strong>{resumo.concluidos}</strong></li>
-                    <li><span class="gs-cal-info"><ClockOutline /></span> Em andamento <strong>{resumo.andamento}</strong></li>
-                    <li><span class="gs-cal-prazo"><ExclamationCircleOutline /></span> Pendentes <strong>{resumo.pendentes}</strong></li>
-                </ul>
-            </div>
-            {#if comDiscente}
-                <p class="sys-muted gs-cal-nota">Conteúdos curriculares pela situação do discente.</p>
-            {/if}
-        </section>
-
-        <!-- Filtros do calendário. -->
-        <fieldset class="gs-cal-cartao gs-cal-filtros">
-            <legend class="gs-cal-cartao-titulo"><FilterOutline /> Filtros</legend>
-            <label><input type="checkbox" bind:checked={filtros.eventos} /> Instruções da unidade</label>
-            <label><input type="checkbox" bind:checked={filtros.avaliacoes} /> Avaliações</label>
-            <label><input type="checkbox" bind:checked={filtros.outros} /> Outras atividades</label>
-        </fieldset>
-    </div>
-
-    <!-- Calendário: Mês, Semana e Lista. -->
-    <section class="gs-cal-cartao gs-cal-calendario" aria-label="Calendário de aprendizagem">
-        <div class="gs-cal-barra">
-            <button type="button" class="gs-cal-seta" aria-label={vista === 'semana' ? 'Semana anterior' : 'Mês anterior'}
-                onclick={() => (vista === 'semana' ? trocarSemana(-1) : trocarMes(-1))}><ChevronLeftOutline /></button>
-            <span class="gs-cal-mes" aria-live="polite">{rotuloMes}</span>
-            <button type="button" class="gs-cal-seta" aria-label={vista === 'semana' ? 'Próxima semana' : 'Próximo mês'}
-                onclick={() => (vista === 'semana' ? trocarSemana(1) : trocarMes(1))}><ChevronRightOutline /></button>
-            <div class="gs-cal-vistas" role="group" aria-label="Vista do calendário">
-                <button type="button" aria-pressed={vista === 'mes'} onclick={() => (vista = 'mes')}>Mês</button>
-                <button type="button" aria-pressed={vista === 'semana'} onclick={() => (vista = 'semana')}>Semana</button>
-                <button type="button" aria-pressed={vista === 'lista'} onclick={() => (vista = 'lista')}>Lista</button>
-            </div>
-        </div>
-
-        {#if vista === 'lista'}
-            {#if diasDoMes.length === 0}
-                <p class="sys-vazio">Nada no calendário deste mês com os filtros escolhidos.</p>
-            {:else}
-                <ul class="gs-cal-lista">
-                    {#each diasDoMes as iso (iso)}
-                        {@const v = visivel(iso)}
-                        <li>
-                            <button type="button" class="gs-cal-lista-dia" aria-pressed={iso === diaEscolhido}
-                                onclick={() => escolher(iso)}>
-                                <strong>{dataIso(iso)}</strong>
-                                <span>
-                                    {#each v.eventos as item (item.eventoid)}
-                                        <span class="gs-cal-lista-item"><span class="gs-cal-ponto" class:gs-cal-ponto-fora={!item.noPlano}></span>
-                                            {item.evento?.starttime}–{item.evento?.endtime} · {item.evento?.nome}</span>
-                                    {/each}
-                                    {#each v.avaliacoes as a (a.id)}
-                                        <span class="gs-cal-lista-item gs-cal-av"><FlaskOutline /> {a.titulo}</span>
-                                    {/each}
-                                </span>
-                            </button>
-                        </li>
-                    {/each}
-                </ul>
-            {/if}
-        {:else}
-            <div class="gs-cal-grade" class:gs-cal-grade-semana={vista === 'semana'} role="grid" aria-label={`Calendário de ${rotuloMes}`}>
-                <div class="gs-cal-linha" role="row">
-                    {#each DIAS_SEMANA as nome (nome)}
-                        <span class="gs-cal-semana" role="columnheader">{nome}</span>
-                    {/each}
-                </div>
-                {#each vista === 'semana' ? [semana] : Array.from({ length: celulas.length / 7 }, (_, i) => celulas.slice(i * 7, i * 7 + 7)) as linha, indice (indice)}
-                    <div class="gs-cal-linha" role="row">
-                        {#each linha as iso, coluna (coluna)}
-                            <div class="gs-cal-celula" role="gridcell">
-                                {#if iso}
-                                    {@const v = visivel(iso)}
-                                    {@const temEvento = v.eventos.some((e) => e.noPlano)}
-                                    <button type="button" class="gs-cal-dia"
-                                        class:gs-cal-dia-evento={temEvento || v.eventos.length > 0}
-                                        class:gs-cal-dia-avaliacao={v.avaliacoes.length > 0}
-                                        class:gs-cal-dia-concluido={v.concluido}
-                                        class:gs-cal-dia-hoje={iso === hoje}
-                                        class:gs-cal-dia-outro-mes={!iso.startsWith(mes)}
-                                        aria-pressed={iso === diaEscolhido} aria-label={rotuloDia(iso)}
-                                        onclick={() => escolher(iso)}>
-                                        <span class="gs-cal-numero">{Number(iso.slice(8))}</span>
-                                        <span class="gs-cal-marcas" aria-hidden="true">
-                                            {#if v.avaliacoes.length}
-                                                <FlaskOutline />
-                                            {:else if v.concluido}
-                                                <CheckCircleOutline />
-                                            {:else if v.eventos.length}
-                                                <span class="gs-cal-ponto" class:gs-cal-ponto-fora={!temEvento}></span>
-                                            {/if}
-                                        </span>
-                                        {#if vista === 'semana'}
-                                            {#each v.eventos as item (item.eventoid)}
-                                                <span class="gs-cal-semana-item">{item.evento?.starttime} {item.evento?.nome}</span>
-                                            {/each}
-                                        {/if}
-                                    </button>
-                                {/if}
-                            </div>
-                        {/each}
-                    </div>
-                {/each}
-            </div>
-        {/if}
-    </section>
+<!-- Abas: calendário, avaliações, customização, conteúdos e competências. -->
+<div class="gs-md-abas gs-cal-abas" role="tablist" aria-label="Cronograma de aprendizagem">
+    {#each ABAS as item, indice (item.valor)}
+        <button type="button" role="tab" id={`gs-cal-aba-${item.valor}`} aria-controls={`gs-cal-painel-${item.valor}`}
+            aria-selected={aba === item.valor} tabindex={aba === item.valor ? 0 : -1} class="gs-md-aba"
+            bind:this={botoesAba[indice]} onclick={() => (aba = item.valor)} onkeydown={(evento) => teclarAba(evento, indice)}>
+            {#if item.valor === 'calendario'}<CalendarMonthOutline />
+            {:else if item.valor === 'avaliacoes'}<FlaskOutline />
+            {:else if item.valor === 'customizacao'}<ExclamationCircleOutline />
+            {:else if item.valor === 'conteudos'}<LayersOutline />
+            {:else}<BadgeCheckOutline />{/if}
+            {item.valor === 'conteudos' ? tituloConteudos : item.rotulo}
+            {#if item.valor === 'avaliacoes'}<span class="gs-cal-aba-total">{avaliacoesDoMes.length}</span>
+            {:else if item.valor === 'customizacao' && comDiscente}<span class="gs-cal-aba-total">{eventosDivergentes.length}</span>{/if}
+        </button>
+    {/each}
 </div>
 
-<div class="gs-cal-baixo">
-    <!-- Eventos do dia escolhido, num accordion (fechado por padrão). O botão do diário
-         de rotina fica no corpo: botão dentro do <summary> seria controle aninhado. -->
-    <details class="gs-cal-cartao gs-cal-acordeao">
-        <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-            <CalendarMonthOutline /> <span id="gs-cal-dia-titulo">Instruções de {dataIso(diaEscolhido)}</span>
+{#if aba === 'calendario'}
+<div class="gs-cal-painel" role="tabpanel" id="gs-cal-painel-calendario" aria-labelledby="gs-cal-aba-calendario" tabindex="0">
+    <div class="gs-cal-topo">
+        <div class="gs-cal-coluna">
+            <!-- Progresso da <modalidade da unidade didática>. -->
+            <section class="gs-cal-cartao" aria-labelledby="gs-cal-progresso">
+                <h5 id="gs-cal-progresso" class="gs-cal-cartao-titulo">{tituloProgresso}</h5>
+                <div class="gs-cal-progresso">
+                    <div class="gs-cal-anel" style:--pct={`${resumo.pct}%`} role="progressbar"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow={resumo.pct}
+                        aria-label="Conteúdos curriculares concluídos">
+                        <span>{resumo.pct}%</span>
+                    </div>
+                    <ul class="gs-cal-resumo">
+                        <li><span class="gs-cal-ok"><CheckCircleOutline /></span> Concluídos <strong>{resumo.concluidos}</strong></li>
+                        <li><span class="gs-cal-info"><ClockOutline /></span> Em andamento <strong>{resumo.andamento}</strong></li>
+                        <li><span class="gs-cal-prazo"><ExclamationCircleOutline /></span> Pendentes <strong>{resumo.pendentes}</strong></li>
+                    </ul>
+                </div>
+                {#if comDiscente}
+                    <p class="sys-muted gs-cal-nota">Conteúdos curriculares pela situação do discente.</p>
+                {/if}
+            </section>
+
+            <!-- Filtros do calendário. -->
+            <fieldset class="gs-cal-cartao gs-cal-filtros">
+                <legend class="gs-cal-cartao-titulo"><FilterOutline /> Filtros</legend>
+                <label><input type="checkbox" bind:checked={filtros.eventos} /> Instruções da unidade</label>
+                <label><input type="checkbox" bind:checked={filtros.avaliacoes} /> Avaliações</label>
+                <label><input type="checkbox" bind:checked={filtros.outros} /> Outras atividades</label>
+            </fieldset>
+        </div>
+
+        <!-- Calendário: Mês, Semana e Lista. -->
+        <section class="gs-cal-cartao gs-cal-calendario" aria-label="Calendário de aprendizagem">
+            <div class="gs-cal-barra">
+                <button type="button" class="gs-cal-seta" aria-label={vista === 'semana' ? 'Semana anterior' : 'Mês anterior'}
+                    onclick={() => (vista === 'semana' ? trocarSemana(-1) : trocarMes(-1))}><ChevronLeftOutline /></button>
+                <span class="gs-cal-mes" aria-live="polite">{rotuloMes}</span>
+                <button type="button" class="gs-cal-seta" aria-label={vista === 'semana' ? 'Próxima semana' : 'Próximo mês'}
+                    onclick={() => (vista === 'semana' ? trocarSemana(1) : trocarMes(1))}><ChevronRightOutline /></button>
+                <div class="gs-cal-vistas" role="group" aria-label="Vista do calendário">
+                    <button type="button" aria-pressed={vista === 'mes'} onclick={() => (vista = 'mes')}>Mês</button>
+                    <button type="button" aria-pressed={vista === 'semana'} onclick={() => (vista = 'semana')}>Semana</button>
+                    <button type="button" aria-pressed={vista === 'lista'} onclick={() => (vista = 'lista')}>Lista</button>
+                </div>
+            </div>
+
+            {#if vista === 'lista'}
+                {#if diasDoMes.length === 0}
+                    <p class="sys-vazio">Nada no calendário deste mês com os filtros escolhidos.</p>
+                {:else}
+                    <ul class="gs-cal-lista">
+                        {#each diasDoMes as iso (iso)}
+                            {@const v = visivel(iso)}
+                            <li>
+                                <button type="button" class="gs-cal-lista-dia" aria-pressed={iso === diaEscolhido}
+                                    onclick={() => escolher(iso)}>
+                                    <strong>{dataIso(iso)}</strong>
+                                    <span>
+                                        {#each v.eventos as item (item.eventoid)}
+                                            <span class="gs-cal-lista-item"><span class="gs-cal-ponto" class:gs-cal-ponto-fora={!item.noPlano}></span>
+                                                {item.evento?.starttime}–{item.evento?.endtime} · {item.evento?.nome}</span>
+                                        {/each}
+                                        {#each v.avaliacoes as a (a.id)}
+                                            <span class="gs-cal-lista-item gs-cal-av"><FlaskOutline /> {a.titulo}</span>
+                                        {/each}
+                                    </span>
+                                </button>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            {:else}
+                <div class="gs-cal-grade" class:gs-cal-grade-semana={vista === 'semana'} role="grid" aria-label={`Calendário de ${rotuloMes}`}>
+                    <div class="gs-cal-linha" role="row">
+                        {#each DIAS_SEMANA as nome (nome)}
+                            <span class="gs-cal-semana" role="columnheader">{nome}</span>
+                        {/each}
+                    </div>
+                    {#each vista === 'semana' ? [semana] : Array.from({ length: celulas.length / 7 }, (_, i) => celulas.slice(i * 7, i * 7 + 7)) as linha, indice (indice)}
+                        <div class="gs-cal-linha" role="row">
+                            {#each linha as iso, coluna (coluna)}
+                                <div class="gs-cal-celula" role="gridcell">
+                                    {#if iso}
+                                        {@const v = visivel(iso)}
+                                        {@const temEvento = v.eventos.some((e) => e.noPlano)}
+                                        <button type="button" class="gs-cal-dia"
+                                            class:gs-cal-dia-evento={temEvento || v.eventos.length > 0}
+                                            class:gs-cal-dia-avaliacao={v.avaliacoes.length > 0}
+                                            class:gs-cal-dia-concluido={v.concluido}
+                                            class:gs-cal-dia-hoje={iso === hoje}
+                                            class:gs-cal-dia-outro-mes={!iso.startsWith(mes)}
+                                            aria-pressed={iso === diaEscolhido} aria-label={rotuloDia(iso)}
+                                            onclick={() => escolher(iso)}>
+                                            <span class="gs-cal-numero">{Number(iso.slice(8))}</span>
+                                            <span class="gs-cal-marcas" aria-hidden="true">
+                                                {#if v.avaliacoes.length}
+                                                    <FlaskOutline />
+                                                {:else if v.concluido}
+                                                    <CheckCircleOutline />
+                                                {:else if v.eventos.length}
+                                                    <span class="gs-cal-ponto" class:gs-cal-ponto-fora={!temEvento}></span>
+                                                {/if}
+                                            </span>
+                                            {#if vista === 'semana'}
+                                                {#each v.eventos as item (item.eventoid)}
+                                                    <span class="gs-cal-semana-item">{item.evento?.starttime} {item.evento?.nome}</span>
+                                                {/each}
+                                            {/if}
+                                        </button>
+                                    {/if}
+                                </div>
+                            {/each}
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+        </section>
+    </div>
+
+    <!-- Instruções do dia escolhido. O botão do diário de rotina fica no corpo. -->
+    <section class="gs-cal-cartao" aria-labelledby="gs-cal-dia-titulo">
+        <h5 class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <CalendarMonthOutline /> <span id="gs-cal-dia-titulo">Tempos de instrução de {dataIso(diaEscolhido)}</span>
             <span class="gs-cal-acordeao-total sys-muted">{doDia.eventos.length} instrução(ões)</span>
-            <ChevronDownOutline class="gs-cal-acordeao-seta" />
-        </summary>
-        <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-dia-titulo">
+        </h5>
+        <div class="gs-cal-acordeao-corpo">
         {#if servicos.rotina && aoNovoServico && eventoDoDia}
             <!-- Diário de rotina do dia: abre com o curso da agenda e o dia marcados. -->
             <div class="gs-cal-dia-cabecalho">
@@ -582,168 +697,339 @@
         {#if doDia.eventos.length === 0}
             <p class="sys-vazio">Nenhuma instrução neste dia com os filtros escolhidos.</p>
         {:else}
-            <ol class="gs-cal-linha-tempo">
-                {#each doDia.eventos as item (item.eventoid)}
-                    {@const status = statusDiario(item)}
+            <!-- Uma coluna por agenda, cada uma com a linha do tempo das suas instruções. -->
+            <div class="gs-cal-agendas">
+                {#each agendasDoDia as grupo (grupo.id)}
+                    <section class="gs-cal-agenda">
+                        <h6 class="gs-cal-agenda-titulo" id={grupo.id}>
+                            <CalendarMonthOutline /> {grupo.agenda}
+                            <span class="sys-muted">{grupo.itens.length} instrução(ões)</span>
+                        </h6>
+                        <ol class="gs-cal-linha-tempo" aria-labelledby={grupo.id}>
+                        {#each grupo.itens as item (item.eventoid)}
+                            {@const status = statusDiario(item)}
+                            <li>
+                                <span class="gs-cal-marco" class:gs-cal-ponto-fora={!item.noPlano} aria-hidden="true"></span>
+                                <details class="gs-cal-evento">
+                                    <summary>
+                                        <span class="gs-cal-evento-hora"><ClockOutline /> {item.evento ? `${item.evento.starttime} – ${item.evento.endtime}` : SEM_DATA}</span>
+                                        <span class="gs-cal-evento-corpo">
+                                            <strong>{item.noPlano ? item.topicos.join(' / ') : 'Fora do plano'}</strong>
+                                            {#if item.evento?.reprogramadode?.length}
+                                                <span><Selo tom="info" tamanho="sm">Reprogramado de {item.evento.reprogramadode.join(', ')}</Selo></span>
+                                            {/if}
+                                            {#if item.evento?.reprogramadopara?.length}
+                                                <span><Selo tom="aviso" tamanho="sm">Reprogramado para {item.evento.reprogramadopara.join(', ')}</Selo></span>
+                                            {/if}
+                                            {#if totalDivergencias(item) > 0}
+                                                <span><Selo tom="aviso" tamanho="sm">Diverge do cronograma de aprendizagem da turma ({totalDivergencias(item)})</Selo></span>
+                                            {/if}
+                                            <span class="sys-muted">{item.evento?.nome ?? 'Instrução que saiu da programação'}</span>
+                                            {#if item.evento}
+                                                {@const listas = item.evento.listaspresenca ?? 0}
+                                                <span class="gs-cal-linha-info"><ClipboardListOutline /> {listas === 1 ? '1 lista de presença' : `${listas} listas de presença`}</span>
+                                            {/if}
+                                            {#each item.ev.metodologiaids as id (id)}
+                                                {@const m = metodologiaPorId.get(id)}
+                                                {#if m}<span class="gs-cal-linha-info"><UsersGroupOutline /> {comSigla(m.titulo, m.sigla)}</span>{/if}
+                                            {/each}
+                                            {#each item.ev.conteudoids as id (id)}
+                                                <span class="gs-cal-linha-info"><FileLinesOutline /> {conteudoPorId.get(id)?.titulo ?? SEM_DATA}</span>
+                                            {/each}
+                                        </span>
+                                        <span class="gs-cal-evento-seta" aria-hidden="true"><ChevronRightOutline /></span>
+                                    </summary>
+                                    <div class="gs-cal-evento-detalhe">
+                                        {#if item.noPlano}
+                                            <p class="gs-cal-evento-status">
+                                                Diário de aprendizagem:
+                                                <Selo tom={status.tom} tamanho="sm">{status.rotulo}</Selo>
+                                                {#if comDiscente && item.ev.presenca === 'A'}
+                                                    <Selo tom="erro" tamanho="sm">Ausente</Selo>
+                                                {/if}
+                                            </p>
+                                        {/if}
+                                        {#if item.evento && aoNovoServico && (servicos.listapresenca || (servicos.diario && item.noPlano))}
+                                            <div class="gs-cal-evento-acoes">
+                                                {#if servicos.listapresenca}
+                                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
+                                                        onclick={() => aoNovoServico('listapresenca', item.eventoid)}>
+                                                        <ClipboardListOutline /> Nova lista de presença</button>
+                                                {/if}
+                                                {#if servicos.diario && item.noPlano}
+                                                    <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" aria-haspopup="dialog"
+                                                        onclick={() => aoNovoServico('diario', item.eventoid)}>
+                                                        <PenOutline /> Novo diário de aprendizagem</button>
+                                                {/if}
+                                            </div>
+                                        {/if}
+                                        {#if comDiscente && item.noPlano && (item.ev.discente || (podeEditar && item.ev.presenca))}
+                                            <div class="gs-cal-evento-discente">
+                                                <p class="sys-cartao-titulo">Cronograma de aprendizagem do discente na instrução{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
+                                                {#if item.ev.discente}
+                                                    <dl>
+                                                        <dt>Observações</dt>
+                                                        <dd>{item.ev.discente.observacao || SEM_DATA}</dd>
+                                                        <dt>Fatos observados</dt>
+                                                        <dd>{item.ev.discente.fatos.map((f) => f.sigla ? `${f.sigla} — ${f.title}` : f.title).join(', ') || SEM_DATA}</dd>
+                                                        <dt>Metodologias</dt>
+                                                        <dd>{item.ev.discente.metodologias.map((m) => m.title).join(', ') || SEM_DATA}</dd>
+                                                        <dt>Ementas</dt>
+                                                        <dd>{item.ev.discente.ementas.map((e) => e.title).join(', ') || SEM_DATA}</dd>
+                                                        <dt>Conteúdos curriculares</dt>
+                                                        <dd>{item.ev.discente.conteudos.map((c) => c.title).join(', ') || SEM_DATA}</dd>
+                                                    </dl>
+                                                    {@render quadroDivergencias(divergencias(item))}
+                                                    <p class="sys-muted">Registrado por {item.ev.discente.registradopor || SEM_DATA} em {dataCurta(item.ev.discente.timemodified)}.</p>
+                                                {:else}
+                                                    <p class="sys-muted">O diário de aprendizagem ainda não foi registrado para este discente nesta instrução.</p>
+                                                {/if}
+                                                {#if podeEditar && edicaoEventoid !== item.eventoid}
+                                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                        onclick={() => aoEditarObservacao?.(item.eventoid, item.ev.discente)}>
+                                                        <EditOutline /> {item.ev.discente ? 'Editar observações e fatos' : 'Registrar observações e fatos'}</button>
+                                                {/if}
+                                                {@render formObservacao?.({ eventoid: item.eventoid })}
+                                            </div>
+                                        {/if}
+                                        {#if !item.noPlano}
+                                            <p class="sys-muted">Instrução da unidade didática que nenhum tópico do plano trabalha.</p>
+                                        {/if}
+                                    </div>
+                                </details>
+                            </li>
+                        {/each}
+                    </ol>
+                    </section>
+                {/each}
+            </div>
+        {/if}
+        </div>
+    </section>
+
+    <!-- Legenda. -->
+    <section class="gs-cal-cartao gs-cal-legenda" aria-label="Legenda do calendário">
+        <strong>Legenda:</strong>
+        <span><span class="gs-cal-ponto"></span> Instrução (aula/atividade)</span>
+        <span><span class="gs-cal-ponto gs-cal-ponto-fora"></span> Outra atividade</span>
+        <span class="gs-cal-av"><FlaskOutline /> <span>Avaliação</span></span>
+        <span class="gs-cal-ok"><CheckCircleOutline /> <span>Concluído</span></span>
+    </section>
+</div>
+{/if}
+
+{#if aba === 'avaliacoes'}
+<div class="gs-cal-painel" role="tabpanel" id="gs-cal-painel-avaliacoes" aria-labelledby="gs-cal-aba-avaliacoes" tabindex="0">
+    <!-- Avaliações no mês. -->
+    <section class="gs-cal-cartao" aria-labelledby="gs-cal-av-titulo">
+        <h5 class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <span class="gs-cal-av"><FlaskOutline /></span> <span id="gs-cal-av-titulo">Avaliações no mês</span>
+            <span class="gs-cal-contador gs-cal-contador-av">{avaliacoesDoMes.length}</span>
+        </h5>
+        <div class="gs-cal-acordeao-corpo">
+        <ul class="gs-cal-itens">
+            {#each avaliacoesDoMes as a (a.id)}
+                <li>
+                    <button type="button" class="gs-cal-item" onclick={() => mostrarNoCalendario(a.iso)}
+                        aria-label={`${a.titulo}, ${dataIso(a.iso)}: mostrar no calendário`}>
+                        <strong><ClipboardCheckOutline /> {a.titulo}</strong>
+                        <span><CalendarMonthOutline /> {dataIso(a.iso)}</span>
+                        <span><ClockOutline /> {[a.abre ? horaCurta(a.abre) : '', a.fecha ? horaCurta(a.fecha) : ''].filter(Boolean).join(' – ') || SEM_DATA}</span>
+                        <ChevronRightOutline />
+                    </button>
+                    {#if a.modalidade}<p class="sys-muted gs-cal-item-nota">{a.modalidade}</p>{/if}
+                </li>
+            {:else}
+                <li class="sys-muted">Nenhuma avaliação com data neste mês.</li>
+            {/each}
+        </ul>
+        </div>
+    </section>
+</div>
+{/if}
+
+{#if aba === 'customizacao'}
+<div class="gs-cal-painel" role="tabpanel" id="gs-cal-painel-customizacao" aria-labelledby="gs-cal-aba-customizacao" tabindex="0">
+    <!-- Divergências do diário do discente com o cronograma de aprendizagem da turma. -->
+    <section class="gs-cal-cartao" aria-labelledby="gs-cal-div-titulo">
+        <h5 class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <span class="gs-cal-div"><ExclamationCircleOutline /></span> <span id="gs-cal-div-titulo">Customização do cronograma de aprendizagem</span>
+            {#if comDiscente}<span class="gs-cal-contador gs-cal-contador-div">{eventosDivergentes.length}</span>{/if}
+        </h5>
+        <div class="gs-cal-acordeao-corpo">
+        {#if !comDiscente}
+            <p class="sys-muted">Escolha um discente para comparar o diário de aprendizagem com o cronograma de aprendizagem da turma.</p>
+        {:else if eventosDivergentes.length === 0}
+            <p class="sys-muted">O diário de aprendizagem do discente segue o cronograma de aprendizagem da turma em todas as instruções.</p>
+        {:else}
+            <ul class="gs-cal-itens">
+                {#each eventosDivergentes as item (item.eventoid)}
                     <li>
-                        <span class="gs-cal-marco" class:gs-cal-ponto-fora={!item.noPlano} aria-hidden="true"></span>
-                        <details class="gs-cal-evento">
+                        <details class="gs-cal-div-evento">
                             <summary>
-                                <span class="gs-cal-evento-hora"><ClockOutline /> {item.evento ? `${item.evento.starttime} – ${item.evento.endtime}` : SEM_DATA}</span>
-                                <span class="gs-cal-evento-corpo">
-                                    <strong>{item.noPlano ? item.topicos.join(' / ') : 'Fora do plano'}</strong>
-                                    {#if item.evento?.reprogramadode?.length}
-                                        <span><Selo tom="info" tamanho="sm">Reprogramado de {item.evento.reprogramadode.join(', ')}</Selo></span>
-                                    {/if}
-                                    {#if item.evento?.reprogramadopara?.length}
-                                        <span><Selo tom="aviso" tamanho="sm">Reprogramado para {item.evento.reprogramadopara.join(', ')}</Selo></span>
-                                    {/if}
-                                    {#if totalDivergencias(item) > 0}
-                                        <span><Selo tom="aviso" tamanho="sm">Diverge do cronograma de aprendizagem da turma ({totalDivergencias(item)})</Selo></span>
-                                    {/if}
-                                    <span class="sys-muted">{item.evento?.nome ?? 'Instrução que saiu da programação'}{item.evento?.agenda ? ` (${item.evento.agenda})` : ''}</span>
-                                    {#if item.evento}
-                                        {@const listas = item.evento.listaspresenca ?? 0}
-                                        <span class="gs-cal-linha-info"><ClipboardListOutline /> {listas === 1 ? '1 lista de presença' : `${listas} listas de presença`}</span>
-                                    {/if}
-                                    {#each item.ev.metodologiaids as id (id)}
-                                        {@const m = metodologiaPorId.get(id)}
-                                        {#if m}<span class="gs-cal-linha-info"><UsersGroupOutline /> {comSigla(m.titulo, m.sigla)}</span>{/if}
-                                    {/each}
-                                    {#each item.ev.conteudoids as id (id)}
-                                        <span class="gs-cal-linha-info"><FileLinesOutline /> {conteudoPorId.get(id)?.titulo ?? SEM_DATA}</span>
-                                    {/each}
-                                </span>
-                                <span class="gs-cal-evento-seta" aria-hidden="true"><ChevronRightOutline /></span>
+                                <strong>{dataIso(item.iso)}</strong>
+                                <span>{item.evento ? `${item.evento.starttime}–${item.evento.endtime}` : ''} · {item.evento?.nome ?? ''}</span>
+                                <Selo tom="aviso" tamanho="sm">{totalDivergencias(item)}</Selo>
                             </summary>
-                            <div class="gs-cal-evento-detalhe">
-                                {#if item.noPlano}
-                                    <p class="gs-cal-evento-status">
-                                        Diário de aprendizagem:
-                                        <Selo tom={status.tom} tamanho="sm">{status.rotulo}</Selo>
-                                        {#if comDiscente && item.ev.presenca === 'A'}
-                                            <Selo tom="erro" tamanho="sm">Ausente</Selo>
-                                        {/if}
-                                    </p>
-                                {/if}
-                                {#if item.evento && aoNovoServico && (servicos.listapresenca || (servicos.diario && item.noPlano))}
-                                    <div class="gs-cal-evento-acoes">
-                                        {#if servicos.listapresenca}
-                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
-                                                onclick={() => aoNovoServico('listapresenca', item.eventoid)}>
-                                                <ClipboardListOutline /> Nova lista de presença</button>
-                                        {/if}
-                                        {#if servicos.diario && item.noPlano}
-                                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" aria-haspopup="dialog"
-                                                onclick={() => aoNovoServico('diario', item.eventoid)}>
-                                                <PenOutline /> Novo diário de aprendizagem</button>
-                                        {/if}
-                                    </div>
-                                {/if}
-                                {#if comDiscente && item.noPlano && (item.ev.discente || (podeEditar && item.ev.presenca))}
-                                    <div class="gs-cal-evento-discente">
-                                        <p class="sys-cartao-titulo">Cronograma de aprendizagem do discente na instrução{item.ev.presenca === 'A' ? ' (ausente na lista de presença)' : ''}</p>
-                                        {#if item.ev.discente}
-                                            <dl>
-                                                <dt>Observações</dt>
-                                                <dd>{item.ev.discente.observacao || SEM_DATA}</dd>
-                                                <dt>Fatos observados</dt>
-                                                <dd>{item.ev.discente.fatos.map((f) => f.sigla ? `${f.sigla} — ${f.title}` : f.title).join(', ') || SEM_DATA}</dd>
-                                                <dt>Metodologias</dt>
-                                                <dd>{item.ev.discente.metodologias.map((m) => m.title).join(', ') || SEM_DATA}</dd>
-                                                <dt>Ementas</dt>
-                                                <dd>{item.ev.discente.ementas.map((e) => e.title).join(', ') || SEM_DATA}</dd>
-                                                <dt>Conteúdos curriculares</dt>
-                                                <dd>{item.ev.discente.conteudos.map((c) => c.title).join(', ') || SEM_DATA}</dd>
-                                            </dl>
-                                            {@render quadroDivergencias(divergencias(item))}
-                                            <p class="sys-muted">Registrado por {item.ev.discente.registradopor || SEM_DATA} em {dataCurta(item.ev.discente.timemodified)}.</p>
-                                        {:else}
-                                            <p class="sys-muted">O diário de aprendizagem ainda não foi registrado para este discente nesta instrução.</p>
-                                        {/if}
-                                        {#if podeEditar && edicaoEventoid !== item.eventoid}
-                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                onclick={() => aoEditarObservacao?.(item.eventoid, item.ev.discente)}>
-                                                <EditOutline /> {item.ev.discente ? 'Editar observações e fatos' : 'Registrar observações e fatos'}</button>
-                                        {/if}
-                                        {@render formObservacao?.({ eventoid: item.eventoid })}
-                                    </div>
-                                {/if}
-                                {#if !item.noPlano}
-                                    <p class="sys-muted">Instrução da unidade didática que nenhum tópico do plano trabalha.</p>
-                                {/if}
-                            </div>
+                            {@render quadroDivergencias(divergencias(item))}
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                onclick={() => mostrarNoCalendario(item.iso)}>Mostrar no calendário</button>
                         </details>
                     </li>
                 {/each}
-            </ol>
+            </ul>
         {/if}
         </div>
-    </details>
-
-    <div class="gs-cal-coluna">
-        <!-- Avaliações no mês, num accordion (fechado por padrão). -->
-        <details class="gs-cal-cartao gs-cal-acordeao">
-            <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-                <span class="gs-cal-av"><FlaskOutline /></span> <span id="gs-cal-av-titulo">Avaliações no mês</span>
-                <span class="gs-cal-contador gs-cal-contador-av">{avaliacoesDoMes.length}</span>
-                <ChevronDownOutline class="gs-cal-acordeao-seta gs-cal-acordeao-fim" />
-            </summary>
-            <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-av-titulo">
-            <ul class="gs-cal-itens">
-                {#each avaliacoesDoMes as a (a.id)}
-                    <li>
-                        <button type="button" class="gs-cal-item" onclick={() => escolher(a.iso)}
-                            aria-label={`${a.titulo}, ${dataIso(a.iso)}: mostrar no calendário`}>
-                            <strong><ClipboardCheckOutline /> {a.titulo}</strong>
-                            <span><CalendarMonthOutline /> {dataIso(a.iso)}</span>
-                            <span><ClockOutline /> {[a.abre ? horaCurta(a.abre) : '', a.fecha ? horaCurta(a.fecha) : ''].filter(Boolean).join(' – ') || SEM_DATA}</span>
-                            <ChevronRightOutline />
-                        </button>
-                        {#if a.modalidade}<p class="sys-muted gs-cal-item-nota">{a.modalidade}</p>{/if}
-                    </li>
-                {:else}
-                    <li class="sys-muted">Nenhuma avaliação com data neste mês.</li>
-                {/each}
-            </ul>
-            </div>
-        </details>
-
-        <!-- Divergências do diário do discente com o cronograma de aprendizagem da turma, num accordion
-             (fechado por padrão). -->
-        <details class="gs-cal-cartao gs-cal-acordeao">
-            <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-                <span class="gs-cal-div"><ExclamationCircleOutline /></span> <span id="gs-cal-div-titulo">Customização do cronograma de aprendizagem</span>
-                {#if comDiscente}<span class="gs-cal-contador gs-cal-contador-div">{eventosDivergentes.length}</span>{/if}
-                <ChevronDownOutline class="gs-cal-acordeao-seta gs-cal-acordeao-fim" />
-            </summary>
-            <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-div-titulo">
-            {#if !comDiscente}
-                <p class="sys-muted">Escolha um discente para comparar o diário de aprendizagem com o cronograma de aprendizagem da turma.</p>
-            {:else if eventosDivergentes.length === 0}
-                <p class="sys-muted">O diário de aprendizagem do discente segue o cronograma de aprendizagem da turma em todas as instruções.</p>
-            {:else}
-                <ul class="gs-cal-itens">
-                    {#each eventosDivergentes as item (item.eventoid)}
-                        <li>
-                            <details class="gs-cal-div-evento">
-                                <summary>
-                                    <strong>{dataIso(item.iso)}</strong>
-                                    <span>{item.evento ? `${item.evento.starttime}–${item.evento.endtime}` : ''} · {item.evento?.nome ?? ''}</span>
-                                    <Selo tom="aviso" tamanho="sm">{totalDivergencias(item)}</Selo>
-                                </summary>
-                                {@render quadroDivergencias(divergencias(item))}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                    onclick={() => escolher(item.iso)}>Mostrar no calendário</button>
-                            </details>
-                        </li>
-                    {/each}
-                </ul>
-            {/if}
-            </div>
-        </details>
-    </div>
+    </section>
 </div>
+{/if}
+
+{#if aba === 'conteudos'}
+<div class="gs-cal-painel" role="tabpanel" id="gs-cal-painel-conteudos" aria-labelledby="gs-cal-aba-conteudos" tabindex="0">
+    <!-- Conteúdos da unidade com o progresso. -->
+    <section class="gs-cal-cartao" aria-labelledby="gs-cal-conteudos">
+        <h5 class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <LayersOutline /> <span id="gs-cal-conteudos">{tituloConteudos}</span>
+            <span class="gs-cal-acordeao-total sys-muted">
+                {plano.ementas.length} ementa(s) · {plano.ementas.reduce((total, ementa) => total + ementa.conteudos.length, 0)} conteúdo(s)
+            </span>
+        </h5>
+        <div class="gs-cal-acordeao-corpo">
+        {#if comDiscente}
+            <p class="sys-muted gs-cal-nota">Progresso: instruções do conteúdo com o diário do discente registrado.</p>
+        {/if}
+        {#if plano.ementas.length === 0}
+            <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
+        {/if}
+        <div class="gs-arv-ementas">
+            {#each plano.ementas as ementa (ementa.id)}
+                {@const linhas = linhasArvore(ementa.conteudos)}
+                <section class="gs-arv-ementa" aria-labelledby={`gs-arv-ementa-${ementa.id}`}>
+                    <header class="gs-arv-ementa-cabecalho">
+                        <FileLinesOutline />
+                        <h6 id={`gs-arv-ementa-${ementa.id}`}>{ementa.titulo}</h6>
+                        <span class="gs-arv-nivel" title="Nível de complexidade: posição da ementa na unidade didática, conforme o currículo">
+                            Nível {ementa.nivel}</span>
+                        {#if comDiscente}
+                            <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">{rotuloSituacao(ementa.situacao)}</Selo>
+                        {:else}
+                            <span class="sys-muted gs-arv-instrucoes">{ementa.eventos} instrução(ões)</span>
+                        {/if}
+                    </header>
+                    {#if linhas.length === 0}
+                        <p class="sys-vazio gs-arv-vazio">A ementa não tem conteúdos curriculares.</p>
+                    {:else}
+                        <!-- A ordem da lista (e a leitura em voz) segue o nível; o desenho
+                             da árvore é só visual. -->
+                        <ol class="gs-arv" aria-label={`Conteúdos de ${ementa.titulo}, por nível de complexidade`}>
+                            {#each linhas as linha, l (l)}
+                                {#if l > 0}
+                                    <li class="gs-arv-conector" aria-hidden="true">
+                                        <svg viewBox="0 0 100 20" preserveAspectRatio="none">
+                                            <path d={conector(linhas[l - 1].length, linha.length)} />
+                                        </svg>
+                                    </li>
+                                {/if}
+                                <li class="gs-arv-linha" style:--gs-arv-colunas={linha.length}>
+                                    <ol class="gs-arv-linha-itens">
+                                        {#each linha as conteudo (conteudo.id)}
+                                            {@const p = progresso(conteudo.id)}
+                                            <li class="gs-arv-no" class:gs-arv-no-pai={l > 0}
+                                                class:gs-arv-no-filho={l < linhas.length - 1}>
+                                                <FileLinesOutline />
+                                                <span class="gs-arv-no-corpo">
+                                                    <span class="gs-arv-nivel"
+                                                        title="Nível de complexidade: posição do conteúdo na ementa, conforme o currículo">
+                                                        Nível {conteudo.nivel}</span>
+                                                    <span class="gs-arv-no-titulo">{conteudo.titulo}</span>
+                                                    <span class="gs-arv-no-progresso">
+                                                        <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0"
+                                                            aria-valuemax="100" aria-valuenow={p.pct}
+                                                            aria-label={`Progresso de ${conteudo.titulo}`}
+                                                            title={`${p.feitos} de ${p.total} instrução(ões)`}>
+                                                            <span style:width={`${p.pct}%`}></span>
+                                                        </span>
+                                                        <span class="gs-cal-pct">{p.pct}%</span>
+                                                    </span>
+                                                </span>
+                                            </li>
+                                        {/each}
+                                    </ol>
+                                </li>
+                            {/each}
+                        </ol>
+                    {/if}
+                </section>
+            {/each}
+        </div>
+        </div>
+    </section>
+</div>
+{/if}
+
+{#if aba === 'competencias'}
+<div class="gs-cal-painel" role="tabpanel" id="gs-cal-painel-competencias" aria-labelledby="gs-cal-aba-competencias" tabindex="0">
+    <section class="gs-cal-cartao" aria-labelledby="gs-cal-competencias">
+        <h5 class="gs-cal-cartao-titulo gs-cal-titulo-grande">
+            <BadgeCheckOutline /> <span id="gs-cal-competencias">Competências do perfil do curso</span>
+            <span class="gs-cal-acordeao-total sys-muted">
+                {perfis.reduce((total, perfil) => total + perfil.competencias.length, 0)} competência(s)
+            </span>
+        </h5>
+        <div class="gs-cal-acordeao-corpo">
+            {#if exploradorUrl && configApi}
+                <!-- Abre o Explorador de competências num modal, já no curso, currículo,
+                     unidade e nas competências dos conteúdos da unidade. -->
+                <div class="gs-cal-dia-cabecalho">
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
+                        onclick={abrirExplorador}>
+                        <ShareNodesOutline /> Abrir no Explorador de competências</button>
+                </div>
+            {/if}
+            {#if perfis.length === 0}
+                <p class="sys-vazio">O vínculo do curso não tem perfil por competências.</p>
+            {/if}
+            {#each perfis as perfil (perfil.id)}
+                <section class="gs-comp-perfil" aria-labelledby={`gs-comp-perfil-${perfil.id}`}>
+                    <h6 id={`gs-comp-perfil-${perfil.id}`}>{comSigla(perfil.titulo, perfil.sigla)}</h6>
+                    {#if perfil.competencias.length === 0}
+                        <p class="sys-vazio">O perfil não tem competências ativas.</p>
+                    {:else}
+                        <ul class="gs-comp-lista">
+                            {#each perfil.competencias as c (c.id)}
+                                {@const pct = c.curso.percentual}
+                                <li class="gs-comp-item">
+                                    <span class="gs-comp-titulo" title={c.descricao || undefined}>{comSigla(c.titulo, c.sigla)}</span>
+                                    <span class="gs-arv-no-progresso">
+                                        <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                            aria-valuenow={pct ?? 0} aria-label={`Conclusão de ${c.titulo}`}>
+                                            <span style:width={`${pct ?? 0}%`}></span>
+                                        </span>
+                                        <span class="gs-cal-pct">{pct === null ? SEM_DATA : `${pct}%`}</span>
+                                    </span>
+                                    <span class="sys-muted gs-comp-detalhe">
+                                        {#if c.curso.conteudos === 0}
+                                            Nenhum conteúdo curricular do curso desenvolve a competência.
+                                        {:else if c.curso.concluidos !== null}
+                                            {c.curso.concluidos} de {c.curso.conteudos} conteúdo(s) no curso
+                                        {:else}
+                                            {c.curso.conteudos} conteúdo(s) no curso
+                                        {/if}
+                                        {#if c.unidade.conteudos > 0}
+                                            · nesta unidade: {c.unidade.percentual ?? 0}%
+                                            ({c.unidade.concluidos !== null ? `${c.unidade.concluidos} de ` : ''}{c.unidade.conteudos})
+                                        {/if}
+                                    </span>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </section>
+            {/each}
+        </div>
+    </section>
+</div>
+{/if}
 
 {#snippet quadroDivergencias(lista: Divergencia[])}
     {#if lista.length > 0}
@@ -770,160 +1056,36 @@
     {/if}
 {/snippet}
 
-<!-- Legenda. -->
-<section class="gs-cal-cartao gs-cal-legenda" aria-label="Legenda do calendário">
-    <strong>Legenda:</strong>
-    <span><span class="gs-cal-ponto"></span> Instrução (aula/atividade)</span>
-    <span><span class="gs-cal-ponto gs-cal-ponto-fora"></span> Outra atividade</span>
-    <span class="gs-cal-av"><FlaskOutline /> <span>Avaliação</span></span>
-    <span class="gs-cal-ok"><CheckCircleOutline /> <span>Concluído</span></span>
-</section>
-
-<!-- Competências do perfil por competências do curso, com a conclusão de cada uma
-     (conteúdos curriculares do currículo do curso que a desenvolvem, concluídos). -->
-<details class="gs-cal-cartao gs-cal-acordeao" open>
-    <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-        <BadgeCheckOutline /> <span id="gs-cal-competencias">Competências do perfil do curso</span>
-        <span class="gs-cal-acordeao-total sys-muted">
-            {perfis.reduce((total, perfil) => total + perfil.competencias.length, 0)} competência(s)
-        </span>
-        <ChevronDownOutline class="gs-cal-acordeao-seta" />
-    </summary>
-    <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-competencias">
-        <p class="sys-muted gs-cal-nota">
-            {comDiscente
-                ? 'Conclusão: conteúdos curriculares do currículo do curso que desenvolvem a competência já concluídos pelo discente.'
-                : 'Conclusão média da turma: conteúdos curriculares que desenvolvem a competência concluídos pelos discentes. Escolha um discente para ver a conclusão dele.'}
-        </p>
-        {#if perfis.length === 0}
-            <p class="sys-vazio">O vínculo do curso não tem perfil por competências.</p>
-        {/if}
-        {#each perfis as perfil (perfil.id)}
-            <section class="gs-comp-perfil" aria-labelledby={`gs-comp-perfil-${perfil.id}`}>
-                <h6 id={`gs-comp-perfil-${perfil.id}`}>{comSigla(perfil.titulo, perfil.sigla)}</h6>
-                {#if perfil.descricao}<p class="sys-muted gs-comp-descricao">{perfil.descricao}</p>{/if}
-                {#if perfil.competencias.length === 0}
-                    <p class="sys-vazio">O perfil não tem competências ativas.</p>
-                {:else}
-                    <ul class="gs-comp-lista">
-                        {#each perfil.competencias as c (c.id)}
-                            {@const pct = c.curso.percentual}
-                            <li class="gs-comp-item">
-                                <span class="gs-comp-titulo" title={c.descricao || undefined}>{comSigla(c.titulo, c.sigla)}</span>
-                                <span class="gs-arv-no-progresso">
-                                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                                        aria-valuenow={pct ?? 0} aria-label={`Conclusão de ${c.titulo}`}>
-                                        <span style:width={`${pct ?? 0}%`}></span>
-                                    </span>
-                                    <span class="gs-cal-pct">{pct === null ? SEM_DATA : `${pct}%`}</span>
-                                </span>
-                                <span class="sys-muted gs-comp-detalhe">
-                                    {#if c.curso.conteudos === 0}
-                                        Nenhum conteúdo curricular do curso desenvolve a competência.
-                                    {:else if c.curso.concluidos !== null}
-                                        {c.curso.concluidos} de {c.curso.conteudos} conteúdo(s) no curso
-                                    {:else}
-                                        {c.curso.conteudos} conteúdo(s) no curso
-                                    {/if}
-                                    {#if c.unidade.conteudos > 0}
-                                        · nesta unidade: {c.unidade.percentual ?? 0}%
-                                        ({c.unidade.concluidos !== null ? `${c.unidade.concluidos} de ` : ''}{c.unidade.conteudos})
-                                    {/if}
-                                </span>
-                            </li>
-                        {/each}
-                    </ul>
-                {/if}
-            </section>
-        {/each}
-    </div>
-</details>
-
-<!-- Conteúdos da unidade com o progresso, num accordion (fechado por padrão). -->
-<details class="gs-cal-cartao gs-cal-acordeao">
-    <summary class="gs-cal-cartao-titulo gs-cal-titulo-grande">
-        <LayersOutline /> <span id="gs-cal-conteudos">Conteúdos da unidade</span>
-        <span class="gs-cal-acordeao-total sys-muted">
-            {plano.ementas.length} ementa(s) · {plano.ementas.reduce((total, ementa) => total + ementa.conteudos.length, 0)} conteúdo(s)
-        </span>
-        <ChevronDownOutline class="gs-cal-acordeao-seta" />
-    </summary>
-    <div class="gs-cal-acordeao-corpo" role="region" aria-labelledby="gs-cal-conteudos">
-    {#if comDiscente}
-        <p class="sys-muted gs-cal-nota">Progresso: instruções do conteúdo com o diário do discente registrado.</p>
-    {/if}
-    {#if plano.ementas.length === 0}
-        <p class="sys-vazio">A unidade didática não tem ementas cadastradas.</p>
-    {/if}
-    <div class="gs-arv-ementas">
-        {#each plano.ementas as ementa (ementa.id)}
-            {@const linhas = linhasArvore(ementa.conteudos)}
-            <section class="gs-arv-ementa" aria-labelledby={`gs-arv-ementa-${ementa.id}`}>
-                <header class="gs-arv-ementa-cabecalho">
-                    <FileLinesOutline />
-                    <h6 id={`gs-arv-ementa-${ementa.id}`}>{ementa.titulo}</h6>
-                    <span class="gs-arv-nivel" title="Nível de complexidade: posição da ementa na unidade didática, conforme o currículo">
-                        Nível {ementa.nivel}</span>
-                    {#if comDiscente}
-                        <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">{rotuloSituacao(ementa.situacao)}</Selo>
-                    {:else}
-                        <span class="sys-muted gs-arv-instrucoes">{ementa.eventos} instrução(ões)</span>
-                    {/if}
-                </header>
-                {#if linhas.length === 0}
-                    <p class="sys-vazio gs-arv-vazio">A ementa não tem conteúdos curriculares.</p>
-                {:else}
-                    <!-- A ordem da lista (e a leitura em voz) segue o nível; o desenho
-                         da árvore é só visual. -->
-                    <ol class="gs-arv" aria-label={`Conteúdos de ${ementa.titulo}, por nível de complexidade`}>
-                        {#each linhas as linha, l (l)}
-                            {#if l > 0}
-                                <li class="gs-arv-conector" aria-hidden="true">
-                                    <svg viewBox="0 0 100 20" preserveAspectRatio="none">
-                                        <path d={conector(linhas[l - 1].length, linha.length)} />
-                                    </svg>
-                                </li>
-                            {/if}
-                            <li class="gs-arv-linha" style:--gs-arv-colunas={linha.length}>
-                                <ol class="gs-arv-linha-itens">
-                                    {#each linha as conteudo (conteudo.id)}
-                                        {@const p = progresso(conteudo.id)}
-                                        <li class="gs-arv-no" class:gs-arv-no-pai={l > 0}
-                                            class:gs-arv-no-filho={l < linhas.length - 1}>
-                                            <FileLinesOutline />
-                                            <span class="gs-arv-no-corpo">
-                                                <span class="gs-arv-nivel"
-                                                    title="Nível de complexidade: posição do conteúdo na ementa, conforme o currículo">
-                                                    Nível {conteudo.nivel}</span>
-                                                <span class="gs-arv-no-titulo">{conteudo.titulo}</span>
-                                                <span class="gs-arv-no-progresso">
-                                                    <span class="gs-cal-medidor" role="progressbar" aria-valuemin="0"
-                                                        aria-valuemax="100" aria-valuenow={p.pct}
-                                                        aria-label={`Progresso de ${conteudo.titulo}`}
-                                                        title={`${p.feitos} de ${p.total} instrução(ões)`}>
-                                                        <span style:width={`${p.pct}%`}></span>
-                                                    </span>
-                                                    <span class="gs-cal-pct">{p.pct}%</span>
-                                                </span>
-                                            </span>
-                                        </li>
-                                    {/each}
-                                </ol>
-                            </li>
-                        {/each}
-                    </ol>
-                {/if}
-            </section>
-        {/each}
-    </div>
-    </div>
-</details>
+<!-- Explorador de competências embutido (modal central, §6): o mesmo componente da
+     Gestão curricular, já filtrado na unidade. -->
+{#if exploradorAberto && configApi}
+    <dialog class="sys-caixa-dialogo gs-modal-explorador" bind:this={dialogoExplorador}
+        aria-labelledby="gs-cal-explorador-titulo" onclose={aoFecharExplorador}>
+        <div class="sys-painel-cabecalho sys-faixa-escura">
+            <h2 id="gs-cal-explorador-titulo">Explorador de competências</h2>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharExplorador}>Fechar</button>
+        </div>
+        <div class="sys-cartao-corpo sys-dialogo-corpo">
+            <ExploradorFormacao config={{ section: configApi.section, sesskey: configApi.sesskey, apiUrl: configApi.apiUrl }}
+                filtrosIniciais={filtrosExplorador} naPagina />
+        </div>
+    </dialog>
+{/if}
 
 <style>
+    /* Modal do Explorador: quase a tela toda, para o canvas do grafo. */
+    .gs-modal-explorador {
+        width: min(1320px, calc(100vw - 2rem));
+        max-width: none;
+        height: calc(100vh - 2rem);
+        max-height: none;
+    }
+    .gs-modal-explorador .sys-dialogo-corpo {
+        overflow: auto;
+    }
     /* Cores do calendário, só pelos tokens do tema. */
     .gs-cal-cabecalho,
-    .gs-cal-topo,
-    .gs-cal-baixo,
+    .gs-cal-painel,
     .gs-cal-cartao {
         --gs-cal-evento: color-mix(in srgb, var(--sys-acento) 32%, var(--sys-superficie));
         --gs-cal-avaliacao: color-mix(in srgb, var(--sys-brand) 55%, var(--color-error));
@@ -970,15 +1132,8 @@
         gap: 0.9rem;
         align-items: start;
     }
-    .gs-cal-baixo {
-        display: grid;
-        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-        gap: 0.9rem;
-        align-items: start;
-    }
     @media (max-width: 900px) {
-        .gs-cal-topo,
-        .gs-cal-baixo {
+        .gs-cal-topo {
             grid-template-columns: minmax(0, 1fr);
         }
     }
@@ -1031,29 +1186,6 @@
     .gs-cal-titulo-grande {
         font-size: 1.15rem;
     }
-    /* Accordion dos conteúdos da unidade: o título é o resumo clicável. */
-    .gs-cal-acordeao:not([open]) {
-        padding-bottom: 0;
-    }
-    .gs-cal-acordeao > summary {
-        cursor: pointer;
-        list-style: none;
-    }
-    .gs-cal-acordeao > summary::-webkit-details-marker {
-        display: none;
-    }
-    .gs-cal-acordeao:not([open]) > summary {
-        margin-bottom: 0;
-        border-bottom: 0;
-    }
-    .gs-cal-acordeao > summary:focus-visible {
-        outline: 2px solid var(--sys-acento);
-        outline-offset: -2px;
-    }
-    /* Seta no fim do resumo quando não há total à direita para empurrá-la. */
-    .gs-cal-acordeao > summary :global(.gs-cal-acordeao-fim) {
-        margin-left: auto;
-    }
     .gs-cal-acordeao-corpo {
         display: grid;
         gap: 0.6rem;
@@ -1064,16 +1196,27 @@
         font-size: 0.82rem;
         font-weight: 500;
     }
-    .gs-cal-acordeao > summary :global(.gs-cal-acordeao-seta) {
-        transition: transform 0.18s;
+    /* Abas e painéis. */
+    .gs-cal-abas {
+        margin: 0.25rem 0 0;
     }
-    .gs-cal-acordeao[open] > summary :global(.gs-cal-acordeao-seta) {
-        transform: rotate(180deg);
+    .gs-cal-aba-total {
+        min-width: 1.4rem;
+        padding: 0 0.35rem;
+        border-radius: 999px;
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-texto);
+        font-size: 0.75rem;
+        text-align: center;
     }
-    @media (prefers-reduced-motion: reduce) {
-        .gs-cal-acordeao > summary :global(.gs-cal-acordeao-seta) {
-            transition: none;
-        }
+    .gs-cal-painel {
+        display: grid;
+        gap: 0.9rem;
+        min-width: 0;
+    }
+    .gs-cal-painel:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
     }
     .gs-cal-nota {
         margin-top: 0.5rem;
@@ -1365,6 +1508,50 @@
         height: 1rem;
     }
 
+    /* Instruções do dia: uma coluna por agenda. */
+    .gs-cal-agendas {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+        gap: 0.9rem;
+        align-items: start;
+        min-width: 0;
+    }
+    .gs-cal-agenda {
+        display: grid;
+        gap: 0.6rem;
+        min-width: 0;
+        padding: 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-cal-agenda-titulo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0;
+        padding-bottom: 0.45rem;
+        border-bottom: 2px solid var(--sys-acento);
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--sys-brand);
+    }
+    .gs-cal-agenda-titulo :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+    .gs-cal-agenda-titulo .sys-muted {
+        margin-left: auto;
+        font-size: 0.78rem;
+        font-weight: 500;
+    }
+    /* Na coluna estreita o horário vai para cima do corpo do card. */
+    .gs-cal-agenda .gs-cal-evento > summary {
+        flex-wrap: wrap;
+        gap: 0.35rem 0.8rem;
+    }
+
     /* Eventos do dia. */
     .gs-cal-linha-tempo {
         list-style: none;
@@ -1639,9 +1826,6 @@
         font-weight: 700;
         color: var(--sys-texto);
     }
-    .gs-comp-descricao {
-        margin: 0;
-    }
     .gs-comp-lista {
         list-style: none;
         margin: 0;
@@ -1725,7 +1909,11 @@
         margin: 0;
         padding: 0;
     }
+    /* Nível 1 embaixo (os menores níveis embaixo): a lista segue a ordem do nível
+       (leitura em voz) e só o desenho é invertido; os conectores e os pontos também. */
     .gs-arv {
+        display: flex;
+        flex-direction: column-reverse;
         padding: 1.1rem 0.9rem;
     }
     .gs-arv-linha-itens {
@@ -1738,6 +1926,7 @@
         width: 100%;
         height: 2.2rem;
         overflow: visible;
+        transform: scaleY(-1);
     }
     .gs-arv-conector path {
         fill: none;
@@ -1760,7 +1949,8 @@
         background: var(--sys-superficie);
         box-shadow: var(--sys-sombra-card);
     }
-    /* Pontos de ligação no meio da borda (entrada em cima, saída embaixo). */
+    /* Pontos de ligação no meio da borda (entrada embaixo, vinda do nível anterior;
+       saída em cima, para o nível seguinte). */
     .gs-arv-no-pai::before,
     .gs-arv-no-filho::after {
         content: '';
@@ -1773,10 +1963,10 @@
         transform: translateX(-50%);
     }
     .gs-arv-no-pai::before {
-        top: -0.25rem;
+        bottom: -0.25rem;
     }
     .gs-arv-no-filho::after {
-        bottom: -0.25rem;
+        top: -0.25rem;
     }
     .gs-arv-no-corpo {
         display: grid;

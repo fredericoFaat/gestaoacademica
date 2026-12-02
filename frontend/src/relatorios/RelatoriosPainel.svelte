@@ -1,7 +1,7 @@
 <script lang="ts">
     import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
     import ReprogramacaoEvento from '../lib/ReprogramacaoEvento.svelte';
-    import { ArchiveOutline, UserOutline, FilePdfOutline, FileChartBarOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, UserOutline, FilePdfOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, ListOutline, SchoolOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -68,7 +68,6 @@
     import DetalheCursoAcademico from './paineis/DetalheCursoAcademico.svelte';
     import DetalheProgramacao from './paineis/DetalheProgramacao.svelte';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
-    import RelatorioCurricular from './paineis/RelatorioCurricular.svelte';
     // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
     // detalhada): o pai passa as contagens do filtro e recebe o clique do
     // gráfico pelo `abrirDetalheGrafico`.
@@ -92,13 +91,10 @@
     import DashboardPainel from './dashboard/App.svelte';
     // Relatórios por estudante: cada atalho abre o seu drawer do assistente,
     // pelo canto esquerdo (§12).
-    import NeuroRelatorio from './NeuroRelatorio.svelte';
     import HistoricoDiscente from './HistoricoDiscente.svelte';
     // Relatório docente: seção própria do Relatório detalhado (§1).
     import HistoricoDocente from './HistoricoDocente.svelte';
     // Diagnóstico discente: seção própria do Relatório detalhado (AGENTS.md §16).
-    // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
-    import ExploradorFormacao from './ExploradorFormacao.svelte';
 import BarChart from '../lib/graficos/BarChart.svelte';
 import RadarChart from '../lib/graficos/RadarChart.svelte';
 import DetalheGrafico from '../lib/graficos/DetalheGrafico.svelte';
@@ -413,16 +409,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
 
-    function alternarRelatorios(): void {
-        alternarCardEnquete('relatorios');
-        // Cursos: trocar de card fecha o detalhe; ao voltar, o curso já escolhido
-        // no card Relatórios é recarregado.
-        if (modo === 'curso' && relatoriosAbertos && cursoRelatorioId > 0
-            && cursoAbertoId !== cursoRelatorioId) {
-            void escolherCursoRelatorio(cursoRelatorioId);
-        }
-    }
-
     // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
     // presença à instrução, o formulário de sempre) ou "Relatório por discente".
     let tipoPdfLista = $state<'dia' | 'discente' | 'unidade' | 'docente'>('dia');
@@ -495,7 +481,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Ordem da sidebar (§1), depois do Dashboard e do divisor dele: os relatórios
      *  de serviço (formulários, avisos, programação, listas de presença e
      *  diários) — divisor — cursos e os relatórios discente e docente — divisor —
-     *  o Explorador de formação e o Perfil cognitivo. `separador` desenha o divisor
+     *  o Perfil cognitivo (o Explorador de competências foi para a Gestão curricular). `separador` desenha o divisor
      *  antes do item. */
     const SIDEBAR_RELATORIO: ItemSidebar[] = [
         { modo: 'informe', rotulo: 'Relatório de formulários' },
@@ -507,8 +493,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'curso', rotulo: 'Relatório de cursos' },
         { secao: 'historico', rotulo: 'Relatório discente', separador: true },
         { secao: 'docente', rotulo: 'Relatório docente' },
-        { secao: 'explorador', rotulo: 'Explorador de formação', separador: true },
-        { secao: 'neuro', rotulo: 'Perfil discente' },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as
@@ -1504,28 +1488,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 carregandoCurso = false;
             }
         }
-    }
-
-    /**
-     * Card Relatórios do relatório de cursos: o curso escolhido carrega o mesmo
-     * detalhe (`relatorio_curso`) e todas as seções aparecem juntas. Reusa o
-     * estado do detalhe: a bottom navigation fecha o detalhe ao trocar de card.
-     */
-    let cursoRelatorioId = $state(0);
-    let opcoesCursoRelatorio = $derived(
-        cursos
-            .map((curso) => {
-                const nome = curso.title || curso.name || `Curso ${curso.id}`;
-                return { id: Number(curso.id), nome: curso.sigla ? `${nome} (${curso.sigla})` : nome };
-            })
-            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-    );
-
-    async function escolherCursoRelatorio(id: number): Promise<void> {
-        cursoRelatorioId = id;
-        cursoAbertoId = id;
-        cursoDetalhe = null;
-        if (id > 0) await carregarCursoDetalhe(id);
     }
 
     /** Abre o detalhe do curso na própria página, na seção Resumo. */
@@ -2553,12 +2515,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             return;
         }
         switch (item.secao) {
-            case 'neuro':
-                abrirNeuroPagina(evento);
-                break;
-            case 'explorador':
-                abrirExploradorPagina(evento);
-                break;
             case 'historico':
                 abrirHistoricoPagina(evento);
                 break;
@@ -2601,34 +2557,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
 
-
-    /**
-     * Perfil cognitivo na página: seção própria do Relatório
-     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
-     */
-    function abrirNeuroPagina(evento?: MouseEvent): void {
-        gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'neuro';
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseRotina = false;
-        arquivoRotina = false;
-        vista = 'detalhado';
-    }
-
-    /**
-     * Explorador de formação na página: seção própria do Relatório detalhado,
-     * aberta pelo botão do Dashboard — sem drawer (§1).
-     */
-    function abrirExploradorPagina(evento?: MouseEvent): void {
-        gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'explorador';
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseRotina = false;
-        arquivoRotina = false;
-        vista = 'detalhado';
-    }
 
     /**
      * Relatório discente na página: seção própria do Relatório
@@ -3555,15 +3483,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             aoAbrirRelatorio={voltarAoRelatorio} />
                     </div>
                 </section>
-            {:else if secaoAtiva === 'neuro'}
-                <NeuroRelatorio
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-                    podeGerir={config.podeGerir === true}
-                    naPagina />
-            {:else if secaoAtiva === 'explorador'}
-                <ExploradorFormacao
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-                    naPagina />
             {:else if secaoAtiva === 'historico'}
                 <HistoricoDiscente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
@@ -3688,18 +3607,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                              Svelte, fixa no rodapé). Cursos não têm Análise nem Arquivo:
                              só Indicadores e Cadastrados. -->
                         <BottomNav position="fixed" class="gs-bottom-nav"
-                            classes={{ inner: 'grid-cols-2' }}
+                            classes={{ inner: 'grid-cols-1' }}
                             aria-label="Ações do relatório de cursos">
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatórios" active={relatoriosAbertos}
-                                aria-pressed={relatoriosAbertos} aria-controls="gs-curso-relatorios"
-                                onclick={alternarRelatorios}>
-                                <FileChartBarOutline />
-                                <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -4306,39 +4219,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </details>
                         </section>
                         {/if}
-                    {#if relatoriosAbertos}
-                        <!-- Relatórios do curso: escolhe um curso acadêmico e mostra todas
-                             as seções do detalhe dele, uma depois da outra, na mesma página. -->
-                        <section id="gs-curso-relatorios" class="sys-cartao gs-curso-relatorios"
-                            aria-label="Relatórios do curso">
-                            <div class="sys-cartao-corpo">
-                                <div class="gs-curso-relatorios-filtro">
-                                    <SeletorUnico rotulo="Curso acadêmico" opcoes={opcoesCursoRelatorio}
-                                        bind:selecionado={cursoRelatorioId} aoEscolher={escolherCursoRelatorio}
-                                        placeholder="Selecione o curso"
-                                        textoVazio="Nenhum curso acadêmico cadastrado." />
-                                    {#if cursoDetalhe && cursoAbertoId === cursoRelatorioId}
-                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                            onclick={() => window.print()}>Imprimir/PDF</button>
-                                    {/if}
-                                </div>
-                                <section class="gs-resultados gs-relatorio-impressao gs-curso-relatorio-completo"
-                                    aria-live="polite">
-                                    {#if cursoRelatorioId <= 0}
-                                        <p class="sys-vazio">Selecione um curso acadêmico para ver todas as informações dele.</p>
-                                    {:else if carregandoCurso}
-                                        <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
-                                    {:else if erroCurso}
-                                        <Alerta tom="erro" papel="alert">{erroCurso}</Alerta>
-                                    {:else if cursoDetalhe && cursoAbertoId === cursoRelatorioId}
-                                        <!-- Relatório curricular visual (modelo
-                                             Relatorio_Curricular_Visual.pdf), com o mesmo detalhe. -->
-                                        <RelatorioCurricular curso={cursoDetalhe} />
-                                    {/if}
-                                </section>
-                            </div>
-                        </section>
-                    {/if}
                     {#if cursoAbertoId !== null && !relatoriosAbertos}
                         <!-- O detalhe do curso abre na própria página (§12), embaixo da
                              tabela de Cadastrados (padrão do relatório de avisos). -->

@@ -703,8 +703,8 @@ class planos_aprendizagem {
         }
         $nomes = static fn(array $ids): array => array_values(array_filter(array_map(
             static fn(int $id): string => $nomesunidade[$id] ?? '', $ids)));
-        // Listas de presença de cada evento (Instruções do dia): os diários de
-        // instrução também são listas, mas sem eventos, então não entram na conta.
+        // Listas de presença de cada evento (Instruções do dia). A coluna
+        // `_lista_presenca.diario` saiu do schema com o diário de instrução: não filtrar por ela.
         $listasporevento = [];
         if ($eventos) {
             [$insql, $inparams] = $DB->get_in_or_equal(array_column($eventos, 'id'), SQL_PARAMS_NAMED);
@@ -712,7 +712,7 @@ class planos_aprendizagem {
                 "SELECT le.eventoid, COUNT(DISTINCT le.listaid)
                    FROM {" . listas_presenca::TABELA_EVENTO . "} le
                    JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = le.listaid
-                  WHERE le.eventoid $insql AND l.diario = 0
+                  WHERE le.eventoid $insql
                GROUP BY le.eventoid", $inparams);
         }
         foreach ($eventos as $i => $evento) {
@@ -926,10 +926,14 @@ class planos_aprendizagem {
                 'titulo' => (string) $unidade['nome'],
                 'sigla' => (string) $unidade['codigo'],
                 'tipo' => (string) $unidade['tipo'],
+                'modalidade' => (string) ($unidade['tiponome'] ?? ''),
                 'modulo' => (string) $unidade['modulo'],
                 'periodo' => (string) $unidade['periodo'],
                 'cargahoraria' => (float) $unidade['cargahoraria'],
                 'situacao' => (string) $unidade['situacao'],
+                // Currículos do curso que trazem a unidade (abrir o Explorador de competências).
+                'curriculoids' => array_values(array_unique(array_map(static fn($v): int => (int) $v->curriculoid,
+                    array_values($vinculos)))),
             ],
             'discenteid' => $discenteid,
             'discentes' => array_map(static fn(array $u): array => ['id' => (int) $u['id'], 'nome' => (string) $u['nome']],

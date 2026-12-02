@@ -876,6 +876,11 @@ class listas_presenca {
         $diariosporevento = $exigepapeldocente && $idsdoseventos
             ? diarios::contagem_por_eventos(array_values($idsdoseventos))
             : [];
+        // Quem registrou o diário de cada evento: um diário por evento, então a matriz
+        // bloqueia o evento com diário de outra pessoa.
+        $autoresporevento = $exigepapeldocente && $idsdoseventos
+            ? diarios::autores_por_eventos(array_values($idsdoseventos))
+            : [];
         // Diário de aprendizagem: quais eventos têm plano montado no serviço
         // Cronograma de aprendizagem (ao menos um tópico cita o evento). A matriz mostra o
         // selo e a tela só habilita o Abrir diário com todos os eventos planejados.
@@ -999,6 +1004,7 @@ class listas_presenca {
                 // Quantidade de diários de instrução que já registram este evento
                 // (só na leitura do diário; na lista vai 0).
                 'diarios' => $diariosporevento[(int) $evento->id] ?? 0,
+                'diarioautores' => $autoresporevento[(int) $evento->id] ?? [],
                 // O evento está no cronograma de aprendizagem (o diário exige; a lista só
                 // avisa).
                 'planejado' => isset($planejadosporevento[(int) $evento->id]),
@@ -1684,6 +1690,26 @@ class listas_presenca {
      * @param int $userid docente que está criando
      * @return int id do registro em `_enquete`
      */
+    /**
+     * Trava os eventos da lista até o fim da requisição (uma lista por evento).
+     *
+     * @param int[] $eventoids
+     */
+    private static function travar_eventos(array $eventoids): void {
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $ids = $eventoids;
+        sort($ids);
+        foreach ($ids as $id) {
+            $trava = $fabrica->get_lock('lista_evento_' . (int) $id, 10);
+            if (!$trava) {
+                throw new \moodle_exception('erro_lista_presenca_evento_ocupado', 'local_gestaoacademica');
+            }
+            \core_shutdown_manager::register_function(static function () use ($trava): void {
+                $trava->release();
+            });
+        }
+    }
+
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
         // Edição (só a gestão, conferido na API): regrava o snapshot — Título,
@@ -1758,6 +1784,19 @@ class listas_presenca {
         $eventos = self::carregar_eventos($eventoids);
         if (count($eventos) !== count($eventoids)) {
             throw new \moodle_exception('erro_lista_presenca_evento_invalido', 'local_gestaoacademica');
+        }
+        // **Uma lista de presença por evento**: outro registro que já cite algum dos
+        // eventos recusa a gravação (na edição, a própria lista não conta). A trava por
+        // evento fica até o fim da requisição (o commit vem depois), para duas listas
+        // simultâneas do mesmo evento não passarem juntas pela conferência.
+        self::travar_eventos($eventoids);
+        [$insqlunica, $paramsunica] = $DB->get_in_or_equal($eventoids, SQL_PARAMS_NAMED, 'unico');
+        $paramsunica['propria'] = $editando ? (int) $listaexistente->id : 0;
+        if ($DB->record_exists_sql("SELECT 1
+                                      FROM {" . self::TABELA_EVENTO . "} le
+                                      JOIN {" . self::TABELA_LISTA . "} l ON l.id = le.listaid
+                                     WHERE le.eventoid $insqlunica AND l.id <> :propria", $paramsunica)) {
+            throw new \moodle_exception('erro_lista_presenca_evento_com_lista', 'local_gestaoacademica');
         }
         // Vários eventos (de agendas diferentes) formam **um** encontro: mesmo dia,
         // mesmo início e término e ao menos uma unidade didática em comum. A

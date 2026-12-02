@@ -1108,7 +1108,6 @@
         <FIELD NAME="docenteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Docente designado que assina a lista"/>
         <FIELD NAME="docenteausente" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = sem etapa do docente; a lista vai direto para a primeira tarefa do fluxo"/>
         <FIELD NAME="encaminhadorid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário que primeiro encaminhou a lista"/>
-        <FIELD NAME="diario" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = diário de instrução (sem eventos e sem presença)"/>
         <FIELD NAME="observacoes" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
