@@ -638,7 +638,7 @@ class cognitivo {
      * estudante → curso → unidade → evento e o snapshot do evento já moram lá.
      * Aqui só se achata o resultado para dia → fatos observados e metodologias.
      *
-     * O que conta como contexto é o **plano de aprendizagem** do discente no evento
+     * O que conta como contexto é o **cronograma de aprendizagem** do discente no evento
      * do dia (Diário de aprendizagem) — é nele que ficam os fatos
      * observados e a metodologia — e o **diário de rotina** que
      * alcança o estudante no dia (as legendas dos registros, `rotinas_por_dia()`). Uma lista de presença sem
@@ -675,7 +675,7 @@ class cognitivo {
     }
 
     /**
-     * Plano de aprendizagem do estudante por evento, agrupado pelo dia do evento.
+     * Cronograma de aprendizagem do estudante por evento, agrupado pelo dia do evento.
      *
      * É a leitura única do pareamento tentativa ↔ aula: `contexto_por_dia()`
      * tira daqui os marcadores e o drill-down de evidências do relatório de

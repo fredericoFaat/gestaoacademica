@@ -624,7 +624,7 @@
             <CartaoPainel titulo="Situação acadêmica" id="gs-historico-academica">
                 <p class="sys-muted gs-historico-nota">
                     Unidade didática, ementa e conteúdo curricular. Somente leitura: a situação é atualizada
-                    automaticamente pelo Diário de aprendizagem, sobre os eventos do plano de aprendizagem.
+                    automaticamente pelo Diário de aprendizagem, sobre os eventos do cronograma de aprendizagem.
                 </p>
 
                 {#if cursosVisiveis.length === 0}
@@ -862,13 +862,13 @@
 
             <CartaoPainel titulo="Diário de aprendizagem" id="gs-historico-diarios">
                 <p class="sys-muted gs-historico-nota">
-                    Plano de aprendizagem do discente em cada evento: observações, fatos observados, ementas, conteúdos e metodologias.
+                    Cronograma de aprendizagem do discente em cada evento: observações, fatos observados, ementas, conteúdos e metodologias.
                 </p>
                 {#if diariosFiltrados.length === 0}
                     <p class="sys-vazio">
                         {cursoFiltro
-                            ? 'Nenhum plano de aprendizagem por evento deste discente no curso selecionado.'
-                            : 'Nenhum plano de aprendizagem por evento para este discente.'}
+                            ? 'Nenhum cronograma de aprendizagem por evento deste discente no curso selecionado.'
+                            : 'Nenhum cronograma de aprendizagem por evento para este discente.'}
                     </p>
                 {:else}
                     {#each diariosVisiveis as diario (diario.id)}
@@ -896,7 +896,7 @@
                             </dl>
                         </details>
                     {/each}
-                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="eventos com plano de aprendizagem"
+                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="eventos com cronograma de aprendizagem"
                         aoMudar={(nova) => (paginaDiarios = nova)} />
                 {/if}
             </CartaoPainel>
@@ -1012,9 +1012,6 @@
 
     /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
        acima da tabela que segue o resumo. */
-    .gs-historico-kpis {
-        margin: 0 0 0.75rem;
-    }
 
     .gs-historico-descricao { display: block; flex-basis: 100%; color: var(--sys-texto-muted); font-weight: 400; margin-top: 0.15rem; }
 

@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Plano de aprendizagem do discente (serviço da Gestão, somente leitura).
+ * Cronograma de aprendizagem do discente (serviço da Gestão, somente leitura).
  *
  * O plano **não é gravado**: é a leitura de cada vínculo de curso
  * (`_curso_vinculo.turmaids`) que cita uma turma do usuário — a mesma regra que
@@ -121,7 +121,7 @@ class planos_aprendizagem {
     }
 
     /**
-     * Planos de aprendizagem do usuário, um por curso acadêmico.
+     * Cronogramas de aprendizagem do usuário, um por curso acadêmico.
      *
      * @param int $userid discente
      * @return array lista de planos (curso, perfis por competências, unidades e resumo)
@@ -627,7 +627,7 @@ class planos_aprendizagem {
     }
 
     /**
-     * Plano de aprendizagem de uma unidade didática do curso acadêmico.
+     * Cronograma de aprendizagem de uma unidade didática do curso acadêmico.
      *
      * A estrutura (tópicos, eventos, metodologias, ementas e conteúdos) é do curso
      * e da unidade, a mesma para todos os discentes da turma; a situação é a do
@@ -1115,7 +1115,7 @@ class planos_aprendizagem {
     /**
      * Grava as observações e os fatos observados de um discente num evento do plano.
      *
-     * É a edição pela tela do Plano de aprendizagem: muda **só** esses dois campos
+     * É a edição pela tela do Cronograma de aprendizagem: muda **só** esses dois campos
      * do registro do Diário de aprendizagem (`_plano_discente_evento`),
      * sem tocar nas metodologias, ementas e conteúdos do discente. Sem registro, ele
      * nasce aqui para o discente que a lista de presença do evento marca, presente ou
@@ -1312,11 +1312,11 @@ class planos_aprendizagem {
         if (!in_array($vinculoid, $vinculos, true)) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        return curriculos::salvar_avaliacoes_de_vinculo($vinculoid, $avaliacoes, $userid, 'pelo Plano de aprendizagem');
+        return curriculos::salvar_avaliacoes_de_vinculo($vinculoid, $avaliacoes, $userid, 'pelo Cronograma de aprendizagem');
     }
 
     /**
-     * Quais eventos têm plano de aprendizagem montado (ao menos um tópico do plano
+     * Quais eventos têm cronograma de aprendizagem montado (ao menos um tópico do plano
      * cita o evento em `TABELA_EVENTO`). É a checagem do diário de
      * aprendizagem: o diário só abre para eventos planejados. Lido em lote — uma
      * consulta por lista de eventos, não uma por evento.
@@ -1342,7 +1342,7 @@ class planos_aprendizagem {
     }
 
     /**
-     * Quais das unidades didáticas têm **alguma** linha no plano de aprendizagem
+     * Quais das unidades didáticas têm **alguma** linha no cronograma de aprendizagem
      * (qualquer evento, qualquer tópico — inclusive os que saíram do curso do
      * Moodle). Serve para o diário explicar o motivo da falta de plano: unidade sem
      * plano nenhum é diferente de unidade com plano que não cita o evento.
@@ -1362,7 +1362,7 @@ class planos_aprendizagem {
     }
 
     /**
-     * O que o plano de aprendizagem prevê para os eventos da programação.
+     * O que o cronograma de aprendizagem prevê para os eventos da programação.
      *
      * Leitura do diário de instrução: para cada evento escolhido, as linhas do
      * plano (curso acadêmico × unidade didática × tópico do curso do Moodle) com
@@ -1524,13 +1524,4 @@ class planos_aprendizagem {
         return $saida;
     }
 
-    /**
-     * Cascata: um tópico excluído do curso do Moodle sai do plano.
-     *
-     * @param int $sectionid
-     */
-    public static function remover_topico(int $sectionid): void {
-        global $DB;
-        $DB->delete_records(self::TABELA_EVENTO, ['sectionid' => $sectionid]);
-    }
 }

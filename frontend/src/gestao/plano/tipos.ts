@@ -1,5 +1,5 @@
 /**
- * Tipos do Plano de aprendizagem editável (AGENTS.md §16): o retorno de
+ * Tipos do Cronograma de aprendizagem editável (AGENTS.md §16): o retorno de
  * `planos_aprendizagem::plano()` e dos catálogos de curso e unidade didática.
  */
 import { chaveDoDia } from '../../lib/calendario';

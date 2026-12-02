@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-    // Plano de aprendizagem do evento escolhido, visto por um discente do diário:
+    // Cronograma de aprendizagem do evento escolhido, visto por um discente do diário:
     // a estrutura (tópico, metodologias, ementas e conteúdos) é a mesma da turma, e
     // a situação de cada unidade, ementa e conteúdo é a dele. A situação é
     // **automática** e só leitura aqui: o servidor a recalcula ao salvar o diário
@@ -148,7 +148,7 @@
 
 <details class="gs-plano-discente">
     <summary>
-        Plano de aprendizagem<span class="sr-only"> de {nome}</span>
+        Cronograma de aprendizagem<span class="sr-only"> de {nome}</span>
         <span class="sys-muted">
             · {linhas.length} tópico(s)
             {#if selecao}
@@ -164,7 +164,7 @@
     </summary>
     {#if selecao}
         <!-- Metodologias, ementas e conteúdos do discente no evento: nascem com o plano
-             da turma e são gravados no plano dele pelo "Salvar plano de aprendizagem". -->
+             da turma e são gravados no plano dele pelo "Salvar cronograma de aprendizagem". -->
         <fieldset class="gs-plano-discente-selecao">
             <legend class="sys-label">Metodologias, ementas e conteúdos de {nome} no evento</legend>
             <MultiSelect rotulo={`Metodologias didáticas de ${nome}`}
@@ -186,7 +186,7 @@
         {#if divergencias.length > 0}
             <!-- O que diverge do plano da turma nos eventos escolhidos. -->
             <div class="gs-plano-discente-divergencias" role="status">
-                <p class="sys-label">Diferenças em relação ao plano de aprendizagem da turma</p>
+                <p class="sys-label">Diferenças em relação ao cronograma de aprendizagem da turma</p>
                 {#each divergencias as d (d.rotulo)}
                     <div class="gs-plano-discente-div-grupo">
                         <span class="gs-plano-discente-div-rotulo">{d.rotulo}</span>
@@ -208,7 +208,7 @@
         {/if}
     {/if}
     {#if linhas.length === 0}
-        <p class="sys-vazio">Os eventos selecionados não estão em nenhum plano de aprendizagem.</p>
+        <p class="sys-vazio">Os eventos selecionados não estão em nenhum cronograma de aprendizagem.</p>
     {:else}
         {#if carregando}
             <p class="sys-muted" role="status">Carregando a situação do discente…</p>
@@ -271,7 +271,7 @@
 
 <!-- Situação acadêmica do discente (só leitura): a unidade e as ementas e os
      conteúdos curriculares das unidades dos eventos. É recalculada pelo servidor
-     ao salvar o diário — a mesma do Plano de aprendizagem e do Relatório discente. -->
+     ao salvar o diário — a mesma do Cronograma de aprendizagem e do Relatório discente. -->
 <details class="gs-plano-discente">
     <summary>
         Situação acadêmica<span class="sr-only"> de {nome}</span>

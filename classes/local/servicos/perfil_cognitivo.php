@@ -826,7 +826,7 @@ class perfil_cognitivo {
      *
      * A busca é por fonte porque o diário de rotina costuma ter registro quase todo
      * dia: com um "dia mais próximo" único, a rotina do dia da prova escondia o
-     * plano de aprendizagem da aula de um ou dois dias antes. Juntar todos os dias
+     * cronograma de aprendizagem da aula de um ou dois dias antes. Juntar todos os dias
      * da janela, por outro lado, daria todos os marcadores a quase toda ocasião.
      *
      * @param int $time término da tentativa

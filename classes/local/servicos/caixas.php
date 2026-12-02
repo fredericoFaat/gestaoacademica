@@ -210,53 +210,6 @@ class caixas {
     }
 
     /**
-     * Retira a enquete da caixa de entrada de quem saiu da lista de destinatários.
-     *
-     * Mesma regra da saída da subturma (§11): saem só as linhas de **entrada**, e
-     * ficam as de quem ainda participa do fluxo — continua destinatário na lista
-     * final da enquete ou é o responsável pela **etapa atual** (a entrada da análise
-     * é trabalho, não convite). Quem já respondeu não tem entrada (a linha virou
-     * saída), então não é tocado.
-     *
-     * Não grava movimentação: o que mudou foi a lista da enquete, e a gravação dela
-     * já entra na trilha de auditoria (§10).
-     *
-     * @param int $enqueteid
-     * @param int[] $userids destinatários que saíram da lista
-     * @param int[] $mantidos destinatários que continuam na enquete
-     * @return int total de linhas removidas
-     */
-    public static function retirar_destinatarios(int $enqueteid, array $userids, array $mantidos): int {
-        global $DB;
-        $userids = comum::ids_array($userids);
-        if ($enqueteid <= 0 || !$userids) {
-            return 0;
-        }
-        $mantidos = comum::ids_array($mantidos);
-        $etapa = tarefas::etapa_atual($enqueteid);
-        $responsavel = $etapa ? (int) $etapa->userid : 0;
-        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'ret');
-        $params['enqueteid'] = $enqueteid;
-        $params['caixa'] = self::ENTRADA;
-        $removidas = 0;
-        $linhas = $DB->get_records_select(
-            self::TABELA_CAIXA,
-            "enqueteid = :enqueteid AND caixa = :caixa AND userid $insql",
-            $params,
-            '',
-            'id, userid'
-        );
-        foreach ($linhas as $linha) {
-            if (in_array((int) $linha->userid, $mantidos, true) || (int) $linha->userid === $responsavel) {
-                continue;
-            }
-            $DB->delete_records(self::TABELA_CAIXA, ['id' => (int) $linha->id]);
-            $removidas++;
-        }
-        return $removidas;
-    }
-
-    /**
      * Entrega o registro (enquete ou informe) à primeira etapa do fluxo.
      *
      * @param int $enqueteid
@@ -1932,16 +1885,6 @@ class caixas {
             return false;
         }
         return tarefas::pode_concluir($enqueteid, $userid, tarefas::ANALISE);
-    }
-
-    /**
-     * Ids das enquetes em que o usuário pode dar parecer, em uma consulta só.
-     *
-     * @param int $userid
-     * @return int[]
-     */
-    public static function enquetes_com_parecer_permitido(int $userid): array {
-        return array_keys(tarefas::etapas_atuais_do_usuario($userid, tarefas::ANALISE));
     }
 
     /**

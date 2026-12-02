@@ -172,8 +172,8 @@
     </details>
 </section>
 
-<section class="sys-cartao" aria-label="Planos de aprendizagem por evento">
-    <div class="sys-faixa-escura"><h3>Planos de aprendizagem por evento</h3></div>
+<section class="sys-cartao" aria-label="Cronogramas de aprendizagem por evento">
+    <div class="sys-faixa-escura"><h3>Cronogramas de aprendizagem por evento</h3></div>
     <div class="sys-cartao-corpo gs-plano-eventos">
         <div class="gs-plano-eventos-acoes">
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={selecionarPagina}
@@ -189,11 +189,11 @@
         </div>
         {#if filtrados.length === 0}
             <p class="sys-vazio">{eventos.length === 0
-                ? 'Nenhum plano de aprendizagem gravado pelo Diário de aprendizagem.'
+                ? 'Nenhum cronograma de aprendizagem gravado pelo Diário de aprendizagem.'
                 : 'Nenhum evento com plano para os filtros escolhidos.'}</p>
         {:else}
             <div class="gs-lista-tabela">
-                <Table striped={true} border={false} class="sys-tabela" aria-label="Eventos com plano de aprendizagem">
+                <Table striped={true} border={false} class="sys-tabela" aria-label="Eventos com cronograma de aprendizagem">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Selecionar</span></th>
@@ -274,12 +274,12 @@
 {#if imprimindo.length}
     <!-- Só as fichas vão para a impressão: a regra vale pela presença do documento no <body>. -->
     <section class="gs-relatorio-impressao gs-impressao-fichas gs-pdf-plano-doc" use:portal
-        aria-label="Plano de aprendizagem por evento para impressão">
+        aria-label="Cronograma de aprendizagem por evento para impressão">
         {#each imprimindo as evento (evento.id)}
             <article class="gs-pdf-plano-ficha">
                 <header>
                     <p class="gs-pdf-plano-inst">ACADEMIA DA FORÇA AÉREA · DIVISÃO DE ENSINO</p>
-                    <h1>PLANO DE APRENDIZAGEM POR EVENTO</h1>
+                    <h1>CRONOGRAMA DE APRENDIZAGEM POR EVENTO</h1>
                     <p><strong>Dia:</strong> {dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime}
                         · <strong>Evento:</strong> {evento.name} · <strong>Agenda:</strong> {evento.agenda || SEM_DATA}</p>
                     <p><strong>Curso:</strong> {evento.curso || SEM_DATA} · <strong>Unidades didáticas:</strong> {juntar(evento.unidades)}

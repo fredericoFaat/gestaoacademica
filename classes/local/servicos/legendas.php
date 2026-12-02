@@ -240,22 +240,6 @@ class legendas {
     }
 
     /**
-     * Categoria de sistema pelo tipo (`motivoausencia`/`fatoobservado`).
-     *
-     * @param string $tipo
-     * @return array|null
-     */
-    public static function categoria_por_tipo(string $tipo): ?array {
-        global $DB;
-        if (!isset(self::TIPOS_CATEGORIA[$tipo])) {
-            return null;
-        }
-        $registros = $DB->get_records(self::TABELA_CATEGORIA, ['tipo' => $tipo], 'id ASC', '*', 0, 1);
-        $registro = $registros ? reset($registros) : false;
-        return $registro ? self::formatar_categoria($registro) : null;
-    }
-
-    /**
      * Garante as duas categorias de sistema (instalação e upgrade).
      *
      * O título é o nome amigável; se já existir um cadastro com o mesmo título,
@@ -524,53 +508,6 @@ class legendas {
             return '';
         }
         return (string) $DB->get_field(self::TABELA_LEGENDA, 'sigla', ['title' => $titulo], IGNORE_MISSING);
-    }
-
-    /**
-     * Normaliza a lista de serviços marcados: só as chaves conhecidas, sem
-     * repetição e na ordem do catálogo. Chave desconhecida é recusada.
-     *
-     * @param mixed $valor lista de serviços (ou texto separado por , ou |)
-     * @return string[]
-     */
-    public static function normalizar_servicos($valor): array {
-        if (is_string($valor)) {
-            $valor = preg_split('/[,|;]+/', $valor) ?: [];
-        }
-        if (!is_array($valor)) {
-            return [];
-        }
-        $escolhidos = [];
-        foreach ($valor as $servico) {
-            $chave = trim((string) $servico);
-            if ($chave === '') {
-                continue;
-            }
-            if (!isset(self::SERVICOS[$chave])) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $escolhidos[$chave] = true;
-        }
-        return array_values(array_filter(
-            array_keys(self::SERVICOS),
-            static fn(string $servico): bool => isset($escolhidos[$servico])
-        ));
-    }
-
-    /**
-     * Serviços marcados no registro, na ordem do catálogo.
-     *
-     * @param \stdClass $registro
-     * @return string[]
-     */
-    private static function servicos_do_registro(\stdClass $registro): array {
-        $servicos = [];
-        foreach (self::SERVICOS as $servico => $coluna) {
-            if (!empty($registro->{$coluna})) {
-                $servicos[] = $servico;
-            }
-        }
-        return $servicos;
     }
 
     /**

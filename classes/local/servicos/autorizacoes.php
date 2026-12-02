@@ -110,12 +110,12 @@ class autorizacoes {
             // própria Caixa. O diário de rotina também: o discente o monta com as
             // turmas de que faz parte.
             'informe', 'listapresenca', 'rotina',
-            // O plano de aprendizagem é do próprio discente (um por curso).
+            // O cronograma de aprendizagem é do próprio discente (um por curso).
             'plano',
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Sem relatórios: o discente não acessa a seção Relatórios (o grupo
             // está travado em GRUPOS_BLOQUEADOS); o acompanhamento dele é o
-            // Plano de aprendizagem.
+            // Cronograma de aprendizagem.
         ],
     ];
 
@@ -183,7 +183,7 @@ class autorizacoes {
             ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
             ['chave' => 'diario', 'rotulo' => 'Diário de aprendizagem', 'grupo' => 'Serviços'],
             ['chave' => 'rotina', 'rotulo' => 'Diário de rotina', 'grupo' => 'Serviços'],
-            ['chave' => 'plano', 'rotulo' => 'Plano de aprendizagem', 'grupo' => 'Serviços'],
+            ['chave' => 'plano', 'rotulo' => 'Cronograma de aprendizagem', 'grupo' => 'Serviços'],
 
             // Cadastros: pessoas, estrutura, catálogos e as modalidades.
             ['chave' => 'grupo', 'rotulo' => 'Grupo', 'grupo' => 'Cadastros'],

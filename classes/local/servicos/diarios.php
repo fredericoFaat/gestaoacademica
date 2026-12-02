@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Diário de aprendizagem (AGENTS.md §11): edita o plano de aprendizagem de
+ * Diário de aprendizagem (AGENTS.md §11): edita o cronograma de aprendizagem de
  * cada discente presente nos eventos escolhidos da programação.
  *
  * Não é registro com fluxo (sem modalidade, Caixa, Análise ou Arquivo): grava, por
@@ -37,7 +37,7 @@ class diarios {
     /** Chave do serviço (Autorizações `diario`, link `abrir=diario`). */
     public const SERVICO = 'diario';
 
-    /** Plano de aprendizagem do discente em cada evento. */
+    /** Cronograma de aprendizagem do discente em cada evento. */
     public const TABELA = 'local_gestaoacademica_plano_discente_evento';
 
     /** Ementas (das unidades didáticas dos eventos). */
@@ -153,7 +153,7 @@ class diarios {
      * Discentes do diário: os do curso que a lista de presença dos eventos marca,
      * **presentes e ausentes**.
      *
-     * O diário grava o plano de aprendizagem de todos eles; a lista diz quem faltou.
+     * O diário grava o cronograma de aprendizagem de todos eles; a lista diz quem faltou.
      * Cada discente leva `presenca`: `P` quando está presente em ao menos uma lista
      * dos eventos e `A` quando só aparece ausente (com o `motivo` da ausência, "SIGLA —
      * Título"). Quem a lista não marca (a outra subturma, que não estava prevista no
@@ -547,7 +547,7 @@ class diarios {
     }
 
     /**
-     * Grava o plano de aprendizagem dos discentes do curso nos eventos.
+     * Grava o cronograma de aprendizagem dos discentes do curso nos eventos.
      *
      * Exige lista de presença nos eventos (`erro_diario_sem_lista`) e aceita os
      * discentes da lista, **presentes e ausentes** (a ausência vem da lista, não é
@@ -922,25 +922,4 @@ class diarios {
         }
     }
 
-    /**
-     * Cascata: legenda, metodologia, ementa ou conteúdo excluído sai do JSON das linhas.
-     *
-     * @param string $campo fatolegendaids, metodologiaids, ementaids ou conteudoids
-     * @param int $id
-     */
-    public static function remover_referencia(string $campo, int $id): void {
-        global $DB;
-        if (!in_array($campo, ['fatolegendaids', 'metodologiaids', 'ementaids', 'conteudoids'], true) || $id <= 0) {
-            return;
-        }
-        $linhas = $DB->get_records_select(self::TABELA, $DB->sql_like($campo, ':p'), ['p' => '%' . $id . '%'], '',
-            'id, ' . $campo);
-        foreach ($linhas as $linha) {
-            $ids = comum::ids_array(json_decode((string) $linha->{$campo}, true));
-            if (in_array($id, $ids, true)) {
-                $DB->set_field(self::TABELA, $campo, json_encode(array_values(array_diff($ids, [$id]))),
-                    ['id' => $linha->id]);
-            }
-        }
-    }
 }

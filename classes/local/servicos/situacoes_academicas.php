@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Situação acadêmica automática (AGENTS.md §16, Plano de aprendizagem).
+ * Situação acadêmica automática (AGENTS.md §16, Cronograma de aprendizagem).
  *
  * A situação do discente na unidade didática, nas ementas e nos conteúdos
  * curriculares **não é escolhida à mão**: ela é recalculada a partir do Diário

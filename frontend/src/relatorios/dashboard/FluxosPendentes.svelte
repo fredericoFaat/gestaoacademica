@@ -82,11 +82,6 @@
         white-space: nowrap;
     }
 
-    .dash-vazio {
-        margin: 0;
-        font-size: 0.85rem;
-    }
-
     .dash-paginacao {
         margin-top: 0.6rem;
     }

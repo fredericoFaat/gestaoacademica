@@ -415,6 +415,13 @@ Tailwind — arquivo próprio; não recriar outro componente de mapa.
   painel com `shell::open_panel('<containerid>', $attrs)`.
 - `styles/theme.css` é a **fonte única do padrão visual**; cada bundle o importa
   pelo respectivo `src/<app>/app.css`. Não duplicar CSS de tema nos componentes.
+- O **CSS do Relatório** (sidebar de seções, KPIs, gráficos, detalhe, bottom
+  navigation e impressão) mora em `src/relatorios/app.css`, **não** no tema: as
+  regras de impressão (`body * { visibility: hidden }` e afins) valem para a
+  página inteira e afetariam Gestão e Caixas se fossem compartilhadas. Os
+  componentes de `relatorios/` usam essas classes sem `:global` — no bundle do
+  Relatório só há um escopo. Regra repetida em dois componentes do Relatório
+  sobe para esse arquivo (ex.: `.gs-num`, `.gs-numero`, `.dash-vazio`).
 - O build usa `lib` com `formats: ['umd']` e nome
   `local_gestaoacademica_<modo>`: o Moodle carrega o resultado via
   `js_call_amd()` e chama `init(config)`. Não há `scopeChunk()` nem IIFE manual
@@ -495,11 +502,15 @@ gestaoacademica/
 │       │                       # avaliativos (só o que é da seção)
 │       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem e Gestão de conteúdo (montados pela Gestão)
 │       │   └── mapa/           # design da unidade didática em Svelte Flow (§12)
-│       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte (relatórios, Análise e Arquivo)
-│       │   ├── comum.ts        # período, tempo decorrido, etapa e rótulos do vínculo
+│       ├── relatorios/         # main.ts + app.css (CSS do Relatório: sidebar, KPIs, gráficos,
+│       │                       # detalhe, bottom nav e impressão) + RelatoriosPainel.svelte
+│       │   ├── comum.ts        # período, tempo decorrido, etapa, rótulos do vínculo e percentuais do curso
 │       │   ├── tipos.ts        # linhas dos relatórios (enquete, informe, lista, aviso...)
+│       │   ├── tiposPainel.ts  # tipos dos relatórios de fluxo do painel, seções e helpers do CSV
 │       │   ├── paineis/        # PainelEnquetes, PainelInformes, PainelListas, PainelProgramacao,
-│       │   │                   # PainelCursos, PainelPublicacoes
+│       │   │                   # PainelCursos, PainelPublicacoes; MenuRelatorios (sidebar + ícones),
+│       │   │                   # DetalheListaPresenca, DetalheCursoAcademico, DetalheProgramacao e
+│       │   │                   # MetricasFluxo (bloco "Métricas do fluxo" do informe e do registro)
 │       │   ├── dashboard/      # card do Dashboard: KPIs, gráficos, atalhos, pendentes e alertas
 │       │   └── explorador/     # Explorador de formação: canvas Svelte Flow e card do nó
 │       ├── analises/           # AnalisesEnquete + DialogoParecer (montado pelo Relatório e pela Caixa)
@@ -982,7 +993,11 @@ O seletor de anexo é o componente compartilhado
 qualquer tela que envie arquivo como **anexo/rascunho** importa esse componente
 em vez de usar um `<input type="file">` cru ou o filepicker do Moodle. A única
 exceção é o CSV do **Upload em massa** (`input#gs-csv` com `.sys-campo`), que é
-importação em lote e não anexo.
+importação em lote e não anexo — e que tem bloco próprio, o componente único
+`frontend/src/gestao/EntradaCsv.svelte` (rótulo, área de escolha/arraste, prévia
+das primeiras linhas e lista de erros), usado pelo Upload em massa das etapas e
+pelo upload das relações dos itens avaliativos. Tela nova de importação em lote
+importa esse componente em vez de recopiar o bloco.
 
 - O `input` nativo continua no DOM, acessível pelo teclado, mas fica
   visualmente escondido e ainda focável (`.gs-anexo-campo`: 1px, `clip`,
@@ -1098,7 +1113,8 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
 - **Cores só pelos tokens do tema**: `lib/graficos/tema.ts` lê `--sys-*` e
   `--color-*` e resolve `var()`/`color-mix()` em RGB para o canvas (que não
   entende funções CSS). Use `tema()`, `paletaSeries()`, `resolverCor()`,
-  `misturar()` e `comAlfa()` — nunca hex solto no componente.
+  `misturar()`, `comAlfa()` e a `PALETA_GRAFICO` (donut e barras dos relatórios,
+  na mesma ordem em todas as telas) — nunca hex solto no componente.
 - O bundle só traz os módulos registrados em `EChart.svelte` (`echarts/core` +
   gráficos, componentes e `CanvasRenderer`); importar `echarts` inteiro não é
   permitido. O build continua sendo um `--mode` por vez (§2).
@@ -1581,8 +1597,7 @@ resposta e de trabalho por tarefas:
 - **Nova enquete, Título da enquete e modalidade de enquete**: saíram com o serviço de
   enquete (2026111727). O envio a vários destinatários com perguntas é o
   **Formulário do tipo Enquete** (modal "Nova enquete" do `InformeForm`, §11
-  Informes), que usa os mesmos `DestinatariosEnquete`, `PerguntasModalidade` e
-  `lib/MetadadosCurriculares.svelte`.
+  Informes), que usa os mesmos `DestinatariosEnquete` e `PerguntasModalidade`.
 - **Telas**: a Gestão edita a fila do tipo (adicionar/remover tarefa e
   escolher o  responsável), mostra a prévia do fluxo na nova enquete e, ao editar
   um tipo já usado, avisa quantas enquetes existem e que a mudança vale só para
@@ -1688,11 +1703,15 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   valor) — `TIPOS_CAMPO_FORMULARIO` recusa esses quatro na grade do Formulário. Sem a chave
   `natureza` (CSV) a edição preserva o tipo e o cadastro novo nasce Formulário; o CSV não
   leva as perguntas. A lista de modalidades tem a coluna **Tipo**.
-  A Enquete escolhe também, opcionais, os **metadados curriculares** (cursos, unidades
-  didáticas, ementas e conteúdos — `lib/MetadadosCurriculares.svelte`, colunas JSON
-  `cursoids`/`unidadeids`/`ementaids`/`conteudoids`, passo `2026111726`, erro
-  `erro_modalidade_informe_metadado_invalido`); o Formulário grava as quatro vazias, e
-  `enquetes::remover_metadado()` limpa as duas tabelas. **O formulário do tipo Enquete funciona
+  O campo de **metadados curriculares** saiu da modalidade (versões `2026111802`/`2026111803`):
+  a tela não escolhe mais cursos, unidades didáticas, ementas e conteúdos no cadastro, então ele
+  não restringe mais as opções do “Relacionar com” das perguntas — elas são sempre as do cadastro
+  inteiro. O suporte saiu do backend também: as colunas `cursoids`/`unidadeids`/`ementaids`/
+  `conteudoids` de `_informe_modalidade_texto` foram arquivadas em moodledata/migracao e
+  descartadas (GA-07), e `enquetes::METADADOS_MODALIDADE`, `titulos_metadados()`,
+  `com_metadados()` e a remoção na modalidade em `remover_metadado()` deixaram de existir. O que
+  fica são as listas **da pergunta** (`curriculares`, `enquetes::METADADOS_PERGUNTA`), inclusive
+  a cascata da exclusão de curso, unidade, ementa, conteúdo e competência. **O formulário do tipo Enquete funciona
   como uma enquete**: é **um** registro entregue a vários destinatários, e cada um responde com as
   próprias respostas. No Novo formulário o card 1 mostra só o fluxo herdado e o **Abrir enquete**
   (sem "Quem acompanha o fluxo"); o modal "Nova enquete" traz a check-list herdada (quando há), as
@@ -1703,7 +1722,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (`gestao/RelacionarPerguntas.svelte`): as perguntas por página, cada uma com caixa de seleção (Selecionar todas, por
   página e Limpar), e o painel aplica às marcadas, um relacionamento por vez — característica social, função
   cognitiva, legenda, Usuários, curso acadêmico, unidade didática, ementa, conteúdo curricular e **competência**
-  (`competenciaids` em `curriculares`, `enquetes::METADADOS_PERGUNTA` = metadados da modalidade + competências; a
+  (`competenciaids` em `curriculares`, `enquetes::METADADOS_PERGUNTA` = as listas curriculares da pergunta + competências; a
   exclusão da competência a tira das perguntas das modalidades por `enquetes::remover_metadado('competenciaids')`) —,
   acrescentando ou substituindo as listas, e "Retirar …". Os relacionamentos que a modalidade já guardava chegam
   pré-aplicados. O componente tem duas colunas: o painel **Relacionar com** à esquerda (fixo ao rolar) e as páginas
@@ -1719,8 +1738,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   **metadados curriculares** — curso acadêmico, unidade didática, ementa e conteúdo curricular (`curriculares`
   `{cursoids, unidadeids, ementaids, conteudoids}` na pergunta, todos os tipos menos o rótulo). Cada aplicação grava **um**
   relacionamento (o item; ou a lista de usuários ou de um metadado, **Acrescentar** ou **Substituir**), e "Retirar …" tira
-  cada tipo. As opções curriculares são as escolhidas nos metadados da modalidade (`metadados` passado pelo
-  `InformeModalidadeForm`); o nível sem escolha oferece o cadastro inteiro (`curso_listar`/`unidade_listar`). O servidor
+  cada tipo. As opções curriculares são sempre as do cadastro inteiro (`curso_listar`/`unidade_listar`): o
+  `InformeModalidadeForm` não passa mais `metadados`, porque o campo saiu do cadastro. O servidor
   valida os ids (`enquetes::curriculares_da_pergunta()`, `erro_pergunta_curricular_invalido`), copia-os ao snapshot
   (`com_alternativas()`, `perguntas_do_informe()`) e a exclusão de um curso, unidade, ementa ou conteúdo os tira das
   perguntas das modalidades (`informes::remover_curricular()`, chamado por `enquetes::remover_metadado()`; os snapshots
@@ -2273,7 +2292,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
 > (atalho, Autorizações, `abrir=diario`) e `rel_diario` continuam, com o texto novo.
 
 - **O que é**: o serviço **Diário de aprendizagem** (atalho do grupo
-  **Serviços**, `BookOutline`) **edita o plano de aprendizagem de cada discente
+  **Serviços**, `BookOutline`) **edita o cronograma de aprendizagem de cada discente
   presente** nos eventos escolhidos. Não tem modalidade, fluxo, Título, check-list
   nem Upload em massa (`secaoVisivel` só devolve o Novo); a lista de cadastrados é a do
   item **Cadastrados** abaixo.
@@ -2297,8 +2316,8 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   designação vigente**/**Sem papel de docente**), o mesmo encontro (mesmo dia,
   início, término e unidade em comum, selo **Outro encontro**), **só com lista de
   presença** no evento (selo **Sem lista de presença**, a tela bloqueia e o serviço
-  recusa com `erro_diario_sem_lista`) e **só com plano de aprendizagem montado** no
-  evento (selo **Sem plano de aprendizagem**, a tela **não deixa selecionar**):
+  recusa com `erro_diario_sem_lista`) e **só com cronograma de aprendizagem montado** no
+  evento (selo **Sem cronograma de aprendizagem**, a tela **não deixa selecionar**):
   `planos_aprendizagem::eventos_planejados()` marca em lote os eventos que algum
   tópico do plano cita e `eventos_do_mes()` devolve `planejado` mais o `planomotivo`
   (`''` quando está; `'unidade'` quando nenhuma linha do plano cita as unidades do
@@ -2328,15 +2347,15 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   de cada discente compara as metodologias, ementas e conteúdos marcados para ele com o
   plano da turma nos eventos (a união das linhas de `diario_plano`). O resumo mostra
   **Diverge do plano da turma (N)** ou **Igual ao plano da turma**; o quadro
-  "Diferenças em relação ao plano de aprendizagem da turma" lista, por categoria, o que
+  "Diferenças em relação ao cronograma de aprendizagem da turma" lista, por categoria, o que
   está **fora do plano da turma** (`+`, azul) e o que a turma prevê e não foi marcado
   para ele (`−`, riscado em vermelho, também riscado nas linhas do plano da turma). É só
   sinalização da tela: a gravação não muda e a divergência é permitida. Em cada
   discente: **Observações** e **Fatos observados** (legendas da modalidade “Fatos
-  observados”) e o recolhível **Plano de aprendizagem** (`PlanoDiscenteDiario`) com
+  observados”) e o recolhível **Cronograma de aprendizagem** (`PlanoDiscenteDiario`) com
   as **metodologias**, **ementas** e **conteúdos** dele no evento e a **situação** na
   unidade, nas ementas e nos conteúdos (só leitura: é automática, ver **Situação
-  acadêmica automática** no Plano de aprendizagem). Os campos de quem já tem plano gravado vêm do
+  acadêmica automática** no Cronograma de aprendizagem). Os campos de quem já tem plano gravado vêm do
   gravado; os demais, do plano da turma (a união das linhas). **Salvar plano de
   aprendizagem** (confirmação do §9) grava todos.
 - **Tabela** `local_gestaoacademica_plano_discente_evento` (passo `2026111740`): uma
@@ -2387,7 +2406,7 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   `relatorios/paineis/PainelPlanoEventos.svelte` sobre `relatorios::resumo_diarios()`:
   filtros, indicadores, eventos com os discentes, **Exportar CSV** — uma linha por
   discente — e **Relatório em PDF** — uma ficha por evento, impressa sozinha por
-  `use:portal`). O **Plano de aprendizagem** (Visualização) mostra, em cada evento do
+  `use:portal`). O **Cronograma de aprendizagem** (Visualização) mostra, em cada evento do
   tópico, o plano do discente escolhido (observações, fatos, metodologias, ementas e
   conteúdos; `planos_aprendizagem::plano()` devolve `discente` por evento).
 - **Formato Moderno**: o botão do evento (`abrir=diario&eventoid=N`) abre o diário de
@@ -3051,8 +3070,8 @@ registro usa esse componente; os blocos dele são, nos mesmos componentes:
 5. **Pareceres** — `lib/detalhe/PareceresFluxo.svelte`.
 6. **Histórico de movimentações** — **não aparece** no detalhe de nenhuma
    modalidade (enquete, informe, aviso, lista de presença e diário): o fluxo
-   já está no mapa/tabela do bloco 3. `lib/HistoricoMovimentos.svelte` segue
-   no código, sem uso no detalhe; `caixa_historico` continua devolvendo
+   já está no mapa/tabela do bloco 3 (o antigo `lib/HistoricoMovimentos.svelte`
+   saiu com a limpeza de código morto); `caixa_historico` continua devolvendo
    `movimentos`.
 7. **Trilha de auditoria** — `lib/AuditoriaLista.svelte` (§10), com o rótulo da
    ação; `auditoria_listar` pede `view`, então sem a capability o bloco fica
@@ -3371,7 +3390,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   **Relatórios** está em `GRUPOS_BLOQUEADOS` do discente (sai do padrão, de
   linha já gravada e fica travado na tela). Quem acumula o discente com outro
   perfil (docente, técnico, gestor…) segue com os relatórios desse perfil. O
-  acompanhamento do discente é o **Plano de aprendizagem**. Isto substitui o
+  acompanhamento do discente é o **Cronograma de aprendizagem**. Isto substitui o
   antigo "todo usuário logado vê o Relatório discente e o Explorador".
 - Convenção: `local/gestaoacademica:<ação>`. Hoje existem apenas
   `local/gestaoacademica:view` (leitura e uso) e
@@ -5205,7 +5224,7 @@ viram erro de prévia.
   (`erro_elemento_tipo_conteudo_invalido`). As duas colunas (`teoria`/`pratica`) entram
   no cadastro, no CSV e na coluna Te/Pr do documento ODT; a lista e o detalhe
   mostram Te, Pr, Te/Pr ou `SEM_DATA`. As **competências também são opcionais**: o
-  plano de aprendizagem em ODT declara conteúdos sem competência relacionada e a
+  cronograma de aprendizagem em ODT declara conteúdos sem competência relacionada e a
   importação precisa gravar o documento como está (erro de id continua sendo
   `erro_elemento_competencia_invalida`). O tipo de conteúdo **não** é uma etapa
   do fluxo nem tem lista própria: a etapa do conteúdo oferece as três categorias
@@ -5426,9 +5445,9 @@ ficam escondidos, como no Design, e o título do drawer é
   exige unidade didática, carga horária somente com números, módulo e
   período; os cursos do Moodle são opcionais e a mesma unidade não pode
   aparecer duas vezes no currículo.
-- **Tela do currículo no padrão do plano de aprendizagem**: o formulário do
+- **Tela do currículo no padrão do cronograma de aprendizagem**: o formulário do
   currículo (`CurriculosForm.svelte`, entidades `curriculo` e `vinculo`) usa o
-  mesmo mestre-detalhe do **Plano de aprendizagem** — à esquerda o cartão do
+  mesmo mestre-detalhe do **Cronograma de aprendizagem** — à esquerda o cartão do
   currículo (data de início, descrição, arquivado e a barra "Vínculos
   completos") e a lista das unidades vinculadas (filtro por tipo, ícone do
   tipo, módulo · período · carga e a marca de completo/pendente); à direita a
@@ -5465,7 +5484,7 @@ ficam escondidos, como no Design, e o título do drawer é
   `curriculos::normalizar_ordem_ementas()` descarta, sem erro, ementa que não é
   da unidade e conteúdo que não é da ementa. Sem as chaves (Design, CSV) a ordem
   gravada é preservada e a linha nova entra na posição do envio. A listagem
-  (`curriculo_listar`) sai por `sortorder`, e o **Plano de aprendizagem** e o
+  (`curriculo_listar`) sai por `sortorder`, e o **Cronograma de aprendizagem** e o
   **Relatório discente** seguem a mesma ordem (`historico_discente::
   unidades_do_curriculo()` por `sortorder`; ementas e conteúdos por
   `ordenar_pelos_ids()`; o que não foi ordenado vem depois, por título). O CSV
@@ -5964,8 +5983,9 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   (`manage`, auditadas na entidade `configuracao_cognitiva`), exclusão em lote por `excluir_lote`.
   CSV `configuracao_cognitiva` = `tipo;id;codigo;sigla;descricao;funcoes` + `arquivado`, com
   `funcoes` em `SIGLA:peso` separados por `|` (sigla, Título ou `Título#id`; a sigla repetida
-  resolve para a função ativa). Telas `gestao/ConfiguracaoCognitivaForm.svelte` (casca
-  `CadastroModerno`, quadro "Funções cognitivas e pesos" com a parte de cada peso),
+  resolve para a função ativa). Telas `gestao/ConfiguracaoCognitivaForm.svelte` (casca fina do
+  componente único `gestao/CadastroPerfilPesos.svelte` — o mesmo do **perfil social**, definido por
+  `gestao/perfilPesos.ts`; quadro "Funções cognitivas e pesos" com a parte de cada peso),
   `ListaConfiguracoesCognitivas.svelte` e `DetalheConfiguracaoCognitiva.svelte`. Só cadastro: a
   compatibilidade do discente com cada configuração é a fase 3, e os arquétipos são hipotéticos.
 - **Compatibilidade com as configurações cognitivas** (fase 3; card
@@ -6138,9 +6158,9 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem alterou), com metadados próprios e
   exportação `privacy:export:historico_situacao`.
 
-### Plano de aprendizagem
+### Cronograma de aprendizagem
 
-- **Atalho**: **Plano de aprendizagem** (`BookOpenReaderOutline`), o último do grupo
+- **Atalho**: **Cronograma de aprendizagem** (`BookOpenReaderOutline`), o último do grupo
   **Serviços** da Gestão; chave `plano` na matriz, no padrão do **discente** e, desde a
   `2026111728`, também do **docente** (o passo acrescentou a chave à linha gravada do
   docente). Abre na página, na moldura `PainelServico`.
@@ -6230,7 +6250,7 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
     lista completa do tópico**, porque o serviço substitui a lista dele
     (confirmação do §9, auditoria na entidade `plano_evento`), com **Desfazer**; as
     **avaliações** seguem abaixo do editor.
-  - **Visualização do plano de aprendizagem**: tópicos com os eventos e, em cada um,
+  - **Visualização do cronograma de aprendizagem**: tópicos com os eventos e, em cada um,
     as metodologias, ementas e conteúdos; ementas e conteúdos com as competências e a
     situação (do discente escolhido, opcional para quem edita); avaliações — somente
     leitura, **exceto** as **observações** e os **fatos observados** do discente
@@ -6750,7 +6770,7 @@ verificado.
 | PDF do “Relatório em PDF” com blocos repetidos e páginas em branco | impressão por `visibility`: os outros `.gs-relatorio-impressao` da página também aparecem (sobrepostos, `position: absolute`) e o que fica escondido continua ocupando altura | o documento vai para o fim do `<body>` (`use:portal`, `lib/portal.ts`) e, com a marca `body.gs-imprimindo-fichas` (posta antes do `print()` e tirada no `afterprint`), todo o resto sai com `display: none` — a impressão leva só as fichas |
 | PDF do card **Relatórios** (enquetes) e do **Relatório em PDF** do diário de rotina sai em branco ou com a 1ª folha vazia | a regra de impressão dependia da marca `gs-imprimindo-fichas`, que o `RelatoriosPainel` tira no `afterprint`, e o documento era apagado nesse evento: a pré-visualização montada depois pegava a página sem a marca (o Moodle invisível empurra o documento) ou sem o documento | a regra vale pela presença do documento (`body:has(> .gs-pdf-enquetes-doc)` / `.gs-pdf-rotinas-doc`), ele fica `position: absolute; top: 0` e só é descartado na próxima interação, numa nova exportação ou ao fechar o card |
 | Ao editar, o `<select>` da modalidade de fluxo abre vazio | `fluxo_tipo_listar` devolve `id` em texto (`"197"`) e o formulário guarda o `tipoid` como número: o `bind:value` compara estritamente | `<option value={Number(tipo.id)}>` nos selects de id |
-| Plano de aprendizagem (e listas de eventos) mostra o evento um dia antes (01/11 aparece em 31/10) | o dia da programação é a meia-noite do **site** (Europe/London) e a tela formatava o timestamp no fuso do navegador (UTC−3: 21:00 do dia anterior) | `shell::mount()` passa `fusoSite` (`core_date::get_server_timezone()`) e `montarApp` o registra (`definirFusoSite`); a tela usa `dataDoCalendario(datacalendario, ts)` (quando o serviço devolve `datacalendario`), `dataDoDia(ts)`, `isoNoFusoSite(ts)` e `diaDoEvento(evento)` de `lib/datas.ts`/`plano/tipos.ts`, que formatam no fuso do site; nunca `dataCurta(evento.data)` num dia de programação |
+| Cronograma de aprendizagem (e listas de eventos) mostra o evento um dia antes (01/11 aparece em 31/10) | o dia da programação é a meia-noite do **site** (Europe/London) e a tela formatava o timestamp no fuso do navegador (UTC−3: 21:00 do dia anterior) | `shell::mount()` passa `fusoSite` (`core_date::get_server_timezone()`) e `montarApp` o registra (`definirFusoSite`); a tela usa `dataDoCalendario(datacalendario, ts)` (quando o serviço devolve `datacalendario`), `dataDoDia(ts)`, `isoNoFusoSite(ts)` e `diaDoEvento(evento)` de `lib/datas.ts`/`plano/tipos.ts`, que formatam no fuso do site; nunca `dataCurta(evento.data)` num dia de programação |
 | Botão do relatório mostra “Detalhes <título>” (e os cabeçalhos “Selecionar”/“Ações” aparecem) | `.gs-oculto` definido no `<style>` do `RelatoriosPainel` sem `:global`: o Svelte escopa a regra e ela não chega aos `paineis/*.svelte` | a regra é `:global(.gs-oculto)` no `RelatoriosPainel`; classe usada em componente filho precisa de `:global` (ou da classe do tema) |
 
 ## 22. Checklist de alteração

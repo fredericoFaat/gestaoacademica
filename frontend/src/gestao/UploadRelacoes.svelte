@@ -1,12 +1,11 @@
 <script lang="ts">
-    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import Alerta from '../lib/ui/Alerta.svelte';
+    import EntradaCsv from './EntradaCsv.svelte';
 
     /**
      * Upload em massa das relações do classificador de itens avaliativos
@@ -40,8 +39,6 @@
     let colunas = $state<string[]>([]);
     let erro = $state('');
     let ocupado = $state(false);
-    let arrastando = $state(false);
-    let entradaCsv: HTMLInputElement | undefined = $state();
     let processado: File | null = null;
     let confirmacaoAberta = $state(false);
 
@@ -77,40 +74,11 @@
         colunas = [];
         erro = '';
         processado = null;
-        if (entradaCsv) entradaCsv.value = '';
     }
 
     function pedirImportacao(): void {
         if (ocupado || validas === 0) return;
         confirmacaoAberta = true;
-    }
-
-    function escolher(evento: Event): void {
-        const campo = evento.currentTarget as HTMLInputElement;
-        const arquivo = campo.files?.[0] ?? null;
-        void receberArquivo(arquivo).finally(() => (campo.value = ''));
-    }
-
-    function sobreArrasto(evento: DragEvent): void {
-        if (ocupado) return;
-        evento.preventDefault();
-        if (evento.dataTransfer) evento.dataTransfer.dropEffect = 'copy';
-        arrastando = true;
-    }
-
-    function sairArrasto(evento: DragEvent): void {
-        const area = evento.currentTarget as HTMLElement;
-        if (evento.relatedTarget && area.contains(evento.relatedTarget as Node)) return;
-        arrastando = false;
-    }
-
-    function soltarArrasto(evento: DragEvent): void {
-        evento.preventDefault();
-        arrastando = false;
-        if (ocupado) return;
-        const solto = evento.dataTransfer?.files?.[0] ?? null;
-        if (!solto) return;
-        void receberArquivo(solto);
     }
 
     /** Lê o arquivo e faz a prévia no servidor, sem gravar nada. */
@@ -179,7 +147,6 @@
             colunas = [];
             erros = r.erros ?? [];
             processado = null;
-            if (entradaCsv) entradaCsv.value = '';
         } else {
             erro = r.error;
         }
@@ -212,62 +179,19 @@
         Baixar arquivo de exemplo
     </button>
 
-    <label class="sys-label" for="gs-relacoes-csv">Arquivo CSV (relações das questões)</label>
-    <div class="gs-upload-area" class:gs-upload-arrastando={arrastando} role="group"
-        ondragover={sobreArrasto} ondragleave={sairArrasto} ondrop={soltarArrasto}>
-        <input id="gs-relacoes-csv" class="sys-campo" type="file" accept=".csv,text/csv"
-            bind:this={entradaCsv} onchange={escolher} disabled={ocupado || categoriaId <= 0} />
-        <span class="sys-muted">ou arraste o arquivo até aqui</span>
-    </div>
-
-    <p class="sys-muted">
-        Colunas: <code>questao;pergunta;tipo;situacao;funcoes;conteudos</code> — a questão pelo
-        <strong>id</strong> (ou nome) da categoria, as funções pela sigla, código ou nome e os
-        conteúdos curriculares pelo Título (ou <code>Título#id</code>), até 4 de cada, separados por
-        <code>|</code>. Cada linha substitui as listas daquela questão; arquivo sem a coluna
-        <code>conteudos</code> mantém os conteúdos já relacionados.
-    </p>
-
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
-
-    {#if nomeArquivo}
-        <p role="status">Prévia de {nomeArquivo}: {validas} linha(s) válida(s), {erros.length} com erro.</p>
-    {/if}
-
-    {#if amostra.length > 0}
-        <div class="overflow-x-auto">
-            <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Primeiras linhas do arquivo">
-                <thead>
-                    <tr>
-                        <th scope="col">Linha</th>
-                        {#each colunas as coluna (coluna)}
-                            <th scope="col">{coluna}</th>
-                        {/each}
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each amostra as linha, i (i)}
-                        <TableBodyRow>
-                            <td>{i + 2}</td>
-                            {#each linha as celula, j (j)}
-                                <td>{celula}</td>
-                            {/each}
-                        </TableBodyRow>
-                    {/each}
-                </tbody>
-            </Table>
-        </div>
-    {/if}
-
-    {#if erros.length > 0}
-        <ul class="gs-erros" aria-label="Erros da prévia">
-            {#each erros as e, i (i)}
-                <li>Linha {e.linha}: {e.erro}</li>
-            {/each}
-        </ul>
-    {/if}
+    <EntradaCsv id="gs-relacoes-csv" rotulo="Arquivo CSV (relações das questões)"
+        desabilitado={ocupado || categoriaId <= 0} chave={categoriaId}
+        {erro} {nomeArquivo} {validas} {erros} {colunas} {amostra} aoArquivo={receberArquivo}>
+        {#snippet dica()}
+            <p class="sys-muted">
+                Colunas: <code>questao;pergunta;tipo;situacao;funcoes;conteudos</code> — a questão pelo
+                <strong>id</strong> (ou nome) da categoria, as funções pela sigla, código ou nome e os
+                conteúdos curriculares pelo Título (ou <code>Título#id</code>), até 4 de cada, separados por
+                <code>|</code>. Cada linha substitui as listas daquela questão; arquivo sem a coluna
+                <code>conteudos</code> mantém os conteúdos já relacionados.
+            </p>
+        {/snippet}
+    </EntradaCsv>
 
     {#if validas > 0}
         <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao}
@@ -294,22 +218,5 @@
     .gs-upload-filtro {
         display: grid;
         gap: 0.3rem;
-    }
-    .gs-upload-area {
-        display: grid;
-        gap: 0.35rem;
-        padding: 0.35rem;
-        border: 1px dashed transparent;
-        border-radius: var(--sys-raio);
-        transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-    .gs-upload-area.gs-upload-arrastando {
-        border-color: var(--sys-dark);
-        background: var(--color-base-200, var(--sys-fundo-subtil));
-    }
-    .gs-erros {
-        display: grid;
-        gap: 0.25rem;
-        color: var(--color-error);
     }
 </style>

@@ -2048,14 +2048,14 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111675: usuário sem perfil (gestor, designação em vigor ou turma vinculada) deixa de ser
 // discente por exclusão e não mexe no plugin: menu, páginas, API, upload e pluginfile recusam
 // (string erro_sem_perfil).
-// 2026111676: serviço Plano de aprendizagem (Gestão → Serviços): um plano por curso vinculado à turma
+// 2026111676: serviço Cronograma de aprendizagem (Gestão → Serviços): um plano por curso vinculado à turma
 // do discente, com perfil por competências, unidades, ementas e conteúdos e a situação do
 // Relatório discente; sem tabela (leitura). Upgrade libera a chave `plano` na linha do discente.
-// 2026111677: Plano de aprendizagem reativo — a tela consulta a assinatura das situações
+// 2026111677: Cronograma de aprendizagem reativo — a tela consulta a assinatura das situações
 // (plano_aprendizagem_assinatura) a cada 10s e relê o plano quando o Relatório discente grava.
-// 2026111678: Plano de aprendizagem — cada conteúdo curricular mostra as competências dele
+// 2026111678: Cronograma de aprendizagem — cada conteúdo curricular mostra as competências dele
 // que também estão no perfil por competências do curso.
-// 2026111679: Plano de aprendizagem — percentual de conclusão de cada competência do perfil
+// 2026111679: Cronograma de aprendizagem — percentual de conclusão de cada competência do perfil
 // pelos conteúdos curriculares concluídos que a têm.
 // 2026111680: discente (só esse perfil) sem acesso aos Relatórios — página, menu de seções e API
 // recusam (erro_sem_relatorios); grupo Relatórios travado na matriz do discente.
@@ -2151,14 +2151,14 @@ $plugin->component = 'local_gestaoacademica';
 // em moodledata/migracao (GA-07) e descartada; a modalidade `enquete` sai das modalidades
 // de fluxo e as chaves `enquete`/`enquetemodalidade`/`rel_enquete` saem da matriz. O
 // formulário (inclusive o do tipo Enquete) segue no núcleo comum do fluxo.
-// 2026111728: Plano de aprendizagem editável — tabela `_plano_evento` (por curso acadêmico e
+// 2026111728: Cronograma de aprendizagem editável — tabela `_plano_evento` (por curso acadêmico e
 // unidade didática, cada tópico do curso do Moodle com eventos da programação e, por evento,
 // metodologias, ementas e conteúdos); execução da situação por discente e avaliações
 // compartilhadas com o currículo. O docente recebe a chave `plano` na matriz.
-// 2026111729: edição do Plano de aprendizagem na disposição da referência
+// 2026111729: edição do Cronograma de aprendizagem na disposição da referência
 // `planoAprendizagem.png` — tópicos, calendário com os eventos do dia e o
 // currículo do tópico (`plano/EditorPlano.svelte`); sem mudança de schema.
-// 2026111730: execução do Plano de aprendizagem em lote — vários discentes marcados e
+// 2026111730: execução do Cronograma de aprendizagem em lote — vários discentes marcados e
 // várias ementas/conteúdos escolhidos, com a situação aplicada a todos de uma vez
 // (`plano_aprendizagem_situacoes`/`_salvar`); sem mudança de schema.
 // 2026111731: ficha do projeto didático na unidade didática — a categoria
@@ -2215,7 +2215,7 @@ $plugin->component = 'local_gestaoacademica';
 // `untrack`: o `registrar` do App lia e gravava `titulosFormulario`, e o efeito do
 // formulário se reexecutava para sempre (`effect_update_depth_exceeded` ao abrir o
 // serviço na página). Só frontend.
-// 2026111744: Plano de aprendizagem — a Edição do plano passa a escolher primeiro os
+// 2026111744: Cronograma de aprendizagem — a Edição do plano passa a escolher primeiro os
 // tópicos (vários), as metodologias, as ementas e os conteúdos e só depois os eventos
 // que recebem essas escolhas, em ciclos; o Salvar envia a lista completa de cada tópico
 // alterado (`plano_aprendizagem_topico_salvar` substitui a lista do tópico). Cada evento
@@ -2223,18 +2223,18 @@ $plugin->component = 'local_gestaoacademica';
 // de eventos atravessa os dias (o Aplicar leva as escolhas aos marcados de vários dias
 // de uma vez).
 // 2026111745: Diário de aprendizagem — o Abrir diário só habilita com lista de
-// presença **e** plano de aprendizagem em todos os eventos selecionados
+// presença **e** cronograma de aprendizagem em todos os eventos selecionados
 // (`planos_aprendizagem::eventos_planejados()` → `planejado` em `eventos_do_mes()`, com
-// o selo Sem plano de aprendizagem na matriz). Sem schema.
+// o selo Sem cronograma de aprendizagem na matriz). Sem schema.
 // 2026111746: Diário de aprendizagem — o evento sem plano não é mais
 // selecionável, o card mostra o motivo (unidade sem plano × evento fora do plano,
-// `planomotivo` em `eventos_do_mes()`) e o atalho que abre o Plano de aprendizagem
+// `planomotivo` em `eventos_do_mes()`) e o atalho que abre o Cronograma de aprendizagem
 // na unidade (`?abrir=plano&unidadeid=N`); o seletor de curso lista só os cursos
 // do Moodle com designação vigente em alguma unidade (`diarios::cursos()` recebe o
 // usuário). Sem schema.
 // 2026111747: Diário de aprendizagem — a gestão (`manage`) vê todos os cursos
 // acadêmicos no seletor (`diarios::cursos()`); a lista de presença mostra o aviso e o
-// atalho Montar plano quando a unidade do evento ainda não tem plano de aprendizagem
+// atalho Montar plano quando a unidade do evento ainda não tem cronograma de aprendizagem
 // (`eventos_do_mes()` calcula `planejado`/`planomotivo` também na leitura da lista).
 // 2026111748: o mesmo aviso e atalho Montar plano chega ao diário de rotina (snippet
 // `avisoEvento` do `MatrizSelecaoEventos`) e à Programação (`planomotivo` em
@@ -2242,27 +2242,27 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111749: o aviso de evento sem plano vira um componente único (lista, diário de
 // plano, diário de rotina e Programação) e chega ao detalhe do dia da Programação.
 // Sem schema.
-// 2026111750: Plano de aprendizagem — na Visualização, quem edita a unidade (gestão e
+// 2026111750: Cronograma de aprendizagem — na Visualização, quem edita a unidade (gestão e
 // docente designado) corrige as observações e os fatos observados do discente escolhido em
 // cada evento (`plano_aprendizagem_observacao_salvar` → `planos_aprendizagem::salvar_observacao()`,
 // só esses dois campos de `_plano_discente_evento`); sem registro, ele nasce se o discente
 // estiver presente numa lista do evento. Sem schema.
-// 2026111751: Plano de aprendizagem — o discente (quem não edita a unidade) só vê os
+// 2026111751: Cronograma de aprendizagem — o discente (quem não edita a unidade) só vê os
 // eventos da sua subturma (`_programacao_evento.subturmaids` com uma subturma dele; o
 // evento sem subturma é da turma inteira e continua visível), recortados no servidor em
 // `planos_aprendizagem::plano()`. Sem schema.
-// 2026111752: Plano de aprendizagem — cada conteúdo curricular da unidade mostra quantos
+// 2026111752: Cronograma de aprendizagem — cada conteúdo curricular da unidade mostra quantos
 // eventos distintos do plano gravado o trabalham (`eventos` em `plano()`). Sem schema.
-// 2026111753: Plano de aprendizagem — cada ementa também mostra quantos eventos distintos
+// 2026111753: Cronograma de aprendizagem — cada ementa também mostra quantos eventos distintos
 // do plano gravado a trabalham (`eventos` da ementa em `plano()`). Sem schema.
-// 2026111754: Plano de aprendizagem — a Visualização ganha o desenho de
+// 2026111754: Cronograma de aprendizagem — a Visualização ganha o desenho de
 // planoAprendizagemModelo.png (`plano/VisualizacaoPlano.svelte`): faixa da unidade, tópicos
 // com a linha do tempo dos eventos e o status do diário, conteúdos com progresso e as
 // avaliações em cards. `plano()` devolve `registros` por evento e `quizdatas`. Sem schema.
-// 2026111755: o Plano de aprendizagem abre na Visualização para todos (o atalho Montar
+// 2026111755: o Cronograma de aprendizagem abre na Visualização para todos (o atalho Montar
 // plano continua na Edição), e `shell::require_css()` põe a data do CSS na URL (`?v=`):
 // sem ela o navegador reaproveitava o CSS antigo depois de um rebuild. Sem schema.
-// 2026111756: Plano de aprendizagem reativo — `plano_aprendizagem_versao`
+// 2026111756: Cronograma de aprendizagem reativo — `plano_aprendizagem_versao`
 // (`planos_aprendizagem::versao()`: plano da turma, diários dos eventos do plano e
 // situações) consultada a cada 30s com a aba visível e ao voltar à aba, mais o aviso
 // imediato entre abas (`lib/planoAlterado.ts`) quando o diário é gravado. Sem schema.
@@ -2273,7 +2273,7 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111758: Diário de aprendizagem — o plano de cada discente sinaliza as
 // metodologias, ementas e conteúdos que divergem do plano da turma nos eventos (a mais:
 // fora do plano da turma; a menos: previstos e não marcados). Só frontend; sem schema.
-// 2026111759: Plano de aprendizagem — a Visualização vira o Calendário de aprendizagem
+// 2026111759: Cronograma de aprendizagem — a Visualização vira o Calendário de aprendizagem
 // (`PainelPlano.png`): progresso da unidade, filtros, calendário Mês/Semana/Lista, eventos
 // do dia, avaliações no mês, prazos do diário e legenda. Só frontend; sem schema.
 // 2026111760: Diário de aprendizagem — lista "Diários de aprendizagem
@@ -2281,15 +2281,15 @@ $plugin->component = 'local_gestaoacademica';
 // Detalhes na linha, Exportar CSV, exclusão em lote e Excluir (`diario_listar`/
 // `diario_excluir`, `manage`, auditado em `plano_discente_evento`). Sem schema.
 // 2026111761: Situação acadêmica sai do Relatório discente (agora só leitura) e fica no
-// Plano de aprendizagem — a Execução ganha a situação do curso acadêmico — e no Diário de
+// Cronograma de aprendizagem — a Execução ganha a situação do curso acadêmico — e no Diário de
 // aprendizagem, que edita a situação do discente nas ementas e nos conteúdos das
 // unidades dos eventos (`diario_situacoes_salvar` → `diarios::salvar_situacoes()`,
 // auditado em `historico_status`). Sem schema.
-// 2026111762: Plano de aprendizagem — a Visualização perde os Prazos (Diário de
+// 2026111762: Cronograma de aprendizagem — a Visualização perde os Prazos (Diário de
 // aprendizagem): card, filtro, marca no calendário e legenda. Só frontend; sem schema.
-// 2026111763: Plano de aprendizagem — o cabeçalho da Visualização perde o ícone e o título
+// 2026111763: Cronograma de aprendizagem — o cabeçalho da Visualização perde o ícone e o título
 // passa a ser "curso acadêmico | unidade didática". Só frontend; sem schema.
-// 2026111764: Plano de aprendizagem — a Visualização mostra o que o Diário de
+// 2026111764: Cronograma de aprendizagem — a Visualização mostra o que o Diário de
 // aprendizagem registrou para o discente fora do plano da turma (selo no evento, quadro de
 // diferenças e o card Divergências do plano da turma). Só frontend; sem schema.
 // 2026111765: Diário de aprendizagem — o selo "N no plano" da matriz fica reativo
@@ -2303,16 +2303,16 @@ $plugin->component = 'local_gestaoacademica';
 // presença usa a unidade reprogramada (ementas, conteúdos, designação e snapshot); a
 // situação automática conta o evento na unidade reprogramada e, com ementa/conteúdo
 // divergente no diário do discente, conta o registrado para ele. Recalcula no upgrade.
-// 2026111768: Plano de aprendizagem — o evento reprogramado pela lista de presença aparece
+// 2026111768: Cronograma de aprendizagem — o evento reprogramado pela lista de presença aparece
 // na unidade reprogramada (`plano()` devolve `reprogramados` e, por evento,
 // `reprogramadode`/`reprogramadopara`); a original o mostra com "Reprogramado para". Sem schema.
-// 2026111769: Plano de aprendizagem — o evento reprogramado para a unidade fica fora da
+// 2026111769: Cronograma de aprendizagem — o evento reprogramado para a unidade fica fora da
 // Edição (calendário do editor e `salvar_topico()`) e dos tópicos dela. Sem schema.
-// 2026111770: Plano de aprendizagem — a barra de progresso de cada conteúdo, com discente,
+// 2026111770: Cronograma de aprendizagem — a barra de progresso de cada conteúdo, com discente,
 // vem do servidor (`progresso` do conteúdo em `plano()`, `situacoes_academicas::
 // progresso_conteudos()`), pela mesma regra da situação gravada. Sem schema.
 // 2026111771: Perfil cognitivo — o dia mais próximo com registro é escolhido por fonte
-// (plano de aprendizagem e rotina), para a rotina do dia não esconder o plano da aula
+// (cronograma de aprendizagem e rotina), para a rotina do dia não esconder o plano da aula
 // anterior; o CLI apagar_eventos_agenda confere o diário de plano. Sem schema.
 // 2026111772: Perfil cognitivo — Mapa das funções cognitivas (fase 1): a habilidade em cada
 // função na régua da TRI (θ_f, escala 0–100 com intervalo de 95%), faixa hipotética, posição
@@ -2381,7 +2381,7 @@ $plugin->component = 'local_gestaoacademica';
 // social, função cognitiva, legenda, usuários, curso, unidade didática, ementa, conteúdo curricular ou
 // competência (`competenciaids`, enquetes::METADADOS_PERGUNTA). `informe_salvar` aceita `relacionamentos`
 // e informes::aplicar_relacionamentos() grava no snapshot do envio. Sem schema.
-// 2026111791: Plano de aprendizagem sem os textos de apoio (progresso sem discente, divergências sem
+// 2026111791: Cronograma de aprendizagem sem os textos de apoio (progresso sem discente, divergências sem
 // discente, avaliações sem data, ajudas dos tópicos e da marcação de eventos). Só tela.
 // 2026111792: O "Montar plano" da Programação leva os eventos (`eventoids`): a Edição do plano abre no
 // dia deles, com os eventos já marcados. Sem schema.
@@ -2395,15 +2395,32 @@ $plugin->component = 'local_gestaoacademica';
 // 2026111795: Diário de aprendizagem com a opção "Sem designação vigente": quem tem papel de docente no
 // curso do Moodle da unidade seleciona eventos sem designação; a linha grava `semdesignacao` e o
 // `docentenome` (passo 2026111795) e a auditoria registra a opção e o docente.
-// 2026111796: Plano de aprendizagem mostra as competências do perfil por competências do curso com a
+// 2026111796: Cronograma de aprendizagem mostra as competências do perfil por competências do curso com a
 // porcentagem de conclusão (conteúdos do currículo que a desenvolvem concluídos; média da turma sem
 // discente) e o recorte da unidade. Sem schema.
-// 2026111797: Modal de nova lista de presença / novo diário do Plano de aprendizagem ocupa quase toda
+// 2026111797: Modal de nova lista de presença / novo diário do Cronograma de aprendizagem ocupa quase toda
 // a tela (largura e altura). Sem schema.
 // 2026111798: o mesmo modal 2% menor (largura e altura). Sem schema.
-// 2026111799: Novo diário de aprendizagem e novo diário de rotina abertos pelo Plano de aprendizagem
+// 2026111799: Novo diário de aprendizagem e novo diário de rotina abertos pelo Cronograma de aprendizagem
 // com o tamanho do modal da nova lista de presença. Sem schema.
-$plugin->version = 2026111799;
+// 2026111800: Limpeza e componentes compartilhados: métodos sem uso fora dos serviços (legenda, caixa,
+// diário, plano e histórico), validação dos pesos e leitura de datas em `comum`, cadastro único dos
+// perfis com pesos (configuração cognitiva e perfil social), bloco de upload do CSV num componente
+// (`gestao/EntradaCsv.svelte`) e tipos do Relatório em `relatorios/tiposPainel.ts`. Sem schema.
+// 2026111801: Relatório dividido por modalidade: sidebar (`paineis/MenuRelatorios`), detalhe da lista de
+// presença (`paineis/DetalheListaPresenca`), detalhe do curso (`paineis/DetalheCursoAcademico`) e da
+// programação (`paineis/DetalheProgramacao`) saem do `RelatoriosPainel`; o bloco "Métricas do fluxo"
+// (informe e registro) vira `paineis/MetricasFluxo`. O estilo do painel sai do `<style>` e fica em
+// `relatorios/app.css` (não no tema, por causa das regras de impressão), e a paleta dos gráficos passa a
+// ser `PALETA_GRAFICO` de `lib/graficos/tema`. Sem schema.
+// 2026111802: Modalidade de formulário do tipo Enquete sem o campo de metadados curriculares
+// (cursos, unidades didáticas, ementas e conteúdos): o cadastro deixa de restringir as opções do
+// "Relacionar com" das perguntas, que passam a oferecer o cadastro inteiro.
+// 2026111803: o suporte aos metadados curriculares da modalidade sai do backend: as colunas
+// `cursoids`/`unidadeids`/`ementaids`/`conteudoids` de `_informe_modalidade_texto` são arquivadas
+// em moodledata/migracao e descartadas (GA-07), `enquetes::METADADOS_MODALIDADE`, a leitura de
+// títulos e a cascata da modalidade saem; as listas das perguntas (`curriculares`) continuam.
+$plugin->version = 2026111803;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

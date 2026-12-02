@@ -129,7 +129,7 @@
             return;
         }
         selecionados = selecionados.filter((id) => !alvo.includes(id));
-        // O selo "N no plano" da matriz e o Plano de aprendizagem relêem.
+        // O selo "N no plano" da matriz e o Cronograma de aprendizagem relêem.
         avisarPlanoAlterado();
         aoSucesso(alvo.length === 1 ? 'Diário de aprendizagem excluído.'
             : `${alvo.length} diários de aprendizagem excluídos.`);

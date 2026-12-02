@@ -219,6 +219,18 @@ final class acoes_relatorios {
                 )]);
                 return true;
 
+            case 'relatorio_curriculo_embutido':
+                $moodlecourseid = (int) ($payload['courseid'] ?? 0);
+                $contexto = \context_course::instance($moodlecourseid, IGNORE_MISSING);
+                $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
+                $temrelatoriocurso = autorizacoes::pode('rel_curso', (int) $USER->id) || capabilities::can_manage();
+                if (!$contexto || !has_capability('moodle/course:view', $contexto)
+                    || ($discente ? !is_enrolled($contexto, $USER, '', true) : !$temrelatoriocurso)) {
+                    resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
+                }
+                resposta::enviar(['ok' => true, 'cursos' => relatorios::curriculo_do_curso_moodle($moodlecourseid)]);
+                return true;
+
             case 'explorador_iniciar':
                 // Explorador de formação: os pontos de partida do grafo.
                 resposta::enviar(['ok' => true] + explorador::iniciar());
@@ -634,7 +646,7 @@ final class acoes_relatorios {
                     'plano_aprendizagem_topico_salvar',
                     \local_gestaoacademica\local\servicos\planos_aprendizagem::ENTIDADE,
                     $secaoplano,
-                    'Plano de aprendizagem: tópico #' . $secaoplano . ' da unidade #' . $unidadeplano
+                    'Cronograma de aprendizagem: tópico #' . $secaoplano . ' da unidade #' . $unidadeplano
                         . ' do curso #' . $cursoplano . ' com ' . $totalplano . ' evento(s).',
                     ['cursoid' => $cursoplano, 'unidadeid' => $unidadeplano, 'sectionid' => $secaoplano,
                         'eventos' => $totalplano]
@@ -656,7 +668,7 @@ final class acoes_relatorios {
                     'plano_discente_evento',
                     $idobs,
                     'Observações e fatos observados do discente #' . $discenteobs . ' no evento #' . $eventoobs
-                        . ' alterados pelo Plano de aprendizagem.',
+                        . ' alterados pelo Cronograma de aprendizagem.',
                     ['userid' => $discenteobs, 'eventoid' => $eventoobs, 'fatos' => count($fatosobs)]
                 );
                 resposta::enviar(['ok' => true, 'id' => $idobs]);

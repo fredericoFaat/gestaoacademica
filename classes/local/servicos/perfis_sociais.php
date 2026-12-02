@@ -23,8 +23,8 @@ namespace local_gestaoacademica\local\servicos;
  *
  * - **Cadastro**: Título (o código, editável), sigla, descrição, arquivado e as
  *   **características** (`caracteristicas`, JSON `[{caracteristicaid, peso}]`):
- *   ao menos `MIN_CARACTERISTICAS`, sem repetir, peso > 0 e ≤ `MAX_PESO` com até
- *   duas casas; característica arquivada só fica no perfil que já a tinha.
+ *   ao menos `MIN_CARACTERISTICAS`, sem repetir, peso > 0 e ≤ `comum::PESO_MAXIMO`
+ *   com até duas casas; característica arquivada só fica no perfil que já a tinha.
  *   Excluir a característica a retira dos perfis ({@see remover_caracteristica()}).
  * - **Sugestão** ({@see sugestao()}): as notas das características do discente
  *   vêm das avaliações por formulário (`avaliacoes_formulario`, autoavaliação) e
@@ -50,8 +50,6 @@ class perfis_sociais {
     public const PREFIXO = 'Perfil_social_';
     /** Características mínimas de um perfil. */
     public const MIN_CARACTERISTICAS = 2;
-    /** Peso máximo de uma característica no perfil. */
-    public const MAX_PESO = 100.0;
     /** Parte mínima do peso do perfil com nota para haver sugestão. */
     public const COBERTURA_MIN = 0.5;
     /** Quantil normal do intervalo de 95%. */
@@ -147,15 +145,7 @@ class perfis_sociais {
      * @param int $caracteristicaid
      */
     public static function remover_caracteristica(int $caracteristicaid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA, null, '', 'id, caracteristicas') as $registro) {
-            $lista = self::decodificar((string) $registro->caracteristicas);
-            $restantes = array_values(array_filter($lista,
-                static fn(array $c): bool => $c['caracteristicaid'] !== $caracteristicaid));
-            if (count($restantes) !== count($lista)) {
-                $DB->set_field(self::TABELA, 'caracteristicas', json_encode($restantes), ['id' => $registro->id]);
-            }
-        }
+        comum::remover_da_lista_pesos(self::TABELA, 'caracteristicas', 'caracteristicaid', $caracteristicaid);
     }
 
     /**
@@ -166,40 +156,14 @@ class perfis_sociais {
      * @return array
      */
     public static function normalizar($lista, array $anteriores = []): array {
-        global $DB;
-        if (!is_array($lista)) {
-            throw new \moodle_exception('erro_perfil_social_caracteristicas', 'local_gestaoacademica');
-        }
-        $saida = [];
-        foreach ($lista as $item) {
-            $item = (array) $item;
-            $cid = (int) ($item['caracteristicaid'] ?? 0);
-            $texto = str_replace(',', '.', trim((string) ($item['peso'] ?? '')));
-            $peso = $texto === '' ? 1.0 : (is_numeric($texto) ? (float) $texto : -1.0);
-            if ($cid <= 0) {
-                throw new \moodle_exception('erro_perfil_social_caracteristica_invalida', 'local_gestaoacademica');
-            }
-            if ($peso <= 0 || $peso > self::MAX_PESO || abs(round($peso, 2) - $peso) > 1e-9) {
-                throw new \moodle_exception('erro_perfil_social_peso', 'local_gestaoacademica');
-            }
-            if (isset($saida[$cid])) {
-                throw new \moodle_exception('erro_perfil_social_caracteristica_repetida', 'local_gestaoacademica');
-            }
-            $saida[$cid] = ['caracteristicaid' => $cid, 'peso' => round($peso, 2)];
-        }
-        if (count($saida) < self::MIN_CARACTERISTICAS) {
-            throw new \moodle_exception('erro_perfil_social_caracteristicas', 'local_gestaoacademica');
-        }
-        $existentes = $DB->get_records_list(caracteristicas_sociais::TABELA, 'id', array_keys($saida), '', 'id, arquivado');
-        foreach (array_keys($saida) as $cid) {
-            if (!isset($existentes[$cid])) {
-                throw new \moodle_exception('erro_perfil_social_caracteristica_invalida', 'local_gestaoacademica');
-            }
-            if (!empty($existentes[$cid]->arquivado) && !in_array($cid, array_map('intval', $anteriores), true)) {
-                throw new \moodle_exception('erro_perfil_social_caracteristica_arquivada', 'local_gestaoacademica');
-            }
-        }
-        return array_values($saida);
+        return comum::normalizar_pesos($lista, $anteriores, 'caracteristicaid', caracteristicas_sociais::TABELA,
+            self::MIN_CARACTERISTICAS, [
+                'lista' => 'erro_perfil_social_caracteristicas',
+                'invalida' => 'erro_perfil_social_caracteristica_invalida',
+                'repetida' => 'erro_perfil_social_caracteristica_repetida',
+                'peso' => 'erro_perfil_social_peso',
+                'arquivada' => 'erro_perfil_social_caracteristica_arquivada',
+            ]);
     }
 
     /**
@@ -209,13 +173,7 @@ class perfis_sociais {
      * @return array
      */
     public static function decodificar(string $json): array {
-        $saida = [];
-        foreach (json_decode($json, true) ?: [] as $item) {
-            if (is_array($item) && (int) ($item['caracteristicaid'] ?? 0) > 0) {
-                $saida[] = ['caracteristicaid' => (int) $item['caracteristicaid'], 'peso' => (float) ($item['peso'] ?? 1)];
-            }
-        }
-        return $saida;
+        return comum::decodificar_pesos($json, 'caracteristicaid');
     }
 
     /**

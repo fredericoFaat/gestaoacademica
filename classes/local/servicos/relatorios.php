@@ -952,7 +952,7 @@ class relatorios {
     /**
      * Indicadores agregados do vínculo entre eventos programados e diários.
      *
-     * O evento é considerado vinculado quando tem plano de aprendizagem gravado
+     * O evento é considerado vinculado quando tem cronograma de aprendizagem gravado
      * (Diário de aprendizagem); `diariosvinculados` conta os discentes.
      *
      * @param int[] $programacaoids
@@ -1360,6 +1360,52 @@ class relatorios {
             // que aparece em mais de uma ementa.
             'percentuais' => self::percentuais_conteudos($vinculosuc),
         ];
+    }
+
+    /**
+     * Cursos acadêmicos vinculados ao curso Moodle atual, com unidades e avaliações
+     * recortadas para esse vínculo. Nunca retorna cursos não relacionados.
+     *
+     * @param int $moodlecourseid curso Moodle da página/modal
+     * @return array
+     */
+    public static function curriculo_do_curso_moodle(int $moodlecourseid): array {
+        global $DB;
+        if ($moodlecourseid <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $curriculos = [];
+        foreach ($DB->get_records(curriculos::TABELA_VINCULO, null, '', 'id, curriculoid, courseids') as $vinculo) {
+            if (in_array($moodlecourseid, comum::ids_array($vinculo->courseids), true)) {
+                $curriculos[(int) $vinculo->curriculoid] = true;
+            }
+        }
+        if (!$curriculos) {
+            return [];
+        }
+        $saida = [];
+        foreach (self::vinculos_dos_cursos() as $cursoid => $vinculo) {
+            if (!isset($curriculos[(int) $vinculo['curriculoid']])) {
+                continue;
+            }
+            $curso = self::detalhar_curso((int) $cursoid);
+            $unidades = array_values(array_filter($curso['vinculosuc'], static fn(array $unidade): bool =>
+                in_array($moodlecourseid, $unidade['courseids'] ?? [], true)));
+            if (!$unidades) {
+                continue;
+            }
+            $unidadeids = array_column($unidades, 'unidadecurricularid');
+            $curso['vinculosuc'] = $unidades;
+            $curso['avaliacoes'] = array_values(array_filter($curso['avaliacoes'], static fn(array $avaliacao): bool =>
+                in_array($moodlecourseid, $avaliacao['courseids'] ?? [], true)
+                && (bool) array_intersect($unidadeids, $avaliacao['unidadeids'] ?? [])));
+            $curso['totalunidades'] = count($unidades);
+            $curso['cargahorariatotal'] = array_sum(array_column($unidades, 'cargahoraria'));
+            $curso['totalavaliacoes'] = count($curso['avaliacoes']);
+            $curso['percentuais'] = self::percentuais_conteudos($unidades);
+            $saida[] = $curso;
+        }
+        return $saida;
     }
 
     /**

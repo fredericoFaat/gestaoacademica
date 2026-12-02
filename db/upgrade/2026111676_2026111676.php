@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Plano de aprendizagem: o serviço novo entra liberado para o discente.
+ * Cronograma de aprendizagem: o serviço novo entra liberado para o discente.
  *
  * O plano não tem tabela (é a leitura dos vínculos de curso das turmas do
  * discente). Só a matriz de Autorizações muda: a linha já gravada do perfil

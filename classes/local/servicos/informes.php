@@ -347,16 +347,9 @@ class informes {
                 ];
             }
         }
-        // Metadados curriculares das modalidades do tipo Enquete (ids + títulos),
-        // pela mesma leitura da modalidade de enquete.
-        $titulosmetadados = enquetes::titulos_metadados($modalidades);
-        $metadados = [];
         $perguntaspor = [];
         $todosavaliados = [];
         foreach ($modalidades as $modalidade) {
-            $meta = (object) array_intersect_key((array) $modalidade, enquetes::METADADOS_MODALIDADE);
-            enquetes::com_metadados($meta, $titulosmetadados);
-            $metadados[(int) $modalidade->id] = (array) $meta;
             $perguntas = self::natureza($modalidade->natureza ?? '') === 'enquete'
                 ? (json_decode((string) ($modalidade->perguntas ?? ''), true) ?: [])
                 : [];
@@ -383,7 +376,7 @@ class informes {
                 return $pergunta;
             }, $perguntas);
         };
-        $lista = array_values(array_map(static fn($modalidade): array => ($metadados[(int) $modalidade->id] ?? []) + [
+        $lista = array_values(array_map(static fn($modalidade): array => [
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
             'title' => (string) $modalidade->title,
@@ -510,20 +503,6 @@ class informes {
             $colunas = self::normalizar_colunas($dados['colunas'] ?? [], $dados['areas'] ?? [], $forafluxo);
         }
         $areas = self::areas_das_colunas($colunas);
-        // Metadados curriculares (opcionais, só da Enquete): cursos, unidades didáticas,
-        // ementas e conteúdos curriculares. Só descrevem a modalidade, como na
-        // modalidade de enquete; sem a chave (CSV) a edição preserva o gravado e o
-        // Formulário não guarda nenhum.
-        $metadados = [];
-        foreach (enquetes::METADADOS_MODALIDADE as $coluna => [$tabela]) {
-            if ($natureza !== 'enquete') {
-                $metadados[$coluna] = '[]';
-            } else if ($id === 0 || array_key_exists($coluna, $dados)) {
-                $ids = comum::ids_array($dados[$coluna] ?? []);
-                comum::validar_ids($ids, $tabela, 'erro_modalidade_informe_metadado_invalido');
-                $metadados[$coluna] = json_encode($ids);
-            }
-        }
         // Modalidade sem campo nenhum não tem o que reproduzir no informe: a mesma regra
         // da tela e da importação CSV.
         if (!$areas) {
@@ -580,9 +559,6 @@ class informes {
             if ($pesoinstrumento !== null) {
                 $registro->pesoinstrumento = $pesoinstrumento;
             }
-            foreach ($metadados as $coluna => $json) {
-                $registro->{$coluna} = $json;
-            }
             // Os perfis só mudam quando a tela os manda: o CSV antigo e os
             // fixtures preservam a marcação gravada (§11).
             if (array_key_exists('perfis', $dados)) {
@@ -600,7 +576,7 @@ class informes {
             $codigo = self::proximo_codigo('modalidadetexto');
         }
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo);
-        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado($metadados + [
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, comum::com_arquivado([
             'title' => \core_text::substr($codigo, 0, 80),
             'colunas' => json_encode($colunas, JSON_UNESCAPED_UNICODE),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),

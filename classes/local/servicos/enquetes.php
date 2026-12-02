@@ -34,32 +34,16 @@ class enquetes {
     public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
 
     /**
-     * Metadados curriculares da modalidade de formulário do tipo Enquete (opcionais): coluna JSON →
-     * [tabela referenciada, erro de id inexistente]. Só descrevem a modalidade;
-     * não mudam destinatários nem o fluxo da enquete.
+     * Listas curriculares que uma **pergunta** relaciona pelo "Relacionar com" do
+     * envio (§11): coluna do JSON → [tabela referenciada, erro de id inexistente].
+     * Não são colunas de cadastro — moram no JSON da pergunta (`curriculares`).
      */
-    public const METADADOS_MODALIDADE = [
-        'cursoids' => ['local_gestaoacademica_curso', 'erro_modalidade_enquete_curso_invalido'],
-        'unidadeids' => ['local_gestaoacademica_unidade_curricular', 'erro_modalidade_enquete_unidade_invalida'],
-        'ementaids' => ['local_gestaoacademica_unidade_curricular_ementa', 'erro_modalidade_enquete_ementa_invalida'],
-        'conteudoids' => ['local_gestaoacademica_unidade_curricular_elemento', 'erro_modalidade_enquete_conteudo_invalido'],
-    ];
-
-    /**
-     * Listas que uma **pergunta** relaciona pelo "Relacionar com" do envio (§11): os
-     * metadados curriculares da modalidade mais as competências. Não são colunas da
-     * modalidade — moram no JSON da pergunta (`curriculares`).
-     */
-    public const METADADOS_PERGUNTA = self::METADADOS_MODALIDADE + [
+    public const METADADOS_PERGUNTA = [
+        'cursoids' => ['local_gestaoacademica_curso', 'erro_pergunta_curricular_invalido'],
+        'unidadeids' => ['local_gestaoacademica_unidade_curricular', 'erro_pergunta_curricular_invalido'],
+        'ementaids' => ['local_gestaoacademica_unidade_curricular_ementa', 'erro_pergunta_curricular_invalido'],
+        'conteudoids' => ['local_gestaoacademica_unidade_curricular_elemento', 'erro_pergunta_curricular_invalido'],
         'competenciaids' => ['local_gestaoacademica_competencia', 'erro_pergunta_curricular_invalido'],
-    ];
-
-    /** Nome de cada lista de metadados no JSON da tela (ids → títulos). */
-    public const NOMES_METADADOS = [
-        'cursoids' => 'cursos',
-        'unidadeids' => 'unidades',
-        'ementaids' => 'ementas',
-        'conteudoids' => 'conteudos',
     ];
     /** Tabela de enquetes. */
     public const TABELA_ENQUETE = 'local_gestaoacademica_enquete';
@@ -440,61 +424,14 @@ class enquetes {
     }
 
     /**
-     * Títulos dos metadados citados pelas modalidades, uma consulta por tabela.
+     * Cascata da exclusão de um curso, unidade didática, ementa, conteúdo
+     * curricular ou competência: tira o id das perguntas que o relacionam (§16).
      *
-     * @param array $registros modalidades (com as colunas JSON cruas)
-     * @return array coluna => [id => título]
-     */
-    public static function titulos_metadados(array $registros): array {
-        global $DB;
-        $titulos = [];
-        foreach (self::METADADOS_MODALIDADE as $coluna => [$tabela]) {
-            $ids = [];
-            foreach ($registros as $registro) {
-                $ids = array_merge($ids, comum::ids_array($registro->{$coluna} ?? ''));
-            }
-            $ids = array_values(array_unique($ids));
-            $titulos[$coluna] = $ids ? $DB->get_records_list($tabela, 'id', $ids, '', 'id, title') : [];
-            $titulos[$coluna] = array_map(static fn($r): string => (string) $r->title, $titulos[$coluna]);
-        }
-        return $titulos;
-    }
-
-    /**
-     * Decodifica os metadados da modalidade: cada coluna vira a lista de ids e
-     * ganha a lista de títulos (`cursos`, `unidades`, `ementas`, `conteudos`).
-     *
-     * @param \stdClass $modalidade
-     * @param array $titulos de `titulos_metadados()`
-     */
-    public static function com_metadados(\stdClass $modalidade, array $titulos): void {
-        foreach (self::NOMES_METADADOS as $coluna => $nome) {
-            $ids = comum::ids_array($modalidade->{$coluna} ?? '');
-            // Id que sumiu do cadastro fica de fora da leitura.
-            $ids = array_values(array_filter($ids, static fn(int $i): bool => isset($titulos[$coluna][$i])));
-            $modalidade->{$coluna} = $ids;
-            $modalidade->{$nome} = array_map(static fn(int $i): string => $titulos[$coluna][$i], $ids);
-        }
-    }
-
-    /**
-     * Cascata da exclusão de um curso, unidade, ementa ou conteúdo curricular:
-     * retira o id dos metadados das modalidades de enquete (§16).
-     *
-     * @param string $coluna cursoids, unidadeids, ementaids ou conteudoids
+     * @param string $coluna cursoids, unidadeids, ementaids, conteudoids ou competenciaids
      * @param int $id registro excluído
-     * @param int $userid quem exclui
      */
-    public static function remover_metadado(string $coluna, int $id, int $userid = 0): void {
-        if ($coluna === 'competenciaids') {
-            // A competência só é relacionada pela pergunta, não pela modalidade.
-            informes::remover_curricular($coluna, $id);
-            return;
-        }
-        if (isset(self::METADADOS_MODALIDADE[$coluna])) {
-            // Os metadados curriculares moram na modalidade de formulário do tipo Enquete.
-            comum::remover_id_json(informes::TABELA_MODALIDADE_TEXTO, $coluna, $id, $userid);
-            // E das perguntas que o relacionam (senão a modalidade não regrava).
+    public static function remover_metadado(string $coluna, int $id): void {
+        if (isset(self::METADADOS_PERGUNTA[$coluna])) {
             informes::remover_curricular($coluna, $id);
         }
     }

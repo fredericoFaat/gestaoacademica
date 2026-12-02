@@ -211,7 +211,7 @@
     let geracaoQuizzes = 0;
     let geracaoEmentas = 0;
 
-    // Editor de vínculos no padrão do plano de aprendizagem (mestre-detalhe):
+    // Editor de vínculos no padrão do cronograma de aprendizagem (mestre-detalhe):
     // à esquerda o currículo e a lista das unidades vinculadas; à direita o
     // detalhe da unidade escolhida, em abas. A escolha é guardada pela `chave`
     // da linha, então sobrevive a acrescentar/remover outras linhas.
@@ -1228,7 +1228,7 @@
 
 <div class="gs-acesso">
 {#if ehCurriculo || ehVinculo}
-    <!-- Currículo no padrão do plano de aprendizagem (gs-pa-*, gestao/app.css):
+    <!-- Currículo no padrão do cronograma de aprendizagem (gs-pa-*, gestao/app.css):
          à esquerda o currículo e as unidades vinculadas, à direita o detalhe
          da unidade escolhida em abas, com os indicadores em anel. -->
     <!-- Moldura do formato de curso Moderno (gs-md-*): cabeçalho azul-marinho com

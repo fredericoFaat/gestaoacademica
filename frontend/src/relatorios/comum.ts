@@ -8,7 +8,7 @@
  */
 
 import { rotuloEtapa } from '../lib/fluxo';
-import type { EtapaInforme, SituacaoVinculo } from './tipos';
+import type { DetalheCursoRelatorio, EtapaInforme, SituacaoVinculo } from './tipos';
 
 /** Um dia em segundos, usado nas contas de período. */
 export const DIA_SEGUNDOS = 86400;
@@ -103,4 +103,24 @@ export function rotuloVinculo(situacao: SituacaoVinculo): string {
  */
 export function tomVinculo(situacao: SituacaoVinculo): 'sucesso' | 'aviso' | 'neutro' {
     return situacao === 'completo' ? 'sucesso' : situacao === 'parcial' ? 'aviso' : 'neutro';
+}
+
+/** Natureza e tipo dos conteúdos do curso, na ordem de leitura da tabela. */
+export function percentuaisDoCurso(percentuais: DetalheCursoRelatorio['percentuais'] | undefined): {
+    grupo: string;
+    rotulo: string;
+    quantidade: number;
+    percentual: number;
+}[] {
+    if (!percentuais) return [];
+    return [
+        { grupo: 'Natureza', rotulo: 'Teóricos (Te)', quantidade: percentuais.teoricos, percentual: percentuais.teoricospercentual },
+        { grupo: 'Natureza', rotulo: 'Práticos (Pr)', quantidade: percentuais.praticos, percentual: percentuais.praticospercentual },
+        { grupo: 'Natureza', rotulo: 'Teórico-práticos (Te/Pr)', quantidade: percentuais.teoricospraticos, percentual: percentuais.teoricospraticospercentual },
+        { grupo: 'Natureza', rotulo: 'Sem natureza', quantidade: percentuais.semnatureza, percentual: percentuais.semnaturezapercentual },
+        { grupo: 'Tipo', rotulo: 'Conceituais', quantidade: percentuais.conceituais, percentual: percentuais.conceituaispercentual },
+        { grupo: 'Tipo', rotulo: 'Procedimentais', quantidade: percentuais.procedimentais, percentual: percentuais.procedimentaispercentual },
+        { grupo: 'Tipo', rotulo: 'Atitudinais', quantidade: percentuais.atitudinais, percentual: percentuais.atitudinaispercentual },
+        { grupo: 'Tipo', rotulo: 'Sem tipo', quantidade: percentuais.semtipo, percentual: percentuais.semtipopercentual },
+    ];
 }

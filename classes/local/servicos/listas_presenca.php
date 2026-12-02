@@ -254,27 +254,6 @@ class listas_presenca {
     }
 
     /**
-     * Título automático de uma modalidade a partir do projeto e dos eventos.
-     *
-     * Usado pela lista de presença e pelo diário de instrução: a base é a mesma
-     * (`<sigla do projeto>_<sigla da unidade>_<data>_<evento>_`) e o sufixo de 4 números
-     * conta os Títulos já gravados com a mesma base, porque o Título é único
-     * na `_enquete` — a lista e o diário do mesmo evento não podem colidir.
-     *
-     * @param int $projetoid
-     * @param int[] $eventoids
-     * @param string $modalidade lista_presenca ou diario
-     * @return string base + 4 dígitos, ou vazio quando falta contexto
-     */
-    public static function titulo_automatico(int $projetoid, array $eventoids, string $modalidade): string {
-        $base = self::base_titulo($projetoid, $eventoids);
-        if ($base === '') {
-            return '';
-        }
-        return $base . self::proximo_sufixo($base, $modalidade);
-    }
-
-    /**
      * Base do Título automático (sem o sufixo numérico).
      *
      * @param int $projetoid
@@ -898,7 +877,7 @@ class listas_presenca {
             ? diarios::contagem_por_eventos(array_values($idsdoseventos))
             : [];
         // Diário de aprendizagem: quais eventos têm plano montado no serviço
-        // Plano de aprendizagem (ao menos um tópico cita o evento). A matriz mostra o
+        // Cronograma de aprendizagem (ao menos um tópico cita o evento). A matriz mostra o
         // selo e a tela só habilita o Abrir diário com todos os eventos planejados.
         // Na lista de presença o plano não é exigido, mas a mesma leitura alimenta o
         // aviso/atalho "Montar plano" quando a unidade do evento ainda não tem plano.
@@ -1020,7 +999,7 @@ class listas_presenca {
                 // Quantidade de diários de instrução que já registram este evento
                 // (só na leitura do diário; na lista vai 0).
                 'diarios' => $diariosporevento[(int) $evento->id] ?? 0,
-                // O evento está no plano de aprendizagem (o diário exige; a lista só
+                // O evento está no cronograma de aprendizagem (o diário exige; a lista só
                 // avisa).
                 'planejado' => isset($planejadosporevento[(int) $evento->id]),
                 // Por que o evento não está no plano ('' quando está): a unidade
@@ -1559,7 +1538,7 @@ class listas_presenca {
     /**
      * Ids das subturmas em que o usuário é estudante, em lote.
      *
-     * Também é o recorte do Plano de aprendizagem do discente
+     * Também é o recorte do Cronograma de aprendizagem do discente
      * (`planos_aprendizagem::plano()`).
      *
      * @param int $userid

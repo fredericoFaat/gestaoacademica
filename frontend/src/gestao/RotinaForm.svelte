@@ -67,7 +67,7 @@
         registro?: DetalheRotina | null;
         aoCancelar?: () => void;
         /**
-         * Dia de instruções do Plano de aprendizagem ("Novo diário de rotina"): o
+         * Dia de instruções do Cronograma de aprendizagem ("Novo diário de rotina"): o
          * curso acadêmico da agenda do evento e o dia já marcado na matriz.
          */
         diaInicial?: { agendaid: number; data: string } | null;
@@ -194,7 +194,7 @@
     });
 
     /**
-     * Dia pedido pelo Plano de aprendizagem: escolhe o curso acadêmico da agenda do
+     * Dia pedido pelo Cronograma de aprendizagem: escolhe o curso acadêmico da agenda do
      * evento (se o perfil o alcança) e marca o dia na matriz. A modalidade continua
      * sendo escolhida pelo usuário; a matriz aparece já no curso e no dia.
      */
@@ -476,7 +476,7 @@
                                     Abrir diário de rotina
                                 </button>
                             </div>
-                            <!-- Evento cuja unidade ainda não tem plano de aprendizagem:
+                            <!-- Evento cuja unidade ainda não tem cronograma de aprendizagem:
                                  o aviso e o atalho abrem o serviço já na unidade. -->
                             {#snippet avisoEvento(evento)}
                                 {#if evento.planomotivo === 'unidade'}

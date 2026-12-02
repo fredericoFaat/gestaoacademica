@@ -2057,20 +2057,7 @@ class csv {
      * @return int|null null quando a data é inválida
      */
     private static function timestamp_data(string $data, bool $fimdodia = false): ?int {
-        $texto = trim($data);
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m)) {
-            [$ano, $mes, $dia] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-        } else if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
-            [$ano, $mes, $dia] = [(int) $m[3], (int) $m[2], (int) $m[1]];
-        } else {
-            return null;
-        }
-        if (!checkdate($mes, $dia, $ano)) {
-            return null;
-        }
-        return $fimdodia
-            ? make_timestamp($ano, $mes, $dia, 23, 59, 59)
-            : make_timestamp($ano, $mes, $dia, 0, 0, 0);
+        return comum::data_timestamp_ou_nulo($data, $fimdodia);
     }
 
     /**

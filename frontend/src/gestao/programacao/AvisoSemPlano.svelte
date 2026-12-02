@@ -1,7 +1,7 @@
 <script lang="ts">
     /**
-     * Aviso do evento cuja unidade didática ainda não tem plano de aprendizagem,
-     * com o atalho para o serviço **Plano de aprendizagem** já aberto na unidade.
+     * Aviso do evento cuja unidade didática ainda não tem cronograma de aprendizagem,
+     * com o atalho para o serviço **Cronograma de aprendizagem** já aberto na unidade.
      *
      * Componente único do aviso: a lista de presença, o diário de
      * aprendizagem (onde o evento sem plano bloqueia a seleção), o diário de rotina
@@ -46,14 +46,14 @@
 {#if compacto}
     <a class="gs-plano-aviso-botao" {href}
         title={semplano
-            ? 'Sem plano de aprendizagem: a unidade didática do evento ainda não tem plano montado'
-            : 'Sem plano de aprendizagem: o plano da unidade não cita este evento'}>Montar plano</a>
+            ? 'Sem cronograma de aprendizagem: a unidade didática do evento ainda não tem plano montado'
+            : 'Sem cronograma de aprendizagem: o plano da unidade não cita este evento'}>Montar plano</a>
 {:else}
 <span class="gs-plano-aviso">
     <Selo tom="aviso" tamanho="sm" titulo={semplano
-        ? 'A unidade didática do evento ainda não tem plano de aprendizagem montado'
-        : 'A unidade didática do evento tem plano de aprendizagem, mas nenhum tópico do plano trabalha este evento'}>
-        Sem plano de aprendizagem
+        ? 'A unidade didática do evento ainda não tem cronograma de aprendizagem montado'
+        : 'A unidade didática do evento tem cronograma de aprendizagem, mas nenhum tópico do plano trabalha este evento'}>
+        Sem cronograma de aprendizagem
     </Selo>
     {#if !semplano}
         <!-- Só quando a unidade tem plano: aí o selo sozinho não explica o aviso. -->
@@ -61,7 +61,7 @@
     {/if}
     <a class="gs-plano-aviso-atalho"
         {href}
-        title="Abrir o Plano de aprendizagem da unidade didática do evento">Montar plano</a>
+        title="Abrir o Cronograma de aprendizagem da unidade didática do evento">Montar plano</a>
 </span>
 {/if}
 
@@ -96,7 +96,7 @@
         color: var(--sys-muted);
     }
     /* O selo do kit não quebra (`nowrap`, `flex-shrink: 0`): na coluna estreita
-       de um tempo da matriz "Sem plano de aprendizagem" passava da borda do card.
+       de um tempo da matriz "Sem cronograma de aprendizagem" passava da borda do card.
        Aqui ele encolhe e quebra linha. `:global` porque o selo é o componente Selo. */
     .gs-plano-aviso :global(.sys-etiqueta) {
         flex-shrink: 1;

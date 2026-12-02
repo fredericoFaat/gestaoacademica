@@ -29,6 +29,9 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class comum {
+    /** Peso máximo de uma relação nos cadastros de pesos (configuração cognitiva e perfil social). */
+    public const PESO_MAXIMO = 100.0;
+
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
@@ -105,6 +108,109 @@ class comum {
      */
     public static function ids_json($lista): string {
         return (string) json_encode(self::ids_array($lista));
+    }
+
+    /**
+     * Valida e normaliza uma lista de relações com peso (`[{campo, peso}]`).
+     *
+     * Regra única dos cadastros que medem relações por peso — a configuração
+     * cognitiva (`funcoes`) e o perfil social (`caracteristicas`) tinham o
+     * mesmo laço copiado. Peso vazio vale 1, aceita vírgula decimal, exige o
+     * mínimo de itens, recusa repetição, peso fora da faixa (mais de duas
+     * casas) e registro inexistente. O registro **arquivado** só fica quando já
+     * estava na lista (`$anteriores`).
+     *
+     * @param mixed $lista itens `[campo => id, peso => valor]`
+     * @param int[] $anteriores ids já gravados (o arquivado pode ficar)
+     * @param string $campo chave do id dentro de cada item
+     * @param string $tabela tabela em que o id precisa existir
+     * @param int $minimo quantidade minima de itens
+     * @param array $erros chaves `lista`, `invalida`, `repetida`, `peso` e `arquivada`
+     * @return array<int, array<string, int|float>>
+     */
+    public static function normalizar_pesos(
+        $lista,
+        array $anteriores,
+        string $campo,
+        string $tabela,
+        int $minimo,
+        array $erros
+    ): array {
+        global $DB;
+        if (!is_array($lista)) {
+            throw new \moodle_exception($erros['lista'], 'local_gestaoacademica');
+        }
+        $saida = [];
+        foreach ($lista as $item) {
+            $item = (array) $item;
+            $id = (int) ($item[$campo] ?? 0);
+            $texto = str_replace(',', '.', trim((string) ($item['peso'] ?? '')));
+            $peso = $texto === '' ? 1.0 : (is_numeric($texto) ? (float) $texto : -1.0);
+            if ($id <= 0) {
+                throw new \moodle_exception($erros['invalida'], 'local_gestaoacademica');
+            }
+            if ($peso <= 0 || $peso > self::PESO_MAXIMO || abs(round($peso, 2) - $peso) > 1e-9) {
+                throw new \moodle_exception($erros['peso'], 'local_gestaoacademica');
+            }
+            if (isset($saida[$id])) {
+                throw new \moodle_exception($erros['repetida'], 'local_gestaoacademica');
+            }
+            $saida[$id] = [$campo => $id, 'peso' => round($peso, 2)];
+        }
+        if (count($saida) < $minimo) {
+            throw new \moodle_exception($erros['lista'], 'local_gestaoacademica');
+        }
+        $existentes = $DB->get_records_list($tabela, 'id', array_keys($saida), '', 'id, arquivado');
+        $anteriores = array_map('intval', $anteriores);
+        foreach (array_keys($saida) as $id) {
+            if (!isset($existentes[$id])) {
+                throw new \moodle_exception($erros['invalida'], 'local_gestaoacademica');
+            }
+            if (!empty($existentes[$id]->arquivado) && !in_array($id, $anteriores, true)) {
+                throw new \moodle_exception($erros['arquivada'], 'local_gestaoacademica');
+            }
+        }
+        return array_values($saida);
+    }
+
+    /**
+     * Lê o JSON gravado de uma lista de relações com peso.
+     *
+     * @param string $json
+     * @param string $campo chave do id dentro de cada item
+     * @return array<int, array<string, int|float>>
+     */
+    public static function decodificar_pesos(string $json, string $campo): array {
+        $saida = [];
+        foreach (json_decode($json, true) ?: [] as $item) {
+            if (is_array($item) && (int) ($item[$campo] ?? 0) > 0) {
+                $saida[] = [$campo => (int) $item[$campo], 'peso' => (float) ($item['peso'] ?? 1)];
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Retira um id excluído de todas as listas de peso de uma coluna.
+     *
+     * @param string $tabela
+     * @param string $coluna coluna JSON com a lista
+     * @param string $campo chave do id dentro de cada item
+     * @param int $id
+     */
+    public static function remover_da_lista_pesos(string $tabela, string $coluna, string $campo, int $id): void {
+        global $DB;
+        if ($id <= 0) {
+            return;
+        }
+        $registros = $DB->get_records($tabela, null, '', 'id, ' . $coluna);
+        foreach ($registros as $registro) {
+            $lista = self::decodificar_pesos((string) ($registro->{$coluna} ?? ''), $campo);
+            $restantes = array_values(array_filter($lista, static fn(array $item): bool => (int) $item[$campo] !== $id));
+            if (count($restantes) !== count($lista)) {
+                $DB->set_field($tabela, $coluna, json_encode($restantes), ['id' => $registro->id]);
+            }
+        }
     }
 
     /**

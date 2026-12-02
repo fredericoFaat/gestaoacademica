@@ -309,7 +309,4 @@
             grid-template-columns: 1fr;
         }
     }
-    .gs-rel-discente-tabela {
-        overflow-x: auto;
-    }
 </style>

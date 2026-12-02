@@ -595,7 +595,7 @@ class historico_discente {
     }
 
     /**
-     * Plano de aprendizagem do estudante em cada evento (Diário de
+     * Cronograma de aprendizagem do estudante em cada evento (Diário de
      * aprendizagem): a observação, os fatos observados, o evento, as ementas, os
      * conteúdos e as metodologias, no formato que o Relatório discente já desenha
      * (uma entrada por evento).
@@ -707,22 +707,6 @@ class historico_discente {
             $saida[(int) $registro->id] = (string) $registro->title;
         }
         return $saida;
-    }
-
-    /**
-     * Ids de várias colunas JSON, sem duplicatas.
-     *
-     * @param array $valores valores das colunas
-     * @return int[]
-     */
-    private static function ids_das_colunas(array $valores): array {
-        $ids = [];
-        foreach ($valores as $valor) {
-            foreach (comum::ids_array($valor) as $id) {
-                $ids[$id] = $id;
-            }
-        }
-        return array_values($ids);
     }
 
     /**
@@ -1303,63 +1287,6 @@ class historico_discente {
         }
         $registros->close();
         return array_values($turmas);
-    }
-
-    /**
-     * Conteúdos curriculares por unidade didática, resolvidos uma vez.
-     *
-     * A cadeia unidade ← ementa ← conteúdo é lida inteira de uma vez (duas
-     * consultas), porque resolvê-la por unidade faria uma consulta por unidade
-     * do currículo. O retorno é indexado pelo id da unidade.
-     *
-     * @return array<int, array<int, array{id:int, nome:string, codigo:string}>>
-     */
-    private static function elementos_por_unidade(): array {
-        global $DB;
-
-        static $mapa = null;
-        if ($mapa !== null) {
-            return $mapa;
-        }
-
-        $ementas = [];
-        foreach (
-            $DB->get_records(
-                'local_gestaoacademica_unidade_curricular_ementa',
-                null,
-                'id',
-                'id, unidadecurricularids'
-            ) as $ementa
-        ) {
-            $ementas[(int) $ementa->id] = comum::ids_array($ementa->unidadecurricularids);
-        }
-
-        $mapa = [];
-        $elementos = $DB->get_records(
-            'local_gestaoacademica_unidade_curricular_elemento',
-            null,
-            'title ASC, id ASC',
-            'id, title, description, ementaids, teoria, pratica'
-        );
-        foreach ($elementos as $elemento) {
-            $unidades = [];
-            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
-                foreach ($ementas[$ementaid] ?? [] as $unidadeid) {
-                    $unidades[$unidadeid] = $unidadeid;
-                }
-            }
-            foreach ($unidades as $unidadeid) {
-                $mapa[$unidadeid][(int) $elemento->id] = [
-                    'id' => (int) $elemento->id,
-                    'nome' => (string) $elemento->title,
-                    'codigo' => (string) $elemento->title,
-                    'descricao' => (string) ($elemento->description ?? ''),
-                    'teoria' => (bool) ($elemento->teoria ?? false),
-                    'pratica' => (bool) ($elemento->pratica ?? false),
-                ];
-            }
-        }
-        return $mapa;
     }
 
     /**

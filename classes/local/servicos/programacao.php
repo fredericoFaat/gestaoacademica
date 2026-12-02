@@ -1527,7 +1527,7 @@ class programacao {
                 if ((string) $dia['datacalendario'] !== $chave) {
                     continue;
                 }
-                // Plano de aprendizagem: quais eventos do dia algum tópico do plano
+                // Cronograma de aprendizagem: quais eventos do dia algum tópico do plano
                 // cita e quais unidades têm alguma linha no plano (uma consulta por
                 // dia, não uma por evento). O card da matriz avisa e oferece o atalho
                 // quando a unidade do evento não tem plano nenhum.

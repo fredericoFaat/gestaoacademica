@@ -178,7 +178,7 @@
     let groupids = $state<number[]>([]);
     let turmaids = $state<number[]>([]);
 
-    // Layout no padrão do plano de aprendizagem (gs-pa-*, gestao/app.css):
+    // Layout no padrão do cronograma de aprendizagem (gs-pa-*, gestao/app.css):
     // à esquerda o cadastro e os vínculos escolhidos; à direita as pessoas, em
     // abas, com os indicadores.
     type Aba = 'usuarios' | 'vinculos';

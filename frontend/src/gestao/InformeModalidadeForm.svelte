@@ -24,7 +24,6 @@
     import SeletorChecklist from './SeletorChecklist.svelte';
     import PerguntasModalidade, { validarPerguntas, type PerguntaModalidadeForm, type TipoPergunta } from './PerguntasModalidade.svelte';
     import { contarPerguntas } from '../lib/enquetes';
-    import MetadadosCurriculares from '../lib/MetadadosCurriculares.svelte';
     import {
         ArrowDownOutline,
         ArrowLeftOutline,
@@ -91,17 +90,6 @@
     let pesoInstrumento = $state('1');
     let totalPaginas = $state(0);
     let ehEnquete = $derived(natureza === 'enquete');
-    // Metadados curriculares opcionais da Enquete (como na modalidade de enquete).
-    let metaCursoIds = $state<number[]>([]);
-    let metaUnidadeIds = $state<number[]>([]);
-    let metaEmentaIds = $state<number[]>([]);
-    let metaConteudoIds = $state<number[]>([]);
-    function limparMetadados(): void {
-        metaCursoIds = [];
-        metaUnidadeIds = [];
-        metaEmentaIds = [];
-        metaConteudoIds = [];
-    }
     // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que
     // usar a modalidade. Vazio ('' ) = nada escolhido: a escolha é obrigatória.
     let tipoid = $state<number | ''>('');
@@ -206,10 +194,6 @@
             }));
             pesoInstrumento = String(registro.pesoinstrumento ?? 1);
             totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
-            metaCursoIds = (registro.cursoids ?? []).map(Number);
-            metaUnidadeIds = (registro.unidadeids ?? []).map(Number);
-            metaEmentaIds = (registro.ementaids ?? []).map(Number);
-            metaConteudoIds = (registro.conteudoids ?? []).map(Number);
             // Modalidade anterior às colunas: a lista plana vira uma coluna única.
             const gravadas = registro.colunas ?? [];
             colunas = gravadas.length
@@ -490,7 +474,6 @@
         perguntas = [];
         pesoInstrumento = '1';
         totalPaginas = 0;
-        limparMetadados();
         informemodalidadeid = 0;
         arquivado = false;
         erro = '';
@@ -521,10 +504,6 @@
                 perguntas: perguntas.map(({ avaliados: _nomes, ...p }) =>
                     ({ ...p, avaliadoids: p.tipo !== 'rotulo' ? (p.avaliadoids ?? []) : [] })),
                 pesoinstrumento: pesoInstrumento.trim(),
-                cursoids: metaCursoIds,
-                unidadeids: metaUnidadeIds,
-                ementaids: metaEmentaIds,
-                conteudoids: metaConteudoIds,
             } : {}),
             colunas: ehEnquete ? [] : colunas.map((coluna) => ({
                 titulo: coluna.titulo.trim(),
@@ -556,7 +535,6 @@
         perguntas = [];
         pesoInstrumento = '1';
         totalPaginas = 0;
-        limparMetadados();
         arquivado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modalidadetexto' });
@@ -587,7 +565,6 @@
             tituloSeletor={ehEnquete ? 'Páginas e perguntas da enquete' : 'Colunas e campos do formulário'}
             quadros={[
                 { titulo: 'Fluxo herdado, check-list e perfis', conteudo: fluxoChecklistPerfis },
-                ...(ehEnquete ? [{ titulo: 'Metadados curriculares', conteudo: metadadosEnquete }] : []),
             ]}
             indicadores={ehEnquete ? [
                 { rotulo: 'Páginas', texto: String(totalPaginas) },
@@ -845,11 +822,6 @@
         Quanto as respostas desta modalidade pesam contra as de outras ao consolidar a nota de cada característica
         social, função cognitiva ou legenda relacionada às perguntas (ex.: autoavaliação 1, avaliação docente 2).
     </p>
-{/snippet}
-{#snippet metadadosEnquete()}
-    <!-- Opcionais: cursos, unidades didáticas, as ementas delas e os conteúdos das ementas. -->
-    <MetadadosCurriculares {config} bind:cursoids={metaCursoIds} bind:unidadeids={metaUnidadeIds}
-        bind:ementaids={metaEmentaIds} bind:conteudoids={metaConteudoIds} aoErro={(mensagem) => (erro = mensagem)} />
 {/snippet}
 {#snippet fluxoChecklistPerfis()}
     {#if tipoSelecionado && tipoSelecionado.tarefas.length}

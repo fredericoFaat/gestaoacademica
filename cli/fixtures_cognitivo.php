@@ -752,7 +752,7 @@ function gfc_criar(int $alunos, int $aulas): array {
         $eventos[$a] = ['id' => $eventoid, 'data' => $dia];
     }
 
-    // 10. Plano de aprendizagem por aula, com metodologia alternada e o fato
+    // 10. Cronograma de aprendizagem por aula, com metodologia alternada e o fato
     // `Sono` em blocos de duas aulas a cada quatro — o que cruza o marcador
     // com as duas metodologias e ainda dá seis aulas (24 itens) de cada
     // lado, o mínimo que a comparação contextual aceita.
@@ -762,7 +762,7 @@ function gfc_criar(int $alunos, int $aulas): array {
             $aulascomsono[] = $a;
         }
     }
-    // Plano de aprendizagem de cada estudante na aula (Diário de
+    // Cronograma de aprendizagem de cada estudante na aula (Diário de
     // aprendizagem): a metodologia alternada e o fato `Sono` nos blocos acima.
     foreach ($eventos as $a => $evento) {
         $comsono = in_array($a, $aulascomsono, true);

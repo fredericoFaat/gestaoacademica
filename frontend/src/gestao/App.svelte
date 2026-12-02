@@ -388,7 +388,7 @@ import DiarioForm from './DiarioForm.svelte';
     let diarioEventoInicial = $state<EventoInicialDiario | null>(null);
     let listaEventoInicial = $state<EventoInicialDiario | null>(null);
     // Link direto `gestao.php?abrir=plano&unidadeid=N` (atalho do diário de
-    // aprendizagem): o Plano de aprendizagem abre na unidade didática pedida.
+    // aprendizagem): o Cronograma de aprendizagem abre na unidade didática pedida.
     let planoUnidadeInicial = $state(0);
     // Eventos do atalho "Montar plano" da Programação: a Edição abre marcando-os.
     let planoEventosIniciais = $state<number[]>([]);
@@ -407,7 +407,7 @@ import DiarioForm from './DiarioForm.svelte';
     let docenciaAberta = $state(false);
     // Autorizações: matriz de visibilidade dos botões por perfil.
     let autorizacoesAberta = $state(false);
-    // Plano de aprendizagem: leitura dos planos do próprio discente.
+    // Cronograma de aprendizagem: leitura dos planos do próprio discente.
     let planoAberto = $state(false);
     let docenciaEditando = $state<Docencia | null>(null);
     // Metodologia em edição, vinda da lista embutida.
@@ -835,7 +835,7 @@ import DiarioForm from './DiarioForm.svelte';
             return 'Autorizações';
         }
         if (planoAberto) {
-            return 'Plano de aprendizagem';
+            return 'Cronograma de aprendizagem';
         }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
@@ -1607,7 +1607,7 @@ import DiarioForm from './DiarioForm.svelte';
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Salvar o plano de aprendizagem pelo diário: toast e a lista de cadastrados relida. */
+    /** Salvar o cronograma de aprendizagem pelo diário: toast e a lista de cadastrados relida. */
     function salvoDiario(mensagem: string): void {
         toasts?.mostrar('success', mensagem);
         versaoCadastros++;
@@ -1852,7 +1852,7 @@ import DiarioForm from './DiarioForm.svelte';
             abrir?: (Partial<EventoInicialDiario> & { fluxo: string; unidadeid?: number; eventoids?: number[] }) | null;
         }).abrir;
         if (!pedido) return;
-        // Atalho do diário de aprendizagem: abre o Plano de aprendizagem
+        // Atalho do diário de aprendizagem: abre o Cronograma de aprendizagem
         // já na unidade didática do evento, se o perfil alcançar o serviço.
         if (pedido.fluxo === 'plano') {
             const url = new URL(window.location.href);
@@ -1861,13 +1861,13 @@ import DiarioForm from './DiarioForm.svelte';
             url.searchParams.delete('eventoids');
             window.history.replaceState(window.history.state, '', url);
             if (!permiteAcesso('plano')) {
-                void tick().then(() => erro('Seu perfil não tem acesso ao Plano de aprendizagem.'));
+                void tick().then(() => erro('Seu perfil não tem acesso ao Cronograma de aprendizagem.'));
                 return;
             }
             planoUnidadeInicial = Number(pedido.unidadeid ?? 0);
             planoEventosIniciais = (pedido.eventoids ?? []).map(Number).filter((id) => id > 0);
             void tick().then(() => {
-                const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Plano de aprendizagem"]')
+                const atalho = document.querySelector<HTMLElement>('.gs-atalho[aria-label="Cronograma de aprendizagem"]')
                     ?? document.body;
                 void abrir(atalho, 'plano');
             });
@@ -1946,7 +1946,7 @@ import DiarioForm from './DiarioForm.svelte';
         if (publicacaoAberta && etapaPublicacao === 'publicacao') {
             return valor === 'novo' || (valor === 'upload' && config.podeGerirPublicacao === true);
         }
-        // Plano de aprendizagem: uma leitura só, sem upload nem lista.
+        // Cronograma de aprendizagem: uma leitura só, sem upload nem lista.
         if (planoAberto) {
             return valor === 'novo';
         }
@@ -2426,9 +2426,9 @@ import DiarioForm from './DiarioForm.svelte';
         </button>
         {/if}
         {#if permiteAcesso('plano')}
-        <!-- Plano de aprendizagem: um plano por curso vinculado à turma do
+        <!-- Cronograma de aprendizagem: um plano por curso vinculado à turma do
              discente, com unidades, ementas, conteúdos e competências. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Plano de aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'plano') }} aria-label="Plano de aprendizagem">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Cronograma de aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'plano') }} aria-label="Cronograma de aprendizagem">
             <BookOpenReaderOutline />
         </button>
         {/if}

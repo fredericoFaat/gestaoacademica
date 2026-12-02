@@ -519,14 +519,20 @@ class docencias {
      * @return int 0 quando a data está vazia ou é inválida
      */
     private static function timestamp_data($valor): int {
-        $valor = trim((string) $valor);
-        if ($valor === '') {
+        $texto = trim((string) $valor);
+        if ($texto === '') {
             return 0;
         }
-        if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $valor, $partes)) {
-            $valor = $partes[3] . '-' . $partes[2] . '-' . $partes[1];
+        // A conversão única de `comum` (§16) cobre as duas formas da tela; o
+        // `strtotime` continua aceitando as datas sem zero à esquerda que o CSV
+        // antigo permitia.
+        $ts = comum::data_timestamp_ou_nulo($texto);
+        if ($ts === null) {
+            if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $texto, $partes)) {
+                $texto = $partes[3] . '-' . $partes[2] . '-' . $partes[1];
+            }
+            $ts = strtotime($texto . ' 00:00:00');
         }
-        $ts = strtotime($valor . ' 00:00:00');
         return $ts === false ? 0 : (int) $ts;
     }
 

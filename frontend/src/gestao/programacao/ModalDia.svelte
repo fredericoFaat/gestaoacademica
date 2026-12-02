@@ -12,7 +12,7 @@
         dia: DiaRascunho | null;
         agendaids: number[];
         resumo: string;
-        /** Plano de aprendizagem de cada evento gravado do dia, pelo id (`planomotivo` da matriz). */
+        /** Cronograma de aprendizagem de cada evento gravado do dia, pelo id (`planomotivo` da matriz). */
         planomotivos: Map<number, string>;
         unidades: Opcao[];
         nomesProjetos: Map<number, string>;
@@ -90,7 +90,7 @@
     });
 
     /**
-     * Motivo do evento fora do plano de aprendizagem, pelo id gravado do evento.
+     * Motivo do evento fora do cronograma de aprendizagem, pelo id gravado do evento.
      *
      * O rascunho pode trazer evento ainda não salvo (sem id e sem plano possível)
      * e o mesmo evento em mais de uma agenda: basta um id conhecido na matriz do

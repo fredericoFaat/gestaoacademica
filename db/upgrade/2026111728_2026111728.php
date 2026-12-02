@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Plano de aprendizagem editável: a tabela `local_gestaoacademica_plano_evento`
+ * Cronograma de aprendizagem editável: a tabela `local_gestaoacademica_plano_evento`
  * guarda, por curso acadêmico e unidade didática, cada tópico do curso do Moodle
  * com os eventos da programação e, por evento, as metodologias didáticas, as
  * ementas e os conteúdos curriculares. O docente edita o plano das unidades da

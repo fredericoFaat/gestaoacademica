@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Edição do plano de aprendizagem (AGENTS.md §16) na disposição da referência
+     * Edição do cronograma de aprendizagem (AGENTS.md §16) na disposição da referência
      * `planoAprendizagem.png`, em **dois passos**:
      *
      * 1. as **escolhas** — um ou mais **tópicos** dos cursos do Moodle e as
@@ -402,7 +402,7 @@
             gravados += r.eventos;
         }
         salvando = false;
-        await aoSalvo(`Plano de aprendizagem salvo: ${gravados} instrução(ões) em ${sections.length} tópico(s).`);
+        await aoSalvo(`Cronograma de aprendizagem salvo: ${gravados} instrução(ões) em ${sections.length} tópico(s).`);
     }
 </script>
 
@@ -676,7 +676,7 @@
     </div>
 {/if}
 
-<DialogoConfirmacao aberto={confirmando} titulo="Salvar o plano de aprendizagem"
+<DialogoConfirmacao aberto={confirmando} titulo="Salvar o cronograma de aprendizagem"
     mensagem={`Gravar ${totalNoPlano} instrução(ões) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas e conteúdos do plano? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmando = false)} />
 

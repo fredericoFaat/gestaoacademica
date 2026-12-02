@@ -1976,7 +1976,7 @@
                                                                 <summary>Ver</summary>
                                                                 {#each linha.diario as diario (`${diario.fonte ?? 'instrucao'}-${diario.id}`)}
                                                                     <p class="gs-neuro-diario-titulo">{diario.titulo
-                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Plano de aprendizagem')}</p>
+                                                                        || (diario.fonte === 'rotina' ? 'Diário de rotina' : 'Cronograma de aprendizagem')}</p>
                                                                     {#if diario.fatos.length > 0}<p>Fatos: {diario.fatos.join(', ')}</p>{/if}
                                                                     {#if diario.metodologias.length > 0}
                                                                         <p>Metodologias: {diario.metodologias.join(', ')}</p>

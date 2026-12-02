@@ -14,12 +14,12 @@
     // (`embutido.php?fluxo=diario|listapresenca&eventoid=N`): o formato de curso
     // Moderno abre esta página em um iframe, no modal sobre a programação. Só o
     // card do serviço, com o evento já escolhido; o resto da Gestão fica de fora.
-    // `embutido.php?fluxo=plano&unidadeid=N`: o Plano de aprendizagem na unidade
-    // didática do curso do Moodle (botões "Editar plano de aprendizagem" e, para o
-    // discente, "Plano de aprendizagem" do formato).
+    // `embutido.php?fluxo=plano&unidadeid=N`: o Cronograma de aprendizagem na unidade
+    // didática do curso do Moodle (botões "Editar cronograma de aprendizagem" e, para o
+    // discente, "Cronograma de aprendizagem" do formato).
     let { config }: { config: ConfigApp } = $props();
 
-    // `rotina`: novo diário de rotina do dia de instruções do Plano de aprendizagem
+    // `rotina`: novo diário de rotina do dia de instruções do Cronograma de aprendizagem
     // (`embutido.php?fluxo=rotina&eventoid=N`: o curso da agenda e o dia do evento).
     type Fluxo = 'diario' | 'listapresenca' | 'plano' | 'rotina';
     type EventoInicial = { eventoid: number; agendaid: number; data: string };
@@ -27,7 +27,7 @@
     let permitido = $derived(Boolean(config.permitido));
     let podeVer = $derived(config.podeVer !== false);
     let rotulo = $derived(fluxo === 'diario' ? 'diário de aprendizagem'
-        : fluxo === 'plano' ? 'plano de aprendizagem'
+        : fluxo === 'plano' ? 'cronograma de aprendizagem'
             : fluxo === 'rotina' ? 'diário de rotina' : 'lista de presença');
     // Unidade didática pedida pelo formato: o plano abre nela, no modo Edição.
     const unidadeInicial = untrack(() => Number((config.abrir as { unidadeid?: number } | null | undefined)?.unidadeid ?? 0));
@@ -39,7 +39,7 @@
             : null;
     }));
 
-    // Nova lista de presença / novo diário abertos pelo modal do Plano de aprendizagem
+    // Nova lista de presença / novo diário abertos pelo modal do Cronograma de aprendizagem
     // (`plano/ServicoDoEvento.svelte`, `&origem=plano`): o modal já tem o título.
     const doPlano = new URLSearchParams(window.location.search).get('origem') === 'plano';
 
@@ -125,17 +125,17 @@
     .gs-embutido {
         padding: 1rem;
     }
-    /* Plano de aprendizagem no modal da página do curso: o modal já traz o título,
+    /* Cronograma de aprendizagem no modal da página do curso: o modal já traz o título,
        então o cabeçalho do painel do serviço sai (o h3 continua nomeando a seção). */
     .gs-embutido-plano :global(.gs-md-cabecalho) {
         display: none;
     }
-    /* Aberto pelo modal do Plano de aprendizagem: o novo diário de aprendizagem e o
+    /* Aberto pelo modal do Cronograma de aprendizagem: o novo diário de aprendizagem e o
        novo diário de rotina têm o mesmo tamanho do modal da nova lista de presença
        (.gs-modal-lista + .sys-caixa-dialogo). */
     .gs-embutido-plano :global(.sys-caixa-dialogo.gs-modal-diario),
     .gs-embutido-plano :global(.sys-caixa-dialogo.gs-modal-rotina) {
-        width: min(1120px, calc(100vw - 2rem));
+        width: min(95vw, calc(100vw - 2rem));
         max-height: calc(100vh - 2rem);
     }
 </style>

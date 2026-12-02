@@ -118,10 +118,6 @@
         font-size: 1rem;
         color: var(--sys-texto);
     }
-    .gs-num {
-        text-align: right;
-        white-space: nowrap;
-    }
     .gs-avf-nota-celula {
         display: grid;
         gap: 0.25rem;

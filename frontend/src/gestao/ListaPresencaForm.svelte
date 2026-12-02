@@ -798,28 +798,13 @@ export interface ListaPresencaEdicao {
             erro = 'O evento escolhido não foi encontrado na programação da agenda.';
             return;
         }
-        // Sem modalidade ainda nenhum evento pode ser selecionado: o evento pedido
-        // (ex.: o card clicado no Plano de aprendizagem) espera a escolha dela.
-        if (!tipoSelecionado) {
-            eventoPendente = evento;
-            return;
-        }
-        await alternarEvento(evento);
+        // O clique no card do Cronograma de aprendizagem identifica o evento inicial.
+        // Pré-seleciona-o mesmo antes da modalidade; as validações de prazo e
+        // subturma continuam bloqueando o envio até as opções correspondentes
+        // serem marcadas pelo usuário.
+        selecionados = [evento];
+        await recarregarSelecao();
     }
-
-    // Evento do link direto à espera da modalidade da lista.
-    let eventoPendente = $state<ListaPresencaEventoMoodle | null>(null);
-
-    $effect(() => {
-        // Escolhida a modalidade, o evento pedido entra na seleção (mesmas regras do
-        // clique no card) — salvo se a agenda dele já saiu do filtro.
-        const evento = eventoPendente;
-        if (!evento || !tipoSelecionado) return;
-        untrack(() => {
-            eventoPendente = null;
-            if (agendaids.includes(evento.agendaid)) void alternarEvento(evento);
-        });
-    });
 
     $effect(() => {
         // Reprogramação marcada: as unidades vêm do currículo do projeto herdado

@@ -333,15 +333,6 @@ export interface ModalidadeInforme {
     title: string;
     /** Tipo: formulário (grade de campos) ou enquete (páginas e perguntas). */
     natureza?: NaturezaModalidadeInforme;
-    /** Metadados curriculares opcionais da Enquete (ids e títulos). */
-    cursoids?: number[];
-    unidadeids?: number[];
-    ementaids?: number[];
-    conteudoids?: number[];
-    cursos?: string[];
-    unidades?: string[];
-    ementas?: string[];
-    conteudos?: string[];
     /** Perguntas da modalidade do tipo Enquete (vazia no Formulário). */
     perguntas?: {
         pagina?: number;
@@ -1101,7 +1092,7 @@ export interface ListaPresencaEventoMoodle {
     listas?: number;
     /** Diário de aprendizagem: discentes com plano gravado no evento. */
     diarios?: number;
-    /** Diário: o evento tem plano de aprendizagem montado (algum tópico do plano cita o evento). */
+    /** Diário: o evento tem cronograma de aprendizagem montado (algum tópico do plano cita o evento). */
     planejado?: boolean;
     /** Por que o evento não está no plano: 'unidade' (a unidade não tem plano) ou
      * 'evento' (o plano da unidade não cita o evento); vazio quando está. */

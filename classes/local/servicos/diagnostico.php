@@ -322,7 +322,7 @@ class diagnostico {
             $detalhes[$eventoid]['snapshot'] ??= self::snapshot($registro);
         }
 
-        // Plano de aprendizagem do discente em cada evento (Diário de
+        // Cronograma de aprendizagem do discente em cada evento (Diário de
         // aprendizagem): a observação, os fatos e as metodologias da aula.
         $sql = "SELECT p.id AS diarioid, p.eventoid, p.data, COALESCE(pe.name, '') AS name, p.starttime, p.endtime,
                        p.unidadeids, p.metodologiaids, p.observacao, p.fatolegendaids,
@@ -521,7 +521,7 @@ class diagnostico {
     }
 
     /**
-     * Plano de aprendizagem do estudante por unidade: metodologias e fatos.
+     * Cronograma de aprendizagem do estudante por unidade: metodologias e fatos.
      *
      * Cada evento com plano gravado para o discente conta como um registro: a
      * porcentagem de uma metodologia é a dos registros da unidade que a usaram; a

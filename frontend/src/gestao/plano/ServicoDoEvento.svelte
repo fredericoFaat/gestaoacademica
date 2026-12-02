@@ -1,11 +1,11 @@
 <script lang="ts">
     /**
      * Nova lista de presença / novo diário de aprendizagem de um evento, abertos
-     * pelos botões do card do evento na Visualização do Plano de aprendizagem.
+     * pelos botões do card do evento na Visualização do Cronograma de aprendizagem.
      *
      * Mostra `embutido.php?fluxo=listapresenca|diario&eventoid=N` (o card do serviço
      * com o evento já escolhido, layout `embedded`) em um iframe, num `<dialog>`
-     * modal: funciona igual na página da Gestão e no Plano de aprendizagem embutido
+     * modal: funciona igual na página da Gestão e no Cronograma de aprendizagem embutido
      * no formato de curso Moderno, sem fechar o plano. As regras do evento
      * (designação, subturma, prazo, lista antes do diário) ficam no próprio
      * formulário. Gravar o diário avisa o plano (`lib/planoAlterado.ts`), que relê.

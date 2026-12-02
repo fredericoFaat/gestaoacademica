@@ -390,7 +390,7 @@ class historico_docente {
     }
 
     /**
-     * Eventos em que o docente registrou o plano de aprendizagem dos discentes.
+     * Eventos em que o docente registrou o cronograma de aprendizagem dos discentes.
      *
      * @param int $userid
      * @return array{resumo: array, itens: array[]}

@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Plano de aprendizagem (serviço da Gestão, AGENTS.md §16).
+     * Cronograma de aprendizagem (serviço da Gestão, AGENTS.md §16).
      *
      * Escolhe-se o **curso acadêmico** e uma **unidade didática** do currículo do
      * projeto pedagógico dele. O plano é do curso × unidade (o mesmo para todos os
@@ -15,7 +15,7 @@
      *   **metodologias, ementas e conteúdos** e depois os **eventos** que recebem
      *   essas escolhas, em ciclos (`plano/EditorPlano.svelte`); e as **avaliações**
      *   da unidade, as mesmas do currículo (`AvaliacoesPlano`).
-     * - **Visualização do plano de aprendizagem** (`plano/VisualizacaoPlano.svelte`,
+     * - **Visualização do cronograma de aprendizagem** (`plano/VisualizacaoPlano.svelte`,
      *   Calendário de aprendizagem, desenho de `PainelPlano.png`): somente leitura, exceto as
      *   **observações** e os **fatos observados** do discente escolhido em cada
      *   evento, que quem edita a unidade corrige ali mesmo
@@ -325,7 +325,7 @@
 
 <PainelServico idTitulo="gs-plano-titulo">
     {#snippet icone()}<BookOpenReaderOutline />{/snippet}
-    {#snippet titulo()}Plano de aprendizagem{/snippet}
+    {#snippet titulo()}Cronograma de aprendizagem{/snippet}
 
     <div class="gs-plano">
         {#if erro}
@@ -347,7 +347,7 @@
             {#if podeEditar}
                 <div class="gs-md-abas gs-plano-modos" role="group" aria-label="Modo do plano">
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'visualizacao'}
-                        onclick={() => (modoEscolhido = 'visualizacao')}><EyeOutline /> Visualização do plano de aprendizagem</button>
+                        onclick={() => (modoEscolhido = 'visualizacao')}><EyeOutline /> Visualização do cronograma de aprendizagem</button>
                     <button type="button" class="gs-md-aba" aria-pressed={modo === 'edicao'}
                         onclick={() => (modoEscolhido = 'edicao')}><EditOutline /> Edição do plano</button>
                 </div>
@@ -364,7 +364,7 @@
                     aoEditarObservacao={editarObservacao}
                     {servicos} aoNovoServico={(fluxo, eventoid) => (servicoDoEvento = { fluxo, eventoid })} />
                 {#if !podeEditar}
-                    <p class="sys-muted">Este é o seu plano de aprendizagem nesta unidade didática.</p>
+                    <p class="sys-muted">Este é o seu cronograma de aprendizagem nesta unidade didática.</p>
                 {/if}
             {:else if plano}
                 <header class="gs-plano-unidade">
@@ -381,7 +381,7 @@
                     <!-- Edição: tópicos, calendário dos eventos e currículo do tópico
                          (disposição da referência `planoAprendizagem.png`). -->
                     <section class="gs-plano-bloco" aria-labelledby="gs-plano-topicos">
-                        <h4 class="gs-md-secao" id="gs-plano-topicos">Edição do plano de aprendizagem</h4>
+                        <h4 class="gs-md-secao" id="gs-plano-topicos">Edição do cronograma de aprendizagem</h4>
                         {#if plano.topicos.length === 0}
                             <p class="sys-vazio">A unidade didática não está vinculada a um curso do Moodle no currículo.</p>
                         {:else}

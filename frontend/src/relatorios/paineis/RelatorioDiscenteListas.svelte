@@ -540,7 +540,4 @@
         align-items: center;
         gap: 0.5rem;
     }
-    .gs-rel-discente-tabela {
-        overflow-x: auto;
-    }
 </style>

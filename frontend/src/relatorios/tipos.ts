@@ -178,7 +178,7 @@ export interface FiltroPdfListas {
     unidades: string[];
 }
 
-/** Item (id, título e sigla) do plano de aprendizagem por evento. */
+/** Item (id, título e sigla) do cronograma de aprendizagem por evento. */
 export interface ItemPlanoEvento {
     id: number;
     title: string;

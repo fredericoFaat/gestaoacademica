@@ -383,7 +383,7 @@ final class acoes_listas {
                 return true;
 
             case 'diario_salvar':
-                // Grava o plano de aprendizagem dos discentes presentes (a guarda é o
+                // Grava o cronograma de aprendizagem dos discentes presentes (a guarda é o
                 // serviço: designação e papel de docente nos eventos, lista de presença).
                 $totaldiario = diarios::salvar($payload, (int) $USER->id);
                 $eventosdiario = is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [];

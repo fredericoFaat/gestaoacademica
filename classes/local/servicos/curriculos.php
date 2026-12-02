@@ -1430,7 +1430,7 @@ class curriculos {
 
     /**
      * Avaliações de vínculos do currículo escolhidos pelo id, no mesmo formato de
-     * {@see avaliacoes_do_curso_moodle()}: é o que o Plano de aprendizagem mostra e
+     * {@see avaliacoes_do_curso_moodle()}: é o que o Cronograma de aprendizagem mostra e
      * edita para a unidade didática do curso acadêmico (a criação é compartilhada
      * com o formulário do currículo e com o formato de curso Moderno).
      *

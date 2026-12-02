@@ -197,10 +197,6 @@
         <FIELD NAME="colunas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: colunas da modalidade {ordem, titulo, campos[{ordem, rotulo, tipo}]}"/>
         <FIELD NAME="natureza" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="formulario" SEQUENCE="false" COMMENT="Tipo da modalidade: formulario (grade de campos) ou enquete (páginas e perguntas)"/>
         <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas da modalidade do tipo enquete {pagina, ordem, tipo, enunciado, alternativas}"/>
-        <FIELD NAME="cursoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: cursos acadêmicos dos metadados curriculares (só no tipo enquete)"/>
-        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: unidades didáticas dos metadados curriculares (só no tipo enquete)"/>
-        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ementas dos metadados curriculares (só no tipo enquete)"/>
-        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: conteúdos curriculares dos metadados curriculares (só no tipo enquete)"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas do informe"/>
         <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list herdada pelo formulário (0 = sem check-list)"/>
         <FIELD NAME="pesoinstrumento" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Peso da modalidade (tipo Enquete) como instrumento de avaliação na consolidação das notas"/>
@@ -1721,7 +1717,7 @@
         <INDEX NAME="selecaoid" UNIQUE="false" FIELDS="selecaoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_plano_evento" COMMENT="Plano de aprendizagem: por curso acadêmico e unidade didática, cada tópico do curso do Moodle com os eventos da programação e, por evento, as metodologias, ementas e conteúdos curriculares">
+    <TABLE NAME="local_gestaoacademica_plano_evento" COMMENT="Cronograma de aprendizagem: por curso acadêmico e unidade didática, cada tópico do curso do Moodle com os eventos da programação e, por evento, as metodologias, ementas e conteúdos curriculares">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico (local_gestaoacademica_curso)"/>
@@ -1745,7 +1741,7 @@
         <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_plano_discente_evento" COMMENT="Plano de aprendizagem do discente em cada evento da programação: observação, fatos observados, metodologias, ementas e conteúdos (Diário de aprendizagem)">
+    <TABLE NAME="local_gestaoacademica_plano_discente_evento" COMMENT="Cronograma de aprendizagem do discente em cada evento da programação: observação, fatos observados, metodologias, ementas e conteúdos (Diário de aprendizagem)">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="eventoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Evento da programação (local_gestaoacademica_programacao_evento)"/>

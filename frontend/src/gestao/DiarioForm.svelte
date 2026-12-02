@@ -4,7 +4,7 @@
     import { BookOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Diário de aprendizagem (§11): edita o plano de aprendizagem dos
+     * Diário de aprendizagem (§11): edita o cronograma de aprendizagem dos
      * discentes da lista de presença dos eventos escolhidos — presentes e ausentes —,
      * informando a presença de cada um.
      *
@@ -18,7 +18,7 @@
      *   aprendizagem do evento: observações, fatos observados, metodologias, ementas
      *   e conteúdos (iniciados com o plano da turma) e a situação na unidade, nas
      *   ementas e nos conteúdos;
-     * - **Salvar plano de aprendizagem** grava todos (`diario_salvar`); reabrir os
+     * - **Salvar cronograma de aprendizagem** grava todos (`diario_salvar`); reabrir os
      *   mesmos eventos mostra o que foi gravado.
      */
     import { onMount, untrack } from 'svelte';
@@ -206,7 +206,7 @@
     }
 
     /**
-     * Por que o evento não está no plano de aprendizagem, para a tela.
+     * Por que o evento não está no cronograma de aprendizagem, para a tela.
      *
      * `planomotivo` vem de `listas_presenca::eventos_do_mes()`: 'unidade' quando
      * nenhuma linha do plano cita a unidade didática do evento, 'evento' quando a
@@ -216,8 +216,8 @@
         const unidades = (evento.unidades ?? []).join(', ');
         const onde = unidades === '' ? 'A unidade didática do evento' : `A unidade didática do evento (${unidades})`;
         return evento.planomotivo === 'evento'
-            ? `${onde} tem plano de aprendizagem, mas nenhum tópico do plano trabalha este evento.`
-            : `${onde} ainda não tem plano de aprendizagem montado.`;
+            ? `${onde} tem cronograma de aprendizagem, mas nenhum tópico do plano trabalha este evento.`
+            : `${onde} ainda não tem cronograma de aprendizagem montado.`;
     }
 
     /**
@@ -251,7 +251,7 @@
             return;
         }
         if (!evento.planejado) {
-            erro = `${motivoSemPlano(evento)} Monte o plano em Plano de aprendizagem, pelo atalho do card do evento.`;
+            erro = `${motivoSemPlano(evento)} Monte o plano em Cronograma de aprendizagem, pelo atalho do card do evento.`;
             return;
         }
         if (!mesmoEncontro(evento)) {
@@ -462,7 +462,7 @@
         }
     });
 
-    // O diário só abre com lista de presença **e** plano de aprendizagem em todos os
+    // O diário só abre com lista de presença **e** cronograma de aprendizagem em todos os
     // eventos escolhidos: sem a lista não há quem marcar como presente, e sem o plano
     // não há metodologias, ementas e conteúdos de referência para o plano dos discentes.
     const podeAbrirDiario = $derived(selecionados.length > 0
@@ -478,10 +478,10 @@
             const semlista = selecionados.some((evento) => (evento.listas ?? 0) === 0);
             const semplano = selecionados.some((evento) => !evento.planejado);
             erro = semlista && semplano
-                ? 'Todos os eventos escolhidos precisam ter lista de presença e plano de aprendizagem.'
+                ? 'Todos os eventos escolhidos precisam ter lista de presença e cronograma de aprendizagem.'
                 : (semlista
                     ? 'Todos os eventos escolhidos precisam ter lista de presença.'
-                    : 'Todos os eventos escolhidos precisam ter plano de aprendizagem.');
+                    : 'Todos os eventos escolhidos precisam ter cronograma de aprendizagem.');
             return;
         }
         diarioAberto = true;
@@ -528,8 +528,8 @@
         }
         diarioAberto = false;
         versaoMatriz++;
-        aoSalvo(`Plano de aprendizagem de ${r.total} discente(s) gravado.`);
-        // O Plano de aprendizagem aberto em outra aba relê na hora.
+        aoSalvo(`Cronograma de aprendizagem de ${r.total} discente(s) gravado.`);
+        // O Cronograma de aprendizagem aberto em outra aba relê na hora.
         avisarPlanoAlterado();
         // Relê o gravado: reabrir os eventos mostra o que foi salvo.
         const chave = chaveSelecao;
@@ -698,7 +698,7 @@
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>
                     {#snippet selos(evento, marcado)}
                         {#if (evento.diarios ?? 0) > 0}
-                            <Selo tom="neutro" tamanho="sm" titulo="Discentes com plano de aprendizagem gravado neste evento">
+                            <Selo tom="neutro" tamanho="sm" titulo="Discentes com cronograma de aprendizagem gravado neste evento">
                                 {evento.diarios} no plano
                             </Selo>
                         {/if}
@@ -734,9 +734,9 @@
                             <!-- O selo explica o motivo; o botão "Montar plano" fica abaixo
                                  do card (snippet avisoEvento), como na Programação. -->
                             <Selo tom="aviso" tamanho="sm" titulo={evento.planomotivo === 'evento'
-                                ? 'A unidade didática do evento tem plano de aprendizagem, mas nenhum tópico do plano trabalha este evento'
-                                : 'A unidade didática do evento ainda não tem plano de aprendizagem montado'}>
-                                {evento.planomotivo === 'evento' ? 'Evento fora do plano' : 'Sem plano de aprendizagem'}
+                                ? 'A unidade didática do evento tem cronograma de aprendizagem, mas nenhum tópico do plano trabalha este evento'
+                                : 'A unidade didática do evento ainda não tem cronograma de aprendizagem montado'}>
+                                {evento.planomotivo === 'evento' ? 'Evento fora do plano' : 'Sem cronograma de aprendizagem'}
                             </Selo>
                         {/if}
                         <!-- Não forma o mesmo encontro dos já escolhidos (dia, horário
@@ -750,7 +750,7 @@
                     {/snippet}
                     {#snippet avisoEvento(evento)}
                         {#if !evento.planejado && !selecionados.some((item) => item.id === evento.id)}
-                            <!-- O botão compacto da Programação: abre o Plano de aprendizagem na
+                            <!-- O botão compacto da Programação: abre o Cronograma de aprendizagem na
                                  unidade do evento, com o evento já marcado na Edição. -->
                             <AvisoSemPlano compacto unidadeid={unidadeDoPlano(evento)}
                                 motivo={evento.planomotivo} eventoids={[evento.id]} />
@@ -765,7 +765,7 @@
                         {#if selecionados.length > 0 && !podeAbrirDiario}
                             <p class="sys-muted" role="status">
                                 O diário só abre com <strong>lista de presença</strong> e
-                                <strong>plano de aprendizagem</strong> em todos os eventos selecionados.
+                                <strong>cronograma de aprendizagem</strong> em todos os eventos selecionados.
                             </p>
                         {/if}
                     </div>
@@ -821,7 +821,7 @@
 
                     <fieldset class="gs-acesso-bloco">
                         <legend class="gs-acesso-legenda">
-                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Plano de aprendizagem dos discentes
+                            <span class="gs-acesso-numero" aria-hidden="true">2</span> Cronograma de aprendizagem dos discentes
                         </legend>
                         {#if carregandoDados}
                             <p class="sys-muted" role="status" aria-busy="true">Carregando os discentes…</p>
@@ -837,7 +837,7 @@
                             <Alerta tom="info" papel="status">
                                 Todos os {discentes.length} discente(s) da lista de presença dos eventos recebem o plano de
                                 aprendizagem: {presentesLista} presente(s) e {ausentesLista} ausente(s).
-                                Os ausentes aparecem destacados, com o motivo da ausência. Os campos de quem ainda não tem plano gravado vêm do plano de aprendizagem da turma.
+                                Os ausentes aparecem destacados, com o motivo da ausência. Os campos de quem ainda não tem plano gravado vêm do cronograma de aprendizagem da turma.
                             </Alerta>
                             <div class="gs-diario-cabecalho" aria-hidden="true">
                                 <span>Discente</span>
@@ -906,7 +906,7 @@
                         <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                         <button type="submit" class="sys-botao sys-botao-primario"
                             disabled={salvando || discentes.length === 0 || !comListaPresenca} aria-busy={salvando}>
-                            Salvar plano de aprendizagem
+                            Salvar cronograma de aprendizagem
                         </button>
                     </div>
                     {#if detalhe}
@@ -920,8 +920,8 @@
 </div>
 
 <DialogoConfirmacao aberto={confirmar}
-    titulo="Salvar plano de aprendizagem"
-    mensagem={`Gravar o plano de aprendizagem de ${discentes.length} discente(s) — ${presentesLista} presente(s) e ${ausentesLista} ausente(s) — em ${selecionados.length} evento(s)${semDesignacao ? ` pela opção "Sem designação vigente" (docente: ${nomeDocente})` : ''}? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar cronograma de aprendizagem"
+    mensagem={`Gravar o cronograma de aprendizagem de ${discentes.length} discente(s) — ${presentesLista} presente(s) e ${ausentesLista} ausente(s) — em ${selecionados.length} evento(s)${semDesignacao ? ` pela opção "Sem designação vigente" (docente: ${nomeDocente})` : ''}? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)} />
 

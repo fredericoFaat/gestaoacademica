@@ -32,8 +32,8 @@ namespace local_gestaoacademica\local\servicos;
  * - **Título** (o código, editável), **sigla** e **descrição** opcionais e
  *   **arquivado**, como os demais cadastros simples.
  * - **Funções** (`funcoes`, JSON `[{funcaoid, peso}]`): ao menos
- *   `MIN_FUNCOES`, sem repetir, com peso maior que zero e até `MAX_PESO`, em
- *   até duas casas. A função **arquivada** não entra numa configuração nova:
+ *   `MIN_FUNCOES`, sem repetir, com peso maior que zero e até `comum::PESO_MAXIMO`,
+ *   em até duas casas. A função **arquivada** não entra numa configuração nova:
  *   só fica na que já a tinha (a mesma regra do classificador de itens).
  * - Excluir uma função cognitiva a retira das configurações
  *   ({@see remover_funcao()}, chamado por `competencias::excluir()`).
@@ -49,8 +49,6 @@ class configuracoes_cognitivas {
     public const PREFIXO = 'Perfil_cognitivo_';
     /** Funções mínimas de uma configuração: um arquétipo é um núcleo de funções. */
     public const MIN_FUNCOES = 2;
-    /** Peso máximo de uma função na configuração. */
-    public const MAX_PESO = 100.0;
 
     /**
      * Próximo código automático: Configuração_cognitiva_ + 4 dígitos crescentes.
@@ -150,63 +148,30 @@ class configuracoes_cognitivas {
      * @param int $funcaoid
      */
     public static function remover_funcao(int $funcaoid): void {
-        global $DB;
-        $alvo = '%"funcaoid":' . $funcaoid . ',%';
-        $registros = $DB->get_records_select(self::TABELA, $DB->sql_like('funcoes', ':alvo'), ['alvo' => $alvo],
-            '', 'id, funcoes');
-        foreach ($registros as $registro) {
-            $restantes = array_values(array_filter(self::decodificar((string) $registro->funcoes),
-                static fn(array $f): bool => $f['funcaoid'] !== $funcaoid));
-            $DB->set_field(self::TABELA, 'funcoes', json_encode($restantes), ['id' => $registro->id]);
-        }
+        comum::remover_da_lista_pesos(self::TABELA, 'funcoes', 'funcaoid', $funcaoid);
     }
 
     /**
      * Valida e normaliza a lista de funções com pesos.
      *
-     * Aceita `[{funcaoid, peso}]` (tela, CSV preparado). Peso vazio vale 1; aceita
-     * vírgula decimal.
+     * A regra é a de `comum::normalizar_pesos()` (§16): peso vazio vale 1,
+     * aceita vírgula decimal, exige o mínimo de funções, recusa repetição,
+     * peso fora da faixa e função inexistente; a arquivada só fica na
+     * configuração que já a tinha.
      *
      * @param mixed $funcoes
      * @param int[] $anteriores funções já gravadas na configuração (a arquivada pode ficar)
      * @return array lista de ['funcaoid' => int, 'peso' => float]
      */
     public static function normalizar_funcoes($funcoes, array $anteriores = []): array {
-        global $DB;
-        if (!is_array($funcoes)) {
-            throw new \moodle_exception('erro_configuracao_cognitiva_funcoes', 'local_gestaoacademica');
-        }
-        $saida = [];
-        foreach ($funcoes as $item) {
-            $item = (array) $item;
-            $funcaoid = (int) ($item['funcaoid'] ?? 0);
-            $texto = str_replace(',', '.', trim((string) ($item['peso'] ?? '')));
-            $peso = $texto === '' ? 1.0 : (is_numeric($texto) ? (float) $texto : -1.0);
-            if ($funcaoid <= 0) {
-                throw new \moodle_exception('erro_configuracao_cognitiva_funcao_invalida', 'local_gestaoacademica');
-            }
-            if ($peso <= 0 || $peso > self::MAX_PESO || abs(round($peso, 2) - $peso) > 1e-9) {
-                throw new \moodle_exception('erro_configuracao_cognitiva_peso', 'local_gestaoacademica');
-            }
-            if (isset($saida[$funcaoid])) {
-                throw new \moodle_exception('erro_configuracao_cognitiva_funcao_repetida', 'local_gestaoacademica');
-            }
-            $saida[$funcaoid] = ['funcaoid' => $funcaoid, 'peso' => round($peso, 2)];
-        }
-        if (count($saida) < self::MIN_FUNCOES) {
-            throw new \moodle_exception('erro_configuracao_cognitiva_funcoes', 'local_gestaoacademica');
-        }
-        $existentes = $DB->get_records_list(competencias::TABELA_FUNCAO_COGNITIVA, 'id', array_keys($saida), '',
-            'id, arquivado');
-        foreach (array_keys($saida) as $funcaoid) {
-            if (!isset($existentes[$funcaoid])) {
-                throw new \moodle_exception('erro_configuracao_cognitiva_funcao_invalida', 'local_gestaoacademica');
-            }
-            if (!empty($existentes[$funcaoid]->arquivado) && !in_array($funcaoid, array_map('intval', $anteriores), true)) {
-                throw new \moodle_exception('erro_configuracao_cognitiva_funcao_arquivada', 'local_gestaoacademica');
-            }
-        }
-        return array_values($saida);
+        return comum::normalizar_pesos($funcoes, $anteriores, 'funcaoid', competencias::TABELA_FUNCAO_COGNITIVA,
+            self::MIN_FUNCOES, [
+                'lista' => 'erro_configuracao_cognitiva_funcoes',
+                'invalida' => 'erro_configuracao_cognitiva_funcao_invalida',
+                'repetida' => 'erro_configuracao_cognitiva_funcao_repetida',
+                'peso' => 'erro_configuracao_cognitiva_peso',
+                'arquivada' => 'erro_configuracao_cognitiva_funcao_arquivada',
+            ]);
     }
 
     /**
@@ -216,17 +181,7 @@ class configuracoes_cognitivas {
      * @return array lista de ['funcaoid' => int, 'peso' => float]
      */
     public static function decodificar(string $json): array {
-        $lista = json_decode($json, true);
-        if (!is_array($lista)) {
-            return [];
-        }
-        $saida = [];
-        foreach ($lista as $item) {
-            if (is_array($item) && (int) ($item['funcaoid'] ?? 0) > 0) {
-                $saida[] = ['funcaoid' => (int) $item['funcaoid'], 'peso' => (float) ($item['peso'] ?? 1)];
-            }
-        }
-        return $saida;
+        return comum::decodificar_pesos($json, 'funcaoid');
     }
 
     /**

@@ -150,6 +150,8 @@ final class operacoes {
         'relatorio_programacao' => capabilities::VIEW,
         // Curso acadêmico: vínculo, PPC, currículo, unidades, avaliações e perfil.
         'relatorio_curso' => capabilities::VIEW,
+        // Currículo embutido na página do curso: o serviço valida matrícula e escopo Moodle.
+        'relatorio_curriculo_embutido' => null,
         // Explorador de formação: só leitura do grafo curricular (§1).
         'explorador_iniciar' => capabilities::RELATORIOS_COMUM,
         'explorador_expandir' => capabilities::RELATORIOS_COMUM,
@@ -269,7 +271,7 @@ final class operacoes {
         'diario_ementas' => null,
         'diario_conteudos' => null,
         'diario_metodologias' => null,
-        // O que o plano de aprendizagem prevê para os eventos escolhidos: leitura
+        // O que o cronograma de aprendizagem prevê para os eventos escolhidos: leitura
         // curricular do formulário do diário, sem dado de pessoa.
         'diario_plano' => null,
         // Situação de cada discente do curso no plano: guarda dos inscritos (GA-03).
@@ -377,7 +379,7 @@ final class operacoes {
         // Acompanhamento do discente: informes ligados a ele (criador, acompanhante,
         // etapa ou troca de informações), com a mesma guarda por aluno do histórico.
         'historico_informes' => capabilities::RELATORIOS_COMUM,
-        // Plano de aprendizagem: o discente lê só os próprios planos (os vínculos
+        // Cronograma de aprendizagem: o discente lê só os próprios planos (os vínculos
         // de curso das turmas dele). Sem capability: o alvo é sempre o usuário da
         // sessão, e quem não tem perfil já é barrado pelo roteador (§15).
         'plano_aprendizagem_listar' => null,

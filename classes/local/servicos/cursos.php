@@ -290,8 +290,8 @@ class cursos {
         }
         if ($campo === self::CURSO) {
             $DB->delete_records(self::TABELA_VINCULO, ['cursoid' => $id]);
-            // Metadado da modalidade de enquete.
-            enquetes::remover_metadado('cursoids', $id, $userid);
+            // Relacionamento da pergunta da modalidade de formulário do tipo Enquete.
+            enquetes::remover_metadado('cursoids', $id);
         }
         $DB->delete_records($tabela, ['id' => $id]);
     }
@@ -846,18 +846,6 @@ class cursos {
         if ($texto === '') {
             return 0;
         }
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $partes)) {
-            [$ano, $mes, $dia] = [(int) $partes[1], (int) $partes[2], (int) $partes[3]];
-        } else if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $partes)) {
-            [$ano, $mes, $dia] = [(int) $partes[3], (int) $partes[2], (int) $partes[1]];
-        } else {
-            return null;
-        }
-        if (!checkdate($mes, $dia, $ano)) {
-            return null;
-        }
-        return $fimdodia
-            ? make_timestamp($ano, $mes, $dia, 23, 59, 59)
-            : make_timestamp($ano, $mes, $dia, 0, 0, 0);
+        return comum::data_timestamp_ou_nulo($texto, $fimdodia);
     }
 }

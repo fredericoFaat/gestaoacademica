@@ -39,7 +39,7 @@
         /** Quantidade de eventos do dia: o calendário desenha o badge do daisyUI. */
         contagem?: (data: number) => number;
         /**
-         * Quantos eventos do dia já estão registrados (o plano de aprendizagem):
+         * Quantos eventos do dia já estão registrados (o cronograma de aprendizagem):
          * com valor &gt; 0 o dia ganha o anel verde e o selo "✓N".
          */
         destaque?: (data: number) => number;
@@ -188,7 +188,7 @@
         border-color: var(--color-primary-content);
         color: var(--color-primary);
     }
-    /* Dia com eventos já registrados (plano de aprendizagem): anel verde e o
+    /* Dia com eventos já registrados (cronograma de aprendizagem): anel verde e o
        selo "✓N" ao lado da contagem. */
     .gs-dia-destaque {
         border-color: var(--color-success);

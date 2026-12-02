@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts">
-    // O que o plano de aprendizagem prevê para cada evento escolhido no diário de
+    // O que o cronograma de aprendizagem prevê para cada evento escolhido no diário de
     // instrução: tópico do curso do Moodle, metodologias, ementas e conteúdos
     // curriculares (`diario_plano`, tabela `_plano_evento`). Somente leitura: o
     // diário pré-seleciona o planejado (ementas, conteúdos e metodologias) e quem
@@ -86,11 +86,11 @@
 </script>
 
 <section class="gs-acesso-bloco gs-plano-diario" aria-labelledby="gs-di-plano-titulo" aria-busy={carregando}>
-    <h3 id="gs-di-plano-titulo" class="sys-cartao-titulo">Plano de aprendizagem dos eventos</h3>
+    <h3 id="gs-di-plano-titulo" class="sys-cartao-titulo">Cronograma de aprendizagem dos eventos</h3>
     {#if carregando}
-        <p class="sys-muted" role="status">Carregando o plano de aprendizagem…</p>
+        <p class="sys-muted" role="status">Carregando o cronograma de aprendizagem…</p>
     {:else if falhou}
-        <p class="sys-muted" role="status">Não foi possível carregar o plano de aprendizagem.</p>
+        <p class="sys-muted" role="status">Não foi possível carregar o cronograma de aprendizagem.</p>
     {:else}
         {#each eventos as evento (evento.id)}
             {@const doEvento = linhasDo(evento.id)}
@@ -100,7 +100,7 @@
                     <span class="sys-muted">· {dataDoCalendario(evento.datacalendario, evento.data)} · {evento.starttime}–{evento.endtime}</span>
                 </h4>
                 {#if doEvento.length === 0}
-                    <p class="sys-vazio">Este evento não está em nenhum plano de aprendizagem.</p>
+                    <p class="sys-vazio">Este evento não está em nenhum cronograma de aprendizagem.</p>
                 {:else}
                     {#each doEvento as linha, indice (indice)}
                         <dl class="gs-plano-linha">

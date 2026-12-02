@@ -98,7 +98,7 @@
     let perfis = $state<{ id: number; title: string }[]>([]);
     let opcoesCertificacoes = $derived(certificacoes.map((c) => ({ id: c.id, nome: c.title })));
     let opcoesPerfis = $derived(perfis.map((p) => ({ id: p.id, nome: p.title })));
-    // "Usado por" (padrão do plano de aprendizagem): contextos ocupacionais que
+    // "Usado por" (padrão do cronograma de aprendizagem): contextos ocupacionais que
     // citam a ocupação e quantos vínculos de pessoas citam o setor/a ocupação.
     // Dos vínculos só a contagem: os nomes das pessoas não vêm para esta tela.
     let contextosCadastrados = $state<{ title: string; ocupacaoids: number[] }[]>([]);

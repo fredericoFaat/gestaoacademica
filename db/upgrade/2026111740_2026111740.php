@@ -16,7 +16,7 @@
 
 /**
  * O Diário de instrução vira **Diário de aprendizagem**: deixa de ser um
- * registro com fluxo e passa a editar o plano de aprendizagem de cada discente
+ * registro com fluxo e passa a editar o cronograma de aprendizagem de cada discente
  * presente nos eventos (`local_gestaoacademica_plano_discente_evento`: observação,
  * fatos observados, metodologias, ementas e conteúdos por discente e evento).
  *

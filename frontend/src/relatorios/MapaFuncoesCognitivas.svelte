@@ -358,10 +358,6 @@
         outline: 2px solid var(--sys-acento);
         outline-offset: 2px;
     }
-    .gs-numero {
-        text-align: right;
-        white-space: nowrap;
-    }
     @media (max-width: 900px) {
         .gs-mapa-grade {
             grid-template-columns: minmax(0, 1fr);

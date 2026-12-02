@@ -529,7 +529,7 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     ], $autor);
 }
 
-cli_writeln('Gravando o plano de aprendizagem dos presentes (Diário de aprendizagem)...');
+cli_writeln('Gravando o cronograma de aprendizagem dos presentes (Diário de aprendizagem)...');
 for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
     $unidadedoencontro = (($i - 1) % 2) + 1;
     // Só os presentes na lista de presença do evento recebem o plano.
@@ -554,7 +554,7 @@ for ($i = 1; $i <= GFLD_QUANTOS; $i++) {
 cli_writeln('');
 cli_writeln('Fixtures de listas e diários criadas:');
 cli_writeln('  listas de presença: ' . GFLD_QUANTOS);
-cli_writeln('  planos de aprendizagem gravados: ' . GFLD_QUANTOS . ' evento(s)');
+cli_writeln('  cronogramas de aprendizagem gravados: ' . GFLD_QUANTOS . ' evento(s)');
 cli_writeln('  curso do Moodle de teste: ' . format_string($curso->fullname) . ' (id ' . $courseid . ')');
 cli_writeln('  estudantes matriculados: ' . GFLD_ALUNOS . ' (senha ' . GFLD_SENHA . ')');
 cli_writeln('');

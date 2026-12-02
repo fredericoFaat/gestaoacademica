@@ -398,7 +398,7 @@
 /* Modal "Abrir formulário" do Novo formulário: leva as colunas de campos da
    modalidade, então usa a largura do drawer. */
 .gs-modal-formulario {
-    width: min(1120px, calc(100vw - 2rem));
+    width: min(90vw, calc(100vw - 2rem));
 }
 
 /* Modal do dia no calendário (lista de presença e programação). */
@@ -409,7 +409,7 @@
 /* Modal da lista de presença: leva a tabela dos discentes (presença, motivo e
    observação), então usa a largura do drawer em vez da largura de um formulário. */
 .gs-modal-lista {
-    width: min(1120px, calc(100vw - 2rem));
+    width: min(90vw, calc(100vw - 2rem));
 }
 
 /* Modal do diário de instrução: o dobro do modal largo (680px), porque leva os
@@ -634,7 +634,7 @@
 }
 
 /*
- * Padrão "plano de aprendizagem" (gs-pa-*): mestre-detalhe com cartões de
+ * Padrão "cronograma de aprendizagem" (gs-pa-*): mestre-detalhe com cartões de
  * moldura azul-clara, tiles azul-marinho, barras/anéis de progresso, trilha,
  * abas e indicadores. Nasceu em PlanoAprendizagem.svelte e é compartilhado com
  * o formulário do currículo (CurriculosForm.svelte): o CSS mora aqui, não nas

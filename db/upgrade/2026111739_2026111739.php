@@ -17,7 +17,7 @@
 /**
  * Diário de instrução: cada discente ganha a própria seleção de metodologias
  * didáticas, ementas e conteúdos curriculares (`_diario_aluno.metodologiaids`,
- * `ementaids` e `conteudoids`, JSON), iniciada com o plano de aprendizagem do
+ * `ementaids` e `conteudoids`, JSON), iniciada com o cronograma de aprendizagem do
  * evento. Os diários já gravados recebem a seleção do próprio diário em cada
  * discente, para a leitura por discente não sair vazia.
  *

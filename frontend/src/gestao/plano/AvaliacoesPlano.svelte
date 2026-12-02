@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Avaliações da unidade didática no Plano de aprendizagem.
+     * Avaliações da unidade didática no Cronograma de aprendizagem.
      *
      * São as **mesmas** avaliações do vínculo da unidade no currículo (a aba
      * Avaliações do formulário do currículo e o modal do formato de curso Moderno):

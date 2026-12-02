@@ -666,10 +666,10 @@
                                                     </ul>
                                                 {/if}
 
-                                                <h5 class="gs-passo-subtitulo">Plano de aprendizagem no evento</h5>
+                                                <h5 class="gs-passo-subtitulo">Cronograma de aprendizagem no evento</h5>
                                                 {#if evento.diarios.length === 0}
                                                     <p class="sys-muted">
-                                                        Sem plano de aprendizagem do estudante registrado neste evento.
+                                                        Sem cronograma de aprendizagem do estudante registrado neste evento.
                                                     </p>
                                                 {:else}
                                                     {#each evento.diarios as diario (diario.id)}
@@ -699,7 +699,7 @@
                         {/if}
                     </div>
 
-                    {@render tabelaPercentuais('Metodologias didáticas', 'Nenhum plano de aprendizagem registrado nos eventos da unidade.', unidade.metodologias, (item) => String((item as Metodologia).diarios))}
+                    {@render tabelaPercentuais('Metodologias didáticas', 'Nenhum cronograma de aprendizagem registrado nos eventos da unidade.', unidade.metodologias, (item) => String((item as Metodologia).diarios))}
                     {@render tabelaPercentuais('Fatos observados', 'Nenhum fato observado registrado nos diários da unidade.', unidade.fatos, (item) => String((item as Fato).ocorrencias))}
 
                     <div class="gs-diag-bloco">

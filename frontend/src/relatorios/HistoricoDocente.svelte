@@ -573,9 +573,6 @@
 <style>
     /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
        entre o resumo e a tabela do grupo. */
-    .gs-historico-kpis {
-        margin: 0 0 0.75rem;
-    }
 
     .gs-docente-selos {
         display: inline-flex;

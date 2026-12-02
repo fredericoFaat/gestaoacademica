@@ -207,7 +207,7 @@ $confirmar = !empty($opcoes['confirmar']);
 // Plano dos discentes nos eventos (antigo diário de instrução).
 if ($tipo === 'todos' || $tipo === 'diarios') {
     $planos = $DB->count_records(diarios::TABELA);
-    mtrace('Plano de aprendizagem por evento: ' . $planos . ' linha(s).');
+    mtrace('Cronograma de aprendizagem por evento: ' . $planos . ' linha(s).');
     if ($confirmar && $planos > 0) {
         $DB->delete_records(diarios::TABELA);
         mtrace('  apagadas.');

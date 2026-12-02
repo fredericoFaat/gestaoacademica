@@ -358,7 +358,7 @@
      * título da matriz, agora sobre o rascunho do dia aberto.
      */
     /**
-     * Plano de aprendizagem de cada evento **gravado** do dia, pelo id.
+     * Cronograma de aprendizagem de cada evento **gravado** do dia, pelo id.
      *
      * O detalhe do dia repete o aviso do card da matriz (`planomotivo` de
      * `programacao::matriz()`). Evento criado só no rascunho ainda não tem id — e

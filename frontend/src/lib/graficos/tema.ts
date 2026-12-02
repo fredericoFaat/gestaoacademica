@@ -203,3 +203,16 @@ export function paletaSeries(): string[] {
         misturar(aviso, t.brand, 0.65),
     ];
 }
+
+/**
+ * Paleta dos gráficos de fatia/barra: os dois tons do kit e as misturas que
+ * separam as séries sem sair do tema (mesma ordem em todos os relatórios).
+ */
+export const PALETA_GRAFICO = [
+    'var(--sys-brand)',
+    'var(--sys-acento)',
+    'color-mix(in oklab, var(--sys-brand) 62%, white)',
+    'color-mix(in oklab, var(--sys-acento) 62%, var(--sys-brand))',
+    'color-mix(in oklab, var(--sys-brand) 32%, white)',
+    'color-mix(in oklab, var(--sys-acento) 32%, white)',
+];

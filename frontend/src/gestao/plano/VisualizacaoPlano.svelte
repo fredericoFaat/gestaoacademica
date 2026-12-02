@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Visualização do Plano de aprendizagem — **Calendário de aprendizagem**
+     * Visualização do Cronograma de aprendizagem — **Calendário de aprendizagem**
      * (desenho de `PainelPlano.png`).
      *
      * - **Cabeçalho**: "curso acadêmico | unidade didática" como título (sem ícone), com o seletor do discente
@@ -744,7 +744,7 @@
 {#snippet quadroDivergencias(lista: Divergencia[])}
     {#if lista.length > 0}
         <div class="gs-cal-divergencias" role="note">
-            <p class="sys-label">Diferenças em relação ao plano de aprendizagem da turma</p>
+            <p class="sys-label">Diferenças em relação ao cronograma de aprendizagem da turma</p>
             {#each lista as d (d.rotulo)}
                 <div class="gs-cal-div-grupo">
                     <span class="gs-cal-div-rotulo">{d.rotulo}</span>

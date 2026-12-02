@@ -287,10 +287,6 @@
         font-size: 0.8rem;
         line-height: 1.35;
     }
-    .gs-num {
-        text-align: right;
-        white-space: nowrap;
-    }
     .gs-formato {
         display: grid;
         gap: 0.25rem;

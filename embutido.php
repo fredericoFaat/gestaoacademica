@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Novo diário de instrução / nova lista de presença / plano de aprendizagem
+ * Novo diário de instrução / nova lista de presença / cronograma de aprendizagem
  * embutidos (layout `embedded`).
  *
  * Aberta em um iframe pelo formato de curso Moderno:
@@ -23,11 +23,11 @@
  *   mostra só o card do serviço do bundle da Gestão, com o evento já escolhido na
  *   matriz, sem o menu de seções. As regras do evento (designação, subturma, prazo)
  *   continuam no próprio formulário;
- * - nos botões "Editar plano de aprendizagem" (quem edita o curso) e "Plano de
+ * - nos botões "Editar cronograma de aprendizagem" (quem edita o curso) e "Plano de
  *   aprendizagem" (discente) da página do curso (`embutido.php?fluxo=plano&unidadeid=N`):
- *   o Plano de aprendizagem já na unidade didática do curso, no modo Edição (sem edição
+ *   o Cronograma de aprendizagem já na unidade didática do curso, no modo Edição (sem edição
  *   na unidade, vale a Visualização; o discente sempre vê o próprio plano);
- * - no botão "Novo diário de rotina" do dia de instruções do Plano de aprendizagem
+ * - no botão "Novo diário de rotina" do dia de instruções do Cronograma de aprendizagem
  *   (`embutido.php?fluxo=rotina&eventoid=N`): o diário de rotina já no curso
  *   acadêmico da agenda do evento e com o dia marcado na matriz;
  * - no botão "Perfil discente" da página do curso (`embutido.php?fluxo=perfil&courseid=N`):
@@ -50,7 +50,7 @@ use local_gestaoacademica\local\servicos\programacao;
 use local_gestaoacademica\local\shell;
 
 $fluxo = required_param('fluxo', PARAM_ALPHA);
-if (!in_array($fluxo, ['diario', 'listapresenca', 'plano', 'perfil', 'rotina'], true)) {
+if (!in_array($fluxo, ['diario', 'listapresenca', 'plano', 'perfil', 'curriculo', 'rotina'], true)) {
     throw new \moodle_exception('invalidparameter', 'debug');
 }
 $eventoid = optional_param('eventoid', 0, PARAM_INT);
@@ -75,6 +75,31 @@ if ($fluxo === 'perfil') {
         // vê o próprio perfil (sem seletor).
         'courseid' => $lerelatorio ? $courseid : 0,
         'proprio' => $lerelatorio ? 0 : (int) $USER->id,
+        'sesskey' => sesskey(),
+        'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
+    ];
+    if (shell::is_built('relatorios')) {
+        shell::require_css('relatorios');
+        shell::mount('relatorios', $config);
+    }
+    echo $OUTPUT->header();
+    echo shell::open_panel('svelte-app', ['data-section' => $section, 'data-embutido' => $fluxo]);
+    echo $OUTPUT->footer();
+    exit;
+}
+
+if ($fluxo === 'curriculo') {
+    $contexto = $courseid > 0 ? \context_course::instance($courseid, IGNORE_MISSING) : null;
+    $discente = in_array(autorizacoes::PERFIL_DISCENTE, autorizacoes::perfis_do_usuario(), true);
+    $lecurso = $contexto && has_capability('moodle/course:view', $contexto);
+    $permitidocurriculo = $lecurso && ($discente
+        ? is_enrolled($contexto, $USER, '', true)
+        : (autorizacoes::pode('rel_curso') || capabilities::can_manage()));
+    $config = [
+        'section' => $section,
+        'embutido' => 'curriculo',
+        'permitido' => (bool) $permitidocurriculo,
+        'courseid' => $courseid,
         'sesskey' => sesskey(),
         'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     ];
