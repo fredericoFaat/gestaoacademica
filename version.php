@@ -2504,7 +2504,30 @@ $plugin->component = 'local_gestaoacademica';
 // fixa de 8rem em todas as linhas (com table-layout: fixed a largura vinha só do cabeçalho, que não a tinha). Só tela.
 // 2026111837: Design de currículo › Matriz — primeira coluna (Campo curricular) com a largura fixa de 8rem da matriz do
 // Relatório de curso, em todas as linhas. Só tela.
-$plugin->version = 2026111837;
+// 2026111838: Edição de programação — o evento passa a escolher uma avaliação do currículo (`avaliacaoid` em
+// `_programacao_evento`, schema novo), filtrada pelo projeto/unidade; no Cronograma de aprendizagem a marca de avaliação
+// usa a data e o horário do(s) evento(s) com essa avaliação no lugar das datas do quiz do Moodle.
+// 2026111839: Move `avaliacaoid` de `_programacao_evento` para `_plano_evento` (schema novo): a Edição de
+// programação volta a escolher só a unidade didática e a avaliação da unidade passa a ser escolhida por evento na
+// Edição do cronograma de aprendizagem.
+// 2026111840: Substitui o Relatório discente (HistoricoDiscente + historico_discente::relatorio) por visão única
+// com seletores de discente, curso acadêmico e unidade didática, programação (eventos), frequência e listas de presença,
+// plano de aprendizagem (com diários do plano e diários de rotina), questionários (tentativas e acertos nas questões)
+// e avaliações da unidade didática com notas obtidas. Sem schema.
+// 2026111841: Edição do cronograma de aprendizagem — ao selecionar uma avaliação da unidade, marca automaticamente
+// as ementas vinculadas a essa avaliação e todos os conteúdos curriculares dessas ementas (no passo principal e na
+// edição inline da instrução). Só tela.
+// 2026111842: Edição do cronograma de aprendizagem — ao clicar em "Salvar escolha da instrução", abre a confirmação
+// para salvar também o cronograma no servidor (§9), evitando que a alteração fique apenas no rascunho. Só tela.
+// 2026111843: Visualização do cronograma de aprendizagem — exibe a avaliação vinculada (`avaliacaoid`) diretamente
+// dentro do card de cada evento na respectiva coluna de agenda/subturma em "Tempos de instrução", preservando
+// todas as avaliações ao agrupar o evento por múltiplos tópicos. Só tela.
+// 2026111844: Visualização do cronograma de aprendizagem — oculta "Nova lista de presença" quando já existe ao menos
+// 1 lista no evento e move o status da lista de presença (com selo no mesmo padrão do Diário de aprendizagem) para
+// logo acima do status do Diário de aprendizagem. Só tela.
+// 2026111845: Visualização do cronograma de aprendizagem — remove a lista de avaliações do topo de "Tempos de
+// instrução", deixando a informação das avaliações somente dentro dos cards de eventos das agendas. Só tela.
+$plugin->version = 2026111845;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

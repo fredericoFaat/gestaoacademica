@@ -42,11 +42,12 @@
     import { inicioDoMes, mesAnterior, mesSeguinte, montarCalendario } from '../../lib/calendario';
     import { comSigla, diaDoEvento, type EventoProgramacao, type Plano, type Topico } from './tipos';
 
-    /** Metodologias, ementas e conteúdos de um evento num tópico. */
+    /** Metodologias, ementas, conteúdos e avaliação de um evento num tópico. */
     interface Escolha {
         metodologiaids: number[];
         ementaids: number[];
         conteudoids: number[];
+        avaliacaoid: number;
     }
 
     let {
@@ -80,6 +81,7 @@
     let metodologiaids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let conteudoids = $state<number[]>([]);
+    let avaliacaoid = $state(0);
     // Passo 2: os eventos do dia marcados para receber as escolhas.
     let eventosAlvo = $state<number[]>([]);
     // Edição das escolhas de um evento já aplicado, no próprio lugar do plano.
@@ -102,6 +104,7 @@
     let edicaoMetodologiaids = $state<number[]>([]);
     let edicaoEmentaids = $state<number[]>([]);
     let edicaoConteudoids = $state<number[]>([]);
+    let edicaoAvaliacaoid = $state(0);
     // Rascunho da unidade: sectionid → eventoid → escolhas.
     let draft = $state<Record<number, Record<number, Escolha>>>({});
     let aplicado = $state('');
@@ -116,6 +119,16 @@
     const ementaPorId = $derived(new Map(plano.ementas.map((e) => [e.id, e.titulo])));
     const conteudoPorId = $derived(new Map(plano.ementas
         .flatMap((e) => e.conteudos.map((c) => [c.id, c.titulo] as [number, string]))));
+    const tiposAvaliacao = $derived(new Map(plano.avaliacoes.tipos.map((t) => [t.id, t.title])));
+    const avaliacaoObjetoPorId = $derived(new Map(
+        plano.avaliacoes.vinculos.flatMap((v) => v.avaliacoes).map((a) => [a.id, a]),
+    ));
+    const opcoesAvaliacoes = $derived(plano.avaliacoes.vinculos.flatMap((v) => v.avaliacoes).map((a) => {
+        const base = a.sigla ? `${a.sigla} (${a.title})` : a.title;
+        const tipo = tiposAvaliacao.get(a.avaliacaotipoid) ?? '';
+        return { id: a.id, nome: tipo ? `${base} · ${tipo}` : base };
+    }));
+    const avaliacaoPorId = $derived(new Map(opcoesAvaliacoes.map((a) => [a.id, a.nome])));
     const grupos = $derived.by(() => {
         const mapa = new Map<number, { curso: string; topicos: Topico[] }>();
         for (const topico of plano.topicos) {
@@ -162,7 +175,7 @@
     const totalNoPlano = $derived(Object.values(draft).reduce((total, mapa) => total + Object.keys(mapa).length, 0));
     const podeAplicar = $derived(topicosAlvo.length > 0
         && eventosAlvo.length > 0
-        && (metodologiaids.length + ementaids.length + conteudoids.length) > 0);
+        && (metodologiaids.length + ementaids.length + conteudoids.length + (avaliacaoid > 0 ? 1 : 0)) > 0);
     /** Tópicos cujo rascunho difere do gravado: só eles são enviados no Salvar. */
     const topicosAlterados = $derived.by(() => {
         const saida: number[] = [];
@@ -176,7 +189,8 @@
                 if (!atual || !anterior
                     || !mesmoConjunto(atual.metodologiaids, anterior.metodologiaids)
                     || !mesmoConjunto(atual.ementaids, anterior.ementaids)
-                    || !mesmoConjunto(atual.conteudoids, anterior.conteudoids)) {
+                    || !mesmoConjunto(atual.conteudoids, anterior.conteudoids)
+                    || Number(atual.avaliacaoid ?? 0) !== Number(anterior.avaliacaoid ?? 0)) {
                     saida.push(topico.sectionid);
                     break;
                 }
@@ -307,6 +321,7 @@
                 metodologiaids: [...evento.metodologiaids],
                 ementaids: [...evento.ementaids],
                 conteudoids: [...evento.conteudoids],
+                avaliacaoid: Number(evento.avaliacaoid ?? 0),
             }]));
         }
         draft = novo;
@@ -321,6 +336,9 @@
         ementaids = ementaids.filter((id) => ementas.has(id));
         metodologiaids = metodologiaids.filter((id) => metodologias.has(id));
         conteudoids = conteudoids.filter((id) => opcoesConteudos(ementaids).some((c) => c.id === id));
+        if (avaliacaoid > 0 && !opcoesAvaliacoes.some((a) => a.id === avaliacaoid)) {
+            avaliacaoid = 0;
+        }
     }
 
     // Primeira carga e depois de cada gravação: relê o rascunho e volta ao primeiro
@@ -373,6 +391,40 @@
         conteudoids = conteudoids.filter((id) => permitidos.has(id));
     }
 
+    /** Ementas vinculadas à avaliação e todos os conteúdos curriculares dessas ementas. */
+    function selecaoPorAvaliacao(id: number): { ementas: number[]; conteudos: number[] } | null {
+        if (id <= 0) return null;
+        const av = avaliacaoObjetoPorId.get(id);
+        if (!av || av.ementaids.length === 0) return null;
+        const validas = new Set(plano.ementas.map((e) => e.id));
+        const ementas = av.ementaids.filter((eid) => validas.has(eid));
+        if (ementas.length === 0) return null;
+        return {
+            ementas,
+            conteudos: opcoesConteudos(ementas).map((c) => c.id),
+        };
+    }
+
+    /** Ao escolher uma avaliação, marca automaticamente suas ementas e todos os conteúdos delas. */
+    function trocarAvaliacao(id: number): void {
+        avaliacaoid = id;
+        const auto = selecaoPorAvaliacao(id);
+        if (auto) {
+            ementaids = auto.ementas;
+            conteudoids = auto.conteudos;
+        }
+    }
+
+    /** Ao escolher uma avaliação na edição da instrução, marca suas ementas e conteúdos. */
+    function trocarAvaliacaoEdicao(id: number): void {
+        edicaoAvaliacaoid = id;
+        const auto = selecaoPorAvaliacao(id);
+        if (auto) {
+            edicaoEmentaids = auto.ementas;
+            edicaoConteudoids = auto.conteudos;
+        }
+    }
+
     /** Abre a edição das escolhas de um evento aplicado, sem mexer nos outros. */
     function editar(sectionid: number, eventoid: number, grupo: string | null = null): void {
         const escolha = draft[sectionid]?.[eventoid];
@@ -383,6 +435,7 @@
         edicaoMetodologiaids = [...escolha.metodologiaids];
         edicaoEmentaids = [...escolha.ementaids];
         edicaoConteudoids = [...escolha.conteudoids];
+        edicaoAvaliacaoid = Number(escolha.avaliacaoid ?? 0);
     }
 
     function editandoEvento(sectionid: number, eventoid: number, grupo: string | null = null): boolean {
@@ -396,6 +449,7 @@
         edicaoMetodologiaids = [];
         edicaoEmentaids = [];
         edicaoConteudoids = [];
+        edicaoAvaliacaoid = 0;
     }
 
     /** Ao tirar uma ementa da edição, os conteúdos dela saem da escolha do evento. */
@@ -415,12 +469,16 @@
             metodologiaids: [...edicaoMetodologiaids],
             ementaids: [...edicaoEmentaids],
             conteudoids: [...edicaoConteudoids],
+            avaliacaoid: edicaoAvaliacaoid,
         };
         draft = { ...draft, [sectionid]: doTopico };
         const topico = plano.topicos.find((t) => t.sectionid === sectionid);
         fecharEdicao();
         aplicado = `Escolhas de ${rotuloDoEvento(eventoid)} atualizadas`
             + (topico ? ` no tópico ${topico.numero}. ${topico.nome}` : '') + '.';
+        if (topicosAlterados.length > 0) {
+            confirmando = true;
+        }
     }
 
     function alternarTopico(sectionid: number): void {
@@ -453,6 +511,7 @@
                     metodologiaids: [...metodologiaids],
                     ementaids: [...ementaids],
                     conteudoids: [...conteudoids],
+                    avaliacaoid,
                 };
             }
             novo[sectionid] = doTopico;
@@ -592,7 +651,7 @@
                 ✓ Instruções já registradas no plano
             </p>
 
-            <h5 class="gs-pl-ed-titulo">2. Metodologias, ementas e conteúdos</h5>
+            <h5 class="gs-pl-ed-titulo">2. Metodologias, ementas, conteúdos e avaliação</h5>
             <div class="gs-pl-ed-escolhas">
                 <div class="gs-pl-ed-grupo">
                     <MultiSelect rotulo={`Metodologias didáticas (${metodologiaids.length})`}
@@ -613,9 +672,22 @@
                         desabilitado={ementaids.length === 0}
                         textoVazio="Escolha antes uma ementa." />
                 </div>
+                <div class="gs-pl-ed-grupo">
+                    <label class="sys-label" for="gs-pl-ed-avaliacao">Avaliação da unidade</label>
+                    <select id="gs-pl-ed-avaliacao" class="sys-selecao" value={avaliacaoid}
+                        onchange={(e) => trocarAvaliacao(Number(e.currentTarget.value))}
+                        disabled={opcoesAvaliacoes.length === 0}>
+                        <option value={0}>
+                            {opcoesAvaliacoes.length === 0 ? 'Nenhuma avaliação cadastrada.' : 'Sem avaliação'}
+                        </option>
+                        {#each opcoesAvaliacoes as av (av.id)}
+                            <option value={av.id}>{av.nome}</option>
+                        {/each}
+                    </select>
+                </div>
             </div>
             <p class="gs-pl-ed-resumo" role="status">
-                {metodologiaids.length} metodologia(s) · {ementaids.length} ementa(s) · {conteudoids.length} conteúdo(s)
+                {metodologiaids.length} metodologia(s) · {ementaids.length} ementa(s) · {conteudoids.length} conteúdo(s){avaliacaoid > 0 ? ' · 1 avaliação' : ''}
                 escolhidos
             </p>
             {#if aplicado}
@@ -642,6 +714,7 @@
                 {#each eventosDoDia as evento (evento.id)}
                     {@const marcado = eventosAlvo.includes(evento.id)}
                     {@const nosTopicos = topicosPorEvento.get(evento.id) ?? []}
+                    {@const avaliacoesEvento = [...new Set(nosTopicos.map((t) => draft[t.sectionid]?.[evento.id]?.avaliacaoid ?? 0).filter((id) => id > 0))]}
                     <article class="gs-pl-ed-evento" class:gs-pl-ed-evento-marcado={marcado}
                         class:gs-pl-ed-evento-noplano={nosTopicos.length > 0}>
                         <label class="gs-pl-ed-evento-cabecalho">
@@ -655,6 +728,11 @@
                                         <Selo tom="aviso" tamanho="sm">{plano.unidade.sigla}</Selo>
                                     </span>
                                 {/if}
+                                {#each avaliacoesEvento as avId (avId)}
+                                    <span class="gs-pl-ed-evento-unidade">
+                                        <Selo tom="info" tamanho="sm">{avaliacaoPorId.get(avId) ?? `#${avId}`}</Selo>
+                                    </span>
+                                {/each}
                             </span>
                         </label>
                         {#if nosTopicos.length > 0}
@@ -699,8 +777,8 @@
                 </button>
                 {#if eventosAlvo.length > 0 && topicosAlvo.length === 0}
                     <p class="sys-muted">Marque ao menos um tópico no passo 1.</p>
-                {:else if eventosAlvo.length > 0 && (metodologiaids.length + ementaids.length + conteudoids.length) === 0}
-                    <p class="sys-muted">Escolha ao menos uma metodologia, ementa ou conteúdo no passo 2.</p>
+                {:else if eventosAlvo.length > 0 && (metodologiaids.length + ementaids.length + conteudoids.length + (avaliacaoid > 0 ? 1 : 0)) === 0}
+                    <p class="sys-muted">Escolha ao menos uma metodologia, ementa, conteúdo ou avaliação no passo 2.</p>
                 {/if}
             </div>
         </div>
@@ -710,7 +788,7 @@
     <section class="gs-pl-ed-plano" aria-labelledby="gs-pl-ed-plano-titulo">
         <h5 class="gs-pl-ed-titulo" id="gs-pl-ed-plano-titulo">Tempos de instruções no cronograma ({totalNoPlano})</h5>
         {#if totalNoPlano === 0}
-            <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas e conteúdos e depois as instruções.</p>
+            <p class="sys-muted">Nenhuma instrução no plano: escolha tópicos, metodologias, ementas, conteúdos e avaliação e depois as instruções.</p>
         {:else}
             <div class="gs-pl-ed-filtros">
                 <span class="sys-label" id="gs-pl-ed-organizar">Organizar por</span>
@@ -748,6 +826,9 @@
                                         {#if escolha.conteudoids.length > 0}
                                             <span>Conteúdos: {nomesConteudos(escolha.conteudoids)}</span>
                                         {/if}
+                                        {#if escolha.avaliacaoid > 0}
+                                            <span>Avaliação: {avaliacaoPorId.get(escolha.avaliacaoid) ?? `#${escolha.avaliacaoid}`}</span>
+                                        {/if}
                                     </div>
                                     <div class="gs-pl-ed-mini-acoes">
                                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -782,10 +863,25 @@
                                                     desabilitado={edicaoEmentaids.length === 0}
                                                     textoVazio="Escolha antes uma ementa." />
                                             </div>
+                                            <div class="gs-pl-ed-grupo">
+                                                <label class="sys-label" for={`gs-pl-ed-av-${topico.sectionid}-${eventoid}`}>Avaliação da unidade</label>
+                                                <select id={`gs-pl-ed-av-${topico.sectionid}-${eventoid}`} class="sys-selecao"
+                                                    value={edicaoAvaliacaoid}
+                                                    onchange={(e) => trocarAvaliacaoEdicao(Number(e.currentTarget.value))}
+                                                    disabled={opcoesAvaliacoes.length === 0}>
+                                                    <option value={0}>
+                                                        {opcoesAvaliacoes.length === 0 ? 'Nenhuma avaliação cadastrada.' : 'Sem avaliação'}
+                                                    </option>
+                                                    {#each opcoesAvaliacoes as av (av.id)}
+                                                        <option value={av.id}>{av.nome}</option>
+                                                    {/each}
+                                                </select>
+                                            </div>
                                             <div class="gs-pl-ed-editor-acoes">
                                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                    onclick={fecharEdicao}>Cancelar</button>
-                                                <button type="submit" class="sys-botao sys-botao-primario sys-botao-xs">
+                                                    disabled={salvando} onclick={fecharEdicao}>Cancelar</button>
+                                                <button type="submit" class="sys-botao sys-botao-primario sys-botao-xs"
+                                                    disabled={salvando}>
                                                     Salvar escolha da instrução
                                                 </button>
                                             </div>
@@ -815,7 +911,7 @@
 {/if}
 
 <DialogoConfirmacao aberto={confirmando} titulo="Salvar o cronograma de aprendizagem"
-    mensagem={`Gravar ${totalNoPlano} instrução(ões) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas e conteúdos do plano? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Gravar ${totalNoPlano} instrução(ões) em ${topicosAlterados.length} tópico(s) com as metodologias, ementas, conteúdos e avaliações do plano? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmando = false)} />
 
 <style>

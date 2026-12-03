@@ -117,6 +117,15 @@ class planos_aprendizagem {
                 FROM {' . historico_discente::TABELA . "} WHERE userid $inu", $pu);
             $partes[] = $situacoes->n . ':' . (int) $situacoes->t . ':' . (int) $situacoes->i;
         }
+
+        // Eventos da programação que carregam avaliações da unidade no plano: alterar
+        // a data/horário do evento na programação muda a marca no calendário.
+        $avev = $DB->get_record_sql('SELECT COUNT(1) AS n, MAX(e.timemodified) AS t, MAX(e.id) AS i
+            FROM {' . programacao::TABELA_EVENTO . '} e
+            JOIN {' . self::TABELA_EVENTO . '} pe ON pe.eventoid = e.id
+            WHERE pe.cursoid = :c AND pe.unidadeid = :u AND pe.avaliacaoid > 0',
+            ['c' => $cursoid, 'u' => $unidadeid]);
+        $partes[] = $avev->n . ':' . (int) $avev->t . ':' . (int) $avev->i;
         return sha1(implode('|', $partes));
     }
 
@@ -814,6 +823,7 @@ class planos_aprendizagem {
                 'metodologiaids' => comum::ids_array($linha->metodologiaids),
                 'ementaids' => $ementaids,
                 'conteudoids' => $conteudoids,
+                'avaliacaoid' => (int) ($linha->avaliacaoid ?? 0),
             ];
             // Eventos distintos que trabalham cada ementa (como nos conteúdos).
             foreach ($ementaids as $id) {
@@ -961,20 +971,55 @@ class planos_aprendizagem {
 
         $avaliacoes = curriculos::avaliacoes_dos_vinculos(array_map(static fn(\stdClass $v): int => (int) $v->id,
             array_values($vinculos)));
-        // Abertura e fechamento dos questionários das avaliações (cards de Avaliações
-        // da Visualização); 0 = sem data no Moodle.
-        $quizids = [];
+        // Eventos do cronograma que contêm as avaliações da unidade (marca e data
+        // das avaliações no calendário do plano).
+        $avaliacaoids = [];
         foreach ($avaliacoes['vinculos'] as $vinculo) {
             foreach ($vinculo['avaliacoes'] as $avaliacao) {
-                foreach ($avaliacao['quizids'] as $id) {
-                    $quizids[(int) $id] = (int) $id;
-                }
+                $avaliacaoids[(int) $avaliacao['id']] = (int) $avaliacao['id'];
             }
         }
-        $quizdatas = [];
-        if ($quizids) {
-            foreach ($DB->get_records_list('quiz', 'id', array_values($quizids), '', 'id, timeopen, timeclose') as $quiz) {
-                $quizdatas[(int) $quiz->id] = ['timeopen' => (int) $quiz->timeopen, 'timeclose' => (int) $quiz->timeclose];
+        $avaliacaoeventos = [];
+        if ($avaliacaoids) {
+            [$inav, $avparams] = $DB->get_in_or_equal(array_values($avaliacaoids), SQL_PARAMS_NAMED, 'avev');
+            $avparams['cursoid'] = $cursoid;
+            $avparams['unidadeid'] = $unidadeid;
+            $sqlav = "SELECT pe.id, pe.avaliacaoid, e.id AS eventoid, e.name, e.starttime, e.endtime,
+                             e.subturmaids, e.cursoid, d.data, a.title AS agenda, a.cursoid AS agendacursoid
+                        FROM {" . self::TABELA_EVENTO . "} pe
+                        JOIN {course_sections} s ON s.id = pe.sectionid AND s.course = pe.courseid
+                        JOIN {" . programacao::TABELA_EVENTO . "} e ON e.id = pe.eventoid
+                        JOIN {" . programacao::TABELA_DIA . "} d ON d.id = e.diaid
+                        JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = d.programacaoid
+                        JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+                       WHERE pe.cursoid = :cursoid AND pe.unidadeid = :unidadeid
+                         AND pe.avaliacaoid $inav AND a.arquivado = 0
+                    ORDER BY d.data ASC, e.starttime ASC, e.sortorder ASC, e.id ASC";
+            $minhassubturmas = !$podeeditar ? listas_presenca::subturmas_do_usuario($userid) : [];
+            $vistosav = [];
+            foreach ($DB->get_records_sql($sqlav, $avparams) as $ev) {
+                $cursodoevento = (int) $ev->cursoid ?: (int) $ev->agendacursoid;
+                if ($cursodoevento > 0 && $cursodoevento !== $cursoid) {
+                    continue;
+                }
+                $subturmaids = comum::ids_array(json_decode((string) ($ev->subturmaids ?? ''), true));
+                if (!$podeeditar && $subturmaids && !array_intersect($subturmaids, $minhassubturmas)) {
+                    continue;
+                }
+                $chaveav = (int) $ev->avaliacaoid . ':' . (int) $ev->eventoid;
+                if (isset($vistosav[$chaveav])) {
+                    continue;
+                }
+                $vistosav[$chaveav] = true;
+                $avaliacaoeventos[(int) $ev->avaliacaoid][] = [
+                    'eventoid' => (int) $ev->eventoid,
+                    'nome' => (string) $ev->name,
+                    'data' => (int) $ev->data,
+                    'datacalendario' => date('Y-m-d', (int) $ev->data),
+                    'starttime' => (string) $ev->starttime,
+                    'endtime' => (string) $ev->endtime,
+                    'agenda' => (string) $ev->agenda,
+                ];
             }
         }
 
@@ -1004,7 +1049,7 @@ class planos_aprendizagem {
             'metodologias' => $metodologias,
             'ementas' => $ementas,
             'avaliacoes' => $avaliacoes,
-            'quizdatas' => (object) $quizdatas,
+            'avaliacaoeventos' => (object) $avaliacaoeventos,
             'podeeditar' => $podeeditar,
             // Edição do cronograma (tópicos e avaliações): com o bloqueio, só a gestão.
             'podeeditarcronograma' => $podeeditar
@@ -1315,6 +1360,12 @@ class planos_aprendizagem {
         foreach ($plano['ementas'] as $ementa) {
             $conteudosdaementa[$ementa['id']] = array_column($ementa['conteudos'], 'id');
         }
+        $avaliacoesvalidas = [];
+        foreach ($plano['avaliacoes']['vinculos'] as $vinculo) {
+            foreach ($vinculo['avaliacoes'] as $av) {
+                $avaliacoesvalidas[(int) $av['id']] = true;
+            }
+        }
 
         $linhas = [];
         foreach ($eventos as $evento) {
@@ -1343,13 +1394,17 @@ class planos_aprendizagem {
                     throw new \moodle_exception('erro_plano_conteudo_invalido', 'local_gestaoacademica');
                 }
             }
-            $linhas[$eventoid] = [$metodologiaids, $ementaids, $conteudoids];
+            $avaliacaoid = (int) ($evento['avaliacaoid'] ?? 0);
+            if ($avaliacaoid > 0 && !isset($avaliacoesvalidas[$avaliacaoid])) {
+                throw new \moodle_exception('erro_plano_avaliacao_invalida', 'local_gestaoacademica');
+            }
+            $linhas[$eventoid] = [$metodologiaids, $ementaids, $conteudoids, $avaliacaoid];
         }
 
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         $DB->delete_records(self::TABELA_EVENTO, ['cursoid' => $cursoid, 'unidadeid' => $unidadeid, 'sectionid' => $sectionid]);
-        foreach ($linhas as $eventoid => [$metodologiaids, $ementaids, $conteudoids]) {
+        foreach ($linhas as $eventoid => [$metodologiaids, $ementaids, $conteudoids, $avaliacaoid]) {
             $DB->insert_record(self::TABELA_EVENTO, (object) [
                 'cursoid' => $cursoid,
                 'unidadeid' => $unidadeid,
@@ -1359,6 +1414,7 @@ class planos_aprendizagem {
                 'metodologiaids' => json_encode($metodologiaids),
                 'ementaids' => json_encode($ementaids),
                 'conteudoids' => json_encode($conteudoids),
+                'avaliacaoid' => $avaliacaoid,
                 'timecreated' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
@@ -1368,6 +1424,18 @@ class planos_aprendizagem {
         situacoes_academicas::recalcular_curso($cursoid, $unidadeid, $userid);
         $transacao->allow_commit();
         return count($linhas);
+    }
+
+    /**
+     * Limpa a referência à avaliação excluída nos eventos do cronograma.
+     *
+     * @param int $avaliacaoid
+     */
+    public static function remover_avaliacao(int $avaliacaoid): void {
+        global $DB;
+        if ($avaliacaoid > 0) {
+            $DB->set_field(self::TABELA_EVENTO, 'avaliacaoid', 0, ['avaliacaoid' => $avaliacaoid]);
+        }
     }
 
     /**

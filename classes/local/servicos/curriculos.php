@@ -886,6 +886,7 @@ class curriculos {
             $transacao = $DB->start_delegated_transaction();
             try {
                 livro_digital::remover_avaliacao($id);
+                planos_aprendizagem::remover_avaliacao($id);
                 $DB->delete_records(self::TABELA_AVALIACAO_NOTA, ['avaliacaoid' => $id]);
                 $DB->delete_records(self::TABELA_AVALIACAO, ['id' => $id]);
                 $transacao->allow_commit();
@@ -1600,6 +1601,7 @@ class curriculos {
         global $DB;
         $DB->delete_records(self::TABELA_AVALIACAO_NOTA, ['avaliacaoid' => $id]);
         livro_digital::remover_avaliacao($id);
+        planos_aprendizagem::remover_avaliacao($id);
         $DB->delete_records(self::TABELA_AVALIACAO, ['id' => $id]);
     }
 

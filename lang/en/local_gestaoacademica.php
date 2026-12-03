@@ -733,6 +733,7 @@ $string['erro_plano_evento_invalido'] = 'The event is not in the schedule of the
 $string['erro_plano_metodologia_invalida'] = 'The selected teaching methodology does not exist or is archived.';
 $string['erro_plano_ementa_invalida'] = 'The selected syllabus is not from the didactic unit.';
 $string['erro_plano_conteudo_invalido'] = 'The selected curricular content is not from the syllabi of the event.';
+$string['erro_plano_avaliacao_invalida'] = 'The selected assessment does not belong to the didactic unit in this curriculum.';
 $string['erro_plano_edicao_bloqueada'] = 'Editing the learning schedule of this didactic unit is blocked for teachers.';
 $string['privacy:metadata:local_gestaoacademica_plano_bloqueio'] = 'Learning schedule: didactic units whose editing is blocked for teachers, and the user who blocked it.';
 $string['privacy:metadata:local_gestaoacademica_plano_evento'] = 'Learning schedule: topics, events, methodologies, syllabi and contents of each didactic unit, and the user who changed them.';

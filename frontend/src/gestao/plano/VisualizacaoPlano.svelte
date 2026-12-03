@@ -36,7 +36,7 @@
     import type { ConfigApp } from '../../lib/mount';
     import ExploradorFormacao from '../../relatorios/ExploradorFormacao.svelte';
     import { DIAS_SEMANA, isoDoDia, semanaDoDia, somarDias } from '../../lib/calendario';
-    import { SEM_DATA, dataCurta, dataDoCalendario, horaCurta, isoNoFusoSite, mesAno } from '../../lib/datas';
+    import { SEM_DATA, dataCurta, dataDoCalendario, isoNoFusoSite, mesAno } from '../../lib/datas';
     import {
         comSigla, daModalidade, rotuloSituacao,
         type CursoPlano, type EventoProgramacao, type EventoTopico, type Plano,
@@ -106,6 +106,15 @@
     let metodologiaPorId = $derived(new Map(plano.metodologias.map((m) => [m.id, m])));
     let conteudoPorId = $derived(new Map(plano.ementas.flatMap((e) => e.conteudos.map((c) => [c.id, c]))));
     let tiposAvaliacao = $derived(new Map(plano.avaliacoes.tipos.map((t) => [t.id, t.title])));
+    let avaliacaoPorId = $derived(new Map(
+        plano.avaliacoes.vinculos
+            .flatMap((v) => v.avaliacoes)
+            .map((a) => [a.id, {
+                id: a.id,
+                titulo: a.sigla ? `${a.sigla} (${a.title})` : a.title,
+                modalidade: tiposAvaliacao.get(a.avaliacaotipoid) ?? '',
+            }]),
+    ));
 
     /** Data do calendário (aaaa-mm-dd) do evento, no fuso do site. */
     function isoDoEvento(evento: EventoProgramacao | undefined): string {
@@ -124,6 +133,7 @@
         iso: string;
         topicos: string[];
         ev: EventoTopico;
+        avaliacaoids: number[];
         noPlano: boolean;
         /** Reprogramado para esta unidade pela lista de presença (fora dos tópicos dela). */
         reprogramado?: boolean;
@@ -136,19 +146,32 @@
         topicos.forEach((topico, indice) => {
             const rotulo = `Tópico ${String(indice + 1).padStart(2, '0')} • ${topico.curso}`;
             for (const ev of topico.eventos) {
+                const avId = Number(ev.avaliacaoid ?? 0);
                 const atual = mapa.get(ev.eventoid);
                 if (atual) {
                     if (!atual.topicos.includes(rotulo)) atual.topicos.push(rotulo);
+                    if (avId > 0 && !atual.avaliacaoids.includes(avId)) {
+                        atual.avaliacaoids = [...atual.avaliacaoids, avId];
+                    }
                     // Metodologias e conteúdos de todos os tópicos do evento.
                     atual.ev = {
                         ...atual.ev,
                         metodologiaids: [...new Set([...atual.ev.metodologiaids, ...ev.metodologiaids])],
                         conteudoids: [...new Set([...atual.ev.conteudoids, ...ev.conteudoids])],
+                        avaliacaoid: atual.ev.avaliacaoid || avId,
                     };
                     continue;
                 }
                 const evento = eventoPorId.get(ev.eventoid);
-                mapa.set(ev.eventoid, { eventoid: ev.eventoid, evento, iso: isoDoEvento(evento), topicos: [rotulo], ev, noPlano: true });
+                mapa.set(ev.eventoid, {
+                    eventoid: ev.eventoid,
+                    evento,
+                    iso: isoDoEvento(evento),
+                    topicos: [rotulo],
+                    ev,
+                    avaliacaoids: avId > 0 ? [avId] : [],
+                    noPlano: true,
+                });
             }
         });
         // Eventos reprogramados para esta unidade (lista de presença): entram no plano
@@ -157,8 +180,11 @@
             if (mapa.has(ev.eventoid)) continue;
             const evento = eventoPorId.get(ev.eventoid);
             const de = evento?.reprogramadode?.join(', ') ?? '';
+            const avId = Number(ev.avaliacaoid ?? 0);
             mapa.set(ev.eventoid, {
-                eventoid: ev.eventoid, evento, iso: isoDoEvento(evento), ev, noPlano: true, reprogramado: true,
+                eventoid: ev.eventoid, evento, iso: isoDoEvento(evento), ev,
+                avaliacaoids: avId > 0 ? [avId] : [],
+                noPlano: true, reprogramado: true,
                 topicos: [de ? `Reprogramado de ${de}` : 'Reprogramado para esta unidade'],
             });
         }
@@ -169,11 +195,18 @@
     let outrosEventos = $derived(plano.eventos
         .filter((e) => !eventosDoPlano.has(e.id))
         .map((e): ItemEvento => ({
-            eventoid: e.id, evento: e, iso: isoDoEvento(e), topicos: [], noPlano: false,
+            eventoid: e.id, evento: e, iso: isoDoEvento(e), topicos: [], avaliacaoids: [], noPlano: false,
             ev: { eventoid: e.id, metodologiaids: [], ementaids: [], conteudoids: [] },
         })));
 
     type Status = { rotulo: string; tom: 'sucesso' | 'aviso' | 'neutro' };
+    /** Status da lista de presença do evento. */
+    function statusLista(item: ItemEvento): Status {
+        const n = item.evento?.listaspresenca ?? 0;
+        if (n > 0) return { rotulo: n === 1 ? 'Registrada' : `${n} registradas`, tom: 'sucesso' };
+        return item.iso > hoje ? { rotulo: 'Agendada', tom: 'neutro' } : { rotulo: 'Pendente', tom: 'aviso' };
+    }
+
     /** Status do diário de aprendizagem do evento. */
     function statusDiario(item: ItemEvento): Status {
         const futuro = item.iso > hoje;
@@ -186,29 +219,35 @@
         return futuro ? { rotulo: 'Agendado', tom: 'neutro' } : { rotulo: 'Pendente', tom: 'aviso' };
     }
 
-    // ---- Avaliações com data (abertura do questionário, no fuso do site). ----
+    // ---- Avaliações com data (eventos da programação que contêm a avaliação). ----
 
     interface ItemAvaliacao {
         id: number;
+        eventoid: number;
         titulo: string;
         modalidade: string;
         iso: string;
-        abre: number;
-        fecha: number;
+        starttime: string;
+        endtime: string;
+        agenda: string;
+        eventoNome: string;
     }
 
-    let avaliacoes = $derived(plano.avaliacoes.vinculos.flatMap((v) => v.avaliacoes).map((a): ItemAvaliacao => {
-        let abre = 0;
-        let fecha = 0;
-        for (const id of a.quizids) {
-            const d = plano.quizdatas?.[id];
-            if (d && (d.timeopen || d.timeclose)) { abre = d.timeopen; fecha = d.timeclose; break; }
-        }
-        const ts = abre || fecha;
-        return {
-            id: a.id, titulo: a.sigla || a.title, modalidade: tiposAvaliacao.get(a.avaliacaotipoid) ?? '',
-            iso: ts ? isoNoFusoSite(ts) : '', abre, fecha,
-        };
+    let avaliacoes = $derived(plano.avaliacoes.vinculos.flatMap((v) => v.avaliacoes).flatMap((a): ItemAvaliacao[] => {
+        const eventos = plano.avaliacaoeventos?.[a.id] ?? [];
+        const titulo = a.sigla || a.title;
+        const modalidade = tiposAvaliacao.get(a.avaliacaotipoid) ?? '';
+        return eventos.map((ev) => ({
+            id: a.id,
+            eventoid: ev.eventoid,
+            titulo,
+            modalidade,
+            iso: ev.datacalendario || isoNoFusoSite(ev.data),
+            starttime: ev.starttime,
+            endtime: ev.endtime,
+            agenda: ev.agenda,
+            eventoNome: ev.nome,
+        }));
     }));
 
     // ---- Filtros e dias. ----
@@ -237,6 +276,7 @@
         for (const a of avaliacoes) if (a.iso) dia(a.iso).avaliacoes.push(a);
         for (const d of mapa.values()) {
             d.eventos = ordenarEventos(d.eventos);
+            d.avaliacoes.sort((a, b) => a.starttime.localeCompare(b.starttime) || a.titulo.localeCompare(b.titulo));
             const doPlano = d.eventos.filter((e) => e.noPlano);
             const status = doPlano.map(statusDiario);
             d.concluido = doPlano.length > 0 && status.every((s) => s.tom === 'sucesso');
@@ -622,8 +662,8 @@
                                             <span class="gs-cal-lista-item"><span class="gs-cal-ponto" class:gs-cal-ponto-fora={!item.noPlano}></span>
                                                 {item.evento?.starttime}–{item.evento?.endtime} · {item.evento?.nome}</span>
                                         {/each}
-                                        {#each v.avaliacoes as a (a.id)}
-                                            <span class="gs-cal-lista-item gs-cal-av"><FlaskOutline /> {a.titulo}</span>
+                                        {#each v.avaliacoes as a (`${a.id}-${a.eventoid}`)}
+                                            <span class="gs-cal-lista-item gs-cal-av"><FlaskOutline /> {a.titulo}{a.starttime ? ` · ${a.starttime}–${a.endtime}` : ''}</span>
                                         {/each}
                                     </span>
                                 </button>
@@ -667,6 +707,9 @@
                                                 {#each v.eventos as item (item.eventoid)}
                                                     <span class="gs-cal-semana-item">{item.evento?.starttime} {item.evento?.nome}</span>
                                                 {/each}
+                                                {#each v.avaliacoes as a (`${a.id}-${a.eventoid}`)}
+                                                    <span class="gs-cal-semana-item gs-cal-av">{a.starttime} {a.titulo}</span>
+                                                {/each}
                                             {/if}
                                         </button>
                                     {/if}
@@ -708,6 +751,8 @@
                         <ol class="gs-cal-linha-tempo" aria-labelledby={grupo.id}>
                         {#each grupo.itens as item (item.eventoid)}
                             {@const status = statusDiario(item)}
+                            {@const podeNovaLista = servicos.listapresenca && (item.evento?.listaspresenca ?? 0) === 0}
+                            {@const podeNovoDiario = servicos.diario && item.noPlano}
                             <li>
                                 <span class="gs-cal-marco" class:gs-cal-ponto-fora={!item.noPlano} aria-hidden="true"></span>
                                 <details class="gs-cal-evento">
@@ -725,10 +770,6 @@
                                                 <span><Selo tom="aviso" tamanho="sm">Diverge do cronograma de aprendizagem da turma ({totalDivergencias(item)})</Selo></span>
                                             {/if}
                                             <span class="sys-muted">{item.evento?.nome ?? 'Instrução que saiu da programação'}</span>
-                                            {#if item.evento}
-                                                {@const listas = item.evento.listaspresenca ?? 0}
-                                                <span class="gs-cal-linha-info"><ClipboardListOutline /> {listas === 1 ? '1 lista de presença' : `${listas} listas de presença`}</span>
-                                            {/if}
                                             {#each item.ev.metodologiaids as id (id)}
                                                 {@const m = metodologiaPorId.get(id)}
                                                 {#if m}<span class="gs-cal-linha-info"><UsersGroupOutline /> {comSigla(m.titulo, m.sigla)}</span>{/if}
@@ -736,27 +777,48 @@
                                             {#each item.ev.conteudoids as id (id)}
                                                 <span class="gs-cal-linha-info"><FileLinesOutline /> {conteudoPorId.get(id)?.titulo ?? SEM_DATA}</span>
                                             {/each}
+                                            {#each item.avaliacaoids as avId (avId)}
+                                                {@const av = avaliacaoPorId.get(avId)}
+                                                {#if av}
+                                                    <span class="gs-cal-linha-info gs-cal-linha-avaliacao">
+                                                        <FlaskOutline />
+                                                        <strong>{av.titulo}</strong>
+                                                        {#if av.modalidade}
+                                                            <Selo tom="info" tamanho="sm">{av.modalidade}</Selo>
+                                                        {/if}
+                                                    </span>
+                                                {/if}
+                                            {/each}
                                         </span>
                                         <span class="gs-cal-evento-seta" aria-hidden="true"><ChevronRightOutline /></span>
                                     </summary>
                                     <div class="gs-cal-evento-detalhe">
-                                        {#if item.noPlano}
+                                        {#if item.evento}
+                                            {@const lista = statusLista(item)}
                                             <p class="gs-cal-evento-status">
-                                                Diário de aprendizagem:
-                                                <Selo tom={status.tom} tamanho="sm">{status.rotulo}</Selo>
-                                                {#if comDiscente && item.ev.presenca === 'A'}
+                                                Lista de presença:
+                                                <Selo tom={lista.tom} tamanho="sm">{lista.rotulo}</Selo>
+                                                {#if comDiscente && item.ev.presenca === 'P'}
+                                                    <Selo tom="sucesso" tamanho="sm">Presente</Selo>
+                                                {:else if comDiscente && item.ev.presenca === 'A'}
                                                     <Selo tom="erro" tamanho="sm">Ausente</Selo>
                                                 {/if}
                                             </p>
                                         {/if}
-                                        {#if item.evento && aoNovoServico && (servicos.listapresenca || (servicos.diario && item.noPlano))}
+                                        {#if item.noPlano}
+                                            <p class="gs-cal-evento-status">
+                                                Diário de aprendizagem:
+                                                <Selo tom={status.tom} tamanho="sm">{status.rotulo}</Selo>
+                                            </p>
+                                        {/if}
+                                        {#if item.evento && aoNovoServico && (podeNovaLista || podeNovoDiario)}
                                             <div class="gs-cal-evento-acoes">
-                                                {#if servicos.listapresenca}
+                                                {#if podeNovaLista}
                                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="dialog"
                                                         onclick={() => aoNovoServico('listapresenca', item.eventoid)}>
                                                         <ClipboardListOutline /> Nova lista de presença</button>
                                                 {/if}
-                                                {#if servicos.diario && item.noPlano}
+                                                {#if podeNovoDiario}
                                                     <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" aria-haspopup="dialog"
                                                         onclick={() => aoNovoServico('diario', item.eventoid)}>
                                                         <PenOutline /> Novo diário de aprendizagem</button>
@@ -828,16 +890,20 @@
         </h5>
         <div class="gs-cal-acordeao-corpo">
         <ul class="gs-cal-itens">
-            {#each avaliacoesDoMes as a (a.id)}
+            {#each avaliacoesDoMes as a (`${a.id}-${a.eventoid}`)}
                 <li>
                     <button type="button" class="gs-cal-item" onclick={() => mostrarNoCalendario(a.iso)}
                         aria-label={`${a.titulo}, ${dataIso(a.iso)}: mostrar no calendário`}>
                         <strong><ClipboardCheckOutline /> {a.titulo}</strong>
                         <span><CalendarMonthOutline /> {dataIso(a.iso)}</span>
-                        <span><ClockOutline /> {[a.abre ? horaCurta(a.abre) : '', a.fecha ? horaCurta(a.fecha) : ''].filter(Boolean).join(' – ') || SEM_DATA}</span>
+                        <span><ClockOutline /> {a.starttime && a.endtime ? `${a.starttime} – ${a.endtime}` : SEM_DATA}</span>
                         <ChevronRightOutline />
                     </button>
-                    {#if a.modalidade}<p class="sys-muted gs-cal-item-nota">{a.modalidade}</p>{/if}
+                    {#if a.modalidade || a.agenda || a.eventoNome}
+                        <p class="sys-muted gs-cal-item-nota">
+                            {[a.modalidade, a.agenda, a.eventoNome].filter(Boolean).join(' · ')}
+                        </p>
+                    {/if}
                 </li>
             {:else}
                 <li class="sys-muted">Nenhuma avaliação com data neste mês.</li>
@@ -1623,9 +1689,13 @@
     }
     .gs-cal-linha-info {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.4rem;
         font-size: 0.88rem;
+    }
+    .gs-cal-linha-avaliacao :global(svg) {
+        color: var(--gs-cal-avaliacao);
     }
     .gs-cal-evento-seta {
         align-self: center;

@@ -68,6 +68,8 @@ export interface EventoTopico {
     metodologiaids: number[];
     ementaids: number[];
     conteudoids: number[];
+    /** Avaliação da unidade vinculada ao evento no cronograma (0 = sem avaliação). */
+    avaliacaoid?: number;
     /** Cronograma de aprendizagem do discente escolhido no evento (null sem registro ou sem discente). */
     discente?: PlanoDiscenteEvento | null;
     /** O discente escolhido está presente numa lista do evento (o registro pode nascer pelo plano). */
@@ -228,8 +230,16 @@ export interface Plano {
     edicaobloqueada?: boolean;
     /** Legendas da modalidade Fatos observados (só para quem edita a unidade). */
     fatos?: { id: number; titulo: string; sigla: string }[];
-    /** Abertura e fechamento dos questionários das avaliações (0 = sem data). */
-    quizdatas?: Record<number, { timeopen: number; timeclose: number }>;
+    /** Eventos da programação que contêm cada avaliação do vínculo (avaliacaoid => lista de eventos). */
+    avaliacaoeventos?: Record<number, {
+        eventoid: number;
+        nome: string;
+        data: number;
+        datacalendario?: string;
+        starttime: string;
+        endtime: string;
+        agenda: string;
+    }[]>;
 }
 
 /**

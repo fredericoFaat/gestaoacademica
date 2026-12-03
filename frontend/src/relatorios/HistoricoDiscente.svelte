@@ -1,59 +1,84 @@
 <script lang="ts">
-    import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
-    import { BookOpenOutline, FileLinesOutline } from 'flowbite-svelte-icons';
-    import AcompanhamentoInformes from './AcompanhamentoInformes.svelte';
-    import Selo from '../lib/ui/Selo.svelte';
-    /**
-     * Relatório discente (atalho do cartão de Relatório, §1), no drawer
-     * do assistente — o mesmo das telas de neuroaprendizagem e de questionários.
-     *
-     * A tela mostra a **situação acadêmica**: curso acadêmico, unidade didática
-     * e conteúdo de aprendizagem, alterada pela gestão (`manage`) e registrada
-     * apenas na trilha de auditoria SHA-256 — não existe linha do tempo própria
-     * (§10).
-     *
-     * O estudante é quem está em uma subturma: a lista sai da mesma base que a
-     * entrega da enquete usa.
-     */
+    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import {
+        BookOpenOutline,
+        CalendarMonthOutline,
+        CalendarWeekOutline,
+        ChartMixedOutline,
+        CheckCircleOutline,
+        ChevronLeftOutline,
+        ChevronRightOutline,
+        ClipboardCheckOutline,
+        ClipboardListOutline,
+        DotsHorizontalOutline,
+        EditOutline,
+        ExclamationCircleOutline,
+        GraduationCapOutline,
+        HomeOutline,
+        LayersOutline,
+        QuestionCircleOutline,
+        UserCircleOutline,
+        UserOutline,
+        UsersGroupOutline,
+    } from 'flowbite-svelte-icons';
+    import type { EChartsOption } from 'echarts';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
-    import { dataDoDia, dataCurta, SEM_DATA } from '../lib/datas';
+    import { dataCurta, dataDoCalendario, dataHora, isoNoFusoSite, SEM_DATA } from '../lib/datas';
+    import { paginaEfetiva, paginar, POR_PAGINA, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import Kpi from './paineis/Kpi.svelte';
-    import CartaoPainel from './dashboard/CartaoPainel.svelte';
-    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
+    import Selo from '../lib/ui/Selo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
+    import EChart from '../lib/graficos/EChart.svelte';
+    import { tema } from '../lib/graficos/tema';
     import PainelFrequenciaDiscente from './paineis/PainelFrequenciaDiscente.svelte';
     import type { FrequenciaUnidade, PresencaDiscente, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
-    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
+    import type { RelatorioQuestionarios } from './questionarios/tipos';
 
+    /**
+     * Relatório discente (§1 / Painel Educacional do Discente): visão consolidada
+     * por discente, curso acadêmico e unidade didática, organizada em Visão Geral
+     * e seções dedicadas (Frequência, Programação, Plano de Aprendizagem, Ementas
+     * e Conteúdos, Diários de Aprendizagem, Diários de Rotina, Questionários e
+     * Avaliações e Notas). Somente leitura.
+     */
     let {
         config,
         naPagina = false,
         aoFechar = () => {},
-        mostrarDiagnostico = false,
     }: {
         config: ConfigApp;
-        /** Mantido por compatibilidade: a situação acadêmica é só leitura aqui. */
         podeGerir?: boolean;
-        /**
-         * Mostra o Diagnóstico discente no fim do
-         * histórico. A leitura segue a chave do Perfil cognitivo (`rel_neuro`,
-         * `diagnostico_*`/`questionarios_*`/`cognitivo_*`): quem vê só o
-         * histórico não recebe o bloco, em vez de ver um erro de permissão.
-         */
         mostrarDiagnostico?: boolean;
-        /**
-         * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
-         * preso — a navegação da página continua disponível.
-         */
         naPagina?: boolean;
         aoFechar?: () => void;
     } = $props();
 
     type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
+    type SecaoRelatorio =
+        | 'geral'
+        | 'frequencia'
+        | 'programacao'
+        | 'plano'
+        | 'ementas'
+        | 'diarios'
+        | 'rotinas'
+        | 'questionarios'
+        | 'avaliacoes';
+
+    const SECOES: { chave: SecaoRelatorio; rotulo: string }[] = [
+        { chave: 'geral', rotulo: 'Visão Geral' },
+        { chave: 'frequencia', rotulo: 'Frequência' },
+        { chave: 'programacao', rotulo: 'Programação' },
+        { chave: 'plano', rotulo: 'Plano de Aprendizagem' },
+        { chave: 'ementas', rotulo: 'Ementas e Conteúdos' },
+        { chave: 'diarios', rotulo: 'Diários de Aprendizagem' },
+        { chave: 'rotinas', rotulo: 'Diários de Rotina' },
+        { chave: 'questionarios', rotulo: 'Questionários' },
+        { chave: 'avaliacoes', rotulo: 'Avaliações e Notas' },
+    ];
 
     interface Usuario {
         id: number;
@@ -71,10 +96,6 @@
         situacao: Situacao;
     }
 
-    /**
-     * Ementa da unidade: tem situação acadêmica própria e agrupa os conteúdos
-     * curriculares que a citam. O conteúdo pode estar em mais de uma ementa.
-     */
     interface Ementa {
         id: number;
         nome: string;
@@ -91,23 +112,38 @@
         cargahoraria: number;
         descricao?: string;
         tipo?: string;
+        tiponome?: string;
         modulo?: string;
         periodo?: string;
         campo?: string;
         prerequisitos?: number[];
+        courseids?: number[];
         situacao: Situacao;
         nota: number | null;
-        /** Lista plana (resumo e busca do `situacaoAtual`). */
         conteudos: Conteudo[];
         ementas: Ementa[];
+    }
+
+    interface AvaliacaoCurricular {
+        id: number;
+        nome: string;
+        descricao: string;
+        sigla: string;
+        unidadeids: number[];
+        unidades: string[];
+        ementaids: number[];
+        ementas: string[];
+        tipos: string[];
+        quizids: number[];
+        quizzes?: { id: number; nome: string; courseid: number }[];
     }
 
     interface VinculoPedagogico {
         id: number;
         nome: string;
         projeto: { id: number; nome: string; sigla: string; descricao: string; frequencia: number } | null;
-        curriculo: { id: number; nome: string; descricao: string; datainicio: number; unidades: { id: number; nome: string; codigo: string; descricao?: string; tipo?: string; modulo?: string; periodo?: string; campo?: string; prerequisitos?: number[]; cargahoraria: number }[] } | null;
-        avaliacoes_curriculares: { id: number; nome: string; descricao: string; sigla: string; unidadeids: number[]; unidades: string[]; ementaids: number[]; ementas: string[]; tipos: string[]; quizids: number[] }[];
+        curriculo: { id: number; nome: string; descricao: string; datainicio: number; unidades: Unidade[] } | null;
+        avaliacoes_curriculares: AvaliacaoCurricular[];
         perfilid: number;
         especialidadeids: number[];
     }
@@ -116,31 +152,64 @@
         id: number;
         nome: string;
         codigo: string;
-        /** Cursos do Moodle dos currículos do curso — ponte com listas e diários. */
         courseids?: number[];
         vinculos: VinculoPedagogico[];
         unidades: Unidade[];
     }
 
-    interface Avaliacao {
+    interface UnidadeRef {
         id: number;
-        unidadeid: number;
-        unidade: string;
-        ementaid: number;
-        ementa: string;
-        avaliacaoid: number;
-        avaliacao: string;
-        nota: number | null;
+        nome: string;
+        sigla?: string;
     }
 
-    interface Evento {
+    interface ProgramacaoEvento {
         id: number;
+        programacaoid: number;
+        agendaid: number;
+        agenda: string;
+        modalidade: string;
+        cursoid: number;
+        projetoid: number;
+        projeto: string;
         data: number;
+        datacalendario: string;
+        starttime: string;
+        endtime: string;
+        nome: string;
+        unidadeids: number[];
+        unidades: UnidadeRef[];
+        reprogramadopara: UnidadeRef[];
+        unidadesefetivas: number[];
+        subturmas: string[];
+        docentes: string[];
+        temlista: boolean;
+        temdiario: boolean;
+    }
+
+    interface EventoLista {
+        id: number;
+        eventoid?: number;
+        data: number;
+        datacalendario?: string;
         nome: string;
         starttime: string;
         endtime: string;
-        /** Unidades didáticas do evento na lista (o diário não as traz). */
         unidadeids?: number[];
+        unidades?: UnidadeRef[];
+    }
+
+    interface ParecerItem {
+        usuario: string;
+        parecer: string;
+        timemodified: number;
+    }
+
+    interface EtapaAtual {
+        ordem: number;
+        tipo: string;
+        usuario?: string;
+        situacao?: string;
     }
 
     interface ListaPresenca {
@@ -148,31 +217,34 @@
         listaid: number;
         enqueteid: number;
         titulo: string;
-        /** Curso do Moodle da lista (o filtro por curso acadêmico usa o id). */
+        tipo?: string;
         cursoid: number;
         curso: string;
+        projetoid?: number;
         projeto: string;
         arquivada: boolean;
+        etapaatual?: EtapaAtual | null;
         data: number;
         presenca: string;
         motivo: string;
         motivosigla: string;
         observacoes: string;
-        /** Observação do discente nesta lista (inclui as justificativas de retificação). */
         observacao: string;
-        /** Presença retificada no Relatório por discente; `presenca` já é a efetiva. */
         retificada: boolean;
         presencaoriginal: string;
-        /** Docente designado (ou "Docente ausente"). */
         docente: string;
-        /** Unidade da reprogramação (vazio = sem reprogramação). */
+        docenteausente?: boolean;
+        encaminhador?: string;
+        responsavel?: string;
+        unidadereprogramadaid?: number;
         reprogramacao: string;
         acessoirregular: boolean;
         presencadeturma: boolean;
-        eventos: Evento[];
+        tempolimite?: number;
+        eventos: EventoLista[];
+        pareceres?: ParecerItem[];
     }
 
-    /** Frequência do discente num curso acadêmico (regra única do plugin). */
     interface FrequenciaCurso {
         cursoid: number;
         curso: string;
@@ -182,218 +254,845 @@
         listas: PresencaDiscente[];
     }
 
+    interface ItemRotulo {
+        id: number;
+        titulo?: string;
+        title?: string;
+        sigla?: string;
+    }
+
+    interface PlanoItem {
+        id: number;
+        cursoid: number;
+        unidadeid: number;
+        courseid: number;
+        curso: string;
+        sectionid: number;
+        topiconumero: number;
+        topico: string;
+        eventoid: number;
+        evento: string;
+        data: number;
+        datacalendario: string;
+        starttime: string;
+        endtime: string;
+        agenda: string;
+        metodologias: ItemRotulo[];
+        ementas: ItemRotulo[];
+        conteudos: ItemRotulo[];
+        avaliacao: { id: number; titulo: string; sigla: string } | null;
+        presenca: string;
+        temdiario: boolean;
+    }
+
+    interface PlanosPayload {
+        itens: PlanoItem[];
+        progresso: Record<number, Record<number, { feitos: number; total: number }>>;
+        competencias: Record<number, { id: number; titulo: string; sigla: string }[]>;
+    }
+
     interface Diario {
         id: number;
         diarioid: number;
-        enqueteid: number;
         titulo: string;
-        /** Curso do Moodle do diário (o filtro por curso acadêmico usa o id). */
         cursoid: number;
         curso: string;
-        arquivado: boolean;
+        cursoprogramacaoid?: number;
         data: number;
+        dataevento?: number;
+        datacalendario?: string;
+        starttime?: string;
+        endtime?: string;
+        agenda?: string;
+        registradopor: string;
+        semdesignacao?: boolean;
+        docentenome?: string;
         observacao: string;
+        unidadeids?: number[];
+        unidades?: ItemRotulo[];
         fatos: string[];
         fatosiglas: string[];
-        eventos: Evento[];
+        fatosdetalhe?: ItemRotulo[];
+        eventos: EventoLista[];
         ementas: string[];
         conteudos: string[];
         metodologias: string[];
+        metodologiasdetalhe?: ItemRotulo[];
+    }
+
+    interface RegistroRotina {
+        id: number;
+        data: number;
+        datacalendario: string;
+        descricao: string;
+        legendas: ItemRotulo[];
+        turmaid: number;
+        turma: string;
+        subturmas: string[];
+        unidadeids: number[];
+        unidades: UnidadeRef[];
+    }
+
+    interface DiarioRotina {
+        id: number;
+        rotinaid: number;
+        title: string;
+        modalidadenome: string;
+        tiponome: string;
+        cursoid: number;
+        curso: string;
+        dias: string[];
+        criadopor: string;
+        timecreated: number;
+        arquivada: boolean;
+        arquivadaem: number;
+        etapaatual: EtapaAtual | null;
+        etapasconcluidas: number;
+        etapastotal: number;
+        pareceres: ParecerItem[];
+        registros: RegistroRotina[];
+    }
+
+    interface AvaliacaoNota {
+        id: number;
+        unidadeid: number;
+        unidade: string;
+        ementaid: number;
+        ementa: string;
+        avaliacaoid: number;
+        avaliacao: string;
+        sigla?: string;
+        quizid?: number;
+        quiz?: string;
+        timemodified?: number;
+        nota: number | null;
     }
 
     interface Relatorio {
         usuario: Usuario;
         cursos: CursoAcademico[];
-        avaliacoes: Avaliacao[];
-        resumo: {
-            cursos: number;
-            unidades: number;
-            ementas: number;
-            conteudos: number;
-            concluidos: number;
-            em_andamento: number;
-            avaliacoes: number;
-        };
+        avaliacoes: AvaliacaoNota[];
         listas_presenca: ListaPresenca[];
         frequencia?: FrequenciaCurso[];
         diarios: Diario[];
+        programacao?: ProgramacaoEvento[];
+        planos?: PlanosPayload;
+        rotinas?: DiarioRotina[];
+        questionarios?: RelatorioQuestionarios;
     }
 
-    const ROTULOS: Record<Situacao, string> = {
+    const ROTULOS_SITUACAO: Record<Situacao, string> = {
         concluido: 'Concluído',
         em_andamento: 'Em andamento',
         nao_concluido: 'Não concluído',
     };
 
+    const hojeIso = isoNoFusoSite(Math.floor(Date.now() / 1000));
 
     let painel = $state<HTMLElement>();
+    let secao = $state<SecaoRelatorio>('geral');
     let usuarios = $state<Usuario[]>([]);
     let carregandoUsuarios = $state(true);
     let usuarioId = $state(0);
     let relatorio = $state<Relatorio | null>(null);
     let carregando = $state(false);
     let erro = $state('');
-    let aviso = $state('');
 
-    // Bottom navigation do histórico: a situação acadêmica atual e o
-    // Acompanhamento (informes ligados ao discente escolhido).
-    let aba = $state<'historico' | 'acompanhamento'>('historico');
-
-
-    // Filtro por curso acadêmico do discente (0 = todos). Restringe a situação
-    // acadêmica, as notas às unidades do curso e as listas/diários pelo curso
-    // do Moodle dos currículos do vínculo — que é o curso gravado neles.
+    // Filtros principais: curso acadêmico e unidade didática.
     let cursoFiltro = $state(0);
-    // Frequência por curso acadêmico, no filtro de curso da tela.
-    let frequenciasFiltradas = $derived((relatorio?.frequencia ?? [])
-        .filter((item) => !cursoFiltro || item.cursoid === cursoFiltro));
+    let unidadeFiltro = $state(0);
+    let incluirRotinasGerais = $state(false);
 
-    let cursosVisiveis = $derived(
-        (relatorio?.cursos ?? []).filter((curso) => !cursoFiltro || curso.id === cursoFiltro),
-    );
-    let cursosMoodleDoFiltro = $derived(new Set(
-        (relatorio?.cursos ?? [])
-            .filter((curso) => curso.id === cursoFiltro)
-            .flatMap((curso) => curso.courseids ?? []),
-    ));
-    let unidadesDoFiltro = $derived(
-        new Set(cursosVisiveis.flatMap((curso) => curso.unidades.map((unidade) => unidade.id))),
-    );
-    let listasFiltradas = $derived((relatorio?.listas_presenca ?? []).filter(
-        (lista) => !cursoFiltro || cursosMoodleDoFiltro.has(lista.cursoid)));
-    let diariosFiltrados = $derived((relatorio?.diarios ?? []).filter(
-        (diario) => !cursoFiltro || cursosMoodleDoFiltro.has(diario.cursoid)));
-    let avaliacoesFiltradas = $derived((relatorio?.avaliacoes ?? []).filter(
-        (avaliacao) => !cursoFiltro || unidadesDoFiltro.has(avaliacao.unidadeid)));
+    // Toggle da tabela de programação na Visão Geral e na aba Programação.
+    let preferenciaEventos = $state<'auto' | 'proximos' | 'todos'>('auto');
 
-    /** Resumo do topo no recorte do curso — a mesma conta de `resumo()` no serviço. */
-    let resumoVisivel = $derived.by(() => {
-        const vazio = { cursos: 0, unidades: 0, ementas: 0, conteudos: 0, concluidos: 0, em_andamento: 0, avaliacoes: 0 };
-        if (!relatorio) {
-            return vazio;
-        }
-        if (!cursoFiltro) {
-            return relatorio.resumo;
-        }
-        const resumo = { ...vazio, cursos: cursosVisiveis.length, avaliacoes: avaliacoesFiltradas.length };
-        const contar = (situacao: Situacao): void => {
-            if (situacao === 'concluido') {
-                resumo.concluidos++;
-            } else if (situacao === 'em_andamento') {
-                resumo.em_andamento++;
-            }
-        };
-        for (const curso of cursosVisiveis) {
-            for (const unidade of curso.unidades) {
-                resumo.unidades++;
-                contar(unidade.situacao);
-                for (const ementa of unidade.ementas) {
-                    resumo.ementas++;
-                    contar(ementa.situacao);
-                }
-                for (const conteudo of unidade.conteudos) {
-                    resumo.conteudos++;
-                    contar(conteudo.situacao);
-                }
-            }
-        }
-        return resumo;
-    });
-
-    /** Unidades do recorte, com o curso de origem (o cartão mostra o curso em "todos"). */
-    let unidadesDesempenho = $derived(cursosVisiveis.flatMap((curso) =>
-        curso.unidades.map((unidade) => ({ curso, unidade }))));
-    let nomeCursoFiltro = $derived(
-        (relatorio?.cursos ?? []).find((curso) => curso.id === cursoFiltro)?.nome ?? '',
-    );
-    /** Nome do discente escolhido, para o texto do Acompanhamento. */
-    let nomeUsuario = $derived(usuarios.find((item) => item.id === usuarioId)?.nome ?? '');
-
-    /** Colunas do cartão: as avaliações da unidade (linha sem recorte de ementa). */
-    let colunasAvaliacao = $derived.by(() => {
-        const mapa = new Map<number, string>();
-        for (const avaliacao of avaliacoesFiltradas) {
-            if (avaliacao.avaliacaoid > 0 && avaliacao.ementaid === 0) {
-                mapa.set(avaliacao.avaliacaoid, avaliacao.avaliacao);
-            }
-        }
-        return [...mapa.entries()]
-            .map(([id, nome]) => ({ id, nome }))
-            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    });
-
-    /** Notas por unidade: a da própria unidade (`avaliacaoid = 0`) e as das avaliações. */
-    let notasPorUnidade = $derived.by(() => {
-        const mapa = new Map<number, { unidade: number | null; avaliacoes: Map<number, number | null> }>();
-        for (const avaliacao of avaliacoesFiltradas) {
-            if (avaliacao.ementaid !== 0) {
-                continue;
-            }
-            const registro = mapa.get(avaliacao.unidadeid)
-                ?? { unidade: null, avaliacoes: new Map<number, number | null>() };
-            if (avaliacao.avaliacaoid > 0) {
-                registro.avaliacoes.set(avaliacao.avaliacaoid, avaliacao.nota);
-            } else {
-                registro.unidade = avaliacao.nota;
-            }
-            mapa.set(avaliacao.unidadeid, registro);
-        }
-        return mapa;
-    });
-
-    /** Presenças por unidade: listas que incluem a unidade e as presenciais. */
-    let presencasPorUnidade = $derived.by(() => {
-        const mapa = new Map<number, { presencas: number; total: number }>();
-        for (const lista of listasFiltradas) {
-            const unidades = new Set(lista.eventos.flatMap((evento) => evento.unidadeids ?? []));
-            for (const unidadeid of unidades) {
-                const registro = mapa.get(unidadeid) ?? { presencas: 0, total: 0 };
-                registro.total++;
-                if (lista.presenca === 'P') {
-                    registro.presencas++;
-                }
-                mapa.set(unidadeid, registro);
-            }
-        }
-        return mapa;
-    });
-
-    // Listas de presença e diários paginam de 5 em 5, como as listas de
-    // Cadastrados (§6). A página volta à primeira ao trocar de discente ou filtro.
+    // Paginação das listas longas (5 itens por página, §6/§16).
+    let paginaResumoEventos = $state(1);
+    let paginaProgramacao = $state(1);
     let paginaListas = $state(1);
     let paginaDiarios = $state(1);
+    let paginaRotinas = $state(1);
+
     let assinaturaRelatorio = $state('');
     $effect(() => {
         const assinatura = relatorio ? String(relatorio.usuario.id) : '';
         if (assinatura !== assinaturaRelatorio) {
             assinaturaRelatorio = assinatura;
             cursoFiltro = 0;
-            paginaListas = 1;
-            paginaDiarios = 1;
+            unidadeFiltro = 0;
+            incluirRotinasGerais = false;
+            preferenciaEventos = 'auto';
+            resetarPaginas();
         }
     });
 
+    function resetarPaginas(): void {
+        paginaResumoEventos = 1;
+        paginaProgramacao = 1;
+        paginaListas = 1;
+        paginaDiarios = 1;
+        paginaRotinas = 1;
+    }
 
-    let totalListas = $derived(totalPaginas(listasFiltradas));
-    let paginaAtualListas = $derived(paginaEfetiva(paginaListas, totalListas));
+    // ---- Recorte por curso e unidade didática ----
+
+    let cursosVisiveis = $derived(
+        (relatorio?.cursos ?? []).filter((curso) => !cursoFiltro || curso.id === cursoFiltro),
+    );
+
+    /** Unidades disponíveis no seletor, conforme o curso escolhido. */
+    let unidadesDisponiveis = $derived.by(() => {
+        const mapa = new Map<number, Unidade>();
+        for (const curso of cursosVisiveis) {
+            for (const unidade of curso.unidades) {
+                if (!mapa.has(unidade.id)) {
+                    mapa.set(unidade.id, unidade);
+                }
+            }
+        }
+        return [...mapa.values()];
+    });
+
+    let unidadePorId = $derived(new Map(unidadesDisponiveis.map((u) => [u.id, u])));
+
+    /** Unidades efetivamente no recorte (com o curso de origem). */
+    let unidadesRecorte = $derived.by(() => {
+        const lista: { curso: CursoAcademico; unidade: Unidade }[] = [];
+        const vistas = new Set<number>();
+        for (const curso of cursosVisiveis) {
+            for (const unidade of curso.unidades) {
+                if (unidadeFiltro && unidade.id !== unidadeFiltro) {
+                    continue;
+                }
+                if (!cursoFiltro && vistas.has(unidade.id)) {
+                    continue;
+                }
+                vistas.add(unidade.id);
+                lista.push({ curso, unidade });
+            }
+        }
+        return lista;
+    });
+
+    let unidadesIdsRecorte = $derived(new Set(unidadesRecorte.map((item) => item.unidade.id)));
+
+    let projetosDoFiltro = $derived(new Set(
+        cursosVisiveis.flatMap((curso) =>
+            curso.vinculos.map((v) => v.projeto?.id ?? 0).filter((id) => id > 0),
+        ),
+    ));
+
+    let cursosMoodleDoFiltro = $derived(new Set(
+        cursosVisiveis.flatMap((curso) => curso.courseids ?? []),
+    ));
+
+    let nomeCursoFiltro = $derived(
+        (relatorio?.cursos ?? []).find((c) => c.id === cursoFiltro)?.nome ?? '',
+    );
+    let nomeUnidadeFiltro = $derived(
+        unidadesDisponiveis.find((u) => u.id === unidadeFiltro)?.nome ?? '',
+    );
+
+    // ---- 1. Programação da unidade didática com os eventos ----
+
+    let programacaoFiltrada = $derived((relatorio?.programacao ?? []).filter((ev) => {
+        if (cursoFiltro > 0 && ev.cursoid > 0 && ev.cursoid !== cursoFiltro) {
+            return false;
+        }
+        if (unidadeFiltro > 0) {
+            return ev.unidadesefetivas.includes(unidadeFiltro);
+        }
+        return ev.unidadesefetivas.some((uid) => unidadesIdsRecorte.has(uid));
+    }));
+
+    function isoDoEvento(ev: { datacalendario?: string; data: number }): string {
+        return ev.datacalendario || (ev.data > 0 ? isoNoFusoSite(ev.data) : '');
+    }
+
+    let proximosEventos = $derived(
+        programacaoFiltrada.filter((ev) => {
+            const iso = isoDoEvento(ev);
+            return iso !== '' && iso >= hojeIso;
+        }),
+    );
+
+    let modoEventosEfetivo = $derived<'proximos' | 'todos'>(
+        preferenciaEventos === 'auto'
+            ? (proximosEventos.length > 0 ? 'proximos' : 'todos')
+            : preferenciaEventos,
+    );
+
+    let programacaoResumoLista = $derived(
+        modoEventosEfetivo === 'proximos' ? proximosEventos : programacaoFiltrada,
+    );
+    let totalPagResumoEventos = $derived(totalPaginas(programacaoResumoLista));
+    let paginaAtualResumoEventos = $derived(paginaEfetiva(paginaResumoEventos, totalPagResumoEventos));
+    let programacaoResumoVisivel = $derived(paginar(programacaoResumoLista, paginaAtualResumoEventos));
+
+    let totalPagProgramacao = $derived(totalPaginas(programacaoFiltrada));
+    let paginaAtualProgramacao = $derived(paginaEfetiva(paginaProgramacao, totalPagProgramacao));
+    let programacaoVisivel = $derived(paginar(programacaoFiltrada, paginaAtualProgramacao));
+
+    // ---- 2. Frequência da unidade didática e listas de presença ----
+
+    let frequenciasFiltradas = $derived.by(() => {
+        const base = (relatorio?.frequencia ?? []).filter((item) => !cursoFiltro || item.cursoid === cursoFiltro);
+        if (!unidadeFiltro) {
+            return base;
+        }
+        return base
+            .map((item) => ({
+                ...item,
+                unidades: item.unidades.filter((u) => u.id === unidadeFiltro),
+                listas: item.listas.filter((l) => (l.unidadeids ?? []).includes(unidadeFiltro)),
+            }))
+            .filter((item) => item.unidades.length > 0);
+    });
+
+    /** Unidades consolidadas para o card de barras da Visão Geral. */
+    let frequenciaUnidadesResumo = $derived.by(() => {
+        const mapa = new Map<number, {
+            id: number;
+            rotulo: string;
+            percentual: number | null;
+            situacao: FrequenciaUnidade['situacao'];
+        }>();
+        for (const item of frequenciasFiltradas) {
+            for (const u of item.unidades) {
+                const codigo = unidadePorId.get(u.id)?.codigo ?? '';
+                const rotulo = codigo && codigo !== u.nome ? `${u.nome} (${codigo})` : u.nome;
+                if (!mapa.has(u.id)) {
+                    mapa.set(u.id, {
+                        id: u.id,
+                        rotulo,
+                        percentual: u.percentual,
+                        situacao: u.situacao,
+                    });
+                }
+            }
+        }
+        return [...mapa.values()];
+    });
+
+    /** Ausências por motivo agregadas no recorte atual para o donut da Visão Geral. */
+    interface MotivoAusenciaResumo {
+        chave: string;
+        sigla: string;
+        nome: string;
+        rotulo: string;
+        quantidade: number;
+        percentual: number;
+        cor: string;
+    }
+
+    let ausenciasMotivosResumo = $derived.by((): MotivoAusenciaResumo[] => {
+        const listas = frequenciasFiltradas.flatMap((f) => f.listas);
+        const ausentes = listas.filter((l) => l.presenca === 'A');
+        const mapa = new Map<string, { sigla: string; nome: string; rotulo: string; quantidade: number }>();
+        for (const linha of ausentes) {
+            const chave = linha.motivo || linha.motivosigla || '';
+            const sigla = linha.motivosigla || '';
+            const nome = linha.motivo || 'Sem motivo informado';
+            const rotulo = sigla && linha.motivo ? `${sigla} · ${linha.motivo}` : nome;
+            const atual = mapa.get(chave) ?? { sigla, nome, rotulo, quantidade: 0 };
+            atual.quantidade++;
+            mapa.set(chave, atual);
+        }
+        const total = ausentes.length;
+        const paleta = tema().paleta;
+        return [...mapa.entries()]
+            .map(([chave, item], idx) => ({
+                chave: chave || 'sem-motivo',
+                sigla: item.sigla,
+                nome: item.nome,
+                rotulo: item.rotulo,
+                quantidade: item.quantidade,
+                percentual: total ? Math.round((item.quantidade * 1000) / total) / 10 : 0,
+                cor: paleta[idx % paleta.length],
+            }))
+            .sort((a, b) => b.quantidade - a.quantidade || a.rotulo.localeCompare(b.rotulo));
+    });
+
+    let totalAusenciasResumo = $derived(
+        ausenciasMotivosResumo.reduce((soma, item) => soma + item.quantidade, 0),
+    );
+
+    let opcaoDonutAusencias = $derived.by((): EChartsOption => {
+        const t = tema();
+        return {
+            animation: false,
+            aria: { enabled: true },
+            tooltip: { trigger: 'item', confine: true, formatter: '{b}: {c} ({d}%)' },
+            series: [
+                {
+                    type: 'pie',
+                    radius: ['62%', '90%'],
+                    center: ['50%', '50%'],
+                    avoidLabelOverlap: true,
+                    label: { show: false },
+                    labelLine: { show: false },
+                    itemStyle: { borderColor: t.superficie, borderWidth: 2 },
+                    emphasis: { scale: true, scaleSize: 3 },
+                    data: ausenciasMotivosResumo.map((item) => ({
+                        name: item.rotulo,
+                        value: item.quantidade,
+                        itemStyle: { color: item.cor },
+                    })),
+                },
+            ],
+        };
+    });
+
+    function listaPertenceAoRecorte(lista: ListaPresenca): boolean {
+        if (cursoFiltro > 0) {
+            const matchCurso = cursosMoodleDoFiltro.has(lista.cursoid)
+                || ((lista.projetoid ?? 0) > 0 && projetosDoFiltro.has(lista.projetoid ?? 0));
+            if (!matchCurso) {
+                return false;
+            }
+        }
+        if (unidadeFiltro > 0) {
+            const nosEventos = lista.eventos.some((ev) => (ev.unidadeids ?? []).includes(unidadeFiltro));
+            return nosEventos || lista.unidadereprogramadaid === unidadeFiltro;
+        }
+        if (cursoFiltro > 0) {
+            const temAlgumaUnidade = lista.eventos.some((ev) =>
+                (ev.unidadeids ?? []).some((uid) => unidadesIdsRecorte.has(uid)));
+            return temAlgumaUnidade || cursosMoodleDoFiltro.has(lista.cursoid);
+        }
+        return true;
+    }
+
+    let listasFiltradas = $derived((relatorio?.listas_presenca ?? []).filter(listaPertenceAoRecorte));
+    let totalPagListas = $derived(totalPaginas(listasFiltradas));
+    let paginaAtualListas = $derived(paginaEfetiva(paginaListas, totalPagListas));
     let listasVisiveis = $derived(paginar(listasFiltradas, paginaAtualListas));
 
-    let totalDiarios = $derived(totalPaginas(diariosFiltrados));
-    let paginaAtualDiarios = $derived(paginaEfetiva(paginaDiarios, totalDiarios));
+    // ---- 3. Plano de aprendizagem, diários de aprendizagem e diários de rotina ----
+
+    let planosFiltrados = $derived((relatorio?.planos?.itens ?? []).filter((item) => {
+        if (cursoFiltro > 0 && item.cursoid !== cursoFiltro) {
+            return false;
+        }
+        if (unidadeFiltro > 0) {
+            return item.unidadeid === unidadeFiltro;
+        }
+        return unidadesIdsRecorte.has(item.unidadeid);
+    }));
+
+    function planosDaUnidade(cursoid: number, unidadeid: number): PlanoItem[] {
+        return planosFiltrados.filter((item) => item.unidadeid === unidadeid && (!cursoFiltro || item.cursoid === cursoid));
+    }
+
+    let diariosFiltrados = $derived((relatorio?.diarios ?? []).filter((diario) => {
+        if (cursoFiltro > 0) {
+            const matchCurso = cursosMoodleDoFiltro.has(diario.cursoid)
+                || ((diario.cursoprogramacaoid ?? 0) > 0 && diario.cursoprogramacaoid === cursoFiltro);
+            if (!matchCurso) {
+                return false;
+            }
+        }
+        if (unidadeFiltro > 0) {
+            return (diario.unidadeids ?? []).includes(unidadeFiltro);
+        }
+        if (cursoFiltro > 0 && (diario.unidadeids ?? []).length > 0) {
+            return (diario.unidadeids ?? []).some((uid) => unidadesIdsRecorte.has(uid));
+        }
+        return true;
+    }));
+
+    let totalPagDiarios = $derived(totalPaginas(diariosFiltrados));
+    let paginaAtualDiarios = $derived(paginaEfetiva(paginaDiarios, totalPagDiarios));
     let diariosVisiveis = $derived(paginar(diariosFiltrados, paginaAtualDiarios));
+
+    let existemRotinasGeraisSemUnidade = $derived(
+        unidadeFiltro > 0 && (relatorio?.rotinas ?? []).some((r) =>
+            (!cursoFiltro || r.cursoid === cursoFiltro)
+            && r.registros.some((reg) => reg.unidadeids.length === 0)),
+    );
+
+    let rotinasFiltradas = $derived.by(() => {
+        const base = (relatorio?.rotinas ?? []).filter((r) => !cursoFiltro || r.cursoid === cursoFiltro);
+        if (!unidadeFiltro) {
+            return base;
+        }
+        return base
+            .map((r) => ({
+                ...r,
+                registros: r.registros.filter((reg) =>
+                    reg.unidadeids.includes(unidadeFiltro)
+                    || (incluirRotinasGerais && reg.unidadeids.length === 0)),
+            }))
+            .filter((r) => r.registros.length > 0);
+    });
+
+    let totalRegistrosRotinaFiltrados = $derived(
+        rotinasFiltradas.reduce((soma, r) => soma + r.registros.length, 0),
+    );
+    let totalPagRotinas = $derived(totalPaginas(rotinasFiltradas));
+    let paginaAtualRotinas = $derived(paginaEfetiva(paginaRotinas, totalPagRotinas));
+    let rotinasVisiveis = $derived(paginar(rotinasFiltradas, paginaAtualRotinas));
+
+    // ---- 4. Questionários com tentativas e acertos nas questões ----
+
+    /** Mapa dos quizzes vinculados às unidades do estudante pelas avaliações do currículo. */
+    let quizIdsPorUnidade = $derived.by(() => {
+        const mapa = new Map<number, Set<number>>();
+        for (const curso of relatorio?.cursos ?? []) {
+            for (const vinculo of curso.vinculos) {
+                for (const av of vinculo.avaliacoes_curriculares) {
+                    for (const uid of av.unidadeids) {
+                        const atual = mapa.get(uid) ?? new Set<number>();
+                        for (const qid of av.quizids) {
+                            atual.add(qid);
+                        }
+                        mapa.set(uid, atual);
+                    }
+                }
+            }
+        }
+        return mapa;
+    });
+
+    let cursosQuestionariosFiltrados = $derived.by(() => {
+        const cursosMoodle = (relatorio?.questionarios?.cursos ?? []).filter((c) => c.quizzes.length > 0);
+        if (!cursoFiltro && !unidadeFiltro) {
+            return cursosMoodle;
+        }
+        const quizIdsDaUnidade = new Set<number>();
+        const quizIdsDeOutrasUnidades = new Set<number>();
+        const courseIdsDaUnidade = new Set<number>();
+
+        if (unidadeFiltro > 0) {
+            for (const item of unidadesRecorte) {
+                for (const cid of item.unidade.courseids ?? []) {
+                    courseIdsDaUnidade.add(cid);
+                }
+            }
+            for (const qid of quizIdsPorUnidade.get(unidadeFiltro) ?? []) {
+                quizIdsDaUnidade.add(qid);
+            }
+            for (const [uid, qids] of quizIdsPorUnidade.entries()) {
+                if (uid !== unidadeFiltro) {
+                    for (const qid of qids) {
+                        if (!quizIdsDaUnidade.has(qid)) {
+                            quizIdsDeOutrasUnidades.add(qid);
+                        }
+                    }
+                }
+            }
+        } else if (cursoFiltro > 0) {
+            for (const item of unidadesRecorte) {
+                for (const qid of quizIdsPorUnidade.get(item.unidade.id) ?? []) {
+                    quizIdsDaUnidade.add(qid);
+                }
+            }
+        }
+
+        return cursosMoodle
+            .map((curso) => ({
+                ...curso,
+                quizzes: curso.quizzes.filter((quiz) => {
+                    if (unidadeFiltro > 0) {
+                        if (quizIdsDaUnidade.has(quiz.id)) {
+                            return true;
+                        }
+                        return courseIdsDaUnidade.has(curso.id) && !quizIdsDeOutrasUnidades.has(quiz.id);
+                    }
+                    return quizIdsDaUnidade.has(quiz.id) || cursosMoodleDoFiltro.has(curso.id);
+                }),
+            }))
+            .filter((curso) => curso.quizzes.length > 0);
+    });
+
+    let totalQuizzesFiltrados = $derived(
+        cursosQuestionariosFiltrados.reduce((soma, c) => soma + c.quizzes.length, 0),
+    );
+    let totalTentativasFiltradas = $derived(
+        cursosQuestionariosFiltrados.reduce(
+            (soma, c) => soma + c.quizzes.reduce((parcial, q) => parcial + q.tentativas.length, 0),
+            0,
+        ),
+    );
+
+    // ---- 5. Avaliações da unidade didática com notas obtidas ----
+
+    interface LinhaAvaliacao {
+        chave: string;
+        unidadeid: number;
+        unidade: string;
+        unidadeCodigo: string;
+        avaliacaoid: number;
+        avaliacao: string;
+        sigla: string;
+        descricao: string;
+        tipos: string[];
+        ementa: string;
+        quizzes: string[];
+        nota: number | null;
+        isNotaUnidade: boolean;
+    }
+
+    let linhasAvaliacoes = $derived.by((): LinhaAvaliacao[] => {
+        if (!relatorio) {
+            return [];
+        }
+        const notasPorChave = new Map<string, AvaliacaoNota[]>();
+        for (const av of relatorio.avaliacoes) {
+            if (!unidadesIdsRecorte.has(av.unidadeid)) {
+                continue;
+            }
+            const chave = `${av.unidadeid}:${av.avaliacaoid}`;
+            const atual = notasPorChave.get(chave) ?? [];
+            atual.push(av);
+            notasPorChave.set(chave, atual);
+        }
+
+        const linhas: LinhaAvaliacao[] = [];
+        const usadas = new Set<number>();
+
+        for (const { curso, unidade } of unidadesRecorte) {
+            // 1. Nota geral da própria unidade (avaliacaoid = 0).
+            const chaveUnidade = `${unidade.id}:0`;
+            const notasUnidade = notasPorChave.get(chaveUnidade) ?? [];
+            const notaGeralUnidade = notasUnidade.find((n) => n.ementaid === 0) ?? null;
+            if (notaGeralUnidade) {
+                usadas.add(notaGeralUnidade.id);
+            }
+            linhas.push({
+                chave: `u-${unidade.id}-0`,
+                unidadeid: unidade.id,
+                unidade: unidade.nome,
+                unidadeCodigo: unidade.codigo,
+                avaliacaoid: 0,
+                avaliacao: 'Nota da unidade didática',
+                sigla: '',
+                descricao: '',
+                tipos: [],
+                ementa: '',
+                quizzes: [],
+                nota: notaGeralUnidade?.nota ?? unidade.nota,
+                isNotaUnidade: true,
+            });
+            for (const n of notasUnidade) {
+                if (n.ementaid > 0) {
+                    usadas.add(n.id);
+                    linhas.push({
+                        chave: `n-${n.id}`,
+                        unidadeid: unidade.id,
+                        unidade: unidade.nome,
+                        unidadeCodigo: unidade.codigo,
+                        avaliacaoid: 0,
+                        avaliacao: n.avaliacao,
+                        sigla: '',
+                        descricao: '',
+                        tipos: [],
+                        ementa: n.ementa,
+                        quizzes: n.quiz ? [n.quiz] : [],
+                        nota: n.nota,
+                        isNotaUnidade: true,
+                    });
+                }
+            }
+
+            // 2. Avaliações previstas nos vínculos do curso para esta unidade.
+            const definidas = new Map<number, AvaliacaoCurricular>();
+            for (const vinculo of curso.vinculos) {
+                for (const av of vinculo.avaliacoes_curriculares) {
+                    if (av.unidadeids.includes(unidade.id) && !definidas.has(av.id)) {
+                        definidas.set(av.id, av);
+                    }
+                }
+            }
+            for (const av of definidas.values()) {
+                const notas = notasPorChave.get(`${unidade.id}:${av.id}`) ?? [];
+                const quizzes = (av.quizzes?.map((q) => q.nome) ?? []).filter(Boolean);
+                if (notas.length === 0) {
+                    linhas.push({
+                        chave: `def-${unidade.id}-${av.id}`,
+                        unidadeid: unidade.id,
+                        unidade: unidade.nome,
+                        unidadeCodigo: unidade.codigo,
+                        avaliacaoid: av.id,
+                        avaliacao: av.nome,
+                        sigla: av.sigla,
+                        descricao: av.descricao,
+                        tipos: av.tipos,
+                        ementa: av.ementas.join(', '),
+                        quizzes,
+                        nota: null,
+                        isNotaUnidade: false,
+                    });
+                } else {
+                    for (const n of notas) {
+                        usadas.add(n.id);
+                        const quizzesLinha = n.quiz && !quizzes.includes(n.quiz)
+                            ? [...quizzes, n.quiz]
+                            : quizzes;
+                        linhas.push({
+                            chave: `n-${n.id}`,
+                            unidadeid: unidade.id,
+                            unidade: unidade.nome,
+                            unidadeCodigo: unidade.codigo,
+                            avaliacaoid: av.id,
+                            avaliacao: av.nome,
+                            sigla: av.sigla,
+                            descricao: av.descricao,
+                            tipos: av.tipos,
+                            ementa: n.ementa || av.ementas.join(', '),
+                            quizzes: quizzesLinha,
+                            nota: n.nota,
+                            isNotaUnidade: false,
+                        });
+                    }
+                }
+            }
+        }
+
+        // 3. Notas lançadas fora dos vínculos atuais (histórico/legado).
+        for (const n of relatorio.avaliacoes) {
+            if (!unidadesIdsRecorte.has(n.unidadeid) || usadas.has(n.id)) {
+                continue;
+            }
+            const unidadeInfo = unidadesRecorte.find((u) => u.unidade.id === n.unidadeid)?.unidade;
+            linhas.push({
+                chave: `extra-${n.id}`,
+                unidadeid: n.unidadeid,
+                unidade: n.unidade,
+                unidadeCodigo: unidadeInfo?.codigo ?? '',
+                avaliacaoid: n.avaliacaoid,
+                avaliacao: n.avaliacao,
+                sigla: n.sigla ?? '',
+                descricao: '',
+                tipos: [],
+                ementa: n.ementa,
+                quizzes: n.quiz ? [n.quiz] : [],
+                nota: n.nota,
+                isNotaUnidade: n.avaliacaoid === 0,
+            });
+        }
+
+        return linhas;
+    });
+
+    /** Resumo compacto para o card lateral "Avaliações e notas" da Visão Geral. */
+    let avaliacoesResumo = $derived.by(() => {
+        if (unidadeFiltro > 0) {
+            return linhasAvaliacoes
+                .slice()
+                .sort((a, b) => Number(b.nota !== null) - Number(a.nota !== null))
+                .slice(0, 5)
+                .map((l) => ({
+                    chave: l.chave,
+                    rotulo: l.sigla ? `${l.avaliacao} (${l.sigla})` : l.avaliacao,
+                    nota: l.nota,
+                }));
+        }
+        const notasUnidades = linhasAvaliacoes.filter((l) => l.isNotaUnidade && !l.ementa);
+        const unidadesComNota = notasUnidades.filter((l) => l.nota !== null);
+        if (unidadesComNota.length > 0) {
+            return unidadesComNota.slice(0, 5).map((l) => ({
+                chave: l.chave,
+                rotulo: l.unidadeCodigo && l.unidadeCodigo !== l.unidade
+                    ? `${l.unidade} (${l.unidadeCodigo})`
+                    : l.unidade,
+                nota: l.nota,
+            }));
+        }
+        const avaliacoesComNota = linhasAvaliacoes.filter((l) => !l.isNotaUnidade && l.nota !== null);
+        if (avaliacoesComNota.length > 0) {
+            return avaliacoesComNota.slice(0, 5).map((l) => ({
+                chave: l.chave,
+                rotulo: l.sigla ? `${l.avaliacao} (${l.sigla})` : l.avaliacao,
+                nota: l.nota,
+            }));
+        }
+        return notasUnidades.slice(0, 5).map((l) => ({
+            chave: l.chave,
+            rotulo: l.unidadeCodigo && l.unidadeCodigo !== l.unidade
+                ? `${l.unidade} (${l.unidadeCodigo})`
+                : l.unidade,
+            nota: l.nota,
+        }));
+    });
+
+    // ---- KPIs e período do banner ----
+
+    let resumoFrequenciaTexto = $derived.by(() => {
+        if (frequenciasFiltradas.length === 0) {
+            return SEM_DATA;
+        }
+        if (unidadeFiltro > 0) {
+            const itens = frequenciasFiltradas.flatMap((f) => f.unidades).filter((u) => u.percentual !== null);
+            if (itens.length === 0) {
+                return SEM_DATA;
+            }
+            const media = itens.reduce((s, u) => s + (u.percentual ?? 0), 0) / itens.length;
+            return `${String(Math.round(media * 10) / 10).replace('.', ',')}%`;
+        }
+        const comPct = frequenciasFiltradas.filter((f) => f.resumo.percentual !== null);
+        if (comPct.length === 0) {
+            return SEM_DATA;
+        }
+        const media = comPct.reduce((s, f) => s + (f.resumo.percentual ?? 0), 0) / comPct.length;
+        return `${String(Math.round(media * 10) / 10).replace('.', ',')}%`;
+    });
+
+    let avaliacoesComNotaCount = $derived(
+        linhasAvaliacoes.filter((l) => !l.isNotaUnidade && l.nota !== null).length,
+    );
+
+    let kpiNotaUnidade = $derived.by(() => {
+        if (unidadeFiltro > 0 && unidadesRecorte.length === 1) {
+            const linha = linhasAvaliacoes.find((l) => l.isNotaUnidade && l.unidadeid === unidadeFiltro && !l.ementa);
+            return linha?.nota ?? unidadesRecorte[0].unidade.nota;
+        }
+        return null;
+    });
+
+    let periodoRecorteTexto = $derived.by(() => {
+        const datas: string[] = [];
+        for (const ev of programacaoFiltrada) {
+            const iso = isoDoEvento(ev);
+            if (iso) datas.push(iso);
+        }
+        for (const lista of listasFiltradas) {
+            for (const ev of lista.eventos) {
+                const iso = isoDoEvento(ev);
+                if (iso) datas.push(iso);
+            }
+            if (lista.eventos.length === 0 && lista.data > 0) {
+                datas.push(isoNoFusoSite(lista.data));
+            }
+        }
+        for (const diario of diariosFiltrados) {
+            const iso = diario.datacalendario || ((diario.dataevento ?? diario.data) > 0 ? isoNoFusoSite(diario.dataevento ?? diario.data) : '');
+            if (iso) datas.push(iso);
+        }
+        if (datas.length === 0) {
+            return '';
+        }
+        datas.sort();
+        const inicio = dataDoCalendario(datas[0], null);
+        const fim = dataDoCalendario(datas[datas.length - 1], null);
+        return inicio === fim ? inicio : `${inicio} – ${fim}`;
+    });
+
+    // ---- API ----
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
         const resposta = await operationApi<{ usuarios: Usuario[] }>(
-            config.apiUrl, config.sesskey, 'historico_usuarios');
+            config.apiUrl,
+            config.sesskey,
+            'historico_usuarios',
+        );
         carregandoUsuarios = false;
         if (!resposta.ok) {
             erro = resposta.error;
             return;
         }
         usuarios = resposta.usuarios ?? [];
-        // Com um único discente na lista (o usuário comum só vê o próprio
-        // histórico) já abre o relatório dele, sem exigir a escolha no seletor.
         if (usuarios.length === 1) {
             usuarioId = usuarios[0].id;
             void carregar();
@@ -408,7 +1107,11 @@
         }
         carregando = true;
         const resposta = await operationApi<{ relatorio: Relatorio }>(
-            config.apiUrl, config.sesskey, 'historico_relatorio', { userid: usuarioId });
+            config.apiUrl,
+            config.sesskey,
+            'historico_relatorio',
+            { userid: usuarioId },
+        );
         carregando = false;
         if (!resposta.ok) {
             erro = resposta.error;
@@ -417,46 +1120,125 @@
         relatorio = resposta.relatorio;
     }
 
-
     function escolherUsuario(evento: Event): void {
         usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
-        aviso = '';
         void carregar();
     }
 
-    /** Troca o curso acadêmico do filtro e volta as listas à primeira página. */
     function escolherCursoFiltro(evento: Event): void {
         cursoFiltro = Number((evento.currentTarget as HTMLSelectElement).value);
-        paginaListas = 1;
-        paginaDiarios = 1;
+        if (unidadeFiltro > 0) {
+            const curso = (relatorio?.cursos ?? []).find((c) => c.id === cursoFiltro);
+            if (cursoFiltro > 0 && (!curso || !curso.unidades.some((u) => u.id === unidadeFiltro))) {
+                unidadeFiltro = 0;
+            }
+        }
+        resetarPaginas();
     }
 
-    /** Tom do selo da situação acadêmica (AGENTS.md §6). */
-    function tomBadge(situacao: Situacao): 'sucesso' | 'aviso' | 'neutro' {
+    function escolherUnidadeFiltro(evento: Event): void {
+        unidadeFiltro = Number((evento.currentTarget as HTMLSelectElement).value);
+        resetarPaginas();
+    }
+
+    // ---- Formatadores auxiliares ----
+
+    function tomSituacao(situacao: Situacao): 'sucesso' | 'aviso' | 'neutro' {
         if (situacao === 'concluido') {
             return 'sucesso';
         }
-        if (situacao === 'em_andamento') {
-            return 'aviso';
+        return situacao === 'em_andamento' ? 'aviso' : 'neutro';
+    }
+
+    function tomAcerto(percentual: number): 'sucesso' | 'aviso' | 'erro' {
+        if (percentual >= 100) {
+            return 'sucesso';
         }
-        return 'neutro';
+        return percentual > 0 ? 'aviso' : 'erro';
     }
 
-    /** Eventos da lista/diário em uma linha: data, horário e nome. */
-    function formatarEventos(eventos: Evento[]): string {
-        return eventos
-            .map((evento) => `${dataDoDia(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`)
-            .join(' · ');
+    function rotuloItemComSigla(item: ItemRotulo): string {
+        const nome = item.titulo ?? item.title ?? '';
+        return item.sigla ? `${item.sigla} — ${nome}` : nome;
     }
 
-    /** Fatos observados com a sigla da legenda, quando houver. */
-    function formatarFatos(diario: Diario): string {
-        return diario.fatos
-            .map((fato, indice) => {
-                const sigla = diario.fatosiglas[indice] ?? '';
-                return sigla ? `${sigla} — ${fato}` : fato;
-            })
-            .join(' · ');
+    function rotuloUnidadeRef(u: UnidadeRef): string {
+        return u.sigla && u.sigla !== u.nome ? `${u.sigla} — ${u.nome}` : u.nome;
+    }
+
+    function formatarNota(nota: number | null | undefined): string {
+        if (nota === null || nota === undefined) {
+            return SEM_DATA;
+        }
+        return String(Math.round(nota * 100) / 100).replace('.', ',');
+    }
+
+    function formatarPercentual(valor: number | null | undefined): string {
+        if (valor === null || valor === undefined) {
+            return SEM_DATA;
+        }
+        return `${String(Math.round(valor * 10) / 10).replace('.', ',')}%`;
+    }
+
+    function formatarEtapaFluxo(arquivada: boolean, etapa: EtapaAtual | null | undefined): string {
+        if (arquivada) {
+            return 'Arquivado';
+        }
+        if (!etapa) {
+            return 'Em andamento';
+        }
+        const tipo = etapa.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise';
+        return etapa.usuario ? `${tipo} (${etapa.usuario})` : tipo;
+    }
+
+    function formatarDiasMatriz(dias: string[]): string {
+        if (!dias.length) {
+            return SEM_DATA;
+        }
+        return dias.map((d) => dataDoCalendario(d, null)).join(', ');
+    }
+
+    function resumoTentativa(tentativa: { questoes: { percentual: number }[] }): string {
+        const total = tentativa.questoes.length;
+        if (total === 0) {
+            return 'Sem questões';
+        }
+        const certas = tentativa.questoes.filter((q) => q.percentual >= 100).length;
+        const parciais = tentativa.questoes.filter((q) => q.percentual > 0 && q.percentual < 100).length;
+        const base = `${certas}/${total} acerto(s)`;
+        return parciais > 0 ? `${base} · ${parciais} parcial(is)` : base;
+    }
+
+    /** Páginas com reticências para o rodapé da tabela da Visão Geral. */
+    function paginasNumeradas(atual: number, total: number): (number | 'reticencias')[] {
+        if (total <= 5) {
+            return Array.from({ length: total }, (_, idx) => idx + 1);
+        }
+        const itens: (number | 'reticencias')[] = [1];
+        const inicio = Math.max(2, atual - 1);
+        const fim = Math.min(total - 1, atual + 1);
+        if (inicio > 2) {
+            itens.push('reticencias');
+        }
+        for (let p = inicio; p <= fim; p++) {
+            itens.push(p);
+        }
+        if (fim < total - 1) {
+            itens.push('reticencias');
+        }
+        itens.push(total);
+        return itens;
+    }
+
+    function classeBarraFrequencia(situacao: FrequenciaUnidade['situacao']): string {
+        if (situacao === 'abaixo') return 'gs-hd-barra-erro';
+        if (situacao === 'alerta') return 'gs-hd-barra-aviso';
+        if (situacao === 'sem-regra') return 'gs-hd-barra-info';
+        return situacao === 'sem-dados' ? 'gs-hd-barra-vazia' : 'gs-hd-barra-sucesso';
+    }
+
+    function trocarSecao(nova: SecaoRelatorio): void {
+        secao = nova;
     }
 
     function fechar(): void {
@@ -464,23 +1246,17 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
-        // Na página não há camada a fechar nem foco a prender.
-        if (naPagina) {
-            return;
-        }
-        // O <dialog> de confirmação tem o próprio Esc/foco (§17).
-        if (document.querySelector('dialog[open]')) {
+        if (naPagina || document.querySelector('dialog[open]')) {
             return;
         }
         if (evento.key === 'Tab') {
             aprisionarFoco(evento, [painel], painel);
             return;
         }
-        if (evento.key !== 'Escape') {
-            return;
+        if (evento.key === 'Escape') {
+            evento.preventDefault();
+            fechar();
         }
-        evento.preventDefault();
-        fechar();
     }
 
     onMount(() => {
@@ -493,478 +1269,1339 @@
 
 <svelte:window onkeydown={aoTeclar} />
 
-{#snippet corpo()}
-        <div class="gs-historico-filtros">
-            <label class="gs-filtro">
-                <span>Discente</span>
-                <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
-                    disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
-                    <option value={0}>Selecione um discente</option>
-                    {#each usuarios as usuario (usuario.id)}
-                        <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
-                    {/each}
-                </select>
-            </label>
-            {#if aba === 'historico'}
-                <label class="gs-filtro">
-                    <span>Curso acadêmico</span>
-                    <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
-                        disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
-                        aria-label="Curso acadêmico do discente">
-                        <option value={0}>Todos os cursos</option>
-                        {#each relatorio?.cursos ?? [] as curso (curso.id)}
-                            <option value={curso.id}>{curso.nome}</option>
-                        {/each}
-                    </select>
-                </label>
-            {/if}
+{#snippet iconeSecao(chave: SecaoRelatorio)}
+    {#if chave === 'geral'}<HomeOutline />
+    {:else if chave === 'frequencia'}<ClipboardCheckOutline />
+    {:else if chave === 'programacao'}<CalendarWeekOutline />
+    {:else if chave === 'plano'}<BookOpenOutline />
+    {:else if chave === 'ementas'}<LayersOutline />
+    {:else if chave === 'diarios'}<EditOutline />
+    {:else if chave === 'rotinas'}<ClipboardListOutline />
+    {:else if chave === 'questionarios'}<QuestionCircleOutline />
+    {:else}<ChartMixedOutline />{/if}
+{/snippet}
+
+{#snippet visaoGeral()}
+    {#if relatorio}
+        <!-- 6 KPIs principais -->
+        <div class="gs-hd-kpis" role="region" aria-label="Indicadores do discente">
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-azul" onclick={() => trocarSecao('programacao')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">Eventos programados</span>
+                </span>
+                <strong class="gs-hd-kpi-valor">{programacaoFiltrada.length}</strong>
+            </button>
+
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-verde" onclick={() => trocarSecao('frequencia')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><UsersGroupOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">Frequência</span>
+                </span>
+                <strong class="gs-hd-kpi-valor">{resumoFrequenciaTexto}</strong>
+            </button>
+
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-roxo" onclick={() => trocarSecao('diarios')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><BookOpenOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">Diários de aprendizagem</span>
+                </span>
+                <strong class="gs-hd-kpi-valor">{diariosFiltrados.length}</strong>
+            </button>
+
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-ambar" onclick={() => trocarSecao('rotinas')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">Registros de rotina</span>
+                </span>
+                <strong class="gs-hd-kpi-valor">{totalRegistrosRotinaFiltrados}</strong>
+            </button>
+
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-info" onclick={() => trocarSecao('questionarios')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><QuestionCircleOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">Tentativas em questionários</span>
+                </span>
+                <strong class="gs-hd-kpi-valor">{totalTentativasFiltradas}</strong>
+            </button>
+
+            <button type="button" class="gs-hd-kpi gs-hd-kpi-rosa" onclick={() => trocarSecao('avaliacoes')}>
+                <span class="gs-hd-kpi-topo">
+                    <span class="gs-hd-kpi-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                    <span class="gs-hd-kpi-rotulo">
+                        {unidadeFiltro > 0 ? 'Nota da unidade' : 'Avaliações com nota'}
+                    </span>
+                </span>
+                <strong class="gs-hd-kpi-valor">
+                    {unidadeFiltro > 0 ? formatarNota(kpiNotaUnidade) : avaliacoesComNotaCount}
+                </strong>
+            </button>
         </div>
 
-        {#if carregandoUsuarios}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
-        {:else if usuarios.length === 0}
-            <p class="sys-vazio">Nenhum discente cadastrado em subturma.</p>
-        {/if}
-
-        {#if aba === 'historico'}
-        {#if erro}
-            <Alerta tom="erro" papel="alert">{erro}</Alerta>
-        {/if}
-        {#if aviso}
-            <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
-        {/if}
-
-        {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando o histórico…</p>
-        {:else if relatorio}
-            <CartaoPainel titulo={`${relatorio.usuario.nome} (${relatorio.usuario.username})`}
-                id="gs-historico-resumo">
-                <div class="gs-kpis gs-historico-kpis">
-                    <Kpi rotulo="Cursos acadêmicos">{resumoVisivel.cursos}</Kpi>
-                    <Kpi rotulo="Unidades didáticas">{resumoVisivel.unidades}</Kpi>
-                    <Kpi rotulo="Ementas">{resumoVisivel.ementas}</Kpi>
-                    <Kpi rotulo="Conteúdos curriculares">{resumoVisivel.conteudos}</Kpi>
-                    <Kpi rotulo="Concluídos">{resumoVisivel.concluidos}</Kpi>
-                    <Kpi rotulo="Em andamento">{resumoVisivel.em_andamento}</Kpi>
-                    <!-- Notas, listas e diários são as próprias linhas das tabelas
-                         abaixo: repetir a contagem no topo não dizia nada novo. -->
-                </div>
-            </CartaoPainel>
-
-            <CartaoPainel titulo="Desempenho do discente" id="gs-historico-desempenho">
-                <div class="gs-historico-desempenho-topo">
-                    <p>
-                        <strong>{relatorio.usuario.nome}</strong>
-                        <span class="sys-muted"> ({relatorio.usuario.username})</span>
-                    </p>
-                    <p class="sys-muted">
-                        {cursoFiltro
-                            ? `Curso: ${nomeCursoFiltro}`
-                            : `Cursos: ${cursosVisiveis.map((curso) => curso.nome).join(' · ') || SEM_DATA}`}
-                    </p>
+        <!-- Grade principal: Programação (esquerda) + 3 cards resumo (direita) -->
+        <div class="gs-hd-grade">
+            <section class="sys-cartao gs-hd-cartao gs-hd-area-tabela" aria-labelledby="gs-hd-prog-titulo">
+                <div class="gs-hd-cartao-cabecalho">
+                    <h3 id="gs-hd-prog-titulo" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                        <span>Programação da unidade didática e eventos</span>
+                    </h3>
+                    <div class="gs-hd-cartao-acoes">
+                        <div class="gs-hd-toggle" role="group" aria-label="Filtro de período dos eventos">
+                            <button type="button"
+                                class="gs-hd-toggle-btn"
+                                aria-pressed={modoEventosEfetivo === 'proximos'}
+                                onclick={() => { preferenciaEventos = 'proximos'; paginaResumoEventos = 1; }}>
+                                <CalendarWeekOutline />
+                                <span>Próximos eventos</span>
+                            </button>
+                            <button type="button"
+                                class="gs-hd-toggle-btn"
+                                aria-pressed={modoEventosEfetivo === 'todos'}
+                                onclick={() => { preferenciaEventos = 'todos'; paginaResumoEventos = 1; }}>
+                                <CalendarMonthOutline />
+                                <span>Todos os eventos</span>
+                            </button>
+                        </div>
+                        <button type="button" class="gs-hd-btn-mais"
+                            aria-label="Abrir seção Programação completa"
+                            title="Ver programação completa"
+                            onclick={() => trocarSecao('programacao')}>
+                            <DotsHorizontalOutline />
+                        </button>
+                    </div>
                 </div>
 
-                {#if unidadesDesempenho.length === 0}
-                    <p class="sys-vazio">Nenhuma unidade didática no recorte selecionado.</p>
+                {#if programacaoResumoLista.length === 0}
+                    <div class="gs-hd-vazio-acao">
+                        <p class="sys-vazio">
+                            {modoEventosEfetivo === 'proximos' && programacaoFiltrada.length > 0
+                                ? 'Nenhum evento futuro programado para este recorte.'
+                                : 'Nenhum evento programado para este recorte.'}
+                        </p>
+                        {#if modoEventosEfetivo === 'proximos' && programacaoFiltrada.length > 0}
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                onclick={() => { preferenciaEventos = 'todos'; paginaResumoEventos = 1; }}>
+                                Mostrar todos os eventos ({programacaoFiltrada.length})
+                            </button>
+                        {/if}
+                    </div>
                 {:else}
+                    {@const inicioItem = (paginaAtualResumoEventos - 1) * POR_PAGINA + 1}
+                    {@const fimItem = Math.min(programacaoResumoLista.length, paginaAtualResumoEventos * POR_PAGINA)}
                     <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                        <Table hoverable={true} striped={false} border={false} class="sys-tabela gs-hd-tabela"
+                            aria-label="Resumo da programação da unidade didática">
                             <thead>
                                 <tr>
-                                    <th>Unidade didática</th>
-                                    {#each colunasAvaliacao as coluna (coluna.id)}
-                                        <th>{coluna.nome}</th>
-                                    {/each}
-                                    <th>Nota da unidade</th>
-                                    <th>Presenças</th>
+                                    <th scope="col">Data e horário</th>
+                                    <th scope="col">Evento / Agenda</th>
+                                    <th scope="col">Unidade(s) didática(s)</th>
+                                    <th scope="col">Docente(s)</th>
+                                    <th scope="col">Registros</th>
+                                    <th scope="col"><span class="sr-only">Detalhes</span></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {#each unidadesDesempenho as { curso, unidade } (unidade.id)}
-                                    {@const notas = notasPorUnidade.get(unidade.id)}
-                                    {@const presencas = presencasPorUnidade.get(unidade.id)}
+                                {#each programacaoResumoVisivel as ev (ev.id)}
                                     <TableBodyRow>
-                                        <td>
-                                            {unidade.nome}
-                                            <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
-                                            {#if !cursoFiltro}
-                                                <small class="gs-historico-descricao">{curso.nome}</small>
-                                            {/if}
-                                        </td>
-                                        {#each colunasAvaliacao as coluna (coluna.id)}
-                                            {@const nota = notas?.avaliacoes.get(coluna.id)}
-                                            <td>{nota === null || nota === undefined ? SEM_DATA : nota}</td>
-                                        {/each}
-                                        <td>
-                                            {notas?.unidade === null || notas?.unidade === undefined
-                                                ? SEM_DATA
-                                                : notas.unidade}
+                                        <td class="gs-historico-nowrap">
+                                            <strong>{dataDoCalendario(ev.datacalendario, ev.data)}</strong>
+                                            <span class="gs-historico-sub">{ev.starttime} – {ev.endtime}</span>
                                         </td>
                                         <td>
-                                            {#if presencas && presencas.total > 0}
-                                                {Math.round((presencas.presencas / presencas.total) * 100)}%
-                                                <span class="sys-muted gs-historico-codigo">
-                                                    ({presencas.presencas}/{presencas.total})
-                                                </span>
-                                            {:else}
-                                                {SEM_DATA}
-                                            {/if}
+                                            <strong>{ev.agenda || ev.nome}</strong>
+                                            <span class="gs-historico-sub">
+                                                {ev.agenda ? ev.nome : (ev.modalidade || SEM_DATA)}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="gs-hd-unidades-celula">
+                                                {#if ev.unidades.length > 0}
+                                                    {#each ev.unidades as u (u.id)}
+                                                        <span class="gs-hd-pill-unidade">{rotuloUnidadeRef(u)}</span>
+                                                    {/each}
+                                                {:else}
+                                                    <span class="sys-muted">{SEM_DATA}</span>
+                                                {/if}
+                                                {#if ev.reprogramadopara.length > 0}
+                                                    <Selo tom="aviso" tamanho="sm">
+                                                        Reprogramado: {ev.reprogramadopara.map(rotuloUnidadeRef).join(', ')}
+                                                    </Selo>
+                                                {/if}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="gs-hd-docente">
+                                                <UserOutline />
+                                                <span>{ev.docentes.length > 0 ? ev.docentes.join(', ') : SEM_DATA}</span>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="gs-hd-registro-pill" class:gs-hd-registro-ok={ev.temlista}>
+                                                {#if ev.temlista}
+                                                    <CheckCircleOutline />
+                                                {/if}
+                                                <span>{ev.temlista ? 'Com lista' : 'Sem lista'}</span>
+                                            </span>
+                                        </td>
+                                        <td class="gs-hd-col-seta">
+                                            <button type="button" class="gs-hd-row-link"
+                                                aria-label={`Ver evento ${ev.nome} na programação`}
+                                                onclick={() => trocarSecao('programacao')}>
+                                                <ChevronRightOutline />
+                                            </button>
                                         </td>
                                     </TableBodyRow>
                                 {/each}
                             </tbody>
                         </Table>
                     </div>
-                    <p class="sys-muted gs-historico-nota">
-                        Presenças calculadas pelas listas de presença do discente que incluem a unidade didática.
-                    </p>
+
+                    <div class="gs-hd-tabela-rodape">
+                        <span class="sys-muted gs-hd-contagem">
+                            Mostrando {inicioItem}–{fimItem} de {programacaoResumoLista.length}
+                            {programacaoResumoLista.length === 1 ? 'evento' : 'eventos'}
+                        </span>
+                        {#if totalPagResumoEventos > 1}
+                            <nav class="gs-hd-paginacao" aria-label="Paginação da programação resumida">
+                                <button type="button" class="gs-hd-pag-btn"
+                                    disabled={paginaAtualResumoEventos <= 1}
+                                    onclick={() => (paginaResumoEventos = paginaAtualResumoEventos - 1)}>
+                                    <ChevronLeftOutline />
+                                    <span>Anterior</span>
+                                </button>
+                                {#each paginasNumeradas(paginaAtualResumoEventos, totalPagResumoEventos) as item, idx (`${item}-${idx}`)}
+                                    {#if item === 'reticencias'}
+                                        <span class="gs-hd-pag-reticencias" aria-hidden="true">…</span>
+                                    {:else}
+                                        <button type="button" class="gs-hd-pag-num"
+                                            class:gs-hd-pag-ativa={paginaAtualResumoEventos === item}
+                                            aria-current={paginaAtualResumoEventos === item ? 'page' : undefined}
+                                            onclick={() => (paginaResumoEventos = item)}>
+                                            {item}
+                                        </button>
+                                    {/if}
+                                {/each}
+                                <button type="button" class="gs-hd-pag-btn"
+                                    disabled={paginaAtualResumoEventos >= totalPagResumoEventos}
+                                    onclick={() => (paginaResumoEventos = paginaAtualResumoEventos + 1)}>
+                                    <span>Próxima</span>
+                                    <ChevronRightOutline />
+                                </button>
+                            </nav>
+                        {/if}
+                    </div>
                 {/if}
-            </CartaoPainel>
+            </section>
 
-            <CartaoPainel titulo="Situação acadêmica" id="gs-historico-academica">
-                <p class="sys-muted gs-historico-nota">
-                    Unidade didática, ementa e conteúdo curricular. Somente leitura: a situação é atualizada
-                    automaticamente pelo Diário de aprendizagem, sobre os eventos do cronograma de aprendizagem.
-                </p>
+            <!-- Coluna lateral direita -->
+            <div class="gs-hd-lateral">
+                <!-- Card: Frequência da unidade didática -->
+                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-freq-titulo">
+                    <div class="gs-hd-cartao-cabecalho">
+                        <h3 id="gs-hd-freq-titulo" class="gs-hd-cartao-titulo">
+                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                            <span>Frequência da unidade didática</span>
+                        </h3>
+                        <button type="button" class="gs-hd-link" onclick={() => trocarSecao('frequencia')}>
+                            Detalhes <ChevronRightOutline />
+                        </button>
+                    </div>
+                    {#if frequenciaUnidadesResumo.length === 0}
+                        <p class="sys-vazio">Nenhuma frequência apurada para este recorte.</p>
+                    {:else}
+                        <ul class="gs-hd-freq-lista">
+                            {#each frequenciaUnidadesResumo as item (item.id)}
+                                <li>
+                                    <div class="gs-hd-freq-linha">
+                                        <span class="gs-hd-freq-nome">{item.rotulo}</span>
+                                        <strong class="gs-hd-freq-pct">{formatarPercentual(item.percentual)}</strong>
+                                    </div>
+                                    <div class="gs-hd-barra-trilha" role="progressbar"
+                                        aria-valuemin="0" aria-valuemax="100"
+                                        aria-valuenow={item.percentual ?? 0}
+                                        aria-label={`Frequência em ${item.rotulo}`}>
+                                        <span class="gs-hd-barra-fill {classeBarraFrequencia(item.situacao)}"
+                                            style:width={`${Math.min(100, Math.max(0, item.percentual ?? 0))}%`}></span>
+                                    </div>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </section>
 
-                {#if cursosVisiveis.length === 0}
-                    <p class="sys-vazio">
-                        Nenhum curso acadêmico vinculado às turmas das subturmas deste discente.
-                    </p>
-                {:else}
-                    {#each cursosVisiveis as curso (curso.id)}
-                        <!-- Fechado por padrão, como os demais accordions dos relatórios. -->
-                        <details class="gs-historico-curso">
-                            <summary>
-                                <span class="gs-historico-nome">
-                                    {curso.nome} <span class="sys-muted">({curso.codigo})</span>
-                                </span>
-                            </summary>
-
-                            {#if curso.vinculos?.length}
-                                <div class="gs-historico-heranca">
-                                    <h4>Origem pedagógica e elementos herdados</h4>
-                                    {#each curso.vinculos as vinculo (vinculo.id)}
-                                        <details class="gs-historico-vinculo">
-                                            <summary>Vínculo pedagógico {vinculo.nome || `#${vinculo.id}`}</summary>
-                                            <div class="gs-historico-heranca-grade">
-                                                <section>
-                                                    <strong>Projeto pedagógico herdado</strong>
-                                                    {#if vinculo.projeto}
-                                                        <p>{vinculo.projeto.nome} {vinculo.projeto.sigla ? `(${vinculo.projeto.sigla})` : ''}</p>
-                                                        {#if vinculo.projeto.descricao}<p class="sys-muted">{vinculo.projeto.descricao}</p>{/if}
-                                                        <small>Referência de frequência: {vinculo.projeto.frequencia > 0 ? `${vinculo.projeto.frequencia}%` : SEM_DATA}</small>
-                                                    {:else}<p class="sys-muted">Projeto não localizado no vínculo.</p>{/if}
-                                                </section>
-                                                <section>
-                                                    <strong>Currículo herdado</strong>
-                                                    {#if vinculo.curriculo}
-                                                        <p>{vinculo.curriculo.nome}</p>
-                                                        {#if vinculo.curriculo.descricao}<p class="sys-muted">{vinculo.curriculo.descricao}</p>{/if}
-                                                        <small>{vinculo.curriculo.unidades.length} unidade(s) prevista(s) no currículo</small>
-                                                        <ul>
-                                                            {#each vinculo.curriculo.unidades as item (item.id)}
-                                                                <li>{item.nome} — {item.cargahoraria} h{item.tipo ? ` · ${item.tipo}` : ''}{item.modulo ? ` · ${item.modulo}` : ''}{item.periodo ? ` · ${item.periodo}` : ''}</li>
-                                                            {/each}
-                                                        </ul>
-                                                    {:else}<p class="sys-muted">Currículo não localizado no vínculo.</p>{/if}
-                                                </section>
-                                            </div>
-                                            <strong>Avaliações previstas no currículo</strong>
-                                            {#if vinculo.avaliacoes_curriculares.length}
-                                                <ul>
-                                                    {#each vinculo.avaliacoes_curriculares as avaliacao (avaliacao.id)}
-                                                        <li><b>{avaliacao.nome}</b>{avaliacao.sigla ? ` (${avaliacao.sigla})` : ''}
-                                                            {#if avaliacao.tipos.length} — Modalidades de avaliação: {avaliacao.tipos.join(', ')}{/if}
-                                                            {#if avaliacao.unidades.length} — Unidades: {avaliacao.unidades.join(', ')}{/if}
-                                                            {#if avaliacao.ementas.length} — Ementas: {avaliacao.ementas.join(', ')}{/if}
-                                                            {#if avaliacao.quizids.length} — Quizzes Moodle: {avaliacao.quizids.join(', ')}{/if}
-                                                            {#if avaliacao.descricao}<p class="sys-muted">{avaliacao.descricao}</p>{/if}
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {:else}<p class="sys-muted">Nenhuma avaliação curricular herdada identificada.</p>{/if}
-                                        </details>
-                                    {/each}
+                <!-- Card: Ausências por motivo -->
+                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-ausencias-titulo">
+                    <div class="gs-hd-cartao-cabecalho">
+                        <h3 id="gs-hd-ausencias-titulo" class="gs-hd-cartao-titulo">
+                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ExclamationCircleOutline /></span>
+                            <span>Ausências por motivo</span>
+                        </h3>
+                    </div>
+                    {#if totalAusenciasResumo === 0}
+                        <p class="sys-vazio">Nenhuma ausência registrada neste recorte.</p>
+                    {:else}
+                        <div class="gs-hd-ausencias-grid">
+                            <div class="gs-hd-donut">
+                                <EChart option={opcaoDonutAusencias} altura="8.25rem"
+                                    ariaLabel={`Ausências por motivo de ${relatorio.usuario.nome}`} />
+                                <div class="gs-hd-donut-centro" aria-hidden="true">
+                                    <strong>{totalAusenciasResumo}</strong>
+                                    <span>{totalAusenciasResumo === 1 ? 'ausência' : 'ausências'}</span>
                                 </div>
+                            </div>
+                            <ul class="gs-hd-motivos-lista">
+                                {#each ausenciasMotivosResumo as motivo (motivo.chave)}
+                                    <li>
+                                        <span class="gs-hd-motivo-cor" style:background={motivo.cor} aria-hidden="true"></span>
+                                        <span class="gs-hd-motivo-rotulo" title={motivo.rotulo}>{motivo.rotulo}</span>
+                                        <strong class="gs-hd-motivo-valor">
+                                            {motivo.quantidade} ({formatarPercentual(motivo.percentual)})
+                                        </strong>
+                                    </li>
+                                {/each}
+                            </ul>
+                        </div>
+                    {/if}
+                </section>
+
+                <!-- Card: Avaliações e notas -->
+                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-notas-titulo">
+                    <div class="gs-hd-cartao-cabecalho">
+                        <h3 id="gs-hd-notas-titulo" class="gs-hd-cartao-titulo">
+                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                            <span>Avaliações e notas</span>
+                        </h3>
+                    </div>
+                    {#if avaliacoesResumo.length === 0}
+                        <p class="sys-vazio">Nenhuma avaliação ou nota para este recorte.</p>
+                    {:else}
+                        <ul class="gs-hd-notas-lista">
+                            {#each avaliacoesResumo as item (item.chave)}
+                                <li>
+                                    <button type="button" class="gs-hd-nota-item" onclick={() => trocarSecao('avaliacoes')}>
+                                        <span class="gs-hd-nota-nome">{item.rotulo}</span>
+                                        <span class="gs-hd-nota-valor-wrap">
+                                            <span class="gs-hd-nota-pill" class:gs-hd-nota-preenchida={item.nota !== null}>
+                                                {formatarNota(item.nota)}
+                                            </span>
+                                            <ChevronRightOutline />
+                                        </span>
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </section>
+            </div>
+        </div>
+    {/if}
+{/snippet}
+
+{#snippet secaoFrequencia()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-frequencia">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-frequencia" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                        <span>Frequência da unidade didática</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Percentual de presença pela carga horária da unidade, regra do projeto pedagógico, horas
+                        presentes/ausentes e ausências por motivo.
+                    </p>
+                </div>
+            </div>
+            {#if frequenciasFiltradas.length === 0}
+                <p class="sys-vazio">Nenhuma frequência apurada para este recorte.</p>
+            {:else}
+                {#each frequenciasFiltradas as item (item.cursoid)}
+                    <h4 class="gs-historico-curso-frequencia">{item.curso}</h4>
+                    <PainelFrequenciaDiscente
+                        nome={relatorio.usuario.nome}
+                        unidades={item.unidades}
+                        projetos={item.projetos}
+                        listas={item.listas}
+                        idBase={`gs-historico-frequencia-${item.cursoid}`} />
+                {/each}
+            {/if}
+        </section>
+
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-listas">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-listas" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                        <span>Listas de presença ({listasFiltradas.length})</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Presença (com retificação quando houver), motivo de ausência, observação do discente, eventos,
+                        responsável pelos motivos, docente designado, fluxo e pareceres.
+                    </p>
+                </div>
+            </div>
+            {#if listasFiltradas.length === 0}
+                <p class="sys-vazio">Nenhuma lista de presença para este recorte.</p>
+            {:else}
+                {#each listasVisiveis as lista (lista.id)}
+                    <details class="gs-historico-registro" open>
+                        <summary>
+                            <span class="gs-historico-nome">{lista.titulo}</span>
+                            <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'} tamanho="sm">
+                                {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
+                            </Selo>
+                            {#if lista.retificada}
+                                <Selo tom="aviso" tamanho="sm">
+                                    Retificada (original: {lista.presencaoriginal === 'P' ? 'Presente' : 'Ausente'})
+                                </Selo>
                             {/if}
+                            <Selo tom={lista.arquivada ? 'sucesso' : 'info'} tamanho="sm">
+                                {formatarEtapaFluxo(lista.arquivada, lista.etapaatual)}
+                            </Selo>
+                            <span class="sys-muted gs-historico-codigo">
+                                {lista.eventos.length > 0
+                                    ? dataDoCalendario(lista.eventos[0].datacalendario, lista.eventos[0].data)
+                                    : dataCurta(lista.data)}
+                            </span>
+                        </summary>
 
-                            {#if curso.unidades.length === 0}
-                                <p class="sys-vazio">Nenhuma unidade didática no currículo deste curso.</p>
-                            {:else}
-                                {#each curso.unidades as unidade (unidade.id)}
-                                    <details class="gs-historico-unidade">
-                                        <summary>
-                                            <span class="gs-historico-nome">
-                                                {unidade.nome}
-                                                <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
-                                            </span>
-                                            <span class="gs-historico-marcas">
-                                                <Selo tom={tomBadge(unidade.situacao)}>
-                                                    {ROTULOS[unidade.situacao]}
+                        <dl class="gs-historico-campos">
+                            <dt>Curso / Projeto</dt>
+                            <dd>{lista.curso || SEM_DATA}{lista.projeto ? ` · ${lista.projeto}` : ''}</dd>
+                            <dt>Motivo da ausência</dt>
+                            <dd>
+                                {#if lista.motivo}
+                                    {lista.motivosigla ? `${lista.motivosigla} — ` : ''}{lista.motivo}
+                                {:else}
+                                    {SEM_DATA}
+                                {/if}
+                            </dd>
+                            <dt>Observação do discente</dt>
+                            <dd class="gs-historico-observacao">{lista.observacao || SEM_DATA}</dd>
+                            <dt>Eventos</dt>
+                            <dd>
+                                {#if lista.eventos.length === 0}
+                                    {SEM_DATA}
+                                {:else}
+                                    <ul class="gs-historico-sublista">
+                                        {#each lista.eventos as ev (ev.id)}
+                                            <li>
+                                                <strong>{dataDoCalendario(ev.datacalendario, ev.data)}</strong>
+                                                {ev.starttime}–{ev.endtime} · {ev.nome}
+                                                {#if ev.unidades?.length}
+                                                    <span class="sys-muted">({ev.unidades.map(rotuloUnidadeRef).join(', ')})</span>
+                                                {/if}
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                {/if}
+                            </dd>
+                            <dt>Docente designado</dt>
+                            <dd>{lista.docente || SEM_DATA}</dd>
+                            <dt>Encaminhada por</dt>
+                            <dd>{lista.encaminhador || SEM_DATA} em {dataHora(lista.data)}</dd>
+                            <dt>Responsável pelos motivos</dt>
+                            <dd>{lista.responsavel || SEM_DATA}</dd>
+                            <dt>Modalidade de fluxo</dt>
+                            <dd>{lista.tipo || SEM_DATA}</dd>
+                            <dt>Marcações especiais</dt>
+                            <dd>
+                                Reprogramação: {lista.reprogramacao ? `Sim (${lista.reprogramacao})` : 'Não'}
+                                · Acesso irregular: {lista.acessoirregular ? 'Sim' : 'Não'}
+                                · Presença de turma: {lista.presencadeturma ? 'Sim' : 'Não'}
+                                {#if (lista.tempolimite ?? 0) > 0}
+                                    · Prazo para motivos: {lista.tempolimite} min
+                                {/if}
+                            </dd>
+                            <dt>Observações da lista</dt>
+                            <dd class="gs-historico-observacao">{lista.observacoes || SEM_DATA}</dd>
+                            {#if lista.pareceres?.length}
+                                <dt>Pareceres</dt>
+                                <dd>
+                                    <ul class="gs-historico-sublista">
+                                        {#each lista.pareceres as parecer, idx (idx)}
+                                            <li>
+                                                <strong>{parecer.usuario}</strong> ({dataHora(parecer.timemodified)}):
+                                                {parecer.parecer}
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                </dd>
+                            {/if}
+                        </dl>
+                    </details>
+                {/each}
+                <Paginacao pagina={paginaAtualListas} paginas={totalPagListas} rotulo="listas de presença"
+                    aoMudar={(nova) => (paginaListas = nova)} />
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet secaoProgramacao()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-programacao">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-programacao" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                        <span>Programação da unidade didática e eventos ({programacaoFiltrada.length})</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Eventos programados visíveis ao discente no recorte selecionado, com agenda, modalidade de horário,
+                        docentes, subturmas e registros vinculados.
+                    </p>
+                </div>
+            </div>
+            {#if programacaoFiltrada.length === 0}
+                <p class="sys-vazio">Nenhum evento programado para este recorte.</p>
+            {:else}
+                <div class="overflow-x-auto">
+                    <Table hoverable={true} striped={true} border={false} class="sys-tabela"
+                        aria-label="Programação da unidade didática">
+                        <thead>
+                            <tr>
+                                <th scope="col">Data e horário</th>
+                                <th scope="col">Evento</th>
+                                <th scope="col">Agenda / Modalidade</th>
+                                <th scope="col">Unidade(s) didática(s)</th>
+                                <th scope="col">Subturmas / Projeto</th>
+                                <th scope="col">Docentes</th>
+                                <th scope="col">Registros</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {#each programacaoVisivel as ev (ev.id)}
+                                <TableBodyRow>
+                                    <td class="gs-historico-nowrap">
+                                        <strong>{dataDoCalendario(ev.datacalendario, ev.data)}</strong>
+                                        <span class="gs-historico-sub">{ev.starttime}–{ev.endtime}</span>
+                                    </td>
+                                    <td>{ev.nome}</td>
+                                    <td>
+                                        {ev.agenda || SEM_DATA}
+                                        {#if ev.modalidade}
+                                            <span class="gs-historico-sub">{ev.modalidade}</span>
+                                        {/if}
+                                    </td>
+                                    <td>
+                                        {ev.unidades.map(rotuloUnidadeRef).join(' · ') || SEM_DATA}
+                                        {#if ev.reprogramadopara.length > 0}
+                                            <span class="gs-historico-sub">
+                                                <Selo tom="aviso" tamanho="sm">
+                                                    Reprogramado para {ev.reprogramadopara.map(rotuloUnidadeRef).join(', ')}
                                                 </Selo>
-                                                <span class="sys-muted gs-historico-codigo">
-                                                    {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
-                                                    {unidade.tipo ? ` · ${unidade.tipo}` : ''}
-                                                    {unidade.modulo ? ` · ${unidade.modulo}` : ''}
-                                                    {unidade.periodo ? ` · ${unidade.periodo}` : ''}
-                                                </span>
-                                                <span class="sys-muted gs-historico-codigo">
-                                                    Nota: {unidade.nota === null ? SEM_DATA : unidade.nota}
-                                                </span>
                                             </span>
-                                        </summary>
+                                        {/if}
+                                    </td>
+                                    <td>
+                                        {ev.subturmas.length > 0 ? ev.subturmas.join(', ') : 'Toda a turma'}
+                                        {#if ev.projeto}
+                                            <span class="gs-historico-sub">{ev.projeto}</span>
+                                        {/if}
+                                    </td>
+                                    <td>{ev.docentes.length > 0 ? ev.docentes.join(', ') : SEM_DATA}</td>
+                                    <td>
+                                        <div class="gs-historico-selos">
+                                            <Selo tom={ev.temlista ? 'sucesso' : 'neutro'} tamanho="sm">
+                                                {ev.temlista ? 'Com lista' : 'Sem lista'}
+                                            </Selo>
+                                            <Selo tom={ev.temdiario ? 'sucesso' : 'neutro'} tamanho="sm">
+                                                {ev.temdiario ? 'Com diário' : 'Sem diário'}
+                                            </Selo>
+                                        </div>
+                                    </td>
+                                </TableBodyRow>
+                            {/each}
+                        </tbody>
+                    </Table>
+                </div>
+                <Paginacao pagina={paginaAtualProgramacao} paginas={totalPagProgramacao}
+                    rotulo="eventos da programação" aoMudar={(nova) => (paginaProgramacao = nova)} />
+            {/if}
+        </section>
+    {/if}
+{/snippet}
 
-                                        {#if unidade.ementas.length === 0}
-                                            <p class="sys-vazio">Sem ementas com conteúdos curriculares nesta unidade.</p>
-                                        {:else}
-                                            {#each unidade.ementas as ementa (ementa.id)}
-                                                <div class="gs-historico-ementa">
-                                                    <div class="gs-historico-ementa-topo">
-                                                        <span class="gs-historico-nome">
-                                                            {ementa.nome}
-                                                            <span class="sys-muted gs-historico-codigo">{ementa.codigo}</span>
-                                                            {#if ementa.descricao}<small class="gs-historico-descricao">{ementa.descricao}</small>{/if}
-                                                        </span>
-                                                        <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
-                                                    </div>
+{#snippet secaoPlano()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-plano">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-plano" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><BookOpenOutline /></span>
+                        <span>Plano de aprendizagem da unidade didática</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Cronograma de instruções planejadas e situação acadêmica automática por unidade didática.
+                    </p>
+                </div>
+                <button type="button" class="gs-hd-link" onclick={() => trocarSecao('ementas')}>
+                    Ementas e conteúdos <ChevronRightOutline />
+                </button>
+            </div>
+            {#if unidadesRecorte.length === 0}
+                <p class="sys-vazio">Nenhuma unidade didática para este recorte.</p>
+            {:else}
+                {#each unidadesRecorte as { curso, unidade } (unidade.id)}
+                    {@const itensPlano = planosDaUnidade(curso.id, unidade.id)}
+                    <div class="gs-historico-bloco-unidade">
+                        <div class="gs-historico-unidade-topo">
+                            <div>
+                                <h4 class="gs-historico-unidade-titulo">
+                                    {unidade.nome}
+                                    {#if unidade.codigo && unidade.codigo !== unidade.nome}
+                                        <span class="sys-muted gs-historico-codigo">({unidade.codigo})</span>
+                                    {/if}
+                                </h4>
+                                <p class="sys-muted gs-historico-meta-linha">
+                                    {curso.nome}
+                                    · {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
+                                    {unidade.tiponome || unidade.tipo ? ` · ${unidade.tiponome || unidade.tipo}` : ''}
+                                    {unidade.modulo ? ` · ${unidade.modulo}` : ''}
+                                    {unidade.periodo ? ` · ${unidade.periodo}` : ''}
+                                </p>
+                            </div>
+                            <div class="gs-historico-selos">
+                                <Selo tom={tomSituacao(unidade.situacao)}>
+                                    {ROTULOS_SITUACAO[unidade.situacao]}
+                                </Selo>
+                                <span class="sys-muted gs-historico-codigo">
+                                    Nota: {formatarNota(unidade.nota)}
+                                </span>
+                            </div>
+                        </div>
 
-                                                    {#if ementa.conteudos.length === 0}
-                                                        <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
-                                                    {:else}
-                                                        <div class="overflow-x-auto">
-                                                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                                                                <thead>
-                                                                    <tr>
-                                                                        <th>Conteúdo curricular</th>
-                                                                        <th>Situação acadêmica</th>
-                                                                    </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                    {#each ementa.conteudos as conteudo (conteudo.id)}
-                                                                        <TableBodyRow>
-                                                                            <td>
-                                                                                {conteudo.nome}
-                                                                                <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
-                                                                                {#if conteudo.descricao}<small class="gs-historico-descricao">{conteudo.descricao}</small>{/if}
-                                                                                {#if conteudo.teoria || conteudo.pratica}<small class="gs-historico-descricao">{[conteudo.teoria ? 'Teórico' : '', conteudo.pratica ? 'Prático' : ''].filter(Boolean).join(' · ')}</small>{/if}
-                                                                            </td>
-                                                                            <td class="gs-historico-celula">
-                                                                                <Selo tom={tomBadge(conteudo.situacao)}>
-                                                                                    {ROTULOS[conteudo.situacao]}
-                                                                                </Selo>
-                                                                            </td>
-                                                                        </TableBodyRow>
-                                                                    {/each}
-                                                                </tbody>
-                                                            </Table>
+                        <h5 class="gs-passo-subtitulo">Cronograma de instruções planejadas</h5>
+                        {#if itensPlano.length === 0}
+                            <p class="sys-muted gs-historico-nota">
+                                Nenhum evento planejado no cronograma de aprendizagem desta unidade para o discente.
+                            </p>
+                        {:else}
+                            <div class="overflow-x-auto">
+                                <Table hoverable={true} striped={true} border={false} class="sys-tabela"
+                                    aria-label={`Cronograma planejado de ${unidade.nome}`}>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Data e horário</th>
+                                            <th scope="col">Tópico (Moodle)</th>
+                                            <th scope="col">Evento</th>
+                                            <th scope="col">Metodologias</th>
+                                            <th scope="col">Ementas e conteúdos</th>
+                                            <th scope="col">Avaliação</th>
+                                            <th scope="col">Execução</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {#each itensPlano as item (item.id)}
+                                            <TableBodyRow>
+                                                <td class="gs-historico-nowrap">
+                                                    <strong>{dataDoCalendario(item.datacalendario, item.data)}</strong>
+                                                    <span class="gs-historico-sub">{item.starttime}–{item.endtime}</span>
+                                                </td>
+                                                <td>
+                                                    Tópico {String(item.topiconumero).padStart(2, '0')} — {item.topico}
+                                                    <span class="gs-historico-sub">{item.curso}</span>
+                                                </td>
+                                                <td>
+                                                    {item.evento}
+                                                    {#if item.agenda}
+                                                        <span class="gs-historico-sub">{item.agenda}</span>
+                                                    {/if}
+                                                </td>
+                                                <td>
+                                                    {item.metodologias.length > 0
+                                                        ? item.metodologias.map(rotuloItemComSigla).join(' · ')
+                                                        : SEM_DATA}
+                                                </td>
+                                                <td>
+                                                    {#if item.ementas.length > 0}
+                                                        <div>
+                                                            <strong>Ementas:</strong>
+                                                            {item.ementas.map((e) => e.titulo ?? '').join(' · ')}
                                                         </div>
                                                     {/if}
-                                                </div>
-                                            {/each}
+                                                    {#if item.conteudos.length > 0}
+                                                        <div>
+                                                            <strong>Conteúdos:</strong>
+                                                            {item.conteudos.map((c) => c.titulo ?? '').join(' · ')}
+                                                        </div>
+                                                    {/if}
+                                                    {#if item.ementas.length === 0 && item.conteudos.length === 0}
+                                                        {SEM_DATA}
+                                                    {/if}
+                                                </td>
+                                                <td>
+                                                    {item.avaliacao
+                                                        ? (item.avaliacao.sigla ? `${item.avaliacao.sigla} — ${item.avaliacao.titulo}` : item.avaliacao.titulo)
+                                                        : SEM_DATA}
+                                                </td>
+                                                <td>
+                                                    <div class="gs-historico-selos">
+                                                        <Selo tom={item.temdiario ? 'sucesso' : 'aviso'} tamanho="sm">
+                                                            {item.temdiario ? 'Diário registrado' : 'Diário pendente'}
+                                                        </Selo>
+                                                        {#if item.presenca === 'P'}
+                                                            <Selo tom="sucesso" tamanho="sm">Presente</Selo>
+                                                        {:else if item.presenca === 'A'}
+                                                            <Selo tom="erro" tamanho="sm">Ausente</Selo>
+                                                        {/if}
+                                                    </div>
+                                                </td>
+                                            </TableBodyRow>
+                                        {/each}
+                                    </tbody>
+                                </Table>
+                            </div>
+                        {/if}
+                    </div>
+                {/each}
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet secaoEmentas()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-ementas">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-ementas" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><LayersOutline /></span>
+                        <span>Ementas e conteúdos curriculares</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Progresso de ementas, conteúdos curriculares, competências vinculadas e situação acadêmica
+                        automática.
+                    </p>
+                </div>
+            </div>
+            {#if unidadesRecorte.length === 0}
+                <p class="sys-vazio">Nenhuma unidade didática para este recorte.</p>
+            {:else}
+                {#each unidadesRecorte as { curso, unidade } (unidade.id)}
+                    {@const progressoUnidade = relatorio.planos?.progresso?.[unidade.id] ?? {}}
+                    <div class="gs-historico-bloco-unidade">
+                        <div class="gs-historico-unidade-topo">
+                            <div>
+                                <h4 class="gs-historico-unidade-titulo">
+                                    {unidade.nome}
+                                    {#if unidade.codigo && unidade.codigo !== unidade.nome}
+                                        <span class="sys-muted gs-historico-codigo">({unidade.codigo})</span>
+                                    {/if}
+                                </h4>
+                                <p class="sys-muted gs-historico-meta-linha">
+                                    {curso.nome}
+                                    · {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
+                                    {unidade.tiponome || unidade.tipo ? ` · ${unidade.tiponome || unidade.tipo}` : ''}
+                                </p>
+                            </div>
+                            <div class="gs-historico-selos">
+                                <Selo tom={tomSituacao(unidade.situacao)}>
+                                    {ROTULOS_SITUACAO[unidade.situacao]}
+                                </Selo>
+                                <span class="sys-muted gs-historico-codigo">
+                                    {unidade.ementas.length} ementa(s)
+                                </span>
+                            </div>
+                        </div>
+
+                        {#if unidade.ementas.length === 0}
+                            <p class="sys-vazio">Sem ementas cadastradas nesta unidade.</p>
+                        {:else}
+                            {#each unidade.ementas as ementa (ementa.id)}
+                                <div class="gs-historico-ementa">
+                                    <div class="gs-historico-ementa-topo">
+                                        <span class="gs-historico-nome">
+                                            {ementa.nome}
+                                            {#if ementa.descricao}
+                                                <small class="gs-historico-descricao">{ementa.descricao}</small>
+                                            {/if}
+                                        </span>
+                                        <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">
+                                            {ROTULOS_SITUACAO[ementa.situacao]}
+                                        </Selo>
+                                    </div>
+                                    {#if ementa.conteudos.length === 0}
+                                        <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
+                                    {:else}
+                                        <div class="overflow-x-auto">
+                                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Conteúdo curricular</th>
+                                                        <th scope="col">Competências</th>
+                                                        <th scope="col">Progresso</th>
+                                                        <th scope="col">Situação</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {#each ementa.conteudos as conteudo (conteudo.id)}
+                                                        {@const prog = progressoUnidade[conteudo.id]}
+                                                        {@const comps = relatorio.planos?.competencias?.[conteudo.id] ?? []}
+                                                        <TableBodyRow>
+                                                            <td>
+                                                                {conteudo.nome}
+                                                                {#if conteudo.descricao}
+                                                                    <small class="gs-historico-descricao">{conteudo.descricao}</small>
+                                                                {/if}
+                                                                {#if conteudo.teoria || conteudo.pratica}
+                                                                    <small class="gs-historico-descricao">
+                                                                        {[conteudo.teoria ? 'Teórico' : '', conteudo.pratica ? 'Prático' : ''].filter(Boolean).join(' · ')}
+                                                                    </small>
+                                                                {/if}
+                                                            </td>
+                                                            <td>
+                                                                {comps.length > 0
+                                                                    ? comps.map((c) => c.sigla ? `${c.sigla} — ${c.titulo}` : c.titulo).join(' · ')
+                                                                    : SEM_DATA}
+                                                            </td>
+                                                            <td>
+                                                                {prog && prog.total > 0 ? `${prog.feitos}/${prog.total} evento(s)` : SEM_DATA}
+                                                            </td>
+                                                            <td>
+                                                                <Selo tom={tomSituacao(conteudo.situacao)} tamanho="sm">
+                                                                    {ROTULOS_SITUACAO[conteudo.situacao]}
+                                                                </Selo>
+                                                            </td>
+                                                        </TableBodyRow>
+                                                    {/each}
+                                                </tbody>
+                                            </Table>
+                                        </div>
+                                    {/if}
+                                </div>
+                            {/each}
+                        {/if}
+                    </div>
+                {/each}
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet secaoDiarios()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-diarios">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-diarios" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><EditOutline /></span>
+                        <span>Diários de aprendizagem ({diariosFiltrados.length})</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Registros do Diário de aprendizagem do discente em cada evento: observação, fatos observados,
+                        metodologias, ementas, conteúdos e autor.
+                    </p>
+                </div>
+            </div>
+            {#if diariosFiltrados.length === 0}
+                <p class="sys-vazio">Nenhum diário de aprendizagem para este recorte.</p>
+            {:else}
+                {#each diariosVisiveis as diario (diario.id)}
+                    <details class="gs-historico-registro" open>
+                        <summary>
+                            <span class="gs-historico-nome">{diario.titulo}</span>
+                            <span class="sys-muted gs-historico-codigo">
+                                {dataDoCalendario(diario.datacalendario, diario.dataevento ?? diario.data)}
+                                {#if diario.starttime && diario.endtime}
+                                    · {diario.starttime}–{diario.endtime}
+                                {/if}
+                            </span>
+                            {#if diario.unidades?.length}
+                                <span class="sys-muted gs-historico-codigo">
+                                    {diario.unidades.map(rotuloItemComSigla).join(' · ')}
+                                </span>
+                            {/if}
+                        </summary>
+                        <dl class="gs-historico-campos">
+                            <dt>Evento / Agenda</dt>
+                            <dd>
+                                {diario.eventos.length > 0
+                                    ? diario.eventos.map((ev) => `${dataDoCalendario(ev.datacalendario, ev.data)} ${ev.starttime}–${ev.endtime} ${ev.nome}`).join(' · ')
+                                    : diario.titulo}
+                                {diario.agenda ? ` · ${diario.agenda}` : ''}
+                            </dd>
+                            <dt>Unidade(s) didática(s)</dt>
+                            <dd>
+                                {diario.unidades?.length
+                                    ? diario.unidades.map(rotuloItemComSigla).join(' · ')
+                                    : SEM_DATA}
+                            </dd>
+                            <dt>Curso (Moodle)</dt>
+                            <dd>{diario.curso || SEM_DATA}</dd>
+                            <dt>Registrado por</dt>
+                            <dd>
+                                {#if diario.semdesignacao}
+                                    {diario.docentenome || diario.registradopor || SEM_DATA}
+                                    <Selo tom="aviso" tamanho="sm">Sem designação vigente</Selo>
+                                {:else}
+                                    {diario.registradopor || SEM_DATA}
+                                {/if}
+                                <span class="sys-muted gs-historico-codigo">· atualizado em {dataHora(diario.data)}</span>
+                            </dd>
+                            <dt>Observação</dt>
+                            <dd class="gs-historico-observacao">{diario.observacao || SEM_DATA}</dd>
+                            <dt>Fatos observados</dt>
+                            <dd>
+                                {diario.fatosdetalhe?.length
+                                    ? diario.fatosdetalhe.map(rotuloItemComSigla).join(' · ')
+                                    : (diario.fatos.length > 0 ? diario.fatos.join(' · ') : SEM_DATA)}
+                            </dd>
+                            <dt>Metodologias didáticas</dt>
+                            <dd>
+                                {diario.metodologiasdetalhe?.length
+                                    ? diario.metodologiasdetalhe.map(rotuloItemComSigla).join(' · ')
+                                    : (diario.metodologias.length > 0 ? diario.metodologias.join(' · ') : SEM_DATA)}
+                            </dd>
+                            <dt>Ementas</dt>
+                            <dd>{diario.ementas.length > 0 ? diario.ementas.join(' · ') : SEM_DATA}</dd>
+                            <dt>Conteúdos curriculares</dt>
+                            <dd>{diario.conteudos.length > 0 ? diario.conteudos.join(' · ') : SEM_DATA}</dd>
+                        </dl>
+                    </details>
+                {/each}
+                <Paginacao pagina={paginaAtualDiarios} paginas={totalPagDiarios}
+                    rotulo="diários de aprendizagem" aoMudar={(nova) => (paginaDiarios = nova)} />
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet secaoRotinas()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-rotinas">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-rotinas" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                        <span>Diários de rotina ({totalRegistrosRotinaFiltrados} registro(s))</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Diários de rotina dos cursos do discente com registros da sua turma/subturma e unidade didática,
+                        incluindo legendas, fluxo e pareceres.
+                    </p>
+                </div>
+            </div>
+            {#if existemRotinasGeraisSemUnidade}
+                <label class="gs-historico-check">
+                    <input type="checkbox" class="sys-caixa-selecao" bind:checked={incluirRotinasGerais}
+                        onchange={() => (paginaRotinas = 1)} />
+                    <span>Incluir registros gerais do curso (sem unidade didática vinculada)</span>
+                </label>
+            {/if}
+
+            {#if rotinasFiltradas.length === 0}
+                <p class="sys-vazio">Nenhum diário de rotina para este recorte.</p>
+            {:else}
+                {#each rotinasVisiveis as rotina (rotina.id)}
+                    <details class="gs-historico-registro" open>
+                        <summary>
+                            <span class="gs-historico-nome">{rotina.title}</span>
+                            <Selo tom={rotina.arquivada ? 'sucesso' : 'info'} tamanho="sm">
+                                {formatarEtapaFluxo(rotina.arquivada, rotina.etapaatual)}
+                            </Selo>
+                            <span class="sys-muted gs-historico-codigo">
+                                {rotina.curso} · {rotina.registros.length} registro(s)
+                            </span>
+                        </summary>
+
+                        <dl class="gs-historico-campos">
+                            <dt>Modalidade</dt>
+                            <dd>
+                                {rotina.modalidadenome || SEM_DATA}
+                                {rotina.tiponome ? ` · Fluxo: ${rotina.tiponome}` : ''}
+                            </dd>
+                            <dt>Enviado por</dt>
+                            <dd>{rotina.criadopor || SEM_DATA} em {dataHora(rotina.timecreated)}</dd>
+                            <dt>Progresso do fluxo</dt>
+                            <dd>
+                                {rotina.etapasconcluidas} de {rotina.etapastotal} etapa(s)
+                                {#if rotina.arquivada && rotina.arquivadaem > 0}
+                                    · Arquivado em {dataHora(rotina.arquivadaem)}
+                                {/if}
+                            </dd>
+                            <dt>Dias na matriz</dt>
+                            <dd>{formatarDiasMatriz(rotina.dias)}</dd>
+                            {#if rotina.pareceres.length > 0}
+                                <dt>Pareceres</dt>
+                                <dd>
+                                    <ul class="gs-historico-sublista">
+                                        {#each rotina.pareceres as parecer, idx (idx)}
+                                            <li>
+                                                <strong>{parecer.usuario}</strong> ({dataHora(parecer.timemodified)}):
+                                                {parecer.parecer}
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                </dd>
+                            {/if}
+                        </dl>
+
+                        <div class="overflow-x-auto">
+                            <Table hoverable={true} striped={true} border={false} class="sys-tabela"
+                                aria-label={`Registros de ${rotina.title}`}>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Data</th>
+                                        <th scope="col">Legendas</th>
+                                        <th scope="col">Descrição</th>
+                                        <th scope="col">Turma / Subturmas</th>
+                                        <th scope="col">Unidades didáticas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {#each rotina.registros as reg (reg.id)}
+                                        <TableBodyRow>
+                                            <td class="gs-historico-nowrap">{dataDoCalendario(reg.datacalendario, reg.data)}</td>
+                                            <td>
+                                                {reg.legendas.length > 0
+                                                    ? reg.legendas.map(rotuloItemComSigla).join(' · ')
+                                                    : SEM_DATA}
+                                            </td>
+                                            <td class="gs-historico-observacao">{reg.descricao || SEM_DATA}</td>
+                                            <td>
+                                                {reg.turma || 'Todo o curso'}
+                                                {#if reg.subturmas.length > 0}
+                                                    <span class="gs-historico-sub">{reg.subturmas.join(', ')}</span>
+                                                {/if}
+                                            </td>
+                                            <td>
+                                                {reg.unidades.length > 0
+                                                    ? reg.unidades.map(rotuloUnidadeRef).join(' · ')
+                                                    : 'Geral do curso'}
+                                            </td>
+                                        </TableBodyRow>
+                                    {/each}
+                                </tbody>
+                            </Table>
+                        </div>
+                    </details>
+                {/each}
+                <Paginacao pagina={paginaAtualRotinas} paginas={totalPagRotinas}
+                    rotulo="diários de rotina" aoMudar={(nova) => (paginaRotinas = nova)} />
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet secaoQuestionarios()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-questionarios">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-questionarios" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><QuestionCircleOutline /></span>
+                        <span>Questionários ({totalTentativasFiltradas} tentativa(s))</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Tentativas finalizadas nos questionários do Moodle vinculados ao recorte, com o acerto e a
+                        pontuação de cada questão.
+                    </p>
+                </div>
+            </div>
+            <p class="sys-muted gs-historico-nota">
+                {cursosQuestionariosFiltrados.length} curso(s) do Moodle ·
+                {totalQuizzesFiltrados} questionário(s) ·
+                {totalTentativasFiltradas} tentativa(s)
+            </p>
+            {#if cursosQuestionariosFiltrados.length === 0}
+                <p class="sys-vazio">Nenhuma tentativa finalizada de questionário para este recorte.</p>
+            {:else}
+                {#each cursosQuestionariosFiltrados as curso (curso.id)}
+                    <div class="gs-historico-questionario-curso">
+                        <h4 class="gs-passo-subtitulo">{curso.nome}</h4>
+                        {#each curso.quizzes as quiz (quiz.id)}
+                            <div class="gs-historico-quiz">
+                                <h5>{quiz.nome}</h5>
+                                {#each quiz.tentativas as tentativa (tentativa.id)}
+                                    <details class="gs-historico-registro" open>
+                                        <summary>
+                                            <span class="gs-historico-nome">Tentativa {tentativa.numero}</span>
+                                            <Selo tom="info" tamanho="sm">{resumoTentativa(tentativa)}</Selo>
+                                            {#if tentativa.nota !== null}
+                                                <Selo tom="neutro" tamanho="sm">Nota {formatarNota(tentativa.nota)}</Selo>
+                                            {/if}
+                                            <span class="sys-muted gs-historico-codigo">
+                                                Concluída em {dataHora(tentativa.fim)}
+                                            </span>
+                                        </summary>
+                                        <p class="sys-muted gs-historico-nota">
+                                            Início: {dataHora(tentativa.inicio)} · Fim: {dataHora(tentativa.fim)}
+                                        </p>
+                                        {#if tentativa.questoes.length === 0}
+                                            <p class="sys-vazio">Nenhuma questão registrada nesta tentativa.</p>
+                                        {:else}
+                                            <div class="overflow-x-auto">
+                                                <Table hoverable={true} striped={true} border={false} class="sys-tabela"
+                                                    aria-label={`Questões da tentativa ${tentativa.numero} de ${quiz.nome}`}>
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">Questão</th>
+                                                            <th scope="col">Acerto</th>
+                                                            <th scope="col">Pontuação</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {#each tentativa.questoes as questao (questao.id)}
+                                                            <TableBodyRow>
+                                                                <td>{questao.nome}</td>
+                                                                <td>
+                                                                    <Selo tom={tomAcerto(questao.percentual)} tamanho="sm">
+                                                                        {questao.percentual}%
+                                                                    </Selo>
+                                                                </td>
+                                                                <td>
+                                                                    {formatarNota(questao.nota)} / {formatarNota(questao.maximo)}
+                                                                </td>
+                                                            </TableBodyRow>
+                                                        {/each}
+                                                    </tbody>
+                                                </Table>
+                                            </div>
                                         {/if}
                                     </details>
                                 {/each}
-                            {/if}
-                        </details>
-                    {/each}
-                {/if}
-            </CartaoPainel>
-
-            <!-- Frequência pela carga horária, regra do projeto e ausências por motivo:
-                 o mesmo painel do "Relatório por discente" das listas de presença. -->
-            <CartaoPainel titulo="Frequência" id="gs-historico-frequencia">
-                {#if frequenciasFiltradas.length === 0}
-                    <p class="sys-vazio">Nenhuma frequência calculada para este discente.</p>
-                {:else}
-                    {#each frequenciasFiltradas as item (item.cursoid)}
-                        <h4 class="gs-historico-curso-frequencia">{item.curso}</h4>
-                        <PainelFrequenciaDiscente nome={relatorio?.usuario.nome ?? ''} unidades={item.unidades}
-                            projetos={item.projetos} listas={item.listas}
-                            idBase={`gs-historico-frequencia-${item.cursoid}`} />
-                    {/each}
-                {/if}
-            </CartaoPainel>
-
-            <CartaoPainel titulo="Listas de presença" id="gs-historico-listas">
-                <p class="sys-muted gs-historico-nota">
-                    Presença (com a retificação, quando houver), motivo da ausência, observação do discente,
-                    eventos e o contexto das listas em que o discente aparece.
-                </p>
-                {#if listasFiltradas.length === 0}
-                    <p class="sys-vazio">
-                        {cursoFiltro
-                            ? 'Nenhuma lista de presença deste discente no curso selecionado.'
-                            : 'Nenhuma lista de presença para este discente.'}
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr>
-                                    <th>Título</th><th>Curso / Projeto</th><th>Data</th>
-                                    <th>Presença</th><th>Motivo</th><th>Observação do discente</th><th>Eventos</th>
-                                    <th>Docente designado</th><th>Reprogramação</th><th>Acesso irregular</th>
-                                    <th>Presença de turma</th><th>Observações da lista</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each listasVisiveis as lista (lista.id)}
-                                    <TableBodyRow>
-                                        <td>
-                                            {lista.titulo}
-                                            {#if lista.arquivada}
-                                                <Selo tom="neutro">Arquivada</Selo>
-                                            {/if}
-                                        </td>
-                                        <td>
-                                            {lista.curso || SEM_DATA}
-                                            {#if lista.projeto}
-                                                <span class="sys-muted gs-historico-codigo">{lista.projeto}</span>
-                                            {/if}
-                                        </td>
-                                        <td>{dataCurta(lista.data)}</td>
-                                        <td>
-                                            <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'}>
-                                                {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                            </Selo>
-                                            {#if lista.retificada}
-                                                <span class="sys-muted gs-historico-codigo">
-                                                    Retificada; original: {lista.presencaoriginal === 'P' ? 'Presente' : 'Ausente'}
-                                                </span>
-                                            {/if}
-                                        </td>
-                                        <td>
-                                            {#if lista.motivo}
-                                                {lista.motivosigla ? `${lista.motivosigla} — ` : ''}{lista.motivo}
-                                            {:else}
-                                                {SEM_DATA}
-                                            {/if}
-                                        </td>
-                                        <td class="gs-historico-observacao">{lista.observacao || SEM_DATA}</td>
-                                        <td class="gs-historico-eventos">
-                                            {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
-                                        </td>
-                                        <td>{lista.docente || SEM_DATA}</td>
-                                        <td>{lista.reprogramacao ? `Sim — ${lista.reprogramacao}` : 'Não'}</td>
-                                        <td>{lista.acessoirregular ? 'Sim' : 'Não'}</td>
-                                        <td>{lista.presencadeturma ? 'Sim' : 'Não'}</td>
-                                        <td>{lista.observacoes || SEM_DATA}</td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
+                            </div>
+                        {/each}
                     </div>
-                    <Paginacao pagina={paginaAtualListas} paginas={totalListas} rotulo="listas de presença"
-                        aoMudar={(nova) => (paginaListas = nova)} />
-                {/if}
-            </CartaoPainel>
+                {/each}
+            {/if}
+        </section>
+    {/if}
+{/snippet}
 
-            <CartaoPainel titulo="Diário de aprendizagem" id="gs-historico-diarios">
-                <p class="sys-muted gs-historico-nota">
-                    Cronograma de aprendizagem do discente em cada evento: observações, fatos observados, ementas, conteúdos e metodologias.
-                </p>
-                {#if diariosFiltrados.length === 0}
-                    <p class="sys-vazio">
-                        {cursoFiltro
-                            ? 'Nenhum cronograma de aprendizagem por evento deste discente no curso selecionado.'
-                            : 'Nenhum cronograma de aprendizagem por evento para este discente.'}
+{#snippet secaoAvaliacoes()}
+    {#if relatorio}
+        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-avaliacoes">
+            <div class="gs-hd-cartao-cabecalho">
+                <div>
+                    <h3 id="gs-historico-avaliacoes" class="gs-hd-cartao-titulo">
+                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                        <span>Avaliações da unidade didática e notas obtidas</span>
+                    </h3>
+                    <p class="gs-hd-cartao-sub">
+                        Avaliações previstas no currículo da unidade didática e notas lançadas no Livro de notas.
                     </p>
-                {:else}
-                    {#each diariosVisiveis as diario (diario.id)}
-                        <details class="gs-historico-diario">
-                            <summary>
-                                <span class="gs-historico-nome">{diario.titulo}</span>
-                                <span class="sys-muted gs-historico-codigo">{dataCurta(diario.data)}</span>
-                                {#if diario.curso}
-                                    <span class="sys-muted gs-historico-codigo">{diario.curso}</span>
+                </div>
+            </div>
+            {#if linhasAvaliacoes.length === 0}
+                <p class="sys-vazio">Nenhuma avaliação ou nota para este recorte.</p>
+            {:else}
+                <div class="overflow-x-auto">
+                    <Table hoverable={true} striped={true} border={false} class="sys-tabela"
+                        aria-label="Avaliações da unidade didática">
+                        <thead>
+                            <tr>
+                                {#if !unidadeFiltro}
+                                    <th scope="col">Unidade didática</th>
                                 {/if}
-                            </summary>
-                            <dl class="gs-historico-diario-campos">
-                                <dt>Observação</dt>
-                                <dd>{diario.observacao || SEM_DATA}</dd>
-                                <dt>Fatos observados</dt>
-                                <dd>{diario.fatos.length > 0 ? formatarFatos(diario) : SEM_DATA}</dd>
-                                <dt>Eventos</dt>
-                                <dd>{diario.eventos.length > 0 ? formatarEventos(diario.eventos) : SEM_DATA}</dd>
-                                <dt>Ementas</dt>
-                                <dd>{diario.ementas.length > 0 ? diario.ementas.join(' · ') : SEM_DATA}</dd>
-                                <dt>Conteúdos curriculares</dt>
-                                <dd>{diario.conteudos.length > 0 ? diario.conteudos.join(' · ') : SEM_DATA}</dd>
-                                <dt>Metodologias didáticas</dt>
-                                <dd>{diario.metodologias.length > 0 ? diario.metodologias.join(' · ') : SEM_DATA}</dd>
-                            </dl>
-                        </details>
-                    {/each}
-                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="eventos com cronograma de aprendizagem"
-                        aoMudar={(nova) => (paginaDiarios = nova)} />
-                {/if}
-            </CartaoPainel>
+                                <th scope="col">Avaliação</th>
+                                <th scope="col">Modalidades</th>
+                                <th scope="col">Ementa</th>
+                                <th scope="col">Quizzes vinculados</th>
+                                <th scope="col">Nota obtida</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {#each linhasAvaliacoes as linha (linha.chave)}
+                                <TableBodyRow>
+                                    {#if !unidadeFiltro}
+                                        <td>
+                                            {linha.unidade}
+                                            {#if linha.unidadeCodigo && linha.unidadeCodigo !== linha.unidade}
+                                                <span class="sys-muted gs-historico-codigo">({linha.unidadeCodigo})</span>
+                                            {/if}
+                                        </td>
+                                    {/if}
+                                    <td>
+                                        <strong>{linha.avaliacao}</strong>
+                                        {#if linha.sigla}
+                                            <span class="sys-muted gs-historico-codigo">({linha.sigla})</span>
+                                        {/if}
+                                        {#if linha.descricao}
+                                            <small class="gs-historico-descricao">{linha.descricao}</small>
+                                        {/if}
+                                    </td>
+                                    <td>{linha.tipos.length > 0 ? linha.tipos.join(', ') : SEM_DATA}</td>
+                                    <td>{linha.ementa || (linha.isNotaUnidade ? 'Geral da unidade' : 'Sem recorte de ementa')}</td>
+                                    <td>{linha.quizzes.length > 0 ? linha.quizzes.join(', ') : SEM_DATA}</td>
+                                    <td>
+                                        {#if linha.nota !== null}
+                                            <span class="gs-hd-nota-pill gs-hd-nota-preenchida">
+                                                {formatarNota(linha.nota)}
+                                            </span>
+                                        {:else}
+                                            <span class="sys-muted">{SEM_DATA}</span>
+                                        {/if}
+                                    </td>
+                                </TableBodyRow>
+                            {/each}
+                        </tbody>
+                    </Table>
+                </div>
+            {/if}
+        </section>
+    {/if}
+{/snippet}
 
-            <CartaoPainel titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
-                {#if avaliacoesFiltradas.length === 0}
-                    <p class="sys-vazio">
-                        {cursoFiltro
-                            ? 'Nenhuma nota lançada para este discente no curso selecionado.'
-                            : 'Nenhuma nota lançada para este discente.'}
-                    </p>
-                {:else}
-                    <div class="overflow-x-auto">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
-                            <thead>
-                                <tr><th>Unidade didática</th><th>Ementa</th><th>Avaliação da aprendizagem</th><th>Nota</th></tr>
-                            </thead>
-                            <tbody>
-                                {#each avaliacoesFiltradas as avaliacao (avaliacao.id)}
-                                    <TableBodyRow>
-                                        <td>{avaliacao.unidade}</td>
-                                        <td>{avaliacao.ementa || SEM_DATA}</td>
-                                        <td>{avaliacao.avaliacao}</td>
-                                        <td>{avaliacao.nota === null ? SEM_DATA : avaliacao.nota}</td>
-                                    </TableBodyRow>
-                                {/each}
-                            </tbody>
-                        </Table>
+{#snippet corpo()}
+    <div class="gs-hd-shell">
+        <!-- Barra lateral do Painel Educacional do Discente -->
+        <aside class="gs-hd-sidebar">
+            <div class="gs-hd-marca">
+                <span class="gs-hd-marca-icone" aria-hidden="true"><GraduationCapOutline /></span>
+                <span class="gs-hd-marca-titulo">Relatório<br />Discente</span>
+            </div>
+
+            <nav class="gs-hd-nav" aria-label="Seções do relatório discente">
+                {#each SECOES as item (item.chave)}
+                    <button type="button" class="gs-hd-nav-item"
+                        class:gs-hd-nav-ativo={secao === item.chave}
+                        aria-current={secao === item.chave ? 'page' : undefined}
+                        onclick={() => trocarSecao(item.chave)}>
+                        <span class="gs-hd-nav-icone" aria-hidden="true">{@render iconeSecao(item.chave)}</span>
+                        <span class="gs-hd-nav-rotulo">{item.rotulo}</span>
+                    </button>
+                {/each}
+            </nav>
+
+            <span class="gs-hd-sidebar-marca-dagua" aria-hidden="true"><GraduationCapOutline /></span>
+        </aside>
+
+        <!-- Área principal -->
+        <div class="gs-hd-main">
+            <header class="gs-hd-cabecalho">
+                <h2 class="gs-hd-titulo">Relatório Discente</h2>
+                <p class="gs-hd-subtitulo">
+                    Acompanhe a programação, frequência, planos, diários, questionários e avaliações.
+                </p>
+            </header>
+
+            <!-- Barra de filtros (Discente, Curso acadêmico, Unidade didática) -->
+            <section class="sys-cartao gs-hd-filtros-card" aria-label="Filtros do relatório discente">
+                <div class="gs-hd-filtros">
+                    <label class="gs-hd-filtro-campo">
+                        <span class="gs-hd-filtro-rotulo">
+                            <UserOutline />
+                            <span>Discente</span>
+                        </span>
+                        <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
+                            disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
+                            <option value={0}>Selecione um discente</option>
+                            {#each usuarios as usuario (usuario.id)}
+                                <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
+                            {/each}
+                        </select>
+                    </label>
+
+                    <label class="gs-hd-filtro-campo">
+                        <span class="gs-hd-filtro-rotulo">
+                            <GraduationCapOutline />
+                            <span>Curso acadêmico</span>
+                        </span>
+                        <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
+                            disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
+                            aria-label="Curso acadêmico do discente">
+                            <option value={0}>Todos os cursos</option>
+                            {#each relatorio?.cursos ?? [] as curso (curso.id)}
+                                <option value={curso.id}>{curso.nome}</option>
+                            {/each}
+                        </select>
+                    </label>
+
+                    <label class="gs-hd-filtro-campo">
+                        <span class="gs-hd-filtro-rotulo">
+                            <LayersOutline />
+                            <span>Unidade didática</span>
+                        </span>
+                        <select class="sys-selecao sys-selecao-sm" value={unidadeFiltro} onchange={escolherUnidadeFiltro}
+                            disabled={!relatorio || unidadesDisponiveis.length === 0}
+                            aria-label="Unidade didática do discente">
+                            <option value={0}>Todas as unidades didáticas</option>
+                            {#each unidadesDisponiveis as unidade (unidade.id)}
+                                <option value={unidade.id}>
+                                    {unidade.nome}{unidade.codigo && unidade.codigo !== unidade.nome ? ` (${unidade.codigo})` : ''}
+                                </option>
+                            {/each}
+                        </select>
+                    </label>
+                </div>
+
+                {#if carregandoUsuarios}
+                    <p class="sys-muted gs-hd-aviso-filtro" role="status" aria-busy="true">Carregando discentes…</p>
+                {:else if usuarios.length === 0}
+                    <p class="sys-vazio gs-hd-aviso-filtro">Nenhum discente cadastrado em subturma.</p>
+                {/if}
+            </section>
+
+            {#if erro}
+                <Alerta tom="erro" papel="alert">{erro}</Alerta>
+            {/if}
+
+            {#if carregando}
+                <div class="sys-cartao gs-hd-cartao">
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório do discente…</p>
+                </div>
+            {:else if !relatorio}
+                {#if !carregandoUsuarios && usuarios.length > 0}
+                    <div class="sys-cartao gs-hd-cartao gs-hd-estado-inicial">
+                        <span class="gs-hd-estado-icone" aria-hidden="true"><GraduationCapOutline /></span>
+                        <p class="sys-muted">Selecione um discente acima para visualizar o painel educacional.</p>
                     </div>
                 {/if}
-            </CartaoPainel>
-        {/if}
+            {:else}
+                <!-- Banner de identificação do discente -->
+                <div class="gs-hd-banner" role="region" aria-label="Identificação do discente">
+                    <div class="gs-hd-banner-esq">
+                        <span class="gs-hd-banner-avatar" aria-hidden="true"><UserCircleOutline /></span>
+                        <div class="gs-hd-banner-texto">
+                            <h3 class="gs-hd-banner-nome">
+                                <strong>{relatorio.usuario.nome}</strong>
+                                <span class="gs-hd-banner-user">({relatorio.usuario.username})</span>
+                            </h3>
+                            <p class="gs-hd-banner-recorte">
+                                {nomeCursoFiltro || 'Todos os cursos acadêmicos'}
+                                <span aria-hidden="true">•</span>
+                                {nomeUnidadeFiltro || 'Todas as unidades didáticas'}
+                            </p>
+                        </div>
+                    </div>
+                    {#if periodoRecorteTexto}
+                        <span class="gs-hd-banner-periodo">
+                            <CalendarMonthOutline />
+                            <span>Período: {periodoRecorteTexto}</span>
+                        </span>
+                    {/if}
+                </div>
 
-        <!-- Diagnóstico discente (movido do Perfil cognitivo): eventos, presença,
-             metodologias, fatos observados, acerto por unidade e o bloco
-             Questionários do mesmo discente, sem seletor próprio. -->
-        {#if mostrarDiagnostico && usuarioId > 0}
-            {#key usuarioId}
-                <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido />
-            {/key}
-        {/if}
-        {:else}
-            <AcompanhamentoInformes {config} userid={usuarioId} nomeUsuario={nomeUsuario} mostrarNota={false} />
-        {/if}
-
-        {#if naPagina}
-            <!-- Bottom navigation do Relatório (Flowbite Svelte, §6): o histórico
-                 acadêmico atual e o Acompanhamento por discente, um de cada vez. -->
-            <BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-2' }}
-                aria-label="Seções do relatório discente">
-                <BottomNavItem btnName="Histórico" active={aba === 'historico'}
-                    aria-pressed={aba === 'historico'} onclick={() => (aba = 'historico')}>
-                    <BookOpenOutline />
-                    <span class="gs-bn-rotulo">Histórico</span>
-                </BottomNavItem>
-                <BottomNavItem btnName="Acompanhamento" active={aba === 'acompanhamento'}
-                    aria-pressed={aba === 'acompanhamento'} onclick={() => (aba = 'acompanhamento')}>
-                    <FileLinesOutline />
-                    <span class="gs-bn-rotulo">Acompanhamento</span>
-                </BottomNavItem>
-            </BottomNav>
-        {/if}
+                {#if secao === 'geral'}
+                    {@render visaoGeral()}
+                {:else if secao === 'frequencia'}
+                    {@render secaoFrequencia()}
+                {:else if secao === 'programacao'}
+                    {@render secaoProgramacao()}
+                {:else if secao === 'plano'}
+                    {@render secaoPlano()}
+                {:else if secao === 'ementas'}
+                    {@render secaoEmentas()}
+                {:else if secao === 'diarios'}
+                    {@render secaoDiarios()}
+                {:else if secao === 'rotinas'}
+                    {@render secaoRotinas()}
+                {:else if secao === 'questionarios'}
+                    {@render secaoQuestionarios()}
+                {:else}
+                    {@render secaoAvaliacoes()}
+                {/if}
+            {/if}
+        </div>
+    </div>
 {/snippet}
 
 {#if naPagina}
-    <!-- Seção do Relatório detalhado: o histórico abre no painel da página, sem
-         drawer e sem camada (§1). -->
-    <!-- Sem o card do título: o nome da seção fica só no `aria-label`. -->
     <section class="gs-painel-relatorio" aria-label="Relatório discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
@@ -977,7 +2614,7 @@
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-historico-titulo">Relatório discente</h2>
-                <p class="sys-muted">Situação acadêmica (leitura) e resultados das avaliações por discente.</p>
+                <p class="sys-muted">Programação, frequência, plano de aprendizagem, diários, questionários e avaliações.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
@@ -988,154 +2625,1044 @@
 {/if}
 
 <style>
+    /* ------------------------------------------------ Shell do Painel Educacional do Discente */
+
+    .gs-hd-shell {
+        display: grid;
+        grid-template-columns: 14rem minmax(0, 1fr);
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-fundo-subtil);
+        box-shadow: var(--sys-sombra-card);
+        overflow: hidden;
+        min-width: 0;
+    }
+
+    /* Sidebar azul-marinho à esquerda */
+    .gs-hd-sidebar {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: 1.15rem 0.75rem 1.25rem;
+        background: linear-gradient(180deg, var(--sys-dark) 0%, var(--color-primary-900) 100%);
+        color: var(--color-primary-content);
+        overflow: hidden;
+    }
+
+    .gs-hd-marca {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0 0.35rem;
+    }
+
+    .gs-hd-marca-icone {
+        display: grid;
+        place-items: center;
+        width: 2.35rem;
+        height: 2.35rem;
+        flex: none;
+        border-radius: var(--sys-raio);
+        background: color-mix(in oklab, var(--color-primary-400) 35%, var(--color-primary-700));
+        color: var(--color-primary-content);
+    }
+
+    .gs-hd-marca-icone :global(svg) {
+        width: 1.35rem;
+        height: 1.35rem;
+    }
+
+    .gs-hd-marca-titulo {
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1.15;
+        color: var(--color-primary-content);
+    }
+
+    .gs-hd-nav {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+    }
+
+    .gs-hd-nav-item {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        width: 100%;
+        padding: 0.55rem 0.7rem;
+        border: 0;
+        border-radius: var(--sys-raio);
+        background: transparent;
+        color: rgb(255 255 255 / 0.84);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .gs-hd-nav-item:hover {
+        background: rgb(255 255 255 / 0.1);
+        color: var(--color-primary-content);
+    }
+
+    .gs-hd-nav-item:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-hd-nav-item.gs-hd-nav-ativo {
+        background: color-mix(in oklab, var(--color-primary-400) 42%, var(--color-primary-700));
+        color: var(--color-primary-content);
+        font-weight: 650;
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+    }
+
+    .gs-hd-nav-icone {
+        display: inline-flex;
+        flex: none;
+    }
+
+    .gs-hd-nav-icone :global(svg) {
+        width: 1.05rem;
+        height: 1.05rem;
+    }
+
+    .gs-hd-nav-rotulo {
+        min-width: 0;
+        line-height: 1.25;
+    }
+
+    .gs-hd-sidebar-marca-dagua {
+        position: absolute;
+        left: -0.75rem;
+        bottom: -0.75rem;
+        opacity: 0.06;
+        color: var(--color-primary-content);
+        pointer-events: none;
+    }
+
+    .gs-hd-sidebar-marca-dagua :global(svg) {
+        width: 8.5rem;
+        height: 8.5rem;
+    }
+
+    /* Área principal */
+    .gs-hd-main {
+        display: grid;
+        gap: 0.85rem;
+        align-content: start;
+        min-width: 0;
+        padding: 1.15rem 1.25rem;
+    }
+
+    .gs-hd-cabecalho {
+        display: grid;
+        gap: 0.2rem;
+    }
+
+    .gs-hd-titulo {
+        margin: 0;
+        font-size: 1.45rem;
+        font-weight: 750;
+        line-height: 1.2;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-subtitulo {
+        margin: 0;
+        font-size: 0.86rem;
+        color: var(--sys-muted);
+    }
+
+    /* Filtros */
+    .gs-hd-filtros-card {
+        padding: 0.8rem 0.95rem;
+    }
+
+    .gs-hd-filtros {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.8rem;
+    }
+
+    .gs-hd-filtro-campo {
+        display: grid;
+        gap: 0.35rem;
+        min-width: 0;
+        margin: 0;
+    }
+
+    .gs-hd-filtro-rotulo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.82rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-filtro-rotulo :global(svg) {
+        width: 1rem;
+        height: 1rem;
+        color: var(--sys-brand);
+        flex: none;
+    }
+
+    .gs-hd-filtro-campo select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .gs-hd-aviso-filtro {
+        margin: 0.5rem 0 0;
+        font-size: 0.82rem;
+    }
+
+    .gs-hd-estado-inicial {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 2.25rem 1rem;
+        text-align: center;
+    }
+
+    .gs-hd-estado-icone {
+        display: grid;
+        place-items: center;
+        width: 3rem;
+        height: 3rem;
+        border-radius: 50%;
+        background: var(--color-primary-50);
+        color: var(--sys-brand);
+    }
+
+    .gs-hd-estado-icone :global(svg) {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    /* Banner do discente */
+    .gs-hd-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1rem;
+        padding: 0.8rem 1rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: linear-gradient(
+            135deg,
+            color-mix(in oklab, var(--color-primary-100) 80%, var(--sys-superficie)),
+            var(--color-primary-50)
+        );
+    }
+
+    .gs-hd-banner-esq {
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        min-width: 0;
+    }
+
+    .gs-hd-banner-avatar {
+        display: grid;
+        place-items: center;
+        width: 2.9rem;
+        height: 2.9rem;
+        flex: none;
+        border-radius: 50%;
+        background: color-mix(in oklab, var(--color-primary-200) 65%, var(--sys-superficie));
+        color: var(--sys-brand);
+    }
+
+    .gs-hd-banner-avatar :global(svg) {
+        width: 1.85rem;
+        height: 1.85rem;
+    }
+
+    .gs-hd-banner-texto {
+        min-width: 0;
+    }
+
+    .gs-hd-banner-nome {
+        margin: 0;
+        font-size: 1.15rem;
+        line-height: 1.25;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-banner-user {
+        font-weight: 450;
+        color: var(--sys-muted);
+        font-size: 0.95rem;
+    }
+
+    .gs-hd-banner-recorte {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin: 0.15rem 0 0;
+        font-size: 0.82rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-hd-banner-periodo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        font-size: 0.8rem;
+        font-weight: 550;
+        color: var(--sys-texto);
+        white-space: nowrap;
+    }
+
+    .gs-hd-banner-periodo :global(svg) {
+        width: 0.95rem;
+        height: 0.95rem;
+        color: var(--sys-brand);
+    }
+
+    /* 6 KPIs */
+    .gs-hd-kpis {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .gs-hd-kpi {
+        --gs-hd-tom: var(--color-primary-600);
+        display: grid;
+        align-content: space-between;
+        gap: 0.45rem;
+        padding: 0.75rem 0.8rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio-card);
+        background: var(--sys-superficie);
+        box-shadow: var(--sys-sombra-card);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .gs-hd-kpi:hover {
+        border-color: var(--gs-hd-tom);
+        transform: translateY(-1px);
+    }
+
+    .gs-hd-kpi:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-hd-kpi-azul { --gs-hd-tom: var(--color-primary-600); }
+    .gs-hd-kpi-verde {
+        --gs-hd-tom: var(--color-success);
+        background: color-mix(in oklab, var(--color-success) 9%, var(--sys-superficie));
+        border-color: color-mix(in oklab, var(--color-success) 28%, var(--color-base-300));
+    }
+    .gs-hd-kpi-roxo { --gs-hd-tom: var(--gs-cor-roxo); }
+    .gs-hd-kpi-ambar {
+        --gs-hd-tom: var(--sys-laranja);
+        background: color-mix(in oklab, var(--color-warning) 10%, var(--sys-superficie));
+        border-color: color-mix(in oklab, var(--color-warning) 28%, var(--color-base-300));
+    }
+    .gs-hd-kpi-info { --gs-hd-tom: var(--color-primary-500); }
+    .gs-hd-kpi-rosa { --gs-hd-tom: var(--color-error); }
+
+    .gs-hd-kpi-topo {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-width: 0;
+    }
+
+    .gs-hd-kpi-icone {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        flex: none;
+        border-radius: var(--sys-raio);
+        background: color-mix(in oklab, var(--gs-hd-tom) 12%, var(--sys-superficie));
+        color: var(--gs-hd-tom);
+    }
+
+    .gs-hd-kpi-icone :global(svg) {
+        width: 1.15rem;
+        height: 1.15rem;
+    }
+
+    .gs-hd-kpi-rotulo {
+        font-size: 0.76rem;
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-kpi-valor {
+        font-size: 1.45rem;
+        font-weight: 750;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+        color: var(--gs-hd-tom);
+        padding-left: 0.1rem;
+    }
+
+    /* Grade da Visão Geral */
+    .gs-hd-grade {
+        display: grid;
+        grid-template-columns: minmax(0, 1.85fr) minmax(17.5rem, 1fr);
+        gap: 0.85rem;
+        align-items: start;
+    }
+
+    .gs-hd-lateral {
+        display: grid;
+        gap: 0.85rem;
+        min-width: 0;
+    }
+
+    /* Cartão padrão do painel */
+    .gs-hd-cartao {
+        padding: 0.9rem 1rem;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    .gs-hd-cartao-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 0.75rem;
+    }
+
+    .gs-hd-cartao-titulo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin: 0;
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-cartao-icone {
+        display: inline-flex;
+        color: var(--sys-brand);
+    }
+
+    .gs-hd-cartao-icone :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+
+    .gs-hd-cartao-sub {
+        margin: 0.2rem 0 0;
+        font-size: 0.8rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-hd-cartao-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    /* Toggle Próximos eventos / Todos os eventos */
+    .gs-hd-toggle {
+        display: inline-flex;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        overflow: hidden;
+    }
+
+    .gs-hd-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.32rem 0.6rem;
+        border: 0;
+        background: transparent;
+        color: var(--sys-muted);
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .gs-hd-toggle-btn :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+    }
+
+    .gs-hd-toggle-btn[aria-pressed='true'] {
+        background: var(--sys-brand);
+        color: var(--color-primary-content);
+    }
+
+    .gs-hd-toggle-btn:focus-visible,
+    .gs-hd-btn-mais:focus-visible,
+    .gs-hd-link:focus-visible,
+    .gs-hd-row-link:focus-visible,
+    .gs-hd-nota-item:focus-visible,
+    .gs-hd-pag-btn:focus-visible,
+    .gs-hd-pag-num:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-hd-btn-mais {
+        display: grid;
+        place-items: center;
+        width: 1.9rem;
+        height: 1.9rem;
+        padding: 0;
+        border: 0;
+        border-radius: var(--sys-raio);
+        background: transparent;
+        color: var(--sys-muted);
+        cursor: pointer;
+    }
+
+    .gs-hd-btn-mais:hover {
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-btn-mais :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+
+    .gs-hd-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 650;
+        color: var(--sys-brand);
+        cursor: pointer;
+    }
+
+    .gs-hd-link:hover {
+        text-decoration: underline;
+    }
+
+    .gs-hd-link :global(svg) {
+        width: 0.85rem;
+        height: 0.85rem;
+    }
+
+    /* Tabela resumida de Programação */
+    .gs-hd-vazio-acao {
+        display: grid;
+        justify-items: start;
+        gap: 0.5rem;
+    }
+
+    .gs-hd-unidades-celula {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+
+    .gs-hd-pill-unidade {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.5rem;
+        border-radius: var(--sys-raio);
+        background: var(--color-primary-50);
+        border: 1px solid var(--color-primary-200);
+        color: var(--color-primary-700);
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+
+    .gs-hd-docente {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.8rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-docente :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+        color: var(--sys-muted);
+        flex: none;
+    }
+
+    .gs-hd-registro-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.18rem 0.5rem;
+        border-radius: 999px;
+        border: 1px solid var(--color-base-300);
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-muted);
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .gs-hd-registro-pill.gs-hd-registro-ok {
+        border-color: color-mix(in oklab, var(--color-success) 40%, transparent);
+        background: color-mix(in oklab, var(--color-success) 12%, var(--sys-superficie));
+        color: var(--gs-cor-verde);
+    }
+
+    .gs-hd-registro-pill :global(svg) {
+        width: 0.85rem;
+        height: 0.85rem;
+    }
+
+    .gs-hd-col-seta {
+        width: 1.75rem;
+        text-align: right;
+    }
+
+    .gs-hd-row-link {
+        display: inline-grid;
+        place-items: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        padding: 0;
+        border: 0;
+        border-radius: var(--sys-raio);
+        background: transparent;
+        color: var(--sys-muted);
+        cursor: pointer;
+    }
+
+    .gs-hd-row-link:hover {
+        background: var(--sys-fundo-subtil);
+        color: var(--sys-brand);
+    }
+
+    .gs-hd-row-link :global(svg) {
+        width: 0.95rem;
+        height: 0.95rem;
+    }
+
+    /* Rodapé e paginação da tabela resumida */
+    .gs-hd-tabela-rodape {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--color-base-200);
+    }
+
+    .gs-hd-contagem {
+        font-size: 0.78rem;
+    }
+
+    .gs-hd-paginacao {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    .gs-hd-pag-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+        padding: 0.28rem 0.55rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        color: var(--sys-texto);
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 550;
+        cursor: pointer;
+    }
+
+    .gs-hd-pag-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .gs-hd-pag-btn :global(svg) {
+        width: 0.8rem;
+        height: 0.8rem;
+    }
+
+    .gs-hd-pag-num {
+        min-width: 1.75rem;
+        height: 1.75rem;
+        padding: 0 0.35rem;
+        border: 1px solid transparent;
+        border-radius: var(--sys-raio);
+        background: transparent;
+        color: var(--sys-texto);
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .gs-hd-pag-num:hover {
+        background: var(--sys-fundo-subtil);
+    }
+
+    .gs-hd-pag-num.gs-hd-pag-ativa {
+        background: var(--sys-brand);
+        color: var(--color-primary-content);
+    }
+
+    .gs-hd-pag-reticencias {
+        padding: 0 0.2rem;
+        color: var(--sys-muted);
+        font-size: 0.78rem;
+    }
+
+    /* Card lateral: Frequência da unidade didática */
+    .gs-hd-freq-lista {
+        display: grid;
+        gap: 0.7rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .gs-hd-freq-linha {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.28rem;
+        font-size: 0.82rem;
+    }
+
+    .gs-hd-freq-nome {
+        color: var(--sys-texto);
+        font-weight: 550;
+    }
+
+    .gs-hd-freq-pct {
+        color: var(--sys-texto);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .gs-hd-barra-trilha {
+        height: 0.55rem;
+        border-radius: 999px;
+        background: var(--color-base-200);
+        overflow: hidden;
+    }
+
+    .gs-hd-barra-fill {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        transition: width 0.2s ease;
+    }
+
+    .gs-hd-barra-sucesso { background: var(--color-success); }
+    .gs-hd-barra-aviso { background: var(--color-warning); }
+    .gs-hd-barra-erro { background: var(--color-error); }
+    .gs-hd-barra-info { background: var(--color-info); }
+    .gs-hd-barra-vazia { background: var(--color-base-300); }
+
+    /* Card lateral: Ausências por motivo (donut + legenda) */
+    .gs-hd-ausencias-grid {
+        display: grid;
+        grid-template-columns: 8.25rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .gs-hd-donut {
+        position: relative;
+        width: 8.25rem;
+        height: 8.25rem;
+    }
+
+    .gs-hd-donut-centro {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        text-align: center;
+    }
+
+    .gs-hd-donut-centro strong {
+        font-size: 1.35rem;
+        font-weight: 750;
+        line-height: 1.05;
+        color: var(--sys-texto);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .gs-hd-donut-centro span {
+        font-size: 0.72rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-hd-motivos-lista {
+        display: grid;
+        gap: 0.4rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+    }
+
+    .gs-hd-motivos-lista li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.78rem;
+    }
+
+    .gs-hd-motivo-cor {
+        width: 0.65rem;
+        height: 0.65rem;
+        border-radius: 3px;
+        flex: none;
+    }
+
+    .gs-hd-motivo-rotulo {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--sys-texto);
+    }
+
+    .gs-hd-motivo-valor {
+        color: var(--sys-texto);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    /* Card lateral: Avaliações e notas */
+    .gs-hd-notas-lista {
+        display: grid;
+        gap: 0.45rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .gs-hd-nota-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0.5rem 0.65rem;
+        border: 1px solid var(--color-base-200);
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+        font: inherit;
+        font-size: 0.82rem;
+        color: var(--sys-texto);
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .gs-hd-nota-item:hover {
+        border-color: var(--sys-acento);
+    }
+
+    .gs-hd-nota-nome {
+        font-weight: 550;
+        min-width: 0;
+    }
+
+    .gs-hd-nota-valor-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex: none;
+        color: var(--sys-muted);
+    }
+
+    .gs-hd-nota-valor-wrap :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+    }
+
+    .gs-hd-nota-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.25rem;
+        padding: 0.18rem 0.55rem;
+        border-radius: var(--sys-raio);
+        background: var(--color-base-200);
+        color: var(--sys-muted);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .gs-hd-nota-pill.gs-hd-nota-preenchida {
+        background: color-mix(in oklab, var(--color-success) 16%, var(--sys-superficie));
+        color: var(--gs-cor-verde);
+    }
+
+    /* ------------------------------------------------ Seções detalhadas (reaproveita estilos base) */
+
     .gs-historico-nota {
         margin: 0 0 0.6rem;
         font-size: 0.82rem;
     }
 
-    /* Identificação do cartão de desempenho: discente e curso do recorte. */
-    .gs-historico-desempenho-topo {
-        margin: 0 0 0.75rem;
-    }
-
-    .gs-historico-desempenho-topo p {
-        margin: 0;
-    }
-
-    /* Discente e curso acadêmico lado a lado, quebrando a linha quando não cabe. */
-    .gs-historico-filtros {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-        margin-bottom: 0.75rem;
-    }
-
-    /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
-       acima da tabela que segue o resumo. */
-
-    .gs-historico-descricao { display: block; flex-basis: 100%; color: var(--sys-texto-muted); font-weight: 400; margin-top: 0.15rem; }
-
-    .gs-historico-heranca {
-        margin: 0.7rem 0;
-        padding: 0.7rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: 0.5rem;
-        background: var(--color-base-100);
-    }
-
-    .gs-historico-heranca h4 { margin: 0 0 0.5rem; font-size: 0.9rem; }
-    .gs-historico-vinculo { padding: 0.45rem 0; border-top: 1px dashed var(--color-base-300); }
-    .gs-historico-vinculo > summary { cursor: pointer; font-weight: 650; }
-    .gs-historico-heranca-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.7rem; margin: 0.6rem 0; }
-    .gs-historico-heranca-grade section { padding: 0.55rem; border: 1px solid var(--color-base-300); border-radius: 0.35rem; }
-    .gs-historico-heranca p { margin: 0.25rem 0; }
-    .gs-historico-heranca ul { margin: 0.35rem 0; padding-left: 1.25rem; }
-    .gs-historico-heranca small { color: var(--sys-texto-muted); }
-
     .gs-historico-codigo {
-        font-size: 0.75rem;
+        font-size: 0.78rem;
         margin-left: 0.35rem;
     }
 
-    .gs-historico-curso {
-        border-top: 1px solid var(--color-base-300);
-        padding: 0.6rem 0;
+    .gs-historico-sub {
+        display: block;
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+        margin-top: 0.15rem;
     }
 
-    .gs-historico-curso:first-of-type {
-        border-top: 0;
+    .gs-historico-nowrap {
+        white-space: nowrap;
     }
 
-    .gs-historico-curso > summary,
-    .gs-historico-unidade > summary {
-        cursor: pointer;
+    .gs-historico-selos {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.35rem 0.6rem;
-        align-items: baseline;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-historico-curso > summary:focus-visible,
-    .gs-historico-unidade > summary:focus-visible {
-        outline: 2px solid var(--sys-acento);
-        outline-offset: 2px;
-    }
-
-    .gs-historico-unidade {
-        border-top: 1px dashed var(--color-base-300);
-        padding: 0.5rem 0 0.2rem 0.75rem;
-    }
-
-    .gs-historico-marcas {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem 0.6rem;
-        align-items: baseline;
-        font-weight: 400;
-    }
-
-
-    .gs-historico-celula {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
+        gap: 0.35rem;
         align-items: center;
     }
 
-    .gs-historico-eventos {
-        min-width: 14rem;
-        font-size: 0.78rem;
+    .gs-historico-descricao {
+        display: block;
+        color: var(--sys-muted);
+        font-weight: 400;
+        margin-top: 0.15rem;
     }
 
-    .gs-historico-diario {
-        border-top: 1px solid var(--color-base-300);
-        padding: 0.6rem 0;
+    .gs-historico-curso-frequencia {
+        margin: 0.25rem 0 0.5rem;
+        font-size: 1rem;
+        font-weight: 650;
     }
 
-    .gs-historico-diario:first-of-type {
-        border-top: 0;
+    .gs-historico-registro {
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        padding: 0.65rem 0.85rem;
+        margin-bottom: 0.65rem;
     }
 
-    .gs-historico-diario > summary {
+    .gs-historico-registro > summary {
         cursor: pointer;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.35rem 0.6rem;
-        align-items: baseline;
+        gap: 0.4rem 0.65rem;
+        align-items: center;
         font-weight: 650;
         color: var(--sys-texto);
     }
 
-    .gs-historico-diario > summary:focus-visible {
+    .gs-historico-registro > summary:focus-visible {
         outline: 2px solid var(--sys-acento);
         outline-offset: 2px;
     }
 
-    .gs-historico-diario-campos {
+    .gs-historico-campos {
         display: grid;
-        grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
-        gap: 0.3rem 0.75rem;
-        margin: 0.5rem 0 0;
-        font-size: 0.8rem;
+        grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+        gap: 0.35rem 0.75rem;
+        margin: 0.65rem 0 0.25rem;
+        font-size: 0.82rem;
     }
 
-    .gs-historico-diario-campos dt {
+    .gs-historico-campos dt {
         font-weight: 650;
         color: var(--sys-texto);
     }
 
-    .gs-historico-diario-campos dd {
+    .gs-historico-campos dd {
         margin: 0;
         color: var(--sys-texto);
     }
 
+    .gs-historico-sublista {
+        margin: 0;
+        padding-left: 1.15rem;
+    }
 
+    .gs-historico-observacao {
+        white-space: pre-line;
+    }
+
+    .gs-historico-bloco-unidade {
+        border-top: 1px solid var(--color-base-300);
+        padding-top: 0.9rem;
+        margin-top: 0.9rem;
+    }
+
+    .gs-historico-bloco-unidade:first-of-type {
+        border-top: 0;
+        padding-top: 0;
+        margin-top: 0;
+    }
+
+    .gs-historico-unidade-topo {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem 1rem;
+        margin-bottom: 0.65rem;
+    }
+
+    .gs-historico-unidade-titulo {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 650;
+    }
+
+    .gs-historico-meta-linha {
+        margin: 0.15rem 0 0;
+        font-size: 0.82rem;
+    }
 
     .gs-historico-ementa {
         border-top: 1px dashed var(--color-base-300);
-        padding: 0.5rem 0 0.2rem 0.75rem;
+        padding: 0.65rem 0 0.3rem 0.75rem;
+        margin-top: 0.5rem;
     }
 
     .gs-historico-ementa-topo {
@@ -1146,16 +3673,101 @@
         margin-bottom: 0.35rem;
     }
 
+    .gs-historico-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin-bottom: 0.65rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+    }
 
+    .gs-historico-questionario-curso {
+        margin-top: 0.75rem;
+    }
 
-    .gs-historico-curso-frequencia {
-        margin: 0.25rem 0 0.5rem;
-        font-size: 1rem;
+    .gs-historico-questionario-curso:first-of-type {
+        margin-top: 0;
+    }
+
+    .gs-historico-quiz {
+        margin-top: 0.6rem;
+    }
+
+    .gs-historico-quiz h5 {
+        margin: 0 0 0.45rem;
+        font-size: 0.9rem;
         font-weight: 650;
-    }
-    /* A observação guarda as justificativas em linhas: preserva a quebra. */
-    .gs-historico-observacao {
-        white-space: pre-line;
+        color: var(--sys-texto);
     }
 
+    /* ------------------------------------------------ Responsivo */
+
+    @media (max-width: 1280px) {
+        .gs-hd-kpis {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .gs-hd-grade {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @media (max-width: 960px) {
+        .gs-hd-shell {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .gs-hd-sidebar {
+            gap: 0.65rem;
+            padding: 0.85rem 0.9rem;
+        }
+
+        .gs-hd-marca br {
+            display: none;
+        }
+
+        .gs-hd-nav {
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+        }
+
+        .gs-hd-nav-item {
+            width: auto;
+            padding: 0.4rem 0.65rem;
+            font-size: 0.8rem;
+        }
+
+        .gs-hd-sidebar-marca-dagua {
+            display: none;
+        }
+
+        .gs-hd-filtros {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @media (max-width: 600px) {
+        .gs-hd-main {
+            padding: 0.85rem;
+        }
+
+        .gs-hd-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .gs-hd-ausencias-grid {
+            grid-template-columns: minmax(0, 1fr);
+            justify-items: center;
+        }
+
+        .gs-hd-motivos-lista {
+            width: 100%;
+        }
+
+        .gs-historico-campos {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
 </style>

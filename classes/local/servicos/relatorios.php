@@ -1984,6 +1984,7 @@ class relatorios {
                 'data' => $primeiro,
                 'eventos' => $eventos,
                 'unidades' => array_values($unidades),
+                'unidadeids' => array_values(array_map('intval', $unidadesdalista[(int) $lista['enqueteid']] ?? [])),
                 'horas' => $horaslista,
                 'presenca' => (string) $aluno['presenca'],
                 'retificada' => !empty($aluno['retificada']),

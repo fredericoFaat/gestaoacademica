@@ -27,6 +27,8 @@
         motivosigla: string;
         /** Duração do encontro (hora-aula da frequência). */
         horas: number;
+        /** Unidades didáticas dos eventos da lista. */
+        unidadeids?: number[];
     }
 
     /** Regra de frequência de um projeto pedagógico do curso. */

@@ -733,6 +733,7 @@ $string['erro_plano_evento_invalido'] = 'O evento não é da programação da un
 $string['erro_plano_metodologia_invalida'] = 'A metodologia didática escolhida não existe ou está arquivada.';
 $string['erro_plano_ementa_invalida'] = 'A ementa escolhida não é da unidade didática.';
 $string['erro_plano_conteudo_invalido'] = 'O conteúdo curricular escolhido não é das ementas do evento.';
+$string['erro_plano_avaliacao_invalida'] = 'A avaliação escolhida não é da unidade didática neste currículo.';
 $string['erro_plano_edicao_bloqueada'] = 'A Edição do cronograma desta unidade didática está bloqueada para o docente.';
 $string['privacy:metadata:local_gestaoacademica_plano_bloqueio'] = 'Cronograma de aprendizagem: unidades didáticas em que a Edição está bloqueada para o docente, e o usuário que bloqueou.';
 $string['privacy:metadata:local_gestaoacademica_plano_evento'] = 'Cronograma de aprendizagem: tópicos, eventos, metodologias, ementas e conteúdos de cada unidade didática, e o usuário que os alterou.';

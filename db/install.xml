@@ -1730,6 +1730,7 @@
         <FIELD NAME="metodologiaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Metodologias didáticas do evento (JSON de ids)"/>
         <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ementas da unidade trabalhadas no evento (JSON de ids)"/>
         <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Conteúdos curriculares das ementas escolhidas (JSON de ids)"/>
+        <FIELD NAME="avaliacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Avaliação da unidade selecionada para o evento no cronograma (0 = sem avaliação)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1741,6 +1742,7 @@
         <INDEX NAME="curso_unidade_topico_evento" UNIQUE="true" FIELDS="cursoid, unidadeid, sectionid, eventoid"/>
         <INDEX NAME="sectionid" UNIQUE="false" FIELDS="sectionid"/>
         <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
+        <INDEX NAME="avaliacaoid" UNIQUE="false" FIELDS="avaliacaoid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_plano_bloqueio" COMMENT="Cronograma de aprendizagem: curso acadêmico e unidade didática em que o docente não vê a Edição do cronograma (a linha existir = bloqueado)">
