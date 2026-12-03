@@ -218,6 +218,8 @@ if ($existente) {
 $tipoid = gamap_tipoid((int) $opcoes['tipoid'], (int) $admin->id);
 
 $id = informes::salvar_modalidade_texto([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GAMAP_TITULO,
     'tipoid' => $tipoid,
     'natureza' => 'enquete',

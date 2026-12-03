@@ -861,13 +861,13 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_unidade_curricular_elemento" COMMENT="Conteúdos curriculares, com ementas, competências e tipos de conteúdo escolhidos">
+    <TABLE NAME="local_gestaoacademica_unidade_curricular_elemento" COMMENT="Conteúdos curriculares, com ementas, contextos ocupacionais e tipos de conteúdo escolhidos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional do cadastro"/>
         <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das ementas escolhidas, em JSON"/>
-        <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
+        <FIELD NAME="contextoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos contextos ocupacionais escolhidos, em JSON (as competências do conteúdo são as desses contextos)"/>
         <FIELD NAME="tipoconteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de conteúdo curricular escolhidos, em JSON"/>
         <FIELD NAME="teoria" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Te: conteúdo teórico (1 = marcado)"/>
         <FIELD NAME="pratica" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Pr: conteúdo prático (1 = marcado)"/>

@@ -183,8 +183,8 @@ class planos_aprendizagem {
                 'id, title, description')
             : [];
 
-        // Competências de cada conteúdo curricular do plano (`_elemento.competenciaids`),
-        // lidas numa consulta só. O plano mostra, em cada conteúdo, só as que
+        // Competências de cada conteúdo curricular do plano — as herdadas dos
+        // contextos ocupacionais do conteúdo (`_elemento.contextoids`), lidas numa consulta só. O plano mostra, em cada conteúdo, só as que
         // também estão no perfil por competências do curso.
         $conteudoids = [];
         foreach ($cursos as $curso) {
@@ -198,12 +198,9 @@ class planos_aprendizagem {
         }
         $competenciasdoconteudo = [];
         if ($conteudoids) {
-            foreach (
+            $competenciasdoconteudo = unidades::competencias_dos_conteudos(
                 $DB->get_records_list('local_gestaoacademica_unidade_curricular_elemento', 'id',
-                    array_values($conteudoids), '', 'id, competenciaids') as $elemento
-            ) {
-                $competenciasdoconteudo[(int) $elemento->id] = comum::ids_array($elemento->competenciaids);
-            }
+                    array_values($conteudoids), '', 'id, contextoids'));
         }
 
         $saida = [];
@@ -906,8 +903,10 @@ class planos_aprendizagem {
         $competenciaids = [];
         if ($conteudoids) {
             foreach ($DB->get_records_list('local_gestaoacademica_unidade_curricular_elemento', 'id',
-                    array_values($conteudoids), '', 'id, competenciaids') as $elemento) {
-                $competenciasdoconteudo[(int) $elemento->id] = comum::ids_array($elemento->competenciaids);
+                    array_values($conteudoids), '', 'id, contextoids') as $elemento) {
+                // Competências herdadas dos contextos ocupacionais do conteúdo.
+                $competenciasdoconteudo[(int) $elemento->id] = unidades::competencias_dos_contextos(
+                    comum::ids_array($elemento->contextoids ?? '[]'), $porcontexto ??= unidades::competencias_por_contexto());
                 foreach ($competenciasdoconteudo[(int) $elemento->id] as $id) {
                     $competenciaids[$id] = $id;
                 }
@@ -1072,7 +1071,7 @@ class planos_aprendizagem {
      *
      * O perfil é o do vínculo do curso (herdado do projeto pedagógico). A conclusão de
      * uma competência é a parte dos conteúdos curriculares do currículo do curso que a
-     * desenvolvem (`_elemento.competenciaids`) já concluídos — a situação acadêmica
+     * desenvolvem (herdadas dos contextos ocupacionais, `_elemento.contextoids`) já concluídos — a situação acadêmica
      * automática (`_historico_status`), a mesma do Relatório discente. O mesmo
      * conteúdo em duas ementas ou unidades conta uma vez.
      *
@@ -1134,8 +1133,10 @@ class planos_aprendizagem {
         $competenciasdoconteudo = [];
         if ($conteudos) {
             foreach ($DB->get_records_list('local_gestaoacademica_unidade_curricular_elemento', 'id',
-                    array_keys($conteudos), '', 'id, competenciaids') as $elemento) {
-                $competenciasdoconteudo[(int) $elemento->id] = comum::ids_array($elemento->competenciaids);
+                    array_keys($conteudos), '', 'id, contextoids') as $elemento) {
+                // Competências herdadas dos contextos ocupacionais do conteúdo.
+                $competenciasdoconteudo[(int) $elemento->id] = unidades::competencias_dos_contextos(
+                    comum::ids_array($elemento->contextoids ?? '[]'), $porcontexto ??= unidades::competencias_por_contexto());
             }
         }
 

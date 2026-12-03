@@ -103,7 +103,7 @@ class autorizacoes {
             // O Painel cognitivo entra junto do de neuroaprendizagem: é a mesma
             // leitura por designação em vigor, e a tela manda o docente para as
             // evidências do relatório.
-            'rel_historico', 'rel_docente', 'rel_explorador', 'rel_neuro',
+            'rel_geral', 'rel_docente', 'rel_explorador', 'rel_neuro',
         ],
         self::PERFIL_DISCENTE => [
             // Sem view: o envio do informe e da lista de presença (pelo Novo) e a
@@ -234,11 +234,11 @@ class autorizacoes {
             ['chave' => 'rel_informe', 'rotulo' => 'Relatório de formulários', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_publicacao', 'rotulo' => 'Relatório de avisos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_lista_presenca', 'rotulo' => 'Relatório de listas de presença', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_diario', 'rotulo' => 'Relatório do plano por evento', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_diario', 'rotulo' => 'Relatório de diário de aprendizagem', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_rotina', 'rotulo' => 'Relatório de diários de rotina', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_programacao', 'rotulo' => 'Relatório de programação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_historico', 'rotulo' => 'Relatório discente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_geral', 'rotulo' => 'Relatório geral', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Relatório docente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de competências', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Perfil discente', 'grupo' => 'Relatórios'],
@@ -288,6 +288,10 @@ class autorizacoes {
             }
             $lista = json_decode((string) $registro->botoes, true);
             $gravadas = is_array($lista) ? array_map('strval', $lista) : [];
+            // Compatibilidade com matriz gravada antes da unificação do Relatório discente em Relatório geral.
+            if (in_array('rel_historico', $gravadas, true) && !in_array('rel_geral', $gravadas, true)) {
+                $gravadas[] = 'rel_geral';
+            }
             // Só chave que ainda existe no catálogo: botão removido não volta.
             $selecao[$perfil] = array_values(array_intersect($gravadas, $todas));
         }
@@ -486,17 +490,17 @@ class autorizacoes {
         'dashboard_resumo' => ['rel_dashboard'],
         'alertas_frequencia_listar' => ['rel_dashboard', 'rel_lista_presenca'],
         'relatorio_listar' => ['rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_rotina', 'rel_programacao', 'rel_curso'],
+            'rel_diario', 'rel_rotina', 'rel_programacao', 'rel_curso', 'rel_geral'],
         // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
         // união de todas (GA-06). O `relatorio_registro` confere a modalidade do
         // registro no `switch`; as chaves aqui são só as que ele pode atender.
         'relatorio_registro' => ['rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_rotina'],
-        'relatorio_lista_discentes' => ['rel_lista_presenca'],
-        'relatorio_lista_discente' => ['rel_lista_presenca'],
-        'relatorio_lista_unidade' => ['rel_lista_presenca'],
-        'relatorio_lista_docentes' => ['rel_lista_presenca'],
-        'relatorio_lista_docente' => ['rel_lista_presenca'],
+            'rel_diario', 'rel_rotina', 'rel_geral'],
+        'relatorio_lista_discentes' => ['rel_lista_presenca', 'rel_geral'],
+        'relatorio_lista_discente' => ['rel_lista_presenca', 'rel_geral'],
+        'relatorio_lista_unidade' => ['rel_lista_presenca', 'rel_geral'],
+        'relatorio_lista_docentes' => ['rel_lista_presenca', 'rel_geral'],
+        'relatorio_lista_docente' => ['rel_lista_presenca', 'rel_geral'],
         'relatorio_programacao' => ['rel_programacao'],
         'relatorio_curso' => ['rel_curso'],
         'relatorio_cursos' => ['rel_curso'],
@@ -506,8 +510,8 @@ class autorizacoes {
         // discente, que foi mesclado ao Perfil cognitivo: a leitura
         // segue a chave do relatório que a mostra (§15/§16).
         'questionarios_relatorio' => ['rel_neuro'],
-        'historico_usuarios' => ['rel_historico'],
-        'historico_relatorio' => ['rel_historico'],
+        'historico_usuarios' => ['rel_geral'],
+        'historico_relatorio' => ['rel_geral'],
         'historico_docente_usuarios' => ['rel_docente'],
         'historico_docente_relatorio' => ['rel_docente'],
         // O Diagnóstico discente e o Painel cognitivo são blocos do Relatório de

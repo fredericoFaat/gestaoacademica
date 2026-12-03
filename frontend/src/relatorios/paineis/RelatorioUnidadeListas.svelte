@@ -244,197 +244,289 @@
     }
 </script>
 
-<div class="gs-rel-unidade">
-    <div class="gs-rel-unidade-filtros">
-        <div>
-            <label class="sys-label" for={`gs-pdf-${modo}-curso`}>Curso</label>
-            <select id={`gs-pdf-${modo}-curso`} class="sys-selecao" bind:value={cursoid}
-                onchange={() => void aoTrocarCurso()}>
-                <option value={0}>Selecione o curso…</option>
-                {#each cursos as curso (curso.id)}
-                    <option value={curso.id}>{curso.nome}</option>
-                {/each}
-            </select>
+<div class="gs-md-corpo gs-rel-unidade-corpo">
+    <aside class="gs-md-lateral" aria-label={`Filtros do relatório por ${rotuloAlvo.toLowerCase()}`}>
+        <h4 class="gs-md-secao">Filtros</h4>
+        <div class="gs-md-campos gs-rel-unidade-filtros">
+            <div class="gs-rel-unidade-campo">
+                <label class="sys-label" for={`gs-pdf-${modo}-curso`}>Curso acadêmico</label>
+                <select id={`gs-pdf-${modo}-curso`} class="sys-selecao gs-rel-unidade-select" bind:value={cursoid}
+                    onchange={() => void aoTrocarCurso()}>
+                    <option value={0}>Selecione o curso…</option>
+                    {#each cursos as curso (curso.id)}
+                        <option value={curso.id}>{curso.nome}</option>
+                    {/each}
+                </select>
+            </div>
+            <div class="gs-rel-unidade-campo">
+                <label class="sys-label" for={`gs-pdf-${modo}-alvo`}>{rotuloAlvo}</label>
+                <select id={`gs-pdf-${modo}-alvo`} class="sys-selecao gs-rel-unidade-select" bind:value={unidadeid}
+                    disabled={!cursoid || carregandoDocentes || unidades.length === 0} onchange={() => void carregar()}>
+                    <option value={0}>
+                        {carregandoDocentes ? 'Carregando docentes…'
+                            : cursoid && unidades.length === 0
+                                ? (modo === 'docente' ? 'Nenhum docente designado nas unidades do curso'
+                                    : 'Nenhuma unidade no currículo do curso')
+                                : (modo === 'docente' ? 'Selecione o docente…' : 'Selecione a unidade didática…')}
+                    </option>
+                    {#each unidades as unidade (unidade.id)}
+                        <option value={unidade.id}>{unidade.nome}</option>
+                    {/each}
+                </select>
+            </div>
         </div>
-        <div>
-            <label class="sys-label" for={`gs-pdf-${modo}-alvo`}>{rotuloAlvo}</label>
-            <select id={`gs-pdf-${modo}-alvo`} class="sys-selecao" bind:value={unidadeid}
-                disabled={!cursoid || carregandoDocentes || unidades.length === 0} onchange={() => void carregar()}>
-                <option value={0}>
-                    {carregandoDocentes ? 'Carregando docentes…'
-                        : cursoid && unidades.length === 0
-                            ? (modo === 'docente' ? 'Nenhum docente designado nas unidades do curso'
-                                : 'Nenhuma unidade no currículo do curso')
-                            : (modo === 'docente' ? 'Selecione o docente…' : 'Selecione a unidade didática…')}
-                </option>
-                {#each unidades as unidade (unidade.id)}
-                    <option value={unidade.id}>{unidade.nome}</option>
-                {/each}
-            </select>
-        </div>
-    </div>
 
-    {#if erro}
-        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-    {/if}
+        {#if relatorio}
+            <h4 class="gs-md-secao">Resumo do recorte</h4>
+            <div class="gs-md-preenchimento">
+                <span>Frequência nas listas</span>
+                <span class="gs-md-preenchimento-linha">
+                    <span class="gs-md-progresso" role="progressbar" aria-label="Frequência nas listas"
+                        aria-valuemin={0} aria-valuemax={100}
+                        aria-valuenow={relatorio.resumo.percentual ?? undefined}>
+                        <span class="gs-md-progresso-barra"
+                            style:width={`${Math.min(100, Math.max(0, relatorio.resumo.percentual ?? 0))}%`}></span>
+                    </span>
+                    <strong>{relatorio.resumo.percentual === null ? SEM_DATA : `${relatorio.resumo.percentual}%`}</strong>
+                </span>
+            </div>
+            <ul class="gs-md-vinculos">
+                <li class="gs-md-vinculo">
+                    <span class="gs-md-vinculo-nome">
+                        <span class="gs-rel-unidade-rotulo">Curso</span>
+                        {cursos.find((c) => c.id === cursoid)?.nome ?? SEM_DATA}
+                    </span>
+                </li>
+                <li class="gs-md-vinculo">
+                    <span class="gs-md-vinculo-nome">
+                        <span class="gs-rel-unidade-rotulo">{rotuloAlvo}</span>
+                        {nomeAlvo || SEM_DATA}
+                    </span>
+                </li>
+            </ul>
+        {/if}
+    </aside>
 
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando listas de presença…</p>
-    {:else if relatorio}
-        <div class="gs-rel-unidade-resumo" role="status">
-            <Selo tom="info">{relatorio.resumo.listas} lista(s)</Selo>
-            <Selo tom="sucesso">{relatorio.resumo.presencas} presença(s)</Selo>
-            <Selo tom="aviso">{relatorio.resumo.ausencias} ausência(s)</Selo>
-            <Selo tom="neutro">
-                Frequência: {relatorio.resumo.percentual === null ? SEM_DATA : `${relatorio.resumo.percentual}%`}
-            </Selo>
-            {#if filtroAtivo}
-                <Selo tom="neutro">{linhasFiltradas.length} de {relatorio.listas.length} no filtro</Selo>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                    onclick={limparFiltros}>Limpar filtros</button>
-            {/if}
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
-        </div>
-        {#if modo === 'docente' && unidadesPainel.length > 0}
-            <!-- Presença da turma nas unidades didáticas do docente, pela carga horária. -->
-            <section class="gs-rel-unidade-painel" aria-labelledby="gs-rel-docente-painel-titulo">
-                <h4 id="gs-rel-docente-painel-titulo" class="gs-passo-subtitulo">
-                    Presença nas unidades didáticas (carga horária)
-                </h4>
-                <p class="gs-rel-unidade-regra">
-                    <strong>Como é calculado:</strong> presença = (carga horária × discentes − horas de ausência)
-                    ÷ (carga horária × discentes); execução = horas dos encontros registrados ÷ carga horária.
-                </p>
-                {#if barrasPainel.length > 0}
-                    <BarChart barras={barrasPainel} sufixo="%"
-                        ariaLabel={`Presença por unidade didática nas listas de ${nomeAlvo}`} />
-                {/if}
-                <div class="gs-rel-unidade-tabela">
-                    <Table striped={true} border={false} class="sys-tabela"
-                        aria-label="Presença por unidade didática pela carga horária">
-                        <thead>
-                            <tr>
-                                <th scope="col">Unidade didática</th>
-                                <th scope="col">Listas</th>
-                                <th scope="col">Discentes</th>
-                                <th scope="col">Presenças</th>
-                                <th scope="col">Ausências</th>
-                                <th scope="col">Horas de ausência</th>
-                                <th scope="col">Presença (% da carga horária)</th>
-                                <th scope="col">Horas registradas / carga horária</th>
-                                <th scope="col">Execução da carga</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {#each unidadesPainel as unidade (unidade.id)}
-                                <TableBodyRow>
-                                    <th scope="row">{unidade.nome}</th>
-                                    <td>{unidade.listas}</td>
-                                    <td>{unidade.discentes}</td>
-                                    <td>{unidade.presencas}</td>
-                                    <td>{unidade.ausencias}</td>
-                                    <td>{numero(unidade.horasausentes, ' h')}</td>
-                                    <td>
-                                        {numero(unidade.percentual, '%')}
-                                        {#if unidade.base === 'listas' && unidade.percentual !== null}
-                                            <span class="sys-muted">(sem carga horária: por listas)</span>
-                                        {/if}
-                                    </td>
-                                    <td>
-                                        {numero(unidade.horasregistradas, ' h')} /
-                                        {unidade.cargahoraria > 0 ? numero(unidade.cargahoraria, ' h') : SEM_DATA}
-                                    </td>
-                                    <td>{numero(unidade.execucao, '%')}</td>
-                                </TableBodyRow>
-                            {/each}
-                        </tbody>
-                    </Table>
-                </div>
-            </section>
+    <section class="gs-md-conteudo" aria-label={`Relatório de listas por ${rotuloAlvo.toLowerCase()}`}>
+        <h4 class="gs-md-secao">
+            {modo === 'docente' ? 'Presença por docente designado' : 'Presença por unidade didática'}
+        </h4>
+
+        {#if erro}
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
-        {#if relatorio.listas.length === 0}
-            <p class="sys-vazio">Nenhuma lista de presença encontrada para a seleção.</p>
+        {#if carregando}
+            <div class="gs-md-painel">
+                <p class="sys-muted gs-rel-unidade-sem-margem" role="status" aria-busy="true">
+                    Carregando listas de presença…
+                </p>
+            </div>
+        {:else if relatorio}
+            <dl class="gs-md-indicadores">
+                <div class="gs-md-indicador">
+                    <dt>Listas</dt>
+                    <dd>{relatorio.resumo.listas}</dd>
+                </div>
+                <div class="gs-md-indicador">
+                    <dt>Presenças</dt>
+                    <dd>{relatorio.resumo.presencas}</dd>
+                </div>
+                <div class="gs-md-indicador">
+                    <dt>Ausências</dt>
+                    <dd>{relatorio.resumo.ausencias}</dd>
+                </div>
+                <div class="gs-md-indicador">
+                    <dt>Frequência</dt>
+                    <dd>{relatorio.resumo.percentual === null ? SEM_DATA : `${relatorio.resumo.percentual}%`}</dd>
+                </div>
+            </dl>
+
+            <div class="gs-rel-unidade-resumo" role="status">
+                {#if filtroAtivo}
+                    <Selo tom="neutro">{linhasFiltradas.length} de {relatorio.listas.length} no filtro</Selo>
+                    <button type="button" class="gs-md-botao gs-md-botao-contorno gs-rel-unidade-btn-sm"
+                        onclick={limparFiltros}>Limpar filtros</button>
+                {/if}
+                <button type="button" class="gs-md-botao gs-md-botao-contorno gs-rel-unidade-btn-sm"
+                    disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
+            </div>
+
+            {#if modo === 'docente' && unidadesPainel.length > 0}
+                <!-- Presença da turma nas unidades didáticas do docente, pela carga horária. -->
+                <section class="gs-md-painel gs-rel-unidade-painel" aria-labelledby="gs-rel-docente-painel-titulo">
+                    <h4 id="gs-rel-docente-painel-titulo" class="gs-passo-subtitulo">
+                        Presença nas unidades didáticas (carga horária)
+                    </h4>
+                    <p class="gs-md-nota gs-rel-unidade-regra">
+                        <strong>Como é calculado:</strong> presença = (carga horária × discentes − horas de ausência)
+                        ÷ (carga horária × discentes); execução = horas dos encontros registrados ÷ carga horária.
+                    </p>
+                    {#if barrasPainel.length > 0}
+                        <BarChart barras={barrasPainel} sufixo="%"
+                            ariaLabel={`Presença por unidade didática nas listas de ${nomeAlvo}`} />
+                    {/if}
+                    <div class="gs-rel-unidade-tabela">
+                        <Table striped={true} border={false} class="sys-tabela"
+                            aria-label="Presença por unidade didática pela carga horária">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Unidade didática</th>
+                                    <th scope="col">Listas</th>
+                                    <th scope="col">Discentes</th>
+                                    <th scope="col">Presenças</th>
+                                    <th scope="col">Ausências</th>
+                                    <th scope="col">Horas de ausência</th>
+                                    <th scope="col">Presença (% da carga horária)</th>
+                                    <th scope="col">Horas registradas / carga horária</th>
+                                    <th scope="col">Execução da carga</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each unidadesPainel as unidade (unidade.id)}
+                                    <TableBodyRow>
+                                        <th scope="row">{unidade.nome}</th>
+                                        <td>{unidade.listas}</td>
+                                        <td>{unidade.discentes}</td>
+                                        <td>{unidade.presencas}</td>
+                                        <td>{unidade.ausencias}</td>
+                                        <td>{numero(unidade.horasausentes, ' h')}</td>
+                                        <td>
+                                            {numero(unidade.percentual, '%')}
+                                            {#if unidade.base === 'listas' && unidade.percentual !== null}
+                                                <span class="sys-muted">(sem carga horária: por listas)</span>
+                                            {/if}
+                                        </td>
+                                        <td>
+                                            {numero(unidade.horasregistradas, ' h')} /
+                                            {unidade.cargahoraria > 0 ? numero(unidade.cargahoraria, ' h') : SEM_DATA}
+                                        </td>
+                                        <td>{numero(unidade.execucao, '%')}</td>
+                                    </TableBodyRow>
+                                {/each}
+                            </tbody>
+                        </Table>
+                    </div>
+                </section>
+            {/if}
+
+            <div class="gs-md-painel">
+                {#if relatorio.listas.length === 0}
+                    <p class="sys-vazio">Nenhuma lista de presença encontrada para a seleção.</p>
+                {:else}
+                    <div class="gs-rel-unidade-tabela">
+                        <Table striped={true} border={false} class="sys-tabela"
+                            aria-label={`Listas de presença de ${nomeAlvo}`}>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Lista</th>
+                                    <th scope="col">Eventos</th>
+                                    <th scope="col">Unidades didáticas</th>
+                                    <th scope="col">Discentes</th>
+                                    <th scope="col">Presentes</th>
+                                    <th scope="col">Ausentes</th>
+                                    <th scope="col">Frequência</th>
+                                    <th scope="col">Motivos de ausência</th>
+                                    <th scope="col">Observações</th>
+                                    <th scope="col">Docente designado</th>
+                                    <th scope="col">Encaminhada por</th>
+                                    <th scope="col">Reprogramação</th>
+                                    <th scope="col">Acesso irregular</th>
+                                    <th scope="col">Presença de turma</th>
+                                    <th scope="col">Projeto pedagógico</th>
+                                    <th scope="col">Modalidade de fluxo</th>
+                                    <th scope="col">Situação</th>
+                                </tr>
+                                <!-- Linha de filtro: um campo por coluna, na ordem do cabeçalho. -->
+                                <tr class="gs-filtros">
+                                    {#each COLUNAS as coluna (coluna.chave)}
+                                        <FiltroColuna rotulo={coluna.rotulo} bind:valor={filtro[coluna.chave]} />
+                                    {/each}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#if linhasFiltradas.length === 0}
+                                    <tr>
+                                        <td colspan={COLUNAS.length} class="sys-vazio">Nenhuma lista no filtro das colunas.</td>
+                                    </tr>
+                                {/if}
+                                {#each linhasFiltradas as linha (linha.enqueteid)}
+                                    <TableBodyRow>
+                                        <th scope="row">{linha.title}</th>
+                                        <td>{textoEventos(linha)}</td>
+                                        <td>{(linha.unidades ?? []).join(', ') || SEM_DATA}</td>
+                                        <td>{linha.discentes}</td>
+                                        <td>{linha.presentes}</td>
+                                        <td>{linha.ausentes}</td>
+                                        <td>{percentualLista(linha)}</td>
+                                        <td>{textoMotivos(linha)}</td>
+                                        <td>{linha.observacoes || SEM_DATA}</td>
+                                        <td>{textoDocente(linha)}</td>
+                                        <td>{linha.encaminhador || SEM_DATA}</td>
+                                        <td>{textoReprogramacao(linha)}</td>
+                                        <td>{simNao(linha.acessoirregular)}</td>
+                                        <td>{simNao(linha.presencadeturma)}</td>
+                                        <td>{linha.projeto || SEM_DATA}</td>
+                                        <td>{linha.tipo || SEM_DATA}</td>
+                                        <td>{textoSituacao(linha)}</td>
+                                    </TableBodyRow>
+                                {/each}
+                            </tbody>
+                        </Table>
+                    </div>
+                {/if}
+            </div>
         {:else}
-            <div class="gs-rel-unidade-tabela">
-                <Table striped={true} border={false} class="sys-tabela"
-                    aria-label={`Listas de presença de ${nomeAlvo}`}>
-                    <thead>
-                        <tr>
-                            <th scope="col">Lista</th>
-                            <th scope="col">Eventos</th>
-                            <th scope="col">Unidades didáticas</th>
-                            <th scope="col">Discentes</th>
-                            <th scope="col">Presentes</th>
-                            <th scope="col">Ausentes</th>
-                            <th scope="col">Frequência</th>
-                            <th scope="col">Motivos de ausência</th>
-                            <th scope="col">Observações</th>
-                            <th scope="col">Docente designado</th>
-                            <th scope="col">Encaminhada por</th>
-                            <th scope="col">Reprogramação</th>
-                            <th scope="col">Acesso irregular</th>
-                            <th scope="col">Presença de turma</th>
-                            <th scope="col">Projeto pedagógico</th>
-                            <th scope="col">Modalidade de fluxo</th>
-                            <th scope="col">Situação</th>
-                        </tr>
-                        <!-- Linha de filtro: um campo por coluna, na ordem do cabeçalho. -->
-                        <tr class="gs-filtros">
-                            {#each COLUNAS as coluna (coluna.chave)}
-                                <FiltroColuna rotulo={coluna.rotulo} bind:valor={filtro[coluna.chave]} />
-                            {/each}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#if linhasFiltradas.length === 0}
-                            <tr>
-                                <td colspan={COLUNAS.length} class="sys-vazio">Nenhuma lista no filtro das colunas.</td>
-                            </tr>
-                        {/if}
-                        {#each linhasFiltradas as linha (linha.enqueteid)}
-                            <TableBodyRow>
-                                <th scope="row">{linha.title}</th>
-                                <td>{textoEventos(linha)}</td>
-                                <td>{(linha.unidades ?? []).join(', ') || SEM_DATA}</td>
-                                <td>{linha.discentes}</td>
-                                <td>{linha.presentes}</td>
-                                <td>{linha.ausentes}</td>
-                                <td>{percentualLista(linha)}</td>
-                                <td>{textoMotivos(linha)}</td>
-                                <td>{linha.observacoes || SEM_DATA}</td>
-                                <td>{textoDocente(linha)}</td>
-                                <td>{linha.encaminhador || SEM_DATA}</td>
-                                <td>{textoReprogramacao(linha)}</td>
-                                <td>{simNao(linha.acessoirregular)}</td>
-                                <td>{simNao(linha.presencadeturma)}</td>
-                                <td>{linha.projeto || SEM_DATA}</td>
-                                <td>{linha.tipo || SEM_DATA}</td>
-                                <td>{textoSituacao(linha)}</td>
-                            </TableBodyRow>
-                        {/each}
-                    </tbody>
-                </Table>
+            <div class="gs-md-painel">
+                <p class="gs-md-nota">
+                    Selecione um curso acadêmico e {modo === 'docente' ? 'um docente designado' : 'uma unidade didática'} nos filtros ao lado para consultar as listas de presença.
+                </p>
             </div>
         {/if}
-    {/if}
+    </section>
 </div>
 
 <style>
-    .gs-rel-unidade {
-        display: grid;
-        gap: 0.75rem;
+    .gs-rel-unidade-corpo {
+        grid-template-columns: 20rem minmax(0, 1fr);
     }
-    .gs-rel-unidade-filtros {
+    .gs-rel-unidade-campo {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-        gap: 0.75rem;
+        gap: 0.15rem;
+        min-width: 0;
+    }
+    .gs-rel-unidade-campo .sys-label {
+        margin-bottom: 0.1rem;
+        font-size: 0.8rem;
+    }
+    .gs-rel-unidade-select {
+        width: 100%;
+        min-width: 0;
+        min-height: 2.15rem;
+        padding: 0.35rem 0.6rem;
+        border-radius: 0;
+        font-size: 0.84rem;
+    }
+    .gs-rel-unidade-rotulo {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
+    }
+    .gs-rel-unidade-sem-margem {
+        margin: 0;
+    }
+    .gs-rel-unidade-btn-sm {
+        padding: 0.25rem 0.6rem;
+        font-size: 0.78rem;
     }
     .gs-rel-unidade-resumo {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
+        justify-content: flex-end;
         gap: 0.5rem;
     }
     .gs-rel-unidade-tabela {
@@ -443,12 +535,27 @@
     .gs-rel-unidade-painel {
         display: grid;
         gap: 0.6rem;
-        padding: 0.85rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio-card);
         background: var(--sys-fundo-subtil);
     }
     .gs-rel-unidade-regra {
         margin: 0;
+    }
+    @media (max-width: 1024px) {
+        .gs-rel-unidade-corpo {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .gs-rel-unidade-corpo > .gs-md-lateral {
+            border-inline-end: 0;
+            border-bottom: 1px solid var(--color-base-300);
+        }
+        .gs-rel-unidade-filtros {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.6rem;
+        }
+    }
+    @media (max-width: 640px) {
+        .gs-rel-unidade-filtros {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 </style>

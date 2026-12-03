@@ -213,6 +213,7 @@ class rotinas {
         if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
             $registro->informemodalidadeid = $checklistid;
         }
+        comum::exigir_perfis($dados, $id);
         if ($id === 0 || array_key_exists('perfis', $dados)) {
             $registro->perfis = json_encode(comum::normalizar_perfis($dados['perfis'] ?? []), JSON_UNESCAPED_UNICODE);
         }

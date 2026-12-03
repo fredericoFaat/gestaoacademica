@@ -3,7 +3,7 @@
     import Selo from '../lib/ui/Selo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { paginar, totalPaginas } from '../lib/paginar';
-    import { SEM_DATA } from '../lib/datas';
+    import { SEM_DATA, dataDoDia } from '../lib/datas';
     /**
      * Alertas do painel, agora na Caixa.
      *
@@ -43,7 +43,65 @@
         subturmas?: string[];
     }
 
-    let { alertas, frequencias = [] }: { alertas: Alerta[]; frequencias?: FrequenciaAlerta[] } = $props();
+    /** Unidade didática nos 5 últimos eventos da programação (`alertas_unidades_listar`). */
+    interface UnidadeAlerta {
+        unidadeid: number;
+        unidade: string;
+        sigla: string;
+        /** Agenda (turma/subturma): o alerta é por unidade em cada agenda. */
+        agendaid: number;
+        agenda: string;
+        /** Último encontro de hoje, já terminado (o alerta segue até o fim do dia). */
+        realizado: boolean;
+        cursoid: number;
+        curso: string;
+        cursosigla: string;
+        /** Eventos que ainda não terminaram (1 = último evento). */
+        restantes: number;
+        ultimo: number;
+        proximo: { eventoid: number; nome: string; data: number; starttime: string; endtime: string; agenda: string };
+    }
+
+    /** Unidade didática encerrada: o dia atual já é depois do último encontro. */
+    interface EncerradaAlerta {
+        unidadeid: number;
+        unidade: string;
+        sigla: string;
+        agendaid: number;
+        agenda: string;
+        cursoid: number;
+        curso: string;
+        cursosigla: string;
+        ultimo: number;
+        ultimoevento: { eventoid: number; nome: string; data: number; starttime: string; endtime: string; agenda: string };
+    }
+
+    let { alertas, frequencias = [], unidades = [], encerradas = [] }: {
+        alertas: Alerta[];
+        frequencias?: FrequenciaAlerta[];
+        unidades?: UnidadeAlerta[];
+        encerradas?: EncerradaAlerta[];
+    } = $props();
+
+    let paginaEncerradas = $state(1);
+    let paginasEncerradas = $derived(totalPaginas(encerradas));
+    let encerradasVisiveis = $derived(paginar(encerradas, paginaEncerradas));
+
+    let paginaUnidades = $state(1);
+    let paginasUnidades = $derived(totalPaginas(unidades));
+    let unidadesVisiveis = $derived(paginar(unidades, paginaUnidades));
+    let totalAlertas = $derived(alertas.length + unidades.length + encerradas.length);
+
+    const ORDINAIS = ['', 'Último evento', 'Segundo evento', 'Terceiro evento', 'Quarto evento', 'Quinto evento'];
+
+    /** Rótulo do marco: quinto, quarto, terceiro, segundo ou último evento. */
+    function marco(restantes: number): string {
+        return restantes === 1 ? ORDINAIS[1] : `${ORDINAIS[restantes] ?? `${restantes}º evento`} antes do fim`;
+    }
+
+    function rotuloUnidade(linha: { sigla: string; unidade: string }): string {
+        return linha.sigla ? `${linha.sigla} — ${linha.unidade}` : linha.unidade;
+    }
 
     // Os dois blocos do card paginam de 5 em 5, com estado próprio: a paginação
     // dos alertas não mexe na da frequência por unidade didática (§6).
@@ -101,8 +159,8 @@
         <summary class="sys-cartao-corpo gs-alertas-resumo">
             <h2 id="gs-alertas-titulo" class="sys-cartao-titulo">
                 Alertas
-                {#if alertas.length}
-                    <Selo tom="aviso" tamanho="sm">{alertas.length}</Selo>
+                {#if totalAlertas}
+                    <Selo tom="aviso" tamanho="sm">{totalAlertas}</Selo>
                 {/if}
             </h2>
             <ChevronDownOutline />
@@ -127,10 +185,80 @@
             </ul>
             <Paginacao pagina={Math.min(paginaAlertas, paginasAlertas)} paginas={paginasAlertas}
                 rotulo="alertas" aoMudar={(nova) => (paginaAlertas = nova)} />
-        {:else if !frequencias.length}
+        {:else if !frequencias.length && !unidades.length && !encerradas.length}
             <p class="sys-muted gs-alertas-vazio">
                 Nenhum alerta: os indicadores estão dentro do esperado.
             </p>
+        {/if}
+
+        {#if unidades.length}
+            <!-- Unidades didáticas no quinto, quarto, terceiro, segundo ou último evento
+                 da programação (eventos que ainda não terminaram). O docente só vê as
+                 unidades da sua designação em vigor; os demais perfis, todas. -->
+            <div class="gs-alertas-frequencia" class:gs-alertas-primeiro={!alertas.length}>
+                <h3 class="gs-alertas-subtitulo">Unidades didáticas perto do fim</h3>
+                <ul class="gs-alertas">
+                    {#each unidadesVisiveis as linha (`${linha.unidadeid}:${linha.agendaid}`)}
+                        <li>
+                            <Selo tom={linha.restantes <= 2 ? 'erro' : 'aviso'} classe="gs-alertas-selo">
+                                {linha.restantes === 1 ? 'Último' : `${linha.restantes}º`}
+                            </Selo>
+                            <div>
+                                <p class="gs-alertas-titulo">
+                                    {rotuloUnidade(linha)}
+                                    <span class="sys-muted">· {marco(linha.restantes)}</span>
+                                </p>
+                                <p class="sys-muted gs-alertas-descricao">
+                                    Agenda: {linha.agenda || SEM_DATA}
+                                    · Curso: {linha.curso || SEM_DATA}
+                                    · {linha.realizado
+                                        ? 'último encontro realizado hoje'
+                                        : linha.restantes === 1
+                                            ? 'resta 1 evento'
+                                            : `restam ${linha.restantes} eventos`}
+                                    · término em {dataDoDia(linha.ultimo)}
+                                </p>
+                                <p class="sys-muted gs-alertas-descricao">
+                                    {linha.realizado ? 'Último evento' : 'Próximo'}: {dataDoDia(linha.proximo.data)}
+                                    {linha.proximo.starttime}–{linha.proximo.endtime}
+                                    · {linha.proximo.nome || SEM_DATA}
+                                </p>
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+                <Paginacao pagina={Math.min(paginaUnidades, paginasUnidades)} paginas={paginasUnidades}
+                    rotulo="unidades didáticas perto do fim" aoMudar={(nova) => (paginaUnidades = nova)} />
+            </div>
+        {/if}
+
+        {#if encerradas.length}
+            <!-- Unidades didáticas encerradas: nenhum evento restante e o dia atual já
+                 é depois do dia do último encontro (as dos últimos 30 dias). -->
+            <div class="gs-alertas-frequencia" class:gs-alertas-primeiro={!alertas.length && !unidades.length}>
+                <h3 class="gs-alertas-subtitulo">Unidades didáticas encerradas</h3>
+                <ul class="gs-alertas">
+                    {#each encerradasVisiveis as linha (`${linha.unidadeid}:${linha.agendaid}`)}
+                        <li>
+                            <Selo tom="neutro" classe="gs-alertas-selo">Encerrada</Selo>
+                            <div>
+                                <p class="gs-alertas-titulo">
+                                    {rotuloUnidade(linha)}
+                                    <span class="sys-muted">· último encontro em {dataDoDia(linha.ultimo)}</span>
+                                </p>
+                                <p class="sys-muted gs-alertas-descricao">
+                                    Agenda: {linha.agenda || SEM_DATA}
+                                    · Curso: {linha.curso || SEM_DATA}
+                                    · Último evento: {linha.ultimoevento.starttime}–{linha.ultimoevento.endtime}
+                                    · {linha.ultimoevento.nome || SEM_DATA}
+                                </p>
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+                <Paginacao pagina={Math.min(paginaEncerradas, paginasEncerradas)} paginas={paginasEncerradas}
+                    rotulo="unidades didáticas encerradas" aoMudar={(nova) => (paginaEncerradas = nova)} />
+            </div>
         {/if}
 
         {#if frequencias.length}
@@ -256,6 +384,12 @@
         margin-top: 1rem;
         padding-top: 0.75rem;
         border-top: 1px solid var(--color-base-300);
+    }
+
+    .gs-alertas-primeiro {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
     }
 
     .gs-alertas-subtitulo {

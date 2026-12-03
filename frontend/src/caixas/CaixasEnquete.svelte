@@ -1012,12 +1012,60 @@
         referencia: number;
     };
 
+    /** Unidade didática no quinto, quarto, terceiro, segundo ou último evento da programação. */
+    type AlertaUnidade = {
+        unidadeid: number;
+        unidade: string;
+        sigla: string;
+        agendaid: number;
+        agenda: string;
+        /** Último encontro de hoje, já terminado (o alerta segue até o fim do dia). */
+        realizado: boolean;
+        cursoid: number;
+        curso: string;
+        cursosigla: string;
+        restantes: number;
+        ultimo: number;
+        proximo: { eventoid: number; nome: string; data: number; starttime: string; endtime: string; agenda: string };
+    };
+    /** Unidade didática encerrada: o dia atual já é depois do último encontro. */
+    type AlertaEncerrada = {
+        unidadeid: number;
+        unidade: string;
+        sigla: string;
+        agendaid: number;
+        agenda: string;
+        cursoid: number;
+        curso: string;
+        cursosigla: string;
+        ultimo: number;
+        ultimoevento: { eventoid: number; nome: string; data: number; starttime: string; endtime: string; agenda: string };
+    };
+
     /** `null` enquanto não carregou: sem isso o card pisca “Nenhum alerta”. */
     let alertas = $state<AlertaPainel[] | null>(null);
     let alertasFrequencia = $state<AlertaFrequencia[]>([]);
+    let alertasUnidades = $state<AlertaUnidade[]>([]);
+    let alertasEncerradas = $state<AlertaEncerrada[]>([]);
+    // O card aparece para quem lê o Dashboard (`podeAlertas`) e para os perfis do
+    // alerta de unidades (Gestor, Gestor acadêmico, Pedagogo, Psicopedagogo,
+    // Técnico acadêmico e Docente da unidade — `podeAlertasUnidades`).
+    let mostrarAlertas = $derived(
+        (config.podeAlertas === true && alertas !== null)
+        || (config.podeAlertasUnidades === true && (alertasUnidades.length + alertasEncerradas.length) > 0),
+    );
 
     /** Carrega os alertas do painel; sem acesso ao Dashboard a chamada não é feita. */
     async function carregarAlertas(): Promise<void> {
+        if (config.podeAlertasUnidades) {
+            // Unidades didáticas nos 5 últimos eventos: leitura própria, recortada
+            // pelo perfil no servidor (o docente só recebe as unidades dele).
+            void operationApi<{ unidades: AlertaUnidade[]; encerradas: AlertaEncerrada[] }>(config.apiUrl,
+                config.sesskey, 'alertas_unidades_listar').then((u) => {
+                alertasUnidades = u.ok ? (u.unidades ?? []) : [];
+                alertasEncerradas = u.ok ? (u.encerradas ?? []) : [];
+            });
+        }
         if (!config.podeAlertas) {
             return;
         }
@@ -1146,7 +1194,7 @@
          (avisos arquivados) à esquerda e o Alertas (vindo do Dashboard, só com
          `podeAlertas`) à direita. Sem Alertas, o Avisos ocupa a linha inteira; em
          tela estreita os dois empilham. -->
-    <div class="gs-topo-cards" class:gs-topo-cards-duplo={config.podeAlertas && alertas}>
+    <div class="gs-topo-cards" class:gs-topo-cards-duplo={mostrarAlertas}>
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
         <!-- Acordeão: o título (com a contagem de novos) é o resumo e o conteúdo
              abre/fecha no próprio card, sem tirar o Avisos do topo da Caixa. -->
@@ -1209,8 +1257,9 @@
             </div>
         </details>
     </section>
-    {#if config.podeAlertas && alertas}
-        <AlertasPainel {alertas} frequencias={alertasFrequencia} />
+    {#if mostrarAlertas}
+        <AlertasPainel alertas={alertas ?? []} frequencias={alertasFrequencia} unidades={alertasUnidades}
+            encerradas={alertasEncerradas} />
     {/if}
     </div>
 

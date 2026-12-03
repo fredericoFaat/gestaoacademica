@@ -100,7 +100,9 @@
     let percentualChecklist = $derived(checklist.length > 0 ? Math.round((cumpridos / checklist.length) * 100) : null);
     let camposModalidade = $derived((resultado.informecampos ?? []).filter((campo) => !campo.reenvioid));
     let reenvios = $derived((resultado.informecampos ?? []).filter((campo) => !!campo.reenvioid));
-    let preenchidos = $derived(camposModalidade.filter((campo) => campoPreenchido(campo)).length);
+    // O rótulo é texto de apoio: não entra na contagem de preenchidos.
+    let camposComValor = $derived(camposModalidade.filter((campo) => campo.tipo !== 'rotulo'));
+    let preenchidos = $derived(camposComValor.filter((campo) => campoPreenchido(campo)).length);
     let respostas = $derived(resultado.respostas ?? []);
     let novos = $derived((resultado.informecampos ?? []).filter((campo) => ehNovo(campo, resultado.vistoanterior)).length);
 
@@ -353,6 +355,12 @@
                                     </h4>
                                     <ul class="gs-md-usados">
                                         {#each coluna.campos as campo (campo.ordem)}
+                                            {#if campo.tipo === 'rotulo'}
+                                                <!-- Rótulo: texto de apoio, sem valor. -->
+                                                <li class="gs-md-usado gs-analise-md-campo">
+                                                    <span class="sys-muted gs-campo-valor">{campo.nome}</span>
+                                                </li>
+                                            {:else}
                                             <li class="gs-md-usado gs-analise-md-campo">
                                                 <span class="gs-analise-md-rotulo">
                                                     {campo.nome}{#if campo.preenchidopor} · preenchido por {campo.preenchidopor}{/if}
@@ -368,6 +376,7 @@
                                                     <span class="gs-campo-valor">{valorCampo(campo)}</span>
                                                 {/if}
                                             </li>
+                                            {/if}
                                         {/each}
                                     </ul>
                                 </section>
@@ -415,7 +424,7 @@
                 {:else if ehFormulario}
                     <div class="gs-md-indicador">
                         <dt><FileLinesOutline /> {ehEnquete ? 'Respostas' : 'Campos preenchidos'}</dt>
-                        <dd>{ehEnquete ? respostas.length : `${preenchidos}/${camposModalidade.length}`}</dd>
+                        <dd>{ehEnquete ? respostas.length : `${preenchidos}/${camposComValor.length}`}</dd>
                     </div>
                     <div class="gs-md-indicador">
                         <dt><RefreshOutline /> Reenvios</dt>

@@ -2,9 +2,10 @@
     import { PERFIS_MODALIDADE } from '../lib/perfis';
 
     /**
-     * Bloco "Perfis que veem a modalidade" dos cadastros de modalidade
-     * (enquete, informe e aviso): nenhum marcado = todos os perfis e o gestor
-     * sempre vê todas as modalidades (§11).
+     * Bloco "Perfis que podem selecionar a modalidade" dos cadastros de modalidade
+     * (formulário, aviso, diários e lista de presença): **ao menos um perfil é
+     * obrigatório** — o formulário barra a gravação e o serviço recusa
+     * (`erro_modalidade_perfis_obrigatorio`). O gestor sempre vê todas (§11).
      */
     let {
         perfis = $bindable<string[]>([]),
@@ -30,10 +31,12 @@
     }
 </script>
 
-<fieldset class="gs-acesso-bloco">
+<fieldset class="gs-acesso-bloco" aria-describedby={`${idBase}-ajuda`}>
     <legend class="gs-acesso-legenda">
-        {#if numero}<span class="gs-acesso-numero" aria-hidden="true">{numero}</span>{/if} Perfis que veem a modalidade
+        {#if numero}<span class="gs-acesso-numero" aria-hidden="true">{numero}</span>{/if} Perfis que podem selecionar a modalidade
+        <span class="gs-perfis-obrigatorio" aria-hidden="true">*</span>
     </legend>
+    <p id={`${idBase}-ajuda`} class="sys-muted gs-perfis-ajuda">Obrigatório: marque ao menos um perfil.</p>
     <ul class="gs-perfis">
         {#each PERFIS_MODALIDADE as perfil (perfil.valor)}
             <li>
@@ -57,6 +60,13 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0.5rem 1.25rem;
+    }
+    .gs-perfis-obrigatorio {
+        color: var(--color-error);
+    }
+    .gs-perfis-ajuda {
+        margin: 0 0 0.4rem;
+        font-size: 0.85rem;
     }
     .gs-perfil {
         display: inline-flex;

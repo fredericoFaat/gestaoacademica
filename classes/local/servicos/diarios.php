@@ -794,7 +794,7 @@ class diarios {
      * Registros do plano por discente e evento, com os nomes resolvidos em lote.
      *
      * É a leitura única dos relatórios (discente, docente, diagnóstico, perfil
-     * cognitivo, Dashboard e o relatório do plano por evento).
+     * cognitivo, Dashboard e o relatório de diário de aprendizagem).
      *
      * @param array $filtro userid, usermodified, eventoids, desde (data mínima)
      * @return array[] linhas de {@see formatar()} + evento, agenda, fatos, metodologias, ementas, conteudos, nome, registradopor

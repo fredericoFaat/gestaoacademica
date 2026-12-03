@@ -137,7 +137,7 @@ trait csv_preparadores {
                 }
             }
         }
-        // Perfis que veem a modalidade na escolha: vazio = todos (§11). Um token
+        // Perfis que podem selecionar a modalidade na escolha: vazio = todos (§11). Um token
         // desconhecido recusa a linha, em vez de virar "todos" em silêncio.
         $perfis = [];
         foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
@@ -228,12 +228,24 @@ trait csv_preparadores {
         if (!$ementas['ids']) {
             $erros[] = 'Informe ao menos uma ementa.';
         }
-        $competencias = self::resolver_ids((string) $linha['competencias'], competencias::TABELA_COMPETENCIA, 'title');
-        foreach ($competencias['nao_encontrados'] as $token) {
-            $erros[] = 'Competência não encontrada: ' . $token;
+        $contextos = self::resolver_ids((string) $linha['contextos'], estrutura::TABELA_CONTEXTO, 'title');
+        foreach ($contextos['nao_encontrados'] as $token) {
+            $erros[] = 'Contexto ocupacional não encontrado: ' . $token;
         }
-        // As competências são opcionais no conteúdo curricular (§16).
-        $tiposconteudo = self::resolver_ids((string) $linha['tiposconteudo'], unidades::TABELA_TIPO_CONTEUDO, 'name');
+        // Os contextos ocupacionais são opcionais no conteúdo curricular (§16).
+        // A exportação grava o Título do tipo (Tipo_de_conteúdo_0001); o arquivo feito
+        // à mão costuma trazer o nome da categoria (Conceitual, Procedimental ou
+        // Atitudinal). Aceita os dois: Título primeiro e, para o que não casar, o nome
+        // — sem isso o CSV exportado não voltava na importação.
+        $tiposconteudo = self::resolver_ids((string) $linha['tiposconteudo'], unidades::TABELA_TIPO_CONTEUDO, 'title');
+        if ($tiposconteudo['nao_encontrados']) {
+            $pornome = self::resolver_ids(implode('|', $tiposconteudo['nao_encontrados']),
+                unidades::TABELA_TIPO_CONTEUDO, 'name');
+            $tiposconteudo = [
+                'ids' => array_values(array_unique([...$tiposconteudo['ids'], ...$pornome['ids']])),
+                'nao_encontrados' => $pornome['nao_encontrados'],
+            ];
+        }
         foreach ($tiposconteudo['nao_encontrados'] as $token) {
             $erros[] = 'Tipo de conteúdo curricular não encontrado: ' . $token;
         }
@@ -244,7 +256,7 @@ trait csv_preparadores {
         return ['dados' => [
             'description' => (string) ($linha['descricao'] ?? ''),
             'ementaids' => $ementas['ids'],
-            'competenciaids' => $competencias['ids'],
+            'contextoids' => $contextos['ids'],
             'tipoconteudoids' => $tiposconteudo['ids'],
             'teoria' => $natureza['teoria'],
             'pratica' => $natureza['pratica'],
@@ -469,7 +481,7 @@ trait csv_preparadores {
         } catch (\moodle_exception $e) {
             $erros[] = $e->getMessage();
         }
-        // Perfis que veem a modalidade na escolha do aviso: vazio = todos (§11).
+        // Perfis que podem selecionar a modalidade na escolha do aviso: vazio = todos (§11).
         $perfis = comum::normalizar_perfis($linha['perfis'] ?? '');
         foreach (preg_split('/[|,;]+/', trim((string) ($linha['perfis'] ?? ''))) ?: [] as $token) {
             $token = trim($token);

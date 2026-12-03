@@ -43,8 +43,8 @@
         return nos.find((item) => item.chave === chave);
     }
 
-    // Competência e tipo de unidade vêm de fora do mapa: aqui são somente leitura.
-    let editavel = $derived(no !== null && no.entidade !== 'competencia' && no.entidade !== 'tipo_uc');
+    // Contexto ocupacional e tipo de unidade vêm de fora do mapa: aqui são somente leitura.
+    let editavel = $derived(no !== null && no.entidade !== 'contexto' && no.entidade !== 'tipo_uc');
 
     let vinculos = $derived.by(() => {
         const atual = no;
@@ -76,7 +76,7 @@
             : atual.entidade === 'ementa'
                 ? ['unidade']
                 : atual.entidade === 'elemento'
-                    ? ['ementa', 'competencia']
+                    ? ['ementa', 'contexto']
                     : [];
         return entidades.map((entidade) => ({
             entidade,
@@ -123,10 +123,11 @@
             <span class="sys-muted">{no.codigo || 'rascunho'}</span>
         </p>
 
-        {#if no.entidade === 'competencia'}
+        {#if no.entidade === 'contexto'}
             <Alerta tom="info" papel="note">
-                A competência é cadastrada e editada no fluxo <strong>Competências e perfis</strong>.
-                Aqui ela aparece como nó, e os vínculos com conteúdos curriculares são editados no elemento.
+                O contexto ocupacional é cadastrado e editado no fluxo <strong>Novos setores, ocupações e
+                contextos ocupacionais</strong>. Aqui ele aparece como nó, e os vínculos com conteúdos
+                curriculares são editados no elemento.
             </Alerta>
         {:else if no.entidade === 'tipo_uc'}
             <Alerta tom="info" papel="note">

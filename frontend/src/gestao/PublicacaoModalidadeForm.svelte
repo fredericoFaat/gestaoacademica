@@ -67,7 +67,7 @@
     let slots = $state<SlotPublicacao[]>([]);
     // Booleano do cadastro, padrão Não (false).
     let arquivado = $state(false);
-    // Perfis que veem a modalidade na escolha do aviso (vazio = todos).
+    // Perfis que podem selecionar a modalidade na escolha do aviso (vazio = todos).
     let perfis = $state<string[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let carregando = $state(true);
@@ -154,6 +154,10 @@
         erro = '';
         if (!tipoid) {
             erro = 'Selecione a modalidade de fluxo: é a fila de tarefas que recebe os avisos da modalidade.';
+            return;
+        }
+        if (perfis.length === 0) {
+            erro = 'Marque ao menos um perfil em “Perfis que podem selecionar a modalidade”.';
             return;
         }
         if (!template.trim()) {

@@ -247,7 +247,7 @@ class publicacoes {
             'checklistitens' => $checklist['itens'] ?? [],
             'template' => (string) ($registro->template ?? ''),
             'slots' => self::normalizar_slots_salvos($slots),
-            // Perfis que veem a modalidade na escolha do aviso (vazio = todos).
+            // Perfis que podem selecionar a modalidade na escolha do aviso (vazio = todos).
             'perfis' => comum::perfis_gravados($registro->perfis ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -316,9 +316,10 @@ class publicacoes {
         if ($id === 0 || array_key_exists('informemodalidadeid', $dados)) {
             $registro->informemodalidadeid = $checklistid;
         }
-        // Perfis que veem a modalidade na escolha (vazio = todos). A edição só
+        // Perfis que podem selecionar a modalidade na escolha (vazio = todos). A edição só
         // regrava quando a tela manda a chave: o CSV antigo e os fixtures
         // preservam a marcação gravada (§11).
+        comum::exigir_perfis($dados, $id);
         if ($id === 0 || array_key_exists('perfis', $dados)) {
             $registro->perfis = json_encode(
                 comum::normalizar_perfis($dados['perfis'] ?? []),
@@ -872,7 +873,7 @@ class publicacoes {
             throw new \moodle_exception('erro_publicacao_modalidade_invalido', 'local_gestaoacademica');
         }
         $modalidade = self::detalhar_modalidade($modalidadeid);
-        // Perfis que veem a modalidade de aviso na escolha (§15): a lista recortada
+        // Perfis que podem selecionar a modalidade de aviso na escolha (§15): a lista recortada
         // na tela não protege o payload. A edição é da gestão, que sempre alcança
         // todas as modalidades.
         if (

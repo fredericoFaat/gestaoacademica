@@ -81,6 +81,7 @@
         { valor: 'data', rotulo: 'Data' },
         { valor: 'legenda', rotulo: 'Legenda (lista suspensa)' },
         { valor: 'curricular', rotulo: 'Unidades didáticas, ementas e conteúdos curriculares' },
+        { valor: 'rotulo', rotulo: 'Rótulo (texto de apoio)' },
     ];
 
     let codigo = $state('');
@@ -98,7 +99,7 @@
     // Modalidade de check-list herdada pelo formulário (0 = sem check-list, §11).
     let informemodalidadeid = $state(0);
     let tipos = $state<TipoInforme[]>([]);
-    // Perfis que veem a modalidade na escolha do informe (vazio = todos).
+    // Perfis que podem selecionar a modalidade na escolha do informe (vazio = todos).
     let perfis = $state<string[]>([]);
     // Informações pessoais (§11): só com "Fora do fluxo" e tipo Formulário. O
     // conteúdo dos formulários fica com o acompanhante e os perfis marcados.
@@ -153,6 +154,17 @@
     let foraDoFluxo = $derived(!!tipoSelecionado && Number(tipoSelecionado.forafluxo ?? 0) === 1);
     // A opção só existe no formulário fora do fluxo; fora disso ela não é gravada.
     let podePessoal = $derived(foraDoFluxo && !ehEnquete);
+    // Tipo Enquete: só as modalidades de fluxo **sem** "Fora do fluxo" (a enquete não
+    // tem acompanhante). O servidor recusa pela mesma regra.
+    let tiposDisponiveis = $derived(ehEnquete
+        ? tipos.filter((tipo) => Number(tipo.forafluxo ?? 0) !== 1)
+        : tipos);
+    // Trocar para Enquete com uma modalidade "Fora do fluxo" escolhida limpa a escolha.
+    $effect(() => {
+        if (ehEnquete && foraDoFluxo) {
+            tipoid = '';
+        }
+    });
     // Perfis que leem o conteúdo: os marcados, sem o Gestor (ele só vê que existe).
     let perfisProfissionais = $derived(perfis.filter((perfil) => perfil !== 'gestor'));
 
@@ -455,6 +467,10 @@
             erro = 'Escolha a modalidade de fluxo.';
             return;
         }
+        if (perfis.length === 0) {
+            erro = 'Marque ao menos um perfil em “Perfis que podem selecionar a modalidade”.';
+            return;
+        }
         if (ehEnquete) {
             // As perguntas ficam no modal, fora do <form>: a validação nativa não as alcança.
             erro = validarPerguntas(perguntas, totalPaginas);
@@ -612,10 +628,15 @@
                 <select id="gs-im-tipo" class="sys-selecao" required aria-required="true"
                     bind:value={tipoid}>
                     <option value="" disabled>Selecione a modalidade…</option>
-                    {#each tipos as tipo (tipo.id)}
+                    {#each tiposDisponiveis as tipo (tipo.id)}
                         <option value={Number(tipo.id)}>{tipo.title}</option>
                     {/each}
                 </select>
+                {#if ehEnquete && tipos.length > 0 && tiposDisponiveis.length === 0}
+                    <p class="sys-muted">
+                        Nenhuma modalidade de fluxo sem "Fora do fluxo" cadastrada: a enquete precisa de uma.
+                    </p>
+                {/if}
                 {#if tipos.length === 0}
                     <p class="sys-muted">
                         Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
@@ -722,11 +743,18 @@
                         <span class="gs-ordenavel-posicao" aria-hidden="true">{campoIndice + 1}</span>
                         <div class="gs-ordenavel-campo">
                             <label class="sys-label" for={`gs-im-campo-${colunaIndice}-${campoIndice}`}>
-                                Rótulo do campo {campoIndice + 1}
+                                {campo.tipo === 'rotulo' ? 'Texto de apoio' : 'Rótulo do campo'} {campoIndice + 1}
                             </label>
-                            <input id={`gs-im-campo-${colunaIndice}-${campoIndice}`}
-                                class="sys-campo" type="text" required maxlength="100"
-                                bind:value={campo.rotulo} />
+                            {#if campo.tipo === 'rotulo'}
+                                <!-- Rótulo: só texto de apoio, sem resposta no formulário. -->
+                                <textarea id={`gs-im-campo-${colunaIndice}-${campoIndice}`}
+                                    class="sys-area-texto" rows="2" required maxlength="1000"
+                                    bind:value={campo.rotulo}></textarea>
+                            {:else}
+                                <input id={`gs-im-campo-${colunaIndice}-${campoIndice}`}
+                                    class="sys-campo" type="text" required maxlength="100"
+                                    bind:value={campo.rotulo} />
+                            {/if}
                         </div>
                         <div class="gs-ordenavel-campo-curto">
                             <label class="sys-label" for={`gs-im-tipo-${colunaIndice}-${campoIndice}`}>
@@ -757,7 +785,7 @@
                                 </label>
                             </div>
                         {/if}
-                        {#if foraDoFluxo}
+                        {#if foraDoFluxo && campo.tipo !== 'rotulo'}
                             <div class="gs-ordenavel-campo-curto">
                                 <label class="sys-label" for={`gs-im-resp-${colunaIndice}-${campoIndice}`}>
                                     Quem preenche
@@ -868,7 +896,7 @@
             </p>
             {#if pessoal && perfisProfissionais.length === 0}
                 <Alerta tom="aviso" papel="status">
-                    Marque em “Perfis que veem a modalidade” os perfis dos profissionais que leem o formulário
+                    Marque em “Perfis que podem selecionar a modalidade” os perfis dos profissionais que leem o formulário
                     (o Gestor não conta). Os responsáveis da modalidade de fluxo precisam ter um deles.
                 </Alerta>
             {/if}

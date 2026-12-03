@@ -2527,7 +2527,83 @@ $plugin->component = 'local_gestaoacademica';
 // logo acima do status do Diário de aprendizagem. Só tela.
 // 2026111845: Visualização do cronograma de aprendizagem — remove a lista de avaliações do topo de "Tempos de
 // instrução", deixando a informação das avaliações somente dentro dos cards de eventos das agendas. Só tela.
-$plugin->version = 2026111845;
+// 2026111846: Relatório discente (HistoricoDiscente) — atualiza a UI para o padrão Moderno dos itens de Gestão
+// (`gs-md-*` de `styles/theme.css`: painel de cantos retos com cabeçalho azul-marinho e contagens, coluna lateral
+// cinza com filtros e dados do discente, abas quadradas com navegação por teclado, indicadores `.gs-md-indicadores`
+// e painéis internos planos). Só tela.
+// 2026111847: Relatórios — cria o item unificado Relatório geral (RelatorioGeral, chave `rel_geral`, com
+// compatibilidade automática para matrizes gravadas com `rel_historico`), movendo para ele o Relatório discente e os
+// quatro relatórios antes na aba Relatórios de Listas de presença (Presença por dia/PDF, Presença por discente,
+// Presença por unidade didática e Presença por docente designado), todos unificados no padrão Moderno (`gs-md-*`).
+// Sem schema.
+// 2026111848: Relatório geral — move a aba Presença por discente (RelatorioDiscenteListas) para dentro do Relatório
+// discente (HistoricoDiscente), reutilizando o seletor de discente, curso acadêmico e unidade didática de lá;
+// `historico_discente::frequencia()` passa a devolver as linhas completas de `relatorios::presencas_do_discente()`.
+// Sem schema.
+// 2026111849: Relatório discente (Presença por discente) — remove o painel redundante de Frequência por unidade
+// didática (`PainelFrequenciaDiscente`) da aba Presença por discente, mantendo-o apenas na aba Frequência. Só tela.
+// 2026111850: Relatório geral e Relatório discente — oculta subtítulos descritivos do cabeçalho e das seções e a
+// descrição da ementa na aba Ementas e conteúdos curriculares. Só tela.
+// 2026111851: Relatório de programação no padrão do relatório de avisos — bottom navigation com o item
+// Indicadores ocupando a barra (colunas pelo número de itens), programações cadastradas paginadas de 5 em 5
+// com "Selecionar todas" na página visível e o card "Detalhes da programação". Só tela.
+// 2026111852: "Relatório do plano por evento" passa a se chamar "Relatório de diário de cronograma" (sidebar,
+// título do relatório e rótulo da chave rel_diario na matriz de Autorizações). Só texto.
+// 2026111853: "Relatório de diário de cronograma" passa a se chamar "Relatório de diário de aprendizagem". Só texto.
+// 2026111854: o bloco "Perfis que veem a modalidade" passa a se chamar "Perfis que podem selecionar a
+// modalidade" (cadastros de modalidade, aviso das informações pessoais e mensagem de erro). Só texto.
+// 2026111855: Relatório de diário de aprendizagem no padrão do relatório de avisos — bottom navigation com
+// Indicadores, accordions "Filtros, indicadores e gráficos" e "Diários de aprendizagem cadastrados", detalhe
+// embaixo da tabela e Excluir selecionados para o Gestor (diario_excluir). Só tela.
+// 2026111856: modalidades (formulário, aviso, diários e lista de presença) exigem ao menos um perfil em "Perfis
+// que podem selecionar a modalidade" — tela e serviço (comum::exigir_perfis, erro_modalidade_perfis_obrigatorio),
+// no cadastro novo (inclusive CSV) e na edição que manda os perfis. Sem schema.
+// 2026111857: Diário de aprendizagem — oculta "Escolha o curso para ver as agendas.", a explicação da opção
+// "Sem designação vigente" e a faixa "Modalidade de horário (herdada da agenda) · Dia escolhido" (props
+// ocultarDica/ocultarFaixa; Programação e lista de presença não mudam). Só tela.
+// 2026111858: modalidade de formulário do tipo Enquete só lista as modalidades de fluxo sem "Fora do fluxo";
+// o serviço recusa a combinação (erro_modalidade_enquete_fora_do_fluxo). Sem schema.
+// 2026111859: card Alertas da Caixa — "Unidades didáticas perto do fim" (quinto, quarto, terceiro, segundo ou
+// último evento da programação), para Gestor, Gestor acadêmico, Pedagogo, Psicopedagogo, Técnico acadêmico e o
+// Docente da unidade (servicos/alertas_unidades.php, ação alertas_unidades_listar). Sem schema.
+// 2026111860: card Alertas da Caixa — "Unidades didáticas encerradas" (último encontro num dia anterior ao
+// atual, nos últimos 30 dias), com os mesmos perfis do alerta de unidades. Sem schema.
+// 2026111861: o conteúdo curricular deixa de se relacionar com competências e passa a relacionar contextos
+// ocupacionais (`_unidade_curricular_elemento.contextoids`); as competências do conteúdo são as herdadas dos
+// contextos. Migração: contextos com alguma das competências antigas; `competenciaids` arquivada (GA-07) e
+// descartada. Formulário, lista, detalhe, CSV (coluna contextos), ODT (coluna Contexto ocupacional), Design,
+// Explorador (conteúdo → contexto → competência), relatórios e cronograma ajustados.
+// 2026111862: alertas de unidade didática (perto do fim/encerrada) por agenda, não por curso — as subturmas
+// do mesmo curso escondiam o fim umas das outras —, e "Último evento" até o fim do dia do último encontro. Só
+// leitura, sem schema.
+// 2026111863: CSV do conteúdo curricular — a importação aceita o tipo de conteúdo pelo Título (o que a exportação
+// grava, Tipo_de_conteúdo_0001) ou pelo nome da categoria; o arquivo exportado volta na importação. Sem schema.
+// 2026111864: Relatório geral — aba "Relatório de enquetes" com os formulários do tipo Enquete, filtro pela
+// modalidade de formulário (resultados consolidados por pergunta), situação, período e busca, resultados de cada
+// enquete e Exportar CSV; resumo_informes devolve `modalidadetextoid`. Só leitura, sem schema.
+// 2026111865: Relatório discente (Relatório geral) — a aba Ementas e conteúdos mostra, em cada conteúdo
+// curricular, os contextos ocupacionais relacionados no lugar das competências (`planos.contextos`). Sem schema.
+// 2026111866: Relatório de enquetes (Relatório geral) no desenho do Relatório discente — coluna lateral com os
+// filtros e o resumo da seleção, indicadores clicáveis, abas Enquetes/Resultados consolidados e painéis planos
+// gs-md-*. Só tela.
+// 2026111867: Relatório de enquetes — filtro "Relacionar com" (tipo e item) pelos relacionamentos gravados nas
+// perguntas pelo modal "Nova enquete"; o consolidado fica só com as perguntas relacionadas e o CSV ganha a coluna
+// Relacionar com. resumo_informes devolve `relacionamentos` de cada Enquete. Sem schema.
+// 2026111868: Relatório de curso — em Competências do perfil por competências, cada competência ganha o accordion
+// dos conteúdos curriculares relacionados, com o contexto ocupacional que dá a competência e as unidades;
+// relatorio_curso devolve `contextosdetalhe` em cada conteúdo. Sem schema.
+// 2026111869: Modalidade de formulário (tipo Formulário) — campo do tipo "Rótulo", só texto de apoio (até 1000
+// caracteres, sem valor nem "Quem preenche"); o envio, o Verificar, a Análise, o Arquivo e os detalhes o mostram
+// como texto e ele não conta nos preenchidos. Sem schema.
+// 2026111870: Relatório de curso — contextos ocupacionais e competências herdadas dos conteúdos (e o "Por meio de"
+// das competências do perfil) separados por "; " em vez de vírgula. Só tela.
+// 2026111871: Relatório geral — aba "Psicopedagogia" com os formulários e as enquetes visíveis para o perfil
+// Psicopedagogo (modalidade com o perfil marcado ou informações pessoais lidas por ele): sub-abas Formulários
+// (filtros, detalhe dos campos, CSV) e Enquetes (o Relatório de enquetes recortado). resumo_informes devolve
+// `pessoalperfis` e o arquivo dos campos de upload. Sem schema.
+// 2026111872: Verificar formulário (Caixa) — o Rótulo aparece só como o texto de apoio (sem o nome como rótulo de
+// campo nem "Texto de apoio.") e os campos não mostram mais "· preenchido por …". Só tela.
+$plugin->version = 2026111872;
 // Designação: o docente passa a escolher certificações no multiselect do
 // cadastro (ocupações, setores e certificações), gravadas em
 // `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.

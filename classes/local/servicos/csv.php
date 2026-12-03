@@ -112,7 +112,8 @@ class csv {
         // Conteúdo curricular: o Título é o rótulo e a descrição é opcional; o
         // arquivo traz as mesmas colunas da lista, com a natureza numa única
         // coluna Te/Pr.
-        'elemento' => ['tipo', 'id', 'codigo', 'descricao', 'ementas', 'tepr', 'competencias', 'tiposconteudo'],
+        // O conteúdo curricular relaciona contextos ocupacionais (as competências vêm deles).
+        'elemento' => ['tipo', 'id', 'codigo', 'descricao', 'ementas', 'tepr', 'contextos', 'tiposconteudo'],
         // Informes: o informe não tem nome próprio; a descrição é obrigatória. O
         // modalidade de check-list é opcional e o snapshot dos itens vai em `checklist`.
         'fluxo_tipo' => ['tipo', 'id', 'codigo', 'modalidades', 'forafluxo', 'tarefas'],
@@ -1056,7 +1057,7 @@ class csv {
                     ['token' => 'usuarios', 'tipo' => publicacoes::USUARIOS],
                     ['token' => 'ocupacoes', 'tipo' => publicacoes::OCUPACOES],
                 ], JSON_UNESCAPED_UNICODE),
-                // Perfis que veem a modalidade na escolha: vazio = todos.
+                // Perfis que podem selecionar a modalidade na escolha: vazio = todos.
                 '',
             ],
             'publicacao' => [
@@ -1154,7 +1155,7 @@ class csv {
                     rotinas::MODALIDADE),
                 // Check-list opcional: vazio = sem check-list.
                 '',
-                // Perfis que veem a modalidade na escolha: vazio = todos.
+                // Perfis que podem selecionar a modalidade na escolha: vazio = todos.
                 '',
             ],
             'lista_modalidade' => [
@@ -1261,7 +1262,7 @@ class csv {
                 'Conteúdo de exemplo',
                 self::token_ou_exemplo(unidades::TABELA_EMENTA, 'Ementa_9001'),
                 'Te/Pr',
-                self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
+                self::token_ou_exemplo(estrutura::TABELA_CONTEXTO, 'Contexto_ocupacional_9001'),
                 self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'Conceitual'),
             ],
             'fluxo_tipo' => [$entidade, '0', $codigo,

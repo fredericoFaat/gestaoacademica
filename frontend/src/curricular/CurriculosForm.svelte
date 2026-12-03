@@ -1725,7 +1725,17 @@
                                                                                 <p class="sys-muted ccr-conteudo-descricao">{conteudo.description}</p>
                                                                             {/if}
                                                                             <p class="ccr-conteudo-competencias">
-                                                                                <span class="sys-muted">Competências:</span>
+                                                                                <span class="sys-muted">Contextos ocupacionais:</span>
+                                                                                {#if (conteudo.contextos ?? []).length === 0}
+                                                                                    <span class="sys-muted">{SEM_DATA}</span>
+                                                                                {:else}
+                                                                                    {#each conteudo.contextos as contexto (contexto)}
+                                                                                        <Selo tom="info" tamanho="sm">{contexto}</Selo>
+                                                                                    {/each}
+                                                                                {/if}
+                                                                            </p>
+                                                                            <p class="ccr-conteudo-competencias">
+                                                                                <span class="sys-muted">Competências (herdadas):</span>
                                                                                 {#if (conteudo.competencias ?? []).length === 0}
                                                                                     <span class="sys-muted">{SEM_DATA}</span>
                                                                                 {:else}

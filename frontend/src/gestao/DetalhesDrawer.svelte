@@ -231,6 +231,8 @@
             arquivo: 'upload',
             data: 'data',
             legenda: 'legenda',
+            curricular: 'unidades, ementas e conteúdos',
+            rotulo: 'rótulo (texto de apoio)',
         };
         return rotulos[tipo ?? ''] ?? 'área de texto';
     }

@@ -57,6 +57,7 @@
         selecaoAbaixo = false,
         selecaoConteudo,
         mostrarSelecionados = true,
+        ocultarFaixa = false,
         selecaoDias = false,
         diasMarcados = $bindable([]),
         diasBloqueados = [],
@@ -101,6 +102,8 @@
          * modal "Abrir lista de presença" e o esconde aqui.
          */
         mostrarSelecionados?: boolean;
+        /** Esconde a faixa "Modalidade de horário (herdada da agenda) · Dia escolhido". */
+        ocultarFaixa?: boolean;
         /**
          * Diário de rotina: marca **dias** (a caixa de cada dia da semana) em vez de
          * eventos — os cards ficam só para leitura e `diasMarcados` guarda os dias.
@@ -351,7 +354,9 @@
     {#if descricao}
         <p class="sys-muted gs-matriz-selecao-descricao">{descricao}</p>
     {/if}
-    <FaixaMatriz modalidades={nomesModalidades} {dia} />
+    {#if !ocultarFaixa}
+        <FaixaMatriz modalidades={nomesModalidades} {dia} />
+    {/if}
     <GradeSemana bind:dia dias={diasDaSemana} {carregando} {erro}
         aviso={agendaids.length === 0 ? 'Selecione ao menos uma agenda para ver a matriz.' : ''}
         marcavel={selecaoDias} recolhidos bind:marcados={diasMarcados} motivoMarca="no diário"

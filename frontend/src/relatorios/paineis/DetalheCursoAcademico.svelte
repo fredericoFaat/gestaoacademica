@@ -351,8 +351,11 @@
                                                                                 ? 'Te'
                                                                                 : conteudo.pratica ? 'Pr' : 'Sem natureza'}</span>
                                                                         <span>{conteudo.tiposconteudo.join(', ') || 'Sem tipo'}</span>
+                                                                        {#if (conteudo.contextos ?? []).length}
+                                                                            <span>Contextos ocupacionais: {(conteudo.contextos ?? []).join(', ')}</span>
+                                                                        {/if}
                                                                         {#if conteudo.competencias.length}
-                                                                            <span>Competências: {conteudo.competencias.join(', ')}</span>
+                                                                            <span>Competências (herdadas): {conteudo.competencias.join(', ')}</span>
                                                                         {/if}
                                                                     </span>
                                                                     {#if conteudo.description}
@@ -420,7 +423,8 @@
                                                     <th scope="col">Conteúdo</th>
                                                     <th scope="col">Natureza</th>
                                                     <th scope="col">Tipo</th>
-                                                    <th scope="col">Competências</th>
+                                                    <th scope="col">Contextos ocupacionais</th>
+                                                    <th scope="col">Competências (herdadas)</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -440,6 +444,7 @@
                                                                 ? 'Te'
                                                                 : conteudo.pratica ? 'Pr' : SEM_DATA}</td>
                                                         <td>{conteudo.tiposconteudo.join(', ') || SEM_DATA}</td>
+                                                        <td>{(conteudo.contextos ?? []).join(', ') || SEM_DATA}</td>
                                                         <td>{conteudo.competencias.join(', ') || SEM_DATA}</td>
                                                     </TableBodyRow>
                                                 {/each}

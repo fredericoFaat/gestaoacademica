@@ -12,10 +12,10 @@
         BrainOutline,
         BullhornOutline,
         CalendarWeekOutline,
+        ChartMixedOutline,
         ClipboardCheckOutline,
         ClipboardListOutline,
         FileLinesOutline,
-        GraduationCapOutline,
         GridOutline,
         SchoolOutline,
         ShareNodesOutline,
@@ -62,8 +62,8 @@
         <ShareNodesOutline />
     {:else if nome === 'dashboard'}
         <GridOutline />
-    {:else if nome === 'historico'}
-        <GraduationCapOutline />
+    {:else if nome === 'geral'}
+        <ChartMixedOutline />
     {:else if nome === 'docente'}
         <UserGraduateOutline />
     {:else}

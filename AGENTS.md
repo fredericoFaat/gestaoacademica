@@ -1322,6 +1322,30 @@ resposta e de trabalho por tarefas:
   os indicadores agregados do painel e a lista **Frequência por unidade
   didática**: discente, unidade, presenças/total, percentual e a referência do
   projeto pedagógico (§16, `dashboard::alertas_frequencia()`).
+- **Unidades didáticas perto do fim** (versão `2026111859`): o card **Alertas** traz
+  ainda a lista das unidades didáticas que estão no **quinto, quarto, terceiro,
+  segundo ou último evento** da programação — por unidade e curso acadêmico, os eventos
+  que ainda não terminaram (o em andamento conta), com a reprogramação da lista de
+  presença valendo para a unidade reprogramada (`servicos/alertas_unidades.php`,
+  `LIMITE` = 5; ação `alertas_unidades_listar`, `null` no mapa, leitura sem auditoria).
+  Recebem o alerta o **Gestor**, o **Gestor acadêmico**, o **Pedagogo**, o
+  **Psicopedagogo** e o **Técnico acadêmico** (todas as unidades) e o **Docente** (só as
+  unidades da designação em vigor) — `config.podeAlertasUnidades`
+  (`alertas_unidades::pode_ver()`); para eles o card aparece mesmo sem `podeAlertas`
+  quando há unidade no alerta. Só o card: não há notificação do Moodle.
+- **Unidades didáticas encerradas** (versão `2026111860`): no mesmo card, para os
+  mesmos perfis e com o mesmo recorte do docente, a lista das unidades sem evento
+  restante cujo **último encontro foi num dia anterior ao atual** (fuso do site; a
+  unidade que terminou hoje só entra amanhã), das encerradas nos últimos
+  `alertas_unidades::JANELA_ENCERRADAS` (30) dias, mais recentes primeiro, com o curso
+  e o último evento. `alertas_unidades::resumo()` devolve `proximas` e `encerradas`, e
+  `alertas_unidades_listar` responde `unidades` (perto do fim) e `encerradas`.
+- **Por agenda** (versão `2026111862`): os dois alertas são calculados por **unidade
+  didática em cada agenda** (turma/subturma com calendário próprio), e cada linha mostra a
+  agenda. Somar as agendas do mesmo curso escondia o fim da unidade numa subturma enquanto
+  a outra ainda tinha encontro. No **dia do último encontro** o "Último evento" fica no card
+  até o fim do dia, mesmo depois de o encontro terminar (`realizado`, "último encontro
+  realizado hoje"); no dia seguinte a unidade passa a "encerrada".
 - **Avisos e Alertas**: o card **Avisos** é um acordeão (`details`/`summary`,
   fechado por padrão) e o card **Alertas** do Dashboard, exibido na Caixa para
   quem tem `podeAlertas`, segue o mesmo desenho (`AlertasPainel.svelte`, com o
@@ -1663,7 +1687,10 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   as **colunas** do formulário (`colunas` JSON
   `[{ordem, titulo, campos[{ordem, rotulo, tipo}]}]`), cada campo com o **rótulo** e o
   **tipo**: `texto` (textarea), `input` (linha de texto livre), `numero` (só números),
-  `arquivo` (upload) ou `data` (aaaa-mm-dd). A lista plana `areas`
+  `arquivo` (upload), `data` (aaaa-mm-dd) ou `rotulo` (**Rótulo**, só texto de apoio — versão
+  `2026111869`: até 1000 caracteres, sem valor nem "Quem preenche", gravado com valor vazio; o
+  Novo formulário, o Verificar, os modais de Análise/Arquivo e os detalhes o mostram como texto e
+  ele não conta nos campos preenchidos). A lista plana `areas`
   (`[{ordem, nome, tipo, coluna}]`) continua gravada, derivada das colunas, porque as
   telas e o CSV existentes a consomem; a importação CSV sem `colunas` agrupa os
   campos na coluna padrão (ou pela `coluna` de cada campo). O snapshot do informe
@@ -1674,9 +1701,14 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (`erro_modalidade_informe_tipo_obrigatorio`/`erro_modalidade_informe_tipo_invalido`);
   `excluir_modalidade_texto()` é recusado quando
   algum informe já usa a modalidade (`erro_modalidade_informe_em_uso`). A **sigla saiu** do
-  cadastro. A modalidade escolhe ainda, em **Perfis que veem a modalidade**
-  (`perfis` JSON, vazio = todos), para quais perfis aparece na **escolha** do
-  informe e do Acesso: `informe_modalidade_texto_listar` com `escolha` recorta a
+  cadastro. A modalidade escolhe ainda, em **Perfis que podem selecionar a modalidade**
+  (`perfis` JSON), para quais perfis aparece na **escolha** do
+  informe e do Acesso — **ao menos um perfil é obrigatório** (versão `2026111856`) em
+  todas as modalidades com esse bloco (formulário, aviso, diário de rotina, diário de
+  instrução e lista de presença): o formulário barra a gravação e o serviço recusa por
+  `comum::exigir_perfis()` (`erro_modalidade_perfis_obrigatorio`) no cadastro novo —
+  inclusive pelo CSV — e na edição que manda a chave `perfis`; a edição sem a chave
+  preserva o gravado, e as modalidades antigas sem perfil continuam valendo para todos: `informe_modalidade_texto_listar` com `escolha` recorta a
   lista por `informes::listar_modalidades_texto(true)` (o gestor vê todas) e o
   cadastro, o CSV e o detalhe seguem com todas. A gravação do informe revalida a
   escolha: modalidade fora do perfil de quem encaminha é recusada
@@ -1693,8 +1725,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `_informe_modalidade_texto.natureza`/`perguntas`): o **Formulário** é a grade de colunas
   e campos de sempre; a **Enquete** monta **páginas e perguntas** com o mesmo construtor da
   modalidade de enquete (`gestao/PerguntasModalidade.svelte`, compartilhado com o
-  `EnquetesForm`; validação `enquetes::validar_perguntas()`) e aceita **qualquer** modalidade de
-  fluxo do formulário — "Fora do fluxo" não tem efeito nela, que não tem acompanhante. As colunas da
+  `EnquetesForm`; validação `enquetes::validar_perguntas()`) e aceita só as modalidades de
+  fluxo do formulário **sem** "Fora do fluxo" (versão `2026111858`): a enquete não tem acompanhante, o
+  dropdown só lista as demais e o serviço recusa (`erro_modalidade_enquete_fora_do_fluxo`). As colunas da
   enquete são derivadas das perguntas (`informes::colunas_de_perguntas()`: uma coluna
   "Página N" por linha), com o valor vazio no snapshot (as respostas ficam em `_resposta`).
   Pergunta → campo: curta → `input`, longa → `texto`, numérica → `numero`, e os tipos
@@ -1854,7 +1887,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   **Informações pessoais** (versão `2026111830`): a modalidade de formulário com modalidade de
   fluxo "Fora do fluxo" e tipo Formulário tem a opção **Informações pessoais**
   (`_informe_modalidade_texto.pessoal`, caixa no quadro "Fluxo herdado, check-list e perfis" do
-  `InformeModalidadeForm`). Marcada, exige perfis em "Perfis que veem a modalidade" (sem contar o
+  `InformeModalidadeForm`). Marcada, exige perfis em "Perfis que podem selecionar a modalidade" (sem contar o
   Gestor) e que cada responsável da fila tenha um deles (`informes::validar_pessoal()`,
   `erro_modalidade_pessoal_*`, conferido de novo no envio). O envio grava o snapshot
   `_enquete.pessoal`/`pessoalperfis`, e o **conteúdo** do formulário — campos, anexo e uploads,
@@ -2429,16 +2462,66 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   metodologias do dia como condições da aula), Diagnóstico discente (metodologias e
   fatos por unidade, o plano do evento no detalhe), Relatório discente (card “Diário
   de aprendizagem”), Relatório docente (eventos em que registrou),
-  Dashboard (volume e cruzamento Programação × Plano) e o **Relatório do plano por
-  evento** (sidebar do Relatório detalhado, chave `rel_diario`,
-  `relatorios/paineis/PainelPlanoEventos.svelte` sobre `relatorios::resumo_diarios()`:
-  filtros, indicadores, eventos com os discentes, **Exportar CSV** — uma linha por
-  discente — e **Relatório em PDF** — uma ficha por evento, impressa sozinha por
-  `use:portal`). O **Cronograma de aprendizagem** (Visualização) mostra, em cada evento do
+  Dashboard (volume e cruzamento Programação × Plano) e o **Relatório de diário de
+  aprendizagem** (sidebar do Relatório detalhado, chave `rel_diario`,
+  `relatorios/paineis/PainelPlanoEventos.svelte` sobre `relatorios::resumo_diarios()`,
+  no **padrão do relatório de avisos**: bottom navigation fixa só com **Indicadores**
+  (rola até o card e fecha o detalhe), os accordions fechados **Filtros, indicadores e
+  gráficos** (com o cruzamento Programação × Plano no fim) e **Diários de aprendizagem
+  cadastrados** sempre na página, tabela de 5 em 5 com **Selecionar todas** da página,
+  **Exportar CSV** — uma linha por discente —, **Relatório em PDF** — uma ficha por
+  evento, impressa sozinha por `use:portal` — e, para o Gestor, **Excluir selecionados**
+  (`diario_excluir`, confirmação do §8); o **Detalhes** abre o card “Detalhes do diário
+  de aprendizagem” embaixo da tabela, fechado pelo próprio botão). O **Cronograma de aprendizagem** (Visualização) mostra, em cada evento do
   tópico, o cronograma de aprendizagem do discente escolhido (observações, fatos, metodologias, ementas e
   conteúdos; `planos_aprendizagem::plano()` devolve `discente` por evento).
 - **Formato Moderno**: o botão do evento (`abrir=diario&eventoid=N`) abre o diário de
   aprendizagem com o evento escolhido (strings `ui_programacao_novodiario*`).
+
+### Relatório geral — Relatório de enquetes
+
+A aba **Relatório de enquetes** do **Relatório geral** (`relatorios/RelatorioGeral.svelte`,
+componente `relatorios/paineis/RelatorioEnquetesFormulario.svelte`, versão `2026111864`)
+lista os **formulários do tipo Enquete** — as linhas de `informes` do `relatorio_listar`
+com `natureza = enquete` (leitura com a chave `rel_informe`; sem ela a aba fica vazia). O
+filtro principal é a **modalidade de formulário** (`modalidadetextoid`, devolvido por
+`relatorios::resumo_informes()`), com situação (aberta, encerrada, arquivada), período de
+criação e busca; os indicadores somam enquetes, abertas, destinatários, respostas e a taxa
+de resposta. Com uma modalidade escolhida aparece o card **Resultados consolidados**, que
+junta as respostas de todas as enquetes filtradas por pergunta (barras nas escolhas, com o
+peso no Likert; média/mín./máx. nas numéricas; lista nas abertas). A tabela pagina de 5 em 5,
+com Selecionar todas da página, **Exportar CSV** (uma linha por enquete e, abaixo, uma por
+resposta) e **Resultados** de cada enquete embaixo da tabela. Somente leitura.
+O desenho segue o do **Relatório discente** embutido no Relatório geral (versão
+`2026111866`): `gs-md-corpo` com a coluna lateral (`gs-md-lateral`: Filtros e Resumo da
+seleção, com a taxa de resposta em `gs-md-progresso`) e a coluna de conteúdo
+(`gs-md-conteudo`) com os indicadores clicáveis (`gs-md-indicadores`), as abas
+**Enquetes** e **Resultados consolidados** (`gs-md-abas`; a segunda pede a modalidade
+quando ela não foi escolhida) e os painéis planos `gs-md-painel` com cabeçalho em caixa
+alta.
+O filtro **Relacionar com** (versão `2026111867`) usa os relacionamentos que o modal "Nova
+enquete" gravou nas perguntas (snapshot do envio): `resumo_informes()` devolve, em cada Enquete,
+`relacionamentos` `[{tipo, id, rotulo, ordens}]` (`relatorios::relacionamentos_das_enquetes()`,
+rótulos em lote; tipos `caracteristica`, `funcao`, `legenda`, `usuario` — os avaliados —, `curso`,
+`unidade`, `ementa`, `conteudo` e `competencia`; cadastro excluído sai da lista). A tela escolhe o
+tipo e, opcionalmente, o item (só os presentes nas enquetes da modalidade escolhida): a lista fica
+com as enquetes que citam o relacionamento, os **Resultados consolidados** só com as perguntas
+dele (`ordens`) e o CSV leva a coluna **Relacionar com**. Os resultados de uma enquete aberta
+continuam com todas as perguntas.
+
+### Relatório geral — Psicopedagogia
+
+A aba **Psicopedagogia** do Relatório geral (versão `2026111871`,
+`relatorios/paineis/RelatorioPsicopedagogia.svelte`) recebe todas as linhas de `informes` do
+`relatorio_listar` (chave `rel_informe`) e mostra só as **visíveis para o perfil Psicopedagogo**:
+modalidade de formulário com `psicopedagogo` em `modalidadeperfis` ou formulário com informações
+pessoais que gravou o perfil em `pessoalperfis` (snapshot, devolvido por `resumo_informes()`). A
+modalidade sem perfil marcado (a antiga "todos os perfis") **não** entra. Sub-abas **Formulários**
+(filtros de modalidade, situação e busca, indicadores, tabela de 5 em 5 com seleção, **Exportar
+CSV** com uma linha por formulário e uma por campo, e o **Detalhes** com os campos por coluna — o
+arquivo dos campos de upload vem de `informes::arquivo_campo_info()` —, ou o
+`AvisoConteudoRestrito` para quem não lê o conteúdo) e **Enquetes** (o `RelatorioEnquetesFormulario`
+com as enquetes do perfil). Somente leitura.
 
 ### Relatórios de fluxo — padrão único (enquetes, formulários, avisos, listas de presença, diários de instrução e de rotina)
 
@@ -2526,7 +2609,11 @@ a % da carga horária aparece também em cada período e em cada unidade da
 matriz — a antiga Visão por período saiu), Competências do perfil por
 competências (as mesmas contas da Matriz do Design: competência, quantidade e
 % dos conteúdos do currículo relacionados; `relatorio_curso` devolve
-`perfil.competencias` e `competenciaids` no conteúdo),
+`perfil.competencias` e, no conteúdo, `contextos` e as `competenciaids` herdadas deles;
+cada competência tem o accordion fechado **Conteúdos curriculares relacionados** — aberto na
+impressão — com cada conteúdo, o contexto ocupacional por meio do qual ele tem a competência
+e as unidades do currículo em que aparece, de `contextosdetalhe` `[{id, title, competenciaids}]`
+do conteúdo, versão `2026111868`),
 Unidades didáticas por período (cada unidade num accordion fechado por padrão,
 aberto na impressão; desdobradas no padrão do
 Modelo do Design de currículo, sem a descrição da unidade nem a das ementas: dados da unidade — sigla, tipo, campo, módulo,
@@ -2866,7 +2953,8 @@ internas.
     categorias fixas criam o cadastro ao salvar a unidade, o nó do tipo aparece
     **somente leitura** e a categoria é escolhida no painel de propriedades da
     unidade (`TIPOS_UNIDADE`)., sempre no sentido tipo → unidade → ementa → elemento →
-  competência (`mapa/tipos.ts`, `arestaCanonica()`); qualquer outro par é
+  contexto ocupacional (`mapa/tipos.ts`, `arestaCanonica()`; o nó do contexto é somente
+  leitura, cadastrado no fluxo da estrutura); qualquer outro par é
   recusado com borda vermelha e aviso em `role="status"`. O **tipo de conteúdo
   curricular** (Tipo_de_conteúdo_) não é nó do mapa nem etapa do fluxo: as
   três categorias fixas são escolhidas no próprio conteúdo curricular.
@@ -4110,7 +4198,7 @@ continua no fluxo da estrutura organizacional.
     (`usuarios`, `ocupacoes`, `unidades`, `acoes` ou `data`,
     `publicacoes::TIPOS_SLOT`; outro tipo é recusado com
     `erro_modalidade_publicacao_slot_tipo`); chave
-    `{{...}}` incompleta é recusada.O código é preservado na edição e modalidade já usado por aviso não é excluído (`erro_modalidade_publicacao_em_uso`). A modalidade escolhe ainda, em **Perfis que veem a modalidade** (`perfis` JSON, vazio = todos), para quais perfis aparece na escolha do aviso: `publicacao_catalogo` com `escolha` filtra por `publicacoes::listar_modalidades(true, $userid)` (o gestor vê todas), e a lista de Cadastrados, o detalhe e o CSV seguem com todas.
+    `{{...}}` incompleta é recusada.O código é preservado na edição e modalidade já usado por aviso não é excluído (`erro_modalidade_publicacao_em_uso`). A modalidade escolhe ainda, em **Perfis que podem selecionar a modalidade** (`perfis` JSON, vazio = todos), para quais perfis aparece na escolha do aviso: `publicacao_catalogo` com `escolha` filtra por `publicacoes::listar_modalidades(true, $userid)` (o gestor vê todas), e a lista de Cadastrados, o detalhe e o CSV seguem com todas.
   - aviso: `Aviso_` + 4 números **sugerido no envio e editável** no modal de
     confirmação (`CodigoConfirmacao`; a API `publicacao_proximo_codigo` aceita
     `campo: 'publicacao'` e é leitura sem capability para o Acesso) (a `_enquete` exige
@@ -4236,7 +4324,7 @@ diário na etapa **Diário de instrução**.
     ocupações saíram da unidade e estão no CSV do vínculo do currículo)
   - ementa: `tipo,id,codigo,unidades`
   - conteúdo curricular:
-    `tipo,codigo,ementas,tepr,competencias,tiposconteudo` — as mesmas colunas da
+    `tipo,codigo,ementas,tepr,contextos,tiposconteudo` — as mesmas colunas da
     lista, **sem Nome nem Descrição** (o Título é o rótulo): `tepr` traz `Te`,
     `Pr`, `Te/Pr` ou vazio (a natureza é opcional, como no formulário) e o
     `codigo` das três etapas do currículo é gerado pelo
@@ -4506,14 +4594,17 @@ duas colunas podem ir vazias e o nome nasce com o código.
 **Conteúdo curricular** (etapa Conteúdo curricular):
 
 ```csv
-tipo;codigo;ementas;tepr;competencias;tiposconteudo
-elemento;;Ementa de Cálculo;Te/Pr;Raciocínio lógico;Conteúdo conceitual
+tipo;codigo;ementas;tepr;contextos;tiposconteudo
+elemento;;Ementa de Cálculo;Te/Pr;Contexto_ocupacional_0001;Conteúdo conceitual
 ```
 
 O conteúdo curricular **não tem Nome nem Descrição** no arquivo: o `codigo` (Título)
 é gerado pelo sistema e a coluna serve só de referência. `tepr` aceita `Te`, `Pr`,
 as duas (`Te/Pr`, `Te - Pr`, `Te e Pr`) ou vazio — a natureza é opcional, como no
-formulário. O cabeçalho antigo, com `nome`/`descricao`/`teoria`/`pratica`, é recusado.
+formulário. O cabeçalho antigo, com `nome`/`descricao`/`teoria`/`pratica`, é recusado. O tipo de conteúdo entra pelo
+Título (`Tipo_de_conteúdo_0001`, o que a exportação grava) ou pelo nome da categoria
+(Conceitual, Procedimental, Atitudinal) — versão `2026111863`; antes só o nome era aceito e
+o arquivo exportado não voltava na importação.
 Unidades, ementas, competências e tipos de conteúdo usam `|` e aceitam nome ou
 `Nome#id`, como nos demais arquivos. A **ordem do currículo** vale para o
 upload: unidade → ementa → elemento, porque cada etapa
@@ -5255,10 +5346,19 @@ viram erro de prévia.
   tela, no CSV e na gravação; id de tipo inexistente continua recusado
   (`erro_elemento_tipo_conteudo_invalido`). As duas colunas (`teoria`/`pratica`) entram
   no cadastro, no CSV e na coluna Te/Pr do documento ODT; a lista e o detalhe
-  mostram Te, Pr, Te/Pr ou `SEM_DATA`. As **competências também são opcionais**: o
-  cronograma de aprendizagem em ODT declara conteúdos sem competência relacionada e a
-  importação precisa gravar o documento como está (erro de id continua sendo
-  `erro_elemento_competencia_invalida`). O tipo de conteúdo **não** é uma etapa
+  mostram Te, Pr, Te/Pr ou `SEM_DATA`. **Contextos ocupacionais no lugar de
+  competências** (versão `2026111861`): o conteúdo curricular relaciona **contextos
+  ocupacionais** (`_unidade_curricular_elemento.contextoids`, opcionais; id inexistente é
+  `erro_elemento_contexto_invalido`) e **não** se relaciona mais com competências. As
+  competências do conteúdo são as **herdadas** dos contextos
+  (`unidades::competencias_dos_contextos()`/`competencias_dos_conteudos()`): é o que
+  `unidade_listar`/`unidade_detalhar` devolvem em `competenciaids`/`competencias` (só
+  leitura) e o que o Relatório de curso, a Matriz curricular, o Cronograma de aprendizagem,
+  o Relatório discente e o Explorador contam. O formulário escolhe os contextos (filtro por
+  ocupação) e mostra as competências herdadas; excluir um contexto o tira dos conteúdos
+  (`unidades::remover_contexto()` em `estrutura::excluir()`). O passo `2026111861`
+  preencheu `contextoids` com os contextos que tinham alguma das competências antigas e
+  arquivou/descartou `competenciaids` (GA-07). O tipo de conteúdo **não** é uma etapa
   do fluxo nem tem lista própria: a etapa do conteúdo oferece as três categorias
   fixas em rádio e o cadastro do tipo nasce junto com o conteúdo.
 - **Excluir com ementas e conteúdos** (lista de unidades cadastradas, só `manage`):
@@ -5330,13 +5430,15 @@ ficam escondidos, como no Design, e o título do drawer é
 - **Documento** (padrão `unidadeDidatica.odt`): seção *A. Identificação* (nome
   da unidade e as ementas, cada uma em um parágrafo numerado) e um bloco
   *B. Desdobramento da(s) ementa(s)* por ementa, com o título da ementa e a
-  tabela `CONTEÚDOS CURRICULARES | Abordagem | Tipo | ID da competência`.
+  tabela `CONTEÚDOS CURRICULARES | Abordagem | Tipo | Contexto ocupacional`.
   O cabeçalho é lido por nome (as colunas podem vir em qualquer posição):
   **Abordagem** traz **Te** (teoria), **Pr** (prática) ou as duas ("Te - Pr");
   **Tipo** traz a categoria pela letra — **C** (Conceitual), **P**
-  (Procedimental) ou **A** (Atitudinal); **ID da competência** traz o **id** do
-  cadastro. O nome da categoria e os códigos `Tipo_de_conteúdo_0001` /
-  `Competência_0001` de documentos antigos continuam aceitos. O texto dos
+  (Procedimental) ou **A** (Atitudinal); **Contexto ocupacional** traz o **id** ou o
+  Título (`Contexto_ocupacional_0001`) do contexto, relacionado na prévia quando não é
+  encontrado (`mapeamentos.contexto`). A coluna antiga **ID da competência** é ignorada
+  com o aviso `arquivo_aviso_coluna_competencia`. O nome da categoria e os códigos
+  `Tipo_de_conteúdo_0001` de documentos antigos continuam aceitos. O texto dos
   conteúdos e das ementas vive em listas aninhadas (`text:list`), então o parser
   lê os `text:p` da célula e ignora a numeração, que vem do estilo; células
   mescladas entram como vazias.
@@ -6532,10 +6634,11 @@ de `classes/local/servicos/perfil_cognitivo.php` (somente leitura); a tela é
   Somente leitura: nada é gravado nem auditado.
 - **Grafo expansível** (`@xyflow/svelte`, como o Design): começa nos **cursos
   acadêmicos** e cada nó carrega os vizinhos sob demanda. A cadeia é curso →
-  currículo → unidade didática → ementa → conteúdo curricular →
-  competência; a competência mostra os **perfis por competências**, os **contextos de
-  emprego**, além dos conteúdos que a
-  desenvolvem. A tela **não tem busca** (o "Buscar no currículo" saiu): o
+  currículo → unidade didática → ementa → conteúdo curricular → **contexto
+  ocupacional** → competência (e ocupação); a competência mostra os **perfis por
+  competências** e os contextos, e o contexto mostra os conteúdos curriculares dele
+  (versão `2026111861`: o conteúdo não se liga mais direto à competência). As colunas do
+  mapa seguem essa ordem, da esquerda para a direita. A tela **não tem busca** (o "Buscar no currículo" saiu): o
   recorte é pelos filtros; `explorador_buscar` segue na API sem uso na tela.
 - **Service** (`servicos/explorador.php`): `iniciar()`, `expandir($tipo, $id)` e
   `buscar($termo)`, com o mapa `ROTULOS` dos tipos de nó. Cada nó devolve

@@ -25,10 +25,10 @@ namespace local_gestaoacademica\local\servicos;
  * Design de unidade didática (§12).
  *
  * Cadeia de formação:
- * curso acadêmico → currículo → unidade didática → ementa → conteúdo de
- * aprendizagem → competência; a competência se liga aos perfis por competências e aos
- * contextos de emprego que a exigem, e esses voltam para as competências e as
- * ocupações.
+ * curso acadêmico → currículo → unidade didática → ementa → conteúdo
+ * curricular → contexto ocupacional → competência (e ocupação); a competência se
+ * liga aos perfis por competências, que voltam para os cursos. O conteúdo
+ * curricular não se liga mais direto à competência: ela vem dos contextos.
  *
  * Nada é gravado aqui: o explorador só lê. As permissões são as da página de
  * Relatório (`view`), reforçadas no mapa de operações da API (§14).
@@ -191,30 +191,31 @@ class explorador {
                 break;
 
             case 'conteudo':
+                // O conteúdo curricular se relaciona com contextos ocupacionais.
                 $conteudo = $DB->get_record(
                     unidades::TABELA_ELEMENTO,
                     ['id' => $id],
-                    'id, competenciaids',
+                    'id, contextoids',
                     MUST_EXIST
                 );
-                foreach (comum::ids_array($conteudo->competenciaids) as $competenciaid) {
-                    $competencia = $DB->get_record(
-                        competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid],
+                foreach (comum::ids_array($conteudo->contextoids ?? '[]') as $contextoid) {
+                    $contexto = $DB->get_record(
+                        estrutura::TABELA_CONTEXTO,
+                        ['id' => $contextoid],
                         'id, title',
                         IGNORE_MISSING
                     );
-                    if (!$competencia) {
+                    if (!$contexto) {
                         continue;
                     }
-                    $nos[] = self::no('competencia', $competencia, 'Competência', [], true);
-                    $arestas[] = self::aresta($origem, 'competencia:' . $competenciaid, 'desenvolve');
+                    $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
+                    $arestas[] = self::aresta($origem, 'contexto:' . $contextoid, 'aplicado no contexto');
                 }
                 break;
 
             case 'competencia':
-                // A competência fecha a cadeia: mostra onde ela é formada (perfil) e
-                // aplicada (contexto), além dos conteúdos que a desenvolvem.
+                // A competência mostra onde ela é formada (perfil) e aplicada
+                // (contexto); os conteúdos chegam a ela pelos contextos.
                 foreach ($DB->get_records(competencias::TABELA_PERFIL, null, 'title ASC, id ASC') as $perfil) {
                     if (!in_array($id, comum::ids_array($perfil->competenciaids), true)) {
                         continue;
@@ -228,13 +229,6 @@ class explorador {
                     }
                     $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'aplicada no contexto');
-                }
-                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
-                    if (!in_array($id, comum::ids_array($elemento->competenciaids), true)) {
-                        continue;
-                    }
-                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo curricular', [], true);
-                    $arestas[] = self::aresta($origem, 'conteudo:' . (int) $elemento->id, 'desenvolvida pelo conteúdo');
                 }
                 break;
 
@@ -292,6 +286,14 @@ class explorador {
                     }
                     $nos[] = self::no('competencia', $competencia, 'Competência', [], true);
                     $arestas[] = self::aresta($origem, 'competencia:' . $competenciaid, 'competência');
+                }
+                // Conteúdos curriculares aplicados neste contexto.
+                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
+                    if (!in_array($id, comum::ids_array($elemento->contextoids ?? '[]'), true)) {
+                        continue;
+                    }
+                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo curricular', [], true);
+                    $arestas[] = self::aresta($origem, 'conteudo:' . (int) $elemento->id, 'conteúdo do contexto');
                 }
                 foreach (comum::ids_array($contexto->ocupacaoids) as $ocupacaoid) {
                     $ocupacao = $DB->get_record(

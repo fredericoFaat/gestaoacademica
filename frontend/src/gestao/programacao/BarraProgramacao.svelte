@@ -26,6 +26,7 @@
         resumo,
         acao,
         children,
+        ocultarDica = false,
     }: {
         /** Prefixo dos ids (o campo do curso é `${id}-curso`). */
         id: string;
@@ -42,6 +43,8 @@
         acao?: Snippet;
         /** Avisos abaixo do curso (ex.: nenhum curso disponível). */
         children?: Snippet;
+        /** Esconde "Escolha o curso para ver as agendas." (diário de aprendizagem). */
+        ocultarDica?: boolean;
     } = $props();
 </script>
 
@@ -67,7 +70,9 @@
                 bind:selecionados={agendaids} textoVazio="Nenhuma agenda para este curso." />
         {:else}
             <span class="sys-label">{rotuloAgendas}</span>
-            <p class="sys-muted gs-prog-dica">Escolha o curso para ver as agendas.</p>
+            {#if !ocultarDica}
+                <p class="sys-muted gs-prog-dica">Escolha o curso para ver as agendas.</p>
+            {/if}
         {/if}
     </div>
     <div class="gs-prog-lado">

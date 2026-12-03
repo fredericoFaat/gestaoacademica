@@ -67,7 +67,9 @@
             {#if registro.entidade === 'elemento'}
                 <dt>Ementas</dt>
                 <dd>{registro.ementas.length > 0 ? registro.ementas.join(', ') : SEM_DATA}</dd>
-                <dt>Competências</dt>
+                <dt>Contextos ocupacionais</dt>
+                <dd>{(registro.contextos ?? []).length > 0 ? registro.contextos.join(', ') : SEM_DATA}</dd>
+                <dt>Competências (herdadas dos contextos)</dt>
                 <dd>{registro.competencias.length > 0 ? registro.competencias.join(', ') : SEM_DATA}</dd>
                 <dt>Tipos de conteúdo curricular</dt>
                 <dd>{registro.tiposconteudo.length > 0 ? registro.tiposconteudo.join(', ') : SEM_DATA}</dd>

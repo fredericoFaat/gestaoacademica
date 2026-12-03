@@ -27,6 +27,7 @@ require_once(__DIR__ . '/../../config.php');
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
+use local_gestaoacademica\local\servicos\alertas_unidades;
 use local_gestaoacademica\local\servicos\autorizacoes;
 use local_gestaoacademica\local\servicos\caixas_disposicao;
 use local_gestaoacademica\local\shell;
@@ -62,6 +63,9 @@ $config = [
     // Card de Alertas (veio do Dashboard do Relatório): a leitura é a do
     // `dashboard_resumo`, então só aparece para quem essa operação libera.
     'podeAlertas' => capabilities::can_view() || autorizacoes::permite_operacao('dashboard_resumo'),
+    // Alerta "unidade didática perto do fim" (5 últimos eventos): Gestor, Gestor
+    // acadêmico, Pedagogo, Psicopedagogo, Técnico acadêmico e o Docente da unidade.
+    'podeAlertasUnidades' => alertas_unidades::pode_ver((int) $USER->id),
     // Autorizações (§15): botões da linha liberados para o perfil do usuário.
     'autorizacoes' => [
         'perfil' => autorizacoes::perfil_do_usuario(),

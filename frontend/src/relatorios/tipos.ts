@@ -31,7 +31,7 @@ export interface ResumoInforme {
     name: string;
     title: string;
     tipo: string;
-    /** Perfis que veem a modalidade de informe na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade de informe na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     timecreated: number;
     arquivada: boolean;
@@ -50,6 +50,8 @@ export interface ResumoInforme {
     checklist?: ItemChecklistInforme[];
     /** Modalidade de informe (campos) e modalidade de check-list escolhidas. */
     modalidade?: string;
+    /** Id da modalidade de formulário (filtro do Relatório de enquetes). */
+    modalidadetextoid?: number;
     checklistmodalidade?: string;
     /** Campos do informe preenchidos, como na etapa Informe. */
     campos?: {
@@ -57,9 +59,20 @@ export interface ResumoInforme {
         nome: string;
         tipo?: string;
         valor: string;
+        /** Coluna da modalidade e linha da grade em que o campo fica. */
+        coluna?: string;
+        linha?: number;
+        sigla?: string;
+        /** Arquivo enviado no campo de upload. */
+        arquivo?: { nome: string; tamanho?: number; url: string } | null;
         /** Quem preencheu o campo (acompanhante ou quem encaminhou o informe). */
         preenchidopor?: string;
     }[];
+    /** Formulário com informações pessoais e os perfis que leem o conteúdo (snapshot do envio). */
+    pessoal?: boolean;
+    pessoalperfis?: string[];
+    /** O usuário logado não lê o conteúdo (informações pessoais): campos e respostas vêm vazios. */
+    conteudorestrito?: boolean;
     /** Informações acrescentadas ao informe durante a análise (§11). */
     informacoes?: number;
     /** Tipo da modalidade: na Enquete, destinatários, respostas e período. */
@@ -73,10 +86,28 @@ export interface ResumoInforme {
         timecreated: number;
         itens: { ordem: number; tipo: string; enunciado: string; resposta: string; peso?: number; avaliados?: string[] }[];
     }[];
+    /**
+     * Relacionamentos do "Relacionar com" das perguntas (só na Enquete), do snapshot
+     * do envio: tipo, id, rótulo e as ordens das perguntas que citam cada um.
+     */
+    relacionamentos?: RelacionamentoPergunta[];
     datainicio?: number;
     datafim?: number;
     /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
     minhaetapa?: string;
+}
+
+/** Tipo de relacionamento do "Relacionar com" de uma pergunta de Enquete. */
+export type TipoRelacionamento = 'caracteristica' | 'funcao' | 'legenda' | 'usuario' | 'curso' | 'unidade'
+    | 'ementa' | 'conteudo' | 'competencia';
+
+/** Relacionamento de perguntas de uma Enquete (Relatório de enquetes). */
+export interface RelacionamentoPergunta {
+    tipo: TipoRelacionamento;
+    id: number;
+    rotulo: string;
+    /** Ordens das perguntas que citam o relacionamento. */
+    ordens: number[];
 }
 
 /** Linha do relatório de enquetes: janela, respostas e etapa atual do fluxo. */
@@ -88,7 +119,7 @@ export interface ResumoEnquete {
     tipo: string;
     modalidadeid: number;
     modalidade: string;
-    /** Perfis que veem a modalidade na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     datainicio: number;
     datafim: number;
@@ -186,7 +217,7 @@ export interface ItemPlanoEvento {
 }
 
 /**
- * Linha do Relatório do plano por evento (Diário de aprendizagem,
+ * Linha do Relatório de diário de aprendizagem (Diário de aprendizagem,
  * `relatorios::resumo_diarios()`): um evento da programação com o plano gravado de
  * cada discente presente.
  */
@@ -242,7 +273,7 @@ export interface ResumoPublicacao {
     checklist?: ItemChecklistInforme[];
     /** Modalidade de aviso e perfis que veem o post no Avisos (vazio = todos). */
     modalidade?: string;
-    /** Perfis que veem a modalidade de aviso na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade de aviso na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     perfis?: string[];
 }
@@ -383,7 +414,7 @@ export interface EmentaDoCurso {
     description: string;
 }
 
-/** Conteúdo curricular com Te/Pr, tipos fixos e competências. */
+/** Conteúdo curricular com Te/Pr, tipos fixos, contextos ocupacionais e as competências herdadas deles. */
 export interface ConteudoDoCurso {
     id: number;
     title: string;
@@ -391,10 +422,16 @@ export interface ConteudoDoCurso {
     teoria: boolean;
     pratica: boolean;
     tiposconteudo: string[];
+    /** Contextos ocupacionais do conteúdo (a relação gravada). */
+    contextos?: string[];
+    contextoids?: number[];
+    /** Cada contexto ocupacional com as competências que ele dá ao conteúdo. */
+    contextosdetalhe?: { id: number; title: string; competenciaids: number[] }[];
+    /** Competências herdadas dos contextos ocupacionais. */
     competencias: string[];
     /** Ementas que usam o conteúdo (desdobramento ementa a ementa). */
     ementaids?: number[];
-    /** Competências relacionadas ao conteúdo (ids). */
+    /** Competências herdadas dos contextos do conteúdo (ids). */
     competenciaids?: number[];
 }
 

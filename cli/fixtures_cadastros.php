@@ -409,6 +409,8 @@ $modalidadesinforme = [];
 $modalidadesaviso = [];
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $modalidadesinforme[$i] = informes::salvar_modalidade_texto([
+        // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+        'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
         'title' => gfcad_titulo('Modalidade de informe', $i),
         'tipoid' => $fluxos[$i],
         'areas' => [
@@ -419,6 +421,8 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
 }
 for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
     $modalidadesaviso[$i] = publicacoes::salvar_modalidade([
+        // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+        'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
         'title' => gfcad_titulo('Modalidade de aviso', $i),
         'tipoid' => $fluxos[$i],
         'template' => '{{usuarios}} — comunicado publicado em {{data}}.',
@@ -500,7 +504,8 @@ for ($i = 1; $i <= GFCAD_QUANTOS; $i++) {
         unidades::salvar_elemento([
             'title' => gfcad_titulo('Conteúdo da unidade ' . $i . ' -', $c),
             'ementaids' => [$ementas[$i][(($c - 1) % 2) + 1]],
-            'competenciaids' => [$competenciascriadas[(($c - 1) % GFCAD_QUANTOS) + 1]],
+            // O conteúdo relaciona o contexto ocupacional (que traz a competência de mesmo índice).
+            'contextoids' => [$contextos[(($c - 1) % GFCAD_QUANTOS) + 1]],
             'tipoconteudonome' => unidades::TIPOS_CONTEUDO[($c - 1) % count(unidades::TIPOS_CONTEUDO)],
             'teoria' => 1,
             'pratica' => $c % 2 === 0 ? 1 : 0,

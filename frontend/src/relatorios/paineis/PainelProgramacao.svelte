@@ -7,9 +7,12 @@
      * passa as linhas já filtradas. Sem estado próprio além do que recebe, para
      * a atualização automática do dashboard não depender deste componente. A
      * seleção de linhas existe para exportar o CSV do que foi marcado. O desenho
-     * é o mesmo das demais modalidades: as classes `gs-lista-*` do tema.
+     * é o do relatório de avisos: as classes `gs-lista-*` do tema, 5 linhas por
+     * página e a seleção em lote marcando só a página visível.
      */
     import { SEM_DATA, dataCurta, dataHora as data } from '../../lib/datas';
+    import Paginacao from '../../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../../lib/paginar';
     import type { ResumoProgramacao } from '../tipos';
 
     let {
@@ -18,7 +21,6 @@
         podeGerir,
         textoVazio,
         selecionadas,
-        todasMarcadas,
         contagemExportacao,
         aoAlternarTodas,
         aoAlternar,
@@ -32,10 +34,10 @@
         podeGerir: boolean;
         textoVazio: string;
         selecionadas: number[];
-        todasMarcadas: boolean;
         /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
         contagemExportacao: number;
-        aoAlternarTodas: () => void;
+        /** Recebe os ids da página visível: a seleção em lote marca só o que está à vista. */
+        aoAlternarTodas: (ids: number[]) => void;
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
@@ -43,13 +45,33 @@
         aoExcluirSelecionadas?: (() => void) | null;
         excluindo?: boolean;
     } = $props();
+
+    // Cinco programações por página, como nas listas de Cadastrados (§6). Quando
+    // o filtro do Relatório muda a lista, a página volta à primeira.
+    let pagina = $state(1);
+    let assinaturaAnterior = '';
+    $effect(() => {
+        const assinatura = programacoes.map((item) => item.id).join(',');
+        if (assinatura !== assinaturaAnterior) {
+            assinaturaAnterior = assinatura;
+            pagina = 1;
+        }
+    });
+
+    let total = $derived(totalPaginas(programacoes));
+    let atual = $derived(paginaEfetiva(pagina, total));
+    let visiveis = $derived(paginar(programacoes, atual));
+    let todasMarcadas = $derived(
+        visiveis.length > 0 && visiveis.every((item) => selecionadas.includes(item.id)),
+    );
 </script>
 
 {#if programacoes.length}
     <div class="gs-lista-acoes gs-acoes-impressao">
         <div class="gs-lista-acoes-botoes">
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${programacoes.length})`}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                onclick={() => aoAlternarTodas(visiveis.map((item) => item.id))}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${visiveis.length})`}
             </button>
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
@@ -82,7 +104,7 @@
                 </tr>
             </thead>
             <tbody>
-                {#each programacoes as programacao (programacao.id)}
+                {#each visiveis as programacao (programacao.id)}
                     <TableBodyRow class={abertaId === programacao.id ? 'gs-linha-ativa' : ''}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
@@ -131,4 +153,6 @@
             </tbody>
         </Table>
     </div>
+    <Paginacao pagina={atual} paginas={total} rotulo="programações cadastradas"
+        aoMudar={(nova) => (pagina = nova)} />
 {/if}

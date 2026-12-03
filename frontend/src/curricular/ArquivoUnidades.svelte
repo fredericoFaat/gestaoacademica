@@ -6,7 +6,6 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import type { Competencia } from '../lib/types';
     import type {
         AnaliseArquivo,
         CatalogoArquivo,
@@ -58,7 +57,7 @@
     const ERROS_REFERENCIA = new Set([
         'arquivo_erro_tipo_uc_inexistente',
         'arquivo_erro_tipo_conteudo_inexistente',
-        'arquivo_erro_competencia_inexistente',
+        'arquivo_erro_contexto_inexistente',
     ]);
     let totalConteudos = $derived(
         (analise?.planos ?? []).reduce(
@@ -81,7 +80,7 @@
             for (const ementa of plano.ementas ?? []) {
                 for (const conteudo of ementa.conteudos) {
                     if (!conteudo.tiporesolvido && !mapeamentos.tipoconteudo[conteudo.tipochave]) return true;
-                    if (conteudo.competenciasnaoidentificadas.some((ref) => !mapeamentos.competencia[ref])) {
+                    if (conteudo.contextosnaoidentificados.some((ref) => !mapeamentos.contexto[ref])) {
                         return true;
                     }
                 }
@@ -98,14 +97,14 @@
         || (plano.ementas ?? []).some((ementa) =>
             !ementa.existente
             || ementa.conteudos.some((conteudo) =>
-                !conteudo.tiporesolvido || conteudo.competenciasnaoidentificadas.length > 0,
+                !conteudo.tiporesolvido || conteudo.contextosnaoidentificados.length > 0,
             ),
         ),
     ));
 
     /** Mapa vazio das escolhas da prévia, para cada documento analisado. */
     function mapeamentosVazios(): MapeamentosArquivo {
-        return { unidades: {}, ementas: {}, tipounidade: {}, tipoconteudo: {}, competencia: {} };
+        return { unidades: {}, ementas: {}, tipounidade: {}, tipoconteudo: {}, contexto: {} };
     }
 
     /** Carrega os cadastros que alimentam as seleções das referências. */
@@ -113,15 +112,15 @@
         if (catalogo || carregandoCatalogo) return;
         carregandoCatalogo = true;
         erroCatalogo = '';
-        const [lista, listaCompetencias] = await Promise.all([
+        const [lista, listaEstrutura] = await Promise.all([
             operationApi<{
                 tipos: TipoUnidadeCurricular[];
                 tiposconteudo: { id: number; name: string; title: string }[];
                 unidades: UnidadeCurricular[];
                 ementas: Ementa[];
             }>(config.apiUrl, config.sesskey, 'unidade_listar'),
-            operationApi<{ competencias: Competencia[] }>(
-                config.apiUrl, config.sesskey, 'competencia_listar',
+            operationApi<{ contextos: { id: number; title: string }[] }>(
+                config.apiUrl, config.sesskey, 'estrutura_listar',
             ),
         ]);
         carregandoCatalogo = false;
@@ -129,8 +128,8 @@
             erroCatalogo = lista.error;
             return;
         }
-        if (!listaCompetencias.ok) {
-            erroCatalogo = listaCompetencias.error;
+        if (!listaEstrutura.ok) {
+            erroCatalogo = listaEstrutura.error;
             return;
         }
         catalogo = {
@@ -138,7 +137,7 @@
             tiposconteudo: lista.tiposconteudo,
             unidades: lista.unidades,
             ementas: lista.ementas,
-            competencias: listaCompetencias.competencias,
+            contextos: listaEstrutura.contextos ?? [],
         };
     }
 
@@ -173,10 +172,10 @@
         else delete mapeamentos.tipoconteudo[chave];
     }
 
-    function selecionarCompetencia(referencia: string, evento: Event): void {
+    function selecionarContexto(referencia: string, evento: Event): void {
         const valor = Number((evento.currentTarget as HTMLSelectElement).value);
-        if (valor > 0) mapeamentos.competencia[referencia] = valor;
-        else delete mapeamentos.competencia[referencia];
+        if (valor > 0) mapeamentos.contexto[referencia] = valor;
+        else delete mapeamentos.contexto[referencia];
     }
 
     function unidadeDoPlano(plano: PlanoArquivo): UnidadeCurricular | undefined {
@@ -291,9 +290,9 @@
         <em>TÍTULO DAS EMENTA(S)</em> e os blocos <em>B. Desdobramento da(s) ementa(s)</em>.
         Na tabela <em>TÍTULO DOS CONTEÚDOS CURRICULARES</em>, a coluna <em>Abordagem</em> traz
         Te, Pr ou Te - Pr, a coluna <em>Tipo</em> traz C, P ou A e a coluna
-        <em>ID da competência</em> é relacionada ao cadastro. Quando uma referência não for
-        encontrada, escolha nos cartões da prévia a unidade, a ementa, o tipo ou a competência
-        já cadastrada antes de gravar.
+        <em>Contexto ocupacional</em> (ID ou Título do contexto) é relacionada ao cadastro.
+        Quando uma referência não for encontrada, escolha nos cartões da prévia a unidade, a
+        ementa, o tipo ou o contexto ocupacional já cadastrado antes de gravar.
     </p>
     <p class="sys-muted">
         O mesmo Arquivo lê a ficha do <strong>projeto didático</strong>: o documento com
@@ -575,7 +574,7 @@
                                     <th scope="col">Conteúdo curricular</th>
                                     <th scope="col">Te/Pr</th>
                                     <th scope="col">Tipo de conteúdo</th>
-                                    <th scope="col">Competência</th>
+                                    <th scope="col">Contexto ocupacional</th>
                                     <th scope="col">Situação</th>
                                 </tr>
                             </thead>
@@ -615,22 +614,22 @@
                                         </td>
                                         <td>
                                             <div class="gs-arquivo-competencias">
-                                                {#if conteudo.competencias.length > 0}
-                                                    <span>{conteudo.competencias.join(', ')}</span>
+                                                {#if conteudo.contextos.length > 0}
+                                                    <span>{conteudo.contextos.join(', ')}</span>
                                                 {/if}
-                                                {#each conteudo.competenciasnaoidentificadas as referencia (referencia)}
+                                                {#each conteudo.contextosnaoidentificados as referencia (referencia)}
                                                     <select class="sys-selecao gs-arquivo-select"
-                                                        aria-label={`Competência para a referência ${referencia}`}
-                                                        value={mapeamentos.competencia[referencia] ?? 0}
-                                                        onchange={(evento) => selecionarCompetencia(referencia, evento)}>
+                                                        aria-label={`Contexto ocupacional para a referência ${referencia}`}
+                                                        value={mapeamentos.contexto[referencia] ?? 0}
+                                                        onchange={(evento) => selecionarContexto(referencia, evento)}>
                                                         <option value={0}>Relacionar “{referencia}”…</option>
-                                                        {#each catalogo?.competencias ?? [] as competencia (competencia.id)}
-                                                            <option value={competencia.id}>{competencia.title}</option>
+                                                        {#each catalogo?.contextos ?? [] as contexto (contexto.id)}
+                                                            <option value={contexto.id}>{contexto.title}</option>
                                                         {/each}
                                                     </select>
                                                 {/each}
-                                                {#if conteudo.competencias.length === 0
-                                                    && conteudo.competenciasnaoidentificadas.length === 0}
+                                                {#if conteudo.contextos.length === 0
+                                                    && conteudo.contextosnaoidentificados.length === 0}
                                                     {SEM_DATA}
                                                 {/if}
                                             </div>

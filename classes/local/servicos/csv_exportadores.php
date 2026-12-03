@@ -142,9 +142,9 @@ trait csv_exportadores {
                 static fn(int $id): string => self::token_registro(unidades::TABELA_EMENTA, $id),
                 $elemento['ementaids']
             );
-            $competencias = array_map(
-                static fn(int $id): string => self::token_registro(competencias::TABELA_COMPETENCIA, $id),
-                $elemento['competenciaids']
+            $contextos = array_map(
+                static fn(int $id): string => self::token_registro(estrutura::TABELA_CONTEXTO, $id),
+                $elemento['contextoids']
             );
             $tiposconteudo = array_map(
                 static fn(int $id): string => self::token_registro(unidades::TABELA_TIPO_CONTEUDO, $id),
@@ -157,7 +157,7 @@ trait csv_exportadores {
                 (string) ($elemento['description'] ?? ''),
                 implode('|', array_filter($ementas, 'strlen')),
                 self::tepr(!empty($elemento['teoria']), !empty($elemento['pratica'])),
-                implode('|', array_filter($competencias, 'strlen')),
+                implode('|', array_filter($contextos, 'strlen')),
                 implode('|', array_filter($tiposconteudo, 'strlen')),
             ];
         }
@@ -235,7 +235,7 @@ trait csv_exportadores {
                     // Campo de legenda com seleção múltipla no Novo formulário.
                     'multipla' => !empty($area['multipla']),
                 ], $modalidade['areas']), JSON_UNESCAPED_UNICODE),
-                // Perfis que veem a modalidade na escolha (vazio = todos).
+                // Perfis que podem selecionar a modalidade na escolha (vazio = todos).
                 implode('|', $modalidade['perfis'] ?? []),
             ];
         }

@@ -7,7 +7,8 @@ import type { Node } from '@xyflow/svelte';
  */
 
 /** Entidades que viram nó no mapa. */
-export type EntidadeNo = 'tipo_uc' | 'unidade' | 'ementa' | 'elemento' | 'competencia';
+// O conteúdo curricular (elemento) se liga a contextos ocupacionais, não a competências.
+export type EntidadeNo = 'tipo_uc' | 'unidade' | 'ementa' | 'elemento' | 'contexto';
 
 /**
  * Campos que qualquer nó do mapa tem. O canvas e a paleta são compartilhados
@@ -69,7 +70,7 @@ export type DadosNo = {
 export type NoCurriculoFlow = Node<DadosNo, 'curriculo'>;
 
 /** Ordem das colunas (e dos grupos da paleta) no mapa. */
-export const ORDEM_ENTIDADES: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento', 'competencia'];
+export const ORDEM_ENTIDADES: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento', 'contexto'];
 
 /**
  * Ordem de gravação: cada nível só é salvo depois da base que ele referencia.
@@ -83,7 +84,7 @@ export const ROTULO_ENTIDADE: Record<EntidadeNo, string> = {
     unidade: 'Unidade didática',
     ementa: 'Ementa',
     elemento: 'Conteúdo curricular',
-    competencia: 'Competência',
+    contexto: 'Contexto ocupacional',
 };
 
 export const SIGLA_ENTIDADE: Record<EntidadeNo, string> = {
@@ -91,7 +92,7 @@ export const SIGLA_ENTIDADE: Record<EntidadeNo, string> = {
     unidade: 'UC',
     ementa: 'Ementa',
     elemento: 'Elemento',
-    competencia: 'Competência',
+    contexto: 'Contexto',
 };
 
 export const PREFIXO_CODIGO: Record<EntidadeNo, string> = {
@@ -99,7 +100,7 @@ export const PREFIXO_CODIGO: Record<EntidadeNo, string> = {
     unidade: 'Unidade_didática_',
     ementa: 'Ementa_',
     elemento: 'Conteúdo_curricular_',
-    competencia: 'Competência_',
+    contexto: 'Contexto_ocupacional_',
 };
 
 /** Categorias fixas da unidade didática (espelho de `unidades::TIPOS_UNIDADE`). */
@@ -116,7 +117,7 @@ export const NIVEL: Record<EntidadeNo, number> = {
     unidade: 1,
     ementa: 2,
     elemento: 3,
-    competencia: 4,
+    contexto: 4,
 };
 
 /** Tamanho fixo do card do nó, usado nas arestas e no arraste. */
@@ -133,7 +134,7 @@ const PARES: { de: EntidadeNo; para: EntidadeNo }[] = [
     { de: 'tipo_uc', para: 'unidade' },
     { de: 'unidade', para: 'ementa' },
     { de: 'ementa', para: 'elemento' },
-    { de: 'elemento', para: 'competencia' },
+    { de: 'elemento', para: 'contexto' },
 ];
 
 /**

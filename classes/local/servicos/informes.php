@@ -75,16 +75,16 @@ class informes {
      * Tipos de campo do informe, como na modalidade de enquete: `texto` é a textarea,
      * `input` é a linha de texto livre, `numero` aceita só números, `arquivo` é o
      * upload, `data` é a data (aaaa-mm-dd) e `legenda` é a lista suspensa com as
-     * legendas marcadas para o serviço **Informe** (§16). O tipo é do **campo**,
-     * não do valor.
+     * legendas marcadas para o serviço **Informe** (§16) e `rotulo` é o texto de
+     * apoio, sem valor (também nasce do rótulo da modalidade do tipo Enquete). O
+     * tipo é do **campo**, não do valor.
      */
-    public const TIPOS_CAMPO_FORMULARIO = ['texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular'];
+    public const TIPOS_CAMPO_FORMULARIO = ['texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular', 'rotulo'];
     /**
      * Tipos que só nascem das perguntas da modalidade do tipo **Enquete**: escolha
-     * entre as alternativas da pergunta (5 alternativas, escala de 1 a 10 e Likert)
-     * e o rótulo, texto de apoio sem resposta.
+     * entre as alternativas da pergunta (5 alternativas, escala de 1 a 10 e Likert).
      */
-    public const TIPOS_CAMPO_PERGUNTA = ['alternativas5', 'escala10', 'likert5', 'rotulo'];
+    public const TIPOS_CAMPO_PERGUNTA = ['alternativas5', 'escala10', 'likert5'];
     /** Todos os tipos lidos do snapshot e da modalidade. */
     public const TIPOS_CAMPO = [
         'texto', 'input', 'numero', 'arquivo', 'data', 'legenda', 'curricular',
@@ -394,7 +394,7 @@ class informes {
             'areas' => self::decodificar_areas($modalidade->areas ?? ''),
             'tipoid' => (int) ($modalidade->tipoid ?? 0),
             'tiponome' => (string) ($tipos[(int) ($modalidade->tipoid ?? 0)]['nome'] ?? ''),
-            // Perfis que veem a modalidade na escolha (vazio = todos).
+            // Perfis que podem selecionar a modalidade na escolha (vazio = todos).
             'perfis' => self::perfis_da_modalidade($modalidade->perfis ?? ''),
             // Informações pessoais: o conteúdo dos formulários fica só com o
             // acompanhante e os perfis da modalidade (§11).
@@ -476,6 +476,11 @@ class informes {
         if (!in_array($natureza, self::NATUREZAS, true)) {
             $natureza = 'formulario';
         }
+        // Tipo Enquete: a modalidade de fluxo não pode ser "Fora do fluxo" (a enquete
+        // não tem acompanhante); a tela já só oferece as demais (§11).
+        if ($natureza === 'enquete' && $forafluxo) {
+            throw new \moodle_exception('erro_modalidade_enquete_fora_do_fluxo', 'local_gestaoacademica');
+        }
         // Peso da modalidade como instrumento de avaliação (só a Enquete): pesa as
         // notas dela contra as de outras modalidades na consolidação. Sem a chave a
         // edição preserva e o cadastro novo nasce 1.
@@ -517,6 +522,7 @@ class informes {
         if (self::tem_campo_legenda($areas) && !legendas::listar(legendas::SERVICO_INFORME)) {
             throw new \moodle_exception('erro_modalidade_informe_sem_legendas', 'local_gestaoacademica');
         }
+        comum::exigir_perfis($dados, $id);
         // Informações pessoais (só "Fora do fluxo" e tipo Formulário): sem a chave
         // (CSV) a edição preserva a marcação gravada e o cadastro novo nasce sem ela.
         $pessoal = array_key_exists('pessoal', $dados)
@@ -1077,7 +1083,7 @@ class informes {
             $tipo = is_array($area) ? strtolower(trim((string) ($area['tipo'] ?? ''))) : '';
             $saida[] = [
                 'ordem' => count($saida) + 1,
-                'nome' => \core_text::substr($nome, 0, self::MAX_AREA),
+                'nome' => \core_text::substr($nome, 0, $tipo === 'rotulo' ? self::MAX_ENUNCIADO : self::MAX_AREA),
                 'tipo' => in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto',
                 // A coluna vem gravada junto do campo; nas modalidades antigas fica vazia.
                 'coluna' => is_array($area) ? trim((string) ($area['coluna'] ?? '')) : '',
@@ -1141,7 +1147,8 @@ class informes {
                     throw new \moodle_exception('erro_modalidade_informe_campo_tipo', 'local_gestaoacademica');
                 }
                 $responsavel = strtolower(trim((string) ($campo['responsavel'] ?? '')));
-                if (!in_array($responsavel, self::RESPONSAVEIS_CAMPO, true) || !$forafluxo) {
+                // O rótulo é texto de apoio: ninguém o preenche.
+                if (!in_array($responsavel, self::RESPONSAVEIS_CAMPO, true) || !$forafluxo || $tipo === 'rotulo') {
                     $responsavel = 'encaminhador';
                 }
                 // Categoria que o campo de legenda herda (0 = todas as categorias
@@ -1158,7 +1165,7 @@ class informes {
                 }
                 $campos[] = [
                     'ordem' => $ordemcampo++,
-                    'rotulo' => \core_text::substr($rotulo, 0, self::MAX_AREA),
+                    'rotulo' => \core_text::substr($rotulo, 0, $tipo === 'rotulo' ? self::MAX_ENUNCIADO : self::MAX_AREA),
                     'tipo' => $tipo,
                     'responsavel' => $responsavel,
                     'categoriaid' => $categoriaid,
@@ -2217,7 +2224,7 @@ class informes {
             'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
             'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
             'modalidadetextonome' => self::nome_modalidade_texto((int) ($informe->informemodalidadetextoid ?? 0)),
-            // Perfis que veem a modalidade de informe na escolha (vazio = todos):
+            // Perfis que podem selecionar a modalidade de informe na escolha (vazio = todos):
             // o CSV do relatório leva a mesma coluna `perfis` do CSV da etapa.
             'modalidadeperfis' => self::perfis_da_modalidade($DB->get_field(
                 self::TABELA_MODALIDADE_TEXTO,

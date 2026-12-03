@@ -341,8 +341,8 @@ class unidades {
     }
 
     /**
-     * Conteúdos curriculares cadastrados, com ementas, unidades, competências
-     * e tipos de conteúdo.
+     * Conteúdos curriculares cadastrados, com ementas, unidades, contextos
+     * ocupacionais (e as competências herdadas deles) e tipos de conteúdo.
      *
      * @return array
      */
@@ -351,6 +351,8 @@ class unidades {
         $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, title');
         $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
         $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
+        $contextos = $DB->get_records_menu(estrutura::TABELA_CONTEXTO, null, '', 'id, title');
+        $porcontexto = self::competencias_por_contexto();
         $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
         $unidadesdaementa = self::unidades_por_ementa();
         $saida = [];
@@ -359,6 +361,8 @@ class unidades {
             $item['ementas'] = comum::nomes($item['ementaids'], $ementas);
             $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesdaementa);
             $item['unidades'] = comum::nomes($item['unidadecurricularids'], $unidades);
+            $item['contextos'] = comum::nomes($item['contextoids'], $contextos);
+            $item['competenciaids'] = self::competencias_dos_contextos($item['contextoids'], $porcontexto);
             $item['competencias'] = comum::nomes($item['competenciaids'], $competencias);
             $item['tiposconteudo'] = comum::nomes($item['tipoconteudoids'], $tiposconteudo);
             $saida[] = $item;
@@ -394,10 +398,14 @@ class unidades {
             $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, title');
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
             $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
+            $contextos = $DB->get_records_menu(estrutura::TABELA_CONTEXTO, null, '', 'id, title');
             $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
             $saida['ementas'] = comum::nomes($saida['ementaids'], $ementas);
             $saida['unidadecurricularids'] = self::ids_das_ementas($saida['ementaids'], self::unidades_por_ementa());
             $saida['unidades'] = comum::nomes($saida['unidadecurricularids'], $unidades);
+            $saida['contextos'] = comum::nomes($saida['contextoids'], $contextos);
+            $saida['competenciaids'] = self::competencias_dos_contextos($saida['contextoids'],
+                self::competencias_por_contexto());
             $saida['competencias'] = comum::nomes($saida['competenciaids'], $competencias);
             $saida['tiposconteudo'] = comum::nomes($saida['tipoconteudoids'], $tiposconteudo);
         }
@@ -538,19 +546,18 @@ class unidades {
      * Valida e grava um conteúdo curricular, com ementas, competências e
      * tipos de conteúdo em JSON.
      *
-     * A ementa é obrigatória; as competências, o **tipo de conteúdo** e a
-     * **natureza** (Te/Pr) são opcionais. O cronograma de aprendizagem pode declarar
-     * conteúdo sem categoria, sem competência e sem marcação de teoria/prática, e
-     * a gravação precisa aceitar o registro como ele está.
+     * A ementa é obrigatória; os **contextos ocupacionais**, o **tipo de conteúdo**
+     * e a **natureza** (Te/Pr) são opcionais. O conteúdo não se relaciona mais com
+     * competências: elas são herdadas dos contextos ocupacionais escolhidos.
      *
-     * @param array $dados name, title, ementaids, competenciaids, tipoconteudonome,
+     * @param array $dados name, title, ementaids, contextoids, tipoconteudonome,
      *                    tipoconteudoids (CSV/legado), teoria, pratica, id
      * @param int $userid
      * @return int
      */
     public static function salvar_elemento(array $dados, int $userid): int {
         $ementaids = comum::ids_array($dados['ementaids'] ?? []);
-        $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
+        $contextoids = comum::ids_array($dados['contextoids'] ?? []);
         // O formulário manda a categoria fixa pelo nome (Conceitual, Procedimental ou
         // Atitudinal); o CSV e o legado continuam mandando os ids já resolvidos.
         $tipoconteudonome = trim((string) ($dados['tipoconteudonome'] ?? ''));
@@ -565,7 +572,7 @@ class unidades {
             throw new \moodle_exception('erro_elemento_ementa_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
-        comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
+        comum::validar_ids($contextoids, estrutura::TABELA_CONTEXTO, 'erro_elemento_contexto_invalido');
         comum::validar_ids($tipoconteudoids, self::TABELA_TIPO_CONTEUDO, 'erro_elemento_tipo_conteudo_invalido');
         $dados['tipoconteudoids'] = $tipoconteudoids;
         // Sem campo Nome na tela: o Título é o rótulo. Na edição o nome gravado é
@@ -574,7 +581,7 @@ class unidades {
             'nome_do_codigo' => true,
             'extras' => [
                 'ementaids' => json_encode($ementaids),
-                'competenciaids' => json_encode($competenciaids),
+                'contextoids' => json_encode($contextoids),
                 'tipoconteudoids' => json_encode($tipoconteudoids),
                 'teoria' => $teoria,
                 'pratica' => $pratica,
@@ -766,15 +773,65 @@ class unidades {
     }
 
     /**
-     * Remove uma competência da lista JSON dos conteúdos curriculares.
+     * Remove um contexto ocupacional da lista JSON dos conteúdos curriculares.
      *
-     * Chamado por `competencias::excluir()` para não deixar referência órfã.
+     * Chamado por `estrutura::excluir()` para não deixar referência órfã.
      *
-     * @param int $competenciaid
+     * @param int $contextoid
      * @param int $userid
      */
-    public static function remover_competencia(int $competenciaid, int $userid): void {
-        comum::remover_id_json(self::TABELA_ELEMENTO, 'competenciaids', $competenciaid, $userid);
+    public static function remover_contexto(int $contextoid, int $userid): void {
+        comum::remover_id_json(self::TABELA_ELEMENTO, 'contextoids', $contextoid, $userid);
+    }
+
+    /**
+     * Competências de cada contexto ocupacional (uma consulta).
+     *
+     * @return array contextoid => int[] competenciaids
+     */
+    public static function competencias_por_contexto(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, '', 'id, competenciaids') as $contexto) {
+            $saida[(int) $contexto->id] = comum::ids_array($contexto->competenciaids ?? '[]');
+        }
+        return $saida;
+    }
+
+    /**
+     * Competências herdadas por um conteúdo: a união das dos contextos dele.
+     *
+     * @param int[] $contextoids
+     * @param array $porcontexto saída de {@see competencias_por_contexto()}
+     * @return int[]
+     */
+    public static function competencias_dos_contextos(array $contextoids, array $porcontexto): array {
+        $ids = [];
+        foreach ($contextoids as $contextoid) {
+            foreach ($porcontexto[(int) $contextoid] ?? [] as $competenciaid) {
+                $ids[$competenciaid] = $competenciaid;
+            }
+        }
+        return array_values($ids);
+    }
+
+    /**
+     * Competências herdadas de cada conteúdo curricular, pelos contextos ocupacionais.
+     *
+     * O conteúdo curricular se relaciona com **contextos ocupacionais**; as
+     * competências que os relatórios e o cronograma contam são as desses contextos.
+     *
+     * @param \stdClass[] $elementos registros com `id` e `contextoids`
+     * @return array elementoid => int[] competenciaids
+     */
+    public static function competencias_dos_conteudos(array $elementos): array {
+        $porcontexto = self::competencias_por_contexto();
+        $saida = [];
+        foreach ($elementos as $elemento) {
+            $saida[(int) $elemento->id] = self::competencias_dos_contextos(
+                comum::ids_array($elemento->contextoids ?? '[]'), $porcontexto);
+        }
+        return $saida;
     }
 
     /**
@@ -897,7 +954,10 @@ class unidades {
             $saida['ementas'] = [];
             $saida['unidadecurricularids'] = [];
             $saida['unidades'] = [];
-            $saida['competenciaids'] = comum::ids_array($registro->competenciaids);
+            $saida['contextoids'] = comum::ids_array($registro->contextoids ?? '[]');
+            $saida['contextos'] = [];
+            // Competências herdadas dos contextos (só leitura; quem formata preenche).
+            $saida['competenciaids'] = [];
             $saida['competencias'] = [];
             // Conteúdos anteriores a esta coluna não têm tipo gravado.
             $saida['tipoconteudoids'] = comum::ids_array($registro->tipoconteudoids ?? '[]');

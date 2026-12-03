@@ -2,7 +2,7 @@
     // Design de unidade didática: mapa interativo (canvas) no lugar do
     // formulário em etapas. O grafo é uma UI sobre as APIs existentes
     // (`unidade_listar`/`unidade_salvar`/`unidade_excluir` e
-    // `competencia_listar`), com o mesmo contrato de gravação, confirmação e
+    // `estrutura_listar`, dos contextos ocupacionais), com o mesmo contrato de gravação, confirmação e
     // auditoria do formulário (AGENTS.md §16). Sem backend novo.
     import { onMount, tick } from 'svelte';
     import type { NodeTypes } from '@xyflow/svelte';
@@ -26,7 +26,8 @@
         type NoMapa,
         type SelecaoMapa,
     } from './mapa/tipos';
-    import type { Competencia } from '../lib/types';
+    /** Contexto ocupacional como vem de `estrutura_listar`. */
+    type ContextoOcupacional = { id: number; name?: string; title: string };
     import { SEM_DATA } from '../lib/datas';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -55,7 +56,7 @@
 
     const TIPOS_NO: NodeTypes = { curriculo: NoCurriculo };
     /**
-     * Competência é criada no fluxo Competências e perfis; o tipo de unidade é
+     * Contexto ocupacional é criado no fluxo da estrutura; o tipo de unidade é
      * criado automaticamente pelas quatro categorias fixas, então nenhum dos
      * dois tem `+ Novo` no mapa.
      */
@@ -110,7 +111,7 @@
         descricao: string;
         tipo: string;
         natureza: string;
-        competencias: string;
+        contextos: string;
     };
     type EmentaDelineamento = { nome: string; descricao: string; conteudos: ConteudoDelineamento[] };
 
@@ -126,9 +127,9 @@
                     .map((item) => {
                         const no = porChave(item.para);
                         const base = elementosBase.find((elemento) => elemento.id === no?.id);
-                        const competencias = arestas
+                        const contextos = arestas
                             .filter((vinculo) => vinculo.de === item.para
-                                && porChave(vinculo.para)?.entidade === 'competencia')
+                                && porChave(vinculo.para)?.entidade === 'contexto')
                             .map((vinculo) => nomeDe(vinculo.para))
                             .join(', ');
                         const natureza = base
@@ -140,7 +141,7 @@
                             descricao: no?.descricao || SEM_DATA,
                             tipo: base?.tiposconteudo.join(', ') || SEM_DATA,
                             natureza,
-                            competencias: competencias || SEM_DATA,
+                            contextos: contextos || SEM_DATA,
                         };
                     });
                 return { nome: ementa?.nome || 'Sem nome', descricao: ementa?.descricao || SEM_DATA, conteudos };
@@ -269,7 +270,7 @@
     /**
      * Vínculos que este nó grava no servidor (o que o payload leva). A direção
      * da aresta é a do currículo: o tipo chega na unidade, a unidade chega na
-     * ementa, a ementa chega no elemento e o elemento aponta para a competência.
+     * ementa, a ementa chega no elemento e o elemento aponta para o contexto ocupacional.
      */
     function vinculosDe(chave: string): string[] {
         const no = porChave(chave);
@@ -279,7 +280,7 @@
         if (no.entidade === 'unidade') return [];
         if (no.entidade === 'ementa') return entradas(chave, 'unidade').sort();
         if (no.entidade === 'elemento') {
-            return [...entradas(chave, 'ementa'), ...saidas(chave, 'competencia')].sort();
+            return [...entradas(chave, 'ementa'), ...saidas(chave, 'contexto')].sort();
         }
         return [];
     }
@@ -301,7 +302,7 @@
         return no.id === 0 || inicial[no.chave] !== assinatura(no);
     }
 
-    /** Listas do currículo da API; competências vêm do fluxo de competências. */
+    /** Listas do currículo da API; os contextos ocupacionais vêm da estrutura. */
     async function carregar(): Promise<void> {
         const lista = await operationApi<{
             tipos: TipoUnidadeCurricular[];
@@ -315,17 +316,17 @@
             return;
         }
 
-        const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
-            config.apiUrl, config.sesskey, 'competencia_listar',
+        const listaEstrutura = await operationApi<{ contextos: ContextoOcupacional[] }>(
+            config.apiUrl, config.sesskey, 'estrutura_listar',
         );
         carregando = false;
-        if (!listaCompetencias.ok) {
-            erro = listaCompetencias.error;
+        if (!listaEstrutura.ok) {
+            erro = listaEstrutura.error;
             montarMapa(lista.tipos, lista.unidades, lista.ementas, lista.elementos, []);
             return;
         }
         erro = '';
-        montarMapa(lista.tipos, lista.unidades, lista.ementas, lista.elementos, listaCompetencias.competencias);
+        montarMapa(lista.tipos, lista.unidades, lista.ementas, lista.elementos, listaEstrutura.contextos ?? []);
     }
 
     /** Monta nós e arestas a partir das listas, preservando as posições já ajustadas. */
@@ -334,7 +335,7 @@
         unidades: UnidadeCurricular[],
         ementas: Ementa[],
         elementos: ElementoCurricular[],
-        competencias: Competencia[],
+        contextos: ContextoOcupacional[],
     ): void {
         unidadesBase = unidades;
         elementosBase = elementos;
@@ -369,10 +370,10 @@
                 nome: elemento.name, codigo: elemento.title, descricao: elemento.description ?? '', x: 0, y: 0,
             });
         }
-        for (const competencia of competencias) {
+        for (const contexto of contextos) {
             novos.push({
-                chave: chave('competencia', competencia.id), entidade: 'competencia', id: competencia.id,
-                nome: competencia.name, codigo: competencia.title, descricao: '', x: 0, y: 0,
+                chave: chave('contexto', contexto.id), entidade: 'contexto', id: contexto.id,
+                nome: contexto.name || contexto.title, codigo: contexto.title, descricao: '', x: 0, y: 0,
             });
         }
 
@@ -404,8 +405,8 @@
             for (const id of elemento.ementaids) {
                 ligar(chave('ementa', id), chave('elemento', elemento.id));
             }
-            for (const id of elemento.competenciaids) {
-                ligar(chave('elemento', elemento.id), chave('competencia', id));
+            for (const id of elemento.contextoids ?? []) {
+                ligar(chave('elemento', elemento.id), chave('contexto', id));
             }
         }
 
@@ -549,9 +550,6 @@
             if (no.entidade === 'elemento' && entradas(no.chave, 'ementa').length === 0) {
                 return `Ligue o conteúdo curricular “${no.nome}” a ao menos uma ementa.`;
             }
-            if (no.entidade === 'elemento' && saidas(no.chave, 'competencia').length === 0) {
-                return `Ligue o conteúdo curricular “${no.nome}” a ao menos uma competência.`;
-            }
         }
         return '';
     }
@@ -574,10 +572,10 @@
 
     /**
      * Ids dos vínculos já gravados, na direção em que o nó os salva (a
-     * competência é o único vínculo que sai do nó; os demais chegam nele).
+     * contexto ocupacional é o único vínculo que sai do nó; os demais chegam nele).
      */
     function idsDosVinculos(chave: string, entidade: EntidadeNo, ids: Map<string, number>): number[] {
-        const chaves = entidade === 'competencia' ? saidas(chave, entidade) : entradas(chave, entidade);
+        const chaves = entidade === 'contexto' ? saidas(chave, entidade) : entradas(chave, entidade);
         return chaves
             .map((vinculo) => ids.get(vinculo))
             .filter((id): id is number => typeof id === 'number' && id > 0);
@@ -615,7 +613,7 @@
                     dados.unidadecurricularids = idsDosVinculos(no.chave, 'unidade', ids);
                 } else if (entidade === 'elemento') {
                     dados.ementaids = idsDosVinculos(no.chave, 'ementa', ids);
-                    dados.competenciaids = idsDosVinculos(no.chave, 'competencia', ids);
+                    dados.contextoids = idsDosVinculos(no.chave, 'contexto', ids);
                 }
 
                 const resposta = await operationApi<{ id: number }>(
@@ -663,8 +661,8 @@
         const no = porChave(chave);
         if (!no) return;
         erro = '';
-        if (no.entidade === 'competencia') {
-            erro = 'Competências são excluídas no fluxo Competências e perfis.';
+        if (no.entidade === 'contexto') {
+            erro = 'Contextos ocupacionais são excluídos no fluxo da estrutura (setores, ocupações e contextos).';
             return;
         }
         if (no.entidade === 'tipo_uc') {
@@ -865,7 +863,7 @@
                                             <th scope="col">Descrição (conteúdo curricular)</th>
                                             <th scope="col">Tipo de conteúdo</th>
                                             <th scope="col">Natureza do conteúdo</th>
-                                            <th scope="col">Competências relacionadas</th>
+                                            <th scope="col">Contextos ocupacionais</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -875,7 +873,7 @@
                                                 <td>{conteudo.descricao}</td>
                                                 <td>{conteudo.tipo}</td>
                                                 <td>{conteudo.natureza}</td>
-                                                <td>{conteudo.competencias}</td>
+                                                <td>{conteudo.contextos}</td>
                                             </tr>
                                         {:else}
                                             <tr>

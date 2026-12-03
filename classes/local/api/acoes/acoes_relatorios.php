@@ -18,6 +18,7 @@ namespace local_gestaoacademica\local\api\acoes;
 
 use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
+use local_gestaoacademica\local\servicos\alertas_unidades;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
 use local_gestaoacademica\local\servicos\caixas;
 use local_gestaoacademica\local\servicos\classificador;
@@ -99,6 +100,17 @@ final class acoes_relatorios {
                 resposta::enviar(['ok' => true, 'alertas' => dashboard::alertas_frequencia(true)]);
                 return true;
 
+            case 'alertas_unidades_listar':
+                // Unidades didáticas no quinto, quarto, terceiro, segundo ou último
+                // evento da programação e as já encerradas (último encontro antes de
+                // hoje). Leitura, sem auditoria (§10); o recorte por perfil é do
+                // serviço (sem perfil do alerta, as listas saem vazias).
+                $resumounidades = alertas_unidades::resumo((int) $USER->id);
+                resposta::enviar(['ok' => true,
+                    'unidades' => $resumounidades['proximas'],
+                    'encerradas' => $resumounidades['encerradas']]);
+                return true;
+
             case 'relatorio_listar':
                 // Relatório: somente leitura, não entra na trilha de auditoria (§10).
                 // Cada bloco exige a chave da **sua** modalidade na matriz (GA-06);
@@ -120,6 +132,7 @@ final class acoes_relatorios {
                 );
                 if (
                     !autorizacoes::pode(autorizacoes::chave_modalidade($modalidaderegistro), (int) $USER->id)
+                    && !($modalidaderegistro === 'lista_presenca' && autorizacoes::pode('rel_geral', (int) $USER->id))
                     && !capabilities::can_manage()
                 ) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
@@ -134,9 +147,13 @@ final class acoes_relatorios {
             case 'relatorio_lista_unidade':
             case 'relatorio_lista_docentes':
             case 'relatorio_lista_docente':
-                // Relatório por discente das listas de presença: a chave é a do
-                // relatório de listas (GA-06). Leitura, sem auditoria (§10).
-                if (!autorizacoes::pode('rel_lista_presenca', (int) $USER->id) && !capabilities::can_manage()) {
+                // Relatórios de listas de presença (unificados em Relatório geral):
+                // exige `rel_geral`, `rel_lista_presenca` ou gestão (GA-06). Leitura, sem auditoria (§10).
+                if (
+                    !autorizacoes::pode('rel_geral', (int) $USER->id)
+                    && !autorizacoes::pode('rel_lista_presenca', (int) $USER->id)
+                    && !capabilities::can_manage()
+                ) {
                     resposta::enviar(['ok' => false, 'error' => get_string('api_erro_sem_permissao', 'local_gestaoacademica')], 403);
                 }
                 $cursodiscente = (int) ($payload['cursoid'] ?? 0);

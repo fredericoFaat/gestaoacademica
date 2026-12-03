@@ -802,7 +802,7 @@
                         <div class="gs-fm-coluna-corpo">
                         {#each camposColuna as campo (campo.chave)}
                             {#if campo.tipo === 'rotulo'}
-                                <!-- Texto de apoio da modalidade do tipo Enquete: sem resposta. -->
+                                <!-- Rótulo: texto de apoio (campo da grade ou rótulo da Enquete), sem resposta. -->
                                 <p class="sys-muted">{campo.nome}</p>
                             {:else if campo.responsavel === 'acompanhante'}
                                 <!-- Campo do acompanhante do fluxo: quem encaminha não preenche. -->

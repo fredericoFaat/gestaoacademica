@@ -157,7 +157,7 @@ class unidade_arquivo {
      *
      * @param array $planos saída de ler()['planos']
      * @param array $mapeamentos escolhas da prévia: unidades, ementas, tipounidade,
-     *                            tipoconteudo e competencia
+     *                            tipoconteudo e contexto
      * @return array ['planos' => array, 'pendencias' => array, 'bloqueado' => bool, 'estrutural' => bool]
      */
     public static function resolver(array $planos, array $mapeamentos = []): array {
@@ -384,6 +384,12 @@ class unidade_arquivo {
                         $pendencias[] = self::pendencia('erro', 'arquivo_erro_tabela_sem_te_pr');
                         $estrutural = true;
                     }
+                    // Documento antigo com a coluna "ID da competência": o conteúdo
+                    // curricular não se relaciona mais com competências, e a coluna
+                    // é ignorada (aviso, não bloqueia).
+                    if (!empty($bloco['coluna_competencia'])) {
+                        $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_coluna_competencia');
+                    }
                     foreach ($bloco['conteudos'] ?? [] as $linha) {
                         $texto = trim((string) ($linha['texto'] ?? ''));
                         if ($texto === '') {
@@ -419,36 +425,36 @@ class unidade_arquivo {
                                 $codigotipo !== '' ? $codigotipo : $texto
                             );
                         }
-                        $competencias = [];
-                        $competenciasnaoidentificadas = [];
-                        foreach (array_unique((array) ($linha['competenciascodigos'] ?? [])) as $referenciacompetencia) {
-                            $referenciacompetencia = (string) $referenciacompetencia;
-                            $competencia = self::competencia($referenciacompetencia);
-                            if (!$competencia) {
-                                $competenciaidmapeada = self::mapa_id(
+                        $contextos = [];
+                        $contextosnaoidentificados = [];
+                        foreach (array_unique((array) ($linha['contextoscodigos'] ?? [])) as $referenciacontexto) {
+                            $referenciacontexto = (string) $referenciacontexto;
+                            $contexto = self::contexto($referenciacontexto);
+                            if (!$contexto) {
+                                $contextoidmapeado = self::mapa_id(
                                     $mapeamentos,
-                                    'competencia',
-                                    $referenciacompetencia
+                                    'contexto',
+                                    $referenciacontexto
                                 );
-                                if ($competenciaidmapeada > 0) {
-                                    $competencia = $DB->get_record(
-                                        competencias::TABELA_COMPETENCIA,
-                                        ['id' => $competenciaidmapeada],
+                                if ($contextoidmapeado > 0) {
+                                    $contexto = $DB->get_record(
+                                        estrutura::TABELA_CONTEXTO,
+                                        ['id' => $contextoidmapeado],
                                         'id, title',
                                         IGNORE_MULTIPLE
                                     ) ?: null;
                                 }
                             }
-                            if (!$competencia) {
-                                $competenciasnaoidentificadas[] = $referenciacompetencia;
+                            if (!$contexto) {
+                                $contextosnaoidentificados[] = $referenciacontexto;
                                 $pendencias[] = self::pendencia(
                                     'erro',
-                                    'arquivo_erro_competencia_inexistente',
-                                    $referenciacompetencia
+                                    'arquivo_erro_contexto_inexistente',
+                                    $referenciacontexto
                                 );
                                 continue;
                             }
-                            $competencias[] = $competencia;
+                            $contextos[] = $contexto;
                         }
                         // O Título gravado é o texto do conteúdo cortado em 80
                         // caracteres (limite da coluna): a comparação usa o mesmo
@@ -479,12 +485,12 @@ class unidade_arquivo {
                             'tiporesolvido' => $tiporesolvido,
                             'tipoid' => $tipoconteudo ? (int) $tipoconteudo['id'] : 0,
                             'tiponome' => $tipoconteudo ? (string) $tipoconteudo['name'] : '',
-                            'competenciascodigos' => array_values((array) ($linha['competenciascodigos'] ?? [])),
-                            'competenciasnaoidentificadas' => array_values($competenciasnaoidentificadas),
-                            'competenciaids' => array_map(static fn($c): int => (int) $c->id, $competencias),
-                            // O Título do cadastro é o código (Competência_0001); é ele
-                            // que a prévia mostra, como no restante do plugin (§6).
-                            'competencias' => array_map(static fn($c): string => (string) $c->title, $competencias),
+                            'contextoscodigos' => array_values((array) ($linha['contextoscodigos'] ?? [])),
+                            'contextosnaoidentificados' => array_values($contextosnaoidentificados),
+                            'contextoids' => array_map(static fn($c): int => (int) $c->id, $contextos),
+                            // O Título do cadastro é o código (Contexto_ocupacional_0001);
+                            // é ele que a prévia mostra, como no restante do plugin (§6).
+                            'contextos' => array_map(static fn($c): string => (string) $c->title, $contextos),
                             'teoria' => $teoria,
                             'pratica' => $pratica,
                             'existente' => isset($elementos[$chave]),
@@ -703,7 +709,7 @@ class unidade_arquivo {
                             'ementaids' => [$ementaid],
                             'tipoconteudoids' => $conteudo['tipoid'] > 0 ? [$conteudo['tipoid']] : [],
                             'tipoconteudonome' => $conteudo['tipoid'] > 0 ? '' : $conteudo['tiponome'],
-                            'competenciaids' => $conteudo['competenciaids'],
+                            'contextoids' => $conteudo['contextoids'],
                             'teoria' => !empty($conteudo['teoria']),
                             'pratica' => !empty($conteudo['pratica']),
                         ], $userid);
@@ -1437,7 +1443,7 @@ class unidade_arquivo {
     }
 
     /**
-     * Bloco B: título da ementa e a lista de conteúdos com tipo e competência.
+     * Bloco B: título da ementa e a lista de conteúdos com tipo e contexto ocupacional.
      *
      * @param array $linhas
      * @return array ['ementa' => string, 'conteudos' => array]
@@ -1445,7 +1451,7 @@ class unidade_arquivo {
     private static function extrair_bloco(array $linhas): array {
         $titulo = '';
         $cabecalho = -1;
-        $colunas = ['texto' => 0, 'tipo' => 1, 'competencia' => 2, 'marcacao' => -1];
+        $colunas = ['texto' => 0, 'tipo' => 1, 'contexto' => -1, 'competencia' => -1, 'marcacao' => -1];
         foreach ($linhas as $indice => $linha) {
             $ehcabecalho = false;
             foreach ($linha as $celula) {
@@ -1470,7 +1476,8 @@ class unidade_arquivo {
             }
         }
         if ($cabecalho < 0) {
-            return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => [], 'tem_marcacao' => false];
+            return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => [], 'tem_marcacao' => false,
+                'coluna_competencia' => false];
         }
 
         $conteudos = [];
@@ -1491,7 +1498,9 @@ class unidade_arquivo {
             $conteudos[] = [
                 'texto' => $texto,
                 'tipocodigo' => self::codigo(implode(' ', $linha[$colunas['tipo']] ?? [])),
-                'competenciascodigos' => self::codigos(implode(' ', $linha[$colunas['competencia']] ?? [])),
+                'contextoscodigos' => $colunas['contexto'] >= 0
+                    ? self::codigos(implode(' ', $linha[$colunas['contexto']] ?? []))
+                    : [],
                 'teoria' => $marcacao['teoria'],
                 'pratica' => $marcacao['pratica'],
             ];
@@ -1500,6 +1509,7 @@ class unidade_arquivo {
             'ementa' => self::sem_numeracao($titulo),
             'conteudos' => $conteudos,
             'tem_marcacao' => $colunas['marcacao'] >= 0,
+            'coluna_competencia' => $colunas['competencia'] >= 0 && $colunas['contexto'] < 0,
         ];
     }
 
@@ -1507,19 +1517,23 @@ class unidade_arquivo {
      * Índice de cada coluna no cabeçalho do bloco B.
      *
      * O documento do plano tem quatro colunas — conteúdo, **Abordagem** (Te/Pr),
-     * **Tipo** (C/P/A) e **ID da competência**. O cabeçalho é lido por nome para
-     * a tela aceitar as colunas em qualquer posição; sem os rótulos usuais, vale
-     * a ordem antiga (0, 1, 2) e nenhuma coluna de marcação.
+     * **Tipo** (C/P/A) e **Contexto ocupacional** (id ou Título). O cabeçalho é
+     * lido por nome para a tela aceitar as colunas em qualquer posição; sem os
+     * rótulos usuais, vale a ordem (0, 1) e nenhuma coluna de marcação nem de
+     * contexto. A coluna antiga **ID da competência** é reconhecida só para avisar
+     * que foi ignorada.
      *
      * @param array $linha células da linha de cabeçalho
-     * @return array{texto: int, tipo: int, competencia: int, marcacao: int}
+     * @return array{texto: int, tipo: int, contexto: int, competencia: int, marcacao: int}
      */
     private static function colunas_do_bloco(array $linha): array {
-        $colunas = ['texto' => 0, 'tipo' => 1, 'competencia' => 2, 'marcacao' => -1];
+        $colunas = ['texto' => 0, 'tipo' => 1, 'contexto' => -1, 'competencia' => -1, 'marcacao' => -1];
         $conteudo = -1;
         foreach ($linha as $indice => $celula) {
             $rotulo = self::rotulo($celula);
-            if (str_contains($rotulo, 'competencia')) {
+            if (str_contains($rotulo, 'contexto')) {
+                $colunas['contexto'] = $indice;
+            } else if (str_contains($rotulo, 'competencia')) {
                 $colunas['competencia'] = $indice;
             } else if (str_contains($rotulo, 'tipodeconteudo') || $rotulo === 'tipo') {
                 $colunas['tipo'] = $indice;
@@ -1643,7 +1657,7 @@ class unidade_arquivo {
      * id na tabela correspondente e o vínculo (a ementa precisa ser da unidade).
      *
      * @param array $mapeamentos
-     * @param string $campo unidades|ementas|tipounidade|tipoconteudo|competencia
+     * @param string $campo unidades|ementas|tipounidade|tipoconteudo|contexto
      * @param int|string ...$chaves
      * @return int
      */
@@ -1659,15 +1673,14 @@ class unidade_arquivo {
     }
 
     /**
-     * Competência referenciada pelo documento: **ID** numérico ou código.
+     * Contexto ocupacional referenciado pelo documento: **ID** numérico ou Título
+     * (Contexto_ocupacional_0001). A comparação do Título não diferencia
+     * maiúsculas (o documento passa pelo mesmo normalizador dos demais códigos).
      *
-     * O documento padrão traz o ID da competência (coluna ID da competência);
-     * os arquivos antigos trazem o código (Competência_0001), que continua aceito.
-     *
-     * @param string $referencia id ou código
+     * @param string $referencia id ou Título
      * @return \stdClass|null
      */
-    private static function competencia(string $referencia): ?\stdClass {
+    private static function contexto(string $referencia): ?\stdClass {
         global $DB;
         $referencia = trim($referencia);
         if ($referencia === '') {
@@ -1675,18 +1688,22 @@ class unidade_arquivo {
         }
         if (ctype_digit($referencia)) {
             return $DB->get_record(
-                competencias::TABELA_COMPETENCIA,
+                estrutura::TABELA_CONTEXTO,
                 ['id' => (int) $referencia],
                 'id, title',
                 IGNORE_MULTIPLE
             ) ?: null;
         }
-        return $DB->get_record(
-            competencias::TABELA_COMPETENCIA,
-            ['title' => strtoupper($referencia)],
+        $registros = $DB->get_records_select(
+            estrutura::TABELA_CONTEXTO,
+            $DB->sql_equal('title', ':title', false),
+            ['title' => $referencia],
+            'id ASC',
             'id, title',
-            IGNORE_MULTIPLE
-        ) ?: null;
+            0,
+            1
+        );
+        return $registros ? reset($registros) : null;
     }
 
     /**

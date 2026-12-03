@@ -97,6 +97,10 @@ export interface ElementoCurricular {
     title: string;
     ementaids: number[];
     ementas: string[];
+    /** Contextos ocupacionais do conteúdo (a relação gravada). */
+    contextoids: number[];
+    contextos: string[];
+    /** Competências herdadas dos contextos ocupacionais (só leitura). */
     competenciaids: number[];
     competencias: string[];
     tipoconteudoids: number[];
@@ -497,11 +501,11 @@ export interface ConteudoArquivo {
     tiporesolvido: boolean;
     tipoid: number;
     tiponome: string;
-    competenciascodigos: string[];
-    /** Referências de competência que a análise não encontrou no cadastro. */
-    competenciasnaoidentificadas: string[];
-    competenciaids: number[];
-    competencias: string[];
+    contextoscodigos: string[];
+    /** Referências de contexto ocupacional que a análise não encontrou no cadastro. */
+    contextosnaoidentificados: string[];
+    contextoids: number[];
+    contextos: string[];
     /** Te: conteúdo teórico, lido da coluna Te/Pr do documento. */
     teoria: boolean;
     /** Pr: conteúdo prático. */
@@ -584,7 +588,8 @@ export interface MapeamentosArquivo {
     ementas: Record<number, Record<number, number>>;
     tipounidade: Record<string, number>;
     tipoconteudo: Record<string, number>;
-    competencia: Record<string, number>;
+    /** Referência do documento → id do contexto ocupacional. */
+    contexto: Record<string, number>;
 }
 
 /** Cadastros que alimentam as seleções da prévia do Arquivo. */
@@ -593,7 +598,8 @@ export interface CatalogoArquivo {
     tiposconteudo: { id: number; name: string; title: string }[];
     unidades: UnidadeCurricular[];
     ementas: Ementa[];
-    competencias: Competencia[];
+    /** Contextos ocupacionais (o conteúdo curricular se relaciona com eles). */
+    contextos: { id: number; title: string }[];
 }
 
 /** Resultado da importação (unidade_arquivo_importar). */

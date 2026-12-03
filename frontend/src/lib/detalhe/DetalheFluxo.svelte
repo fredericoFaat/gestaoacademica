@@ -394,6 +394,11 @@
                         {/if}
                         <dl class="gs-relatorio-respostas">
                             {#each (resultado.informecampos ?? []).filter((campo) => (campo.coluna ?? '') === coluna) as campo (campo.ordem)}
+                                {#if campo.tipo === 'rotulo'}
+                                    <!-- Rótulo: texto de apoio, sem valor. -->
+                                    <dt class="sys-muted gs-campo-valor">{campo.nome}</dt>
+                                    <dd></dd>
+                                {:else}
                                 <dt>{campo.nome}{#if campo.preenchidopor} <span class="sys-muted">· preenchido por {campo.preenchidopor}</span>{/if}</dt>
                                 <dd>
                                     {#if campo.tipo === 'arquivo'}
@@ -412,6 +417,7 @@
                                             : SEM_DATA}
                                     {/if}
                                 </dd>
+                                {/if}
                             {/each}
                         </dl>
                     {/each}

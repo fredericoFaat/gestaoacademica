@@ -284,6 +284,8 @@ $tipoinforme = enquetes::salvar_tipo([
 cli_writeln('Criando as modalidades de aviso...');
 
 $modalidadeusuariosdata = publicacoes::salvar_modalidade([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de comunicado com data',
     'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} recebeu o comunicado em {{data}}.',
@@ -294,6 +296,8 @@ $modalidadeusuariosdata = publicacoes::salvar_modalidade([
 ], (int) $admin->id);
 
 $modalidadedesignacao = publicacoes::salvar_modalidade([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de designação',
     'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} foi designado para {{ocupacoes}} em {{data}}.',
@@ -305,6 +309,8 @@ $modalidadedesignacao = publicacoes::salvar_modalidade([
 ], (int) $admin->id);
 
 $modalidadeacao = publicacoes::salvar_modalidade([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de ação',
     'tipoid' => $tipoaviso,
     'template' => '{{usuarios}} — {{acoes}} em {{data}}.',
@@ -328,6 +334,8 @@ $checklistaviso = informes::salvar_modalidade([
 cli_writeln('Criando as modalidades de informe...');
 
 $modalidaderelato = informes::salvar_modalidade_texto([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de relato',
     'tipoid' => $tipoinforme,
     'areas' => [
@@ -337,6 +345,8 @@ $modalidaderelato = informes::salvar_modalidade_texto([
 ], (int) $admin->id);
 
 $modalidadeobservacoes = informes::salvar_modalidade_texto([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de observações',
     'tipoid' => $tipoinforme,
     'areas' => [
@@ -346,6 +356,8 @@ $modalidadeobservacoes = informes::salvar_modalidade_texto([
 ], (int) $admin->id);
 
 $modalidadeparecer = informes::salvar_modalidade_texto([
+    // Ao menos um perfil é obrigatório na modalidade (§11): todos, como antes.
+    'perfis' => ['docente', 'tecnico', 'pedagogo', 'psicopedagogo', 'gestor_academico', 'discente'],
     'title' => GFAP_PREFIXO . 'Modalidade de parecer técnico',
     'tipoid' => $tipoinforme,
     'areas' => [

@@ -101,6 +101,10 @@
             erro = 'Selecione a modalidade de fluxo.';
             return;
         }
+        if (perfis.length === 0) {
+            erro = 'Marque ao menos um perfil em “Perfis que podem selecionar a modalidade”.';
+            return;
+        }
         confirmar = true;
     }
 

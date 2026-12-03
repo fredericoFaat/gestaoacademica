@@ -57,8 +57,8 @@
 
     /**
      * Filtros da formação, na ordem da cadeia. Cada filtro mostra o **caminho**
-     * do cadastro escolhido: subindo até o curso e descendo até as competências
-     * (e daí aos perfis, contextos e ocupações) — só por ligações que andam na
+     * do cadastro escolhido: subindo até o curso e descendo até os contextos
+     * ocupacionais (e daí às competências, perfis e ocupações) — só por ligações que andam na
      * direção da cadeia (`NIVEL`). Sem essa regra o grafo expandido, que tem
      * ligações de volta (competência → perfil → curso), alcançaria tudo.
      */
@@ -66,20 +66,24 @@
         | 'curso' | 'curriculo' | 'unidade' | 'ementa' | 'conteudo';
     // Na ordem das colunas do mapa (esquerda → direita).
     const FILTROS: { tipo: TipoFiltroExplorador; rotulo: string }[] = [
-        { tipo: 'ocupacao', rotulo: 'Ocupação' },
-        { tipo: 'contexto', rotulo: 'Contexto ocupacional' },
-        { tipo: 'perfil', rotulo: 'Perfil por competências' },
-        { tipo: 'competencia', rotulo: 'Competência' },
         { tipo: 'curso', rotulo: 'Curso' },
         { tipo: 'curriculo', rotulo: 'Currículo' },
         { tipo: 'unidade', rotulo: 'Unidade didática' },
         { tipo: 'ementa', rotulo: 'Ementa' },
         { tipo: 'conteudo', rotulo: 'Conteúdo curricular' },
+        { tipo: 'contexto', rotulo: 'Contexto ocupacional' },
+        { tipo: 'competencia', rotulo: 'Competência' },
+        { tipo: 'perfil', rotulo: 'Perfil por competências' },
+        { tipo: 'ocupacao', rotulo: 'Ocupação' },
     ];
-    /** Posição de cada tipo na cadeia da formação (perfil e contexto no mesmo nível). */
+    /**
+     * Posição de cada tipo na cadeia da formação: o conteúdo curricular se liga
+     * ao contexto ocupacional, que leva às competências (e daí aos perfis) e às
+     * ocupações (e daí às certificações).
+     */
     const NIVEL: Record<string, number> = {
-        curso: 0, curriculo: 1, unidade: 2, ementa: 3, conteudo: 4, competencia: 5,
-        perfil: 6, contexto: 6, ocupacao: 7, certificacao: 7,
+        curso: 0, curriculo: 1, unidade: 2, ementa: 3, conteudo: 4, contexto: 5,
+        competencia: 6, ocupacao: 6, perfil: 7, certificacao: 7,
     };
     /**
      * Multisseleção por tipo (ids do cadastro; a chave do nó é `tipo:id`). Os
@@ -350,21 +354,20 @@
     });
 
     /**
-     * Coluna de cada tipo, da esquerda para a direita: ocupação, contexto
-     * ocupacional, perfil por competências, competência, curso, (currículo),
-     * unidade didática, ementa e conteúdo curricular. A certificação, quando
-     * aparece, fica com a ocupação.
+     * Coluna de cada tipo, da esquerda para a direita, na ordem da cadeia: curso,
+     * currículo, unidade didática, ementa, conteúdo curricular, contexto
+     * ocupacional, competência, perfil por competências e ocupação. A
+     * certificação, quando aparece, fica com a ocupação.
      */
     const COLUNA_DO_TIPO: Record<string, number> = {
-        ocupacao: 0, certificacao: 0, contexto: 1, perfil: 2, competencia: 3,
-        curso: 4, curriculo: 5, unidade: 6, ementa: 7, conteudo: 8,
+        curso: 0, curriculo: 1, unidade: 2, ementa: 3, conteudo: 4,
+        contexto: 5, competencia: 6, perfil: 7, ocupacao: 8, certificacao: 8,
     };
     /**
-     * Ordem de montagem das colunas: do curso para a direita (currículo →
-     * conteúdo) e depois para a esquerda (competência → ocupação), para cada
-     * coluna se ordenar pelos vizinhos já posicionados.
+     * Ordem de montagem das colunas: do curso para a direita, para cada coluna se
+     * ordenar pelos vizinhos já posicionados.
      */
-    const ORDEM_COLUNAS = [4, 5, 6, 7, 8, 3, 2, 1, 0];
+    const ORDEM_COLUNAS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
     /**
      * Organiza o mapa nas colunas por tipo: cada coluna centrada no eixo e

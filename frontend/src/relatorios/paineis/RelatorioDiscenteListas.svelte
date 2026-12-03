@@ -1,50 +1,16 @@
-<script lang="ts">
-    /**
-     * "Relatório por discente" do card Relatório em PDF das listas de presença.
-     *
-     * Cascata curso acadêmico → discente (usuários das turmas herdadas pelo
-     * vínculo do curso) e a tabela com tudo o que as listas de presença do curso
-     * registraram para esse discente: marcação, motivo da ausência, observação,
-     * unidades didáticas, docente designado, reprogramação, acesso irregular,
-     * presença de turma e situação do fluxo. Somente leitura (sem auditoria, §10).
-     * O CSV é de relatório (`lib/csv.ts`), não entidade de `csv::ENTIDADES`.
-     */
-    import { Table, TableBodyRow } from 'flowbite-svelte';
-    import { operationApi } from '../../lib/api';
-    import type { ConfigApp } from '../../lib/mount';
-    import { baixarCsv } from '../../lib/csv';
-    import { dataDoDia, SEM_DATA, dataCurta } from '../../lib/datas';
-    import Alerta from '../../lib/ui/Alerta.svelte';
-    import Selo from '../../lib/ui/Selo.svelte';
-    import FiltroColuna from '../../lib/FiltroColuna.svelte';
-    import DialogoConfirmacao from '../../lib/DialogoConfirmacao.svelte';
-    import { casaFiltro } from '../../lib/filtros';
-    import PainelFrequenciaDiscente from './PainelFrequenciaDiscente.svelte';
-    import type { FrequenciaUnidade } from './PainelFrequenciaDiscente.svelte';
-    import type { CursoListas } from '../tipos';
+<script lang="ts" module>
+    import type { PresencaDiscente } from './PainelFrequenciaDiscente.svelte';
 
-    interface Discente {
-        id: number;
-        nome: string;
-        /** Subturmas do curso em que o discente está (filtro do seletor). */
-        subturmaids?: number[];
-    }
-
-    interface LinhaDiscente {
+    /** Linha completa de lista de presença do discente (`relatorios::presencas_do_discente()`). */
+    export interface LinhaPresencaDiscente extends PresencaDiscente {
         enqueteid: number;
         title: string;
         data: number;
         eventos: { data: number; nome: string; starttime: string; endtime: string }[];
         unidades: string[];
-        /** Duração do encontro (hora-aula da frequência). */
-        horas: number;
-        /** Marcação efetiva (a que todas as contagens usam). */
-        presenca: string;
-        /** Presença invertida no Relatório por discente; a de origem vem em `presencaoriginal`. */
+        /** Presença invertida no relatório; a de origem vem em `presencaoriginal`. */
         retificada: boolean;
         presencaoriginal: string;
-        motivo: string;
-        motivosigla: string;
         observacao: string;
         observacoes: string;
         docente: string;
@@ -60,30 +26,69 @@
         etapa: string;
     }
 
-    interface RelatorioDiscente {
-        unidades: FrequenciaUnidade[];
-        projetos: { id: number; nome: string; frequencia: number }[];
-        usuario: Discente;
-        resumo: { listas: number; presencas: number; ausencias: number; percentual: number | null };
-        listas: LinhaDiscente[];
+    /** Resumo numérico de presenças do discente no recorte atual. */
+    export interface ResumoPresencaDiscente {
+        listas: number;
+        presencas: number;
+        ausencias: number;
+        percentual: number | null;
     }
+</script>
 
-    let { config, cursos, podeGerir = false }: {
+<script lang="ts">
+    /**
+     * "Presença por discente" dentro do Relatório discente (`HistoricoDiscente`).
+     *
+     * Usa o seletor de discente, curso acadêmico e unidade didática do próprio
+     * Relatório discente (sem filtros duplicados): exibe indicadores, tabela
+     * filtrável por coluna com todas as listas de presença do discente no curso,
+     * exportação CSV (`lib/csv.ts`) e retificação de presença (`manage`, §9/§10).
+     */
+    import { Table, TableBodyRow } from 'flowbite-svelte';
+    import { operationApi } from '../../lib/api';
+    import type { ConfigApp } from '../../lib/mount';
+    import { baixarCsv } from '../../lib/csv';
+    import { dataDoDia, SEM_DATA } from '../../lib/datas';
+    import Alerta from '../../lib/ui/Alerta.svelte';
+    import Selo from '../../lib/ui/Selo.svelte';
+    import FiltroColuna from '../../lib/FiltroColuna.svelte';
+    import DialogoConfirmacao from '../../lib/DialogoConfirmacao.svelte';
+    import { casaFiltro } from '../../lib/filtros';
+
+    let {
+        config,
+        usuario,
+        cursoNome = '',
+        resumo,
+        listas,
+        podeGerir = false,
+        idBase = 'gs-rel-discente',
+        aoRetificar,
+    }: {
         config: ConfigApp;
-        cursos: CursoListas[];
+        usuario: { id: number; nome: string };
+        /** Nome do curso acadêmico (exibido como subtítulo quando há mais de um curso). */
+        cursoNome?: string;
+        resumo: ResumoPresencaDiscente;
+        listas: LinhaPresencaDiscente[];
         /** A retificação da presença grava: só com `manage` (§9/§10). */
         podeGerir?: boolean;
+        /** Prefixo de IDs para suportar mais de um curso na mesma tela. */
+        idBase?: string;
+        /** Callback chamado após retificar a presença, para recarregar o relatório. */
+        aoRetificar?: () => Promise<void> | void;
     } = $props();
 
     // Retificação da presença: a opção inverte a marcação de origem (P ↔ A) e,
     // desmarcada, volta ao original. Grava com confirmação (DialogoConfirmacao).
-    let pendenteRetificacao = $state<{ linha: LinhaDiscente; retificar: boolean } | null>(null);
+    let pendenteRetificacao = $state<{ linha: LinhaPresencaDiscente; retificar: boolean } | null>(null);
     let retificando = $state(false);
     // Campos do diálogo: justificativa (obrigatória ao retificar, vai para a
     // observação do discente) e motivo (obrigatório ao retificar para ausente).
     let justificativa = $state('');
     let motivoRetificacao = $state(0);
     let erroRetificacao = $state('');
+    let erro = $state('');
     let motivos = $state<{ id: number; title: string; sigla: string }[]>([]);
     let paraAusente = $derived(pendenteRetificacao?.retificar === true
         && original(pendenteRetificacao.linha) === 'P');
@@ -97,15 +102,15 @@
         motivos = r.ok ? r.registros : [];
     }
 
-    function original(linha: LinhaDiscente): string {
+    function original(linha: LinhaPresencaDiscente): string {
         return linha.retificada ? linha.presencaoriginal : linha.presenca;
     }
 
-    function rotuloOpcao(linha: LinhaDiscente): string {
+    function rotuloOpcao(linha: LinhaPresencaDiscente): string {
         return original(linha) === 'P' ? 'Ausente' : 'Presente';
     }
 
-    function pedirRetificacao(linha: LinhaDiscente, evento: Event): void {
+    function pedirRetificacao(linha: LinhaPresencaDiscente, evento: Event): void {
         const caixa = evento.currentTarget as HTMLInputElement;
         pendenteRetificacao = { linha, retificar: caixa.checked };
         justificativa = '';
@@ -121,7 +126,7 @@
 
     async function confirmarRetificacao(): Promise<void> {
         const pedido = pendenteRetificacao;
-        if (!pedido || !relatorio) {
+        if (!pedido) {
             pendenteRetificacao = null;
             return;
         }
@@ -140,11 +145,12 @@
         const motivoEnvio = paraAusente ? motivoRetificacao : 0;
         const justificativaEnvio = justificativa.trim();
         pendenteRetificacao = null;
+        erro = '';
         retificando = true;
         const r = await operationApi<{ retificacao: { presenca: string } }>(config.apiUrl, config.sesskey,
             'lista_presenca_retificar', {
                 enqueteid: pedido.linha.enqueteid,
-                userid: relatorio.usuario.id,
+                userid: usuario.id,
                 retificar: pedido.retificar,
                 justificativa: justificativaEnvio,
                 motivolegendaid: motivoEnvio,
@@ -154,106 +160,35 @@
             erro = r.error;
             return;
         }
-        // Recarrega: resumo, painel por unidade e linhas seguem a marcação efetiva.
-        await carregarRelatorio(relatorio.usuario.id);
-    }
-
-    let cursoid = $state(0);
-    let userid = $state(0);
-    let discentes = $state<Discente[]>([]);
-    let subturmas = $state<{ id: number; nome: string }[]>([]);
-    // Filtro do seletor de discentes (0 = todas as subturmas).
-    let subturmaid = $state(0);
-    let discentesFiltrados = $derived(subturmaid
-        ? discentes.filter((discente) => (discente.subturmaids ?? []).includes(subturmaid))
-        : discentes);
-    let relatorio = $state<RelatorioDiscente | null>(null);
-    let carregandoDiscentes = $state(false);
-    let carregando = $state(false);
-    let erro = $state('');
-    // Contador de geração: resposta atrasada de um curso/discente anterior é descartada.
-    let geracao = 0;
-
-    async function carregarDiscentes(id: number): Promise<void> {
-        const minha = ++geracao;
-        discentes = [];
-        subturmas = [];
-        subturmaid = 0;
-        userid = 0;
-        relatorio = null;
-        erro = '';
-        if (!id) {
-            return;
-        }
-        carregandoDiscentes = true;
-        const r = await operationApi<{ discentes: Discente[]; subturmas: { id: number; nome: string }[] }>(config.apiUrl, config.sesskey,
-            'relatorio_lista_discentes', { cursoid: id });
-        if (minha !== geracao) {
-            return;
-        }
-        carregandoDiscentes = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
-        }
-        discentes = r.discentes;
-        subturmas = r.subturmas ?? [];
-    }
-
-    /** Trocar a subturma tira o discente escolhido que não está nela. */
-    function aoTrocarSubturma(): void {
-        if (userid && !discentesFiltrados.some((discente) => discente.id === userid)) {
-            userid = 0;
-            relatorio = null;
-        }
-    }
-
-    async function carregarRelatorio(id: number): Promise<void> {
-        const minha = ++geracao;
-        relatorio = null;
-        erro = '';
-        if (!id || !cursoid) {
-            return;
-        }
-        carregando = true;
-        const r = await operationApi<{ relatorio: RelatorioDiscente }>(config.apiUrl, config.sesskey,
-            'relatorio_lista_discente', { cursoid, userid: id });
-        if (minha !== geracao) {
-            return;
-        }
-        carregando = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
-        }
-        relatorio = r.relatorio;
+        // Recarrega o Relatório discente para sincronizar resumo, frequência e linhas.
+        await aoRetificar?.();
     }
 
     function simNao(valor: boolean): string {
         return valor ? 'Sim' : 'Não';
     }
 
-    function textoEventos(linha: LinhaDiscente): string {
+    function textoEventos(linha: LinhaPresencaDiscente): string {
         return linha.eventos.map((evento) =>
             `${dataDoDia(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`).join(' / ') || SEM_DATA;
     }
 
-    function textoDocente(linha: LinhaDiscente): string {
+    function textoDocente(linha: LinhaPresencaDiscente): string {
         return linha.docenteausente ? 'Docente ausente' : linha.docente || SEM_DATA;
     }
 
-    function textoReprogramacao(linha: LinhaDiscente): string {
+    function textoReprogramacao(linha: LinhaPresencaDiscente): string {
         return linha.reprogramacao ? `Sim — ${linha.unidadereprogramada || SEM_DATA}` : 'Não';
     }
 
-    function textoSituacao(linha: LinhaDiscente): string {
+    function textoSituacao(linha: LinhaPresencaDiscente): string {
         if (linha.arquivado) {
             return 'Arquivada';
         }
         return linha.etapa === 'arquivamento' ? 'Em arquivamento' : 'Em análise';
     }
 
-    function textoMotivo(linha: LinhaDiscente): string {
+    function textoMotivo(linha: LinhaPresencaDiscente): string {
         return linha.presenca === 'A'
             ? (linha.motivosigla ? `${linha.motivosigla} · ${linha.motivo}` : linha.motivo) || 'Não informado'
             : SEM_DATA;
@@ -263,7 +198,7 @@
      * Colunas da tabela: o texto de cada uma é o que a célula mostra, e é nele
      * que o filtro da coluna procura (sem acento e sem caixa, `lib/filtros.ts`).
      */
-    const COLUNAS: { chave: string; rotulo: string; texto: (linha: LinhaDiscente) => string }[] = [
+    const COLUNAS: { chave: string; rotulo: string; texto: (linha: LinhaPresencaDiscente) => string }[] = [
         { chave: 'lista', rotulo: 'Lista', texto: (l) => l.title },
         { chave: 'eventos', rotulo: 'Eventos', texto: textoEventos },
         { chave: 'unidades', rotulo: 'Unidades didáticas', texto: (l) => l.unidades.join(', ') || SEM_DATA },
@@ -284,18 +219,14 @@
 
     let filtro = $state<Record<string, string>>(Object.fromEntries(COLUNAS.map((coluna) => [coluna.chave, ''])));
     let filtroAtivo = $derived(Object.values(filtro).some((valor) => valor.trim() !== ''));
-    let linhasFiltradas = $derived((relatorio?.listas ?? []).filter((linha) =>
+    let linhasFiltradas = $derived(listas.filter((linha) =>
         COLUNAS.every((coluna) => casaFiltro(coluna.texto(linha), filtro[coluna.chave] ?? ''))));
 
     function limparFiltros(): void {
         filtro = Object.fromEntries(COLUNAS.map((coluna) => [coluna.chave, '']));
     }
 
-
     function exportarCsv(): void {
-        if (!relatorio) {
-            return;
-        }
         const linhas: string[][] = [[
             'Lista', 'Data', 'Eventos', 'Unidades didáticas', 'Presença', 'Sigla do motivo', 'Motivo',
             'Observação do discente', 'Observações da lista', 'Docente designado', 'Encaminhada por',
@@ -305,92 +236,62 @@
         // Sai o que a tabela mostra: com filtro de coluna, só as linhas filtradas.
         for (const linha of linhasFiltradas) {
             linhas.push([
-                linha.title, dataCurta(linha.data), textoEventos(linha), linha.unidades.join(' | '),
+                linha.title, dataDoDia(linha.data), textoEventos(linha), linha.unidades.join(' | '),
                 linha.presenca === 'P' ? 'Presente' : 'Ausente', linha.motivosigla, linha.motivo,
                 linha.observacao, linha.observacoes, textoDocente(linha), linha.encaminhador,
                 textoReprogramacao(linha), simNao(linha.acessoirregular), simNao(linha.presencadeturma),
                 linha.projeto, linha.tipo, textoSituacao(linha),
             ]);
         }
-        baixarCsv(`presenca-discente-${relatorio.usuario.nome.toLowerCase().replace(/\s+/g, '-')}.csv`, linhas);
+        baixarCsv(`presenca-discente-${usuario.nome.toLowerCase().replace(/\s+/g, '-')}.csv`, linhas);
     }
 </script>
 
-<div class="gs-rel-discente">
-    <div class="gs-rel-discente-filtros">
-        <div>
-            <label class="sys-label" for="gs-pdf-discente-curso">Curso</label>
-            <select id="gs-pdf-discente-curso" class="sys-selecao" bind:value={cursoid}
-                onchange={() => void carregarDiscentes(cursoid)}>
-                <option value={0}>Selecione o curso…</option>
-                {#each cursos as curso (curso.id)}
-                    <option value={curso.id}>{curso.nome}</option>
-                {/each}
-            </select>
-        </div>
-        <div>
-            <label class="sys-label" for="gs-pdf-discente-subturma">Subturma</label>
-            <select id="gs-pdf-discente-subturma" class="sys-selecao" bind:value={subturmaid}
-                disabled={!cursoid || subturmas.length === 0} onchange={aoTrocarSubturma}>
-                <option value={0}>
-                    {cursoid && subturmas.length === 0 ? 'Nenhuma subturma nas turmas do curso' : 'Todas as subturmas'}
-                </option>
-                {#each subturmas as subturma (subturma.id)}
-                    <option value={subturma.id}>{subturma.nome}</option>
-                {/each}
-            </select>
-        </div>
-        <div>
-            <label class="sys-label" for="gs-pdf-discente-usuario">Discente</label>
-            <select id="gs-pdf-discente-usuario" class="sys-selecao" bind:value={userid}
-                disabled={!cursoid || carregandoDiscentes || discentesFiltrados.length === 0}
-                onchange={() => void carregarRelatorio(userid)}>
-                <option value={0}>
-                    {carregandoDiscentes ? 'Carregando discentes…'
-                        : cursoid && discentes.length === 0 ? 'Nenhum discente nas turmas do curso'
-                            : cursoid && discentesFiltrados.length === 0 ? 'Nenhum discente nesta subturma'
-                            : 'Selecione o discente…'}
-                </option>
-                {#each discentesFiltrados as discente (discente.id)}
-                    <option value={discente.id}>{discente.nome}</option>
-                {/each}
-            </select>
-        </div>
-    </div>
+<div class="gs-rel-discente-bloco">
+    {#if cursoNome}
+        <h4 class="gs-rel-discente-curso">{cursoNome}</h4>
+    {/if}
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
-    {#if carregando}
-        <p class="sys-muted" role="status" aria-busy="true">Carregando presenças…</p>
-    {:else if relatorio}
-        <div class="gs-rel-discente-resumo" role="status">
-            <Selo tom="info">{relatorio.resumo.listas} lista(s)</Selo>
-            <Selo tom="sucesso">{relatorio.resumo.presencas} presença(s)</Selo>
-            <Selo tom="aviso">{relatorio.resumo.ausencias} ausência(s)</Selo>
-            <Selo tom="neutro">
-                Frequência: {relatorio.resumo.percentual === null ? SEM_DATA : `${relatorio.resumo.percentual}%`}
-            </Selo>
-            {#if filtroAtivo}
-                <Selo tom="neutro">{linhasFiltradas.length} de {relatorio.listas.length} no filtro</Selo>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
-                    onclick={limparFiltros}>Limpar filtros</button>
-            {/if}
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
+    <dl class="gs-md-indicadores">
+        <div class="gs-md-indicador">
+            <dt>Listas</dt>
+            <dd>{resumo.listas}</dd>
         </div>
-        <!-- Painel de frequência por unidade didática e ausências por motivo:
-             componente compartilhado com o Relatório discente. -->
-        <PainelFrequenciaDiscente nome={relatorio.usuario.nome} unidades={relatorio.unidades}
-            projetos={relatorio.projetos} listas={relatorio.listas} />
+        <div class="gs-md-indicador">
+            <dt>Presenças</dt>
+            <dd>{resumo.presencas}</dd>
+        </div>
+        <div class="gs-md-indicador">
+            <dt>Ausências</dt>
+            <dd>{resumo.ausencias}</dd>
+        </div>
+        <div class="gs-md-indicador">
+            <dt>Frequência</dt>
+            <dd>{resumo.percentual === null ? SEM_DATA : `${resumo.percentual}%`}</dd>
+        </div>
+    </dl>
 
-        {#if relatorio.listas.length === 0}
+    <div class="gs-rel-discente-resumo" role="status">
+        {#if filtroAtivo}
+            <Selo tom="neutro">{linhasFiltradas.length} de {listas.length} no filtro</Selo>
+            <button type="button" class="gs-md-botao gs-md-botao-contorno gs-rel-discente-btn-sm"
+                onclick={limparFiltros}>Limpar filtros</button>
+        {/if}
+        <button type="button" class="gs-md-botao gs-md-botao-contorno gs-rel-discente-btn-sm"
+            disabled={linhasFiltradas.length === 0} onclick={exportarCsv}>Exportar CSV</button>
+    </div>
+
+    <div class="gs-md-painel">
+        {#if listas.length === 0}
             <p class="sys-vazio">Nenhuma lista de presença registra este discente no curso.</p>
         {:else}
             <div class="gs-rel-discente-tabela">
                 <Table striped={true} border={false} class="sys-tabela"
-                    aria-label={`Presenças de ${relatorio.usuario.nome}`}>
+                    aria-label={`Presenças de ${usuario.nome}${cursoNome ? ` em ${cursoNome}` : ''}`}>
                     <thead>
                         <tr>
                             <th scope="col">Lista</th>
@@ -466,9 +367,7 @@
                 </Table>
             </div>
         {/if}
-    {:else if cursoid && userid === 0 && discentes.length > 0}
-        <p class="sys-muted">Selecione o discente para ver as presenças.</p>
-    {/if}
+    </div>
 </div>
 
 {#snippet camposRetificacao()}
@@ -478,18 +377,18 @@
             <Alerta tom="erro" papel="alert">{erroRetificacao}</Alerta>
         {/if}
         {#if paraAusente}
-            <label class="sys-label" for="gs-retificar-motivo">Motivo da ausência</label>
-            <select id="gs-retificar-motivo" class="sys-selecao" bind:value={motivoRetificacao} required>
+            <label class="sys-label" for={`${idBase}-retificar-motivo`}>Motivo da ausência</label>
+            <select id={`${idBase}-retificar-motivo`} class="sys-selecao" bind:value={motivoRetificacao} required>
                 <option value={0}>Selecione o motivo…</option>
                 {#each motivos as motivo (motivo.id)}
                     <option value={motivo.id}>{motivo.sigla ? `${motivo.sigla} · ${motivo.title}` : motivo.title}</option>
                 {/each}
             </select>
         {/if}
-        <label class="sys-label" for="gs-retificar-justificativa">
+        <label class="sys-label" for={`${idBase}-retificar-justificativa`}>
             Justificativa{pendenteRetificacao?.retificar ? '' : ' (opcional)'}
         </label>
-        <textarea id="gs-retificar-justificativa" class="sys-area-texto" rows="3" maxlength="500"
+        <textarea id={`${idBase}-retificar-justificativa`} class="sys-area-texto" rows="3" maxlength="500"
             required={pendenteRetificacao?.retificar === true} bind:value={justificativa}></textarea>
         <p class="sys-muted">A justificativa é registrada na observação do discente nesta lista.</p>
     </div>
@@ -500,7 +399,7 @@
     titulo={pendenteRetificacao?.retificar ? 'Retificar presença' : 'Desfazer retificação'}
     mensagem={pendenteRetificacao
         ? pendenteRetificacao.retificar
-            ? `Marcar ${relatorio?.usuario.nome ?? 'o discente'} como ${rotuloOpcao(pendenteRetificacao.linha).toLowerCase()} na lista ${pendenteRetificacao.linha.title}? A nova marcação vale para todas as contagens de presença do plugin.`
+            ? `Marcar ${usuario.nome} como ${rotuloOpcao(pendenteRetificacao.linha).toLowerCase()} na lista ${pendenteRetificacao.linha.title}? A nova marcação vale para todas as contagens de presença do plugin.`
             : `Voltar à marcação original (${original(pendenteRetificacao.linha) === 'P' ? 'presente' : 'ausente'}) na lista ${pendenteRetificacao.linha.title}?`
         : ''}
     textoConfirmar={pendenteRetificacao?.retificar ? 'Retificar' : 'Desfazer'}
@@ -509,6 +408,21 @@
     aoCancelar={() => (pendenteRetificacao = null)} />
 
 <style>
+    .gs-rel-discente-bloco {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+    .gs-rel-discente-curso {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--color-primary-800);
+    }
+    .gs-rel-discente-btn-sm {
+        padding: 0.25rem 0.6rem;
+        font-size: 0.78rem;
+    }
     .gs-rel-discente-dialogo {
         display: grid;
         gap: 0.4rem;
@@ -525,19 +439,14 @@
         font-size: 0.8rem;
         white-space: nowrap;
     }
-    .gs-rel-discente {
-        display: grid;
-        gap: 0.75rem;
-    }
-    .gs-rel-discente-filtros {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-        gap: 0.75rem;
-    }
     .gs-rel-discente-resumo {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
+        justify-content: flex-end;
         gap: 0.5rem;
+    }
+    .gs-rel-discente-tabela {
+        overflow-x: auto;
     }
 </style>

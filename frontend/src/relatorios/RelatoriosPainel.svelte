@@ -45,9 +45,6 @@
     import type { CursoListas, EtapaInforme, FiltroPdfListas, Parecer, ResumoCurso, ResumoDiario,
         ResumoEnquete, ResumoInforme, ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo,
         DetalheCursoRelatorio } from './tipos';
-    import RelatorioPdfListas from './paineis/RelatorioPdfListas.svelte';
-    import RelatorioDiscenteListas from './paineis/RelatorioDiscenteListas.svelte';
-    import RelatorioUnidadeListas from './paineis/RelatorioUnidadeListas.svelte';
     import FichaPresencaPdf from './paineis/FichaPresencaPdf.svelte';
     import { montarFichas } from './paineis/fichaPresenca';
     import { antesDoCabecalho, portal } from '../lib/portal';
@@ -89,9 +86,9 @@
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
     import DashboardPainel from './dashboard/App.svelte';
-    // Relatórios por estudante: cada atalho abre o seu drawer do assistente,
-    // pelo canto esquerdo (§12).
-    import HistoricoDiscente from './HistoricoDiscente.svelte';
+    // Relatório geral: unifica o Relatório discente e os relatórios de listas de
+    // presença (por dia/PDF, por discente, por unidade didática e por docente).
+    import RelatorioGeral from './RelatorioGeral.svelte';
     // Relatório docente: seção própria do Relatório detalhado (§1).
     import HistoricoDocente from './HistoricoDocente.svelte';
     // Diagnóstico discente: seção própria do Relatório detalhado (AGENTS.md §16).
@@ -143,7 +140,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let podeArquivar = $derived(Boolean(config.podeArquivar));
 
     let secaoAtiva = $state<Secao>(
-        untrack(() => (podeChaveReport('rel_dashboard') ? 'relatorios' : 'historico')),
+        untrack(() => (podeChaveReport('rel_dashboard') ? 'relatorios' : 'geral')),
     );
     /**
      * Estudante + função que o card de indício do Painel cognitivo mandou
@@ -351,7 +348,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // página); Relatórios na enquete, na lista e nos diários.
     let colunasBottomNav = $derived(COLUNAS_BOTTOM_NAV[
         (cadastradosFixos ? 1 : 2)
-        + (['lista_presenca', 'rotina'].includes(modo) ? 1 : 0) - 1]);
+        + (modo === 'rotina' ? 1 : 0) - 1]);
 
     function alternarCardEnquete(card: CardEnquete): void {
         // Enquete, formulário e aviso: qualquer item da bottom navigation fecha o
@@ -407,11 +404,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function alternarPdf(): void {
         alternarCardEnquete('pdf');
     }
-
-
-    // Card Relatório em PDF da lista de presença: "Relatório por dia" (fichas de
-    // presença à instrução, o formulário de sempre) ou "Relatório por discente".
-    let tipoPdfLista = $state<'dia' | 'discente' | 'unidade' | 'docente'>('dia');
 
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
@@ -488,10 +480,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'publicacao', rotulo: 'Relatório de avisos' },
         { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
-        { modo: 'diario', rotulo: 'Relatório do plano por evento' },
+        { modo: 'diario', rotulo: 'Relatório de diário de aprendizagem' },
         { modo: 'rotina', rotulo: 'Relatório de diários de rotina' },
         { modo: 'curso', rotulo: 'Relatório de cursos' },
-        { secao: 'historico', rotulo: 'Relatório discente', separador: true },
+        { secao: 'geral', rotulo: 'Relatório geral', separador: true },
         { secao: 'docente', rotulo: 'Relatório docente' },
     ];
 
@@ -807,7 +799,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             } else if (filtradasProgramacoes.length) {
                 alertas.push({
                     id: 'integracao-sem-permissao-diario', titulo: 'Cruzamento com o plano indisponível',
-                    descricao: 'Para avaliar a cobertura, o perfil precisa ter também a permissão do Relatório do plano por evento.',
+                    descricao: 'Para avaliar a cobertura, o perfil precisa ter também a permissão do Relatório de diário de aprendizagem.',
                     severidade: 'info',
                 });
             }
@@ -873,10 +865,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             : lista;
     }
 
-    function todasMarcadas<T extends { id: number }>(lista: T[], selecionadas: number[]): boolean {
-        return lista.length > 0 && lista.every((item) => selecionadas.includes(item.id));
-    }
-
     /** Alterna uma linha na seleção do relatório ativo. */
     function alternarSelecionado(selecionadas: number[], id: number): number[] {
         return selecionadas.includes(id)
@@ -898,7 +886,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let publicacoesDaExportacao = $derived(linhasDaExportacao(filtradasPublicacoes, publicacoesSelecionadas));
 
     let programacoesDaExportacao = $derived(linhasDaExportacao(filtradasProgramacoes, programacoesSelecionadas));
-    let todasProgramacoesMarcadas = $derived(todasMarcadas(filtradasProgramacoes, programacoesSelecionadas));
 
     /**
      * Filtros do relatório de cursos: tipo (compartilhado com os outros modos),
@@ -1956,7 +1943,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Cabeçalho do drawer: cada atalho abre a sua modalidade. */
     let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de formulário'
         : modo === 'lista_presenca' ? 'Relatório de lista de presença'
-            : modo === 'diario' ? 'Relatório do plano por evento'
+            : modo === 'diario' ? 'Relatório de diário de aprendizagem'
                 : modo === 'publicacao' ? 'Relatório de aviso'
                     : modo === 'programacao' ? 'Relatório de programação'
                         : modo === 'curso' ? 'Relatório de cursos'
@@ -2192,10 +2179,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         };
     });
 
-    // Atalho do Dashboard (?modo=...): a página já abre no Relatório detalhado,
-    // com o relatório da modalidade escolhida, em vez de parar no Dashboard.
+    // Atalho do Dashboard (?modo=...) ou abertura direta em Relatório geral:
+    // carrega o resumo das modalidades (incluindo listas e cursos das listas).
     onMount(() => {
-        if (!config.modoInicial) {
+        if (!config.modoInicial && !(vista === 'detalhado' && secaoAtiva === 'geral')) {
             return;
         }
         void carregar();
@@ -2515,8 +2502,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             return;
         }
         switch (item.secao) {
-            case 'historico':
-                abrirHistoricoPagina(evento);
+            case 'geral':
+                abrirRelatorioGeralPagina(evento);
                 break;
             case 'docente':
                 abrirDocentePagina(evento);
@@ -2559,17 +2546,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
 
     /**
-     * Relatório discente na página: seção própria do Relatório
-     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
+     * Relatório geral na página: unifica o Relatório discente e os relatórios de
+     * listas de presença (por dia/PDF, por discente, por unidade e por docente).
      */
-    function abrirHistoricoPagina(evento?: MouseEvent): void {
+    function abrirRelatorioGeralPagina(evento?: MouseEvent): void {
         gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'historico';
+        secaoAtiva = 'geral';
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseRotina = false;
         arquivoRotina = false;
         vista = 'detalhado';
+        void carregar();
     }
 
     /**
@@ -3483,12 +3471,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             aoAbrirRelatorio={voltarAoRelatorio} />
                     </div>
                 </section>
-            {:else if secaoAtiva === 'historico'}
-                <HistoricoDiscente
+            {:else if secaoAtiva === 'geral'}
+                <RelatorioGeral
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
                     podeGerir={config.podeGerir === true}
                     mostrarDiagnostico={podeChaveReport('rel_neuro')}
-                    naPagina />
+                    cursos={listasCursos}
+                    {listas}
+                    enquetes={informes.filter((informe) => informe.natureza === 'enquete')}
+                    formularios={informes}
+                    gerandoPdf={preparandoImpressao}
+                    {erroImpressao}
+                    aoGerarPdf={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
             {:else if secaoAtiva === 'docente'}
                 <HistoricoDocente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
@@ -3550,9 +3544,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </BottomNav>
                     {/if}
                     {#if modo === 'lista_presenca'}
-                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
-                             Svelte, fixa no rodapé), com o Relatório em PDF depois de
-                             Cadastrados: um card de cada vez, item ativo marcado. -->
+                        <!-- Os relatórios de lista de presença (por dia/PDF, por discente,
+                             por unidade e por docente) foram unificados em Relatório geral. -->
                         <BottomNav position="fixed" class="gs-bottom-nav"
                             classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de listas de presença">
@@ -3562,11 +3555,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
                                 <GridOutline />
                                 <span class="gs-bn-rotulo">Indicadores</span>
-                            </BottomNavItem>
-                            <BottomNavItem btnName="Relatórios" active={pdfAberto}
-                                aria-pressed={pdfAberto} aria-controls="gs-lista-pdf" onclick={alternarPdf}>
-                                <FilePdfOutline />
-                                <span class="gs-bn-rotulo">Relatórios</span>
                             </BottomNavItem>
                         </BottomNav>
                     {/if}
@@ -3589,11 +3577,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </BottomNav>
                     {/if}
                     {#if modo === 'programacao'}
-                        <!-- Mesma bottom navigation do Relatório de enquetes (Flowbite
-                             Svelte, fixa no rodapé). A programação não tem Análise nem
-                             Arquivo: só Indicadores e Cadastrados. -->
+                        <!-- Mesma bottom navigation do relatório de avisos (Flowbite
+                             Svelte, fixa no rodapé): só Indicadores — o card das
+                             programações cadastradas fica sempre na página. -->
                         <BottomNav position="fixed" class="gs-bottom-nav"
-                            classes={{ inner: 'grid-cols-2' }}
+                            classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de programação">
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
@@ -3607,7 +3595,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                              Svelte, fixa no rodapé). Cursos não têm Análise nem Arquivo:
                              só Indicadores e Cadastrados. -->
                         <BottomNav position="fixed" class="gs-bottom-nav"
-                            classes={{ inner: 'grid-cols-1' }}
+                            classes={{ inner: colunasBottomNav }}
                             aria-label="Ações do relatório de cursos">
                             <BottomNavItem btnName="Indicadores" active={indicadoresAbertos}
                                 aria-pressed={indicadoresAbertos} onclick={alternarIndicadores}>
@@ -3618,7 +3606,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {/if}
                         </div>
 
-                        {#if !modoComCards}
+                        <!-- O diário de aprendizagem tem o card de indicadores no próprio painel. -->
+                        {#if !modoComCards && modo !== 'diario'}
                             {@render filtrosIndicadores()}
                         {/if}
                     </section>
@@ -4019,22 +4008,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </section>
                         {/if}
                     {:else if modo === 'lista_presenca'}
-                        {#if erroImpressao}
-                            <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
-                        {/if}
-                        {#if listasImpressao.length && filtroImpressao}
-                            <!-- "Relatório em PDF": só as fichas de presença à instrução do
-                                 modelo listaPresencaPDF.odt (uma por dia e agenda). -->
-                            <!-- `use:portal`: o bloco vai para o fim do <body> e a impressão
-                                 tira todo o resto da página com display: none — sem páginas
-                                 em branco nem blocos repetidos (`gs-imprimindo-fichas`). -->
-                            <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
-                                aria-label="Fichas de presença à instrução para impressão">
-                                <FichaPresencaPdf fichas={fichasPdf} curso={filtroImpressao.curso} turma={filtroImpressao.turma} />
-                            </section>
-                        {/if}
-                        <!-- Relatório em PDF: curso → unidades didáticas → listas, no mesmo
-                             documento do Imprimir/PDF, com a escolha no cabeçalho. -->
                         {#if cadastradosAbertos || listasFixasVisiveis}
                         <section id="gs-lista-listas" class="sys-cartao" aria-label="Listas de presença cadastradas">
                             <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
@@ -4056,68 +4029,26 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </details>
                         </section>
                         {/if}
-                        {#if pdfAberto}
-                        <!-- Card simples, aberto pelo item Relatório em PDF da bottom navigation. -->
-                        <section id="gs-lista-pdf" class="sys-cartao" aria-label="Relatório em PDF">
-                            <div class="sys-cartao-corpo">
-                                <!-- Dois relatórios no mesmo card: o botão marcado diz qual
-                                     está aberto (o padrão dos botões do relatório). -->
-                                <div class="gs-pdf-tipos" role="group" aria-label="Tipo de relatório">
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'dia'}
-                                        class:sys-botao-primario={tipoPdfLista === 'dia'}
-                                        aria-pressed={tipoPdfLista === 'dia'}
-                                        onclick={() => (tipoPdfLista = 'dia')}>
-                                        <CalendarWeekOutline />
-                                        Relatório por dia
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'discente'}
-                                        class:sys-botao-primario={tipoPdfLista === 'discente'}
-                                        aria-pressed={tipoPdfLista === 'discente'}
-                                        onclick={() => (tipoPdfLista = 'discente')}>
-                                        <UserGraduateOutline />
-                                        Relatório por discente
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'unidade'}
-                                        class:sys-botao-primario={tipoPdfLista === 'unidade'}
-                                        aria-pressed={tipoPdfLista === 'unidade'}
-                                        onclick={() => (tipoPdfLista = 'unidade')}>
-                                        <BookOutline />
-                                        Relatório por unidade didática
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-sm"
-                                        class:sys-botao-contorno={tipoPdfLista !== 'docente'}
-                                        class:sys-botao-primario={tipoPdfLista === 'docente'}
-                                        aria-pressed={tipoPdfLista === 'docente'}
-                                        onclick={() => (tipoPdfLista = 'docente')}>
-                                        <UserOutline />
-                                        Relatório por docente designado
-                                    </button>
-                                </div>
-                                {#if tipoPdfLista === 'dia'}
-                                    <RelatorioPdfListas cursos={listasCursos} {listas} gerando={preparandoImpressao}
-                                        aoGerar={(escolhidas, filtro) => void imprimirListas(escolhidas, filtro)} />
-                                {:else if tipoPdfLista === 'discente'}
-                                    <RelatorioDiscenteListas {config} cursos={listasCursos} podeGerir={config.podeGerir === true} />
-                                {:else if tipoPdfLista === 'unidade'}
-                                    <RelatorioUnidadeListas {config} cursos={listasCursos} />
-                                {:else}
-                                    {#key 'docente'}
-                                        <RelatorioUnidadeListas {config} cursos={listasCursos} modo="docente" />
-                                    {/key}
-                                {/if}
-                            </div>
-                        </section>
-                        {/if}
                         <!-- Detalhes da lista: embaixo da tabela de Cadastrados. -->
                         {@render detalheRegistroPagina()}
                     {:else if modo === 'diario'}
-                        <!-- Relatório do plano por evento (Diário de aprendizagem):
-                             filtros, indicadores, eventos com o plano de cada discente, CSV e
-                             PDF num componente próprio — não é registro com fluxo. -->
-                        <PainelPlanoEventos eventos={diarios} />
+                        <!-- Relatório de diário de aprendizagem: no padrão do relatório de
+                             avisos (bottom navigation com Indicadores, accordions de
+                             indicadores e de cadastrados, detalhe embaixo da tabela e
+                             Excluir selecionados do Gestor), num componente próprio —
+                             não é registro com fluxo. -->
+                        <PainelPlanoEventos eventos={diarios}
+                            config={{ apiUrl: config.apiUrl, sesskey: config.sesskey }}
+                            podeGerir={config.podeGerir === true}
+                            aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
+                            aoAtualizar={atualizarRelatorios}>
+                            {#snippet extras()}
+                                {#if integracaoProgramacaoDiario}
+                                    <IntegracaoProgramacaoDiario dados={integracaoProgramacaoDiario}
+                                        escopo="todas as programações autorizadas" />
+                                {/if}
+                            {/snippet}
+                        </PainelPlanoEventos>
                     {:else if modo === 'rotina'}
                         {#if cadastradosAbertos || listasFixasVisiveis}
                         <section id="gs-lista-rotinas" class="sys-cartao" aria-label="Diários de rotina cadastrados">
@@ -4161,9 +4092,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
                                 textoVazio={textoVazioProgramacao}
                                 selecionadas={programacoesSelecionadas}
-                                todasMarcadas={todasProgramacoesMarcadas}
                                 contagemExportacao={programacoesDaExportacao.length}
-                                aoAlternarTodas={() => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, filtradasProgramacoes.map((item) => item.id)); }}
+                                aoAlternarTodas={(ids) => { programacoesSelecionadas = alternarLote(programacoesSelecionadas, ids); }}
                                 aoAlternar={(id) => { programacoesSelecionadas = alternarSelecionado(programacoesSelecionadas, id); }}
                                 aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao}
                                 excluindo={excluindoAvisos}
@@ -4182,7 +4112,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <div class="sys-cartao-corpo">
                                 <div class="gs-detalhe-pagina-cabecalho">
                                     <h3 id="gs-relatorio-programacao-detalhe-titulo">
-                                        {programacaoDetalhe?.agenda.name ?? 'Programação'}
+                                        Detalhes da programação
                                     </h3>
                                     <button type="button"
                                         class="sys-botao sys-botao-contorno sys-botao-sm"
@@ -4190,7 +4120,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                                 {#if programacaoDetalhe}
                                     <p class="sys-muted">
-                                        {programacaoDetalhe.agenda.title} · {programacaoDetalhe.modalidade.name}
+                                        {programacaoDetalhe.agenda.name} · {programacaoDetalhe.modalidade.name}
                                     </p>
                                 {/if}
                         <DetalheProgramacao detalhe={programacaoDetalhe}
@@ -4572,6 +4502,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         aoAviso={(tipo, texto) => toasts?.mostrar(tipo, texto)}
         aoFechar={fecharTarefaAviso}
         aoAtualizar={tarefaAvisoAtualizada} />
+{/if}
+
+{#if listasImpressao.length && filtroImpressao}
+    <!-- "Relatório em PDF" (Presença por dia): fichas de presença à instrução do
+         modelo listaPresencaPDF.odt (uma por dia e agenda), disparado a partir do
+         Relatório geral. `use:portal` move o bloco para o fim do <body> durante a impressão. -->
+    <section class="gs-relatorio-impressao gs-impressao-fichas" use:portal
+        aria-label="Fichas de presença à instrução para impressão">
+        <FichaPresencaPdf fichas={fichasPdf} curso={filtroImpressao.curso} turma={filtroImpressao.turma} />
+    </section>
 {/if}
 
 <ToastStack bind:this={toasts} />

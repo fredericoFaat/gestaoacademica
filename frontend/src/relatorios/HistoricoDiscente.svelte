@@ -10,14 +10,14 @@
         ChevronRightOutline,
         ClipboardCheckOutline,
         ClipboardListOutline,
-        DotsHorizontalOutline,
+        CloseOutline,
         EditOutline,
         ExclamationCircleOutline,
         GraduationCapOutline,
         HomeOutline,
         LayersOutline,
         QuestionCircleOutline,
-        UserCircleOutline,
+        UserGraduateOutline,
         UserOutline,
         UsersGroupOutline,
     } from 'flowbite-svelte-icons';
@@ -34,25 +34,33 @@
     import EChart from '../lib/graficos/EChart.svelte';
     import { tema } from '../lib/graficos/tema';
     import PainelFrequenciaDiscente from './paineis/PainelFrequenciaDiscente.svelte';
-    import type { FrequenciaUnidade, PresencaDiscente, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
+    import type { FrequenciaUnidade, RegraFrequencia } from './paineis/PainelFrequenciaDiscente.svelte';
+    import RelatorioDiscenteListas from './paineis/RelatorioDiscenteListas.svelte';
+    import type { LinhaPresencaDiscente, ResumoPresencaDiscente } from './paineis/RelatorioDiscenteListas.svelte';
     import type { RelatorioQuestionarios } from './questionarios/tipos';
 
     /**
-     * Relatório discente (§1 / Painel Educacional do Discente): visão consolidada
-     * por discente, curso acadêmico e unidade didática, organizada em Visão Geral
-     * e seções dedicadas (Frequência, Programação, Plano de Aprendizagem, Ementas
-     * e Conteúdos, Diários de Aprendizagem, Diários de Rotina, Questionários e
-     * Avaliações e Notas). Somente leitura.
+     * Relatório discente (§1): visão consolidada por discente, curso acadêmico e
+     * unidade didática no padrão de UI Moderno adotado nos itens de Gestão
+     * (`gs-md-*` de `styles/theme.css`: cabeçalho azul-marinho, coluna lateral
+     * cinza com filtros e dados do discente, abas quadradas e painéis planos),
+     * organizada em Visão Geral e seções dedicadas (Frequência, Presença por
+     * discente, Programação, Plano de Aprendizagem, Ementas e Conteúdos, Diários
+     * de Aprendizagem, Diários de Rotina, Questionários e Avaliações e Notas).
      */
     let {
         config,
+        podeGerir = false,
         naPagina = false,
+        embutido = false,
         aoFechar = () => {},
     }: {
         config: ConfigApp;
         podeGerir?: boolean;
         mostrarDiagnostico?: boolean;
         naPagina?: boolean;
+        /** Embutido no Relatório geral: omite a casca `.gs-md` e o cabeçalho azul-marinho externos. */
+        embutido?: boolean;
         aoFechar?: () => void;
     } = $props();
 
@@ -60,6 +68,7 @@
     type SecaoRelatorio =
         | 'geral'
         | 'frequencia'
+        | 'presenca_discente'
         | 'programacao'
         | 'plano'
         | 'ementas'
@@ -71,6 +80,7 @@
     const SECOES: { chave: SecaoRelatorio; rotulo: string }[] = [
         { chave: 'geral', rotulo: 'Visão Geral' },
         { chave: 'frequencia', rotulo: 'Frequência' },
+        { chave: 'presenca_discente', rotulo: 'Presença por discente' },
         { chave: 'programacao', rotulo: 'Programação' },
         { chave: 'plano', rotulo: 'Plano de Aprendizagem' },
         { chave: 'ementas', rotulo: 'Ementas e Conteúdos' },
@@ -250,8 +260,8 @@
         curso: string;
         unidades: FrequenciaUnidade[];
         projetos: RegraFrequencia[];
-        resumo: { listas: number; presencas: number; ausencias: number; percentual: number | null };
-        listas: PresencaDiscente[];
+        resumo: ResumoPresencaDiscente;
+        listas: LinhaPresencaDiscente[];
     }
 
     interface ItemRotulo {
@@ -289,6 +299,8 @@
         itens: PlanoItem[];
         progresso: Record<number, Record<number, { feitos: number; total: number }>>;
         competencias: Record<number, { id: number; titulo: string; sigla: string }[]>;
+        /** Contextos ocupacionais de cada conteúdo curricular (a relação gravada). */
+        contextos?: Record<number, { id: number; titulo: string; sigla: string }[]>;
     }
 
     interface Diario {
@@ -391,6 +403,7 @@
 
     let painel = $state<HTMLElement>();
     let secao = $state<SecaoRelatorio>('geral');
+    let botoesAba = $state<HTMLButtonElement[]>([]);
     let usuarios = $state<Usuario[]>([]);
     let carregandoUsuarios = $state(true);
     let usuarioId = $state(0);
@@ -541,11 +554,23 @@
             return base;
         }
         return base
-            .map((item) => ({
-                ...item,
-                unidades: item.unidades.filter((u) => u.id === unidadeFiltro),
-                listas: item.listas.filter((l) => (l.unidadeids ?? []).includes(unidadeFiltro)),
-            }))
+            .map((item) => {
+                const unidades = item.unidades.filter((u) => u.id === unidadeFiltro);
+                const listas = item.listas.filter((l) => (l.unidadeids ?? []).includes(unidadeFiltro));
+                const presencas = listas.filter((l) => l.presenca === 'P').length;
+                const ausencias = listas.filter((l) => l.presenca === 'A').length;
+                return {
+                    ...item,
+                    unidades,
+                    listas,
+                    resumo: {
+                        listas: listas.length,
+                        presencas,
+                        ausencias,
+                        percentual: unidades[0]?.percentual ?? null,
+                    },
+                };
+            })
             .filter((item) => item.unidades.length > 0);
     });
 
@@ -1016,27 +1041,48 @@
         }));
     });
 
-    // ---- KPIs e período do banner ----
+    // ---- KPIs e período do recorte ----
 
-    let resumoFrequenciaTexto = $derived.by(() => {
+    let resumoFrequenciaNumero = $derived.by((): number | null => {
         if (frequenciasFiltradas.length === 0) {
-            return SEM_DATA;
+            return null;
         }
         if (unidadeFiltro > 0) {
             const itens = frequenciasFiltradas.flatMap((f) => f.unidades).filter((u) => u.percentual !== null);
             if (itens.length === 0) {
-                return SEM_DATA;
+                return null;
             }
             const media = itens.reduce((s, u) => s + (u.percentual ?? 0), 0) / itens.length;
-            return `${String(Math.round(media * 10) / 10).replace('.', ',')}%`;
+            return Math.round(media * 10) / 10;
         }
         const comPct = frequenciasFiltradas.filter((f) => f.resumo.percentual !== null);
         if (comPct.length === 0) {
-            return SEM_DATA;
+            return null;
         }
         const media = comPct.reduce((s, f) => s + (f.resumo.percentual ?? 0), 0) / comPct.length;
-        return `${String(Math.round(media * 10) / 10).replace('.', ',')}%`;
+        return Math.round(media * 10) / 10;
     });
+
+    let resumoFrequenciaTexto = $derived(
+        resumoFrequenciaNumero === null ? SEM_DATA : `${String(resumoFrequenciaNumero).replace('.', ',')}%`,
+    );
+
+    let frequenciaEmAlerta = $derived(
+        frequenciasFiltradas.some((f) => f.unidades.some((u) => u.situacao === 'abaixo' || u.situacao === 'alerta')),
+    );
+
+    function contagemSecao(chave: SecaoRelatorio): number | null {
+        if (!relatorio) return null;
+        if (chave === 'presenca_discente') {
+            return frequenciasFiltradas.reduce((soma, item) => soma + item.listas.length, 0);
+        }
+        if (chave === 'programacao') return programacaoFiltrada.length;
+        if (chave === 'diarios') return diariosFiltrados.length;
+        if (chave === 'rotinas') return totalRegistrosRotinaFiltrados;
+        if (chave === 'questionarios') return totalTentativasFiltradas;
+        if (chave === 'avaliacoes') return linhasAvaliacoes.length;
+        return null;
+    }
 
     let avaliacoesComNotaCount = $derived(
         linhasAvaliacoes.filter((l) => !l.isNotaUnidade && l.nota !== null).length,
@@ -1120,6 +1166,28 @@
         relatorio = resposta.relatorio;
     }
 
+    /** Recarrega o relatório do mesmo discente sem limpar filtros nem desmontar a aba ativa. */
+    async function recarregarSilencioso(): Promise<void> {
+        const alvo = usuarioId;
+        if (!alvo) {
+            return;
+        }
+        const resposta = await operationApi<{ relatorio: Relatorio }>(
+            config.apiUrl,
+            config.sesskey,
+            'historico_relatorio',
+            { userid: alvo },
+        );
+        if (alvo !== usuarioId) {
+            return;
+        }
+        if (!resposta.ok) {
+            erro = resposta.error;
+            return;
+        }
+        relatorio = resposta.relatorio;
+    }
+
     function escolherUsuario(evento: Event): void {
         usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
         void carregar();
@@ -1139,6 +1207,27 @@
     function escolherUnidadeFiltro(evento: Event): void {
         unidadeFiltro = Number((evento.currentTarget as HTMLSelectElement).value);
         resetarPaginas();
+    }
+
+    function limparFiltros(): void {
+        cursoFiltro = 0;
+        unidadeFiltro = 0;
+        incluirRotinasGerais = false;
+        resetarPaginas();
+    }
+
+    /** Abas com setas, Home e End (padrão WAI-ARIA de tablist da Gestão, §17). */
+    async function teclarAba(evento: KeyboardEvent, indice: number): Promise<void> {
+        const total = SECOES.length;
+        const proximo = evento.key === 'ArrowRight' ? (indice + 1) % total
+            : evento.key === 'ArrowLeft' ? (indice - 1 + total) % total
+                : evento.key === 'Home' ? 0
+                    : evento.key === 'End' ? total - 1 : -1;
+        if (proximo < 0) return;
+        evento.preventDefault();
+        secao = SECOES[proximo].chave;
+        await tick();
+        botoesAba[proximo]?.focus();
     }
 
     // ---- Formatadores auxiliares ----
@@ -1272,6 +1361,7 @@
 {#snippet iconeSecao(chave: SecaoRelatorio)}
     {#if chave === 'geral'}<HomeOutline />
     {:else if chave === 'frequencia'}<ClipboardCheckOutline />
+    {:else if chave === 'presenca_discente'}<UserGraduateOutline />
     {:else if chave === 'programacao'}<CalendarWeekOutline />
     {:else if chave === 'plano'}<BookOpenOutline />
     {:else if chave === 'ementas'}<LayersOutline />
@@ -1283,91 +1373,95 @@
 
 {#snippet visaoGeral()}
     {#if relatorio}
-        <!-- 6 KPIs principais -->
-        <div class="gs-hd-kpis" role="region" aria-label="Indicadores do discente">
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-azul" onclick={() => trocarSecao('programacao')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><CalendarWeekOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">Eventos programados</span>
+        <!-- 6 KPIs principais no padrão de indicadores da Gestão (.gs-md-indicadores) -->
+        <div class="gs-md-indicadores gs-hd-indicadores" role="region" aria-label="Indicadores do discente">
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                onclick={() => trocarSecao('programacao')}>
+                <span class="gs-hd-ind-dt">
+                    <CalendarWeekOutline />
+                    <span>Eventos programados</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">{programacaoFiltrada.length}</strong>
+                <span class="gs-hd-ind-dd">{programacaoFiltrada.length}</span>
             </button>
 
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-verde" onclick={() => trocarSecao('frequencia')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><UsersGroupOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">Frequência</span>
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                class:gs-hd-ind-aviso={frequenciaEmAlerta}
+                class:gs-hd-ind-sucesso={!frequenciaEmAlerta && resumoFrequenciaNumero !== null}
+                onclick={() => trocarSecao('frequencia')}>
+                <span class="gs-hd-ind-dt">
+                    <UsersGroupOutline />
+                    <span>Frequência</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">{resumoFrequenciaTexto}</strong>
+                <span class="gs-hd-ind-dd">{resumoFrequenciaTexto}</span>
             </button>
 
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-roxo" onclick={() => trocarSecao('diarios')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><BookOpenOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">Diários de aprendizagem</span>
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                onclick={() => trocarSecao('diarios')}>
+                <span class="gs-hd-ind-dt">
+                    <BookOpenOutline />
+                    <span>Diários de aprendizagem</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">{diariosFiltrados.length}</strong>
+                <span class="gs-hd-ind-dd">{diariosFiltrados.length}</span>
             </button>
 
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-ambar" onclick={() => trocarSecao('rotinas')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><ClipboardListOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">Registros de rotina</span>
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                onclick={() => trocarSecao('rotinas')}>
+                <span class="gs-hd-ind-dt">
+                    <ClipboardListOutline />
+                    <span>Registros de rotina</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">{totalRegistrosRotinaFiltrados}</strong>
+                <span class="gs-hd-ind-dd">{totalRegistrosRotinaFiltrados}</span>
             </button>
 
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-info" onclick={() => trocarSecao('questionarios')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><QuestionCircleOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">Tentativas em questionários</span>
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                onclick={() => trocarSecao('questionarios')}>
+                <span class="gs-hd-ind-dt">
+                    <QuestionCircleOutline />
+                    <span>Tentativas em questionários</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">{totalTentativasFiltradas}</strong>
+                <span class="gs-hd-ind-dd">{totalTentativasFiltradas}</span>
             </button>
 
-            <button type="button" class="gs-hd-kpi gs-hd-kpi-rosa" onclick={() => trocarSecao('avaliacoes')}>
-                <span class="gs-hd-kpi-topo">
-                    <span class="gs-hd-kpi-icone" aria-hidden="true"><ChartMixedOutline /></span>
-                    <span class="gs-hd-kpi-rotulo">
-                        {unidadeFiltro > 0 ? 'Nota da unidade' : 'Avaliações com nota'}
-                    </span>
+            <button type="button" class="gs-md-indicador gs-hd-indicador-btn"
+                onclick={() => trocarSecao('avaliacoes')}>
+                <span class="gs-hd-ind-dt">
+                    <ChartMixedOutline />
+                    <span>{unidadeFiltro > 0 ? 'Nota da unidade' : 'Avaliações com nota'}</span>
                 </span>
-                <strong class="gs-hd-kpi-valor">
+                <span class="gs-hd-ind-dd">
                     {unidadeFiltro > 0 ? formatarNota(kpiNotaUnidade) : avaliacoesComNotaCount}
-                </strong>
+                </span>
             </button>
         </div>
 
-        <!-- Grade principal: Programação (esquerda) + 3 cards resumo (direita) -->
+        <!-- Grade principal: Programação (esquerda) + 3 quadros resumo (direita) -->
         <div class="gs-hd-grade">
-            <section class="sys-cartao gs-hd-cartao gs-hd-area-tabela" aria-labelledby="gs-hd-prog-titulo">
-                <div class="gs-hd-cartao-cabecalho">
-                    <h3 id="gs-hd-prog-titulo" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+            <section class="gs-md-painel gs-hd-bloco gs-hd-area-tabela" aria-labelledby="gs-hd-prog-titulo">
+                <div class="gs-hd-bloco-cabecalho">
+                    <h5 id="gs-hd-prog-titulo" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><CalendarWeekOutline /></span>
                         <span>Programação da unidade didática e eventos</span>
-                    </h3>
-                    <div class="gs-hd-cartao-acoes">
-                        <div class="gs-hd-toggle" role="group" aria-label="Filtro de período dos eventos">
+                    </h5>
+                    <div class="gs-hd-bloco-acoes">
+                        <div class="gs-md-abas gs-hd-toggle" role="group" aria-label="Filtro de período dos eventos">
                             <button type="button"
-                                class="gs-hd-toggle-btn"
+                                class="gs-md-aba gs-hd-aba-sm"
                                 aria-pressed={modoEventosEfetivo === 'proximos'}
                                 onclick={() => { preferenciaEventos = 'proximos'; paginaResumoEventos = 1; }}>
                                 <CalendarWeekOutline />
                                 <span>Próximos eventos</span>
                             </button>
                             <button type="button"
-                                class="gs-hd-toggle-btn"
+                                class="gs-md-aba gs-hd-aba-sm"
                                 aria-pressed={modoEventosEfetivo === 'todos'}
                                 onclick={() => { preferenciaEventos = 'todos'; paginaResumoEventos = 1; }}>
                                 <CalendarMonthOutline />
                                 <span>Todos os eventos</span>
                             </button>
                         </div>
-                        <button type="button" class="gs-hd-btn-mais"
-                            aria-label="Abrir seção Programação completa"
-                            title="Ver programação completa"
+                        <button type="button" class="gs-md-botao gs-md-botao-contorno gs-hd-btn-compacto"
                             onclick={() => trocarSecao('programacao')}>
-                            <DotsHorizontalOutline />
+                            Ver todos
                         </button>
                     </div>
                 </div>
@@ -1380,7 +1474,7 @@
                                 : 'Nenhum evento programado para este recorte.'}
                         </p>
                         {#if modoEventosEfetivo === 'proximos' && programacaoFiltrada.length > 0}
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            <button type="button" class="gs-md-botao gs-md-botao-contorno gs-hd-btn-compacto"
                                 onclick={() => { preferenciaEventos = 'todos'; paginaResumoEventos = 1; }}>
                                 Mostrar todos os eventos ({programacaoFiltrada.length})
                             </button>
@@ -1419,7 +1513,7 @@
                                             <div class="gs-hd-unidades-celula">
                                                 {#if ev.unidades.length > 0}
                                                     {#each ev.unidades as u (u.id)}
-                                                        <span class="gs-hd-pill-unidade">{rotuloUnidadeRef(u)}</span>
+                                                        <span class="gs-hd-tag-unidade">{rotuloUnidadeRef(u)}</span>
                                                     {/each}
                                                 {:else}
                                                     <span class="sys-muted">{SEM_DATA}</span>
@@ -1438,7 +1532,7 @@
                                             </span>
                                         </td>
                                         <td>
-                                            <span class="gs-hd-registro-pill" class:gs-hd-registro-ok={ev.temlista}>
+                                            <span class="gs-hd-registro-tag" class:gs-hd-registro-ok={ev.temlista}>
                                                 {#if ev.temlista}
                                                     <CheckCircleOutline />
                                                 {/if}
@@ -1495,21 +1589,21 @@
                 {/if}
             </section>
 
-            <!-- Coluna lateral direita -->
-            <div class="gs-hd-lateral">
-                <!-- Card: Frequência da unidade didática -->
-                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-freq-titulo">
-                    <div class="gs-hd-cartao-cabecalho">
-                        <h3 id="gs-hd-freq-titulo" class="gs-hd-cartao-titulo">
-                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+            <!-- Coluna resumo à direita -->
+            <div class="gs-hd-resumo-col">
+                <!-- Quadro: Frequência da unidade didática -->
+                <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-hd-freq-titulo">
+                    <div class="gs-hd-bloco-cabecalho">
+                        <h5 id="gs-hd-freq-titulo" class="gs-hd-bloco-titulo">
+                            <span class="gs-hd-bloco-icone" aria-hidden="true"><ChartMixedOutline /></span>
                             <span>Frequência da unidade didática</span>
-                        </h3>
+                        </h5>
                         <button type="button" class="gs-hd-link" onclick={() => trocarSecao('frequencia')}>
                             Detalhes <ChevronRightOutline />
                         </button>
                     </div>
                     {#if frequenciaUnidadesResumo.length === 0}
-                        <p class="sys-vazio">Nenhuma frequência apurada para este recorte.</p>
+                        <p class="gs-md-vazio">Nenhuma frequência apurada para este recorte.</p>
                     {:else}
                         <ul class="gs-hd-freq-lista">
                             {#each frequenciaUnidadesResumo as item (item.id)}
@@ -1518,11 +1612,11 @@
                                         <span class="gs-hd-freq-nome">{item.rotulo}</span>
                                         <strong class="gs-hd-freq-pct">{formatarPercentual(item.percentual)}</strong>
                                     </div>
-                                    <div class="gs-hd-barra-trilha" role="progressbar"
+                                    <div class="gs-md-progresso gs-hd-barra-trilha" role="progressbar"
                                         aria-valuemin="0" aria-valuemax="100"
                                         aria-valuenow={item.percentual ?? 0}
                                         aria-label={`Frequência em ${item.rotulo}`}>
-                                        <span class="gs-hd-barra-fill {classeBarraFrequencia(item.situacao)}"
+                                        <span class="gs-md-progresso-barra {classeBarraFrequencia(item.situacao)}"
                                             style:width={`${Math.min(100, Math.max(0, item.percentual ?? 0))}%`}></span>
                                     </div>
                                 </li>
@@ -1531,16 +1625,16 @@
                     {/if}
                 </section>
 
-                <!-- Card: Ausências por motivo -->
-                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-ausencias-titulo">
-                    <div class="gs-hd-cartao-cabecalho">
-                        <h3 id="gs-hd-ausencias-titulo" class="gs-hd-cartao-titulo">
-                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ExclamationCircleOutline /></span>
+                <!-- Quadro: Ausências por motivo -->
+                <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-hd-ausencias-titulo">
+                    <div class="gs-hd-bloco-cabecalho">
+                        <h5 id="gs-hd-ausencias-titulo" class="gs-hd-bloco-titulo">
+                            <span class="gs-hd-bloco-icone" aria-hidden="true"><ExclamationCircleOutline /></span>
                             <span>Ausências por motivo</span>
-                        </h3>
+                        </h5>
                     </div>
                     {#if totalAusenciasResumo === 0}
-                        <p class="sys-vazio">Nenhuma ausência registrada neste recorte.</p>
+                        <p class="gs-md-vazio">Nenhuma ausência registrada neste recorte.</p>
                     {:else}
                         <div class="gs-hd-ausencias-grid">
                             <div class="gs-hd-donut">
@@ -1566,24 +1660,29 @@
                     {/if}
                 </section>
 
-                <!-- Card: Avaliações e notas -->
-                <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-hd-notas-titulo">
-                    <div class="gs-hd-cartao-cabecalho">
-                        <h3 id="gs-hd-notas-titulo" class="gs-hd-cartao-titulo">
-                            <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                <!-- Quadro: Avaliações e notas -->
+                <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-hd-notas-titulo">
+                    <div class="gs-hd-bloco-cabecalho">
+                        <h5 id="gs-hd-notas-titulo" class="gs-hd-bloco-titulo">
+                            <span class="gs-hd-bloco-icone" aria-hidden="true"><ChartMixedOutline /></span>
                             <span>Avaliações e notas</span>
-                        </h3>
+                        </h5>
+                        <button type="button" class="gs-hd-link" onclick={() => trocarSecao('avaliacoes')}>
+                            Ver todas <ChevronRightOutline />
+                        </button>
                     </div>
                     {#if avaliacoesResumo.length === 0}
-                        <p class="sys-vazio">Nenhuma avaliação ou nota para este recorte.</p>
+                        <p class="gs-md-vazio">Nenhuma avaliação ou nota para este recorte.</p>
                     {:else}
-                        <ul class="gs-hd-notas-lista">
+                        <ul class="gs-md-usados">
                             {#each avaliacoesResumo as item (item.chave)}
                                 <li>
-                                    <button type="button" class="gs-hd-nota-item" onclick={() => trocarSecao('avaliacoes')}>
+                                    <button type="button" class="gs-hd-nota-item"
+                                        class:gs-hd-nota-item-ok={item.nota !== null}
+                                        onclick={() => trocarSecao('avaliacoes')}>
                                         <span class="gs-hd-nota-nome">{item.rotulo}</span>
                                         <span class="gs-hd-nota-valor-wrap">
-                                            <span class="gs-hd-nota-pill" class:gs-hd-nota-preenchida={item.nota !== null}>
+                                            <span class="gs-hd-nota-tag" class:gs-hd-nota-preenchida={item.nota !== null}>
                                                 {formatarNota(item.nota)}
                                             </span>
                                             <ChevronRightOutline />
@@ -1601,17 +1700,13 @@
 
 {#snippet secaoFrequencia()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-frequencia">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-frequencia">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-frequencia" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
+                    <h5 id="gs-historico-frequencia" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><ClipboardCheckOutline /></span>
                         <span>Frequência da unidade didática</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Percentual de presença pela carga horária da unidade, regra do projeto pedagógico, horas
-                        presentes/ausentes e ausências por motivo.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if frequenciasFiltradas.length === 0}
@@ -1629,17 +1724,13 @@
             {/if}
         </section>
 
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-listas">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-listas">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-listas" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                    <h5 id="gs-historico-listas" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><ClipboardListOutline /></span>
                         <span>Listas de presença ({listasFiltradas.length})</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Presença (com retificação quando houver), motivo de ausência, observação do discente, eventos,
-                        responsável pelos motivos, docente designado, fluxo e pareceres.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if listasFiltradas.length === 0}
@@ -1740,19 +1831,47 @@
     {/if}
 {/snippet}
 
+{#snippet secaoPresencaDiscente()}
+    {#if relatorio}
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-presenca-discente">
+            <div class="gs-hd-bloco-cabecalho">
+                <div>
+                    <h5 id="gs-historico-presenca-discente" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><UserGraduateOutline /></span>
+                        <span>Presença por discente</span>
+                    </h5>
+                </div>
+            </div>
+            {#if frequenciasFiltradas.length === 0}
+                <p class="sys-vazio">Nenhuma presença registrada para este recorte.</p>
+            {:else}
+                {#each frequenciasFiltradas as item (item.cursoid)}
+                    {#key `${relatorio.usuario.id}-${item.cursoid}`}
+                        <RelatorioDiscenteListas
+                            {config}
+                            usuario={relatorio.usuario}
+                            cursoNome={frequenciasFiltradas.length > 1 ? item.curso : ''}
+                            resumo={item.resumo}
+                            listas={item.listas}
+                            {podeGerir}
+                            idBase={`gs-hd-presenca-discente-${item.cursoid}`}
+                            aoRetificar={recarregarSilencioso} />
+                    {/key}
+                {/each}
+            {/if}
+        </section>
+    {/if}
+{/snippet}
+
 {#snippet secaoProgramacao()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-programacao">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-programacao">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-programacao" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+                    <h5 id="gs-historico-programacao" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><CalendarWeekOutline /></span>
                         <span>Programação da unidade didática e eventos ({programacaoFiltrada.length})</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Eventos programados visíveis ao discente no recorte selecionado, com agenda, modalidade de horário,
-                        docentes, subturmas e registros vinculados.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if programacaoFiltrada.length === 0}
@@ -1827,18 +1946,16 @@
 
 {#snippet secaoPlano()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-plano">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-plano">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-plano" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><BookOpenOutline /></span>
+                    <h5 id="gs-historico-plano" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><BookOpenOutline /></span>
                         <span>Plano de aprendizagem da unidade didática</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Cronograma de instruções planejadas e situação acadêmica automática por unidade didática.
-                    </p>
+                    </h5>
                 </div>
-                <button type="button" class="gs-hd-link" onclick={() => trocarSecao('ementas')}>
+                <button type="button" class="gs-md-botao gs-md-botao-contorno gs-hd-btn-compacto"
+                    onclick={() => trocarSecao('ementas')}>
                     Ementas e conteúdos <ChevronRightOutline />
                 </button>
             </div>
@@ -1965,17 +2082,13 @@
 
 {#snippet secaoEmentas()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-ementas">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-ementas">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-ementas" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><LayersOutline /></span>
+                    <h5 id="gs-historico-ementas" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><LayersOutline /></span>
                         <span>Ementas e conteúdos curriculares</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Progresso de ementas, conteúdos curriculares, competências vinculadas e situação acadêmica
-                        automática.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if unidadesRecorte.length === 0}
@@ -2016,9 +2129,6 @@
                                     <div class="gs-historico-ementa-topo">
                                         <span class="gs-historico-nome">
                                             {ementa.nome}
-                                            {#if ementa.descricao}
-                                                <small class="gs-historico-descricao">{ementa.descricao}</small>
-                                            {/if}
                                         </span>
                                         <Selo tom={tomSituacao(ementa.situacao)} tamanho="sm">
                                             {ROTULOS_SITUACAO[ementa.situacao]}
@@ -2032,7 +2142,7 @@
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Conteúdo curricular</th>
-                                                        <th scope="col">Competências</th>
+                                                        <th scope="col">Contextos ocupacionais</th>
                                                         <th scope="col">Progresso</th>
                                                         <th scope="col">Situação</th>
                                                     </tr>
@@ -2040,7 +2150,7 @@
                                                 <tbody>
                                                     {#each ementa.conteudos as conteudo (conteudo.id)}
                                                         {@const prog = progressoUnidade[conteudo.id]}
-                                                        {@const comps = relatorio.planos?.competencias?.[conteudo.id] ?? []}
+                                                        {@const ctxs = relatorio.planos?.contextos?.[conteudo.id] ?? []}
                                                         <TableBodyRow>
                                                             <td>
                                                                 {conteudo.nome}
@@ -2054,8 +2164,8 @@
                                                                 {/if}
                                                             </td>
                                                             <td>
-                                                                {comps.length > 0
-                                                                    ? comps.map((c) => c.sigla ? `${c.sigla} — ${c.titulo}` : c.titulo).join(' · ')
+                                                                {ctxs.length > 0
+                                                                    ? ctxs.map((c) => c.sigla ? `${c.sigla} — ${c.titulo}` : c.titulo).join(' · ')
                                                                     : SEM_DATA}
                                                             </td>
                                                             <td>
@@ -2084,17 +2194,13 @@
 
 {#snippet secaoDiarios()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-diarios">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-diarios">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-diarios" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><EditOutline /></span>
+                    <h5 id="gs-historico-diarios" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><EditOutline /></span>
                         <span>Diários de aprendizagem ({diariosFiltrados.length})</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Registros do Diário de aprendizagem do discente em cada evento: observação, fatos observados,
-                        metodologias, ementas, conteúdos e autor.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if diariosFiltrados.length === 0}
@@ -2172,17 +2278,13 @@
 
 {#snippet secaoRotinas()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-rotinas">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-rotinas">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-rotinas" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ClipboardListOutline /></span>
+                    <h5 id="gs-historico-rotinas" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><ClipboardListOutline /></span>
                         <span>Diários de rotina ({totalRegistrosRotinaFiltrados} registro(s))</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Diários de rotina dos cursos do discente com registros da sua turma/subturma e unidade didática,
-                        incluindo legendas, fluxo e pareceres.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if existemRotinasGeraisSemUnidade}
@@ -2289,17 +2391,13 @@
 
 {#snippet secaoQuestionarios()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-questionarios">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-questionarios">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-questionarios" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><QuestionCircleOutline /></span>
+                    <h5 id="gs-historico-questionarios" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><QuestionCircleOutline /></span>
                         <span>Questionários ({totalTentativasFiltradas} tentativa(s))</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Tentativas finalizadas nos questionários do Moodle vinculados ao recorte, com o acerto e a
-                        pontuação de cada questão.
-                    </p>
+                    </h5>
                 </div>
             </div>
             <p class="sys-muted gs-historico-nota">
@@ -2375,16 +2473,13 @@
 
 {#snippet secaoAvaliacoes()}
     {#if relatorio}
-        <section class="sys-cartao gs-hd-cartao" aria-labelledby="gs-historico-avaliacoes">
-            <div class="gs-hd-cartao-cabecalho">
+        <section class="gs-md-painel gs-hd-bloco" aria-labelledby="gs-historico-avaliacoes">
+            <div class="gs-hd-bloco-cabecalho">
                 <div>
-                    <h3 id="gs-historico-avaliacoes" class="gs-hd-cartao-titulo">
-                        <span class="gs-hd-cartao-icone" aria-hidden="true"><ChartMixedOutline /></span>
+                    <h5 id="gs-historico-avaliacoes" class="gs-hd-bloco-titulo">
+                        <span class="gs-hd-bloco-icone" aria-hidden="true"><ChartMixedOutline /></span>
                         <span>Avaliações da unidade didática e notas obtidas</span>
-                    </h3>
-                    <p class="gs-hd-cartao-sub">
-                        Avaliações previstas no currículo da unidade didática e notas lançadas no Livro de notas.
-                    </p>
+                    </h5>
                 </div>
             </div>
             {#if linhasAvaliacoes.length === 0}
@@ -2430,7 +2525,7 @@
                                     <td>{linha.quizzes.length > 0 ? linha.quizzes.join(', ') : SEM_DATA}</td>
                                     <td>
                                         {#if linha.nota !== null}
-                                            <span class="gs-hd-nota-pill gs-hd-nota-preenchida">
+                                            <span class="gs-hd-nota-tag gs-hd-nota-preenchida">
                                                 {formatarNota(linha.nota)}
                                             </span>
                                         {:else}
@@ -2447,161 +2542,238 @@
     {/if}
 {/snippet}
 
-{#snippet corpo()}
-    <div class="gs-hd-shell">
-        <!-- Barra lateral do Painel Educacional do Discente -->
-        <aside class="gs-hd-sidebar">
-            <div class="gs-hd-marca">
-                <span class="gs-hd-marca-icone" aria-hidden="true"><GraduationCapOutline /></span>
-                <span class="gs-hd-marca-titulo">Relatório<br />Discente</span>
-            </div>
+{#snippet miolo()}
+    {#if erro}
+        <div class="gs-md-avisos">
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
+        </div>
+    {/if}
 
-            <nav class="gs-hd-nav" aria-label="Seções do relatório discente">
-                {#each SECOES as item (item.chave)}
-                    <button type="button" class="gs-hd-nav-item"
-                        class:gs-hd-nav-ativo={secao === item.chave}
-                        aria-current={secao === item.chave ? 'page' : undefined}
-                        onclick={() => trocarSecao(item.chave)}>
-                        <span class="gs-hd-nav-icone" aria-hidden="true">{@render iconeSecao(item.chave)}</span>
-                        <span class="gs-hd-nav-rotulo">{item.rotulo}</span>
-                    </button>
-                {/each}
-            </nav>
-
-            <span class="gs-hd-sidebar-marca-dagua" aria-hidden="true"><GraduationCapOutline /></span>
-        </aside>
-
-        <!-- Área principal -->
-        <div class="gs-hd-main">
-            <header class="gs-hd-cabecalho">
-                <h2 class="gs-hd-titulo">Relatório Discente</h2>
-                <p class="gs-hd-subtitulo">
-                    Acompanhe a programação, frequência, planos, diários, questionários e avaliações.
-                </p>
-            </header>
-
-            <!-- Barra de filtros (Discente, Curso acadêmico, Unidade didática) -->
-            <section class="sys-cartao gs-hd-filtros-card" aria-label="Filtros do relatório discente">
-                <div class="gs-hd-filtros">
-                    <label class="gs-hd-filtro-campo">
-                        <span class="gs-hd-filtro-rotulo">
-                            <UserOutline />
-                            <span>Discente</span>
-                        </span>
-                        <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
-                            disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
-                            <option value={0}>Selecione um discente</option>
-                            {#each usuarios as usuario (usuario.id)}
-                                <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
-                            {/each}
-                        </select>
-                    </label>
-
-                    <label class="gs-hd-filtro-campo">
-                        <span class="gs-hd-filtro-rotulo">
-                            <GraduationCapOutline />
-                            <span>Curso acadêmico</span>
-                        </span>
-                        <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
-                            disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
-                            aria-label="Curso acadêmico do discente">
-                            <option value={0}>Todos os cursos</option>
-                            {#each relatorio?.cursos ?? [] as curso (curso.id)}
-                                <option value={curso.id}>{curso.nome}</option>
-                            {/each}
-                        </select>
-                    </label>
-
-                    <label class="gs-hd-filtro-campo">
-                        <span class="gs-hd-filtro-rotulo">
-                            <LayersOutline />
-                            <span>Unidade didática</span>
-                        </span>
-                        <select class="sys-selecao sys-selecao-sm" value={unidadeFiltro} onchange={escolherUnidadeFiltro}
-                            disabled={!relatorio || unidadesDisponiveis.length === 0}
-                            aria-label="Unidade didática do discente">
-                            <option value={0}>Todas as unidades didáticas</option>
-                            {#each unidadesDisponiveis as unidade (unidade.id)}
-                                <option value={unidade.id}>
-                                    {unidade.nome}{unidade.codigo && unidade.codigo !== unidade.nome ? ` (${unidade.codigo})` : ''}
-                                </option>
-                            {/each}
-                        </select>
-                    </label>
+    <div class="gs-md-corpo gs-hd-corpo">
+        <aside class="gs-md-lateral" aria-label="Filtros e dados do discente">
+            <h4 class="gs-md-secao">Filtros</h4>
+            <div class="gs-md-campos gs-hd-filtros">
+                <div class="gs-hd-campo">
+                    <label class="sys-label" for="gs-hd-discente">Discente</label>
+                    <select id="gs-hd-discente" class="sys-selecao gs-hd-select" value={usuarioId}
+                        onchange={escolherUsuario} disabled={carregandoUsuarios || carregando}
+                        aria-label="Discente do relatório">
+                        <option value={0}>Selecione um discente</option>
+                        {#each usuarios as usuario (usuario.id)}
+                            <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
+                        {/each}
+                    </select>
                 </div>
 
-                {#if carregandoUsuarios}
-                    <p class="sys-muted gs-hd-aviso-filtro" role="status" aria-busy="true">Carregando discentes…</p>
-                {:else if usuarios.length === 0}
-                    <p class="sys-vazio gs-hd-aviso-filtro">Nenhum discente cadastrado em subturma.</p>
-                {/if}
-            </section>
+                <div class="gs-hd-campo">
+                    <label class="sys-label" for="gs-hd-curso">Curso acadêmico</label>
+                    <select id="gs-hd-curso" class="sys-selecao gs-hd-select" value={cursoFiltro}
+                        onchange={escolherCursoFiltro}
+                        disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
+                        aria-label="Curso acadêmico do discente">
+                        <option value={0}>Todos os cursos</option>
+                        {#each relatorio?.cursos ?? [] as curso (curso.id)}
+                            <option value={curso.id}>{curso.nome}</option>
+                        {/each}
+                    </select>
+                </div>
 
-            {#if erro}
-                <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                <div class="gs-hd-campo">
+                    <label class="sys-label" for="gs-hd-unidade">Unidade didática</label>
+                    <select id="gs-hd-unidade" class="sys-selecao gs-hd-select" value={unidadeFiltro}
+                        onchange={escolherUnidadeFiltro}
+                        disabled={!relatorio || unidadesDisponiveis.length === 0}
+                        aria-label="Unidade didática do discente">
+                        <option value={0}>Todas as unidades didáticas</option>
+                        {#each unidadesDisponiveis as unidade (unidade.id)}
+                            <option value={unidade.id}>
+                                {unidade.nome}{unidade.codigo && unidade.codigo !== unidade.nome ? ` (${unidade.codigo})` : ''}
+                            </option>
+                        {/each}
+                    </select>
+                </div>
+
+                {#if cursoFiltro > 0 || unidadeFiltro > 0}
+                    <div class="gs-hd-filtro-acoes">
+                        <button type="button" class="gs-md-botao gs-md-botao-contorno gs-hd-btn-compacto"
+                            onclick={limparFiltros}>
+                            Limpar recorte
+                        </button>
+                    </div>
+                {/if}
+            </div>
+
+            {#if carregandoUsuarios}
+                <p class="gs-md-vazio gs-hd-aviso-lateral" role="status" aria-busy="true">Carregando discentes…</p>
+            {:else if usuarios.length === 0}
+                <p class="gs-md-vazio gs-hd-aviso-lateral">Nenhum discente cadastrado em subturma.</p>
             {/if}
 
+            {#if relatorio}
+                <h4 class="gs-md-secao" id="gs-hd-dados-discente">Dados do discente</h4>
+                <div class="gs-md-preenchimento">
+                    <span>Frequência no recorte</span>
+                    <span class="gs-md-preenchimento-linha">
+                        <span class="gs-md-progresso" role="progressbar" aria-label="Frequência no recorte"
+                            aria-valuemin={0} aria-valuemax={100}
+                            aria-valuenow={resumoFrequenciaNumero ?? undefined}
+                            aria-valuetext={resumoFrequenciaTexto}>
+                            <span class="gs-md-progresso-barra"
+                                class:gs-hd-barra-aviso={frequenciaEmAlerta}
+                                class:gs-hd-barra-sucesso={!frequenciaEmAlerta && resumoFrequenciaNumero !== null}
+                                style:width={`${Math.min(100, Math.max(0, resumoFrequenciaNumero ?? 0))}%`}></span>
+                        </span>
+                        <strong>{resumoFrequenciaTexto}</strong>
+                    </span>
+                </div>
+
+                <ul class="gs-md-vinculos" aria-labelledby="gs-hd-dados-discente">
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-icone" aria-hidden="true"><UserOutline /></span>
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-hd-vinculo-rotulo">Discente</span>
+                            {relatorio.usuario.nome}
+                            <span class="gs-hd-vinculo-sub">{relatorio.usuario.username}</span>
+                        </span>
+                    </li>
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-icone" aria-hidden="true"><GraduationCapOutline /></span>
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-hd-vinculo-rotulo">Curso acadêmico</span>
+                            {nomeCursoFiltro || 'Todos os cursos acadêmicos'}
+                        </span>
+                    </li>
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-icone" aria-hidden="true"><LayersOutline /></span>
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-hd-vinculo-rotulo">Unidade didática</span>
+                            {nomeUnidadeFiltro || 'Todas as unidades didáticas'}
+                        </span>
+                    </li>
+                    {#if periodoRecorteTexto}
+                        <li class="gs-md-vinculo">
+                            <span class="gs-md-vinculo-icone" aria-hidden="true"><CalendarMonthOutline /></span>
+                            <span class="gs-md-vinculo-nome">
+                                <span class="gs-hd-vinculo-rotulo">Período</span>
+                                {periodoRecorteTexto}
+                            </span>
+                        </li>
+                    {/if}
+                </ul>
+            {/if}
+        </aside>
+
+        <section class="gs-md-conteudo" aria-labelledby="gs-hd-conteudo-titulo">
+            <h4 class="gs-md-secao" id="gs-hd-conteudo-titulo">Seções do relatório discente</h4>
+
             {#if carregando}
-                <div class="sys-cartao gs-hd-cartao">
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório do discente…</p>
+                <div class="gs-md-painel">
+                    <p class="sys-muted gs-hd-sem-margem" role="status" aria-busy="true">
+                        Carregando o relatório do discente…
+                    </p>
                 </div>
             {:else if !relatorio}
                 {#if !carregandoUsuarios && usuarios.length > 0}
-                    <div class="sys-cartao gs-hd-cartao gs-hd-estado-inicial">
+                    <div class="gs-md-painel gs-hd-estado-inicial">
                         <span class="gs-hd-estado-icone" aria-hidden="true"><GraduationCapOutline /></span>
-                        <p class="sys-muted">Selecione um discente acima para visualizar o painel educacional.</p>
+                        <p class="gs-md-nota">
+                            Selecione um discente nos filtros ao lado para visualizar o relatório discente.
+                        </p>
                     </div>
                 {/if}
             {:else}
-                <!-- Banner de identificação do discente -->
-                <div class="gs-hd-banner" role="region" aria-label="Identificação do discente">
-                    <div class="gs-hd-banner-esq">
-                        <span class="gs-hd-banner-avatar" aria-hidden="true"><UserCircleOutline /></span>
-                        <div class="gs-hd-banner-texto">
-                            <h3 class="gs-hd-banner-nome">
-                                <strong>{relatorio.usuario.nome}</strong>
-                                <span class="gs-hd-banner-user">({relatorio.usuario.username})</span>
-                            </h3>
-                            <p class="gs-hd-banner-recorte">
-                                {nomeCursoFiltro || 'Todos os cursos acadêmicos'}
-                                <span aria-hidden="true">•</span>
-                                {nomeUnidadeFiltro || 'Todas as unidades didáticas'}
-                            </p>
-                        </div>
-                    </div>
-                    {#if periodoRecorteTexto}
-                        <span class="gs-hd-banner-periodo">
-                            <CalendarMonthOutline />
-                            <span>Período: {periodoRecorteTexto}</span>
-                        </span>
-                    {/if}
+                <div class="gs-md-abas" role="tablist" aria-labelledby="gs-hd-conteudo-titulo">
+                    {#each SECOES as item, indice (item.chave)}
+                        {@const qtd = contagemSecao(item.chave)}
+                        <button type="button" role="tab" id={`gs-hd-aba-${item.chave}`}
+                            aria-controls={`gs-hd-painel-${item.chave}`}
+                            aria-selected={secao === item.chave}
+                            tabindex={secao === item.chave ? 0 : -1}
+                            class="gs-md-aba"
+                            bind:this={botoesAba[indice]}
+                            onclick={() => trocarSecao(item.chave)}
+                            onkeydown={(evento) => teclarAba(evento, indice)}>
+                            {@render iconeSecao(item.chave)}
+                            <span>{item.rotulo}{qtd !== null ? ` (${qtd})` : ''}</span>
+                        </button>
+                    {/each}
                 </div>
 
-                {#if secao === 'geral'}
-                    {@render visaoGeral()}
-                {:else if secao === 'frequencia'}
-                    {@render secaoFrequencia()}
-                {:else if secao === 'programacao'}
-                    {@render secaoProgramacao()}
-                {:else if secao === 'plano'}
-                    {@render secaoPlano()}
-                {:else if secao === 'ementas'}
-                    {@render secaoEmentas()}
-                {:else if secao === 'diarios'}
-                    {@render secaoDiarios()}
-                {:else if secao === 'rotinas'}
-                    {@render secaoRotinas()}
-                {:else if secao === 'questionarios'}
-                    {@render secaoQuestionarios()}
-                {:else}
-                    {@render secaoAvaliacoes()}
-                {/if}
+                <div class="gs-hd-tabpanel" role="tabpanel" id={`gs-hd-painel-${secao}`}
+                    aria-labelledby={`gs-hd-aba-${secao}`}>
+                    {#if secao === 'geral'}
+                        {@render visaoGeral()}
+                    {:else if secao === 'frequencia'}
+                        {@render secaoFrequencia()}
+                    {:else if secao === 'presenca_discente'}
+                        {@render secaoPresencaDiscente()}
+                    {:else if secao === 'programacao'}
+                        {@render secaoProgramacao()}
+                    {:else if secao === 'plano'}
+                        {@render secaoPlano()}
+                    {:else if secao === 'ementas'}
+                        {@render secaoEmentas()}
+                    {:else if secao === 'diarios'}
+                        {@render secaoDiarios()}
+                    {:else if secao === 'rotinas'}
+                        {@render secaoRotinas()}
+                    {:else if secao === 'questionarios'}
+                        {@render secaoQuestionarios()}
+                    {:else}
+                        {@render secaoAvaliacoes()}
+                    {/if}
+                </div>
             {/if}
-        </div>
+        </section>
     </div>
 {/snippet}
 
-{#if naPagina}
+{#snippet corpo()}
+    <div class="gs-md gs-hd-md" class:gs-hd-md-drawer={!naPagina}>
+        <header class="gs-md-cabecalho">
+            <span class="gs-md-cabecalho-icone" aria-hidden="true"><GraduationCapOutline /></span>
+            <div class="gs-md-cabecalho-texto">
+                <span class="gs-md-sobrelinha">Relatórios · Relatório discente</span>
+                <h3 id="gs-historico-titulo">
+                    {#if relatorio}
+                        {relatorio.usuario.nome} ({relatorio.usuario.username})
+                    {:else}
+                        Relatório discente
+                    {/if}
+                </h3>
+                {#if relatorio}
+                    <p class="gs-md-subtitulo">
+                        {nomeCursoFiltro || 'Todos os cursos acadêmicos'} · {nomeUnidadeFiltro || 'Todas as unidades didáticas'}
+                    </p>
+                {/if}
+            </div>
+            {#if relatorio}
+                <span class="gs-md-contagens">
+                    <span class="gs-md-contagem">
+                        {programacaoFiltrada.length} {programacaoFiltrada.length === 1 ? 'evento' : 'eventos'}
+                    </span>
+                    <span class="gs-md-contagem" class:gs-md-contagem-aviso={frequenciaEmAlerta}>
+                        Freq. {resumoFrequenciaTexto}
+                    </span>
+                    {#if periodoRecorteTexto}
+                        <span class="gs-md-contagem">{periodoRecorteTexto}</span>
+                    {/if}
+                </span>
+            {/if}
+            {#if !naPagina}
+                <button type="button" class="gs-md-voltar" onclick={fechar}>
+                    <CloseOutline /> Fechar
+                </button>
+            {/if}
+        </header>
+
+        {@render miolo()}
+    </div>
+{/snippet}
+
+{#if embutido}
+    {@render miolo()}
+{:else if naPagina}
     <section class="gs-painel-relatorio" aria-label="Relatório discente">
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
@@ -2609,219 +2781,79 @@
     </section>
 {:else}
     <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-painel" role="dialog" aria-modal="true" aria-labelledby="gs-historico-titulo" tabindex="-1"
+    <div class="sys-painel gs-hd-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-historico-titulo" tabindex="-1"
         bind:this={painel}>
-        <div class="sys-painel-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-historico-titulo">Relatório discente</h2>
-                <p class="sys-muted">Programação, frequência, plano de aprendizagem, diários, questionários e avaliações.</p>
-            </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
-        </div>
-        <div class="sys-painel-corpo gs-relatorio">
-            {@render corpo()}
-        </div>
+        {@render corpo()}
     </div>
 {/if}
 
 <style>
-    /* ------------------------------------------------ Shell do Painel Educacional do Discente */
+    /* ------------------------------------------------ Padrão Moderno (gs-md-* da Gestão) */
 
-    .gs-hd-shell {
-        display: grid;
-        grid-template-columns: 14rem minmax(0, 1fr);
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio-card);
-        background: var(--sys-fundo-subtil);
-        box-shadow: var(--sys-sombra-card);
-        overflow: hidden;
-        min-width: 0;
+    .gs-hd-drawer {
+        padding: 0;
+        gap: 0;
     }
 
-    /* Sidebar azul-marinho à esquerda */
-    .gs-hd-sidebar {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-        padding: 1.15rem 0.75rem 1.25rem;
-        background: linear-gradient(180deg, var(--sys-dark) 0%, var(--color-primary-900) 100%);
-        color: var(--color-primary-content);
-        overflow: hidden;
-    }
-
-    .gs-hd-marca {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
-        padding: 0 0.35rem;
-    }
-
-    .gs-hd-marca-icone {
-        display: grid;
-        place-items: center;
-        width: 2.35rem;
-        height: 2.35rem;
-        flex: none;
-        border-radius: var(--sys-raio);
-        background: color-mix(in oklab, var(--color-primary-400) 35%, var(--color-primary-700));
-        color: var(--color-primary-content);
-    }
-
-    .gs-hd-marca-icone :global(svg) {
-        width: 1.35rem;
-        height: 1.35rem;
-    }
-
-    .gs-hd-marca-titulo {
-        font-size: 1rem;
-        font-weight: 700;
-        line-height: 1.15;
-        color: var(--color-primary-content);
-    }
-
-    .gs-hd-nav {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-    }
-
-    .gs-hd-nav-item {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        width: 100%;
-        padding: 0.55rem 0.7rem;
+    .gs-hd-md-drawer {
+        flex: 1 1 auto;
+        min-height: 0;
         border: 0;
-        border-radius: var(--sys-raio);
-        background: transparent;
-        color: rgb(255 255 255 / 0.84);
-        font: inherit;
+        box-shadow: none;
+    }
+
+    .gs-hd-corpo {
+        grid-template-columns: 20rem minmax(0, 1fr);
+    }
+
+    .gs-hd-campo {
+        display: grid;
+        gap: 0.15rem;
+        min-width: 0;
+    }
+
+    .gs-hd-campo .sys-label {
+        margin-bottom: 0.1rem;
+        font-size: 0.8rem;
+    }
+
+    .gs-hd-select {
+        width: 100%;
+        min-width: 0;
+        min-height: 2.15rem;
+        padding: 0.35rem 0.6rem;
+        border-radius: 0;
         font-size: 0.84rem;
-        font-weight: 500;
-        text-align: left;
-        cursor: pointer;
-        transition: background-color 0.15s ease, color 0.15s ease;
     }
 
-    .gs-hd-nav-item:hover {
-        background: rgb(255 255 255 / 0.1);
-        color: var(--color-primary-content);
+    .gs-hd-filtro-acoes {
+        display: flex;
+        justify-content: flex-start;
+        padding-top: 0.25rem;
     }
 
-    .gs-hd-nav-item:focus-visible {
-        outline: 2px solid var(--sys-acento);
-        outline-offset: 2px;
+    .gs-hd-aviso-lateral {
+        padding-top: 0.5rem;
     }
 
-    .gs-hd-nav-item.gs-hd-nav-ativo {
-        background: color-mix(in oklab, var(--color-primary-400) 42%, var(--color-primary-700));
-        color: var(--color-primary-content);
-        font-weight: 650;
-        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
-    }
-
-    .gs-hd-nav-icone {
-        display: inline-flex;
-        flex: none;
-    }
-
-    .gs-hd-nav-icone :global(svg) {
-        width: 1.05rem;
-        height: 1.05rem;
-    }
-
-    .gs-hd-nav-rotulo {
-        min-width: 0;
-        line-height: 1.25;
-    }
-
-    .gs-hd-sidebar-marca-dagua {
-        position: absolute;
-        left: -0.75rem;
-        bottom: -0.75rem;
-        opacity: 0.06;
-        color: var(--color-primary-content);
-        pointer-events: none;
-    }
-
-    .gs-hd-sidebar-marca-dagua :global(svg) {
-        width: 8.5rem;
-        height: 8.5rem;
-    }
-
-    /* Área principal */
-    .gs-hd-main {
-        display: grid;
-        gap: 0.85rem;
-        align-content: start;
-        min-width: 0;
-        padding: 1.15rem 1.25rem;
-    }
-
-    .gs-hd-cabecalho {
-        display: grid;
-        gap: 0.2rem;
-    }
-
-    .gs-hd-titulo {
-        margin: 0;
-        font-size: 1.45rem;
-        font-weight: 750;
-        line-height: 1.2;
-        color: var(--sys-texto);
-    }
-
-    .gs-hd-subtitulo {
-        margin: 0;
-        font-size: 0.86rem;
+    .gs-hd-vinculo-rotulo {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
         color: var(--sys-muted);
     }
 
-    /* Filtros */
-    .gs-hd-filtros-card {
-        padding: 0.8rem 0.95rem;
+    .gs-hd-vinculo-sub {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 400;
+        color: var(--sys-muted);
     }
 
-    .gs-hd-filtros {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.8rem;
-    }
-
-    .gs-hd-filtro-campo {
-        display: grid;
-        gap: 0.35rem;
-        min-width: 0;
+    .gs-hd-sem-margem {
         margin: 0;
-    }
-
-    .gs-hd-filtro-rotulo {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        font-size: 0.82rem;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-hd-filtro-rotulo :global(svg) {
-        width: 1rem;
-        height: 1rem;
-        color: var(--sys-brand);
-        flex: none;
-    }
-
-    .gs-hd-filtro-campo select {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .gs-hd-aviso-filtro {
-        margin: 0.5rem 0 0;
-        font-size: 0.82rem;
     }
 
     .gs-hd-estado-inicial {
@@ -2829,326 +2861,172 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.5rem;
+        gap: 0.6rem;
         padding: 2.25rem 1rem;
         text-align: center;
+        background: var(--sys-fundo-subtil);
     }
 
     .gs-hd-estado-icone {
         display: grid;
         place-items: center;
-        width: 3rem;
-        height: 3rem;
-        border-radius: 50%;
+        width: 2.75rem;
+        height: 2.75rem;
+        border: 1px solid var(--color-primary-200);
         background: var(--color-primary-50);
-        color: var(--sys-brand);
+        color: var(--color-primary-700);
     }
 
     .gs-hd-estado-icone :global(svg) {
-        width: 1.5rem;
-        height: 1.5rem;
+        width: 1.4rem;
+        height: 1.4rem;
     }
 
-    /* Banner do discente */
-    .gs-hd-banner {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem 1rem;
-        padding: 0.8rem 1rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio-card);
-        background: linear-gradient(
-            135deg,
-            color-mix(in oklab, var(--color-primary-100) 80%, var(--sys-superficie)),
-            var(--color-primary-50)
-        );
-    }
-
-    .gs-hd-banner-esq {
-        display: flex;
-        align-items: center;
-        gap: 0.8rem;
+    .gs-hd-tabpanel {
+        display: grid;
+        gap: 0.75rem;
+        align-content: start;
         min-width: 0;
     }
 
-    .gs-hd-banner-avatar {
-        display: grid;
-        place-items: center;
-        width: 2.9rem;
-        height: 2.9rem;
-        flex: none;
-        border-radius: 50%;
-        background: color-mix(in oklab, var(--color-primary-200) 65%, var(--sys-superficie));
-        color: var(--sys-brand);
+    /* 6 Indicadores (KPIs) no desenho .gs-md-indicadores */
+    .gs-hd-indicadores {
+        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     }
 
-    .gs-hd-banner-avatar :global(svg) {
-        width: 1.85rem;
-        height: 1.85rem;
-    }
-
-    .gs-hd-banner-texto {
-        min-width: 0;
-    }
-
-    .gs-hd-banner-nome {
-        margin: 0;
-        font-size: 1.15rem;
-        line-height: 1.25;
-        color: var(--sys-texto);
-    }
-
-    .gs-hd-banner-user {
-        font-weight: 450;
-        color: var(--sys-muted);
-        font-size: 0.95rem;
-    }
-
-    .gs-hd-banner-recorte {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-        margin: 0.15rem 0 0;
-        font-size: 0.82rem;
-        color: var(--sys-muted);
-    }
-
-    .gs-hd-banner-periodo {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.35rem 0.7rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-        font-size: 0.8rem;
-        font-weight: 550;
-        color: var(--sys-texto);
-        white-space: nowrap;
-    }
-
-    .gs-hd-banner-periodo :global(svg) {
-        width: 0.95rem;
-        height: 0.95rem;
-        color: var(--sys-brand);
-    }
-
-    /* 6 KPIs */
-    .gs-hd-kpis {
-        display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 0.65rem;
-    }
-
-    .gs-hd-kpi {
-        --gs-hd-tom: var(--color-primary-600);
-        display: grid;
-        align-content: space-between;
-        gap: 0.45rem;
-        padding: 0.75rem 0.8rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio-card);
-        background: var(--sys-superficie);
-        box-shadow: var(--sys-sombra-card);
+    .gs-hd-indicador-btn {
+        border: 0;
+        border-inline-start: 3px solid var(--color-primary-700);
         font: inherit;
         text-align: left;
         cursor: pointer;
-        transition: border-color 0.15s ease, transform 0.12s ease;
+        transition: background-color 0.15s ease;
     }
 
-    .gs-hd-kpi:hover {
-        border-color: var(--gs-hd-tom);
-        transform: translateY(-1px);
+    .gs-hd-indicador-btn:hover {
+        background: var(--color-primary-50);
     }
 
-    .gs-hd-kpi:focus-visible {
-        outline: 2px solid var(--sys-acento);
+    .gs-hd-indicador-btn:focus-visible {
+        outline: 2px solid var(--color-primary-700);
         outline-offset: 2px;
     }
 
-    .gs-hd-kpi-azul { --gs-hd-tom: var(--color-primary-600); }
-    .gs-hd-kpi-verde {
-        --gs-hd-tom: var(--color-success);
-        background: color-mix(in oklab, var(--color-success) 9%, var(--sys-superficie));
-        border-color: color-mix(in oklab, var(--color-success) 28%, var(--color-base-300));
+    .gs-hd-indicador-btn.gs-hd-ind-sucesso {
+        border-inline-start-color: var(--color-success);
     }
-    .gs-hd-kpi-roxo { --gs-hd-tom: var(--gs-cor-roxo); }
-    .gs-hd-kpi-ambar {
-        --gs-hd-tom: var(--sys-laranja);
-        background: color-mix(in oklab, var(--color-warning) 10%, var(--sys-superficie));
-        border-color: color-mix(in oklab, var(--color-warning) 28%, var(--color-base-300));
-    }
-    .gs-hd-kpi-info { --gs-hd-tom: var(--color-primary-500); }
-    .gs-hd-kpi-rosa { --gs-hd-tom: var(--color-error); }
 
-    .gs-hd-kpi-topo {
+    .gs-hd-indicador-btn.gs-hd-ind-aviso {
+        border-inline-start-color: var(--color-warning);
+    }
+
+    .gs-hd-ind-dt {
         display: flex;
         align-items: center;
-        gap: 0.45rem;
-        min-width: 0;
-    }
-
-    .gs-hd-kpi-icone {
-        display: grid;
-        place-items: center;
-        width: 2rem;
-        height: 2rem;
-        flex: none;
-        border-radius: var(--sys-raio);
-        background: color-mix(in oklab, var(--gs-hd-tom) 12%, var(--sys-superficie));
-        color: var(--gs-hd-tom);
-    }
-
-    .gs-hd-kpi-icone :global(svg) {
-        width: 1.15rem;
-        height: 1.15rem;
-    }
-
-    .gs-hd-kpi-rotulo {
-        font-size: 0.76rem;
+        gap: 0.35rem;
+        font-size: 0.7rem;
         font-weight: 600;
-        line-height: 1.2;
-        color: var(--sys-texto);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
     }
 
-    .gs-hd-kpi-valor {
-        font-size: 1.45rem;
-        font-weight: 750;
-        line-height: 1.1;
+    .gs-hd-ind-dt :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+        flex: none;
+        color: var(--color-primary-700);
+    }
+
+    .gs-hd-ind-dd {
+        font-size: 1.25rem;
+        font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--gs-hd-tom);
-        padding-left: 0.1rem;
+        color: var(--color-primary-800);
+        line-height: 1.2;
     }
 
     /* Grade da Visão Geral */
     .gs-hd-grade {
         display: grid;
-        grid-template-columns: minmax(0, 1.85fr) minmax(17.5rem, 1fr);
-        gap: 0.85rem;
+        grid-template-columns: minmax(0, 1.75fr) minmax(17rem, 1fr);
+        gap: 0.75rem;
         align-items: start;
     }
 
-    .gs-hd-lateral {
+    .gs-hd-resumo-col {
         display: grid;
-        gap: 0.85rem;
-        min-width: 0;
-    }
-
-    /* Cartão padrão do painel */
-    .gs-hd-cartao {
-        padding: 0.9rem 1rem;
         gap: 0.75rem;
         min-width: 0;
     }
 
-    .gs-hd-cartao-cabecalho {
+    /* Painel interno plano (.gs-md-painel) */
+    .gs-hd-bloco {
+        display: grid;
+        gap: 0.75rem;
+        align-content: start;
+        background: var(--sys-superficie);
+    }
+
+    .gs-hd-bloco-cabecalho {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
         gap: 0.5rem 0.75rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid var(--color-base-200);
     }
 
-    .gs-hd-cartao-titulo {
+    .gs-hd-bloco-titulo {
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
+        gap: 0.4rem;
         margin: 0;
-        font-size: 0.96rem;
+        font-size: 0.85rem;
         font-weight: 700;
-        color: var(--sys-texto);
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: var(--color-primary-800);
     }
 
-    .gs-hd-cartao-icone {
+    .gs-hd-bloco-icone {
         display: inline-flex;
-        color: var(--sys-brand);
+        color: var(--color-primary-700);
     }
 
-    .gs-hd-cartao-icone :global(svg) {
-        width: 1.1rem;
-        height: 1.1rem;
+    .gs-hd-bloco-icone :global(svg) {
+        width: 1rem;
+        height: 1rem;
     }
 
-    .gs-hd-cartao-sub {
-        margin: 0.2rem 0 0;
-        font-size: 0.8rem;
-        color: var(--sys-muted);
-    }
-
-    .gs-hd-cartao-acoes {
+    .gs-hd-bloco-acoes {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.45rem;
+        gap: 0.4rem;
     }
 
-    /* Toggle Próximos eventos / Todos os eventos */
-    .gs-hd-toggle {
-        display: inline-flex;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-        overflow: hidden;
+    /* Toggle Próximos eventos / Todos os eventos no padrão .gs-md-aba */
+    .gs-hd-aba-sm {
+        padding: 0.25rem 0.55rem;
+        font-size: 0.78rem;
     }
 
-    .gs-hd-toggle-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.32rem 0.6rem;
-        border: 0;
-        background: transparent;
-        color: var(--sys-muted);
-        font: inherit;
-        font-size: 0.76rem;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    .gs-hd-toggle-btn :global(svg) {
-        width: 0.9rem;
-        height: 0.9rem;
-    }
-
-    .gs-hd-toggle-btn[aria-pressed='true'] {
-        background: var(--sys-brand);
+    .gs-hd-aba-sm[aria-pressed='true'] {
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-700);
         color: var(--color-primary-content);
     }
 
-    .gs-hd-toggle-btn:focus-visible,
-    .gs-hd-btn-mais:focus-visible,
-    .gs-hd-link:focus-visible,
-    .gs-hd-row-link:focus-visible,
-    .gs-hd-nota-item:focus-visible,
-    .gs-hd-pag-btn:focus-visible,
-    .gs-hd-pag-num:focus-visible {
-        outline: 2px solid var(--sys-acento);
-        outline-offset: 2px;
+    .gs-hd-btn-compacto {
+        padding: 0.25rem 0.6rem;
+        font-size: 0.78rem;
     }
 
-    .gs-hd-btn-mais {
-        display: grid;
-        place-items: center;
-        width: 1.9rem;
-        height: 1.9rem;
-        padding: 0;
-        border: 0;
-        border-radius: var(--sys-raio);
-        background: transparent;
-        color: var(--sys-muted);
-        cursor: pointer;
-    }
-
-    .gs-hd-btn-mais:hover {
-        background: var(--sys-fundo-subtil);
-        color: var(--sys-texto);
-    }
-
-    .gs-hd-btn-mais :global(svg) {
-        width: 1.1rem;
-        height: 1.1rem;
+    .gs-hd-btn-compacto :global(svg) {
+        width: 0.85rem;
+        height: 0.85rem;
     }
 
     .gs-hd-link {
@@ -3160,13 +3038,22 @@
         background: none;
         font: inherit;
         font-size: 0.78rem;
-        font-weight: 650;
-        color: var(--sys-brand);
+        font-weight: 600;
+        color: var(--color-primary-700);
         cursor: pointer;
     }
 
     .gs-hd-link:hover {
         text-decoration: underline;
+    }
+
+    .gs-hd-link:focus-visible,
+    .gs-hd-row-link:focus-visible,
+    .gs-hd-nota-item:focus-visible,
+    .gs-hd-pag-btn:focus-visible,
+    .gs-hd-pag-num:focus-visible {
+        outline: 2px solid var(--color-primary-700);
+        outline-offset: 2px;
     }
 
     .gs-hd-link :global(svg) {
@@ -3187,15 +3074,15 @@
         gap: 0.25rem;
     }
 
-    .gs-hd-pill-unidade {
+    .gs-hd-tag-unidade {
         display: inline-flex;
         align-items: center;
-        padding: 0.2rem 0.5rem;
-        border-radius: var(--sys-raio);
-        background: var(--color-primary-50);
+        padding: 0.15rem 0.45rem;
         border: 1px solid var(--color-primary-200);
-        color: var(--color-primary-700);
-        font-size: 0.76rem;
+        border-inline-start: 3px solid var(--color-primary-700);
+        background: var(--color-primary-50);
+        color: var(--color-primary-800);
+        font-size: 0.75rem;
         font-weight: 600;
     }
 
@@ -3214,12 +3101,11 @@
         flex: none;
     }
 
-    .gs-hd-registro-pill {
+    .gs-hd-registro-tag {
         display: inline-flex;
         align-items: center;
         gap: 0.25rem;
-        padding: 0.18rem 0.5rem;
-        border-radius: 999px;
+        padding: 0.15rem 0.45rem;
         border: 1px solid var(--color-base-300);
         background: var(--sys-fundo-subtil);
         color: var(--sys-muted);
@@ -3228,13 +3114,13 @@
         white-space: nowrap;
     }
 
-    .gs-hd-registro-pill.gs-hd-registro-ok {
-        border-color: color-mix(in oklab, var(--color-success) 40%, transparent);
+    .gs-hd-registro-tag.gs-hd-registro-ok {
+        border-color: var(--color-success);
         background: color-mix(in oklab, var(--color-success) 12%, var(--sys-superficie));
         color: var(--gs-cor-verde);
     }
 
-    .gs-hd-registro-pill :global(svg) {
+    .gs-hd-registro-tag :global(svg) {
         width: 0.85rem;
         height: 0.85rem;
     }
@@ -3250,16 +3136,16 @@
         width: 1.5rem;
         height: 1.5rem;
         padding: 0;
-        border: 0;
-        border-radius: var(--sys-raio);
+        border: 1px solid transparent;
         background: transparent;
         color: var(--sys-muted);
         cursor: pointer;
     }
 
     .gs-hd-row-link:hover {
-        background: var(--sys-fundo-subtil);
-        color: var(--sys-brand);
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-50);
+        color: var(--color-primary-700);
     }
 
     .gs-hd-row-link :global(svg) {
@@ -3267,7 +3153,7 @@
         height: 0.95rem;
     }
 
-    /* Rodapé e paginação da tabela resumida */
+    /* Rodapé e paginação plana da tabela resumida */
     .gs-hd-tabela-rodape {
         display: flex;
         flex-wrap: wrap;
@@ -3293,19 +3179,24 @@
         display: inline-flex;
         align-items: center;
         gap: 0.2rem;
-        padding: 0.28rem 0.55rem;
+        padding: 0.25rem 0.55rem;
         border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
+        border-radius: 0;
         background: var(--sys-superficie);
         color: var(--sys-texto);
         font: inherit;
         font-size: 0.76rem;
-        font-weight: 550;
+        font-weight: 500;
         cursor: pointer;
     }
 
+    .gs-hd-pag-btn:hover:not(:disabled) {
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-50);
+    }
+
     .gs-hd-pag-btn:disabled {
-        opacity: 0.45;
+        opacity: 0.5;
         cursor: not-allowed;
     }
 
@@ -3318,9 +3209,9 @@
         min-width: 1.75rem;
         height: 1.75rem;
         padding: 0 0.35rem;
-        border: 1px solid transparent;
-        border-radius: var(--sys-raio);
-        background: transparent;
+        border: 1px solid var(--color-base-300);
+        border-radius: 0;
+        background: var(--sys-superficie);
         color: var(--sys-texto);
         font: inherit;
         font-size: 0.76rem;
@@ -3329,11 +3220,13 @@
     }
 
     .gs-hd-pag-num:hover {
-        background: var(--sys-fundo-subtil);
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-50);
     }
 
     .gs-hd-pag-num.gs-hd-pag-ativa {
-        background: var(--sys-brand);
+        border-color: var(--color-primary-700);
+        background: var(--color-primary-700);
         color: var(--color-primary-content);
     }
 
@@ -3343,10 +3236,10 @@
         font-size: 0.78rem;
     }
 
-    /* Card lateral: Frequência da unidade didática */
+    /* Quadro resumo: Frequência da unidade didática */
     .gs-hd-freq-lista {
         display: grid;
-        gap: 0.7rem;
+        gap: 0.65rem;
         list-style: none;
         margin: 0;
         padding: 0;
@@ -3357,33 +3250,23 @@
         align-items: baseline;
         justify-content: space-between;
         gap: 0.5rem;
-        margin-bottom: 0.28rem;
+        margin-bottom: 0.25rem;
         font-size: 0.82rem;
     }
 
     .gs-hd-freq-nome {
         color: var(--sys-texto);
-        font-weight: 550;
+        font-weight: 500;
     }
 
     .gs-hd-freq-pct {
-        color: var(--sys-texto);
+        color: var(--color-primary-800);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
 
     .gs-hd-barra-trilha {
-        height: 0.55rem;
-        border-radius: 999px;
-        background: var(--color-base-200);
-        overflow: hidden;
-    }
-
-    .gs-hd-barra-fill {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        transition: width 0.2s ease;
+        height: 0.45rem;
     }
 
     .gs-hd-barra-sucesso { background: var(--color-success); }
@@ -3392,7 +3275,7 @@
     .gs-hd-barra-info { background: var(--color-info); }
     .gs-hd-barra-vazia { background: var(--color-base-300); }
 
-    /* Card lateral: Ausências por motivo (donut + legenda) */
+    /* Quadro resumo: Ausências por motivo (donut + legenda) */
     .gs-hd-ausencias-grid {
         display: grid;
         grid-template-columns: 8.25rem minmax(0, 1fr);
@@ -3419,9 +3302,9 @@
 
     .gs-hd-donut-centro strong {
         font-size: 1.35rem;
-        font-weight: 750;
+        font-weight: 700;
         line-height: 1.05;
-        color: var(--sys-texto);
+        color: var(--color-primary-800);
         font-variant-numeric: tabular-nums;
     }
 
@@ -3450,7 +3333,6 @@
     .gs-hd-motivo-cor {
         width: 0.65rem;
         height: 0.65rem;
-        border-radius: 3px;
         flex: none;
     }
 
@@ -3468,24 +3350,16 @@
         white-space: nowrap;
     }
 
-    /* Card lateral: Avaliações e notas */
-    .gs-hd-notas-lista {
-        display: grid;
-        gap: 0.45rem;
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-
+    /* Quadro resumo: Avaliações e notas */
     .gs-hd-nota-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
         width: 100%;
-        padding: 0.5rem 0.65rem;
-        border: 1px solid var(--color-base-200);
-        border-radius: var(--sys-raio);
+        padding: 0.45rem 0.6rem;
+        border: 0;
+        border-inline-start: 3px solid var(--color-base-300);
         background: var(--sys-fundo-subtil);
         font: inherit;
         font-size: 0.82rem;
@@ -3494,12 +3368,16 @@
         cursor: pointer;
     }
 
+    .gs-hd-nota-item.gs-hd-nota-item-ok {
+        border-inline-start-color: var(--color-primary-700);
+    }
+
     .gs-hd-nota-item:hover {
-        border-color: var(--sys-acento);
+        background: var(--color-primary-50);
     }
 
     .gs-hd-nota-nome {
-        font-weight: 550;
+        font-weight: 500;
         min-width: 0;
     }
 
@@ -3516,28 +3394,29 @@
         height: 0.9rem;
     }
 
-    .gs-hd-nota-pill {
+    .gs-hd-nota-tag {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         min-width: 2.25rem;
-        padding: 0.18rem 0.55rem;
-        border-radius: var(--sys-raio);
-        background: var(--color-base-200);
+        padding: 0.15rem 0.45rem;
+        border: 1px solid var(--color-base-300);
+        background: var(--sys-superficie);
         color: var(--sys-muted);
         font-weight: 700;
         font-variant-numeric: tabular-nums;
     }
 
-    .gs-hd-nota-pill.gs-hd-nota-preenchida {
-        background: color-mix(in oklab, var(--color-success) 16%, var(--sys-superficie));
+    .gs-hd-nota-tag.gs-hd-nota-preenchida {
+        border-color: var(--color-success);
+        background: color-mix(in oklab, var(--color-success) 14%, var(--sys-superficie));
         color: var(--gs-cor-verde);
     }
 
-    /* ------------------------------------------------ Seções detalhadas (reaproveita estilos base) */
+    /* ------------------------------------------------ Seções detalhadas (padrão plano da Gestão) */
 
     .gs-historico-nota {
-        margin: 0 0 0.6rem;
+        margin: 0 0 0.5rem;
         font-size: 0.82rem;
     }
 
@@ -3573,16 +3452,18 @@
 
     .gs-historico-curso-frequencia {
         margin: 0.25rem 0 0.5rem;
-        font-size: 1rem;
-        font-weight: 650;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--color-primary-800);
     }
 
     .gs-historico-registro {
         border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
+        border-inline-start: 3px solid var(--color-primary-700);
+        border-radius: 0;
         background: var(--sys-superficie);
         padding: 0.65rem 0.85rem;
-        margin-bottom: 0.65rem;
+        margin-bottom: 0.6rem;
     }
 
     .gs-historico-registro > summary {
@@ -3596,7 +3477,7 @@
     }
 
     .gs-historico-registro > summary:focus-visible {
-        outline: 2px solid var(--sys-acento);
+        outline: 2px solid var(--color-primary-700);
         outline-offset: 2px;
     }
 
@@ -3605,12 +3486,17 @@
         grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
         gap: 0.35rem 0.75rem;
         margin: 0.65rem 0 0.25rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--color-base-200);
         font-size: 0.82rem;
     }
 
     .gs-historico-campos dt {
-        font-weight: 650;
-        color: var(--sys-texto);
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
     }
 
     .gs-historico-campos dd {
@@ -3629,8 +3515,8 @@
 
     .gs-historico-bloco-unidade {
         border-top: 1px solid var(--color-base-300);
-        padding-top: 0.9rem;
-        margin-top: 0.9rem;
+        padding-top: 0.85rem;
+        margin-top: 0.85rem;
     }
 
     .gs-historico-bloco-unidade:first-of-type {
@@ -3646,21 +3532,25 @@
         align-items: flex-start;
         gap: 0.5rem 1rem;
         margin-bottom: 0.65rem;
+        padding: 0.5rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        border-inline-start: 3px solid var(--color-primary-700);
     }
 
     .gs-historico-unidade-titulo {
         margin: 0;
-        font-size: 1rem;
-        font-weight: 650;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--color-primary-800);
     }
 
     .gs-historico-meta-linha {
         margin: 0.15rem 0 0;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
     }
 
     .gs-historico-ementa {
-        border-top: 1px dashed var(--color-base-300);
+        border-top: 1px solid var(--color-base-200);
         padding: 0.65rem 0 0.3rem 0.75rem;
         margin-top: 0.5rem;
     }
@@ -3677,8 +3567,8 @@
         display: inline-flex;
         align-items: center;
         gap: 0.45rem;
-        margin-bottom: 0.65rem;
-        font-size: 0.85rem;
+        margin-bottom: 0.25rem;
+        font-size: 0.84rem;
         cursor: pointer;
     }
 
@@ -3696,65 +3586,48 @@
 
     .gs-historico-quiz h5 {
         margin: 0 0 0.45rem;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-weight: 650;
-        color: var(--sys-texto);
+        color: var(--color-primary-800);
     }
 
     /* ------------------------------------------------ Responsivo */
 
     @media (max-width: 1280px) {
-        .gs-hd-kpis {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-
         .gs-hd-grade {
             grid-template-columns: minmax(0, 1fr);
         }
     }
 
-    @media (max-width: 960px) {
-        .gs-hd-shell {
+    @media (max-width: 1024px) {
+        .gs-hd-corpo {
             grid-template-columns: minmax(0, 1fr);
         }
 
-        .gs-hd-sidebar {
-            gap: 0.65rem;
-            padding: 0.85rem 0.9rem;
-        }
-
-        .gs-hd-marca br {
-            display: none;
-        }
-
-        .gs-hd-nav {
-            flex-direction: row;
-            flex-wrap: wrap;
-            gap: 0.35rem;
-        }
-
-        .gs-hd-nav-item {
-            width: auto;
-            padding: 0.4rem 0.65rem;
-            font-size: 0.8rem;
-        }
-
-        .gs-hd-sidebar-marca-dagua {
-            display: none;
+        .gs-hd-corpo > .gs-md-lateral {
+            border-inline-end: 0;
+            border-bottom: 1px solid var(--color-base-300);
         }
 
         .gs-hd-filtros {
-            grid-template-columns: minmax(0, 1fr);
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.6rem;
+        }
+
+        .gs-hd-filtro-acoes {
+            grid-column: 1 / -1;
         }
     }
 
-    @media (max-width: 600px) {
-        .gs-hd-main {
-            padding: 0.85rem;
+    @media (prefers-reduced-motion: reduce) {
+        .gs-hd-indicador-btn {
+            transition: none;
         }
+    }
 
-        .gs-hd-kpis {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+    @media (max-width: 640px) {
+        .gs-hd-filtros {
+            grid-template-columns: minmax(0, 1fr);
         }
 
         .gs-hd-ausencias-grid {

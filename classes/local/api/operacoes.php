@@ -119,6 +119,9 @@ final class operacoes {
         'dashboard_resumo' => capabilities::VIEW,
         // Alertas de frequência com nome, curso, turma e subturma (card Alertas da Caixa).
         'alertas_frequencia_listar' => capabilities::VIEW,
+        // Unidades didáticas nos 5 últimos eventos (card Alertas da Caixa): sem
+        // capability — o serviço recorta pelo perfil (docente só as unidades dele).
+        'alertas_unidades_listar' => null,
         'relatorio_listar' => capabilities::VIEW,
         // Relatórios por estudante: leitura com view, parecer com manage.
         // Relatórios por estudante: a leitura abre também para quem tem designação em

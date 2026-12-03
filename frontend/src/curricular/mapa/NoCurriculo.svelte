@@ -58,7 +58,7 @@
     .gs-no-elemento {
         --gs-no-cor: var(--color-warning);
     }
-    .gs-no-competencia {
+    .gs-no-contexto {
         --gs-no-cor: var(--color-success);
     }
     .gs-no-ativo {

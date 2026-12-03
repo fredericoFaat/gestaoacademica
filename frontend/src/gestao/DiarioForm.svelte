@@ -670,7 +670,7 @@
                 </legend>
                 <!-- A mesma barra da Programação: curso, agendas e os indicadores da semana. -->
                 <BarraProgramacao id="gs-di" {cursoFiltro} cursos={cursosDasAgendas} aoCurso={filtrarAgendas}
-                    {opcoesAgendas} bind:agendaids rotuloAgendas="Agendas da programação" resumo={resumoSemana}>
+                    {opcoesAgendas} bind:agendaids rotuloAgendas="Agendas da programação" resumo={resumoSemana} ocultarDica>
                     {#if cursosDasAgendas.length === 0 && cursosPermitidos !== null}
                         <p class="sys-vazio">
                             {#if config.podeGerir === true}
@@ -691,10 +691,6 @@
                             onchange={(e) => alternarSemDesignacao(e.currentTarget.checked)} />
                         <span>
                             <strong>Sem designação vigente</strong>
-                            <span class="sys-muted">
-                                Selecionar eventos das unidades didáticas em que você é docente no curso do Moodle,
-                                sem designação em vigor. O diário registra a opção e o seu nome{nomeDocente ? ` (${nomeDocente})` : ''}.
-                            </span>
                         </span>
                     </label>
                 {/if}
@@ -703,7 +699,7 @@
                 <!-- Matriz agenda × evento (a mesma da Programação e da lista de presença):
                      só seleciona eventos com lista de presença e designação em vigor. -->
                 <MatrizSelecaoEventos {config} id="gs-di-matriz" {agendaids} {agendas} {modalidades}
-                    diario mostrarSelecionados={false} bind:dia={diaMatriz} {selecionados} versao={versaoMatriz}
+                    diario ocultarFaixa mostrarSelecionados={false} bind:dia={diaMatriz} {selecionados} versao={versaoMatriz}
                     bind:resumo={resumoSemana}
                     podeSelecionar={podeSelecionarEvento}
                     aoAlternar={alternarEvento} aoErro={(mensagem) => (erro = mensagem)}>

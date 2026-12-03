@@ -1,16 +1,23 @@
 <script lang="ts">
     /**
-     * Relatório do plano por evento (AGENTS.md §1): o que o Diário de
+     * Relatório de diário de aprendizagem (AGENTS.md §1): o que o Diário de
      * aprendizagem gravou em cada evento da programação — os discentes presentes e,
      * para cada um, observações, fatos observados, metodologias, ementas e conteúdos.
      *
-     * Filtros (curso, unidade didática, período e busca), indicadores, a tabela de
-     * eventos (5 por página, com o detalhe dos discentes), a seleção de linhas para o
-     * **Exportar CSV** (uma linha por discente) e o **Relatório em PDF** (uma ficha por
-     * evento, A4 deitado, impressa sozinha por `use:portal`).
+     * Segue o padrão do relatório de avisos (§1): o card "Filtros, indicadores e
+     * gráficos" e o card "Diários de aprendizagem cadastrados" são accordions fechados
+     * sempre na página; a bottom navigation fixa tem só **Indicadores** (rola até o
+     * card e fecha o detalhe aberto); a tabela pagina de 5 em 5, com **Selecionar
+     * todas** da página visível, **Exportar CSV** (uma linha por discente), **Relatório
+     * em PDF** (uma ficha por evento, A4 deitado, impressa sozinha por `use:portal`) e,
+     * para o Gestor, **Excluir selecionados** (`diario_excluir`, confirmação do §8); o
+     * **Detalhes** abre o card do diário embaixo da tabela, fechado pelo próprio botão.
      */
-    import { Table, TableBodyRow } from 'flowbite-svelte';
-    import { tick } from 'svelte';
+    import { BottomNav, BottomNavItem, Table, TableBodyRow } from 'flowbite-svelte';
+    import { GridOutline } from 'flowbite-svelte-icons';
+    import { tick, type Snippet } from 'svelte';
+    import { operationApi } from '../../lib/api';
+    import DialogoConfirmacao from '../../lib/DialogoConfirmacao.svelte';
     import { baixarCsv } from '../../lib/csv';
     import { SEM_DATA, dataDoCalendario, dataHora } from '../../lib/datas';
     import Paginacao from '../../lib/Paginacao.svelte';
@@ -19,7 +26,32 @@
     import Selo from '../../lib/ui/Selo.svelte';
     import type { EventoPlano, ItemPlanoEvento } from '../tipos';
 
-    let { eventos }: { eventos: EventoPlano[] } = $props();
+    let {
+        eventos,
+        config = null,
+        podeGerir = false,
+        aoAviso = () => {},
+        aoAtualizar = () => {},
+        extras,
+    }: {
+        eventos: EventoPlano[];
+        /** API do plugin: só a exclusão grava. */
+        config?: { apiUrl: string; sesskey: string } | null;
+        /** Gestor (`manage`): mostra o Excluir selecionados. */
+        podeGerir?: boolean;
+        aoAviso?: (tipo: 'success' | 'error', texto: string) => void;
+        /** Recarrega o relatório depois da exclusão. */
+        aoAtualizar?: () => void;
+        /** Bloco a mais no fim do card de indicadores (cruzamento com a programação). */
+        extras?: Snippet;
+    } = $props();
+
+    let acordeaoIndicadores = $state(false);
+    let acordeaoCadastrados = $state(false);
+    let confirmandoExclusao = $state(false);
+    let excluindo = $state(false);
+    let painelDetalhe = $state<HTMLElement | null>(null);
+    let gatilhoDetalhe: HTMLElement | null = null;
 
     let filtroCurso = $state(0);
     let filtroUnidade = $state(0);
@@ -89,13 +121,59 @@
     let alvo = $derived(selecionados.length
         ? filtrados.filter((e) => selecionados.includes(e.id)) : filtrados);
 
+    let eventoAberto = $derived(aberto === null ? null : eventos.find((e) => e.id === aberto) ?? null);
+    let todasMarcadas = $derived(visiveis.length > 0 && visiveis.every((e) => selecionados.includes(e.id)));
+
+    async function abrirDetalhe(id: number, evento: MouseEvent): Promise<void> {
+        gatilhoDetalhe = evento.currentTarget as HTMLElement;
+        aberto = id;
+        await tick();
+        painelDetalhe?.focus();
+        painelDetalhe?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    async function fecharDetalhe(): Promise<void> {
+        aberto = null;
+        await tick();
+        gatilhoDetalhe?.focus();
+    }
+
+    /** Item Indicadores da bottom navigation: fecha o detalhe e rola até o card. */
+    async function irParaIndicadores(): Promise<void> {
+        aberto = null;
+        await tick();
+        document.getElementById('gs-diario-indicadores')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    async function excluirSelecionados(): Promise<void> {
+        confirmandoExclusao = false;
+        const ids = [...selecionados];
+        if (!config || ids.length === 0) {
+            return;
+        }
+        excluindo = true;
+        const resposta = await operationApi<{ total: number }>(config.apiUrl, config.sesskey,
+            'diario_excluir', { eventoids: ids });
+        excluindo = false;
+        if (!resposta.ok) {
+            aoAviso('error', resposta.error);
+            return;
+        }
+        if (aberto !== null && ids.includes(aberto)) {
+            aberto = null;
+        }
+        selecionados = [];
+        aoAviso('success', `${ids.length} diário(s) de aprendizagem excluído(s).`);
+        aoAtualizar();
+    }
+
     function alternar(id: number): void {
         selecionados = selecionados.includes(id) ? selecionados.filter((x) => x !== id) : [...selecionados, id];
     }
 
     function selecionarPagina(): void {
         const ids = visiveis.map((e) => e.id);
-        const todos = ids.every((id) => selecionados.includes(id));
+        const todos = ids.length > 0 && ids.every((id) => selecionados.includes(id));
         selecionados = todos ? selecionados.filter((id) => !ids.includes(id)) : [...new Set([...selecionados, ...ids])];
     }
 
@@ -111,7 +189,7 @@
                     juntar(aluno.ementas), juntar(aluno.conteudos)]);
             }
         }
-        baixarCsv('relatorio-plano-por-evento.csv', linhas);
+        baixarCsv('relatorio-diario-de-aprendizagem.csv', linhas);
     }
 
     async function gerarPdf(): Promise<void> {
@@ -133,9 +211,20 @@
     }
 </script>
 
-<section class="sys-cartao" aria-label="Indicadores do plano por evento">
-    <details class="gs-acordeao">
-        <summary class="gs-acordeao-resumo">Filtros e indicadores</summary>
+<!-- Bottom navigation fixa, como no relatório de avisos: só Indicadores — o card dos
+     diários cadastrados fica sempre na página. -->
+<BottomNav position="fixed" class="gs-bottom-nav" classes={{ inner: 'grid-cols-1' }}
+    aria-label="Ações do relatório de diários de aprendizagem">
+    <BottomNavItem btnName="Indicadores" active={true}
+        aria-pressed={true} onclick={() => void irParaIndicadores()}>
+        <GridOutline />
+        <span class="gs-bn-rotulo">Indicadores</span>
+    </BottomNavItem>
+</BottomNav>
+
+<section id="gs-diario-indicadores" class="sys-cartao gs-cartao-filtros" aria-label="Filtros, indicadores e gráficos">
+    <details class="gs-acordeao" bind:open={acordeaoIndicadores}>
+        <summary class="gs-acordeao-resumo">Filtros, indicadores e gráficos</summary>
         <div class="sys-cartao-corpo gs-acordeao-corpo">
             <div class="gs-barra gs-barra-ampla">
                 <label class="gs-filtro">
@@ -168,47 +257,58 @@
                 <div class="gs-kpi"><strong>{kpis.comFatos}</strong><span>Com fatos observados</span></div>
                 <div class="gs-kpi"><strong>{kpis.metodologias}</strong><span>Metodologias distintas</span></div>
             </div>
+            {@render extras?.()}
         </div>
     </details>
 </section>
 
-<section class="sys-cartao" aria-label="Cronogramas de aprendizagem por evento">
-    <div class="sys-faixa-escura"><h3>Cronogramas de aprendizagem por evento</h3></div>
-    <div class="sys-cartao-corpo gs-plano-eventos">
-        <div class="gs-plano-eventos-acoes">
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={selecionarPagina}
-                disabled={visiveis.length === 0}>Selecionar todas</button>
-            {#if selecionados.length}
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    onclick={() => (selecionados = [])}>Limpar</button>
-            {/if}
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportar}
-                disabled={alvo.length === 0}>Exportar CSV ({alvo.length})</button>
-            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" onclick={() => void gerarPdf()}
-                disabled={alvo.length === 0}>Relatório em PDF ({alvo.length})</button>
-        </div>
+<section id="gs-lista-diarios" class="sys-cartao" aria-label="Diários de aprendizagem cadastrados">
+    <details class="gs-acordeao" bind:open={acordeaoCadastrados}>
+    <summary class="gs-acordeao-resumo">Diários de aprendizagem cadastrados</summary>
+    <div class="sys-cartao-corpo gs-acordeao-corpo">
+        {#if filtrados.length}
+            <div class="gs-lista-acoes gs-acoes-impressao">
+                <div class="gs-lista-acoes-botoes">
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={selecionarPagina}>
+                        {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${visiveis.length})`}
+                    </button>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportar}>
+                        Exportar CSV ({alvo.length})
+                    </button>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={() => void gerarPdf()}>
+                        Relatório em PDF ({alvo.length})
+                    </button>
+                    {#if podeGerir && config && selecionados.length > 0}
+                        <button type="button" class="sys-botao sys-botao-perigo sys-botao-sm" aria-haspopup="dialog"
+                            disabled={excluindo} onclick={() => (confirmandoExclusao = true)}>
+                            {excluindo ? 'Excluindo…' : `Excluir selecionados (${selecionados.length})`}
+                        </button>
+                    {/if}
+                </div>
+            </div>
+        {/if}
         {#if filtrados.length === 0}
             <p class="sys-vazio">{eventos.length === 0
                 ? 'Nenhum cronograma de aprendizagem gravado pelo Diário de aprendizagem.'
                 : 'Nenhum evento com plano para os filtros escolhidos.'}</p>
         {:else}
             <div class="gs-lista-tabela">
-                <Table striped={true} border={false} class="sys-tabela" aria-label="Eventos com cronograma de aprendizagem">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Diários de aprendizagem cadastrados">
                     <thead>
                         <tr>
-                            <th scope="col"><span class="sr-only">Selecionar</span></th>
+                            <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                             <th scope="col">Data</th>
                             <th scope="col">Evento</th>
                             <th scope="col">Agenda</th>
                             <th scope="col">Unidades didáticas</th>
                             <th scope="col">Discentes</th>
                             <th scope="col">Registrado por</th>
-                            <th scope="col"><span class="sr-only">Ações</span></th>
+                            <th scope="col"><span class="gs-oculto">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each visiveis as evento (evento.id)}
-                            <TableBodyRow>
+                            <TableBodyRow class={aberto === evento.id ? 'gs-linha-ativa' : ''}>
                                 <td><input type="checkbox" class="sys-caixa-selecao" checked={selecionados.includes(evento.id)}
                                     aria-label={`Selecionar ${evento.name}`} onchange={() => alternar(evento.id)} /></td>
                                 <td>{dataDoCalendario(evento.datacalendario, evento.data)}<div class="sys-muted">{evento.starttime}–{evento.endtime}</div></td>
@@ -217,59 +317,81 @@
                                 <td>{juntar(evento.unidades)}</td>
                                 <td>{evento.discentes}</td>
                                 <td>{evento.registradopor || SEM_DATA}<div class="sys-muted">{dataHora(evento.timemodified)}</div></td>
-                                <td>
+                                <td class="gs-lista-acoes-celula">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                        aria-expanded={aberto === evento.id}
-                                        onclick={() => (aberto = aberto === evento.id ? null : evento.id)}>
-                                        Detalhes<span class="sr-only"> {evento.name}</span>
+                                        aria-haspopup="dialog"
+                                        onclick={(e) => void abrirDetalhe(evento.id, e)}>
+                                        Detalhes<span class="gs-oculto"> {evento.name}</span>
                                     </button>
                                 </td>
                             </TableBodyRow>
-                            {#if aberto === evento.id}
-                                <tr class="gs-plano-eventos-detalhe">
-                                    <td colspan="8">
-                                        <Table striped={true} border={false} class="sys-tabela"
-                                            aria-label={`Plano dos discentes em ${evento.name}`}>
-                                            <thead>
-                                                <tr>
-                                                    <th scope="col">Discente</th>
-                                                    <th scope="col">Observações</th>
-                                                    <th scope="col">Fatos observados</th>
-                                                    <th scope="col">Metodologias</th>
-                                                    <th scope="col">Ementas</th>
-                                                    <th scope="col">Conteúdos curriculares</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {#each evento.alunos as aluno (aluno.userid)}
-                                                    <TableBodyRow>
-                                                        <td><strong>{aluno.nome}</strong><div class="sys-muted">{aluno.email}</div></td>
-                                                        <td>{aluno.observacao || SEM_DATA}</td>
-                                                        <td>
-                                                            {#if aluno.fatos.length}
-                                                                <span class="gs-plano-eventos-selos">
-                                                                    {#each aluno.fatos as fato (fato.id)}<Selo tom="aviso" tamanho="sm">{rotulo(fato)}</Selo>{/each}
-                                                                </span>
-                                                            {:else}{SEM_DATA}{/if}
-                                                        </td>
-                                                        <td>{juntar(aluno.metodologias)}</td>
-                                                        <td>{juntar(aluno.ementas)}</td>
-                                                        <td>{juntar(aluno.conteudos)}</td>
-                                                    </TableBodyRow>
-                                                {/each}
-                                            </tbody>
-                                        </Table>
-                                    </td>
-                                </tr>
-                            {/if}
                         {/each}
                     </tbody>
                 </Table>
             </div>
-            <Paginacao pagina={paginaMostrada} {paginas} rotulo="eventos com plano" aoMudar={(nova) => (pagina = nova)} />
+            <Paginacao pagina={paginaMostrada} {paginas} rotulo="diários de aprendizagem cadastrados"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     </div>
+    </details>
 </section>
+
+{#if eventoAberto}
+    <!-- Detalhes do diário: embaixo da tabela de Cadastrados (padrão do relatório de avisos). -->
+    <section class="sys-cartao gs-detalhe-pagina" aria-labelledby="gs-relatorio-diario-detalhe-titulo"
+        tabindex="-1" bind:this={painelDetalhe}>
+        <div class="sys-cartao-corpo">
+            <div class="gs-detalhe-pagina-cabecalho">
+                <h3 id="gs-relatorio-diario-detalhe-titulo">Detalhes do diário de aprendizagem</h3>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                    onclick={() => void fecharDetalhe()}>Fechar</button>
+            </div>
+            <p class="sys-muted">
+                {dataDoCalendario(eventoAberto.datacalendario, eventoAberto.data)} · {eventoAberto.starttime}–{eventoAberto.endtime}
+                · {eventoAberto.name || SEM_DATA} · {eventoAberto.agenda || SEM_DATA}
+                · {juntar(eventoAberto.unidades)} · Registrado por {eventoAberto.registradopor || SEM_DATA}
+            </p>
+            <div class="gs-lista-tabela">
+                <Table striped={true} border={false} class="sys-tabela"
+                    aria-label={`Diário de aprendizagem dos discentes em ${eventoAberto.name}`}>
+                    <thead>
+                        <tr>
+                            <th scope="col">Discente</th>
+                            <th scope="col">Observações</th>
+                            <th scope="col">Fatos observados</th>
+                            <th scope="col">Metodologias</th>
+                            <th scope="col">Ementas</th>
+                            <th scope="col">Conteúdos curriculares</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each eventoAberto.alunos as aluno (aluno.userid)}
+                            <TableBodyRow>
+                                <td><strong>{aluno.nome}</strong><div class="sys-muted">{aluno.email}</div></td>
+                                <td>{aluno.observacao || SEM_DATA}</td>
+                                <td>
+                                    {#if aluno.fatos.length}
+                                        <span class="gs-plano-eventos-selos">
+                                            {#each aluno.fatos as fato (fato.id)}<Selo tom="aviso" tamanho="sm">{rotulo(fato)}</Selo>{/each}
+                                        </span>
+                                    {:else}{SEM_DATA}{/if}
+                                </td>
+                                <td>{juntar(aluno.metodologias)}</td>
+                                <td>{juntar(aluno.ementas)}</td>
+                                <td>{juntar(aluno.conteudos)}</td>
+                            </TableBodyRow>
+                        {/each}
+                    </tbody>
+                </Table>
+            </div>
+        </div>
+    </section>
+{/if}
+
+<DialogoConfirmacao aberto={confirmandoExclusao} titulo="Excluir diários de aprendizagem"
+    mensagem={`Excluir o diário de aprendizagem de ${selecionados.length} evento(s)? O registro de todos os discentes nesses eventos também sai.`}
+    textoConfirmar="Excluir" aoConfirmar={() => void excluirSelecionados()}
+    aoCancelar={() => (confirmandoExclusao = false)} />
 
 {#if imprimindo.length}
     <!-- Só as fichas vão para a impressão: a regra vale pela presença do documento no <body>. -->
@@ -316,23 +438,10 @@
 </svelte:head>
 
 <style>
-    .gs-plano-eventos {
-        display: grid;
-        gap: 0.75rem;
-    }
-    .gs-plano-eventos-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.5rem;
-    }
     .gs-plano-eventos-selos {
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem;
-    }
-    .gs-plano-eventos-detalhe > td {
-        background: var(--sys-fundo-subtil);
     }
     .gs-kpi {
         display: grid;

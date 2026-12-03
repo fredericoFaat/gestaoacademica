@@ -718,7 +718,7 @@ class provider implements
             'local_gestaoacademica_unidade_curricular_elemento',
             [
                 'ementaids' => 'privacy:metadata:local_gestaoacademica:ementaids',
-                'competenciaids' => 'privacy:metadata:local_gestaoacademica:competenciaids',
+                'contextoids' => 'privacy:metadata:local_gestaoacademica:contextoids',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_unidade_curricular_elemento'

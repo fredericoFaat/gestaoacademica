@@ -359,7 +359,7 @@ export interface ModalidadeInforme {
     /** Modalidade de fluxo da modalidade: define a fila de tarefas do informe. */
     tipoid?: number;
     tiponome?: string;
-    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    /** Perfis que podem selecionar a modalidade na escolha; vazio = todos os perfis (§11). */
     perfis?: string[];
     /**
      * Informações pessoais (só "Fora do fluxo" e tipo Formulário): o conteúdo dos
@@ -653,7 +653,7 @@ export interface DetalheEnquete {
     /** Modalidade de fluxo da modalidade (define a fila da enquete) e o nome dele. */
     tipoid?: number;
     tiponome?: string;
-    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    /** Perfis que podem selecionar a modalidade na escolha; vazio = todos os perfis (§11). */
     perfis?: string[];
     /** Modalidade de enquete: Título da check-list herdada (`informemodalidadeid`). */
     checklistnome?: string;
@@ -981,7 +981,7 @@ export interface ModalidadePublicacao {
     checklistitens?: { ordem: number; texto: string }[];
     template: string;
     slots: SlotPublicacao[];
-    /** Perfis que veem a modalidade na escolha; vazio = todos os perfis (§11). */
+    /** Perfis que podem selecionar a modalidade na escolha; vazio = todos os perfis (§11). */
     perfis?: string[];
     timecreated?: number;
     timemodified?: number;

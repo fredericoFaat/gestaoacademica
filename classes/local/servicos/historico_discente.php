@@ -508,13 +508,9 @@ class historico_discente {
                 'unidades' => $dados['unidades'],
                 'projetos' => $dados['projetos'],
                 'resumo' => $dados['resumo'],
-                'listas' => array_map(static fn(array $linha): array => [
-                    'presenca' => $linha['presenca'],
-                    'motivo' => $linha['motivo'],
-                    'motivosigla' => $linha['motivosigla'],
-                    'horas' => $linha['horas'],
-                    'unidadeids' => array_values(array_map('intval', $linha['unidadeids'] ?? [])),
-                ], $dados['listas']),
+                // Linhas completas de `presencas_do_discente()` para alimentar tanto
+                // o painel de frequência quanto a aba "Presença por discente".
+                'listas' => $dados['listas'],
             ];
         }
         return $saida;
@@ -1719,7 +1715,7 @@ class historico_discente {
      * @param array $cursos cursos de `cursos_academicos()`
      * @param array $listas retorno de `listas_presenca()`
      * @param array $diarios retorno de `diarios()`
-     * @return array{itens: array, progresso: object, competencias: object}
+     * @return array{itens: array, progresso: object, competencias: object, contextos: object}
      */
     private static function planos(int $userid, array $cursos, array $listas, array $diarios): array {
         global $CFG, $DB;
@@ -1756,9 +1752,17 @@ class historico_discente {
             $progresso[$uid] = situacoes_academicas::progresso_conteudos($userid, $uid);
         }
         $competenciasporconteudo = [];
+        // Contextos ocupacionais de cada conteúdo: é a relação gravada no conteúdo
+        // curricular, e é o que a aba Ementas e conteúdos mostra.
+        $contextosporconteudo = [];
         if ($conteudoids) {
             $elementos = $DB->get_records_list('local_gestaoacademica_unidade_curricular_elemento', 'id',
-                array_values($conteudoids), '', 'id, competenciaids');
+                array_values($conteudoids), '', 'id, contextoids');
+            // Competências herdadas dos contextos ocupacionais de cada conteúdo.
+            $herdadas = unidades::competencias_dos_conteudos($elementos);
+            foreach ($elementos as $el) {
+                $el->competenciaids = $herdadas[(int) $el->id] ?? [];
+            }
             $compids = [];
             foreach ($elementos as $el) {
                 foreach (comum::ids_array($el->competenciaids) as $compid) {
@@ -1782,6 +1786,29 @@ class historico_discente {
                 }
                 $competenciasporconteudo[(int) $el->id] = $itenscomp;
             }
+            $ctxids = [];
+            foreach ($elementos as $el) {
+                foreach (comum::ids_array($el->contextoids ?? '[]') as $ctxid) {
+                    $ctxids[$ctxid] = $ctxid;
+                }
+            }
+            $ctxs = $ctxids
+                ? $DB->get_records_list(estrutura::TABELA_CONTEXTO, 'id', array_values($ctxids), 'title ASC',
+                    'id, title, sigla, arquivado')
+                : [];
+            foreach ($elementos as $el) {
+                $itensctx = [];
+                foreach (comum::ids_array($el->contextoids ?? '[]') as $ctxid) {
+                    if (isset($ctxs[$ctxid]) && (int) $ctxs[$ctxid]->arquivado === 0) {
+                        $itensctx[] = [
+                            'id' => (int) $ctxid,
+                            'titulo' => (string) $ctxs[$ctxid]->title,
+                            'sigla' => (string) ($ctxs[$ctxid]->sigla ?? ''),
+                        ];
+                    }
+                }
+                $contextosporconteudo[(int) $el->id] = $itensctx;
+            }
         }
 
         if (!$cursoids || !$unidadeids) {
@@ -1789,6 +1816,7 @@ class historico_discente {
                 'itens' => [],
                 'progresso' => (object) $progresso,
                 'competencias' => (object) $competenciasporconteudo,
+                'contextos' => (object) $contextosporconteudo,
             ];
         }
 
@@ -1809,6 +1837,7 @@ class historico_discente {
                 'itens' => [],
                 'progresso' => (object) $progresso,
                 'competencias' => (object) $competenciasporconteudo,
+                'contextos' => (object) $contextosporconteudo,
             ];
         }
 
@@ -1972,6 +2001,7 @@ class historico_discente {
             'itens' => $itens,
             'progresso' => (object) $progresso,
             'competencias' => (object) $competenciasporconteudo,
+            'contextos' => (object) $contextosporconteudo,
         ];
     }
 

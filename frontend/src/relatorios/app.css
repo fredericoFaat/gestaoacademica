@@ -1069,13 +1069,6 @@
     body:has(.gs-bottom-nav) #page {
         padding-bottom: 4.5rem;
     }
-    /* Botões Relatório por dia / por discente no topo do card do PDF. */
-    .gs-pdf-tipos {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        margin-bottom: 0.85rem;
-    }
     /* Card do cabeçalho sem moldura (Relatório de enquetes): os filhos sobem
        para o fluxo da página e a bottom navigation fixa continua montada. */
     .gs-sem-cartao {

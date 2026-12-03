@@ -410,7 +410,20 @@ class estrutura {
         if ($id <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        if (in_array($entidade, [self::VINCULO, self::CONTEXTO], true)) {
+        if ($entidade === self::CONTEXTO) {
+            // O conteúdo curricular relaciona contextos ocupacionais em JSON.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                unidades::remover_contexto($id, $userid);
+                $DB->delete_records(self::TABELA_CONTEXTO, ['id' => $id]);
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+                throw $e;
+            }
+            return;
+        }
+        if ($entidade === self::VINCULO) {
             $DB->delete_records(self::tabela($entidade), ['id' => $id]);
             return;
         }

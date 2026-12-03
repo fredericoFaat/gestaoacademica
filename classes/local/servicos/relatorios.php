@@ -49,7 +49,7 @@ class relatorios {
             'listas' => [],
             // Cursos acadêmicos e unidades das listas (card "Relatório em PDF").
             'listascursos' => [],
-            // Relatório do plano por evento (Diário de aprendizagem).
+            // Relatório de diário de aprendizagem (Diário de aprendizagem).
             'diarios' => [],
             // Diários de rotina (modalidade `rotina`).
             'rotinas' => [],
@@ -64,7 +64,7 @@ class relatorios {
         if (autorizacoes::pode('rel_publicacao', $userid)) {
             $dados['publicacoes'] = self::resumo_publicacoes();
         }
-        if (autorizacoes::pode('rel_lista_presenca', $userid)) {
+        if (autorizacoes::pode('rel_lista_presenca', $userid) || autorizacoes::pode('rel_geral', $userid)) {
             $dados['listas'] = self::resumo_listas();
             $dados['listascursos'] = self::cursos_das_listas($dados['listas']);
         }
@@ -248,6 +248,10 @@ class relatorios {
             );
         }
 
+        // Relacionamentos do "Relacionar com" das perguntas de cada Enquete (snapshot
+        // do envio), nomeados em lote: o Relatório de enquetes filtra por eles.
+        $relacionamentos = self::relacionamentos_das_enquetes(array_intersect_key($informes, array_flip($idsenquete)));
+
         $saida = [];
         foreach ($informes as $informe) {
             $id = (int) $informe->id;
@@ -270,16 +274,23 @@ class relatorios {
                 'tipo' => (string) $informe->tiponame,
                 // Modalidades escolhidas na etapa Informe e os campos preenchidos.
                 'modalidade' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
-                // Perfis que veem a modalidade de informe na escolha (vazio = todos).
+                // Id da modalidade de formulário: o Relatório de enquetes filtra por ele.
+                'modalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
+                // Perfis que podem selecionar a modalidade de informe na escolha (vazio = todos).
                 'modalidadeperfis' => comum::perfis_gravados($informe->modalidadeperfis ?? ''),
                 'checklistmodalidade' => $modalidadeschecklist[(int) ($informe->informemodalidadeid ?? 0)] ?? '',
                 // A Enquete não tem campos preenchidos: as respostas são de cada destinatário.
-                'campos' => $ehenquete ? [] : (json_decode((string) ($informe->campos ?? ''), true) ?: []),
+                'campos' => $ehenquete ? [] : self::campos_do_resumo($id, (string) ($informe->campos ?? '')),
+                // Perfis que leem o conteúdo do formulário com informações pessoais (snapshot
+                // do envio): a aba Psicopedagogia do Relatório geral filtra por eles.
+                'pessoalperfis' => !empty($informe->pessoal) ? comum::perfis_gravados($informe->pessoalperfis ?? '') : [],
                 'natureza' => $ehenquete ? 'enquete' : 'formulario',
                 'destinatarios' => $ehenquete ? count(comum::ids_array($informe->userids ?? '')) : 0,
                 'respondidos' => $ehenquete ? (int) ($respondidos[$id] ?? 0) : 0,
                 // Respostas de cada destinatário: o CSV do relatório leva uma linha por resposta.
                 'respostas' => $ehenquete && !empty($respondidos[$id]) ? informes::respostas_do_informe($informe) : [],
+                // Relacionamentos das perguntas (tipo, id, rótulo e as ordens das perguntas).
+                'relacionamentos' => $ehenquete ? ($relacionamentos[$id] ?? []) : [],
                 'datainicio' => (int) ($informe->datainicio ?? 0),
                 'datafim' => (int) ($informe->datafim ?? 0),
                 'timecreated' => (int) $informe->timecreated,
@@ -309,6 +320,135 @@ class relatorios {
             ], $informe);
         }
 
+        return $saida;
+    }
+
+    /**
+     * Campos do snapshot do formulário para o resumo, com o link do arquivo em cada
+     * campo de upload (o mesmo de `informes::campos_com_reenvios()`, sem os reenvios).
+     *
+     * @param int $informeid
+     * @param string $json coluna `campos` da `_enquete`
+     * @return array
+     */
+    private static function campos_do_resumo(int $informeid, string $json): array {
+        $campos = json_decode($json, true);
+        if (!is_array($campos)) {
+            return [];
+        }
+        foreach ($campos as $indice => $campo) {
+            if (is_array($campo) && ($campo['tipo'] ?? '') === 'arquivo') {
+                $campos[$indice]['arquivo'] = informes::arquivo_campo_info($informeid, (int) ($campo['ordem'] ?? 0));
+            }
+        }
+        return array_values(array_filter($campos, 'is_array'));
+    }
+
+    /**
+     * Tipos de relacionamento do "Relacionar com" das perguntas → tabela do cadastro.
+     * `usuario` são os usuários (`avaliadoids`); os demais, a relação da pergunta e as
+     * listas curriculares de `enquetes::METADADOS_PERGUNTA`.
+     */
+    private const TABELAS_RELACIONAMENTO = [
+        'caracteristica' => 'local_gestaoacademica_caracteristica_social',
+        'funcao' => 'local_gestaoacademica_funcao_cognitiva',
+        'legenda' => 'local_gestaoacademica_legenda',
+        'curso' => 'local_gestaoacademica_curso',
+        'unidade' => 'local_gestaoacademica_unidade_curricular',
+        'ementa' => 'local_gestaoacademica_unidade_curricular_ementa',
+        'conteudo' => 'local_gestaoacademica_unidade_curricular_elemento',
+        'competencia' => 'local_gestaoacademica_competencia',
+    ];
+
+    /** Coluna curricular da pergunta → tipo de relacionamento. */
+    private const CURRICULARES_RELACIONAMENTO = [
+        'cursoids' => 'curso',
+        'unidadeids' => 'unidade',
+        'ementaids' => 'ementa',
+        'conteudoids' => 'conteudo',
+        'competenciaids' => 'competencia',
+    ];
+
+    /**
+     * Relacionamentos das perguntas dos formulários do tipo Enquete, lidos do
+     * snapshot do envio (`informes::perguntas_do_informe()`): por enquete, a lista
+     * `[{tipo, id, rotulo, ordens}]`, com as ordens das perguntas que citam cada um.
+     * Os rótulos (Título e sigla, ou o nome do usuário) são resolvidos em lote.
+     *
+     * @param \stdClass[] $enquetes registros da `_enquete` indexados pelo id
+     * @return array<int, array>
+     */
+    private static function relacionamentos_das_enquetes(array $enquetes): array {
+        global $DB;
+        $porenquete = [];
+        $ids = [];
+        foreach ($enquetes as $enquete) {
+            $mapa = [];
+            foreach (informes::perguntas_do_informe($enquete) as $pergunta) {
+                $ordem = (int) $pergunta['ordem'];
+                $pares = [];
+                $relacao = $pergunta['relacao'] ?? null;
+                if (is_array($relacao) && isset(self::TABELAS_RELACIONAMENTO[(string) ($relacao['tipo'] ?? '')])
+                        && (int) ($relacao['id'] ?? 0) > 0) {
+                    $pares[] = [(string) $relacao['tipo'], (int) $relacao['id']];
+                }
+                foreach (comum::ids_array($pergunta['avaliadoids'] ?? []) as $uid) {
+                    $pares[] = ['usuario', $uid];
+                }
+                $curriculares = is_array($pergunta['curriculares'] ?? null) ? $pergunta['curriculares'] : [];
+                foreach (self::CURRICULARES_RELACIONAMENTO as $coluna => $tipo) {
+                    foreach (comum::ids_array($curriculares[$coluna] ?? []) as $rid) {
+                        $pares[] = [$tipo, $rid];
+                    }
+                }
+                foreach ($pares as [$tipo, $rid]) {
+                    $chave = $tipo . ':' . $rid;
+                    $mapa[$chave] ??= ['tipo' => $tipo, 'id' => $rid, 'ordens' => []];
+                    $mapa[$chave]['ordens'][$ordem] = $ordem;
+                    $ids[$tipo][$rid] = $rid;
+                }
+            }
+            if ($mapa) {
+                $porenquete[(int) $enquete->id] = $mapa;
+            }
+        }
+        if (!$porenquete) {
+            return [];
+        }
+
+        $rotulos = [];
+        foreach ($ids as $tipo => $lista) {
+            if ($tipo === 'usuario') {
+                $rotulos[$tipo] = usuarios::nomes_por_ids(array_values($lista));
+                continue;
+            }
+            $tabela = self::TABELAS_RELACIONAMENTO[$tipo];
+            // Ementa e conteúdo curricular não têm sigla.
+            $colunas = in_array($tipo, ['ementa', 'conteudo'], true) ? 'id, title' : 'id, title, sigla';
+            [$in, $params] = $DB->get_in_or_equal(array_values($lista), SQL_PARAMS_NAMED, 'rel');
+            foreach ($DB->get_records_select($tabela, "id $in", $params, '', $colunas) as $registro) {
+                $sigla = trim((string) ($registro->sigla ?? ''));
+                $rotulos[$tipo][(int) $registro->id] = (string) $registro->title . ($sigla !== '' ? " ($sigla)" : '');
+            }
+        }
+        $removido = get_string('usuario_removido', 'local_gestaoacademica');
+
+        $saida = [];
+        foreach ($porenquete as $id => $mapa) {
+            foreach ($mapa as $item) {
+                $rotulo = $rotulos[$item['tipo']][$item['id']] ?? null;
+                if ($rotulo === null && $item['tipo'] !== 'usuario') {
+                    // Cadastro excluído depois do envio: o relacionamento sai do filtro.
+                    continue;
+                }
+                $saida[$id][] = [
+                    'tipo' => $item['tipo'],
+                    'id' => $item['id'],
+                    'rotulo' => $rotulo ?? $removido,
+                    'ordens' => array_values($item['ordens']),
+                ];
+            }
+        }
         return $saida;
     }
 
@@ -527,7 +667,7 @@ class relatorios {
     }
 
     /**
-     * Relatório do plano por evento (Diário de aprendizagem): um item por
+     * Relatório de diário de aprendizagem (Diário de aprendizagem): um item por
      * evento da programação com plano gravado, com os discentes e o que foi
      * registrado para cada um (observação, fatos observados, metodologias, ementas
      * e conteúdos curriculares).
@@ -648,7 +788,7 @@ class relatorios {
                 'texto' => (string) ($publicacao->texto ?? ''),
                 // Modalidade de aviso e visibilidade no Avisos da Caixa.
                 'modalidade' => (string) ($publicacao->modalidadenome ?? ''),
-                // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+                // Perfis que podem selecionar a modalidade de aviso na escolha (vazio = todos),
                 // distintos da visibilidade do post (`perfis`).
                 'modalidadeperfis' => comum::perfis_gravados($publicacao->modalidadeperfis ?? ''),
                 'perfis' => self::perfis_do_aviso($publicacao->perfis ?? null),
@@ -749,7 +889,7 @@ class relatorios {
             'modalidadeaviso' => $modalidade === publicacoes::MODALIDADE
                 ? (string) ($registro->modalidadenome ?? '')
                 : '',
-            // Perfis que veem a modalidade de aviso na escolha (vazio = todos),
+            // Perfis que podem selecionar a modalidade de aviso na escolha (vazio = todos),
             // distintos da visibilidade do post (`perfis`, logo abaixo).
             'modalidadeperfis' => $modalidade === publicacoes::MODALIDADE
                 ? comum::perfis_gravados($registro->modalidadeperfis ?? '')
@@ -1410,17 +1550,22 @@ class relatorios {
     }
 
     /**
-     * Detalhe de um conteúdo curricular: Te/Pr, tipos e competências.
+     * Detalhe de um conteúdo curricular: Te/Pr, tipos, contextos ocupacionais e as
+     * competências herdadas deles (`$elemento->competenciaids` já vem derivado).
      *
      * @param \stdClass $elemento
      * @param array $competencias id => título
      * @param array $tiposconteudo id => nome
+     * @param array $contextos id => título dos contextos ocupacionais
+     * @param array $porcontexto contextoid => int[] competências do contexto
      * @return array
      */
     private static function detalhe_conteudo(
         \stdClass $elemento,
         array $competencias,
-        array $tiposconteudo
+        array $tiposconteudo,
+        array $contextos = [],
+        array $porcontexto = []
     ): array {
         $nomestipos = [];
         foreach (comum::ids_array($elemento->tipoconteudoids ?? '') as $tipoid) {
@@ -1442,6 +1587,18 @@ class relatorios {
             'pratica' => !empty($elemento->pratica),
             'tiposconteudo' => $nomestipos,
             'competencias' => $competenciasdoconteudo,
+            'contextoids' => comum::ids_array($elemento->contextoids ?? ''),
+            'contextos' => comum::nomes(comum::ids_array($elemento->contextoids ?? ''), $contextos),
+            // Cada contexto com as competências que dá ao conteúdo: o Relatório de curso
+            // mostra, por competência, os conteúdos e o contexto ocupacional da relação.
+            'contextosdetalhe' => array_values(array_map(static fn(int $contextoid): array => [
+                'id' => $contextoid,
+                'title' => (string) $contextos[$contextoid],
+                'competenciaids' => array_values(array_map('intval', $porcontexto[$contextoid] ?? [])),
+            ], array_filter(
+                comum::ids_array($elemento->contextoids ?? ''),
+                static fn(int $contextoid): bool => isset($contextos[$contextoid])
+            ))),
             // Ementas do conteúdo: o relatório curricular desdobra a unidade ementa a ementa.
             'ementaids' => comum::ids_array($elemento->ementaids ?? ''),
             'competenciaids' => comum::ids_array($elemento->competenciaids ?? ''),
@@ -1662,12 +1819,20 @@ class relatorios {
             unidades::TABELA_ELEMENTO,
             null,
             'title ASC, id ASC',
-            'id, title, description, ementaids, competenciaids, tipoconteudoids, teoria, pratica'
+            'id, title, description, ementaids, contextoids, tipoconteudoids, teoria, pratica'
         );
+        // O conteúdo relaciona contextos ocupacionais; as competências contadas no
+        // relatório são as herdadas desses contextos.
+        $herdadas = unidades::competencias_dos_conteudos($elementos);
+        foreach ($elementos as $elemento) {
+            $elemento->competenciaids = $herdadas[(int) $elemento->id] ?? [];
+        }
         $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
+        $contextos = $DB->get_records_menu(estrutura::TABELA_CONTEXTO, null, '', 'id, title');
+        $porcontexto = unidades::competencias_por_contexto();
         $conteudosdaementa = [];
         foreach ($elementos as $elemento) {
-            $detalhe = self::detalhe_conteudo($elemento, $competencias, $tiposconteudo);
+            $detalhe = self::detalhe_conteudo($elemento, $competencias, $tiposconteudo, $contextos, $porcontexto);
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
                 if (!isset($ementaidsusados[$ementaid])) {
                     continue;

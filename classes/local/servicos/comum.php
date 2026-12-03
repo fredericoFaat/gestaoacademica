@@ -651,6 +651,25 @@ class comum {
     }
 
     /**
+     * Ao menos um perfil em "Perfis que podem selecionar a modalidade" (§11).
+     *
+     * Vale no cadastro novo (tela e CSV) e na edição que manda a chave `perfis`;
+     * a edição sem a chave (Design, fixtures, CSV antigo) preserva o gravado.
+     *
+     * @param array $dados payload da gravação
+     * @param int $id 0 = cadastro novo
+     * @throws \moodle_exception erro_modalidade_perfis_obrigatorio
+     */
+    public static function exigir_perfis(array $dados, int $id): void {
+        if ($id > 0 && !array_key_exists('perfis', $dados)) {
+            return;
+        }
+        if (!self::normalizar_perfis($dados['perfis'] ?? [])) {
+            throw new \moodle_exception('erro_modalidade_perfis_obrigatorio', 'local_gestaoacademica');
+        }
+    }
+
+    /**
      * Perfis gravados na modalidade (JSON em coluna de texto).
      *
      * @param mixed $valor

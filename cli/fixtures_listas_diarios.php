@@ -71,6 +71,7 @@ use local_gestaoacademica\local\servicos\diarios;
 use local_gestaoacademica\local\servicos\docencias;
 use local_gestaoacademica\local\servicos\enquetes;
 use local_gestaoacademica\local\servicos\especialidades;
+use local_gestaoacademica\local\servicos\estrutura;
 use local_gestaoacademica\local\servicos\gestor;
 use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
@@ -168,7 +169,13 @@ function gfld_limpar(): void {
         docencias::excluir($docenciaid);
     }
 
-    // Competências, especialidades e pessoas.
+    // Contexto ocupacional e ocupação do conteúdo, competências, especialidades e pessoas.
+    foreach ($ids(estrutura::TABELA_CONTEXTO) as $contextoid) {
+        estrutura::excluir(estrutura::CONTEXTO, $contextoid, $autor);
+    }
+    foreach ($ids(estrutura::TABELA_OCUPACAO) as $ocupacaoid) {
+        estrutura::excluir(estrutura::OCUPACAO, $ocupacaoid, $autor);
+    }
     foreach ($ids(competencias::TABELA_PERFIL) as $perfilid) {
         competencias::excluir(competencias::PERFIL, $perfilid, $autor);
     }
@@ -320,6 +327,16 @@ $perfil = competencias::salvar_perfil([
     'title' => GFLD_PREFIXO . 'Perfil do curso de teste',
     'competenciaids' => [$competencia],
 ], $autor);
+// O conteúdo curricular relaciona contextos ocupacionais; a competência chega a ele
+// pelo contexto.
+$ocupacaocontexto = estrutura::salvar_item(estrutura::TABELA_OCUPACAO, [
+    'title' => GFLD_PREFIXO . 'Ocupação do curso de teste',
+], $autor);
+$contexto = estrutura::salvar_contexto([
+    'title' => GFLD_PREFIXO . 'Contexto ocupacional do curso de teste',
+    'ocupacaoids' => [$ocupacaocontexto],
+    'competenciaids' => [$competencia],
+], $autor);
 $quadro = especialidades::salvar_quadro([
     'title' => GFLD_PREFIXO . 'Quadro do curso de teste',
 ], $autor);
@@ -356,7 +373,7 @@ for ($i = 1; $i <= 2; $i++) {
         $conteudos[$i][] = unidades::salvar_elemento([
             'title' => GFLD_PREFIXO . 'Conteúdo ' . $i . '.' . $c,
             'ementaids' => [$ementa[$i]],
-            'competenciaids' => [$competencia],
+            'contextoids' => [$contexto],
             'tipoconteudonome' => unidades::TIPOS_CONTEUDO[($c - 1) % count(unidades::TIPOS_CONTEUDO)],
             'teoria' => 1,
             'pratica' => 1,

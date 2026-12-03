@@ -1013,7 +1013,7 @@ class dashboard {
         }
 
         $notas = null;
-        if (autorizacoes::pode('rel_curso', $userid) || autorizacoes::pode('rel_historico', $userid)) {
+        if (autorizacoes::pode('rel_curso', $userid) || autorizacoes::pode('rel_geral', $userid)) {
             $linha = $DB->get_record_sql(
                 "SELECT COUNT(1) AS total,
                         SUM(CASE WHEN avaliacaoid = 0 THEN 1 ELSE 0 END) AS unidade,
@@ -1037,7 +1037,7 @@ class dashboard {
         }
 
         $situacao = null;
-        if (autorizacoes::pode('rel_historico', $userid)) {
+        if (autorizacoes::pode('rel_geral', $userid)) {
             $situacao = [];
             foreach (['unidade', 'ementa', 'conteudo'] as $tipo) {
                 $situacao[$tipo] = ['concluido' => 0, 'em_andamento' => 0, 'nao_concluido' => 0];

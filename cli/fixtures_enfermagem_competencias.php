@@ -52,6 +52,13 @@ global $DB, $USER;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\unidades;
 
+// Versão 2026111861: o conteúdo curricular deixou de se relacionar com competências
+// (agora relaciona contextos ocupacionais, que trazem as competências). Este fixture
+// só gravava essa relação e ficou sem efeito.
+cli_writeln('Fixture obsoleto: o conteúdo curricular relaciona contextos ocupacionais, '
+    . 'não competências (versão 2026111861). Relacione os contextos pelo cadastro ou pelo CSV.');
+exit(0);
+
 /** Siglas das unidades didáticas de enfermagem. */
 const GFECOM_SIGLAS = ['FUNENF', 'ANAFIS', 'SAUCOL', 'SAUMUC'];
 

@@ -6,7 +6,8 @@
     // tabela de organização (período, campo curricular, unidade didática, carga
     // horária, módulo e avaliações) e, por unidade didática, as avaliações com as
     // ementas e, por ementa, os conteúdos curriculares com tipo, natureza e
-    // competências. Editar continua no mapa (Design → Mapa); aqui nada é gravado.
+    // contextos ocupacionais (e as competências herdadas deles). Editar continua no
+    // mapa (Design → Mapa); aqui nada é gravado.
     import { onMount } from 'svelte';
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { operationApi } from '../lib/api';
@@ -316,7 +317,8 @@
                                                         <th scope="col">Conteúdo curricular</th>
                                                         <th scope="col">Tipo de conteúdo</th>
                                                         <th scope="col">Natureza do conteúdo</th>
-                                                        <th scope="col">Competências relacionadas</th>
+                                                        <th scope="col">Contextos ocupacionais</th>
+                                                        <th scope="col">Competências (herdadas)</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -326,6 +328,8 @@
                                                             <td>{conteudo.tiposconteudo.length > 0
                                                                 ? conteudo.tiposconteudo.join(', ') : SEM_DATA}</td>
                                                             <td>{natureza(conteudo) || SEM_DATA}</td>
+                                                            <td>{(conteudo.contextos ?? []).length > 0
+                                                                ? conteudo.contextos.join(', ') : SEM_DATA}</td>
                                                             <td>{conteudo.competencias.length > 0
                                                                 ? conteudo.competencias.join(', ') : SEM_DATA}</td>
                                                         </TableBodyRow>

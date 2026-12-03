@@ -9,7 +9,16 @@
     import CadastroModerno from '../gestao/CadastroModerno.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import { BookOpenOutline, FileDocOutline, ListOutline } from 'flowbite-svelte-icons';
-    import type { Competencia, Opcao } from '../lib/types';
+    import type { Opcao } from '../lib/types';
+    /** Contexto ocupacional como vem de `estrutura_listar` (com ocupações e competências). */
+    type ContextoOcupacional = {
+        id: number;
+        title: string;
+        arquivado?: boolean | string | number;
+        ocupacaoids?: number[];
+        ocupacoes?: string[];
+        competencias?: string[];
+    };
     import Alerta from '../lib/ui/Alerta.svelte';
     import AvisoEdicao from '../lib/AvisoEdicao.svelte';
     import type {
@@ -144,9 +153,10 @@
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
-    let competenciaids = $state<number[]>([]);
-    // Filtro do multiselect de competências pela modalidade de competência (0 = todas).
-    let modalidadeFiltro = $state(0);
+    // Contextos ocupacionais do conteúdo curricular (as competências vêm deles).
+    let contextoids = $state<number[]>([]);
+    // Filtro do multiselect de contextos pela ocupação (0 = todas).
+    let ocupacaoFiltro = $state(0);
     let tipoconteudonome = $state('');
     // Te/Pr: a natureza do conteúdo curricular (ao menos uma marcada).
     let teoria = $state(false);
@@ -161,7 +171,7 @@
 
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
-    let competencias = $state<Competencia[]>([]);
+    let contextos = $state<ContextoOcupacional[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -252,13 +262,13 @@
     let opcoesEmentas = $derived<Opcao[]>(
         ementas.map((ementa) => ({ id: ementa.id, nome: ementa.title })),
     );
-    // Modalidades presentes nas competências carregadas, na ordem do nome.
-    let modalidadesCompetencia = $derived.by(() => {
+    // Ocupações presentes nos contextos carregados, na ordem do nome.
+    let ocupacoesContexto = $derived.by(() => {
         const mapa = new Map<number, string>();
-        for (const competencia of competencias) {
-            (competencia.modalidadeids ?? []).forEach((id, indice) => {
+        for (const contexto of contextos) {
+            (contexto.ocupacaoids ?? []).forEach((id, indice) => {
                 if (!mapa.has(id)) {
-                    mapa.set(id, competencia.modalidades?.[indice] ?? `Modalidade ${id}`);
+                    mapa.set(id, contexto.ocupacoes?.[indice] ?? `Ocupação ${id}`);
                 }
             });
         }
@@ -266,16 +276,28 @@
             .map(([id, nome]) => ({ id, nome }))
             .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     });
-    // Mantém o nome das competências já selecionadas mesmo quando o filtro as esconde.
-    let nomesCompetencias = $derived<Record<number, string>>(
-        Object.fromEntries(competencias.map((competencia) => [competencia.id, competencia.title])),
+    // Mantém o nome dos contextos já selecionados mesmo quando o filtro os esconde.
+    let nomesContextos = $derived<Record<number, string>>(
+        Object.fromEntries(contextos.map((contexto) => [contexto.id, contexto.title])),
     );
-    let opcoesCompetencias = $derived<Opcao[]>(
-        competencias
-            .filter((competencia) => modalidadeFiltro === 0
-                || (competencia.modalidadeids ?? []).includes(modalidadeFiltro))
-            .map((competencia) => ({ id: competencia.id, nome: competencia.title })),
+    // Arquivados só aparecem quando já estão no conteúdo (a gravação os mantém).
+    let opcoesContextos = $derived<Opcao[]>(
+        contextos
+            .filter((contexto) => !estaArquivado(contexto.arquivado) || contextoids.includes(contexto.id))
+            .filter((contexto) => ocupacaoFiltro === 0
+                || (contexto.ocupacaoids ?? []).includes(ocupacaoFiltro))
+            .map((contexto) => ({ id: contexto.id, nome: contexto.title })),
     );
+    // Competências herdadas dos contextos escolhidos (só leitura).
+    let competenciasHerdadas = $derived.by<string[]>(() => {
+        const nomes = new Set<string>();
+        for (const contexto of contextos) {
+            if (contextoids.includes(contexto.id)) {
+                for (const nome of contexto.competencias ?? []) nomes.add(nome);
+            }
+        }
+        return [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    });
     // As três fixas; um tipo legado do registro em edição entra como opção extra,
     // para a gravação não trocar a categoria em silêncio.
     let opcoesTipoConteudo = $derived<string[]>(
@@ -300,12 +322,12 @@
             ? [tiponome !== '', sigla.trim() !== '', descricao.trim() !== '']
             : ehEmenta
                 ? [unidadecurricularids.length > 0, descricao.trim() !== '']
-                : [ementaids.length > 0, competenciaids.length > 0, tipoconteudonome !== '', teoria || pratica,
+                : [ementaids.length > 0, contextoids.length > 0, tipoconteudonome !== '', teoria || pratica,
                     descricao.trim() !== '']).filter(Boolean).length,
     );
     const escolhidas = (opcoes: Opcao[], ids: number[]): Opcao[] => opcoes.filter((o) => ids.includes(o.id));
 
-    /** Carrega o currículo e, no elemento, também as competências. */
+    /** Carrega o currículo e, no elemento, também os contextos ocupacionais. */
     onMount(async () => {
         const lista = await operationApi<{
             unidades: UnidadeCurricular[];
@@ -319,21 +341,21 @@
         unidades = lista.unidades;
         ementas = lista.ementas;
 
-        // Competências do conteúdo curricular.
+        // Contextos ocupacionais do conteúdo curricular (com as competências deles).
         if (entidade === 'elemento') {
-            const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
-                config.apiUrl, config.sesskey, 'competencia_listar');
-            if (!listaCompetencias.ok) {
+            const listaEstrutura = await operationApi<{ contextos: ContextoOcupacional[] }>(
+                config.apiUrl, config.sesskey, 'estrutura_listar');
+            if (!listaEstrutura.ok) {
                 carregando = false;
-                erro = listaCompetencias.error;
+                erro = listaEstrutura.error;
                 return;
             }
-            competencias = listaCompetencias.competencias ?? [];
+            contextos = listaEstrutura.contextos ?? [];
         }
         carregando = false;
 
         if (registro && registro.entidade === entidade) {
-            modalidadeFiltro = 0;
+            ocupacaoFiltro = 0;
             nome = registro.name;
             codigo = registro.title;
             descricao = registro.description ?? '';
@@ -355,7 +377,7 @@
             }
             if (registro.entidade === 'elemento') {
                 ementaids = [...registro.ementaids];
-                competenciaids = [...registro.competenciaids];
+                contextoids = [...(registro.contextoids ?? [])];
                 tipoconteudonome = registro.tiposconteudo?.[0] ?? '';
                 teoria = registro.teoria;
                 pratica = registro.pratica;
@@ -439,7 +461,7 @@
         }
         if (ehElemento) {
             dados.ementaids = ementaids;
-            dados.competenciaids = competenciaids;
+            dados.contextoids = contextoids;
             dados.tipoconteudonome = tipoconteudonome;
             dados.teoria = teoria;
             dados.pratica = pratica;
@@ -464,8 +486,8 @@
             arquivado = false;
             unidadecurricularids = [];
             ementaids = [];
-            competenciaids = [];
-            modalidadeFiltro = 0;
+            contextoids = [];
+            ocupacaoFiltro = 0;
             tipoconteudonome = '';
             teoria = false;
             pratica = false;
@@ -485,8 +507,8 @@
         arquivado = false;
         unidadecurricularids = [];
         ementaids = [];
-        competenciaids = [];
-        modalidadeFiltro = 0;
+        contextoids = [];
+        ocupacaoFiltro = 0;
         tipoconteudonome = '';
         teoria = false;
         pratica = false;
@@ -557,13 +579,13 @@
                 { titulo: 'Ementas', itens: escolhidas(opcoesEmentas, ementaids),
                     vazio: '',
                     aoRemover: (id: number) => (ementaids = ementaids.filter((x) => x !== id)) },
-                { titulo: 'Competências', itens: competencias.filter((c) => competenciaids.includes(c.id))
-                        .map((c) => ({ id: c.id, nome: nomesCompetencias[c.id] ?? c.title })),
+                { titulo: 'Contextos ocupacionais', itens: contextoids
+                        .map((id) => ({ id, nome: nomesContextos[id] ?? `Contexto ${id}` })),
                     vazio: '',
-                    aoRemover: (id: number) => (competenciaids = competenciaids.filter((x) => x !== id)) },
+                    aoRemover: (id: number) => (contextoids = contextoids.filter((x) => x !== id)) },
             ]}
             seletor={ehUnidade ? undefined : seletorRelacoes}
-            tituloSeletor={ehUnidade ? '' : ehEmenta ? 'Unidades didáticas da ementa' : 'Ementas e competências'}
+            tituloSeletor={ehUnidade ? '' : ehEmenta ? 'Unidades didáticas da ementa' : 'Ementas e contextos ocupacionais'}
             usadoPor={ehUnidade ? {
                 titulo: 'Ementas da unidade didática',
                 itens: usadoPor,
@@ -576,7 +598,8 @@
             indicadores={[
                 ...(ehUnidade ? [{ rotulo: 'Ementas', texto: String(usadoPor.length) }] : []),
                 ...(ehEmenta ? [{ rotulo: 'Conteúdos', texto: String(usadoPor.length) }] : []),
-                ...(ehElemento ? [{ rotulo: 'Competências', texto: String(competenciaids.length) }] : []),
+                ...(ehElemento ? [{ rotulo: 'Contextos', texto: String(contextoids.length) },
+                    { rotulo: 'Competências herdadas', texto: String(competenciasHerdadas.length) }] : []),
                 { rotulo: 'Campos', texto: `${camposPreenchidos} / ${camposTotal}`,
                     percentual: Math.round((camposPreenchidos * 100) / camposTotal) },
             ]}
@@ -741,18 +764,22 @@
     {:else}
         <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
             bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
-        <label class="sys-label" for="ucr-modalidade-competencia">Modalidade de competência</label>
-        <select id="ucr-modalidade-competencia" class="sys-selecao" bind:value={modalidadeFiltro}>
-            <option value={0}>Todas as modalidades</option>
-            {#each modalidadesCompetencia as modalidade (modalidade.id)}
-                <option value={modalidade.id}>{modalidade.nome}</option>
+        <label class="sys-label" for="ucr-ocupacao-contexto">Ocupação</label>
+        <select id="ucr-ocupacao-contexto" class="sys-selecao" bind:value={ocupacaoFiltro}>
+            <option value={0}>Todas as ocupações</option>
+            {#each ocupacoesContexto as ocupacao (ocupacao.id)}
+                <option value={ocupacao.id}>{ocupacao.nome}</option>
             {/each}
         </select>
-        <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-            bind:selecionados={competenciaids} nomes={nomesCompetencias}
-            textoVazio={modalidadeFiltro === 0
-                ? 'Nenhuma competência cadastrada.'
-                : 'Nenhuma competência nesta modalidade.'} />
+        <MultiSelect rotulo="Contextos ocupacionais" opcoes={opcoesContextos}
+            bind:selecionados={contextoids} nomes={nomesContextos}
+            textoVazio={ocupacaoFiltro === 0
+                ? 'Nenhum contexto ocupacional cadastrado.'
+                : 'Nenhum contexto ocupacional desta ocupação.'} />
+        <p class="sys-muted">
+            Competências herdadas dos contextos:
+            {competenciasHerdadas.length ? competenciasHerdadas.join(', ') : 'nenhuma'}.
+        </p>
     {/if}
 {/snippet}
 

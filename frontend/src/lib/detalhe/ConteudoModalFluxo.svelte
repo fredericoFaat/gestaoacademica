@@ -445,6 +445,10 @@
                                 </h4>
                                 <div class="gs-fm-coluna-corpo">
                                     {#each grupo.campos as campo (campo.ordem)}
+                                        {#if campo.tipo === 'rotulo'}
+                                            <!-- Rótulo: texto de apoio, sem valor. -->
+                                            <p class="sys-muted gs-campo-valor">{campo.nome}</p>
+                                        {:else}
                                         <div class="gs-fm-leitura">
                                             <span class="sys-label">
                                                 {campo.nome}{#if campo.preenchidopor}<span class="sys-muted"> · preenchido por {campo.preenchidopor}</span>{/if}{#if ehNovo(campo, resultado.vistoanterior)} <SeloNovo />{/if}
@@ -468,6 +472,7 @@
                                                 </p>
                                             {/if}
                                         </div>
+                                        {/if}
                                     {/each}
                                 </div>
                             </section>

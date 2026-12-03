@@ -111,7 +111,7 @@
     // Filtros por coluna da lista de cada etapa.
     let filtroUnidade = $state({ arquivado: '', id: '', titulo: '', descricao: '', sigla: '', tipo: '' });
     let filtroEmenta = $state({ arquivado: '', id: '', titulo: '', unidades: '', conteudos: '' });
-    let filtroElemento = $state({ arquivado: '', id: '', titulo: '', ementas: '', natureza: '', competencias: '', tipos: '' });
+    let filtroElemento = $state({ arquivado: '', id: '', titulo: '', ementas: '', natureza: '', contextos: '', tipos: '' });
     let unidadesFiltradas = $derived(unidades.filter((unidade) =>
         casaFiltro(String(unidade.id), filtroUnidade.id)
         && casaFiltro(textoArquivado(unidade.arquivado), filtroUnidade.arquivado)
@@ -131,7 +131,7 @@
         && casaFiltro(elemento.title, filtroElemento.titulo)
         && casaFiltro(elemento.ementas.join(', '), filtroElemento.ementas)
         && casaFiltro(natureza(elemento), filtroElemento.natureza)
-        && casaFiltro(elemento.competencias.join(', '), filtroElemento.competencias)
+        && casaFiltro((elemento.contextos ?? []).join(', '), filtroElemento.contextos)
         && casaFiltro(elemento.tiposconteudo.join(', '), filtroElemento.tipos)));
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
@@ -459,7 +459,7 @@
                             <th scope="col">Título</th>
                             <th scope="col">Ementas</th>
                             <th scope="col">Te/Pr</th>
-                            <th scope="col">Competências</th>
+                            <th scope="col">Contextos ocupacionais</th>
                             <th scope="col">Tipos de conteúdo</th>
                             <th scope="col">Arquivado</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -472,7 +472,7 @@
                             <FiltroColuna rotulo="Título" bind:valor={filtroElemento.titulo} />
                             <FiltroColuna rotulo="Ementas" bind:valor={filtroElemento.ementas} />
                             <FiltroColuna rotulo="Te/Pr" bind:valor={filtroElemento.natureza} />
-                            <FiltroColuna rotulo="Competências" bind:valor={filtroElemento.competencias} />
+                            <FiltroColuna rotulo="Contextos ocupacionais" bind:valor={filtroElemento.contextos} />
                             <FiltroColuna rotulo="Tipos de conteúdo" bind:valor={filtroElemento.tipos} />
                             <FiltroColuna rotulo="Arquivado" bind:valor={filtroElemento.arquivado} />
                             <th scope="col"><span class="sr-only">Sem filtro em ações</span></th>
@@ -498,7 +498,7 @@
                                 <td>{elemento.title}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
                                 <td>{natureza(elemento)}</td>
-                                <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : SEM_DATA}</td>
+                                <td>{(elemento.contextos ?? []).length > 0 ? elemento.contextos.join(', ') : SEM_DATA}</td>
                                 <td>{elemento.tiposconteudo.length > 0 ? elemento.tiposconteudo.join(', ') : SEM_DATA}</td>
                                 <td>{textoArquivado(elemento.arquivado)}</td>
                                 <td class="gs-acoes">

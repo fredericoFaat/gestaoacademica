@@ -380,8 +380,12 @@
 
 {#snippet campoLeitura(campo: CampoInforme, prefixo: string)}
     <div class="gs-vf-campo">
+    {#if campo.tipo === 'rotulo'}
+        <!-- Rótulo: só o texto de apoio, sem rótulo de campo nem quem preencheu. -->
+        <p class="gs-vf-rotulo">{campo.nome}</p>
+    {:else}
         <label class="sys-label" for={`gs-vf-${prefixo}-${campo.ordem}`}>
-            {campo.nome}{#if campo.preenchidopor}<span class="sys-muted"> · preenchido por {campo.preenchidopor}</span>{/if}{#if ehNovo(campo, dados?.vistoanterior)} <SeloNovo />{/if}
+            {campo.nome}{#if ehNovo(campo, dados?.vistoanterior)} <SeloNovo />{/if}
         </label>
         {#if campo.tipo === 'arquivo'}
             <p id={`gs-vf-${prefixo}-${campo.ordem}`} class="gs-vf-arquivo">
@@ -391,8 +395,6 @@
                     <span class="sys-muted">Nenhum arquivo enviado.</span>
                 {/if}
             </p>
-        {:else if campo.tipo === 'rotulo'}
-            <p id={`gs-vf-${prefixo}-${campo.ordem}`} class="sys-muted">Texto de apoio.</p>
         {:else if campo.tipo === 'texto' || campo.tipo === 'curricular'}
             <textarea id={`gs-vf-${prefixo}-${campo.ordem}`} class="sys-area-texto" rows="3" readonly
                 value={campo.valor || ''} placeholder={SEM_DATA}></textarea>
@@ -401,6 +403,7 @@
                 type={campo.tipo === 'data' ? 'date' : 'text'} readonly
                 value={campo.valor || ''} placeholder={SEM_DATA} />
         {/if}
+    {/if}
     </div>
 {/snippet}
 
@@ -425,7 +428,7 @@
     {:else if campo.tipo === 'curricular'}
         <SeletorCurricular {config} rotulo={campo.nome} bind:valor={campo.valor} />
     {:else if campo.tipo === 'rotulo'}
-        <!-- Texto de apoio da modalidade do tipo Enquete: não pede resposta. -->
+        <!-- Rótulo: texto de apoio, não pede resposta. -->
         <p class="gs-vf-rotulo">{campo.nome}</p>
     {:else if campo.tipo === 'alternativas5' || campo.tipo === 'escala10' || campo.tipo === 'likert5'}
         <!-- Pergunta de escolha única da modalidade do tipo Enquete. -->

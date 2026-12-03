@@ -338,7 +338,6 @@ class competencias {
             self::remover_da_perfil($id, $userid);
             // O conteúdo curricular (ementas), o contexto ocupacional e o perfil
             // ocupacional também guardam competências em JSON.
-            unidades::remover_competencia($id, $userid);
             estrutura::remover_competencia($id, $userid);
             // E das perguntas das modalidades de formulário que a relacionam.
             enquetes::remover_metadado('competenciaids', $id);

@@ -17,7 +17,7 @@
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import { dataCurta, SEM_DATA } from '../../lib/datas';
     import { comAlfa, paletaSeries } from '../../lib/graficos/tema';
-    import type { AvaliacaoDoCurso, DetalheCursoRelatorio, EmentaDoCurso, UnidadeDoCurso } from '../tipos';
+    import type { AvaliacaoDoCurso, ConteudoDoCurso, DetalheCursoRelatorio, EmentaDoCurso, UnidadeDoCurso } from '../tipos';
 
     let { curso }: { curso: DetalheCursoRelatorio } = $props();
 
@@ -60,6 +60,16 @@
      */
     let abertas = $state(new Set<number>());
     let imprimindo = $state(false);
+
+    /** Accordion dos conteúdos de cada competência do perfil (fechado; aberto na impressão). */
+    let competenciasAbertas = $state(new Set<number>());
+
+    function alternarCompetencia(id: number, aberta: boolean): void {
+        if (imprimindo || aberta === competenciasAbertas.has(id)) return;
+        const proximas = new Set(competenciasAbertas);
+        if (aberta) proximas.add(id); else proximas.delete(id);
+        competenciasAbertas = proximas;
+    }
 
     function alternarUnidade(id: number, aberta: boolean): void {
         // Os toggles da abertura/fechamento da impressão não mudam a escolha do usuário.
@@ -253,16 +263,39 @@
      */
     let competenciasDoPerfil = $derived.by(() => {
         const conteudos = new Map<number, number[]>();
+        // Conteúdo → detalhe e as unidades do currículo em que aparece (para o accordion).
+        const detalhes = new Map<number, { conteudo: ConteudoDoCurso; unidades: string[] }>();
         for (const unidade of unidades) {
             for (const conteudo of unidade.conteudosdetalhe) {
                 conteudos.set(conteudo.id, (conteudo.competenciaids ?? []).map(Number));
+                const atual = detalhes.get(conteudo.id) ?? { conteudo, unidades: [] };
+                if (!atual.unidades.includes(unidade.unidadecurricularnome)) {
+                    atual.unidades.push(unidade.unidadecurricularnome);
+                }
+                detalhes.set(conteudo.id, atual);
             }
         }
         const total = conteudos.size;
         return (curso.perfil?.competencias ?? [])
             .map((competencia) => {
                 const quantidade = [...conteudos.values()].filter((ids) => ids.includes(competencia.id)).length;
-                return { ...competencia, quantidade, percentual: total > 0 ? (quantidade / total) * 100 : 0 };
+                // Conteúdos relacionados à competência e por meio de quais contextos ocupacionais
+                // (a competência vem do contexto, não do conteúdo).
+                const relacionados = [...detalhes.values()]
+                    .map(({ conteudo, unidades: nomes }) => ({
+                        id: conteudo.id,
+                        title: conteudo.title,
+                        unidades: nomes,
+                        contextos: (conteudo.contextosdetalhe ?? [])
+                            .filter((contexto) => contexto.competenciaids.map(Number).includes(competencia.id))
+                            .map((contexto) => contexto.title),
+                    }))
+                    .filter((item) => item.contextos.length > 0)
+                    .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+                return {
+                    ...competencia, quantidade, relacionados,
+                    percentual: total > 0 ? (quantidade / total) * 100 : 0,
+                };
             })
             .sort((a, b) => b.quantidade - a.quantidade || a.title.localeCompare(b.title, 'pt-BR'));
     });
@@ -534,6 +567,30 @@
                                     {#if competencia.description}
                                         <span class="gs-rc-nota-bloco">{competencia.description}</span>
                                     {/if}
+                                    {#if competencia.relacionados.length > 0}
+                                        <details class="gs-rc-unidade gs-rc-comp-conteudos"
+                                            open={imprimindo || competenciasAbertas.has(competencia.id)}
+                                            ontoggle={(evento) => alternarCompetencia(competencia.id, evento.currentTarget.open)}>
+                                            <summary class="gs-rc-unidade-resumo">
+                                                Conteúdos curriculares relacionados ({competencia.relacionados.length})
+                                            </summary>
+                                            <ul class="gs-rc-comp-lista"
+                                                aria-label={`Conteúdos curriculares relacionados a ${competencia.title}`}>
+                                                {#each competencia.relacionados as item (item.id)}
+                                                    <li>
+                                                        <strong>{item.title}</strong>
+                                                        <span class="gs-rc-nota-bloco">
+                                                            Por meio de: {item.contextos.join('; ')}
+                                                        </span>
+                                                        <span class="gs-rc-nota-bloco">
+                                                            {item.unidades.length === 1 ? 'Unidade didática' : 'Unidades didáticas'}:
+                                                            {item.unidades.join(', ')}
+                                                        </span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </details>
+                                    {/if}
                                 </td>
                                 <td>{competencia.quantidade}</td>
                                 <td>
@@ -636,7 +693,8 @@
                                                     <th scope="col">Conteúdo curricular</th>
                                                     <th scope="col">Tipo de conteúdo</th>
                                                     <th scope="col">Natureza do conteúdo</th>
-                                                    <th scope="col">Competências relacionadas</th>
+                                                    <th scope="col">Contextos ocupacionais</th>
+                                                    <th scope="col">Competências (herdadas)</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -645,7 +703,8 @@
                                                         <td>{conteudo.title}</td>
                                                         <td>{lista(conteudo.tiposconteudo, ', ')}</td>
                                                         <td>{natureza(conteudo.teoria, conteudo.pratica)}</td>
-                                                        <td>{lista(conteudo.competencias, ', ')}</td>
+                                                        <td>{lista(conteudo.contextos ?? [])}</td>
+                                                        <td>{lista(conteudo.competencias)}</td>
                                                     </TableBodyRow>
                                                 {/each}
                                             </tbody>
@@ -991,6 +1050,22 @@
         padding: 0.6rem 0.8rem;
         cursor: pointer;
         list-style: none;
+    }
+    .gs-rc-comp-conteudos {
+        margin-top: 0.5rem;
+    }
+    .gs-rc-comp-conteudos > .gs-rc-unidade-resumo {
+        padding: 0.4rem 0.6rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--sys-brand);
+    }
+    .gs-rc-comp-lista {
+        display: grid;
+        gap: 0.45rem;
+        margin: 0;
+        padding: 0 0.8rem 0.6rem 1.8rem;
+        font-size: 0.85rem;
     }
     .gs-rc-unidade-resumo::-webkit-details-marker {
         display: none;

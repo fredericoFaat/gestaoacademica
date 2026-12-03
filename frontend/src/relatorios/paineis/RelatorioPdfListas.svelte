@@ -124,122 +124,197 @@
     }
 </script>
 
-<div class="gs-pdf-listas">
-    {#if cursos.length === 0}
-        <p class="sys-vazio">{nenhum} ligado(a) a um curso acadêmico.</p>
-    {:else}
-        <div class="gs-pdf-listas-campos">
-            <div>
-                <label class="sys-label" for={`${idBase}-curso`}>Curso</label>
-                <select id={`${idBase}-curso`} class="sys-selecao" bind:value={cursoid}>
-                    <option value={0}>Selecione o curso…</option>
-                    {#each cursos as item (item.id)}
-                        <option value={item.id}>{item.nome}</option>
-                    {/each}
-                </select>
-            </div>
-
-            {#if curso}
-                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades} bind:selecionados={unidadeids}
-                    textoVazio="Nenhuma unidade didática no currículo deste curso." />
-            {/if}
-
-            {#if curso && unidadeids.length > 0}
-                <div class="gs-pdf-listas-data">
-                    <label class="sys-label" for={`${idBase}-data-evento`}>Data do evento</label>
-                    <div class="gs-pdf-listas-data-campo">
-                        <input id={`${idBase}-data-evento`} class="sys-campo" type="date" bind:value={dataEvento} />
-                        {#if dataEvento !== ''}
-                            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                onclick={() => (dataEvento = '')}>
-                                Todas as datas
-                            </button>
-                        {/if}
-                    </div>
+<div class="gs-md-corpo gs-pdf-corpo">
+    <aside class="gs-md-lateral" aria-label="Filtros do relatório por dia">
+        <h4 class="gs-md-secao">Filtros</h4>
+        {#if cursos.length === 0}
+            <p class="gs-md-vazio">{nenhum} ligado(a) a um curso acadêmico.</p>
+        {:else}
+            <div class="gs-md-campos gs-pdf-filtros">
+                <div class="gs-pdf-campo">
+                    <label class="sys-label" for={`${idBase}-curso`}>Curso acadêmico</label>
+                    <select id={`${idBase}-curso`} class="sys-selecao gs-pdf-controle" bind:value={cursoid}>
+                        <option value={0}>Selecione o curso…</option>
+                        {#each cursos as item (item.id)}
+                            <option value={item.id}>{item.nome}</option>
+                        {/each}
+                    </select>
                 </div>
-                <div class="gs-pdf-listas-escolha">
-                    <MultiSelect rotulo={rotuloItens} opcoes={opcoesListas} bind:selecionados={listaids}
-                        nomes={nomesListas}
-                        textoVazio={dataEvento !== ''
-                            ? `${nenhum} das unidades escolhidas com evento em ${dataBr(dataEvento)}.`
-                            : `${nenhum} das unidades didáticas escolhidas.`} />
-                    {#if ocultasPeloFiltro > 0}
-                        <p class="sys-muted" role="status">
-                            {ocultasPeloFiltro} {nomeItens} escolhido(s) de outras datas continuam no relatório.
-                        </p>
-                    {/if}
-                    {#if opcoesListas.length > 0}
-                        <div class="gs-pdf-listas-lote">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                onclick={() => (listaids = [...new Set([...listaids, ...listasVisiveis.map((lista) => lista.id)])])}>
-                                Selecionar todas ({opcoesListas.length})
-                            </button>
-                            {#if listaids.length > 0}
-                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                    onclick={() => (listaids = [])}>
-                                    Limpar
+
+                {#if curso && unidadeids.length > 0}
+                    <div class="gs-pdf-campo">
+                        <label class="sys-label" for={`${idBase}-data-evento`}>Data do evento</label>
+                        <div class="gs-pdf-listas-data-campo">
+                            <input id={`${idBase}-data-evento`} class="sys-campo gs-pdf-controle" type="date"
+                                bind:value={dataEvento} />
+                            {#if dataEvento !== ''}
+                                <button type="button" class="gs-md-botao gs-md-botao-contorno gs-pdf-btn-sm"
+                                    onclick={() => (dataEvento = '')}>
+                                    Todas as datas
                                 </button>
                             {/if}
                         </div>
-                    {/if}
-                </div>
-            {/if}
-        </div>
+                    </div>
+                {/if}
+            </div>
 
-        <div class="gs-pdf-listas-acoes">
-            <p class="sys-muted" role="status">
-                {escolhidas.length === 0
-                    ? `Escolha o curso, as unidades didáticas e ${rotuloItens.toLowerCase()} do relatório.`
-                    : `${escolhidas.length} ${nomeItens} no relatório.`}
-            </p>
-            <button type="button" class="sys-botao sys-botao-primario"
-                disabled={gerando || escolhidas.length === 0} aria-busy={gerando} onclick={gerar}>
-                {gerando ? 'Preparando o relatório…' : 'Relatório em PDF'}
-            </button>
-        </div>
-    {/if}
+            {#if curso}
+                <h4 class="gs-md-secao">Resumo da seleção</h4>
+                <ul class="gs-md-vinculos">
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-pdf-rotulo">Curso</span>
+                            {curso.nome}
+                        </span>
+                    </li>
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-pdf-rotulo">Unidades selecionadas</span>
+                            {unidadeids.length} de {opcoesUnidades.length}
+                        </span>
+                    </li>
+                    <li class="gs-md-vinculo">
+                        <span class="gs-md-vinculo-nome">
+                            <span class="gs-pdf-rotulo">{rotuloItens} no PDF</span>
+                            {escolhidas.length}
+                        </span>
+                    </li>
+                </ul>
+            {/if}
+        {/if}
+    </aside>
+
+    <section class="gs-md-conteudo" aria-label="Seleção de unidades e listas para PDF">
+        <h4 class="gs-md-secao">Fichas de presença em PDF por dia</h4>
+
+        {#if cursos.length === 0}
+            <div class="gs-md-painel">
+                <p class="sys-vazio">{nenhum} ligado(a) a um curso acadêmico.</p>
+            </div>
+        {:else if !curso}
+            <div class="gs-md-painel">
+                <p class="gs-md-nota">
+                    Selecione um curso acadêmico nos filtros ao lado para escolher as unidades didáticas e
+                    {rotuloItens.toLowerCase()} que irão compor o PDF.
+                </p>
+            </div>
+        {:else}
+            <div class="gs-md-painel gs-pdf-quadro">
+                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades} bind:selecionados={unidadeids}
+                    textoVazio="Nenhuma unidade didática no currículo deste curso." />
+
+                {#if unidadeids.length > 0}
+                    <div class="gs-pdf-listas-escolha">
+                        <MultiSelect rotulo={rotuloItens} opcoes={opcoesListas} bind:selecionados={listaids}
+                            nomes={nomesListas}
+                            textoVazio={dataEvento !== ''
+                                ? `${nenhum} das unidades escolhidas com evento em ${dataBr(dataEvento)}.`
+                                : `${nenhum} das unidades didáticas escolhidas.`} />
+                        {#if ocultasPeloFiltro > 0}
+                            <p class="gs-md-nota" role="status">
+                                {ocultasPeloFiltro} {nomeItens} escolhido(s) de outras datas continuam no relatório.
+                            </p>
+                        {/if}
+                        {#if opcoesListas.length > 0}
+                            <div class="gs-pdf-listas-lote">
+                                <button type="button" class="gs-md-botao gs-md-botao-contorno gs-pdf-btn-sm"
+                                    onclick={() => (listaids = [...new Set([...listaids, ...listasVisiveis.map((lista) => lista.id)])])}>
+                                    Selecionar todas ({opcoesListas.length})
+                                </button>
+                                {#if listaids.length > 0}
+                                    <button type="button" class="gs-md-botao gs-md-botao-contorno gs-pdf-btn-sm"
+                                        onclick={() => (listaids = [])}>
+                                        Limpar
+                                    </button>
+                                {/if}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
+            </div>
+
+            <footer class="gs-md-rodape gs-pdf-rodape">
+                <p class="gs-md-nota" role="status">
+                    {escolhidas.length === 0
+                        ? `Escolha o curso, as unidades didáticas e ${rotuloItens.toLowerCase()} do relatório.`
+                        : `${escolhidas.length} ${nomeItens} no relatório.`}
+                </p>
+                <button type="button" class="gs-md-botao gs-md-botao-primario"
+                    disabled={gerando || escolhidas.length === 0} aria-busy={gerando} onclick={gerar}>
+                    {gerando ? 'Preparando o relatório…' : 'Relatório em PDF'}
+                </button>
+            </footer>
+        {/if}
+    </section>
 </div>
 
 <style>
-    .gs-pdf-listas {
-        display: grid;
-        gap: 0.75rem;
+    .gs-pdf-corpo {
+        grid-template-columns: 20rem minmax(0, 1fr);
     }
-    .gs-pdf-listas-campos {
+    .gs-pdf-campo {
         display: grid;
-        gap: 0.6rem;
-        max-width: 48rem;
+        gap: 0.15rem;
+        min-width: 0;
     }
-    .gs-pdf-listas-data {
-        display: grid;
-        gap: 0.25rem;
+    .gs-pdf-campo .sys-label {
+        margin-bottom: 0.1rem;
+        font-size: 0.8rem;
+    }
+    .gs-pdf-controle {
+        width: 100%;
+        min-width: 0;
+        min-height: 2.15rem;
+        padding: 0.35rem 0.6rem;
+        border-radius: 0;
+        font-size: 0.84rem;
     }
     .gs-pdf-listas-data-campo {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
+        display: grid;
         gap: 0.4rem;
     }
-    .gs-pdf-listas-data-campo .sys-campo {
-        max-width: 12rem;
+    .gs-pdf-rotulo {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
+    }
+    .gs-pdf-quadro {
+        display: grid;
+        gap: 0.85rem;
     }
     .gs-pdf-listas-escolha {
         display: grid;
-        gap: 0.35rem;
+        gap: 0.45rem;
     }
     .gs-pdf-listas-lote {
         display: flex;
         flex-wrap: wrap;
         gap: 0.4rem;
     }
-    .gs-pdf-listas-acoes {
-        display: flex;
-        flex-wrap: wrap;
+    .gs-pdf-btn-sm {
+        padding: 0.25rem 0.6rem;
+        font-size: 0.78rem;
+    }
+    .gs-pdf-rodape {
         align-items: center;
         justify-content: space-between;
-        gap: 0.6rem;
+        padding-inline: 0;
+        padding-bottom: 0;
     }
-    .gs-pdf-listas-acoes p {
-        margin: 0;
+    @media (max-width: 1024px) {
+        .gs-pdf-corpo {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .gs-pdf-corpo > .gs-md-lateral {
+            border-inline-end: 0;
+            border-bottom: 1px solid var(--color-base-300);
+        }
+        .gs-pdf-filtros {
+            grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+            gap: 0.6rem;
+        }
     }
 </style>

@@ -54,8 +54,7 @@ $config = [
     // A página abre também para quem só tem tarefa de análise/arquivamento: os
     // relatórios de leitura (e o Dashboard) exigem view, e o grupo da tarefa
     // aparece sozinho para quem não a tem (§15).
-    // Todo usuário logado vê ao menos dois relatórios (Relatório
-    // discente), então o painel sempre aparece (§15).
+    // Todo usuário logado autorizado vê o painel de relatórios (§15).
     'podeVer' => true,
     // Parecer do perfil cognitivo e calibração da TRI: a escrita é
     // a gestão do plugin, sem papel nem capability própria. O gestor inclui o

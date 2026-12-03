@@ -11,7 +11,7 @@ import { dataHora as data } from '../lib/datas';
 import type { ConteudoRotina, ItemChecklistInforme, Reprogramacao } from '../lib/types';
 import type { EtapaInforme, Parecer } from './tipos';
 
-export type Secao = 'relatorios' | 'neuro' | 'explorador' | 'historico'
+export type Secao = 'relatorios' | 'neuro' | 'explorador' | 'geral'
     | 'docente';
 
 export type Filtro = 'todas' | 'ativas' | 'arquivadas';
@@ -43,7 +43,7 @@ export interface Resposta {
     enquete: { id: number; name: string; title: string };
     tipo: string;
     modalidade: string;
-    /** Perfis que veem a modalidade na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     anonima: boolean;
     usuario: string;
@@ -83,7 +83,7 @@ export interface Relatorio {
         anonima: boolean;
         tipo: string;
         modalidade: string;
-        /** Perfis que veem a modalidade na escolha (vazio = todos). */
+        /** Perfis que podem selecionar a modalidade na escolha (vazio = todos). */
         modalidadeperfis?: string[];
         datainicio: number;
         datafim: number;
@@ -189,7 +189,7 @@ export interface RegistroRelatorio {
     checklist?: ItemChecklistInforme[];
     /** Modalidade de aviso e perfis que veem o post no Avisos (vazio = todos). */
     modalidadeaviso?: string;
-    /** Perfis que veem a modalidade de aviso na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade de aviso na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     perfis?: string[];
     /** Unidades didáticas dos eventos da lista, pelo nome (impressão/PDF). */
@@ -219,7 +219,7 @@ export interface RelatorioInforme {
     checklist?: ItemChecklistInforme[];
     /** Modalidade de informe e áreas de texto preenchidas. */
     modalidadetextonome?: string;
-    /** Perfis que veem a modalidade de informe na escolha (vazio = todos). */
+    /** Perfis que podem selecionar a modalidade de informe na escolha (vazio = todos). */
     modalidadeperfis?: string[];
     campos?: {
         ordem: number;
